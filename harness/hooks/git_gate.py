@@ -75,8 +75,17 @@ _GIT_WORD = r"(?:[^\s'\"\\;&|]|'[^']*'|\"[^\"]*\"|\\.)+"
 # A redirection (`2>/dev/null`) may sit among them too, and a backslash-newline
 # continuation counts as the space it stands for.
 _WS = r"(?:\s|\\\n)+"
-_REDIRECT = rf"(?:\d*|&)(?:>>?|<)&?\s*{_GIT_WORD}"
-_GIT_OPT = rf"(?:-c(?:{_WS})?{_GIT_WORD}|-C{_WS}{_GIT_WORD}|--(?:git-dir|work-tree|namespace|exec-path|config-env)(?:=|{_WS}){_GIT_WORD}|--{_GIT_WORD}|-\w|{_REDIRECT})"
+_REDIRECT = rf"(?:\d*|&)(?:>>?(?!>)|<)&?\s*{_GIT_WORD}"
+# Each option has exactly one way to match, so a long run of them cannot
+# backtrack exponentially: the patterns below are compiled with re.I, so `-c`
+# and `-C` are pinned case-sensitive, a valued long option is kept out of the
+# bare `--word` branch, and `-c`/`-C` are kept out of the bare `-x` branch.
+_VALUED_LONG = r"(?:git-dir|work-tree|namespace|exec-path|config-env)"
+_GIT_OPT = (
+    rf"(?:(?-i:-c)(?:{_WS})?{_GIT_WORD}|(?-i:-C){_WS}{_GIT_WORD}"
+    rf"|--{_VALUED_LONG}(?:=|{_WS}){_GIT_WORD}|--(?!{_VALUED_LONG}(?:=|{_WS})){_GIT_WORD}"
+    rf"|-(?-i:[^\WcC])|{_REDIRECT})"
+)
 COMMIT_RE = re.compile(rf"\bgit{_WS}(?P<options>(?:{_GIT_OPT}{_WS})*)commit\b", re.I)
 PUSH_RE = re.compile(rf"\bgit{_WS}(?P<options>(?:{_GIT_OPT}{_WS})*)push\b", re.I)
 
@@ -108,15 +117,17 @@ def invocation_args(command: str, match: re.Match[str]) -> str:
 # A per-call setting of core.hooksPath swaps the configured hooks out exactly as
 # --no-verify turns them off: `-c core.hooksPath=dir`, `--config-env
 # core.hooksPath=VAR`, or GIT_CONFIG_KEY_<n>/GIT_CONFIG_PARAMETERS assigned
-# anywhere before the git call on the same line (a prefix or an earlier
-# `export`). Only assignments in command position count, so a line that merely
-# prints such a string is not refused. A GIT_CONFIG_PARAMETERS value is read as
-# one shell word, so an earlier entry whose value holds a space does not hide a
-# later key. A config name may hold `-`, so `core.hooksPath-x` is another key.
+# before the git call on the same line (a prefix, an earlier `export`, or an
+# earlier bare assignment). Only assignments in command position count, so a
+# line that merely prints such a string is not refused, and a prefix that
+# belongs to another command (`K=v other; git commit`) never reaches git. A
+# GIT_CONFIG_PARAMETERS value is read as one shell word, so an earlier entry
+# whose value holds a space does not hide a later key. A config name may hold `-`, so `core.hooksPath-x` is another key.
 HOOKS_PATH_RE = re.compile(r"(?<!\S)(?:-c|--config-env[= ])\s*core\.hookspath(?![\w.-])", re.I)
 HOOKS_PATH_NAME_RE = re.compile(r"(?<![\w.-])core\.hookspath(?![\w.-])", re.I)
 ASSIGN_CHAIN_RE = re.compile(
-    rf"(?:^|[;\n|(&])\s*(?:(?:export|env){_WS})?(?P<chain>(?:\w+=(?:{_GIT_WORD})?(?:{_WS}|$))+)")
+    rf"(?:^|[;\n|(&])\s*(?P<export>export{_WS})?(?:env{_WS})?"
+    rf"(?P<chain>(?:\w+=(?:{_GIT_WORD})?(?:{_WS}|$|(?=[;\n|&)])))+)")
 ASSIGN_RE = re.compile(rf"(?P<name>\w+)=(?P<value>(?:{_GIT_WORD})?)")
 
 
@@ -128,7 +139,10 @@ def hooks_replaced(command: str, match: re.Match[str]) -> bool:
     """Whether this git call sets core.hooksPath for itself."""
     if HOOKS_PATH_RE.search(_strip_quotes(match.group("options"))):
         return True
-    for chain in ASSIGN_CHAIN_RE.finditer(command[: match.start()]):
+    before = command[: match.start()]
+    for chain in ASSIGN_CHAIN_RE.finditer(before):
+        if not chain.group("export") and re.match(r"[^;\n|&)]", before[chain.end():]):
+            continue
         for found in ASSIGN_RE.finditer(chain.group("chain")):
             name, value = found.group("name"), _strip_quotes(found.group("value"))
             if re.fullmatch(r"GIT_CONFIG_KEY_\d+", name) and HOOKS_PATH_NAME_RE.fullmatch(value):
