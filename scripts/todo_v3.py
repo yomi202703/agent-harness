@@ -8,6 +8,7 @@ Validation checks the stored queue. --root makes copied-queue rehearsals explici
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -273,9 +274,10 @@ def named_file_pattern(names) -> re.Pattern:
     return re.compile(r"(?<![\w./-])(?:" + alternatives + r")(?![\w/-]|\.[\w])")
 
 
-def created_paths(scope: str) -> set[str]:
+def created_paths(scope: str, tracked) -> set[str]:
     """Explicit file-creation clauses, not arbitrary missing path mentions."""
     paths = set()
+    directories = {parent.as_posix() for name in tracked for parent in PurePosixPath(name).parents}
     token = r"[\w.-]+(?:/[\w.-]+)*"
     before = re.compile(
         r"\b(?:create|add|introduce|write)\s+"
@@ -289,7 +291,11 @@ def created_paths(scope: str) -> set[str]:
         name = (match.group(1) or match.group(2)).rstrip(".")
         if any(char in name for char in "*?[]") or name.endswith("/"):
             continue
-        if "/" not in name and not PurePosixPath(name).suffix and match.group(1) is None:
+        # A file to create carries an extension or sits in an existing
+        # directory; option names, versions and identifiers do not.
+        path = PurePosixPath(name)
+        if name.startswith("-") or not (re.fullmatch(r"\.[A-Za-z][\w-]*", path.suffix)
+                                        or ("/" in name and path.parent.as_posix() in directories)):
             continue
         # Restrict creation language to this clause; another sentence saying
         # 'create' cannot authorize a typo elsewhere in Scope.
@@ -299,7 +305,10 @@ def created_paths(scope: str) -> set[str]:
         if negative.search(left):
             continue
         if before.search(left) or after.search(right):
-            paths.add(normal_path(name))
+            try:
+                paths.add(normal_path(name))
+            except V3Error:
+                continue  # Not a repository-relative path, so not a file to create.
     return paths
 
 
@@ -327,21 +336,32 @@ def derived_owned_paths(root: Path, text: str) -> list[str]:
     scope = sections(text).get("Scope", "")
     if not scope:
         raise V3Error("ownership derivation requires a nonempty ## Scope naming repository files")
-    files = [name for name in tracked_files(root) if not ownership_excluded(name)
+    tracked = tracked_files(root)
+    files = [name for name in tracked if not ownership_excluded(name)
              and ((root / name).is_file() or (root / name).is_symlink())]
-    seeds = {name for name in files
-             if named_file_pattern([name, "./" + name, PurePosixPath(name).name]).search(scope)}
-    seeds |= {name for name in created_paths(scope) if not ownership_excluded(name)}
+    # A bare filename identifies a file only when no other tracked file
+    # shares it; README.md or __init__.py alone names no particular file.
+    basenames = Counter(PurePosixPath(name).name for name in files)
+    unique = {name for name, count in basenames.items() if count == 1}
+
+    def spellings(name):
+        bare = PurePosixPath(name).name
+        return [name, "./" + name] + ([bare] if bare in unique else [])
+
+    seeds = {name for name in files if named_file_pattern(spellings(name)).search(scope)}
+    seeds |= {name for name in created_paths(scope, tracked) if not ownership_excluded(name)}
     if not seeds:
         raise V3Error("Scope names no repository files or explicit files to create")
     names, modules = set(), set()
     for name in seeds:
         path = PurePosixPath(name)
-        names.update((name, "./" + name, path.name))
+        names.update(spellings(name))
         if path.suffix == ".py":
             qualified = path.with_suffix("").as_posix().replace("/", ".")
             names.add(qualified)
-            modules.update((path.stem, qualified))
+            modules.add(qualified)
+            if path.name in unique:
+                modules.add(path.stem)
             if path.name == "__init__.py":
                 modules.add(path.parent.as_posix().replace("/", "."))
     references = named_file_pattern(names)
@@ -353,7 +373,8 @@ def derived_owned_paths(root: Path, text: str) -> list[str]:
         except UnicodeError:
             continue  # Binary tracked files contain no textual references.
         relative_names = {os.path.relpath(seed, PurePosixPath(name).parent.as_posix()) for seed in seeds}
-        if (references.search(content) or modules.intersection(imported_modules(content, name))
+        if (references.search(content)
+                or (name.endswith(".py") and modules.intersection(imported_modules(content, name)))
                 or named_file_pattern(relative_names).search(content)):
             owned.add(name)
     return sorted(owned)
@@ -361,7 +382,7 @@ def derived_owned_paths(root: Path, text: str) -> list[str]:
 
 def validate_owned_paths(root: Path, patterns: list[str], scope: str):
     tracked = tracked_files(root)
-    created = created_paths(scope)
+    created = created_paths(scope, tracked)
     matcher = farm_modules()[0]
     for pattern in patterns:
         if pattern not in created and not any(matcher.matches(name, [pattern]) for name in tracked):
