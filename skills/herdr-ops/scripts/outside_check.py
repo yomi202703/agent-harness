@@ -14,8 +14,8 @@ file, a deleted file is listed by name, and a deleted file seeds only the
 files that still call it (d-ah-20261016-164935). Every collected related file is
 included in full; no size cap drops material.
 ChatGPT material is packed at file boundaries into separate conversations,
-each repeating the row, authority and diff. All parts must answer completely;
-their findings are combined. The packing target never cuts a file or header.
+each repeating the row, authority and diff under a note naming the part. All
+parts must answer completely; their findings are combined, identical ones once. The packing target never cuts a file or header.
 
 The bare agent runs `claude -p` in an empty directory with WebSearch and
 WebFetch limited to the arXiv API, no other tool, no subagent, no settings,
@@ -272,25 +272,38 @@ def prompt(text):
             + text)
 
 
+def part_note(index, count):
+    """Tell one conversation of a split material what the others hold."""
+    return (f"PART {index} OF {count}: this material was split by size across {count} separate "
+            "conversations. Each holds the same row, authority and diff; the changed and related "
+            "files are divided between them, so a file absent here was sent to another part. "
+            "Do not report material as missing or unverifiable because it is not in this part. "
+            + ("Judge the diff on its own here." if index == 1 else
+               "Part 1 judges the diff on its own; report a defect only when a file in this part shows it."))
+
+
 def chatgpt_parts(header, files):
     """Pack whole files in collection order, repeating the shared header.
 
     A small material round-trips byte for byte. Oversized indivisible sections
     still go whole, alone; the client's failure remains an incomplete check.
     """
-    header_bytes = len(prompt(header).encode("utf-8"))
-    parts, current = [], []
+    note_bytes = 2 + len(part_note(2, 999).encode("utf-8"))
+    header_bytes = len(prompt(header).encode("utf-8")) + note_bytes
+    groups, current = [], []
     size = header_bytes
     for section in files:
         section_bytes = 2 + len(section.encode("utf-8"))
         if current and size + section_bytes > CHATGPT_PROMPT_TARGET_BYTES:
-            parts.append("\n\n".join([header, *current]))
+            groups.append(current)
             current, size = [], header_bytes
         current.append(section)
         size += section_bytes
-    if current or not parts:
-        parts.append("\n\n".join([header, *current]))
-    return parts
+    groups.append(current)
+    if len(groups) == 1:
+        return ["\n\n".join([header, *current])]
+    return ["\n\n".join([part_note(index, len(groups)), header, *group])
+            for index, group in enumerate(groups, 1)]
 
 
 def opus_argv(binary):
@@ -441,8 +454,12 @@ def main(argv=None):
                 record["answer"] = str(answer_path)
                 rows = findings_of(answer)
                 record.update(complete=True, findings=rows)
-                findings.extend(rows)
-                combined.extend(answer["findings"])
+                # Every part repeats the diff; one defect named alike by
+                # several parts is one open item.
+                for row_text, item in zip(rows, answer["findings"]):
+                    if row_text not in findings:
+                        findings.append(row_text)
+                        combined.append(item)
             (out_dir / "answer.txt").write_text(
                 json.dumps({"complete": True, "findings": combined}, ensure_ascii=False, indent=1),
                 encoding="utf-8")
