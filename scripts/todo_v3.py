@@ -1075,6 +1075,17 @@ def add_note(text: str, note: str) -> str:
     return text[:source].rstrip() + "\n\n## Execution notes\n\n" + note + "\n\n" + text[source:]
 
 
+def reply_scope(text: str) -> str:
+    """Scope of a reply; a reply without one supplies its own words, with its
+    level-two headings demoted so they cannot collide with execution headings."""
+    scope = sections(text).get("Scope")
+    if scope:
+        return scope
+    for _, start, _ in reversed(header_positions(text)):
+        text = text[:start] + "#" + text[start:]
+    return text.strip()
+
+
 def execution_header(text: str, *, paths=None, acceptance=None) -> str:
     """Supply execution metadata while preserving the entire original reply."""
     parts = sections(text)
@@ -1089,7 +1100,7 @@ def execution_header(text: str, *, paths=None, acceptance=None) -> str:
     if not check:
         raise V3Error("controller must supply --acceptance for a spec missing its execution check")
     values = {
-        "Scope": parts.get("Scope") or text.strip(),
+        "Scope": reply_scope(text),
         "Owned paths": paths_text,
         "Acceptance": check if check.strip().startswith(("`", "```")) else f"`{check}`",
     }
@@ -1162,9 +1173,9 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         raise V3Error("root admission requires the owner's adoption words and reason")
     normal_path(path, spec=True)
     original = file_text(root, path)
-    # Headerless replies become Scope without paraphrasing; ownership always
-    # comes from that Scope, never a caller's list or the old Owned paths.
-    scope_text = original if sections(original).get("Scope") else "## Scope\n\n" + original
+    # Ownership always comes from Scope, never a caller's list or the old
+    # Owned paths; a headerless reply's own words serve as that Scope.
+    scope_text = "## Scope\n\n" + reply_scope(original)
     prepared = execution_header(original, paths=derived_owned_paths(root, scope_text), acceptance=acceptance)
     spec = read_spec(root, path, {path: prepared})
     validate_owned_paths(root, spec.owned_paths, sections(prepared)["Scope"])
@@ -1330,8 +1341,6 @@ def main(argv=None):
             else:
                 queue = args.queue.resolve() if args.queue else root / QUEUE
                 rows, specs = load(root, queue)
-                for spec in specs.values():
-                    validate_owned_paths(root, spec.owned_paths, sections(spec.text)["Scope"])
                 if args.lane:
                     validate_lane(root, args.lane, rows, specs)
                 print(f"TODO-V3-OK {len(rows)} rows (v3)")

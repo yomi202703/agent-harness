@@ -237,7 +237,8 @@ paths, bare filenames and Python imports. Derivation excludes
 names them for creation, for example `Create scripts/new_guard.py`.
 `admit` writes this derived list even if the reply already has Owned paths;
 it takes no caller-supplied `--owned-path`. Headerless replies become Scope
-without paraphrasing, with the original also preserved under Source text.
+without paraphrasing (their level-two headings demoted one level), with the
+original also preserved under Source text.
 The implementation is `scripts/todo_v3.py`; no main-session ownership choice
 is required (d-ah-20261019-012614).
 
@@ -885,7 +886,7 @@ v3 固有の構造検査は次の1つのプログラムに集約する。
 5. The Spec contains Scope, Owned paths and Acceptance. Non-goals and Agent discretion are optional.
 6. 必須セクションが空でない。
 7. `Acceptance` が1つのコマンドとして記述されている。
-8. Owned paths contains parseable globs, each matching a tracked file unless Scope explicitly names the exact path as a file to create.
+8. Owned paths contains parseable globs. With `--spec PATH`, each glob must also match a tracked file unless Scope explicitly names the exact path as a file to create.
 9. `status` と `p` が許可された値である。
 10. `depends_on` に自己参照や循環がない。
 

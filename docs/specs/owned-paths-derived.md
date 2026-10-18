@@ -52,10 +52,11 @@ rejection, admission of complete/partial/headerless replies, source retention
 and idempotent admission. The existing governance completion/receipt regression
 passed. No permanent tests, TODO changes or decision records were added.
 
-Whole-queue `validate` now exposes nine pre-existing unmatched ownership paths
-in six other specs: retired `skills/grill-run/**` in two migrated specs, six
-missing test/manual paths in three migrated specs, and
-`harness/hooks/human_input_stale.py` in `docs/specs/human-input-stale.md` without
-a Scope creation declaration. These specs are outside this lane's ownership;
-the controller must correct their hand-offs. This lane's three edited specs
-pass individual ownership validation. Acceptance does not authorize landing.
+Review round 1 kept the tracked-match check on `validate --spec` only, as
+Scope states; whole-queue `validate` had turned red on nine pre-existing
+unmatched paths in six specs outside this lane (retired `skills/grill-run/**`,
+missing test/manual paths, and `harness/hooks/human_input_stale.py` without a
+creation clause), which the controller may correct through their hand-offs.
+A headerless reply that already holds a level-two execution heading such as
+Acceptance no longer fails admission with a duplicate heading: its headings are
+demoted inside the supplied Scope. Acceptance does not authorize landing.
