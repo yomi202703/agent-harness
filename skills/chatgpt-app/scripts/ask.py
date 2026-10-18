@@ -915,12 +915,12 @@ def _click_records(port):
 
 
 def _restart_pending(port):
-    """Why `port` is off its home until the reaper restarts it (a send there
-    may have left composer text), or None."""
+    """Why `port` is off its home until the reaper quits it and a later start
+    clears its draft (a send there may have left composer text), or None."""
     if _click_records(port):
-        return (f"port {port} is waiting for the reaper to restart it, since "
-                f"a send there may have left text in its composer; rerun "
-                f"shortly")
+        return (f"port {port} is off its home until the reaper quits it and a "
+                f"later start clears its draft, since a send there may have "
+                f"left text in its composer; rerun shortly")
     return None
 
 
@@ -1514,6 +1514,7 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
     deadline = time.monotonic() + max(wait, 0)
     reason = "app is up but has no chat window"
     grown = False
+    alive = 0
     opened = False
     while True:
         # Unpinned, only the managed instances on their own homes: never the
@@ -1600,9 +1601,13 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                               f"{scan}: {msg}")
                 if _target:
                     continue
-        if not (pinned or window) and not grown:
+        if not (pinned or window) and (
+                not grown or len(managed_ports()) < alive):
+            # Again once an instance quit meanwhile (a restart-pending one
+            # the reaper took down): there may be room for a clean one now.
             new_port, msg = grow(max_instances)
             grown = new_port is None
+            alive = len(managed_ports())
             if new_port:
                 print(f"chatgpt-app: {msg}", file=sys.stderr)
                 continue
@@ -1610,12 +1615,16 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
         reachable = (port_alive(port) if pinned or window
                      else bool(worker_ports()))
         if not reachable and not (pinned or window):
-            # Up but off its home until the reaper restarts it: not an
-            # instance to start by hand.
-            for scan in managed_ports():
-                claim.restart_pending = _restart_pending(scan)
-                if claim.restart_pending:
+            # Up but off its home until the reaper quits it: not an instance
+            # to start by hand. Wait for that within the budget; once it is
+            # quit, growth may start a clean one.
+            claim.restart_pending = next(
+                filter(None, map(_restart_pending, managed_ports())), None)
+            if claim.restart_pending:
+                if time.monotonic() >= deadline or late():
                     return None, claim.restart_pending, None
+                pause(2)
+                continue
         if not reachable:
             return None, (f"ChatGPT app is not reachable on CDP port {port}. "
                           "Start it explicitly: python3 scripts/ask.py up"), None
@@ -4673,7 +4682,7 @@ def _send_bounded(clock, args, prompt_file, port, window, pinned, show_after,
             if getattr(clock, "click_record", None) \
                     and time.monotonic() >= clock.deadline:
                 # Past the deadline too, with the alarm off: only the reaper
-                # restarts this instance.
+                # quits this instance.
                 start_reaper()
 
 
