@@ -13,6 +13,9 @@ Only the state after the change is shown: the diff omits the text of a deleted
 file, a deleted file is listed by name, and a deleted file seeds only the
 files that still call it (d-ah-20261016-164935). Every collected related file is
 included in full; no size cap drops material.
+ChatGPT material is packed at file boundaries into separate conversations,
+each repeating the row, authority and diff. All parts must answer completely;
+their findings are combined. The packing target never cuts a file or header.
 
 The bare agent runs `claude -p` in an empty directory with WebSearch and
 WebFetch limited to the arXiv API, no other tool, no subagent, no settings,
@@ -59,6 +62,11 @@ CODE_SUFFIXES = (".py", ".sh", ".js", ".ts", ".mjs", ".toml")
 GENERIC_NAMES = {"README.md", "SKILL.md", "AGENTS.md", "CLAUDE.md", "__init__.py", "conftest.py",
                  "TODO.jsonl", "run.py", "main.py", "client.py"}
 DEFAULT_TIMEOUT_MS = 30 * 60 * 1000
+# A practical prompt target for the app's insertion/check stage, independent
+# of argv/CDP transport limits. 873,578 bytes timed out there after 1800 s.
+# Count the review instructions too. An indivisible header plus file may
+# exceed this target: send it alone rather than drop or cut any material.
+CHATGPT_PROMPT_TARGET_BYTES = 200_000
 OPUS_TOOLS = "WebSearch,WebFetch"
 OPUS_ALLOWED = ("WebSearch", "WebFetch(domain:export.arxiv.org)")
 # GitHub is withheld outright; every other fetch is refused by dontAsk.
@@ -205,8 +213,12 @@ def related_files(worktree, commit, changed, base=None, deleted=()):
     return related, texts
 
 
-def material(worktree, base, commit, row, unit):
-    """The collected material, as one text, and its summary."""
+def material_sections(worktree, base, commit, row, unit):
+    """The shared row/authority/diff header, whole file sections and summary.
+
+    Keep boundaries from collection; source text can itself contain section
+    headings, so a rendered material must never be split by matching them.
+    """
     queue = show(worktree, commit, "docs/TODO.jsonl") or ""
     rows = [json.loads(line) for line in queue.splitlines() if line.strip()]
     matches = [r for r in rows if isinstance(r, dict) and r.get("id") == row]
@@ -224,19 +236,27 @@ def material(worktree, base, commit, row, unit):
     if deleted:
         parts.append("DELETED FILES (names only; the state after the change is what is judged):\n"
                      + "\n".join(sorted(deleted)))
+    header = "\n\n".join(parts)
+    files = []
     for path in changed:
         if path in deleted:
             continue
         text = show(worktree, commit, path)
         if text is None:
             raise Incomplete(f"changed file {path} cannot be delivered as full text")
-        parts.append(f"CHANGED FILE {path} (full text at {commit}):\n" + text)
+        files.append(f"CHANGED FILE {path} (full text at {commit}):\n" + text)
     for path in related:
         text = texts.get(path) or show(worktree, commit, path)
         if text is None:
             raise Incomplete(f"related file {path} is not readable at the judged commit")
-        parts.append(f"RELATED FILE {path} (calls into or is called by a changed file):\n" + text)
-    return "\n\n".join(parts), {"changed": changed, "related": related, "omitted": []}
+        files.append(f"RELATED FILE {path} (calls into or is called by a changed file):\n" + text)
+    return header, files, {"changed": changed, "related": related, "omitted": []}
+
+
+def material(worktree, base, commit, row, unit):
+    """The collected material, as one text, and its summary."""
+    header, files, summary = material_sections(worktree, base, commit, row, unit)
+    return "\n\n".join([header, *files]), summary
 
 
 def prompt(text):
@@ -250,6 +270,27 @@ def prompt(text):
             '"line": <line >= 1>, "finding": "<one sentence>"}]}. '
             "Set complete to true only when you read all the material; no finding is an empty array.\n\n"
             + text)
+
+
+def chatgpt_parts(header, files):
+    """Pack whole files in collection order, repeating the shared header.
+
+    A small material round-trips byte for byte. Oversized indivisible sections
+    still go whole, alone; the client's failure remains an incomplete check.
+    """
+    header_bytes = len(prompt(header).encode("utf-8"))
+    parts, current = [], []
+    size = header_bytes
+    for section in files:
+        section_bytes = 2 + len(section.encode("utf-8"))
+        if current and size + section_bytes > CHATGPT_PROMPT_TARGET_BYTES:
+            parts.append("\n\n".join([header, *current]))
+            current, size = [], header_bytes
+        current.append(section)
+        size += section_bytes
+    if current or not parts:
+        parts.append("\n\n".join([header, *current]))
+    return parts
 
 
 def opus_argv(binary):
@@ -373,14 +414,40 @@ def main(argv=None):
     result = {"client": client, "commit": args.commit, "complete": False}
     extra = {"failure_event": F.TRANSIENT_FAILURE, "client": client, "commit": args.commit}
     try:
-        text, summary = material(args.worktree, args.base, args.commit, args.row, args.unit)
+        header, files, summary = material_sections(args.worktree, args.base, args.commit, args.row, args.unit)
+        text = "\n\n".join([header, *files])
         (out_dir / "material.md").write_text(text, encoding="utf-8")
         result.update(summary, material=str(out_dir / "material.md"), material_bytes=len(text.encode()))
         timeout = args.timeout_ms / 1000
-        raw, answer = ask_opus(text, timeout) if client == "opus" else ask_chatgpt(text, timeout, out_dir)
-        (out_dir / "answer.txt").write_text(raw, encoding="utf-8")
+        parts = chatgpt_parts(header, files) if client == "chatgpt" else [text]
+        if len(parts) == 1:
+            raw, answer = ask_opus(text, timeout) if client == "opus" else ask_chatgpt(text, timeout, out_dir)
+            (out_dir / "answer.txt").write_text(raw, encoding="utf-8")
+            result["findings"] = findings_of(answer)
+        else:
+            result["parts"] = []
+            combined, findings = [], []
+            for index, part in enumerate(parts, 1):
+                part_dir = out_dir / f"part-{index:03d}"
+                part_dir.mkdir(parents=True, exist_ok=True)
+                part_path = part_dir / "material.md"
+                part_path.write_text(part, encoding="utf-8")
+                record = {"part": index, "complete": False, "material": str(part_path),
+                          "material_bytes": len(part.encode("utf-8"))}
+                result["parts"].append(record)
+                raw, answer = ask_chatgpt(part, timeout, part_dir)
+                answer_path = part_dir / "answer.txt"
+                answer_path.write_text(raw, encoding="utf-8")
+                record["answer"] = str(answer_path)
+                rows = findings_of(answer)
+                record.update(complete=True, findings=rows)
+                findings.extend(rows)
+                combined.extend(answer["findings"])
+            (out_dir / "answer.txt").write_text(
+                json.dumps({"complete": True, "findings": combined}, ensure_ascii=False, indent=1),
+                encoding="utf-8")
+            result["findings"] = findings
         result["answer"] = str(out_dir / "answer.txt")
-        result["findings"] = findings_of(answer)
     except TransportLimit as exc:
         C.emit_error(VERB, "outside_incomplete", str(exc), exit_code=2,
                      extra={**extra, **result, **exc.details})
