@@ -31,4 +31,5 @@
 {"id": "t-ah-20261019-020725", "spec": "docs/specs/human-input-stale.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261019-022525", "spec": "docs/specs/chatgpt-app-request-module-minors.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261019-030433", "spec": "docs/specs/owned-paths-derived.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
+{"id": "t-ah-20261019-034051", "spec": "docs/specs/chatgpt-app-no-focus.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261001-233739", "spec": "docs/specs/t-ah-20261001-233739.md", "status": "done", "p": 3, "depends_on": [], "reason": "Reconciliation 306f3b0ee73ab5c7f46db0a8e170793acc2120ce t-ah-20261001-233739 DONE: Decision unit records that a committed record cannot be relativised; landed on the owner's word"}
