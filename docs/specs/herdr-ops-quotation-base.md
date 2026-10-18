@@ -23,3 +23,8 @@ No new permanent tests. No change to which files at the base may be quoted.
 ## Agent discretion
 
 Apply docs/specs/todo-v3.md: decide implementation details, follow existing code, and report choices.
+
+## Execution notes
+
+Reconciliation 245302733f32f5f378d527ea65b774bb58dc034a t-ah-20261018-010002 DONE: deliver.py refuses a quotation base that is not the lane's base; landed on the owner's word
+
