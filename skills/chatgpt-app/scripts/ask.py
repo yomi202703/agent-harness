@@ -914,10 +914,30 @@ def _click_records(port):
     return [os.path.join(LOCK_DIR, n) for n in names if n.startswith(prefix)]
 
 
-def _restart_pending(port):
+def _ended_clicks(port, held=None):
+    """The click records on `port` whose send has ended: its window is no
+    longer locked by it, or is `held`, a window the caller has just locked.
+
+    A send still holding its window may yet prove its composer clean and
+    clear its record, so its instance stays usable meanwhile. A record that
+    cannot be read counts as ended.
+    """
+    ended = []
+    for record in _click_records(port):
+        try:
+            with open(record) as handle:
+                window = json.load(handle).get("window")
+        except (OSError, ValueError, AttributeError):
+            window = None
+        if not window or window == held or not WindowLock.busy(port, window):
+            ended.append(record)
+    return ended
+
+
+def _restart_pending(port, held=None):
     """Why `port` is off its home until the reaper quits it and a later start
     clears its draft (a send there may have left composer text), or None."""
-    if _click_records(port):
+    if _ended_clicks(port, held):
         return (f"port {port} is off its home until the reaper quits it and a "
                 f"later start clears its draft, since a send there may have "
                 f"left text in its composer; rerun shortly")
@@ -928,22 +948,16 @@ def _mark_click(clock):
     """Durably take a managed instance off its home before a new-chat click.
 
     Written before the attempt says click=maybe, so a send killed at any
-    point after leaves it behind. Only start_managed removes a record the
-    send does not clear (_clear_click), after prepare_home empties the draft;
-    the reaper quits the instance without the idle delay. Under the
-    lifecycle lock, so a claim that read the instance on its home has taken
-    its window before the record appears, and no claim takes one after.
+    point after leaves it behind. It counts once the send no longer holds
+    its window (_ended_clicks). Only start_managed removes a record the send
+    does not clear (_clear_click), after prepare_home empties the draft; the
+    reaper quits the instance without the idle delay.
     """
     if getattr(clock, "reply", False) or clock.port not in MANAGED_PORTS:
         return
-    lifecycle = WindowLock(clock.port, "lifecycle")
-    lifecycle.acquire(block=True)
-    try:
-        clock.click_record = (f"{_home_record(clock.port)}.click-"
-                              f"{clock.attempt_id}")
-        durable_json(clock.click_record, {"port": clock.port})
-    finally:
-        lifecycle.release()
+    clock.click_record = f"{_home_record(clock.port)}.click-{clock.attempt_id}"
+    durable_json(clock.click_record,
+                 {"port": clock.port, "window": getattr(clock, "target_id", None)})
 
 
 def _clear_click(clock):
@@ -1020,10 +1034,11 @@ def on_home(port):
     ask.py, or a config.toml set_chatgpt_mode could not edit): the app reads
     them at start, and without the plain-text composer a prompt can be
     stored other than as typed, and the insertion's paste is not the one it
-    was measured on (insert_prompt). Nor is one with a click record
-    (_mark_click): its draft may hold a sent prompt until it restarts.
+    was measured on (insert_prompt). Nor is one where a send ended with a
+    click record (_mark_click): its draft may hold a sent prompt until it
+    restarts.
     """
-    if _click_records(port):
+    if _ended_clicks(port):
         return False
     try:
         with open(_home_record(port)) as handle:
@@ -1670,6 +1685,13 @@ def _claim_from(port, windows, window, inspection=False):
         if not lock.acquire():
             _claim_from.reason = "every chat window is busy"
             continue
+        pending = port in MANAGED_PORTS and _restart_pending(port, target["id"])
+        if pending:
+            # A send here ended, or was killed, after the scan read the
+            # instance on its home.
+            lock.release()
+            claim.restart_pending = _claim_from.reason = pending
+            return None
         try:
             ws = connect(target)
         except OSError as exc:
@@ -4809,7 +4831,8 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
         print(f"ERROR: {target}", file=sys.stderr)
         return claim_failure("send", target), None
     clock.port = target.get("port", port)
-    update_attempt(clock, port=clock.port, target_id=target.get("id"))
+    clock.target_id = target.get("id")
+    update_attempt(clock, port=clock.port, target_id=clock.target_id)
     try:
         if reply_id:
             # A conversation can be open in several windows or instances.
