@@ -2057,10 +2057,10 @@ def _app_get_once(ws, route, conv):
     app itself makes; the app supplies its own credentials and nothing here
     sees them. The module is found by name among the page's loaded
     resources, falling back to CDP's parsed scripts for dynamic imports
-    (26.1013.40934, build 20770), and exactly one must match.
-    An error names only its kind and HTTP status. The response-header hook
-    reads only Retry-After and returns
-    a numeric delay, never headers, credentials or an error response body.
+    (26.1013.40934, build 20770), and exactly one must match. An error
+    names only its kind and HTTP status. The response-header hook reads only
+    Retry-After and returns a numeric delay, never headers, credentials or
+    an error response body.
     """
     expression = r"""(async () => {
       const ARGS = %s;
