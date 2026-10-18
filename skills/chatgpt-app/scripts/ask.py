@@ -1115,8 +1115,9 @@ def up_managed(port):
         if port_alive(port):
             if on_home(port):
                 return True, f"already up on CDP port {port}, on its own home"
-            if _restart_pending(port):
-                return False, _restart_pending(port)
+            pending = _restart_pending(port)
+            if pending:
+                return False, pending
             return False, (f"port {port} is up but was not started on its own "
                            f"home by this script, or not with its plain-text "
                            f"composer, so no claim takes it; quit it with "
