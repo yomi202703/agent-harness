@@ -32,7 +32,8 @@ Three rules, all about the gate rather than about content:
                   missing, not executable, or not a leak-check hook.
   verify-bypassed commit/push carrying --no-verify, which turns the installed
                   hooks off for that call.
-  hooks-replaced commit/push carrying -c core.hooksPath=..., which replaces
+  hooks-replaced  commit/push setting core.hooksPath for that call (`-c`,
+                  `--config-env`, or a GIT_CONFIG_* prefix), which replaces
                   the configured hooks for that call.
 
 `--no-verify` is documented in the leak-check hooks as the emergency escape.
@@ -62,7 +63,6 @@ from __future__ import annotations
 import json
 import os
 import re
-import shlex
 import subprocess
 import sys
 
@@ -72,10 +72,9 @@ import sys
 # stops at the path and misses it.
 # Keep quoted and escaped values together when inspecting individual options.
 _GIT_WORD = r"(?:[^\s'\"\\;&|]|'[^']*'|\"[^\"]*\"|\\.)+"
-_GIT_OPT = rf"(?:-c\s*{_GIT_WORD}|-C\s+{_GIT_WORD}|--(?:git-dir|work-tree|namespace|exec-path)[= ]{_GIT_WORD}|--{_GIT_WORD}|-\w)"
+_GIT_OPT = rf"(?:-c\s*{_GIT_WORD}|-C\s+{_GIT_WORD}|--(?:git-dir|work-tree|namespace|exec-path|config-env)[= ]{_GIT_WORD}|--{_GIT_WORD}|-\w)"
 COMMIT_RE = re.compile(rf"\bgit\s+(?P<options>(?:{_GIT_OPT}\s+)*)commit\b", re.I)
 PUSH_RE = re.compile(rf"\bgit\s+(?P<options>(?:{_GIT_OPT}\s+)*)push\b", re.I)
-
 
 # `--no-verify` disables the hooks for both verbs. The short form does not:
 # `-n` is --no-verify for commit and --dry-run for push, and a dry run publishes
@@ -102,15 +101,26 @@ def invocation_args(command: str, match: re.Match[str]) -> str:
     return tail[: separator.start()] if separator else tail
 
 
-def hooks_replaced(match: re.Match[str]) -> bool:
-    """Inspect only global options belonging to this commit or push."""
-    for option in re.finditer(_GIT_OPT, match.group("options")):
-        raw = option.group()
-        if raw.startswith("-c") and len(raw) > 2:
-            setting = shlex.split(raw[2:].lstrip())[0]
-            if setting.partition("=")[0].lower() == "core.hookspath":
-                return True
-    return False
+# A per-call setting of core.hooksPath swaps the configured hooks out exactly as
+# --no-verify turns them off: `-c core.hooksPath=dir`, `--config-env
+# core.hooksPath=VAR`, or GIT_CONFIG_KEY_<n>/GIT_CONFIG_PARAMETERS assigned in
+# front of the same git call.
+HOOKS_PATH_RE = re.compile(r"(?<!\S)(?:-c|--config-env[= ])\s*core\.hookspath(?![\w.])", re.I)
+HOOKS_PATH_ENV_RE = re.compile(
+    r"\bGIT_CONFIG_(?:KEY_\d+=|PARAMETERS=\S*?)core\.hookspath(?![\w.])", re.I
+)
+
+
+def hooks_replaced(command: str, match: re.Match[str]) -> bool:
+    """Whether this git call sets core.hooksPath for itself."""
+    options = re.sub(r"[\"'\\]", "", match.group("options"))
+    if HOOKS_PATH_RE.search(options):
+        return True
+    head = command[: match.start()]
+    separators = list(SEPARATOR_RE.finditer(head))
+    prefix = head[separators[-1].end():] if separators else head
+    return bool(HOOKS_PATH_ENV_RE.search(re.sub(r"[\"'\\]", "", prefix)))
+
 
 # Where the command says to run, when it says. Only a `cd` at the very front is
 # read: a `cd` in the middle of a chain may be conditional on what ran before
@@ -250,7 +260,7 @@ def main() -> int:
     if not (is_commit or is_push):
         return 0
 
-    if any(hooks_replaced(match) for pattern in (COMMIT_RE, PUSH_RE)
+    if any(hooks_replaced(command, match) for pattern in (COMMIT_RE, PUSH_RE)
            for match in pattern.finditer(command)):
         print(
             "git-gate: blocked [hooks-replaced] ── this command sets "
