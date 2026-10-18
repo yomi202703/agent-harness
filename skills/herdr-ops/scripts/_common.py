@@ -274,6 +274,8 @@ NEXT = {
     "model_and_argv": "Pass --model/--effort or agent argv after --, not both.",
     "codex_refused": "codex-ops refused the argv (version, model or effort off its pin); read its message and "
                      "reference/ops/recipe-kinds.md. Nothing was created.",
+    "codex_thread_missing": "No prompt was sent. Any keyed answer remains recorded; use the round's "
+                            "persisted stop_state for recovery.",
     "not_git": "Run from inside a git work tree; writers and worktrees.py need one.",
     "farm_lane_required": "A writer needs a farm lane: open one with ~/harness/agent-harness/harness/farm/"
                           "open_lane.py --repo <repository> and pass --worktree <lane> "

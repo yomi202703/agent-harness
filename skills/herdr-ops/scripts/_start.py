@@ -15,8 +15,8 @@ submitted before any terminal input, and runs `/bin/sh <script>` in the
 pane's idle shell (`submit`). `observe` then confirms it by the pane's
 foreground process (d-ah-20261009-183731). Later prompts use the kind's own
 non-typed route where one exists (codex: `codex queue` to the thread found by
-the brief file's path) and typed keys through `herdr agent prompt` otherwise
-(claude today).
+the brief file's path; missing threads make later delivery fail without sending)
+and typed keys through `herdr agent prompt` for other kinds (claude today).
 """
 from __future__ import annotations
 

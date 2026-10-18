@@ -25,8 +25,16 @@ DEFAULT_PROMPT_TIMEOUT_MS = 30000
 
 
 def send_prompt(target: str, text: str, timeout_ms: int, entry: dict | None = None) -> dict:
-    """A later prompt: the kind's own route when it has one, else typed keys."""
-    if entry and entry.get("kind") == "codex" and entry.get("codex_thread"):
+    """A later prompt: Codex requires its thread; other kinds use typed keys."""
+    if entry and entry.get("kind") == "codex":
+        if not entry.get("codex_thread"):
+            # Typed Enter can leave Codex's composer unsent even while the
+            # worker is working, so its status cannot confirm this prompt.
+            raise F.WorkerFailure(
+                F.TRANSIENT_FAILURE,
+                f"codex worker {target} is undeliverable without its thread id; no prompt sent",
+                code="codex_thread_missing",
+            )
         call = S.queue(entry["codex_thread"], text, timeout_ms)
         if call["failure_event"] == F.TRANSIENT_FAILURE:
             # A failed queue takes the pane's own verdict, gone or blocked, as
