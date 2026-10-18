@@ -26,12 +26,15 @@ what is in force:
 None of those announce themselves. An assertion that costs one subprocess per
 commit is the cheap way to hear about them.
 
-Two rules, both about the gate rather than about content:
+Three rules, all about the gate rather than about content:
 
   hooks-absent    commit/push in a work tree whose pre-commit or pre-push is
                   missing, not executable, or not a leak-check hook.
   verify-bypassed commit/push carrying --no-verify, which turns the installed
                   hooks off for that call.
+  hooks-replaced  commit/push setting core.hooksPath for that call (`-c`,
+                  `--config-env`, or a GIT_CONFIG_* assignment), which replaces
+                  the configured hooks for that call.
 
 `--no-verify` is documented in the leak-check hooks as the emergency escape.
 It is an escape for the owner, at the owner's keyboard, having looked at the
@@ -67,9 +70,24 @@ import sys
 # value (`-C dir`, `-c k=v`). Matching the value explicitly is what lets
 # `git -C /some/repo commit` be recognised as a commit; a bare `(?:-\S+\s+)*`
 # stops at the path and misses it.
-_GIT_OPT = r"(?:-[cC]\s+\S+|--(?:git-dir|work-tree|namespace|exec-path)[= ]\S+|--\S+|-\w)"
-COMMIT_RE = re.compile(rf"\bgit\s+(?:{_GIT_OPT}\s+)*commit\b", re.I)
-PUSH_RE = re.compile(rf"\bgit\s+(?:{_GIT_OPT}\s+)*push\b", re.I)
+# Keep quoted and escaped values together when inspecting individual options.
+_GIT_WORD = r"(?:[^\s'\"\\;&|]|'[^']*'|\"[^\"]*\"|\\.)+"
+# A redirection (`2>/dev/null`) may sit among them too, and a backslash-newline
+# continuation counts as the space it stands for.
+_WS = r"(?:\s|\\\n)+"
+_REDIRECT = rf"(?:\d*|&)(?:>>?(?!>)|<)&?\s*{_GIT_WORD}"
+# Each option has exactly one way to match, so a long run of them cannot
+# backtrack exponentially: the patterns below are compiled with re.I, so `-c`
+# and `-C` are pinned case-sensitive, a valued long option is kept out of the
+# bare `--word` branch, and `-c`/`-C` are kept out of the bare `-x` branch.
+_VALUED_LONG = r"(?:git-dir|work-tree|namespace|exec-path|config-env)"
+_GIT_OPT = (
+    rf"(?:(?-i:-c)(?:{_WS})?{_GIT_WORD}|(?-i:-C){_WS}{_GIT_WORD}"
+    rf"|--{_VALUED_LONG}(?:=|{_WS}){_GIT_WORD}|--(?!{_VALUED_LONG}(?:=|{_WS})){_GIT_WORD}"
+    rf"|-(?-i:[^\WcC])|{_REDIRECT})"
+)
+COMMIT_RE = re.compile(rf"\bgit{_WS}(?P<options>(?:{_GIT_OPT}{_WS})*)commit\b", re.I)
+PUSH_RE = re.compile(rf"\bgit{_WS}(?P<options>(?:{_GIT_OPT}{_WS})*)push\b", re.I)
 
 # `--no-verify` disables the hooks for both verbs. The short form does not:
 # `-n` is --no-verify for commit and --dry-run for push, and a dry run publishes
@@ -94,6 +112,80 @@ def invocation_args(command: str, match: re.Match[str]) -> str:
     tail = command[match.end():]
     separator = SEPARATOR_RE.search(tail)
     return tail[: separator.start()] if separator else tail
+
+
+# A per-call setting of core.hooksPath swaps the configured hooks out exactly as
+# --no-verify turns them off: `-c core.hooksPath=dir`, `--config-env
+# core.hooksPath=VAR`, or GIT_CONFIG_KEY_<n>/GIT_CONFIG_PARAMETERS assigned
+# before the git call on the same line (a prefix, an earlier `export`, or an
+# earlier bare assignment). Only assignments in command position count, so a
+# line that merely prints such a string is not refused, and a prefix that
+# belongs to another command (`K=v other; git commit`) never reaches git. A
+# GIT_CONFIG_PARAMETERS value is read as one shell word, so an earlier entry
+# whose value holds a space does not hide a later key. A config name may hold
+# `-`, so `core.hooksPath-x` is another key.
+HOOKS_PATH_RE = re.compile(r"(?<!\S)(?:-c|--config-env[= ])\s*core\.hookspath(?![\w.-])", re.I)
+HOOKS_PATH_NAME_RE = re.compile(r"(?<![\w.-])core\.hookspath(?![\w.-])", re.I)
+ASSIGN_CHAIN_RE = re.compile(
+    rf"(?:^|[;\n|(&'\"])\s*(?P<export>export{_WS})?(?:env{_WS})?"
+    rf"(?P<chain>(?:\w+=(?:{_GIT_WORD})?(?:{_WS}|$|(?=[;\n|&)])))+)")
+ASSIGN_RE = re.compile(rf"(?P<name>\w+)=(?P<value>(?:{_GIT_WORD})?)")
+
+
+def _strip_quotes(text: str) -> str:
+    return re.sub(r"[\"'\\]", "", text)
+
+
+# Text inside a quoted word is an argument (a commit message, a printed string)
+# and runs nothing, unless that word is the script of `sh -c` or `eval`.
+SHELL_SCRIPT_RE = re.compile(r"(?:\b(?:ba|z|da|k)?sh(?:\s+-\w+)*\s+-\w*c\w*|\beval)\s+$")
+
+
+def _runs(command: str, pos: int) -> bool:
+    """Whether the text at `pos` is in a position the shell would execute."""
+    # `$(...)` and backticks inside double quotes still run, so a double quote
+    # met within one does not close the outer word.
+    quote, opened, i, depth, backtick = None, 0, 0, 0, False
+    while i < pos:
+        char = command[i]
+        if char == "\\" and quote != "'":
+            i += 2
+            continue
+        if quote == '"' and command.startswith("$(", i):
+            depth += 1
+            i += 1
+        elif quote == '"' and char == ")" and depth:
+            depth -= 1
+        elif quote == '"' and char == "`":
+            backtick = not backtick
+        elif quote is None and char in "'\"":
+            quote, opened = char, i
+        elif char == quote and not (depth or backtick):
+            quote = None
+        i += 1
+    if quote == '"' and (depth or backtick):
+        return True
+    return quote is None or bool(SHELL_SCRIPT_RE.search(command[:opened]))
+
+
+def hooks_replaced(command: str, match: re.Match[str]) -> bool:
+    """Whether this git call sets core.hooksPath for itself."""
+    if HOOKS_PATH_RE.search(_strip_quotes(match.group("options"))):
+        return True
+    before = command[: match.start()]
+    for chain in ASSIGN_CHAIN_RE.finditer(before):
+        if not _runs(command, chain.start("chain")):
+            continue
+        if not chain.group("export") and re.match(r"[^;\n|&)]", before[chain.end():]):
+            continue
+        for found in ASSIGN_RE.finditer(chain.group("chain")):
+            name, value = found.group("name"), _strip_quotes(found.group("value"))
+            if re.fullmatch(r"GIT_CONFIG_KEY_\d+", name) and HOOKS_PATH_NAME_RE.fullmatch(value):
+                return True
+            if name == "GIT_CONFIG_PARAMETERS" and HOOKS_PATH_NAME_RE.search(value):
+                return True
+    return False
+
 
 # Where the command says to run, when it says. Only a `cd` at the very front is
 # read: a `cd` in the middle of a chain may be conditional on what ran before
@@ -232,6 +324,17 @@ def main() -> int:
     is_push = push_match is not None
     if not (is_commit or is_push):
         return 0
+
+    if any(hooks_replaced(command, match) for pattern in (COMMIT_RE, PUSH_RE)
+           for match in pattern.finditer(command) if _runs(command, match.start())):
+        print(
+            "git-gate: blocked [hooks-replaced] ── this command sets "
+            "core.hooksPath for the call, so the configured git hooks are "
+            "replaced for the call. Remove the per-call override and let "
+            "the configured hooks check the commit or push.",
+            file=sys.stderr,
+        )
+        return 2
 
     bypassed = False
     if commit_match is not None:
