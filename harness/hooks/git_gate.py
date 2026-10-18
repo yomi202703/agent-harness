@@ -72,9 +72,13 @@ import sys
 # stops at the path and misses it.
 # Keep quoted and escaped values together when inspecting individual options.
 _GIT_WORD = r"(?:[^\s'\"\\;&|]|'[^']*'|\"[^\"]*\"|\\.)+"
-_GIT_OPT = rf"(?:-c\s*{_GIT_WORD}|-C\s+{_GIT_WORD}|--(?:git-dir|work-tree|namespace|exec-path|config-env)[= ]{_GIT_WORD}|--{_GIT_WORD}|-\w)"
-COMMIT_RE = re.compile(rf"\bgit\s+(?P<options>(?:{_GIT_OPT}\s+)*)commit\b", re.I)
-PUSH_RE = re.compile(rf"\bgit\s+(?P<options>(?:{_GIT_OPT}\s+)*)push\b", re.I)
+# A redirection (`2>/dev/null`) may sit among them too, and a backslash-newline
+# continuation counts as the space it stands for.
+_WS = r"(?:\s|\\\n)+"
+_REDIRECT = rf"(?:\d*|&)(?:>>?|<)&?\s*{_GIT_WORD}"
+_GIT_OPT = rf"(?:-c(?:{_WS})?{_GIT_WORD}|-C{_WS}{_GIT_WORD}|--(?:git-dir|work-tree|namespace|exec-path|config-env)(?:=|{_WS}){_GIT_WORD}|--{_GIT_WORD}|-\w|{_REDIRECT})"
+COMMIT_RE = re.compile(rf"\bgit{_WS}(?P<options>(?:{_GIT_OPT}{_WS})*)commit\b", re.I)
+PUSH_RE = re.compile(rf"\bgit{_WS}(?P<options>(?:{_GIT_OPT}{_WS})*)push\b", re.I)
 
 # `--no-verify` disables the hooks for both verbs. The short form does not:
 # `-n` is --no-verify for commit and --dry-run for push, and a dry run publishes
@@ -105,12 +109,15 @@ def invocation_args(command: str, match: re.Match[str]) -> str:
 # --no-verify turns them off: `-c core.hooksPath=dir`, `--config-env
 # core.hooksPath=VAR`, or GIT_CONFIG_KEY_<n>/GIT_CONFIG_PARAMETERS assigned
 # anywhere before the git call on the same line (a prefix or an earlier
-# `export`). A GIT_CONFIG_PARAMETERS value is read as one shell word, so an
-# earlier entry whose value holds a space does not hide a later key.
-HOOKS_PATH_RE = re.compile(r"(?<!\S)(?:-c|--config-env[= ])\s*core\.hookspath(?![\w.])", re.I)
-HOOKS_PATH_KEY_RE = re.compile(r"\bGIT_CONFIG_KEY_\d+=core\.hookspath(?![\w.])", re.I)
-HOOKS_PATH_PARAMS_RE = re.compile(rf"\bGIT_CONFIG_PARAMETERS=(?P<value>{_GIT_WORD})")
-HOOKS_PATH_NAME_RE = re.compile(r"(?<![\w.])core\.hookspath(?![\w.])", re.I)
+# `export`). Only assignments in command position count, so a line that merely
+# prints such a string is not refused. A GIT_CONFIG_PARAMETERS value is read as
+# one shell word, so an earlier entry whose value holds a space does not hide a
+# later key. A config name may hold `-`, so `core.hooksPath-x` is another key.
+HOOKS_PATH_RE = re.compile(r"(?<!\S)(?:-c|--config-env[= ])\s*core\.hookspath(?![\w.-])", re.I)
+HOOKS_PATH_NAME_RE = re.compile(r"(?<![\w.-])core\.hookspath(?![\w.-])", re.I)
+ASSIGN_CHAIN_RE = re.compile(
+    rf"(?:^|[;\n|(&])\s*(?:(?:export|env){_WS})?(?P<chain>(?:\w+=(?:{_GIT_WORD})?(?:{_WS}|$))+)")
+ASSIGN_RE = re.compile(rf"(?P<name>\w+)=(?P<value>(?:{_GIT_WORD})?)")
 
 
 def _strip_quotes(text: str) -> str:
@@ -121,11 +128,14 @@ def hooks_replaced(command: str, match: re.Match[str]) -> bool:
     """Whether this git call sets core.hooksPath for itself."""
     if HOOKS_PATH_RE.search(_strip_quotes(match.group("options"))):
         return True
-    head = command[: match.start()]
-    if HOOKS_PATH_KEY_RE.search(_strip_quotes(head)):
-        return True
-    return any(HOOKS_PATH_NAME_RE.search(_strip_quotes(found.group("value")))
-               for found in HOOKS_PATH_PARAMS_RE.finditer(head))
+    for chain in ASSIGN_CHAIN_RE.finditer(command[: match.start()]):
+        for found in ASSIGN_RE.finditer(chain.group("chain")):
+            name, value = found.group("name"), _strip_quotes(found.group("value"))
+            if re.fullmatch(r"GIT_CONFIG_KEY_\d+", name) and HOOKS_PATH_NAME_RE.fullmatch(value):
+                return True
+            if name == "GIT_CONFIG_PARAMETERS" and HOOKS_PATH_NAME_RE.search(value):
+                return True
+    return False
 
 
 # Where the command says to run, when it says. Only a `cd` at the very front is
