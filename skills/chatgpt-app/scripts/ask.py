@@ -903,35 +903,53 @@ def _home_record(port):
     return os.path.join(LOCK_DIR, f"home-{port}.json")
 
 
-def _restart_record(port):
-    return _home_record(port) + ".restart"
+def _click_records(port):
+    """The click records on `port`: one per new-chat send whose click may
+    have run and whose composer was not proven clean afterwards."""
+    prefix = os.path.basename(_home_record(port)) + ".click-"
+    try:
+        names = os.listdir(LOCK_DIR)
+    except FileNotFoundError:
+        return []
+    return [os.path.join(LOCK_DIR, n) for n in names if n.startswith(prefix)]
 
 
 def _restart_pending(port):
-    """Why `port` is off its home while it waits for the reaper's restart
-    (a send there may have left composer text), or None."""
-    if os.path.exists(_restart_record(port)):
+    """Why `port` is off its home until the reaper restarts it (a send there
+    may have left composer text), or None."""
+    if _click_records(port):
         return (f"port {port} is waiting for the reaper to restart it, since "
                 f"a send there may have left text in its composer; rerun "
                 f"shortly")
     return None
 
 
-def _take_off_home(clock, reply_id):
-    """After a possible click with an uncertain new-chat composer, move a
-    managed instance's home record to its restart record. Only start_managed
-    can register it again, after prepare_home clears its draft; the idle
-    reaper finishes shutdown without extending the send's deadline."""
-    if reply_id or getattr(clock, "click", "no") == "no" \
-            or getattr(clock, "composer", "clean") != "uncertain" \
-            or clock.port not in MANAGED_PORTS \
-            or getattr(clock, "off_home", False):
+def _mark_click(clock):
+    """Durably take a managed instance off its home before a new-chat click.
+
+    Written before the attempt says click=maybe, so a send killed at any
+    point after leaves it behind. Only start_managed removes a record the
+    send does not clear (_clear_click), after prepare_home empties the draft;
+    the reaper quits the instance without the idle delay.
+    """
+    if getattr(clock, "reply", False) or clock.port not in MANAGED_PORTS:
+        return
+    clock.click_record = f"{_home_record(clock.port)}.click-{clock.attempt_id}"
+    durable_json(clock.click_record, {"port": clock.port})
+
+
+def _clear_click(clock):
+    """Put the instance back on its home unless the click may have run and
+    the composer stayed uncertain; a record left in place awaits restart."""
+    record = getattr(clock, "click_record", None)
+    if not record or (getattr(clock, "click", "no") != "no"
+                      and getattr(clock, "composer", "clean") == "uncertain"):
         return
     try:
-        os.replace(_home_record(clock.port), _restart_record(clock.port))
+        os.unlink(record)
     except FileNotFoundError:
         pass
-    clock.off_home = True
+    clock.click_record = None
 
 
 def desktop_settings(home):
@@ -961,7 +979,7 @@ def start_managed(port, wait_s=40, headless=True, foreground=False):
     """
     record = _home_record(port)
     os.makedirs(LOCK_DIR, exist_ok=True)
-    for stale in (record, _restart_record(port)):
+    for stale in [record] + _click_records(port):
         try:
             os.unlink(stale)
         except FileNotFoundError:
@@ -994,8 +1012,11 @@ def on_home(port):
     ask.py, or a config.toml set_chatgpt_mode could not edit): the app reads
     them at start, and without the plain-text composer a prompt can be
     stored other than as typed, and the insertion's paste is not the one it
-    was measured on (insert_prompt).
+    was measured on (insert_prompt). Nor is one with a click record
+    (_mark_click): its draft may hold a sent prompt until it restarts.
     """
+    if _click_records(port):
+        return False
     try:
         with open(_home_record(port)) as handle:
             record = json.load(handle)
@@ -1419,7 +1440,7 @@ def reap_once(idle_s=IDLE_SECONDS):
     """
     return [port for port in managed_ports()
             if is_managed(port) and not signing_in(port)
-            and (os.path.exists(_restart_record(port)) or idle_seconds(port) >= idle_s)
+            and (_restart_pending(port) or idle_seconds(port) >= idle_s)
             and quit_if_free(port, idle_s=idle_s)]
 
 
@@ -1435,7 +1456,7 @@ def quit_if_free(port, idle_s=None, wipe=False):
     try:
         if not port_alive(port) or signing_in(port):
             return False
-        if idle_s is not None and not os.path.exists(_restart_record(port)) \
+        if idle_s is not None and not _restart_pending(port) \
                 and idle_seconds(port) < idle_s:
             return False
         locks = [WindowLock(port, t["id"]) for t in chat_targets(port)]
@@ -1621,11 +1642,6 @@ def _claim_from(port, windows, window, inspection=False):
         lock = WindowLock(port, target["id"])
         if not lock.acquire():
             _claim_from.reason = "every chat window is busy"
-            continue
-        # A send can take the instance off its home before releasing this
-        # window, after claim's earlier _takeable read.
-        if not _takeable(port):
-            lock.release()
             continue
         try:
             ws = connect(target)
@@ -2618,6 +2634,7 @@ def click_once(ws, token, prompt, clock, refusals=None):
     if getattr(clock, "click_called", False):
         raise RuntimeError("a logical attempt cannot click twice")
     # Commit the conservative state before entering the remote evaluation.
+    _mark_click(clock)
     update_attempt(clock, click="maybe", outcome="click_unknown", composer="uncertain")
     clock.click = "maybe"
     clock.click_called = True
@@ -4632,7 +4649,6 @@ def _send_bounded(clock, args, prompt_file, port, window, pinned, show_after,
                 return 5
             return timed_out(clock, clock.left, clock.port)
         finally:
-            _take_off_home(clock, args[1] if args and args[0] == "reply" else None)
             clock.done()
 
 
@@ -4770,16 +4786,10 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
             rc = run_prompt(ws, target, prompt, port=port, timeout=timeout,
                             meta_path=meta_path, effort=effort, clock=clock)
     finally:
-        # Exclude this instance before its window is free. bounded()'s alarm
-        # repeats past the deadline, so it is held off until both are done;
-        # a pending one raises after. _send_bounded repeats the move once the
-        # alarm is off, in case one landed before the mask.
-        mask = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGALRM})
         try:
-            _take_off_home(clock, reply_id)
-            lock.release()
+            _clear_click(clock)
         finally:
-            signal.pthread_sigmask(signal.SIG_SETMASK, mask)
+            lock.release()
         if not late():
             mark_used(target.get("port", port))
             if target.get("port", port) in MANAGED_PORTS:
