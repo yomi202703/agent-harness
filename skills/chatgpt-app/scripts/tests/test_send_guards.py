@@ -1367,6 +1367,10 @@ def test_an_unknown_reply_does_not_block_a_later_reply(
     win.lose = ["unreadable"]
     assert ask.main(["reply", conv, "More context.", "--timeout", "30"]) == 5
     assert capsys.readouterr().out == ""
+    # The uncertain composer takes the worker off its home until a restart
+    # clears its draft (d-ah-20261018-050712); start_managed's step stands in.
+    for record in ask._click_records(WORKER):
+        os.unlink(record)
     win.unreadable = False
     if stored == "other":
         world.account.conversations[conv][-1] = "Not the reply typed."

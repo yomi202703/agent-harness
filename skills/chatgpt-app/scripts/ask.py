@@ -904,7 +904,7 @@ def _home_record(port):
 
 
 def _click_records(port):
-    """The click records on `port`: one per new-chat send that reached its
+    """The click records on `port`: one per send or reply that reached its
     click and whose composer was not proven clean afterwards."""
     prefix = os.path.basename(_home_record(port)) + ".click-"
     try:
@@ -945,7 +945,7 @@ def _restart_pending(port, held=None):
 
 
 def _mark_click(clock):
-    """Durably take a managed instance off its home before a new-chat click.
+    """Durably take a managed instance off its home before a send's click.
 
     Written before the attempt says click=maybe, so a send killed at any
     point after leaves it behind. It counts once the send no longer holds
@@ -953,7 +953,7 @@ def _mark_click(clock):
     does not clear (_clear_click), after prepare_home empties the draft; the
     reaper quits the instance without the idle delay.
     """
-    if getattr(clock, "reply", False) or clock.port not in MANAGED_PORTS:
+    if clock.port not in MANAGED_PORTS:
         return
     clock.click_record = f"{_home_record(clock.port)}.click-{clock.attempt_id}"
     durable_json(clock.click_record,
