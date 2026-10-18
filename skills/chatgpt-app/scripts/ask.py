@@ -903,6 +903,10 @@ def _home_record(port):
     return os.path.join(LOCK_DIR, f"home-{port}.json")
 
 
+def _restart_record(port):
+    return _home_record(port) + ".restart"
+
+
 def desktop_settings(home):
     """The DESKTOP_SETTINGS keys as `home`'s config.toml holds them now:
     {key: value or None}, every value None when the file cannot be read."""
@@ -930,10 +934,11 @@ def start_managed(port, wait_s=40, headless=True, foreground=False):
     """
     record = _home_record(port)
     os.makedirs(LOCK_DIR, exist_ok=True)
-    try:
-        os.unlink(record)
-    except FileNotFoundError:
-        pass
+    for stale in (record, _restart_record(port)):
+        try:
+            os.unlink(stale)
+        except FileNotFoundError:
+            pass
     os.makedirs(CACHE_DIR, exist_ok=True)
     home = prepare_home(port)
     settings = desktop_settings(home)
@@ -1378,14 +1383,15 @@ def _quit_with_helpers(port, wipe=False, wait_s=15):
 
 
 def reap_once(idle_s=IDLE_SECONDS):
-    """Quit each managed instance idle for `idle_s`. Returns the ports quit.
+    """Quit idle or restart-pending managed instances. Returns the ports quit.
 
     Sends leave shutdown to this detached reaper so it cannot delay their
     return past --timeout. A fetch still quits its free instance directly.
     """
     return [port for port in managed_ports()
             if is_managed(port) and not signing_in(port)
-            and idle_seconds(port) >= idle_s and quit_if_free(port, idle_s=idle_s)]
+            and (os.path.exists(_restart_record(port)) or idle_seconds(port) >= idle_s)
+            and quit_if_free(port, idle_s=idle_s)]
 
 
 def quit_if_free(port, idle_s=None, wipe=False):
@@ -1400,7 +1406,8 @@ def quit_if_free(port, idle_s=None, wipe=False):
     try:
         if not port_alive(port) or signing_in(port):
             return False
-        if idle_s is not None and idle_seconds(port) < idle_s:
+        if idle_s is not None and not os.path.exists(_restart_record(port)) \
+                and idle_seconds(port) < idle_s:
             return False
         locks = [WindowLock(port, t["id"]) for t in chat_targets(port)]
         held = [lock for lock in locks if lock.acquire()]
@@ -1584,6 +1591,11 @@ def _claim_from(port, windows, window, inspection=False):
         lock = WindowLock(port, target["id"])
         if not lock.acquire():
             _claim_from.reason = "every chat window is busy"
+            continue
+        # A send can take the instance off its home before releasing this
+        # window, after claim's earlier _takeable read.
+        if not _takeable(port):
+            lock.release()
             continue
         try:
             ws = connect(target)
@@ -4727,7 +4739,20 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
             rc = run_prompt(ws, target, prompt, port=port, timeout=timeout,
                             meta_path=meta_path, effort=effort, clock=clock)
     finally:
-        lock.release()
+        try:
+            if not reply_id and getattr(clock, "click", "no") != "no" \
+                    and getattr(clock, "composer", "clean") == "uncertain" \
+                    and clock.port in MANAGED_PORTS:
+                # Even at the deadline, exclude this instance before its
+                # window is free. Only start_managed can register it again,
+                # after prepare_home clears its draft. The idle reaper can
+                # finish shutdown without extending this send's deadline.
+                try:
+                    os.replace(_home_record(clock.port), _restart_record(clock.port))
+                except FileNotFoundError:
+                    pass
+        finally:
+            lock.release()
         if not late():
             mark_used(target.get("port", port))
             if target.get("port", port) in MANAGED_PORTS:
