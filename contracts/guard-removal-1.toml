@@ -1,0 +1,11 @@
+lane = "guard-removal-1"
+row_id = "t-ah-20261019-011011"
+spec = "docs/specs/guard-removal.md"
+owned_paths = ["harness/hooks/skill_lifecycle_guard.py", "harness/config/**", "harness/generated/**", "harness/global/reference/**", "harness/farm/integrate.py", "scripts/git-hooks/**", "scripts/git-hooks-global/**", "scripts/governance_gate.py", "scripts/governance_docs.py", "scripts/check.py", "scripts/check_todo.py", "scripts/check_doc_script_gate.py", "scripts/check_skill_lifecycle.py", "scripts/check_skill_policy.py", "tests/test_hook_wiring.py", "tests/test_harness_guards.py", "tests/test_check_todo.py", "README.md", "docs/specs/guard-removal.md"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261019-011011"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."
