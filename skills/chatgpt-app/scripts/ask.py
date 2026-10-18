@@ -1140,6 +1140,7 @@ def up_managed(port):
                 return True, f"already up on CDP port {port}, on its own home"
             pending = _restart_pending(port)
             if pending:
+                _start_reaper_quietly()
                 return False, pending
             return False, (f"port {port} is up but was not started on its own "
                            f"home by this script, or not with its plain-text "
@@ -1258,6 +1259,15 @@ def start_reaper():
     subprocess.Popen([sys.executable, os.path.abspath(__file__), "reap"],
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def _start_reaper_quietly():
+    """start_reaper, where a failure to start it must not change the result:
+    the next start_reaper call starts one."""
+    try:
+        start_reaper()
+    except OSError:
+        pass
 
 
 def _processes():
@@ -1538,6 +1548,7 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
     reason = "app is up but has no chat window"
     grown = False
     alive = 0
+    reaping = False
     opened = False
     while True:
         # Unpinned, only the managed instances on their own homes: never the
@@ -1646,6 +1657,11 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
             if claim.restart_pending:
                 if time.monotonic() >= deadline or late():
                     return None, claim.restart_pending, None
+                if not reaping:
+                    # A reaper that exited (a CDPError while reaping) leaves
+                    # nothing to quit it; a second one exits at once.
+                    _start_reaper_quietly()
+                    reaping = True
                 pause(2)
                 continue
         if not reachable:
@@ -4722,12 +4738,8 @@ def _send_bounded(clock, args, prompt_file, port, window, pinned, show_after,
             if getattr(clock, "click_record", None) \
                     and time.monotonic() >= clock.deadline:
                 # Past the deadline too, with the alarm off: only the reaper
-                # quits this instance. The send's exit code stands if it
-                # cannot start; the next start_reaper call starts one.
-                try:
-                    start_reaper()
-                except OSError:
-                    pass
+                # quits this instance.
+                _start_reaper_quietly()
 
 
 def _send_input(clock, args, prompt_file, port, window, pinned, show_after,
