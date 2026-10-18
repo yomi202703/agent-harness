@@ -25,8 +25,16 @@ DEFAULT_PROMPT_TIMEOUT_MS = 30000
 
 
 def send_prompt(target: str, text: str, timeout_ms: int, entry: dict | None = None) -> dict:
-    """A later prompt: the kind's own route when it has one, else typed keys."""
-    if entry and entry.get("kind") == "codex" and entry.get("codex_thread"):
+    """A later prompt: Codex requires its thread; other kinds use typed keys."""
+    if entry and entry.get("kind") == "codex":
+        if not entry.get("codex_thread"):
+            # Typed Enter can leave Codex's composer unsent even while the
+            # worker is working, so its status cannot confirm this prompt.
+            raise F.WorkerFailure(
+                F.TRANSIENT_FAILURE,
+                f"codex worker {target} is undeliverable without its thread id; no prompt sent",
+                code="codex_thread_missing",
+            )
         call = S.queue(entry["codex_thread"], text, timeout_ms)
         if call["failure_event"] == F.TRANSIENT_FAILURE:
             # A failed queue takes the pane's own verdict, gone or blocked, as
@@ -500,6 +508,16 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
 
     if deferred:
         launch(args, selected, text, delivery, measure, delivered)
+    if (selected and selected.get("kind") == "codex" and not selected.get("codex_thread")
+            and selected.get("brief_file") and selected.get("submitted_epoch") is not None):
+        # A launch confirmed by its report, or one whose lookup ran out, still
+        # names its thread by the brief path; one probe, its rollout is written by now.
+        with C.stage("codex_thread"):
+            thread = S.find_codex_thread(selected["brief_file"], selected["submitted_epoch"], 0)
+        if thread:
+            record_start(args.created_file, args.attempt_id, codex_thread=thread)
+            selected["codex_thread"] = thread
+            measure["codex_thread"] = thread
 
     for round_no in (1, 2):
         completed_replay(prompts)
