@@ -26,12 +26,14 @@ what is in force:
 None of those announce themselves. An assertion that costs one subprocess per
 commit is the cheap way to hear about them.
 
-Two rules, both about the gate rather than about content:
+Three rules, all about the gate rather than about content:
 
   hooks-absent    commit/push in a work tree whose pre-commit or pre-push is
                   missing, not executable, or not a leak-check hook.
   verify-bypassed commit/push carrying --no-verify, which turns the installed
                   hooks off for that call.
+  hooks-replaced commit/push carrying -c core.hooksPath=..., which replaces
+                  the configured hooks for that call.
 
 `--no-verify` is documented in the leak-check hooks as the emergency escape.
 It is an escape for the owner, at the owner's keyboard, having looked at the
@@ -60,6 +62,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 
@@ -67,9 +70,12 @@ import sys
 # value (`-C dir`, `-c k=v`). Matching the value explicitly is what lets
 # `git -C /some/repo commit` be recognised as a commit; a bare `(?:-\S+\s+)*`
 # stops at the path and misses it.
-_GIT_OPT = r"(?:-[cC]\s+\S+|--(?:git-dir|work-tree|namespace|exec-path)[= ]\S+|--\S+|-\w)"
-COMMIT_RE = re.compile(rf"\bgit\s+(?:{_GIT_OPT}\s+)*commit\b", re.I)
-PUSH_RE = re.compile(rf"\bgit\s+(?:{_GIT_OPT}\s+)*push\b", re.I)
+# Keep quoted and escaped values together when inspecting individual options.
+_GIT_WORD = r"(?:[^\s'\"\\;&|]|'[^']*'|\"[^\"]*\"|\\.)+"
+_GIT_OPT = rf"(?:-c\s*{_GIT_WORD}|-C\s+{_GIT_WORD}|--(?:git-dir|work-tree|namespace|exec-path)[= ]{_GIT_WORD}|--{_GIT_WORD}|-\w)"
+COMMIT_RE = re.compile(rf"\bgit\s+(?P<options>(?:{_GIT_OPT}\s+)*)commit\b", re.I)
+PUSH_RE = re.compile(rf"\bgit\s+(?P<options>(?:{_GIT_OPT}\s+)*)push\b", re.I)
+
 
 # `--no-verify` disables the hooks for both verbs. The short form does not:
 # `-n` is --no-verify for commit and --dry-run for push, and a dry run publishes
@@ -94,6 +100,17 @@ def invocation_args(command: str, match: re.Match[str]) -> str:
     tail = command[match.end():]
     separator = SEPARATOR_RE.search(tail)
     return tail[: separator.start()] if separator else tail
+
+
+def hooks_replaced(match: re.Match[str]) -> bool:
+    """Inspect only global options belonging to this commit or push."""
+    for option in re.finditer(_GIT_OPT, match.group("options")):
+        raw = option.group()
+        if raw.startswith("-c") and len(raw) > 2:
+            setting = shlex.split(raw[2:].lstrip())[0]
+            if setting.partition("=")[0].lower() == "core.hookspath":
+                return True
+    return False
 
 # Where the command says to run, when it says. Only a `cd` at the very front is
 # read: a `cd` in the middle of a chain may be conditional on what ran before
@@ -232,6 +249,17 @@ def main() -> int:
     is_push = push_match is not None
     if not (is_commit or is_push):
         return 0
+
+    if any(hooks_replaced(match) for pattern in (COMMIT_RE, PUSH_RE)
+           for match in pattern.finditer(command)):
+        print(
+            "git-gate: blocked [hooks-replaced] ── this command sets "
+            "core.hooksPath for the call, so the configured git hooks are "
+            "replaced for the call. Remove the per-call override and let "
+            "the configured hooks check the commit or push.",
+            file=sys.stderr,
+        )
+        return 2
 
     bypassed = False
     if commit_match is not None:
