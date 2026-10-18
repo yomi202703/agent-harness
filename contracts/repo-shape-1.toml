@@ -1,18 +1,11 @@
-# TODO row t-ah-20261015-132553 (d-ah-20261015-132529): the global repository shape gains contracts/ with lanes.jsonl; check_repo_shape requires both; setup_repo creates them idempotently. Owner: 「1OK」 (2026-10-15).
 lane = "repo-shape-1"
-owned_paths = ["harness/global/CLAUDE.md", "scripts/check_repo_shape.py", "scripts/setup_repo.py", "tests/test_check_repo_shape.py", "tests/test_setup_repo.py", "tests/EVIDENCE.jsonl"]
-forbidden_paths = ["contracts/**", "registry.toml", "docs/**"]
+row_id = "t-ah-20261015-132553"
+spec = "docs/specs/t-ah-20261015-132553.md"
+owned_paths = ["harness/global/CLAUDE.md", "scripts/check_repo_shape.py", "scripts/setup_repo.py", "tests/test_check_repo_shape.py", "tests/test_setup_repo.py", "tests/EVIDENCE.jsonl", "docs/specs/t-ah-20261015-132553.md"]
+forbidden_paths = ["contracts/**", "registry.toml"]
 on_deviation = "stop_and_report"
 
 [[acceptance]]
-name = "global-shape-names-contracts"
-command = ["grep", "-q", "contracts/", "harness/global/CLAUDE.md"]
-red_at_base = "harness/global/CLAUDE.md does not name contracts/ at base"
-
-[[acceptance]]
-name = "shape-tests"
-command = ["perl", "-e", "alarm shift; exec @ARGV or die", "600", "python3", "-m", "pytest", "-q", "tests/test_check_repo_shape.py", "tests/test_setup_repo.py"]
-
-[[acceptance]]
-name = "agent-harness-shape"
-command = ["python3", "scripts/check_repo_shape.py", "--root", "."]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261015-132553"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."
