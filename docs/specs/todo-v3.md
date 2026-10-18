@@ -151,7 +151,7 @@ Design の作成やレビューは実装開始条件ではない。
 | Spec の新規採用 | Owner |
 | Spec 内の未指定事項 | Agent |
 | 実装方法・ライブラリ・内部構造 | Agent |
-| 技術的なパス・Acceptance の調整 | Controller |
+| Acceptance の調整と Owned paths の機械的再導出 | Controller |
 | Lane の割り当て | Controller |
 | 実装上の依存関係の更新 | Controller |
 | 統合時 Reconciliation | Controller |
@@ -231,10 +231,12 @@ See `docs/specs/spec-writing.md` for writing and requesting a Spec.
 
 `python3 scripts/todo_v3.py owned --spec PATH` prints the sorted repository
 files named in Scope, plus their direct tracked referrers. References include
-paths, bare filenames and Python imports. Derivation excludes
+paths, bare filenames shared by no other file, and imports in Python files.
+Derivation excludes
 `docs/decisions/**`, `contracts/**`, archive directories and
 `docs/TODO.done.jsonl`. Missing files are allowed only when Scope explicitly
-names them for creation, for example `Create scripts/new_guard.py`.
+names them for creation, for example `Create scripts/new_guard.py`; such a
+path carries an extension or sits in an existing directory.
 `admit` writes this derived list even if the reply already has Owned paths;
 it takes no caller-supplied `--owned-path`. Headerless replies become Scope
 without paraphrasing (their level-two headings demoted one level), with the

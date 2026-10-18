@@ -60,3 +60,12 @@ creation clause), which the controller may correct through their hand-offs.
 A headerless reply that already holds a level-two execution heading such as
 Acceptance no longer fails admission with a duplicate heading: its headings are
 demoted inside the supplied Scope. Acceptance does not authorize landing.
+
+Review round 2: a creation clause qualifies only a path with an alphabetic
+extension or an existing parent directory, so option names, subcommands and
+versions are not derived or exempted, and a non-relative token is skipped
+rather than aborting derivation. A bare filename seeds or matches only when no
+other present, non-excluded file shares it, and imports are read only from
+Python files. The todo-v3 authority table now gives the Controller mechanical
+re-derivation rather than path adjustment; section 10.3 describes historical
+v2 migration and is unchanged.
