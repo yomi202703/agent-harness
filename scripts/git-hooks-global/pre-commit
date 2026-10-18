@@ -8,7 +8,7 @@
 # is EXCLUSIVE. Once it is set, git stops reading each repo's own .git/hooks
 # entirely, so pointing it straight at one gate silently disables whatever hooks
 # a cloned repo brought with it. This script runs the machine-wide gate first and
-# then runs opted-in governance checks and the tracked and untracked repository hooks.
+# then runs the decision-record check and the tracked and untracked repository hooks.
 #
 # A repo that needs something different sets its own local core.hooksPath, which
 # overrides this global one (agent-harness itself does exactly that to keep its
@@ -39,8 +39,8 @@ if [ -z "$leak_hook" ]; then
 fi
 sh "$leak_hook" || exit 1
 
-# --- 3. documentation roles: only repositories that opted in -----------------
-# The ledger half of this gate names every directory check_repo.py's LEDGER_DIRS
+# --- 3. append-only decisions: only repositories with a ledger ---------------
+# This gate names every directory check_repo.py's LEDGER_DIRS
 # names, not the first of them. Until 2026-10-02 it named `docs/decisions` alone,
 # so a repository whose ledger sat at `report/decisions` -- a name the checker
 # knows and tests against -- fell through: the commit passed at exit 0 while
@@ -57,10 +57,8 @@ sh "$leak_hook" || exit 1
 #
 # The duplication of the list between this shell gate and check_repo.py is
 # deliberate -- a gate that shells out to python to learn the list pays the
-# startup it exists to avoid -- and tests/test_hook_wiring.py refuses a gate
-# that stops naming all of them.
-if [ -n "$top" ] && { [ -f "$top/docs/TODO.jsonl" ] \
-     || [ -d "$top/docs/decisions" ] || [ -d "$top/report/decisions" ] \
+# startup it exists to avoid.
+if [ -n "$top" ] && { [ -d "$top/docs/decisions" ] || [ -d "$top/report/decisions" ] \
      || [ -d "$top/decisions" ]; }; then
   install="$(cd "$(dirname "$0")/../.." && pwd)"
   governance=""
