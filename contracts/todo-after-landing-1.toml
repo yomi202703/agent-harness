@@ -1,0 +1,11 @@
+lane = "todo-after-landing-1"
+row_id = "t-ah-20261018-000114"
+spec = "docs/specs/todo-v3-after-landing.md"
+owned_paths = ["skills/herdr-ops/scripts/**", "harness/farm/**", "docs/specs/todo-v3-after-landing.md"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261018-000114"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."
