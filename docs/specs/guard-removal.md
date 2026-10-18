@@ -30,9 +30,8 @@ Finished behaviour:
 - `scripts/check_doc_script_gate.py`
 - `scripts/check_skill_lifecycle.py`
 - `scripts/check_skill_policy.py`
-- `tests/test_hook_wiring.py`
+- `scripts/new_todo.py`
 - `tests/test_harness_guards.py`
-- `tests/test_check_todo.py`
 - `README.md`
 
 ## Acceptance
