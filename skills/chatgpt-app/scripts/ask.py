@@ -930,12 +930,20 @@ def _mark_click(clock):
     Written before the attempt says click=maybe, so a send killed at any
     point after leaves it behind. Only start_managed removes a record the
     send does not clear (_clear_click), after prepare_home empties the draft;
-    the reaper quits the instance without the idle delay.
+    the reaper quits the instance without the idle delay. Under the
+    lifecycle lock, so a claim that read the instance on its home has taken
+    its window before the record appears, and no claim takes one after.
     """
     if getattr(clock, "reply", False) or clock.port not in MANAGED_PORTS:
         return
-    clock.click_record = f"{_home_record(clock.port)}.click-{clock.attempt_id}"
-    durable_json(clock.click_record, {"port": clock.port})
+    lifecycle = WindowLock(clock.port, "lifecycle")
+    lifecycle.acquire(block=True)
+    try:
+        clock.click_record = (f"{_home_record(clock.port)}.click-"
+                              f"{clock.attempt_id}")
+        durable_json(clock.click_record, {"port": clock.port})
+    finally:
+        lifecycle.release()
 
 
 def _clear_click(clock):
