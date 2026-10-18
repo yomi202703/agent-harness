@@ -1,0 +1,11 @@
+lane = "chatgpt-module-1"
+row_id = "t-ah-20261019-012406"
+spec = "docs/specs/chatgpt-app-request-module.md"
+owned_paths = ["skills/chatgpt-app/**", "docs/specs/chatgpt-app-request-module.md"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261019-012406"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."
