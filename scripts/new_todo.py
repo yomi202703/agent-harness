@@ -37,8 +37,8 @@ the stdin row may carry `quote` itself instead of the flags, never both. A unit'
 each after the first lists the unit's previous initial row in `depends_on`
 (check_todo.admission_problem); every other further row carries `origin`.
 
-A v2 row is written with `checked` set to today. `renew` is the way an
-expired row stays (d-ah-20261011-124733): it reads exactly `{"kept": "..."}`,
+A v2 row is written with `checked` set to today. `renew` records that a row
+is still needed: it reads exactly `{"kept": "..."}`,
 refuses a missing or blank reason and a done row, and sets `checked` to today
 and `kept` to the reason, through the same receipt as `update`. `update` never
 writes `checked` or `kept`.
@@ -339,10 +339,10 @@ def update(queue: Path, row_id_value: str, changes: object, *, reviewer_ok: bool
 
 
 def renew(queue: Path, row_id_value: str, changes: object, today: date) -> None:
-    """V2 renewal only; v3 has no expiry."""
+    """V2 renewal only; v3 rows carry no checked/kept."""
     import todo_v3
     if todo_v3.v3_queue(queue):
-        raise SystemExit("v3 rows do not expire; no checked/kept renewal is needed")
+        raise SystemExit("v3 rows carry no checked/kept; renewal does not apply")
     if not isinstance(changes, dict) or set(changes) != {"kept"}:
         raise SystemExit('renew reads exactly {"kept": "why the row is still needed"}')
     kept = changes["kept"]
