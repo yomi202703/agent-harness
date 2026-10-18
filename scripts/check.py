@@ -48,7 +48,6 @@ def route_commands() -> list[list[str]]:
         # that had gone true on an unrelated string.
         [sys.executable, "scripts/run_todo_done.py", "docs/TODO.jsonl"],
         [sys.executable, "scripts/check_doc_roles.py"],
-        [sys.executable, "scripts/check_doc_script_gate.py"],
         # Added 2026-10-01 with the role split: the layer became an index plus
         # four conditional-read documents, and nothing checked that a pointer
         # could be followed. The one pointer that existed before resolved from

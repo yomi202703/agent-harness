@@ -2,7 +2,7 @@
 """Validate legacy, grill-run v2 and spec-driven v3 queues without executing checks.
 
 V3 delegates its structure and staged-write guard to todo_v3.py. It ignores
-the old policy, quotation, expiry and phase-admission rules described below,
+the old policy, quotation and phase-admission rules described below,
 which remain only for repositories still using legacy/v2 queues.
 
 A file adopts v2 when any row contains status, acceptance, reason or origin.
@@ -18,21 +18,6 @@ independent of line order (d-ah-20261007-031909).
 The receipt and supersession gates of d-ah-20261006-210203 landing 2,
 replaced in queue semantics by d-ah-20261007-021526, are unaffected here.
 
-A v2 row that is not done expires EXPIRY_DAYS days after its `checked` date,
-or after its id's date when it has none (d-ah-20261011-124733): a row checked
-on day D is expired from D+8 onward. The command always names every expired
-row. With --expired (the audit) it fails while any exists. By default, which is
-what the commit gate runs, it judges what the commit would record: it fails
-only when the index's queue differs from HEAD's by more than renewals
-(`checked`, `kept`) and closings (status to done or dropped), with expiry
-evaluated on
-the index's rows. Working-tree changes neither trigger nor satisfy it, a
-commit that leaves the queue alone is not refused, and renewing or closing is
-the way out. Outside git or with no HEAD the default does not fail on expiry.
-Expiry is the command's verdict alone: check_text and check_file leave it out,
-so the queue writer and run_todo_done.py can still renew and close an expired
-row. Today is --today or $CHECK_TODO_TODAY (YYYY-MM-DD), else the local date.
-
 A wait on another row or on a lane lives in `depends_on` (d-ah-20261011-135836).
 A v2 row that is not done and whose `body` or `reason` names the id of another
 row of the queue that is not done, while `depends_on` leaves that id out, is a
@@ -41,7 +26,7 @@ are ignored, as are the row's own `origin` and a row whose `depends_on` lists
 the citing row, since listing that one back would make a cycle
 (d-ah-20261011-151827). A `depends_on` cycle among two rows or more is
 refused wherever the queue is validated. With --waits (the audit) the command fails while any hidden wait
-exists. By default it judges the index against HEAD, as for expiry: it fails on
+exists. By default it judges the index against HEAD: it fails on
 hidden waits of rows the staged queue adds or modifies and names those of
 untouched rows without failing, so a commit that leaves the queue alone is
 never refused for one; outside git it names them all and passes. A
@@ -57,12 +42,11 @@ records it.
 `dropped` is the second terminal status (d-ah-20261011-142414): a row decided
 as won't-do ends there through new_todo.py drop, whose `reason` names a
 decision unit (d-...) that exists under the queue's decisions/units. A dropped
-row needs no acceptance, never expires and is never changed again; work that
+row needs no acceptance and is never changed again; work that
 comes back is a new row with `origin` naming it. A row that is neither done
 nor dropped and lists a dropped row in `depends_on` fails, because that wait
 can no longer be met. For hidden waits a dropped row is finished like a done
-one. The staged guard admits the move only with a script receipt, and the
-expiry gate counts it as a closing.
+one. The staged guard admits the move only with a script receipt.
 
 A row quotes the passage it builds (d-ah-20261007-111159). The rule is on for
 a v2 queue whose TODO.policy.json holds `quote_from`, a row id: every row whose
@@ -100,8 +84,7 @@ same commit, with the script's receipt for the queue it leaves, and refuses
 any other change to it. The guard judges the commit as the queue stood before
 the move (the staged queue plus the appended lines), so marking a row done and
 sweeping its vine in one commit is held to the same receipt rules as marking
-it done alone; that view is also the expiry gate's, so a sweep counts as a
-closing. The rows of both files are read together: a `depends_on` id found in
+it done alone. The rows of both files are read together: a `depends_on` id found in
 either resolves, a dropped row in either cannot be waited on, and an id is
 unique across both.
 """
@@ -145,7 +128,7 @@ V2_KEYS = frozenset({"id", "decision", "body", "p", "owned_paths",
                      "status", "acceptance", "depends_on", "origin", "reason",
                      "checked", "kept", "quote"})
 STATUSES = ("open", "waiting_owner", "blocked", "done", "dropped")
-# Statuses a row never leaves; neither expires nor is waited on.
+# Statuses a row never leaves and cannot be waited on.
 TERMINAL = ("done", "dropped")
 # A decision unit id cited in a dropped row's reason.
 CITED_UNIT_RE = re.compile(r"(?<![A-Za-z0-9_-])d-[a-z0-9]+-\d{8}-\d{3,}(?![A-Za-z0-9_-])")
@@ -156,10 +139,6 @@ INVENTORY_FIELDS = frozenset({"body", "p", "owned_paths", "acceptance"})
 UPDATE_FIELDS = frozenset({"status", "reason", "depends_on"})
 RENEW_FIELDS = frozenset({"checked", "kept"})
 MUTABLE = UPDATE_FIELDS | RENEW_FIELDS
-# One period for every row (d-ah-20261011-124733): expired once more than this
-# many whole days have passed since the row was last checked.
-EXPIRY_DAYS = 7
-TODAY_ENV = "CHECK_TODO_TODAY"
 # A row id as the queue writes it, cited anywhere in prose; only ids the queue
 # holds count, so the namespace is left open here. The boundaries are ASCII:
 # an id-like neighbour makes a longer token, any other (Japanese prose
@@ -167,7 +146,7 @@ TODAY_ENV = "CHECK_TODO_TODAY"
 CITED_ID_RE = re.compile(r"(?<![A-Za-z0-9_-])t-[a-z0-9]+-\d{8}-\d{6}(?![A-Za-z0-9_-])")
 PROSE_FIELDS = ("body", "reason")
 LANE_PREFIX = "lane:"
-# Lane names as contracts/lanes.jsonl writes them (e.g. todo-expiry-1).
+# Lane names as contracts/lanes.jsonl writes them.
 LANE_RE = re.compile(r"[a-z0-9]+(?:[-.][a-z0-9]+)*")
 LANES_FILE = Path("contracts") / "lanes.jsonl"
 DONE_PREFIXES = ("test ", "[ ", "grep -q ", "python3 ")
@@ -616,67 +595,6 @@ def parse_day(value: object) -> date | None:
         return date.fromisoformat(value)
     except ValueError:
         return None
-
-
-@dataclass(frozen=True)
-class Expired:
-    row_id: str
-    status: str
-    since: date
-    days: int
-
-
-def last_checked(row: dict) -> date | None:
-    """The row's `checked` date, else the date in its id; None for neither."""
-    if "checked" in row:
-        return parse_day(row["checked"])
-    if not is_row_id(row.get("id")):
-        return None
-    return datetime.strptime(row["id"][len("t-ah-"):len("t-ah-") + 8], "%Y%m%d").date()
-
-
-def expired_rows(text: str, today: date) -> list[Expired]:
-    """Every v2 row not done or dropped whose last check is more than
-    EXPIRY_DAYS ago.
-
-    A row the validator refuses (no id, bad `checked`) is left to it.
-    """
-    if queue_shape(text) != "v2":
-        return []
-    out: list[Expired] = []
-    for row in _rows_by_id(text).values():
-        if row.get("status") in TERMINAL:
-            continue
-        since = last_checked(row)
-        if since is not None and (today - since).days > EXPIRY_DAYS:
-            out.append(Expired(row["id"], str(row.get("status")), since,
-                               (today - since).days))
-    return out
-
-
-def changes_beyond_renewal(head: str | None, text: str | None) -> bool:
-    """True when `text` differs from HEAD's queue other than by rows whose
-    `checked`/`kept` changed, whose status became done, or which were dropped
-    (status and reason); line order is not a change. False where there is no
-    HEAD queue or no text to compare."""
-    if head is None or text is None:
-        return False
-    before, after = _rows_by_id(head), _rows_by_id(text)
-    if (set(before) != set(after) or len(after) != len(text.splitlines())
-            or len(before) != len(head.splitlines())):
-        return True
-    for row_id, row in after.items():
-        old = before[row_id]
-        for field in set(row) | set(old):
-            if row.get(field) == old.get(field) or field in RENEW_FIELDS:
-                continue
-            if field == "status" and row.get("status") in TERMINAL:
-                continue
-            if (field == "reason" and row.get("status") == "dropped"
-                    and old.get("status") != "dropped"):
-                continue
-            return True
-    return False
 
 
 @dataclass(frozen=True)
@@ -1180,7 +1098,7 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
     cannot rewrite a row HEAD holds.  Outside git, before the first commit, or
     with the queue untracked there is nothing to compare.
     """
-    # V3 no longer uses policy, quotation, expiry, or v2 admission gates. The
+    # V3 no longer uses policy, quotation, or v2 admission gates. The
     # index and archive still protect structural validity and scripted writes.
     import todo_v3
     # The archive sits where todo_v3 writes it, relative to the queue's root.
@@ -1435,61 +1353,12 @@ def check_file(path: Path, *, staged: bool = True) -> Result:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path", nargs="?", type=Path, metavar="PATH")
-    parser.add_argument("--today", metavar="YYYY-MM-DD",
-                        help=f"the day expiry is judged on (default: ${TODAY_ENV}, "
-                             "else the local date)")
-    parser.add_argument("--expired", action="store_true",
-                        help="the audit of d-ah-20261011-124733: fail while any "
-                             "row of the given file is expired, whatever changed "
-                             "(by default expiry fails only when the staged queue "
-                             "changes HEAD's by more than renewals and closings)")
     parser.add_argument("--waits", action="store_true",
                         help="the audit of d-ah-20261011-135836: fail while any "
                              "unfinished row cites an unfinished row id outside "
                              "its depends_on (by default only rows the staged "
                              "queue adds or modifies fail)")
     return parser
-
-
-def expiry(path: Path, today: date, audit: bool) -> Result:
-    """Name every expired row.
-
-    The audit judges the working file and fails while any row is expired.
-    By default expiry judges what the commit would record: the index's rows,
-    failing only when the index's queue differs from HEAD's other than by
-    renewals and closings.  Working-tree changes neither trigger nor satisfy
-    it, an index queue equal to HEAD's passes, so a commit that does not
-    change the queue is not refused, and renewing or closing stays the way
-    out.  Outside git, with no HEAD queue or no staged queue, the default
-    names the working file's expired rows and passes.
-    """
-    view = None if audit else git_view(path)
-    if view is not None and view.head_queue is not None and view.staged_queue is not None:
-        text = view.staged_queue
-    else:
-        try:
-            text = read_utf8(path)
-        except (OSError, UnicodeError, ValueError):
-            return Result()
-    found = expired_rows(text, today)
-    if not found:
-        return Result()
-    lines = tuple(
-        f"{path}: expired row {item.row_id} ({item.status}): {item.days} days "
-        f"since checked {item.since.isoformat()}, more than {EXPIRY_DAYS}; "
-        "renew it with a reason (new_todo.py renew) or close it"
-        for item in found)
-    if audit:
-        return Result(violations=lines)
-    # A sweep follows from a closing, so the queue is compared as it stood
-    # before rows moved to TODO.done.jsonl.
-    if view is not None and changes_beyond_renewal(view.head_queue,
-                                                   queue_before_move(view)):
-        return Result(violations=lines + (
-            f"{path}: the staged queue changes more than renewals and closings "
-            "while rows are expired; renew or close them first",))
-    print("\n".join(lines), file=sys.stderr)
-    return Result()
 
 
 def waits(path: Path, audit: bool) -> Result:
@@ -1531,20 +1400,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.path is None:
         print("check_todo.py: no path given", file=sys.stderr)
         return 2
-    given = args.today if args.today is not None else os.environ.get(TODAY_ENV)
-    today = parse_day(given) if given is not None else date.today()
-    if today is None:
-        print(f"check_todo.py: today {given!r} is not a YYYY-MM-DD date",
-              file=sys.stderr)
-        return 2
-
     result = check_file(args.path)
     if not result.errors and result.shape != "v3":
-        late = expiry(args.path, today, args.expired)
         hidden = waits(args.path, args.waits)
         result = Result(row_count=result.row_count, shape=result.shape,
-                        violations=result.violations + late.violations
-                        + hidden.violations)
+                        violations=result.violations + hidden.violations)
     for message in result.violations:
         print(message, file=sys.stderr)
     for message in result.errors:
