@@ -17,13 +17,23 @@ Finished behaviour:
 
 ## Owned paths
 
-- `harness/hooks/**`
+- `harness/hooks/skill_lifecycle_guard.py`
 - `harness/config/**`
 - `harness/generated/**`
-- `harness/global/**`
-- `harness/farm/**`
-- `scripts/**`
-- `tests/**`
+- `harness/global/reference/**`
+- `harness/farm/integrate.py`
+- `scripts/git-hooks/**`
+- `scripts/git-hooks-global/**`
+- `scripts/governance_gate.py`
+- `scripts/governance_docs.py`
+- `scripts/check.py`
+- `scripts/check_todo.py`
+- `scripts/check_doc_script_gate.py`
+- `scripts/check_skill_lifecycle.py`
+- `scripts/check_skill_policy.py`
+- `tests/test_hook_wiring.py`
+- `tests/test_harness_guards.py`
+- `tests/test_check_todo.py`
 - `README.md`
 
 ## Acceptance
