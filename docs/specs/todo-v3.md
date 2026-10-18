@@ -438,7 +438,7 @@ Farm Lane で実行中かどうかは既存の Lane 管理で判定する。
 
 **blocked**
 
-必要なリソースや実行条件が客観的に欠け、Controller と Agent が代替手段を試しても進められない状態。
+Required resources or execution conditions are objectively unavailable, and execution cannot proceed. Report the concrete reason as `blocked`; attempting alternatives is not required. Use an alternative only when the Spec or an existing contract leads to it (d-ah-20261018-042132).
 
 単なる仕様の曖昧さは `blocked` の理由にならない。
 
