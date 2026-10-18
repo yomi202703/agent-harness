@@ -100,7 +100,7 @@ def policy(event, retry_count=0):
 NEXT = {
     "needs_decision": "Record an answer for the question key with --resolve-key, then use --resume.",
     "died": "Retry this round once with --retry, preserving its number and commits.",
-    "exhausted": "The row goes to the owner; no resume or retry is allowed.",
+    "exhausted": "The session handles the exhausted row; no resume or retry is allowed in this round directory.",
     "terminal": "Inspect the named cause; no resume or retry is allowed in this round directory.",
 }
 
@@ -109,7 +109,7 @@ def persist_stop(record, error, event):
     state = policy(event, record.get("retry_count", 0))
     error = {**error, **fields(event)}
     if state == "exhausted":
-        error = {"code": "round_retry_exhausted", "message": "this round's retry failed; the row goes to the owner",
+        error = {"code": "round_retry_exhausted", "message": "this round's retry failed; the session handles the exhausted row",
                  "cause": error, **fields(event)}
     error.update(stop_state=state, next=NEXT[state])
     record.update(stop_state=state, error=error, exit_code=12 if state == "needs_decision" else 2)

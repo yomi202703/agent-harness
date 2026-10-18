@@ -690,7 +690,7 @@ def test_review_reports_and_outside_findings_preserve_main_tolerance():
     assert first['left_behind'] is True
     unmarked = V.parse_report((prefix + finding + ' same_theme_as: 1:1 invalid\n').encode(), {'1:1'})
     assert unmarked['findings'] == [{'finding': finding}] and not unmarked['left_behind']
-    assert ROUND.escalation_of({'escalation': {'to': 'owner'}}) == 'owner'
+    assert ROUND.escalation_of({'escalation': {'to': 'owner'}}) == 'orchestrator'
     with pytest.raises(O.Unreadable):
         O.findings_of({'complete': True, 'findings': [{}]})
     with pytest.raises(O.Incomplete):

@@ -6,7 +6,7 @@ label last; --prior-findings supplies the JSON list of existing earlier ids
 (`id` and `finding`). The label is exactly one of (d-ah-20261010-130955):
 
 - `left_behind`: the earlier finding's defect is still there after the fix round
-  meant to close it; this is a recurrence, and the owner decides it;
+  meant to close it; the session changes its approach (d-ah-20261018-042134);
 - `introduced`: a new defect the fix created;
 - `moved`: the earlier defect, now at another site.
 

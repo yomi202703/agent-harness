@@ -34,26 +34,23 @@ Findings retain review_summary's text in `finding`; `prior` lists R:I references
 the labels left_behind, introduced and moved. `repeats` counts marked findings.
 A failing acceptance test that was handed to this round is labelled
 left_behind by the script. Ids are <loop round>:<index> over the open items.
-An item is followed to its root through left_behind and moved marks. The
-first left_behind on a root goes to the orchestrator (exit 14): the next round
+An item is followed to its root through left_behind and moved marks. Each left_behind on a root goes to the orchestrator (exit 14): the next round
 is refused until the session passes --approach-brief FILE, a JSON array of
 handed item ids and verbatim quotations from any file tracked at the lane's base
 (d-ah-20261017-022706; a split or a proposed decision change happens outside
-this script and starts no writer). A left_behind on a root that already went to the
-orchestrator goes to the owner (exit 13): the next round is refused until the
-owner's word is passed as --owner-continue. An introduced or moved repeat is an
-ordinary open item.
+this script and starts no writer). Repeated left_behind on the same root uses
+the same session approach-brief requirement. The owner decides Spec changes, undelegated
+acts and landing. An introduced or moved repeat is an ordinary open item.
 
 Exit codes: 0 done; 10 open items; 11 open items with a blocking one;
-12 needs_decision; 13 left_behind for the owner; 14 left_behind for the
-orchestrator; 2 died, exhausted or terminal, with code/message/next. Persisted stop_state
-controls recovery: only an answered needs_decision resumes; only died retries.
+12 needs_decision; 14 left_behind for the orchestrator; 2 died, exhausted or
+terminal, with code/message/next. Persisted stop_state controls recovery: only an answered needs_decision resumes; only died retries.
 Output is one JSON envelope capped at 1024 bytes, overflow at detail_path.
 Records are published atomically at allocation and every stage, including errors.
 Questions preserve tabs for the caller; only recorded answers are replayed.
 Use --resume after the caller records the question's answer with
 --resolve-key. Use --retry once for a died round, keeping its number and commits;
-a failed retry is exhausted and goes to the owner. Terminal refusals permit
+a failed retry is exhausted and the session handles it. Terminal refusals permit
 neither recovery flag. Each worker has a 60-minute deadline.
 Completed reviews clean up only that round's ledger tabs, never the worktree.
 Nothing lands a branch.
@@ -82,7 +79,6 @@ import wait_any as A
 VERB = "round"
 SCRIPTS = Path(__file__).resolve().parent
 EXITS = {"ok": 0, "changes-needed": 10, "blocking": 11}
-LEFT_BEHIND_EXIT = 13
 ORCHESTRATOR_EXIT = 14
 STOP_STATES = {"needs_decision", "died", "exhausted", "terminal"}
 DEFAULT_TIMEOUT_MS = 60 * 60 * 1000
@@ -349,7 +345,7 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
             if deadline is not None:
                 remaining = int((deadline - time.time()) * 1000)
                 if remaining <= 0:
-                    refuse("timeout", "worker did not report before its deadline", "Retry this round once with --retry; after that ask the owner.", F.TRANSIENT_FAILURE)
+                    refuse("timeout", "worker did not report before its deadline", "Retry this round once with --retry; after that the session handles the exhausted row.", F.TRANSIENT_FAILURE)
                 options = ["--timeout-ms", min(remaining, 30000)]
             batch = call("wait_any.py", "--created-file", ledger, "--after-seq", cutoff, *options)
         checkpoint(batch["last_seq"])
@@ -465,7 +461,7 @@ def worker_role(stage):
 def prepare_retry(args, record, save):
     if record.get("retry_count", 0) >= 1:
         refuse("round_retry_exhausted", "this round has already been retried once",
-               "The row goes to the owner; keep this round record and its commits.", F.TRANSIENT_FAILURE)
+               "The session handles the exhausted row; keep this round record and its commits.", F.TRANSIENT_FAILURE)
     ledger = record["paths"].get("ledger")
     if ledger and Path(ledger).exists():
         saved = C.load_ledger(ledger)
@@ -682,19 +678,14 @@ def run(args, previous, record, save, resume=False):
                    F.TRANSIENT_FAILURE)
         save()
     record["cleanup"] = call("cleanup.py", "--created-file", ledger)
-    escalation = (record.get("escalation") or {}).get("to")
+    escalation = escalation_of(record)
     record.update(stage="complete", stop_state=None, exit_code=(
-        LEFT_BEHIND_EXIT if escalation == "owner" else ORCHESTRATOR_EXIT if escalation == "orchestrator"
-        else EXITS[record["verdict"]]))
-    if escalation == "owner":
-        record["next"] = ("A left_behind item that already went to the orchestrator is left behind again; "
-                          "the owner decides it (d-ah-20261010-161500 R5). Run the next round with "
-                          "--owner-continue only on their word.")
-    elif escalation == "orchestrator":
-        record["next"] = ("A first left_behind goes to the orchestrator (R5): change the approach within the "
-                          "row's requirements and acceptance, by a structured quotation brief passed as "
-                          "--approach-brief FILE, a split of the row, or a proposed decision change for the "
-                          "owner. Never start a writer again.")
+        ORCHESTRATOR_EXIT if escalation == "orchestrator" else EXITS[record["verdict"]]))
+    if escalation == "orchestrator":
+        record["next"] = ("A left_behind goes to the session: change the approach within the "
+                          "row's requirements and acceptance with a structured quotation brief passed as "
+                          "--approach-brief FILE. Spec changes, undelegated acts and landing remain the "
+                          "owner's. Never start a writer again.")
     save()
 
 
@@ -834,12 +825,9 @@ def judge(args, previous, record):
     record["left_behind"] = bool(behind)
     record["left_behind_items"] = [{"id": item["id"], "same_theme_as": item["same_theme_as"],
                                     "root": root_of(item["same_theme_as"], rows)} for item in behind]
-    orchestrated = {root for old in previous for root in (old.get("escalation") or {}).get("roots", [])}
     roots = sorted({item["root"] for item in record["left_behind_items"]})
     if roots:
-        # A repeat before landing is not a RECURRENCE (Spec 7.5): Spec rows stay with the controller.
-        owner = orchestrated & set(roots) and not S.row(args.worktree, args.row)
-        record["escalation"] = {"to": "owner" if owner else "orchestrator", "roots": roots}
+        record["escalation"] = {"to": "orchestrator", "roots": roots}
     record["done"] = (not items and record["outside"].get("complete") is True and not record["outside"]["findings"]
                       and record["acceptance"]["passed"] and record.get("clean", False)
                       and record["outside"]["commit"] == record["acceptance"]["commit"] == record["judged_commit"])
@@ -977,15 +965,15 @@ def history(directory):
         raise refusal
 
 
-ARG_DEFAULTS = {"owner_continue": False, "approach_brief": None, "round_offset": 0,
+ARG_DEFAULTS = {"approach_brief": None, "round_offset": 0,
                 "acceptance_timeout_ms": ACCEPTANCE_TIMEOUT_MS, "outside_timeout_ms": OUTSIDE_TIMEOUT_MS}
 
 
 def escalation_of(record):
-    """R5's pending hand-off after a completed round; a legacy left_behind went to the owner."""
-    if record.get("escalation"):
-        return record["escalation"]["to"]
-    return "owner" if record.get("left_behind") is True and "open_items" not in record else None
+    """Pending session hand-off, including records made under the old owner stop."""
+    if record.get("escalation") or (record.get("left_behind") is True and "open_items" not in record):
+        return "orchestrator"
+    return None
 
 
 def drive(args, directory):
@@ -1009,21 +997,13 @@ def drive(args, directory):
                        "Pass the round offset the directory was started with.")
         record = previous[-1] if previous and previous[-1]["stage"] != "complete" else None
         pending = escalation_of(previous[-1]) if not record and previous else None
-        recurrence = pending == "owner"
-        owner_continue = args.owner_continue
-        if recurrence and not owner_continue:
-            refuse("round_left_behind", f"round {previous[-1]['round']} found a left_behind recurrence",
-                   "The owner decides it; pass --owner-continue only on their word.")
-        if owner_continue and not recurrence:
-            refuse("round_owner_continue", "there is no left_behind round to continue past",
-                   "Omit --owner-continue.")
         if pending == "orchestrator" and not args.approach_brief:
             refuse("round_left_behind_orchestrator",
-                   f"round {previous[-1]['round']} found a first left_behind; the orchestrator changes the approach",
-                   "Pass a structured quotation brief as --approach-brief FILE, or split the row or propose a "
-                   "decision change to the owner; never start a writer again.")
+                   f"round {previous[-1]['round']} found a left_behind; the orchestrator changes the approach",
+                   "Pass a structured quotation brief as --approach-brief FILE; propose a Spec change "
+                   "to the owner only if needed. Never start a writer again.")
         if args.approach_brief and pending != "orchestrator":
-            refuse("round_approach_brief", "there is no first left_behind awaiting the orchestrator",
+            refuse("round_approach_brief", "there is no left_behind awaiting the orchestrator",
                    "Omit --approach-brief.")
         if record:
             path = directory / f"round-{record['round']}.json"
@@ -1090,7 +1070,7 @@ def drive(args, directory):
                 entries = approach_entries(args, entries, previous,
                                            {"round": number, "loop_round": args.round_offset + number})
                 change = {"kind": "reviewer_brief", "after_round": loop_round(previous[-1]),
-                          "roots": previous[-1]["escalation"]["roots"], "path": str(args.approach_brief),
+                          "roots": (previous[-1].get("escalation") or {}).get("roots", []), "path": str(args.approach_brief),
                           "entries": entries}
             number_in_loop = args.round_offset + number
             record = {**identity, "round": number, "loop_round": number_in_loop,
@@ -1098,7 +1078,7 @@ def drive(args, directory):
                       "roles": LEGACY_ROLES if number_in_loop == 1 else ["reviewer"],
                       "stage": "allocated", "stop_state": None, "verdict": None,
                       "retry_count": 0, "retries": [], "checks": None, "diffstat": None, "findings": [], "repeats": 0,
-                      "left_behind": False, **({"owner_continued": previous[-1]["round"]} if recurrence else {}),
+                      "left_behind": False,
                       **({"approach_change": change} if change else {}),
                       "writer": {"kind": args.writer_kind, "model": None},
                       "reviewer": {"kind": "claude" if args.writer_kind == "codex" else "codex", "model": None},
@@ -1137,10 +1117,8 @@ def main(argv=None):
     recovery = parser.add_mutually_exclusive_group()
     recovery.add_argument("--resume", action="store_true", help="resume needs_decision after its keyed answer was recorded")
     recovery.add_argument("--retry", action="store_true", help="retry a died round once, preserving its number and commits")
-    recovery.add_argument("--owner-continue", action="store_true",
-                          help="start the round after a left_behind round, on the owner's decision")
     recovery.add_argument("--approach-brief", metavar="FILE",
-                          help="JSON array of {item_id, quote: {file, text}} after a first left_behind (exit 14)")
+                          help="JSON array of {item_id, quote: {file, text}} after a left_behind (exit 14)")
     parser.add_argument("--round-offset", type=int, default=0,
                         help="loop rounds before this directory's first (grill-run's controller); 0 by default")
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS, help="deadline per writer/reviewer (default 3600000)")
