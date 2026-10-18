@@ -143,17 +143,28 @@ SHELL_SCRIPT_RE = re.compile(r"(?:\b(?:ba|z|da|k)?sh(?:\s+-\w+)*\s+-\w*c\w*|\bev
 
 def _runs(command: str, pos: int) -> bool:
     """Whether the text at `pos` is in a position the shell would execute."""
-    quote, opened, i = None, 0, 0
+    # `$(...)` and backticks inside double quotes still run, so a double quote
+    # met within one does not close the outer word.
+    quote, opened, i, depth, backtick = None, 0, 0, 0, False
     while i < pos:
         char = command[i]
         if char == "\\" and quote != "'":
             i += 2
             continue
-        if quote is None and char in "'\"":
+        if quote == '"' and command.startswith("$(", i):
+            depth += 1
+            i += 1
+        elif quote == '"' and char == ")" and depth:
+            depth -= 1
+        elif quote == '"' and char == "`":
+            backtick = not backtick
+        elif quote is None and char in "'\"":
             quote, opened = char, i
-        elif char == quote:
+        elif char == quote and not (depth or backtick):
             quote = None
         i += 1
+    if quote == '"' and (depth or backtick):
+        return True
     return quote is None or bool(SHELL_SCRIPT_RE.search(command[:opened]))
 
 
