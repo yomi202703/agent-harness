@@ -122,7 +122,8 @@ def invocation_args(command: str, match: re.Match[str]) -> str:
 # line that merely prints such a string is not refused, and a prefix that
 # belongs to another command (`K=v other; git commit`) never reaches git. A
 # GIT_CONFIG_PARAMETERS value is read as one shell word, so an earlier entry
-# whose value holds a space does not hide a later key. A config name may hold `-`, so `core.hooksPath-x` is another key.
+# whose value holds a space does not hide a later key. A config name may hold
+# `-`, so `core.hooksPath-x` is another key.
 HOOKS_PATH_RE = re.compile(r"(?<!\S)(?:-c|--config-env[= ])\s*core\.hookspath(?![\w.-])", re.I)
 HOOKS_PATH_NAME_RE = re.compile(r"(?<![\w.-])core\.hookspath(?![\w.-])", re.I)
 ASSIGN_CHAIN_RE = re.compile(
