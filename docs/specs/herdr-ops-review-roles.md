@@ -26,3 +26,8 @@ No new permanent tests. Re-submitted findings and the closures the outside check
 ## Agent discretion
 
 Apply docs/specs/todo-v3.md.
+
+## Execution notes
+
+Reconciliation e62d6b9f8d8eed8bf8e9db902f458138d0a75066 t-ah-20261018-042228 DONE: herdr-ops review roles: fixing reviewer owns findings; landed on the owner's word
+
