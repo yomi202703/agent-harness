@@ -4712,8 +4712,12 @@ def _send_bounded(clock, args, prompt_file, port, window, pinned, show_after,
             if getattr(clock, "click_record", None) \
                     and time.monotonic() >= clock.deadline:
                 # Past the deadline too, with the alarm off: only the reaper
-                # quits this instance.
-                start_reaper()
+                # quits this instance. The send's exit code stands if it
+                # cannot start; the next start_reaper call starts one.
+                try:
+                    start_reaper()
+                except OSError:
+                    pass
 
 
 def _send_input(clock, args, prompt_file, port, window, pinned, show_after,
