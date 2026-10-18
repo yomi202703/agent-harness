@@ -22,3 +22,40 @@ Finished behaviour:
 ## Acceptance
 
 `bash -c 'out=$(python3 scripts/todo_v3.py owned --spec docs/specs/guard-removal.md) && echo "$out" | grep -qx scripts/new_todo.py && echo "$out" | grep -qx scripts/check_todo.py && ! echo "$out" | grep -qx tests/test_check_todo.py && ! echo "$out" | grep -q "^docs/decisions/"'`
+
+## Execution notes
+
+Lane `owned-derive-1` implements `owned` and admission-time derivation in
+`scripts/todo_v3.py`. Scope supplies existing full paths or bare filenames and
+explicit creation clauses. Derivation takes one reference step over tracked,
+present files, recognizing literal paths, relative links, filenames and Python
+imports (including qualified, relative and package imports). Results are sorted
+and deduplicated. Decision records, contracts, archive directories and swept
+TODO history are excluded. No wildcard ownership is invented when Scope names
+no files. New files use explicit clauses such as `Create scripts/new_guard.py`;
+negated creation and mere missing-path mentions do not qualify.
+
+Admission replaces an existing Owned paths section or supplies it with missing
+execution headings; the CLI no longer accepts `--owned-path`. Complete specs
+retain their other sections. Headerless replies supply Scope without
+paraphrasing and retain the original under Source text. Explicit validation
+checks each ownership glob against tracked files, allowing exact Scope creation
+declarations. General spec readers retain their existing structural behavior,
+so acceptance, reconciliation and historical migration do not gain an unrelated
+whole-queue prerequisite. The current writing and execution docs now describe
+derivation before lane opening and reopening for an ownership gap.
+
+The specified Acceptance passes, including through the normal acceptance
+adapter. Disposable Git repositories exercised direct references and imports,
+relative links, exclusions, missing files, explicit creation, unmatched-path
+rejection, admission of complete/partial/headerless replies, source retention
+and idempotent admission. The existing governance completion/receipt regression
+passed. No permanent tests, TODO changes or decision records were added.
+
+Whole-queue `validate` now exposes nine pre-existing unmatched ownership paths
+in six other specs: retired `skills/grill-run/**` in two migrated specs, six
+missing test/manual paths in three migrated specs, and
+`harness/hooks/human_input_stale.py` in `docs/specs/human-input-stale.md` without
+a Scope creation declaration. These specs are outside this lane's ownership;
+the controller must correct their hand-offs. This lane's three edited specs
+pass individual ownership validation. Acceptance does not authorize landing.

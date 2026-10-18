@@ -254,6 +254,121 @@ def farm_modules():
     return scope, collision_check
 
 
+def tracked_files(root: Path) -> list[str]:
+    names = git(root, "ls-files", "--cached", "-z").stdout.decode("utf-8").split("\0")
+    return sorted(set(names) - {""})
+
+
+def ownership_excluded(path: str) -> bool:
+    parts = PurePosixPath(path).parts
+    return (path.startswith(("docs/decisions/", "contracts/"))
+            or any(part.lower() in {"archive", "archives", "_archive"} for part in parts[:-1])
+            or path == "docs/TODO.done.jsonl")
+
+
+def named_file_pattern(names) -> re.Pattern:
+    # Full paths and bare filenames are distinct: naming other/check.py must
+    # not also select scripts/check.py. A final prose period is punctuation.
+    alternatives = "|".join(re.escape(name) for name in sorted(set(names), key=lambda n: (-len(n), n)))
+    return re.compile(r"(?<![\w./-])(?:" + alternatives + r")(?![\w/-]|\.[\w])")
+
+
+def created_paths(scope: str) -> set[str]:
+    """Explicit file-creation clauses, not arbitrary missing path mentions."""
+    paths = set()
+    token = r"[\w.-]+(?:/[\w.-]+)*"
+    before = re.compile(
+        r"\b(?:create|add|introduce|write)\s+"
+        r"(?:(?:a|an|the|new|file|script|module|at|named|called)\s+)*[\x60\"']?$", re.I)
+    after = re.compile(
+        r"^[\x60\"']?\s+(?:(?:is|will be|must be|should be|as)\s+)?"
+        r"(?:created|a (?:new )?file to create|a new file)\b", re.I)
+    negative = re.compile(r"\b(?:not|never|no|without|avoid)\b|n't\b", re.I)
+    candidates = r"`([^`\n]+)`|(?<![\w./*?\[\]-])(" + token + r")(?![\w./*?\[\]-])"
+    for match in re.finditer(candidates, scope):
+        name = (match.group(1) or match.group(2)).rstrip(".")
+        if any(char in name for char in "*?[]") or name.endswith("/"):
+            continue
+        if "/" not in name and not PurePosixPath(name).suffix and match.group(1) is None:
+            continue
+        # Restrict creation language to this clause; another sentence saying
+        # 'create' cannot authorize a typo elsewhere in Scope.
+        left = re.split(r"[\n;.!?](?:\s|$)", scope[:match.start()])[-1]
+        end = match.end() - (len(match.group(2)) - len(name) if match.group(2) else 0)
+        right = re.split(r"[\n;.!?](?:\s|$)", scope[end:])[0]
+        if negative.search(left):
+            continue
+        if before.search(left) or after.search(right):
+            paths.add(normal_path(name))
+    return paths
+
+
+def imported_modules(text: str, path: str) -> set[str]:
+    modules = set()
+    imports = r"^\s*(?:from\s+([\w.]+)\s+)?import\s+(\([^)]*\)|[^\n;]+)"
+    for match in re.finditer(imports, text, re.M):
+        prefix = match.group(1) or ""
+        if prefix.startswith("."):
+            level = len(prefix) - len(prefix.lstrip("."))
+            package = PurePosixPath(path).parent.parts
+            prefix = ".".join((*package[:len(package) - level + 1], prefix.lstrip("."))).rstrip(".")
+        if prefix:
+            modules.add(prefix)
+        names = re.sub(r"#[^\n]*", "", match.group(2)).strip("() \n\t")
+        for item in names.split(","):
+            name = item.strip().split()
+            if name:
+                modules.add(f"{prefix}.{name[0]}" if prefix else name[0])
+    return {".".join(module.split(".")[:end]) for module in modules
+            for end in range(1, len(module.split(".")) + 1)}
+
+
+def derived_owned_paths(root: Path, text: str) -> list[str]:
+    scope = sections(text).get("Scope", "")
+    if not scope:
+        raise V3Error("ownership derivation requires a nonempty ## Scope naming repository files")
+    files = [name for name in tracked_files(root) if not ownership_excluded(name)
+             and ((root / name).is_file() or (root / name).is_symlink())]
+    seeds = {name for name in files
+             if named_file_pattern([name, "./" + name, PurePosixPath(name).name]).search(scope)}
+    seeds |= {name for name in created_paths(scope) if not ownership_excluded(name)}
+    if not seeds:
+        raise V3Error("Scope names no repository files or explicit files to create")
+    names, modules = set(), set()
+    for name in seeds:
+        path = PurePosixPath(name)
+        names.update((name, "./" + name, path.name))
+        if path.suffix == ".py":
+            qualified = path.with_suffix("").as_posix().replace("/", ".")
+            names.add(qualified)
+            modules.update((path.stem, qualified))
+            if path.name == "__init__.py":
+                modules.add(path.parent.as_posix().replace("/", "."))
+    references = named_file_pattern(names)
+    owned = set(seeds)
+    for name in files:
+        path = root / name
+        try:
+            content = os.readlink(path) if path.is_symlink() else read_utf8(path)
+        except UnicodeError:
+            continue  # Binary tracked files contain no textual references.
+        relative_names = {os.path.relpath(seed, PurePosixPath(name).parent.as_posix()) for seed in seeds}
+        if (references.search(content) or modules.intersection(imported_modules(content, name))
+                or named_file_pattern(relative_names).search(content)):
+            owned.add(name)
+    return sorted(owned)
+
+
+def validate_owned_paths(root: Path, patterns: list[str], scope: str):
+    tracked = tracked_files(root)
+    created = created_paths(scope)
+    matcher = farm_modules()[0]
+    for pattern in patterns:
+        if pattern not in created and not any(matcher.matches(name, [pattern]) for name in tracked):
+            raise V3Error(f"Owned path {pattern!r} matches no tracked file; "
+                          "Scope must explicitly name an untracked file to create")
+
+
 @dataclass(frozen=True)
 class Spec:
     path: str
@@ -963,14 +1078,18 @@ def add_note(text: str, note: str) -> str:
 def execution_header(text: str, *, paths=None, acceptance=None) -> str:
     """Supply execution metadata while preserving the entire original reply."""
     parts = sections(text)
+    paths_text = "\n".join(f"- `{p}`" for p in paths) if paths is not None else parts.get("Owned paths", "")
     if all(parts.get(h, "").strip() for h in HEADINGS):
-        return text
+        headers = header_positions(text)
+        for index, (name, start, body) in enumerate(headers):
+            if name == "Owned paths":
+                end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
+                return text[:body] + "\n" + paths_text + "\n\n" + text[end:]
     check = parts.get("Acceptance") or acceptance
     if not check:
         raise V3Error("controller must supply --acceptance for a spec missing its execution check")
-    paths_text = parts.get("Owned paths") or "\n".join(f"- `{p}`" for p in (paths or ["**"]))
     values = {
-        "Scope": parts.get("Scope") or "Implement the requirements and observable completion conditions in Source text.",
+        "Scope": parts.get("Scope") or text.strip(),
         "Owned paths": paths_text,
         "Acceptance": check if check.strip().startswith(("`", "```")) else f"`{check}`",
     }
@@ -1037,14 +1156,18 @@ def resolve_input(root: Path, identity: str, owner_words: str):
         return item
 
 
-def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN", paths=None, acceptance=None):
+def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN", acceptance=None):
     """Register an owner-adopted spec; no review or Design prerequisite."""
     if not owner_words.strip() or not why.strip():
         raise V3Error("root admission requires the owner's adoption words and reason")
     normal_path(path, spec=True)
     original = file_text(root, path)
-    prepared = execution_header(original, paths=paths, acceptance=acceptance)
+    # Headerless replies become Scope without paraphrasing; ownership always
+    # comes from that Scope, never a caller's list or the old Owned paths.
+    scope_text = original if sections(original).get("Scope") else "## Scope\n\n" + original
+    prepared = execution_header(original, paths=derived_owned_paths(root, scope_text), acceptance=acceptance)
     spec = read_spec(root, path, {path: prepared})
+    validate_owned_paths(root, spec.owned_paths, sections(prepared)["Scope"])
     queue = root / QUEUE
     with queue_lock(root):
         before = read_utf8(queue)
@@ -1160,7 +1283,7 @@ def staged_issues(queue: Path, view) -> list[str]:
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="mode", required=True)
-    for name in ("validate", "migrate", "ready", "contract", "brief", "admit", "reconcile", "input", "inputs", "resolve-input", "acceptance",
+    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "reconcile", "input", "inputs", "resolve-input", "acceptance",
                  "acceptance-missing"):
         sub = subs.add_parser(name)
         sub.add_argument("--root", type=Path, default=Path.cwd())
@@ -1169,6 +1292,8 @@ def main(argv=None):
         if name == "validate":
             sub.add_argument("--lane")
             sub.add_argument("--spec")
+        if name == "owned":
+            sub.add_argument("--spec", required=True)
         if name in {"contract", "brief", "reconcile", "acceptance-missing", "acceptance"}:
             sub.add_argument("--row", required=True)
         if name == "contract":
@@ -1178,7 +1303,6 @@ def main(argv=None):
             sub.add_argument("--owner-words", required=True)
             sub.add_argument("--why", required=True)
             sub.add_argument("--model", default="UNKNOWN")
-            sub.add_argument("--owned-path", action="append")
             sub.add_argument("--acceptance")
         if name == "reconcile":
             sub.add_argument("--outcome", choices=("DONE", "REMAINDER", "CONSOLIDATE", "CONTINUE"), required=True)
@@ -1200,14 +1324,20 @@ def main(argv=None):
     try:
         if args.mode == "validate":
             if args.spec:
-                read_spec(root, args.spec)
+                spec = read_spec(root, args.spec)
+                validate_owned_paths(root, spec.owned_paths, sections(spec.text)["Scope"])
                 print(f"SPEC-OK {args.spec}")
             else:
                 queue = args.queue.resolve() if args.queue else root / QUEUE
                 rows, specs = load(root, queue)
+                for spec in specs.values():
+                    validate_owned_paths(root, spec.owned_paths, sections(spec.text)["Scope"])
                 if args.lane:
                     validate_lane(root, args.lane, rows, specs)
                 print(f"TODO-V3-OK {len(rows)} rows (v3)")
+        elif args.mode == "owned":
+            normal_path(args.spec, spec=True)
+            print("\n".join(derived_owned_paths(root, file_text(root, args.spec))))
         elif args.mode == "migrate":
             changed = migrate(root, args.queue.resolve() if args.queue else None)
             print("TODO-V3-MIGRATED" if changed else "TODO-V3-UNCHANGED")
@@ -1219,7 +1349,7 @@ def main(argv=None):
             print(worker_brief(root, args.row))
         elif args.mode == "admit":
             print(json.dumps(admit(root, args.spec, owner_words=args.owner_words, why=args.why, model=args.model,
-                                   paths=args.owned_path, acceptance=args.acceptance)))
+                                   acceptance=args.acceptance)))
         elif args.mode == "reconcile":
             print(json.dumps(reconcile(root, args.row, args.outcome, args.commit, note=args.note,
                                        target=args.target, remainder_path=args.remainder_spec)))
