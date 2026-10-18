@@ -19,7 +19,6 @@ Finished behaviour:
 
 - `harness/hooks/skill_lifecycle_guard.py`
 - `harness/config/**`
-- `harness/generated/**`
 - `harness/global/reference/**`
 - `harness/farm/integrate.py`
 - `scripts/git-hooks/**`
