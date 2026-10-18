@@ -21,3 +21,8 @@ No new permanent tests (d-ah-20261018-042132).
 ## Agent discretion
 
 Apply docs/specs/todo-v3.md.
+
+## Execution notes
+
+Reconciliation bb4dcb2c0482d54514797832da50464f74f6a123 t-ah-20261018-050714 CONSOLIDATE: The owner chose splitting over trimming: 「大きすぎるなら分割して別セッションにおくる」 Target: t-ah-20261018-050948.
+
