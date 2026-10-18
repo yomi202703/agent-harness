@@ -127,7 +127,7 @@ def invocation_args(command: str, match: re.Match[str]) -> str:
 HOOKS_PATH_RE = re.compile(r"(?<!\S)(?:-c|--config-env[= ])\s*core\.hookspath(?![\w.-])", re.I)
 HOOKS_PATH_NAME_RE = re.compile(r"(?<![\w.-])core\.hookspath(?![\w.-])", re.I)
 ASSIGN_CHAIN_RE = re.compile(
-    rf"(?:^|[;\n|(&])\s*(?P<export>export{_WS})?(?:env{_WS})?"
+    rf"(?:^|[;\n|(&'\"])\s*(?P<export>export{_WS})?(?:env{_WS})?"
     rf"(?P<chain>(?:\w+=(?:{_GIT_WORD})?(?:{_WS}|$|(?=[;\n|&)])))+)")
 ASSIGN_RE = re.compile(rf"(?P<name>\w+)=(?P<value>(?:{_GIT_WORD})?)")
 
@@ -136,12 +136,35 @@ def _strip_quotes(text: str) -> str:
     return re.sub(r"[\"'\\]", "", text)
 
 
+# Text inside a quoted word is an argument (a commit message, a printed string)
+# and runs nothing, unless that word is the script of `sh -c` or `eval`.
+SHELL_SCRIPT_RE = re.compile(r"(?:\b(?:ba|z|da|k)?sh(?:\s+-\w+)*\s+-\w*c\w*|\beval)\s+$")
+
+
+def _runs(command: str, pos: int) -> bool:
+    """Whether the text at `pos` is in a position the shell would execute."""
+    quote, opened, i = None, 0, 0
+    while i < pos:
+        char = command[i]
+        if char == "\\" and quote != "'":
+            i += 2
+            continue
+        if quote is None and char in "'\"":
+            quote, opened = char, i
+        elif char == quote:
+            quote = None
+        i += 1
+    return quote is None or bool(SHELL_SCRIPT_RE.search(command[:opened]))
+
+
 def hooks_replaced(command: str, match: re.Match[str]) -> bool:
     """Whether this git call sets core.hooksPath for itself."""
     if HOOKS_PATH_RE.search(_strip_quotes(match.group("options"))):
         return True
     before = command[: match.start()]
     for chain in ASSIGN_CHAIN_RE.finditer(before):
+        if not _runs(command, chain.start("chain")):
+            continue
         if not chain.group("export") and re.match(r"[^;\n|&)]", before[chain.end():]):
             continue
         for found in ASSIGN_RE.finditer(chain.group("chain")):
@@ -292,7 +315,7 @@ def main() -> int:
         return 0
 
     if any(hooks_replaced(command, match) for pattern in (COMMIT_RE, PUSH_RE)
-           for match in pattern.finditer(command)):
+           for match in pattern.finditer(command) if _runs(command, match.start())):
         print(
             "git-gate: blocked [hooks-replaced] ── this command sets "
             "core.hooksPath for the call, so the configured git hooks are "
