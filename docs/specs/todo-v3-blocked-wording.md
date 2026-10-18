@@ -21,3 +21,8 @@ No other change to todo-v3.md.
 ## Agent discretion
 
 Apply docs/specs/todo-v3.md.
+
+## Execution notes
+
+Reconciliation 57c179ff9b4d01127c85ed4354998a18cd122ddf t-ah-20261018-045618 DONE: todo-v3 section 3.7 blocked no longer requires attempted alternatives.
+
