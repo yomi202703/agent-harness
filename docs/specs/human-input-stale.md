@@ -8,8 +8,8 @@ On 2026-10-19 `python3 scripts/todo_v3.py inputs` listed five pending LANDING in
 
 Finished behaviour:
 
-- A pending input whose rows are all done or dropped, and a pending input that duplicates another pending input for the same rows and decision, are detected by a script.
-- The main session is told about them by that script without asking for it.
+- A pending input whose rows are all done or dropped is detected by a script, and the main session is told about it by that script without asking for it.
+- Registering an input is refused while another pending input of the same type exists for any of the same rows, so a duplicate cannot be created. The owner said: 「重複を見つけることはできなさそう」
 - Landing a row leaves no pending LANDING input for that row.
 - The five stale or duplicate inputs present on 2026-10-19 are no longer pending, and their records stay in docs/human-input.jsonl.
 
