@@ -12,8 +12,9 @@
 | `pending.py` | disk-derived active attempts, open questions, unacked events and waiter lock per run; saved tab/writer identity, no git probe and one `agent get` only on a pre-G7 worker with a published unsealed report, plus one `pane process-info` when that worker was launched by deliver.py and `agent get` shows it gone; `tab_alive` is always null | none of its own |
 | `worktrees.py` | `list`: every `deleg/*` branch; `close`: the worktree removed and the branch deleted. Git only, no herdr call | `unmerged`, `dirty`, `no_branch`, `git_failed` (including git launch failures); JSON exit 2 `not_git`, `no_into`, `not_deleg` |
 
-For a ledger-bound Codex worker, a later prompt requires `codex_thread`.
-If it is absent or empty, `deliver.py` exits 1 with `codex_thread_missing`,
+For a ledger-bound Codex worker, a later prompt requires `codex_thread`; when
+the entry has none but names its `brief_file`, `deliver.py` probes once for it.
+If it is still absent, `deliver.py` exits 1 with `codex_thread_missing`,
 `prompt_sent: false` and recoverable `TRANSIENT_FAILURE`, without typed input
 or a delivery wait. A keyed answer remains durably recorded.
 

@@ -508,6 +508,16 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
 
     if deferred:
         launch(args, selected, text, delivery, measure, delivered)
+    if (selected and selected.get("kind") == "codex" and not selected.get("codex_thread")
+            and selected.get("brief_file") and selected.get("submitted_epoch") is not None):
+        # A launch confirmed by its report, or one whose lookup ran out, still
+        # names its thread by the brief path; one probe, its rollout is written by now.
+        with C.stage("codex_thread"):
+            thread = S.find_codex_thread(selected["brief_file"], selected["submitted_epoch"], 0)
+        if thread:
+            record_start(args.created_file, args.attempt_id, codex_thread=thread)
+            selected["codex_thread"] = thread
+            measure["codex_thread"] = thread
 
     for round_no in (1, 2):
         completed_replay(prompts)
