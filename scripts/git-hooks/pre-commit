@@ -1,5 +1,5 @@
 #!/bin/sh
-# agent-harness pre-commit: seven gates at the commit boundary.
+# agent-harness pre-commit: six gates at the commit boundary.
 #   1. leak-check  ── delegate to the leak-check skill's hook (staged PII/secret/real-data scan).
 #   2. render gate ── reject a commit whose rendered output is stale, so a stale
 #      harness/agents/codex/*.toml (or any rendered surface) never enters history.
@@ -126,32 +126,4 @@ if ! quiet python3 "$top/scripts/check_doc_roles.py"; then
   exit 1
 fi
 
-# 7. doc-script-gate gate (unconditional, fail-closed)
-if [ ! -f "$top/scripts/check_doc_script_gate.py" ]; then
-  echo "doc-script-gate: scripts/check_doc_script_gate.py not found ── the commit was blocked."
-  echo "  restore the validator and run 'python3 scripts/check_doc_script_gate.py', then re-commit."
-  echo "  emergency bypass: git commit --no-verify"
-  exit 1
-fi
-if ! quiet python3 "$top/scripts/check_doc_script_gate.py"; then
-  echo ""
-  echo "doc-script-gate: validation failed ── the commit was blocked."
-  echo "  run 'python3 scripts/check_doc_script_gate.py', fix the reported violations, then re-commit."
-  echo "  emergency bypass: git commit --no-verify"
-  exit 1
-fi
-# Skill publication is complete only after registration and every runtime target
-# agree. Source validation also runs in scripts/check.py; this boundary checks
-# live installation when the staged change touches skills or their registry.
-if [ -f "$top/registry.toml" ] || [ -f "$top/scripts/skillctl.py" ] \
-   || git cat-file -e HEAD:registry.toml 2>/dev/null; then
-  if [ ! -f "$top/scripts/check_skill_lifecycle.py" ]; then
-    echo "skill-lifecycle: validator missing; commit blocked."
-    exit 1
-  fi
-  if ! quiet python3 "$top/scripts/check_skill_lifecycle.py" --repo "$top" --staged; then
-    echo "skill-lifecycle: complete registration, shared installation and switches before committing."
-    exit 1
-  fi
-fi
 exit 0

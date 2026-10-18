@@ -14,9 +14,9 @@ ranks a row by the lowest priority of itself and the rows waiting on it, without
 rewriting `p` (d-ah-20261007-021526).
 
 `scripts/check_todo.py PATH` validates data without executing its command. Its
-`TODO-SHAPE legacy` or `TODO-SHAPE v2` line identifies the file's format;
-the governance gate preserves that line in human and JSON
-output, including on a passing check.
+`TODO-SHAPE legacy`, `TODO-SHAPE v2` or `TODO-SHAPE v3` line identifies
+the file's format. The global commit dispatcher checks only decision records;
+run the TODO validator directly to inspect a queue.
 
 ## legacy queues and adoption
 
@@ -63,8 +63,8 @@ Only v2 commands use the queue's repository root when its file is under
 The later `run.py` owns these operations during a run. A worker reports; only
 the reviewer declares completion (d-ah-20261007-021526).
 
-At commit, the shared validator freezes existing `id`, `decision`, `body`, `p`,
-`owned_paths`, `acceptance` and provenance `origin`,
+When run against staged changes, the shared validator freezes existing `id`,
+`decision`, `body`, `p`, `owned_paths`, `acceptance` and provenance `origin`,
 refuses row removal, and requires a script-issued receipt for mutable state
 and new rows. Receipts live
 in the **per-worktree** git directory at `todo-writes/`, bound to the absolute

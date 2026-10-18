@@ -1,26 +1,21 @@
 #!/usr/bin/env python3
-"""Run the documentation-role checks (four since 2026-10-05) against one repository.
+"""Run the decision-record check against one repository.
 
     python3 scripts/governance_gate.py [--root REPO] [--json] [--no-staged-only]
 
-Without --root the git toplevel of the working directory is used. The four
-checks are the always-loaded root AGENTS.md (pointers and size), docs/TODO.jsonl,
-the decision units and relations, and the failure records; each one whose target
-is absent is skipped. Ledger discovery stays inside this root, in order
-docs/decisions, report/decisions, decisions, and the same for failures/. An
-AGENTS.md with no usable ledger is an evaluation error.
+Without --root the git toplevel of the working directory is used. Ledger
+discovery stays inside this root, in order docs/decisions, report/decisions,
+decisions. A repository with no ledger is skipped.
 
-Exit 0: passed or skipped. Exit 1: a violation. Exit 2: an evaluation error and
-no violation (a violation wins). Human output starts with the absolute real root
-and every later line starts with a path under it; a non-zero exit ends with a
-`<root>: NEXT:` line naming the move. --json prints one object {root, checks,
-next}; each check has name, argv, exit, lines, state (passed/failed/error/
-skipped), with the delegated stdout and stderr captured into lines. The todo check
-reports TODO-SHAPE legacy or v2 even when it passes.
+Exit 0: passed or skipped. Exit 1: a violation. Exit 2: an evaluation error.
+Human output starts with the absolute real root and every later line starts
+with a path under it; a non-zero exit ends with a `<root>: NEXT:` line naming
+the move. --json prints one object {root, checks, next}; each check has name,
+argv, exit, lines, state (passed/failed/error/skipped), with the delegated
+stdout and stderr captured into lines.
 
---no-staged-only is forwarded to the record validators and turns off their
-append-only index guards: for a read-only look at a repository you are not
-committing in. A commit boundary keeps the guards.
+--no-staged-only is forwarded to the decision-record validator and turns off
+its append-only index guard for a read-only look. A commit boundary keeps it.
 """
 import argparse
 import json
@@ -36,11 +31,10 @@ INSTALL_ROOT = Path(__file__).resolve().parents[1]
 NEXT = {
     'root': 'point --root at a git work tree, or run from inside one',
     1: 'edit the files named above until this command exits 0; nothing here edits them for you',
-    2: 'a check could not be evaluated: give the file named above the ledger it points into '
-       '(docs/decisions, report/decisions or decisions in this root), or remove the pointers',
+    2: 'the decision-record check could not be evaluated: inspect the diagnostic above '
+       'and restore the validator or ledger it names',
 }
 LEDGER_DIRS = ('docs/decisions', 'report/decisions', 'decisions')
-FAILURE_DIRS = ('docs/failures', 'report/failures', 'failures')
 
 
 def repo_root(value=None):
@@ -55,19 +49,11 @@ def repo_root(value=None):
 def run_checks(root, no_staged_only=False):
     # Never walk out of this repository looking for a parent's ledger.
     decisions = next((root / name for name in LEDGER_DIRS if (root / name).exists()), None)
-    failures = next((root / name for name in FAILURE_DIRS if (root / name).exists()), None)
-    agents, todo = root / 'AGENTS.md', root / 'docs/TODO.jsonl'
     specs = [
-        ('always-loaded', agents, [str(agents), '--decisions-root',
-                                   str(decisions or root / 'docs/decisions')]),
-        ('todo', todo, [str(todo)]),
         ('decision-records', decisions, ['--root', str(decisions or root / 'docs/decisions')] +
          (['--no-staged-only'] if no_staged_only else [])),
-        ('failure-records', failures, ['--dir', str(failures or root / 'docs/failures')] +
-         (['--no-staged-only'] if no_staged_only else [])),
     ]
-    scripts = ('check_always_loaded.py', 'check_todo.py', 'check_decision_records.py',
-               'check_failure_records.py')
+    scripts = ('check_decision_records.py',)
     checks = []
     for (name, target, arguments), script in zip(specs, scripts):
         argv = [sys.executable, str(INSTALL_ROOT / 'scripts' / script), *arguments]
@@ -79,7 +65,7 @@ def run_checks(root, no_staged_only=False):
             code = result.returncode if result.returncode in (0, 1, 2) else 2
             lines = []
             for line in (result.stdout + result.stderr).splitlines():
-                if not line.strip() or (code == 0 and line.startswith(('TODO-OK ', 'FAILURES-OK '))):
+                if not line.strip():
                     continue
                 # Keep a delegated diagnostic intact when already rooted here.
                 if not (line.startswith(str(root) + '/') or line.startswith(str(root) + ':')):

@@ -164,13 +164,11 @@ the public `harnessctl.py adopt-state NAME --from-target claude` command to pres
    registration, target coverage, discovery links, and native switches.
 
 `scripts/check.py` includes source validation, including untracked skill
-sources. The Claude/Codex Stop hook rejects completion while changed skills
-have unfinished stages, and the repository pre-commit hook requires the live
-check when staging `registry.toml` or `skills/`, including registry deletion or rename.
-The staged registry and skill manifests must match the working copies. These checks run ordinary
-scripts and require no skill invocation or model call. Clients without Stop
-hooks share the same command and Git gate. Existing sessions may need a reload
-or restart before their skill catalogs reflect installation changes.
+sources. Run `scripts/check_skill_lifecycle.py --live` for installation and
+switch checks, or use `--staged` to audit staged registry and skill changes.
+These commands run ordinary scripts and require no skill invocation or model
+call. Existing sessions may need a reload or restart before their skill
+catalogs reflect installation changes.
 
 ## Terminal
 

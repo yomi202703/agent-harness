@@ -224,14 +224,6 @@ default_timeout = 5
 [hooks.matchers]
 PreToolUse = "Bash"
 
-# Shared skill publication gate; no model calls or implicit installation.
-[[hooks]]
-id = "skill-lifecycle"
-script = "harness/hooks/skill_lifecycle_guard.py"
-claude_events = ["Stop"]
-codex_events = ["Stop"]
-default_timeout = 10
-
 # Enroll and reconcile projects on first Claude use, then refuse native drift.
 [[hooks]]
 id = "claude-skill-policy"

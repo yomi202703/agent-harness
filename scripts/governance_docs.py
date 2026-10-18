@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """The one list of documents that carry this repository's governance rules.
 
-Three checkers read it -- ``check_doc_roles.py``, ``check_doc_script_gate.py``
-and ``check_doc_pointers.py`` -- so splitting a governance document is one edit
-here instead of one edit per checker.  Each of those three used to hard-code the
-same pair of paths, which meant a split would have made two of them report an
-evaluation error about a file that had been moved deliberately.
+Two checkers read it -- ``check_doc_roles.py`` and ``check_doc_pointers.py`` --
+so splitting a governance document is one edit here instead of one edit per
+checker.
 
 The two kinds of document are not interchangeable:
 
