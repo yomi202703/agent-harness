@@ -301,7 +301,7 @@ class WS:
             ln = struct.unpack(">Q", rd(8))[0]
         return rd(ln).decode("utf-8", "replace")
 
-    def cmd(self, method, params=None):
+    def cmd(self, method, params=None, *, on_event=None):
         if self.timed_out:
             raise TimeoutError("the connection was dropped when an earlier "
                                "call met its deadline")
@@ -314,9 +314,34 @@ class WS:
                 m = json.loads(self._recv_frame())
                 if m.get("id") == self._id:
                     return m
+                if on_event is not None and "method" in m:
+                    on_event(m)
         except (TimeoutError, SendDeadline):
             self.drop()
             raise
+
+    def script_urls(self):
+        """Loaded scripts, including dynamic imports absent from Resource Timing.
+
+        Debugger.enable reports already parsed scripts before its response.
+        Disable it on this connection afterwards; no breakpoints or pauses.
+        """
+        urls = set()
+
+        def collect(event):
+            if event.get("method") == "Debugger.scriptParsed":
+                url = event.get("params", {}).get("url")
+                if isinstance(url, str) and url:
+                    urls.add(url)
+
+        try:
+            result = self.cmd("Debugger.enable", on_event=collect)
+            if "error" in result:
+                raise CDPError("CDP Debugger.enable failed to list loaded scripts")
+            return sorted(urls)
+        finally:
+            if not self.timed_out:
+                self.cmd("Debugger.disable")
 
     def evaluate(self, expr, await_promise=True):
         r = self.cmd("Runtime.evaluate", {
