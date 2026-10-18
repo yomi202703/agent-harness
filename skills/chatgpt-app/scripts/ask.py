@@ -939,8 +939,9 @@ def _mark_click(clock):
 
 
 def _clear_click(clock):
-    """Put the instance back on its home once its composer is proven clean;
-    a record left in place awaits restart."""
+    """Put the instance back on its home once its composer is proven clean
+    (publish_id, a clean refusal, or the send's end); a record left in place
+    awaits restart."""
     record = getattr(clock, "click_record", None)
     if not record or getattr(clock, "composer", "clean") != "clean":
         return
@@ -2646,6 +2647,7 @@ def click_once(ws, token, prompt, clock, refusals=None):
         # Only the last try's 'no button' answer read the composer empty.
         if refusal == refusals["no button"] + " before the prompt was sent":
             clock.composer = "clean"
+            _clear_click(clock)
         update_attempt(clock, click="no", outcome="reserved",
                        composer=getattr(clock, "composer", "uncertain"))
     elif clicked is True:
@@ -3545,6 +3547,7 @@ def publish_id(clock, conv):
     if clock.printed_id:
         raise RuntimeError("attempt already issued a different id")
     clock.composer = "clean"
+    _clear_click(clock)
     clock.conversation_id = conv
     try:
         update_attempt(clock, issued_id=conv, outcome="issued", composer="clean")
@@ -4651,6 +4654,11 @@ def _send_bounded(clock, args, prompt_file, port, window, pinned, show_after,
             return timed_out(clock, clock.left, clock.port)
         finally:
             clock.done()
+            if getattr(clock, "click_record", None) \
+                    and time.monotonic() >= clock.deadline:
+                # Past the deadline too, with the alarm off: only the reaper
+                # restarts this instance.
+                start_reaper()
 
 
 def _send_input(clock, args, prompt_file, port, window, pinned, show_after,
@@ -4795,9 +4803,6 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
             mark_used(target.get("port", port))
             if target.get("port", port) in MANAGED_PORTS:
                 start_reaper()
-        elif getattr(clock, "click_record", None):
-            # Past the deadline too: only the reaper restarts this instance.
-            start_reaper()
     stuck = target.get("port", port)
     if clock.attested and stuck in MANAGED_PORTS and not (pinned or window) \
             and not late():
