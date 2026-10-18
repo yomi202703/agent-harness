@@ -1692,6 +1692,16 @@ def _claim_from(port, windows, window, inspection=False):
             lock.release()
             claim.restart_pending = _claim_from.reason = pending
             return None
+        if port in MANAGED_PORTS and not inspection and _click_records(port):
+            # A send in another window here has clicked and may yet end with
+            # its composer uncertain: none takes this instance meanwhile, so
+            # none holds it once that send ends. A record written after this
+            # check belongs to a click made after this claim took its window.
+            lock.release()
+            _claim_from.reason = (f"port {port} is busy: a send there has "
+                                  f"clicked and not yet proven its composer "
+                                  f"clean")
+            return None
         try:
             ws = connect(target)
         except OSError as exc:
