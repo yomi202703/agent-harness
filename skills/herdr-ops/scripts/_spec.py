@@ -37,6 +37,12 @@ def shared_path(path):
 
 def landing_input(worktree, identity, lane, commit, evidence):
     root = controller_root(worktree)
-    return V3.register_input(root, [identity], "LANDING", f"Land lane {lane} at {commit}",
+    item = V3.register_input(root, [identity], "LANDING", f"Land lane {lane} at {commit}",
                              "Approve landing after reviewing the acceptance and scope evidence.",
                              [commit, *map(shared_path, evidence)])
+    paths = [V3.QUEUE, V3.INPUTS]
+    if V3.git(root, "status", "--porcelain", "--", *paths).stdout:
+        V3.git(root, "add", "--", *paths)
+        V3.git(root, "commit", "--only", "-m",
+               f"Request owner landing for {identity} at {commit}", "--", *paths)
+    return item

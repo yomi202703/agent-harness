@@ -82,6 +82,15 @@ def preflight(repo, contract, entry, head, args):
             or item.get("status") != "answered" or not item.get("answer", "").strip()
             or row["id"] not in item.get("rows", []) or head not in item.get("evidence", [])):
         raise ValueError("owner input must be an answered LANDING request for this row and lane head")
+    # Only an explicit affirmative is permission. Do not guess the meaning of
+    # arbitrary prose, conditions or a refusal containing an approval word.
+    answer = item["answer"].strip().casefold().rstrip(".!。！").strip()
+    answer = answer.removeprefix(f"{contract.lane.casefold()}は")
+    if answer not in {"approve", "approved", "yes", "ok", "land", "merge",
+                      "取り込む", "取り込み", "取り込みましょう", "本体に入れる",
+                      "承認", "承認する", "承認します"}:
+        raise ValueError("owner's LANDING answer does not explicitly approve landing; "
+                         "an affirmative answer such as 'approve', 'OK' or '取り込む' is required")
     if not args.outcome or not args.note or not args.note.strip():
         raise ValueError("v3 landing needs a controller --outcome and --note to reconcile after landing")
     if args.outcome == "DONE":
