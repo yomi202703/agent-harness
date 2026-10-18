@@ -4239,11 +4239,16 @@ def classify_ui_failure(state, phase):
     return (6, "busy") if state.get("busy") else (1, phase)
 
 
+def _busy(error):
+    """A busy window, or an instance waiting for its restart (claim)."""
+    return ("busy" in str(error)
+            or getattr(claim, "restart_pending", None) == error)
+
+
 def claim_failure(phase, error):
     state = {"signed_out": getattr(claim, "signed_out", None),
              "wrong_mode": getattr(claim, "wrong_mode", None),
-             "busy": "busy" in str(error)
-             or getattr(claim, "restart_pending", None) == error}
+             "busy": _busy(error)}
     code, reason = classify_ui_failure(state, phase)
     set_outcome(reason=reason, port=state["signed_out"])
     return code
@@ -4255,7 +4260,7 @@ def inspection_failure(conv, error, phase):
         "refused": getattr(fetch_conversation, "refused", False),
         "signed_out": getattr(claim, "signed_out", None),
         "wrong_mode": getattr(claim, "wrong_mode", None),
-        "busy": "busy" in str(error)}, phase)
+        "busy": _busy(error)}, phase)
     set_outcome(reason=reason, issued_id=conv,
                 port=getattr(claim, "signed_out", None))
     if reason == "proof_unread":
