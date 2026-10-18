@@ -262,10 +262,16 @@ def material(worktree, base, commit, row, unit):
 
 def prompt(text):
     return ("You are an outside check of one commit on a lane. You have no earlier context and you only "
-            "read; you cannot change anything. Review the change below against its row and authority "
-            "(the Spec for v3, including Scope and Non-goals even for edits under docs/specs/**): "
-            "correctness, the row's requirements and acceptance, and any unchanged caller or callee "
-            "the change breaks. Web search and the arXiv API are available; no repository access.\n"
+            "read; you cannot change anything. Perform both spec verification and bug finding against "
+            "the row and authority (the Spec for v3, including Scope, Non-goals and acceptance even for "
+            "edits under docs/specs/**). Check all three directions: "
+            "spec to code: the required behaviour is implemented; "
+            "code to spec: no behaviour was added that the Spec or an existing contract does not lead to; "
+            "code to existing behaviour: nothing working was broken, including unchanged callers and callees. "
+            "Do not reject internal implementation code merely because the Spec does not name it. "
+            "Each finding must cite the relevant Spec passage (or legacy authority) and code path/line, "
+            "explaining the defect; include those citations in the finding sentence. "
+            "Web search and the arXiv API are available; no repository access.\n"
             "Answer with exactly one JSON object and nothing else: "
             '{"complete": true, "findings": [{"severity": "blocking" or "minor", "path": "<repo path>", '
             '"line": <line >= 1>, "finding": "<one sentence>"}]}. '

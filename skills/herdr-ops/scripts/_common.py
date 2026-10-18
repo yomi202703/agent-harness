@@ -231,13 +231,13 @@ NEXT = {
     "report_identity_missing": "Pass --created-file naming the run ledger whose one entry binds this --report and "
                                "target; completion is read only through that entry.",
     "attempt_not_found": "Pass an --attempt-id that names exactly one entry of the run ledger; inspect it before closing anything.",
-    "outside_incomplete": "The outside check did not complete; the round stopped without spending it. Pass --retry once to rerun the check on the same commit; a second failure goes to the owner.",
-    "outside_unreadable": "The outside check's answer was unreadable; it is never read as no findings. Pass --retry once to rerun the check on the same commit; a second failure goes to the owner.",
+    "outside_incomplete": "The outside check did not complete; the round stopped without spending it. Pass --retry once to rerun the check on the same commit; a second failure is exhausted and the session handles it.",
+    "outside_unreadable": "The outside check's answer was unreadable; it is never read as no findings. Pass --retry once to rerun the check on the same commit; a second failure is exhausted and the session handles it.",
     "round_error": "Inspect the round record and ledger before retrying.",
     "round_usage": "Pass the required round arguments; run round.py --help for the interface.",
     "bad_env": "Pass --env KEY=VALUE with a valid non-credential key outside HERDR_*.",
     "env_unconfirmed": "Inspect the new pane and clean up its ledger before retrying spawn.",
-    "agent_name_not_found": "The ledger-bound worker vanished during start. Keep its worktree; round.py permits one counted retry, then sends the row to the owner.",
+    "agent_name_not_found": "The ledger-bound worker vanished during start. Keep its worktree; round.py permits one counted retry, then the session handles the exhausted row.",
     "run_identity_mismatch": "This directory belongs to another run. Use the ledger that owns its wait state, or spawn the new run in a separate directory; preserve existing events and locks.",
     "local_state_failed": "Local run files could not be read or persisted. Preserve ledgers, events, journal and locks; inspect the named file or filesystem failure before retrying; do not acknowledge events.",
     "ledger_missing": "Pass --created-file naming the existing run ledger; use pending.py to locate it before waiting or acknowledging.",
@@ -420,6 +420,8 @@ FIXING_REVIEWER = (
     "You are the fixing reviewer: a writer in the lane worktree. " + WRITER_PROTOCOL + " "
     "Do not touch herdr.\n"
     "Read `git diff {base}..{branch}` and the commit messages in that range. "
+    "Search the changed sites and the paths they reach thoroughly with grep or equivalent; "
+    "look elsewhere only by choice. "
     "Judge correctness against the task below and run only the checks the task names. "
     "Fix every finding you can within the row's requirements and acceptance, and every handed item that "
     "still holds, committing each fix by path. "

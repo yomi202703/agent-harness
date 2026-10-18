@@ -20,9 +20,10 @@ and appends ` same_theme_as: R:I <label>` to a finding line that follows on from
 one, with exactly one label: `left_behind` (the earlier finding's defect is still
 there), `introduced` (a new defect the fix created) or `moved` (the earlier
 defect now at another site). The validator admits only earlier ids and these
-labels; records retain id and label and count `repeats`. A left_behind finding
-exits 13 and stops for the owner (d-ah-20261010-130955): the next round in that
-directory is refused until `--owner-continue` carries their decision. For an
+labels; records retain id and label and count `repeats`. Every left_behind finding
+exits 14 for the session, including a second or later occurrence on the same
+item (d-ah-20261018-042134). The next round requires `--approach-brief FILE`.
+Spec changes, undelegated acts and landing remain the owner's. For an
 introduced or moved repeat the caller chooses another round as for any finding. Report branch, worktree, verdict, checks, diffstat and
 findings. Merging is the owner's act.
 
@@ -36,7 +37,7 @@ closed defect and its earlier repeated/moved occurrences from later briefs and
 registries; a fresh confirmation that it remains takes precedence over a
 closure (d-ah-20261016-190818).
 
-After a first left_behind (exit 14), `--approach-brief FILE` accepts only a
+After any left_behind (exit 14), `--approach-brief FILE` accepts only a
 non-empty JSON array, with exactly these fields per entry:
 
 ```json
@@ -71,7 +72,7 @@ are checked against that state, independently of the exit code:
 | --- | --- | --- |
 | `needs_decision` | 12 | Deliver the recorded question's answer with `--resolve-key`, then `--resume`. The matching key and question event need a durable answer record; receipts are optional. `--retry` is refused. |
 | `died` | 2 | `--retry` once on the same record and round number; `--resume` is refused. Includes worker/controller death, failure, timeout and recoverable delivery failures. |
-| `exhausted` | 2 | The retry failed or its controller died; the row goes to the owner. Neither flag is allowed. |
+| `exhausted` | 2 | The retry failed or its controller died; the session handles the row. Neither flag is allowed. |
 | `terminal` | 2 | The error names a cause an answer or retry cannot fix, including missing/corrupt state, run identity mismatch or invalid delivery target. Neither flag is allowed. |
 
 Exit 12 preserves the tabs, ledger, reports and status files. The caller handles
