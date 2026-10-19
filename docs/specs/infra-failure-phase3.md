@@ -6,7 +6,7 @@ Finished behaviour, using herdr's existing session restore (`herdr --resume`) af
 
 1. `python3 harness/infrastructure/monitor.py status --state-dir DIR` also prints `reboots`: the reboot events recorded in `DIR/history.jsonl`, oldest first, each with its `at` time and the old and new boot identifiers.
 2. `skills/herdr-ops/scripts/round.py` finds rounds left unfinished by a reboot, using the monitor's reboot record.
-3. A worker PID or launch command recorded before the reboot is never taken as valid after it.
+3. A worker PID or launch command recorded before the reboot is never taken as valid after it, including in the report checks of `skills/herdr-ops/scripts/_reports.py`.
 4. When a herdr-restored agent session can be matched to its round by a trustworthy session identifier, the round's records are made consistent with it. When it cannot, the worker is never bound to the wrong round; the round is reported as needing recovery.
 5. A reboot alone never spends the round's normal retry.
 6. Interrupted tool calls and agent work are never resent automatically.
@@ -15,17 +15,17 @@ Do not add kept tests.
 
 ## Owned paths
 
-- `harness/infrastructure/monitor.py`
-- `skills/herdr-ops/scripts/_reports.py`
 - `docs/failures/f-ah-20261007-011922.md`
 - `docs/failures/f-ah-20261007-015237.md`
 - `docs/human-input.jsonl`
 - `docs/specs/agent-sleep-network.md`
+- `docs/specs/chatgpt-app-request-volume.md`
 - `docs/specs/controller-placeholder-and-answers.md`
 - `docs/specs/controller.md`
 - `docs/specs/herdr-ops-whole-tree-quotes.md`
 - `docs/specs/human-input-stale.md`
 - `docs/specs/infra-failure-phase2.md`
+- `docs/specs/infra-failure-phase3.md`
 - `docs/specs/retired-skill-live-names.md`
 - `docs/specs/t-ah-20261013-124717.md`
 - `docs/specs/t-ah-20261013-210908.md`
@@ -38,15 +38,26 @@ Do not add kept tests.
 - `skills/herdr-ops/reference/ops/refusals.md`
 - `skills/herdr-ops/reference/recipes.md`
 - `skills/herdr-ops/scripts/_common.py`
+- `skills/herdr-ops/scripts/_reports.py`
 - `skills/herdr-ops/scripts/cleanup.py`
 - `skills/herdr-ops/scripts/deliver.py`
+- `skills/herdr-ops/scripts/pending.py`
+- `skills/herdr-ops/scripts/publish_report.py`
 - `skills/herdr-ops/scripts/round.py`
 - `skills/herdr-ops/scripts/smoke_live.py`
+- `skills/herdr-ops/scripts/spawn.py`
 - `skills/herdr-ops/scripts/tests/EVIDENCE.jsonl`
+- `skills/herdr-ops/scripts/tests/test_guards.py`
+- `skills/herdr-ops/scripts/wait_any.py`
+- `skills/herdr-ops/scripts/wait_report.py`
 
 ## Acceptance
 
 `python3 -c 'import sys,json,tempfile,subprocess as s;d=tempfile.mkdtemp();M=[sys.executable,"harness/infrastructure/monitor.py"];o=lambda now,b:s.run(M+["once","--state-dir",d,"--now",now,"--probe","ok","--continuous","10","--awake","10","--boot-id",b],check=True,capture_output=True);o("2026-01-01T14:00:00Z","b1");o("2026-01-01T14:10:00Z","b2");r=json.loads(s.run(M+["status","--state-dir",d,"--now","2026-01-01T14:10:05Z"],check=True,capture_output=True,text=True).stdout)["reboots"];assert len(r)==1 and "b1" in json.dumps(r) and "b2" in json.dumps(r),r;sys.exit(s.run([sys.executable,"-m","pytest","-q","-p","no:cacheprovider","skills/herdr-ops/scripts/tests"]).returncode)'`
+
+## Execution notes
+
+Owned paths re-derived on readmission: Name every file the work touches in Scope, so ownership is derived instead of hand-written.
 
 ## Source text
 
