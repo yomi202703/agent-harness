@@ -37,6 +37,8 @@ FORCE_ENV = "HARNESS_VERIFY_FORCE"
 NESTED_ENV = "HARNESS_VERIFY_NESTED"
 VOLATILE_ENV = {"_", "SHLVL", "PWD", "OLDPWD", FORCE_ENV, NESTED_ENV}
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache"}
+# Git-dir entries covered elsewhere (index entries, refs) or never read by runs.
+GIT_SKIP = {"objects", "logs", "worktrees", "verify-cache", "index", "refs", "packed-refs"}
 # An assignment enabling the real-app e2e in any language (`X=1`, perl's
 # `$ENV{X}=1`, `environ["X"]="1"`), or a named e2e/live test file.
 LIVE_PATTERN = (r"CHATGPT_APP_E2E[}'\"\]]*\s*=\s*['\"]?(?!0(?![\w.]))[^\s;'\"]"
@@ -96,8 +98,8 @@ def head_tree(cwd: Path) -> str:
         return ""
 
 
-def fingerprint(cwd: Path, root: Path, argv: list[str], out: Path | None,
-                inputs: list[Path]) -> str:
+def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
+                out: Path | None, inputs: list[Path]) -> str:
     tree = os.fsdecode(git(cwd, "rev-parse", "HEAD^{tree}"))
     digest = hashlib.sha256()
 
@@ -107,6 +109,8 @@ def fingerprint(cwd: Path, root: Path, argv: list[str], out: Path | None,
         digest.update(data)
 
     def label(path: Path) -> str:
+        if path.absolute().is_relative_to(common):
+            return "git:/" + path.absolute().relative_to(common).as_posix()
         try:
             return "@/" + path.absolute().relative_to(root).as_posix()
         except ValueError:
@@ -147,6 +151,14 @@ def fingerprint(cwd: Path, root: Path, argv: list[str], out: Path | None,
            if k not in VOLATILE_ENV}
     field(["receipt-v2", label(cwd), tree, argv, env])
     file(Path(__file__).resolve(), True)
+    # Runs also read git state the tree does not show: staged entries, refs
+    # (other lanes, main) and receipts kept in the common git dir.
+    field([os.fsdecode(git(cwd, *args)) for args in (
+        ("rev-parse", "--symbolic-full-name", "HEAD"), ("ls-files", "-s", "-z"),
+        ("for-each-ref", "--format=%(refname) %(objectname)"))])
+    for entry in sorted(common.iterdir()):
+        if entry.name not in GIT_SKIP and entry.suffix != ".lock":
+            file(entry, False)
     names = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split(b"\0")
     for name in sorted(set(names) - {b""}):
         rel = Path(os.fsdecode(name))
@@ -241,7 +253,7 @@ def run(argv: list[str], *, cwd: Path, out: Path | None = None,
     tree = head_tree(cwd)
     if common is not None:
         try:
-            key = fingerprint(cwd, root, argv, out, inputs)
+            key = fingerprint(cwd, root, common, argv, out, inputs)
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             print(f"run.sh: reuse unavailable: {exc}", file=sys.stderr)
     cache = common / "verify-cache" / f"{key}.json" if key and common else None
@@ -272,7 +284,7 @@ def run(argv: list[str], *, cwd: Path, out: Path | None = None,
     # the starting fingerprint for reuse.
     if key and reusable and code == 0:
         try:
-            reusable = fingerprint(cwd, root, argv, out, inputs) == key
+            reusable = fingerprint(cwd, root, common, argv, out, inputs) == key
         except (OSError, ValueError, subprocess.SubprocessError):
             reusable = False
     receipt = {"argv": argv, "exit": code, "started_at": started,
