@@ -1,4 +1,5 @@
 """Bridge herdr dispatch to the single TODO v3 implementation."""
+import contextlib
 from pathlib import Path
 import sys
 
@@ -35,8 +36,62 @@ def shared_path(path):
     return "~" + text[len(home):] if text == home or text.startswith(home + "/") else text
 
 
+def carried(root, path, item):
+    """Whether HEAD already holds this request's write to path."""
+    shown = V3.git(root, "show", f"HEAD:{path}", check=False)
+    records = V3.rows_from(shown.stdout.decode()) if shown.returncode == 0 else []
+    if path == V3.INPUTS:
+        return any(r.get("id") == item["id"] for r in records)
+    reason = f"{item['type']}: {item['decision']}"
+    return item["status"] != "pending" or all(
+        r.get("status") == "waiting_owner" and r.get("reason") == reason
+        for r in records if r.get("id") in item["rows"])
+
+
 def landing_input(worktree, identity, lane, commit, evidence):
     root = controller_root(worktree)
-    return V3.register_input(root, [identity], "LANDING", f"Land lane {lane} at {commit}",
-                             "Approve landing after reviewing the acceptance and scope evidence.",
-                             [commit, *map(shared_path, evidence)])
+    paths = [V3.QUEUE, V3.INPUTS]
+    def snapshot():
+        return [(root / p).read_bytes() if (root / p).exists() else None for p in paths]
+    lock = V3.queue_lock
+    # One lock spans the request and its commit, so only this request's write
+    # is committed; register_input's own acquisition would block on it.
+    with lock(root):
+        before = snapshot()
+        V3.queue_lock = lambda _root: contextlib.nullcontext()
+        try:
+            item = V3.register_input(root, [identity], "LANDING", f"Land lane {lane} at {commit}",
+                                     "Approve landing after reviewing the acceptance and scope evidence.",
+                                     [commit, *map(shared_path, evidence)])
+        finally:
+            V3.queue_lock = lock
+        changed = [(p, old) for p, old, new in zip(paths, before, snapshot()) if old != new]
+        # A request an earlier run left uncommitted, in either file, reads as
+        # unchanged now; it is still this request's write, so commit it too.
+        dirty = V3.git(root, "status", "--porcelain", "-z", "--", *paths).stdout
+        for p, old in zip(paths, before):
+            if (p not in [n for n, _ in changed] and f" {p}\0".encode() in dirty
+                    and not carried(root, p, item)):
+                changed.append((p, old))
+        names = [p for p, _ in changed]
+        if names:
+            tracked = V3.git(root, "ls-files", "-z", "--", *names).stdout.decode().split("\0")
+            new_names = [n for n in names if n not in tracked]
+            try:
+                if new_names:
+                    V3.git(root, "add", "--", *new_names)
+                V3.git(root, "commit", "--only", "-m",
+                       f"Request owner landing for {identity} at {commit}", "--", *names)
+            except BaseException:
+                # An uncommitted request would make a retry look unchanged;
+                # undo it so the retry registers and commits it again. A failed
+                # --only commit leaves the index of tracked paths as it was.
+                if new_names:
+                    V3.git(root, "rm", "-q", "--cached", "--", *new_names, check=False)
+                for name, old in changed:
+                    if old is None:
+                        (root / name).unlink(missing_ok=True)
+                    else:
+                        V3.atomic_write(root / name, old)
+                raise
+    return item

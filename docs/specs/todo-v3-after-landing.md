@@ -26,3 +26,30 @@ No new permanent tests. No change to who approves landing.
 ## Agent discretion
 
 Apply docs/specs/todo-v3.md: decide implementation details, follow existing code, and report choices.
+
+## Execution notes
+
+Lane `todo-after-landing-1`, row `t-ah-20261018-000114`: LANDING request
+registration now commits the queue and Human Input Queue on main immediately,
+under one queue lock, committing only the files this request changed and
+preserving unrelated staged work. An unchanged retry makes no commit; a failed
+commit undoes the request and raises, so a retry registers and commits it.
+
+An already-carried legacy lane without a row binding reports nothing to land
+before looking for a candidate receipt. Bound lanes retain receipt-based
+reconciliation recovery; newly landed unbound lanes retain automatic closure.
+
+Preflight requires an explicit affirmative owner answer, in addition to the
+existing owner flag, row and head evidence. It accepts complete affirmative
+English tokens and the Japanese approval phrases already used in the queue,
+including a lane-name prefix. Refusals, conditional answers and unrecognized
+prose stop landing; the controller flag cannot override them. This deliberately
+avoids guessing permission from a substring of free text.
+
+Disposable Git fixtures reproduced all three failures against the starting
+commit and passed with these changes. Additional checks covered request
+idempotence, commit failure/retry, unrelated staged work, approval/refusal
+answers, and bound versus unbound recovery. Acceptance
+`python3 -m pytest -q tests skills/herdr-ops/scripts/tests` passed: 80 tests
+and 3 subtests (34.03s). Temporary/cache paths were directed into worker
+scratch. No permanent tests, queue edits or decision records were added.
