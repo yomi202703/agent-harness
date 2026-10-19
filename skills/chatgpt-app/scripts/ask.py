@@ -979,9 +979,19 @@ def _mark_click(clock):
         os.replace(temporary, clock.click_record)
         sync_directory(LOCK_DIR)
     except BaseException:
-        handle.close()
-        if os.path.exists(temporary):
-            os.unlink(temporary)
+        # Nothing was clicked: remove the record wherever the rename left
+        # it, before its lock goes, and with the repeating alarm held off.
+        signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGALRM})
+        try:
+            for path in (temporary, clock.click_record):
+                try:
+                    os.unlink(path)
+                except FileNotFoundError:
+                    pass
+            clock.click_record = None
+            handle.close()
+        finally:
+            signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGALRM})
         raise
     clock.click_handle = handle
 
