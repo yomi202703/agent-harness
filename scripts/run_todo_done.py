@@ -33,6 +33,7 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 import shlex
 import time
 from pathlib import Path
@@ -92,19 +93,21 @@ def run_in_group(command: str, *, cwd: Path, timeout: float):
     holder outside the group could keep them open forever. Raises
     subprocess.TimeoutExpired once the group has been ended.
     """
-    # Every caller (including v3 reconciliation) shares the same fingerprinted
-    # runner. Keep the original shell semantics and this function's process
-    # group deadline around the entire invocation, including nested commands.
-    receipt_dir = cwd / "_dev" / "farm" / "receipts" / "done"
-    receipt_dir.mkdir(parents=True, exist_ok=True)
-    import hashlib
-    receipt = receipt_dir / (hashlib.sha256(command.encode()).hexdigest() + ".json")
-    runner = ROOT / "harness" / "verify" / "run.sh"
-    argv = ["bash", str(runner), "--out", str(receipt), "--", "/bin/sh", "-c", command]
+    # Under a non-live `todo_v3.py acceptance` run by harness/verify/run.sh in
+    # this checkout, the Spec's command goes through the fingerprinting runner
+    # so an unchanged result may be reused. Every other caller (done-runs,
+    # audits) cannot prove outside state unchanged and runs the command itself.
+    nested = os.environ.get("HARNESS_VERIFY_NESTED")
+    receipt = None
+    argv = command
+    if nested and Path(nested).resolve() == cwd.resolve():
+        handle, receipt = tempfile.mkstemp(prefix="done-receipt-", suffix=".json")
+        os.close(handle)
+        argv = ["bash", str(ROOT / "harness" / "verify" / "run.sh"), "--out",
+                receipt, "--", "/bin/sh", "-c", command]
     process = subprocess.Popen(
-        argv, cwd=cwd, stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE, text=True, start_new_session=True,
-        env={**os.environ, "HARNESS_VERIFY_TIMEOUT_S": str(timeout)})
+        argv, shell=receipt is None, cwd=cwd, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, text=True, start_new_session=True)
     try:
         stdout, stderr = process.communicate(timeout=timeout)
     except BaseException:
@@ -112,6 +115,9 @@ def run_in_group(command: str, *, cwd: Path, timeout: float):
         process.stdout.close()
         process.stderr.close()
         raise
+    finally:
+        if receipt is not None:
+            Path(receipt).unlink(missing_ok=True)
     return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 
