@@ -40,15 +40,16 @@ carry out d-ah-20261018-042132.
 Derivation recognizes repository-relative paths and bare filenames in Scope,
 then includes tracked files that name them by path, filename or Python import.
 It takes one reference step, sorts the result, and excludes `docs/decisions/**`,
-`contracts/**`, archive directories and `docs/TODO.done.jsonl`. An untracked file
+`contracts/**`, `_dev/plan/**`, archive directories, `docs/TODO.jsonl` and
+`docs/TODO.done.jsonl`. An untracked file
 is included only when Scope explicitly identifies it for creation, for example
 `Create scripts/new_guard.py` or `scripts/new_guard.py will be created`.
 `scripts/todo_v3.py validate --spec PATH` refuses ownership globs with no tracked
 match unless the exact path is such a creation declaration.
 
 Ownership is supplied in full before a lane opens. If a worker still needs an
-outside path, report it to the controller; correct the hand-off before opening
-a new lane. Do not extend the open lane's contract (d-ah-20261019-030409).
+outside path, report it to the controller; correct the hand-off, rerun `admit`
+on the corrected spec to rewrite its Owned paths, and open a new lane. Do not extend the open lane's contract (d-ah-20261019-030409).
 
 ## Owned paths
 

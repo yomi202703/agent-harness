@@ -261,10 +261,12 @@ def tracked_files(root: Path) -> list[str]:
 
 
 def ownership_excluded(path: str) -> bool:
+    # The Controller writes the queue, and existing Plans stay unchanged
+    # reference material (todo-v3.md 5.4, 8.2).
     parts = PurePosixPath(path).parts
-    return (path.startswith(("docs/decisions/", "contracts/"))
+    return (path.startswith(("docs/decisions/", "contracts/", "_dev/plan/"))
             or any(part.lower() in {"archive", "archives", "_archive"} for part in parts[:-1])
-            or path == "docs/TODO.done.jsonl")
+            or path in {"docs/TODO.jsonl", "docs/TODO.done.jsonl"})
 
 
 def checkout_names(root: Path) -> set[str]:
@@ -293,12 +295,13 @@ def created_paths(scope: str, tracked) -> set[str]:
     directories = {parent.as_posix() for name in tracked for parent in PurePosixPath(name).parents}
     token = r"[\w.-]+(?:/[\w.-]+)*"
     before = re.compile(
-        r"\b(?:create|add|introduce|write)\s+"
+        r"\b(?:create|add|introduce)\s+"
         r"(?:(?:a|an|the|new|file|script|module|at|named|called)\s+)*[\x60\"']?$", re.I)
     after = re.compile(
         r"^[\x60\"']?\s+(?:(?:is|will be|must be|should be|as)\s+)?"
         r"(?:created|a (?:new )?file to create|a new file)\b", re.I)
-    negative = re.compile(r"\b(?:not|never|no|without|avoid)\b|n't\b", re.I)
+    # Negation governs the creation verb only when it directly precedes it.
+    negative = re.compile(r"(?:\b(?:not|never|no|without|avoid)|n't)\s+(?:\w+\s+)?$", re.I)
     candidates = r"`([^`\n]+)`|(?<![\w./*?\[\]-])(" + token + r")(?![\w./*?\[\]-])"
     for match in re.finditer(candidates, scope):
         name = (match.group(1) or match.group(2)).rstrip(".")
@@ -315,9 +318,10 @@ def created_paths(scope: str, tracked) -> set[str]:
         left = re.split(r"[\n;.!?](?:\s|$)", scope[:match.start()])[-1]
         end = match.end() - (len(match.group(2)) - len(name) if match.group(2) else 0)
         right = re.split(r"[\n;.!?](?:\s|$)", scope[end:])[0]
-        if negative.search(left):
+        verb = before.search(left)
+        if verb and negative.search(left[:verb.start()]):
             continue
-        if before.search(left) or after.search(right):
+        if verb or after.search(right):
             try:
                 paths.add(normal_path(name))
             except V3Error:
@@ -1116,8 +1120,11 @@ def reply_scope(text: str) -> str:
     scope = sections(text).get("Scope")
     if scope:
         return scope
-    for _, start, _ in reversed(header_positions(text)):
-        text = text[:start] + "#" + text[start:]
+    # header_positions stops after a Source text heading; demoting it exposes
+    # the headings that follow.
+    while headers := header_positions(text):
+        for _, start, _ in reversed(headers):
+            text = text[:start] + "#" + text[start:]
     return text.strip()
 
 
@@ -1220,6 +1227,9 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         rows, _ = load(root)
         existing = next((r for r in rows if r["spec"] == path), None)
         if existing:
+            # Readmission re-derives ownership for a corrected hand-off.
+            if prepared != original:
+                atomic_write(root / path, prepared)
             return existing
         identity = allocate_id(rows, root=root)
         row = new_row(identity, path)

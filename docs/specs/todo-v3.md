@@ -219,7 +219,7 @@ An executable Spec requires these three nonempty headings. The existing
 | Heading | Required content |
 |---|---|
 | `## Scope` | Behaviour to add, change or remove, concrete enough to check |
-| `## Owned paths` | Mechanically derived files that may change; existing globs must match tracked files |
+| `## Owned paths` | Mechanically derived files that may change; with `--spec`, each glob must match a tracked file |
 | `## Acceptance` | One command that checks completion |
 
 `## Non-goals` is optional, for exclusions that need stating. New Specs omit
@@ -235,12 +235,13 @@ paths (also spelled through a checkout, as in
 `~/harness/agent-harness/scripts/check.py`), bare filenames shared by no other
 file, and imports in Python files.
 Derivation excludes
-`docs/decisions/**`, `contracts/**`, archive directories and
-`docs/TODO.done.jsonl`. Missing files are allowed only when Scope explicitly
+`docs/decisions/**`, `contracts/**`, `_dev/plan/**`, archive directories,
+`docs/TODO.jsonl` and `docs/TODO.done.jsonl`. Missing files are allowed only when Scope explicitly
 names them for creation, for example `Create scripts/new_guard.py`; such a
 path carries an extension or sits in an existing directory.
 `admit` writes this derived list even if the reply already has Owned paths;
-it takes no caller-supplied `--owned-path`. Headerless replies become Scope
+it takes no caller-supplied `--owned-path`. Rerunning `admit` on an admitted
+Spec rewrites its Owned paths without adding a row or decision. Headerless replies become Scope
 without paraphrasing (their level-two headings demoted one level), with the
 original also preserved under Source text.
 The implementation is `scripts/todo_v3.py`; no main-session ownership choice
@@ -303,7 +304,7 @@ Owner が採用した目的・要求は Agent が勝手に変更できない。
 **実装上の変更**
 
 The Controller may adjust Acceptance and rerun mechanical ownership derivation
-before opening a lane. Owned paths are not selected by hand or added to an
+(`scripts/todo_v3.py admit`) before opening a lane. Owned paths are not selected by hand or added to an
 open lane.
 
 変更理由を Execution notes に記録する。

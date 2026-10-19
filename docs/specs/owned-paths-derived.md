@@ -73,3 +73,11 @@ v2 migration and is unchanged.
 Review round 3: a full path spelled through a checkout directory of this
 repository, such as `~/harness/agent-harness/<path>` in the global layer,
 now counts as a reference and a Scope name.
+
+Review round 4: derivation also excludes the live queue `docs/TODO.jsonl` and
+`_dev/plan/**`, which the Controller writes or v3 keeps unchanged. Rerunning
+`admit` on an admitted spec rewrites its derived Owned paths without a new row
+or decision, so a corrected hand-off needs no hand edit. Creation clauses no
+longer take `write`, and negation counts only directly before the creation
+verb. A headerless reply's level-two headings after its own `## Source text`
+are demoted too.
