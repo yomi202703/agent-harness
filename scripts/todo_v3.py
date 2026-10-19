@@ -767,7 +767,9 @@ def stale_inputs(root: Path) -> list[dict]:
     """Report terminal-row requests and overlapping pending requests, read-only."""
     states = {row["id"]: row["status"] for row in rows_from(read_utf8(root / QUEUE))}
     pending, stale = [], []
-    for item in owner_inputs(root):
+    # Controller escalations are not owner-closed requests; a changed
+    # condition legitimately leaves its predecessor pending on the same row.
+    for item in (i for i in owner_inputs(root) if i.get("type") != "ESCALATION"):
         identities = set(item.get("rows", []))
         reasons = []
         if identities and all(states.get(identity) in TERMINAL for identity in identities):
