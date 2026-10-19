@@ -22,9 +22,9 @@ separate `app://-/index.html` target holding its own conversation, so
 `chat_targets()` returns a list and a caller fans out over it (ask.py locks
 one per caller). Measured 2026-09-19: two windows generated replies at the
 same time, 70s wall against 117s for the same pair run one after the other.
-ask.py never opens a native window on a managed instance, since the menu
-action can take keyboard focus; it reuses windows through CDP, starts another
-instance within the cap, or waits.
+ask.py's allocation never opens a native window, since the menu action can
+take keyboard focus; it reuses windows through CDP, starts another instance
+within the cap, or waits.
 """
 import base64
 import contextlib

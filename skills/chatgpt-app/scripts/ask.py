@@ -484,12 +484,13 @@ def launch_command(port=PORT, profile=None, headless=False, home=None,
     """`open -a` for the one app, `open -n -a` for a second instance.
 
     With `-g` unless `foreground` (only `signin`, which the owner asked to
-    see). Managed ports also get CODEX_ELECTRON_START_IN_BACKGROUND=1:
+    see). Managed ports and the viewer also get
+    CODEX_ELECTRON_START_IN_BACKGROUND=1:
     `-g` alone cannot prevent Electron's startup show()/focus(). The app
     ignores --headless=new and can show windows; the background variable
     selects showInactive() instead. It is internal and undocumented
-    (investigated 2026-10-19, Electron 42.3.0). `signin` raises its window
-    explicitly after startup.
+    (investigated 2026-10-19, Electron 42.3.0). `signin` and `show` raise
+    their window explicitly after startup.
 
     A second instance needs its own --user-data-dir: Chromium's SingletonLock
     lives there, and without a fresh one `open -n` just hands the arguments to
@@ -501,7 +502,7 @@ def launch_command(port=PORT, profile=None, headless=False, home=None,
     which the app takes CODEX_HOME back from the login shell's environment.
     """
     background = (["--env", "CODEX_ELECTRON_START_IN_BACKGROUND=1"]
-                  if port in MANAGED_PORTS else [])
+                  if port in MANAGED_PORTS + (VIEWER_PORT,) else [])
     if profile:
         profile = os.path.expanduser(profile)
         cmd = ["open", "-n"] + ([] if foreground else ["-g"]) + background
@@ -1285,9 +1286,12 @@ def signin(port, wait_s=SIGNIN_WAIT_S):
             alloc.release()
         if not ok:
             return 1, msg
-        target = main_target(port)
-        if target:
-            raise_window(port, target["id"])
+        try:
+            target = main_target(port)
+            if target:
+                raise_window(port, target["id"])
+        except OSError:
+            pass    # the wait loop below still watches and quits the instance
         print(f"chatgpt-app: sign in to ChatGPT in the window that opened "
               f"(port {port}); it is quit once a composer shows",
               file=sys.stderr)
@@ -1906,7 +1910,7 @@ def _focus_restore(proc, space):
 def menu_click(pid, menu_index, names):
     """Click the first item of a menu whose name contains one of `names`.
 
-    Direct non-managed new-window maintenance only. Addressed by pid and
+    Direct `new-window` maintenance only. Addressed by pid and
     menu index, without raising the process. Managed allocation never uses
     native menus: the menu action itself may focus the new window, which
     is why open_window puts the previous focus back afterwards.
@@ -1982,19 +1986,15 @@ def reset_chat(ws, wait_s=15):
 
 
 def open_window(port=PORT, wait_s=25):
-    """Direct non-managed File > New Window. (target, reason).
+    """Direct `new-window` maintenance through File > New Window. (target, reason).
 
-    Managed ports refuse this action because native windows can take focus.
+    Allocation never calls this: the new native window can take focus.
     Target.createTarget opens a window with no preload, so the app's own menu
     item is the only route. The new window boots by acknowledging the workspace
     policy; when that call fails it comes up blank, so this waits for a
     composer, presses retry once, and closes the window rather than leaving a
     dead one behind.
     """
-    if port in MANAGED_PORTS:
-        return None, ("native New Window is disabled on managed instances "
-                      "because it can take keyboard focus; allocation reuses "
-                      "completed windows, grows within the cap, or waits")
     if not port_alive(port):
         return None, f"no app on CDP port {port}"
     pid = instance_pid(port)
