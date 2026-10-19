@@ -1,0 +1,11 @@
+lane = "022512-1"
+row_id = "t-ah-20261020-022512"
+spec = "docs/specs/cross-platform-compat.md"
+owned_paths = ["docs/cross-platform.md", "docs/specs/cross-platform-compat.md"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261020-022512"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."
