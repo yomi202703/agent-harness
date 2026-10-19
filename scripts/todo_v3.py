@@ -275,15 +275,14 @@ def checkout_names(root: Path) -> set[str]:
     return {root.resolve().name, Path(common).parent.name}
 
 
-def named_file_pattern(names, checkouts=()) -> re.Pattern:
+def named_file_pattern(names, checkouts=(), full=()) -> re.Pattern:
     # Full paths and bare filenames are distinct: naming other/check.py must
     # not also select scripts/check.py. A final prose period is punctuation.
-    # A full path may also be spelled through a checkout, as in
-    # ~/harness/agent-harness/scripts/check.py.
+    # A repository path in full may also be spelled through a checkout, as in
+    # ~/harness/agent-harness/scripts/check.py or ~/harness/agent-harness/README.md.
     def alternatives(items):
         return "|".join(re.escape(item) for item in sorted(set(items), key=lambda n: (-len(n), n)))
     pattern = r"(?<![\w./-])(?:" + alternatives(names) + ")"
-    full = [name for name in names if "/" in name and not name.startswith(".")]
     if checkouts and full:
         pattern += "|/(?:" + alternatives(checkouts) + ")/(?:" + alternatives(full) + ")"
     return re.compile("(?:" + pattern + r")(?![\w/-]|\.[\w])")
@@ -294,24 +293,30 @@ def created_paths(scope: str, tracked) -> set[str]:
     paths = set()
     directories = {parent.as_posix() for name in tracked for parent in PurePosixPath(name).parents}
     token = r"[\w.-]+(?:/[\w.-]+)*"
+    # Earlier members of a list after the verb, as in 'Create a.py, b.py and
+    # c.py', leave the verb governing each later member.
+    listed = r"(?:(?:\x60[^\x60\n]+\x60|\"[^\"\n]+\"|'[^'\n]+'|[\w./-]+)\s*(?:,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+))*"
     before = re.compile(
         r"\b(?:create|add|introduce)\s+"
-        r"(?:(?:a|an|the|new|file|script|module|at|named|called)\s+)*[\x60\"']?$", re.I)
+        r"(?:(?:a|an|the|new|files?|scripts?|modules?|at|named|called)\s+)*" + listed + r"[\x60\"']?$", re.I)
     after = re.compile(
         r"^[\x60\"']?\s+(?:(?:is|will be|must be|should be|as)\s+)?"
         r"(?:created|a (?:new )?file to create|a new file)\b", re.I)
     # Negation governs the creation verb only when it directly precedes it.
-    negative = re.compile(r"(?:\b(?:not|never|no|without|avoid)|n't)\s+(?:\w+\s+)?$", re.I)
+    negative = re.compile(r"(?:\b(?:not|never|no|without|avoid|cannot)|n't)\s+(?:\w+\s+)?$", re.I)
     candidates = r"`([^`\n]+)`|(?<![\w./*?\[\]-])(" + token + r")(?![\w./*?\[\]-])"
     for match in re.finditer(candidates, scope):
         name = (match.group(1) or match.group(2)).rstrip(".")
         if any(char in name for char in "*?[]") or name.endswith("/"):
             continue
         # A file to create carries an extension or sits in an existing
-        # directory; option names, versions and identifiers do not.
+        # directory; option names, versions and identifiers do not. At the
+        # root, where any prose word would sit, an extensionless name must be
+        # conventional, as Makefile, Dockerfile or LICENSE are.
         path = PurePosixPath(name)
-        if name.startswith("-") or not (re.fullmatch(r"\.[A-Za-z][\w-]*", path.suffix)
-                                        or ("/" in name and path.parent.as_posix() in directories)):
+        in_directory = path.parent.as_posix() in directories and (
+            "/" in name or re.fullmatch(r"[A-Z][a-z]*file|[A-Z]{5,}", name))
+        if name.startswith("-") or not (re.fullmatch(r"\.[A-Za-z][\w-]*", path.suffix) or in_directory):
             continue
         # Restrict creation language to this clause; another sentence saying
         # 'create' cannot authorize a typo elsewhere in Scope.
@@ -366,7 +371,7 @@ def derived_owned_paths(root: Path, text: str) -> list[str]:
         return [name, "./" + name] + ([bare] if bare in unique else [])
 
     checkouts = checkout_names(root)
-    seeds = {name for name in files if named_file_pattern(spellings(name), checkouts).search(scope)}
+    seeds = {name for name in files if named_file_pattern(spellings(name), checkouts, [name]).search(scope)}
     seeds |= {name for name in created_paths(scope, tracked) if not ownership_excluded(name)}
     if not seeds:
         raise V3Error("Scope names no repository files or explicit files to create")
@@ -382,7 +387,7 @@ def derived_owned_paths(root: Path, text: str) -> list[str]:
                 modules.add(path.stem)
             if path.name == "__init__.py":
                 modules.add(path.parent.as_posix().replace("/", "."))
-    references = named_file_pattern(names, checkouts)
+    references = named_file_pattern(names, checkouts, seeds)
     owned = set(seeds)
     for name in files:
         path = root / name

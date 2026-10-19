@@ -81,3 +81,10 @@ or decision, so a corrected hand-off needs no hand edit. Creation clauses no
 longer take `write`, and negation counts only directly before the creation
 verb. A headerless reply's level-two headings after its own `## Source text`
 are demoted too.
+
+Review round 5: a creation verb governs every member of a list after it, as
+in `Create scripts/a.py and scripts/b.py`; `cannot` negates it. A root-level
+extensionless file to create must be conventional, as `Makefile` or `LICENSE`
+are, so prose words are not taken as files. Any repository path, root-level
+and dot paths included, counts when spelled through a checkout; a bare
+filename does not.
