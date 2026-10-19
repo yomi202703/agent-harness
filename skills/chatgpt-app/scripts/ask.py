@@ -1041,12 +1041,8 @@ def on_home(port):
     ask.py, or a config.toml set_chatgpt_mode could not edit): the app reads
     them at start, and without the plain-text composer a prompt can be
     stored other than as typed, and the insertion's paste is not the one it
-    was measured on (insert_prompt). Nor is one where a send ended with a
-    click record (_mark_click): its draft may hold a sent prompt until it
-    restarts.
+    was measured on (insert_prompt).
     """
-    if _ended_clicks(port):
-        return False
     try:
         with open(_home_record(port)) as handle:
             record = json.load(handle)
@@ -1068,15 +1064,17 @@ def managed_ports(alive_only=True):
     return [p for p in MANAGED_PORTS if port_alive(p) or not alive_only]
 
 
-def worker_ports():
+def worker_ports(inspection=False):
     """The managed ports an unpinned claim may take a window on.
 
-    Up, not under `signin`, and started on their own home (on_home). The
+    Up, not under `signin`, started on their own home (on_home) and, unless
+    for an inspection, not awaiting a restart (_restart_pending). The
     owner's app is never one of them: an unpinned send or fetch runs only
     on a managed instance, so the owner's new-chat draft can neither refuse
     it nor receive what a refused or killed send leaves in its composer.
     """
-    return [p for p in managed_ports() if not signing_in(p) and on_home(p)]
+    return [p for p in managed_ports() if not signing_in(p) and on_home(p)
+            and (inspection or not _restart_pending(p))]
 
 
 def is_managed(port):
@@ -1143,12 +1141,12 @@ def up_managed(port):
     lifecycle.acquire(block=True)
     try:
         if port_alive(port):
-            if on_home(port):
-                return True, f"already up on CDP port {port}, on its own home"
             pending = _restart_pending(port)
             if pending:
                 _start_reaper_quietly()
                 return False, pending
+            if on_home(port):
+                return True, f"already up on CDP port {port}, on its own home"
             return False, (f"port {port} is up but was not started on its own "
                            f"home by this script, or not with its plain-text "
                            f"composer, so no claim takes it; quit it with "
@@ -1560,13 +1558,13 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
     while True:
         # Unpinned, only the managed instances on their own homes: never the
         # owner's app (worker_ports). Pinned, the one port named.
-        ports = [port] if pinned or window else worker_ports()
+        ports = [port] if pinned or window else worker_ports(inspection)
         signed_out = None
         for scan in ports:
             lifecycle = WindowLock(scan, "lifecycle")
             lifecycle.acquire(block=True)
             try:
-                if not _takeable(scan):
+                if not _takeable(scan, inspection):
                     if port_alive(scan) and scan in MANAGED_PORTS \
                             and not signing_in(scan):
                         claim.restart_pending = _restart_pending(scan)
@@ -1613,7 +1611,7 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
         if not window and not opened:
             # The same test as the scan, read again now: a port that went
             # under `signin` or off its home meanwhile is not touched.
-            live = [q for q in ports if _openable(q, inspection)]
+            live = [q for q in ports if _takeable(q, inspection)]
             if live:
                 # Every reachable instance, not just `port`. The owner launches
                 # their app from the Dock, so PORT is normally dead and the
@@ -1628,7 +1626,7 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                     lifecycle = WindowLock(scan, "lifecycle")
                     lifecycle.acquire(block=True)
                     try:
-                        if not _openable(scan, inspection):
+                        if not _takeable(scan, inspection):
                             continue
                         try:
                             _target, msg = open_window(scan)
@@ -1654,7 +1652,7 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                 continue
             reason = f"{reason}; {msg}"
         reachable = (port_alive(port) if pinned or window
-                     else bool(worker_ports()))
+                     else bool(worker_ports(inspection)))
         if not reachable and not (pinned or window):
             # Up but off its home until the reaper quits it: not an instance
             # to start by hand. Wait for that within the budget; once it is
@@ -1679,24 +1677,19 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
         pause(2)
 
 
-def _takeable(port):
+def _takeable(port, inspection=False):
     """True if a claim may look at `port`'s windows at all.
 
     Up, and, on a managed port, neither under `signin` nor started off its
-    own home. The owner's port is takeable only when the caller pinned it.
+    own home, nor, unless for an inspection, awaiting a restart. The
+    owner's port is takeable only when the caller pinned it.
     """
     if not port_alive(port):
         return False
     if port in MANAGED_PORTS:
-        return not signing_in(port) and on_home(port)
+        return not signing_in(port) and on_home(port) and (
+            inspection or not _restart_pending(port))
     return True
-
-
-def _openable(port, inspection=False):
-    """True if a claim may open a new window on `port`: takeable, and not
-    an instance _claim_from refuses as busy while a send there has clicked."""
-    return _takeable(port) and (inspection or port not in MANAGED_PORTS
-                                or not _click_records(port))
 
 
 def _claim_from(port, windows, window, inspection=False):
@@ -1793,29 +1786,19 @@ def _claim_from(port, windows, window, inspection=False):
 
 def _clicked_since(port, target, lock, inspection=False):
     """True, with `lock` released and the refusal on _claim_from.reason, if
-    a send on managed `port` has clicked since its scan.
+    a send on managed `port` has ended with its click record since the scan
+    (_restart_pending). An inspection is never refused.
 
     Asked once the window is locked and again just before the claim returns
-    it, after the slow attach and reset, so a send that clicked or ended
-    meanwhile is seen. A record written after the last ask belongs to a
-    click made after this claim took its window.
+    it, after the slow attach and reset, so a send that ended meanwhile is
+    seen. One that ends later is seen by click_once.
     """
-    if port not in MANAGED_PORTS:
+    if inspection or port not in MANAGED_PORTS:
         return False
     pending = _restart_pending(port, target["id"])
-    if pending:
-        # A send here ended, or was killed, after the scan read the
-        # instance on its home.
-        claim.restart_pending = _claim_from.reason = pending
-    elif not inspection and _click_records(port):
-        # A send in another window here has clicked and may yet end with
-        # its composer uncertain: none takes this instance meanwhile, so
-        # none holds it once that send ends.
-        _claim_from.reason = (f"port {port} is busy: a send there has "
-                              f"clicked and not yet proven its composer "
-                              f"clean")
-    else:
+    if not pending:
         return False
+    claim.restart_pending = _claim_from.reason = pending
     lock.release()
     return True
 
