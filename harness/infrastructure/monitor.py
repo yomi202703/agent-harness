@@ -121,24 +121,32 @@ def atomic_write(path: Path, content: str) -> None:
 def record_history(directory: Path, events: list[dict]) -> None:
     path = directory / "history.jsonl"
     try:
-        history = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+        lines = path.read_text(encoding="utf-8").splitlines()
     except FileNotFoundError:
-        history = []
+        lines = []
     # Stable event ids make replay safe if a process stops after writing history
     # but before replacing state. The same interval is updated, never duplicated.
-    by_id = {event["id"]: index for index, event in enumerate(history)}
+    # A line that is not an event with an id is kept verbatim and never matched,
+    # so one damaged line cannot stop later observations from being recorded.
+    by_id = {}
+    for index, line in enumerate(lines):
+        try:
+            by_id[json.loads(line)["id"]] = index
+        except (ValueError, TypeError, KeyError):
+            pass
     changed = not path.exists()
     for event in events:
+        line = json.dumps(event, sort_keys=True)
         index = by_id.get(event["id"])
         if index is None:
-            by_id[event["id"]] = len(history)
-            history.append(event)
+            by_id[event["id"]] = len(lines)
+            lines.append(line)
             changed = True
-        elif history[index] != event:
-            history[index] = event
+        elif lines[index] != line:
+            lines[index] = line
             changed = True
     if changed:
-        atomic_write(path, "".join(json.dumps(event, sort_keys=True) + "\n" for event in history))
+        atomic_write(path, "".join(line + "\n" for line in lines))
 
 
 def finish_pending(directory: Path) -> None:
@@ -186,9 +194,17 @@ def observe(directory: Path, args: argparse.Namespace) -> dict:
                                "end": checked_at})
 
         outage = previous.get("outage")
-        # An unconfirmed failure streak does not continue across sleep or a
-        # reboot, so the unobserved gap never becomes part of an outage.
-        streak = not events or outage is not None
+        # Neither a failure streak nor a confirmed outage continues across sleep
+        # or a reboot, so the unobserved gap never becomes part of an outage. An
+        # open outage ends where the gap starts: the sleep start, or the last
+        # observation of the previous boot.
+        streak = not events
+        if events and outage is not None:
+            gap_start = events[0].get("start", previous["checked_at"])
+            end = max(timestamp(gap_start), timestamp(outage["start"]))
+            events.append(dict(outage, end=iso(end)))
+            outage = None
+            state.update(network="UNKNOWN", outage=None)
         if online:
             if outage is not None:
                 events.append(dict(outage, end=checked_at))
