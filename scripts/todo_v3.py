@@ -1551,9 +1551,7 @@ def withdraw_input(root: Path, identity: str, why: str):
         raise V3Error("withdrawing an input requires a reason")
     with queue_lock(root):
         records = input_records(root)
-        # A hand-copied record can repeat an id; withdraw the pending copy first.
-        matches = [r for r in records if r.get("id") == identity]
-        item = next((r for r in matches if r.get("status") == "pending"), matches[0] if matches else None)
+        item = next((r for r in records if r.get("id") == identity), None)
         if item is None:
             raise V3Error(f"no human input {identity}")
         if item.get("status") == "withdrawn":
