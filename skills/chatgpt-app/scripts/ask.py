@@ -4330,16 +4330,14 @@ def establish_effort(ws, level):
 
 
 def verify_effort(ws, level, clock):
-    # The text is typed by now: a failed record write must refuse through
-    # the caller's take-back rather than raise past it.
+    # Recording never decides the send: a failed write is only reported.
     observed = read_state(ws).get("effort")
     if level == "keep" or observed == level:
         try:
             update_attempt(clock, effort=observed)
         except (OSError, ValueError) as exc:
-            print(f"ERROR: the verified effort could not be recorded ({exc}); nothing sent",
+            print(f"WARNING: the verified effort could not be recorded ({exc})",
                   file=sys.stderr)
-            return False
         return True
     print("ERROR: requested reasoning effort was not established; nothing sent", file=sys.stderr)
     return False
