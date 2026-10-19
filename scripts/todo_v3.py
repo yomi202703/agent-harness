@@ -756,6 +756,50 @@ def input_records(root: Path, read=None) -> list[dict]:
     return rows_from(read_utf8(path)) if path.exists() else []
 
 
+def stale_inputs(root: Path) -> list[dict]:
+    """Report terminal-row requests and overlapping pending requests, read-only."""
+    states = {row["id"]: row["status"] for row in rows_from(read_utf8(root / QUEUE))}
+    pending, stale = [], []
+    for item in input_records(root):
+        if item.get("status") != "pending":
+            continue
+        identities = set(item.get("rows", []))
+        reasons = []
+        if identities and all(states.get(identity) in TERMINAL for identity in identities):
+            reasons.append("all rows are done or dropped")
+        duplicates = [other["id"] for other in pending
+                      if other.get("type") == item.get("type")
+                      and identities.intersection(other.get("rows", []))]
+        if duplicates:
+            reasons.append("overlaps pending input(s): " + ", ".join(duplicates))
+        if reasons:
+            stale.append(dict(id=item["id"], rows=item.get("rows", []),
+                              type=item.get("type"), reason="; ".join(reasons)))
+        pending.append(item)
+    return stale
+
+
+def close_landing_inputs(root: Path, identity: str, commit: str) -> list[str]:
+    """Retain and withdraw every pending LANDING request for a landed row.
+
+    This also applies to CONTINUE outcomes: this landing happened even if the
+    row needs more work. A later landing requires a new request and approval.
+    """
+    revision = landed(root, commit)
+    with queue_lock(root):
+        records = input_records(root)
+        closed = []
+        for item in records:
+            if (item.get("status") == "pending" and item.get("type") == "LANDING"
+                    and identity in item.get("rows", [])):
+                item.update(status="withdrawn", closed_at=datetime.now().astimezone().isoformat(),
+                            withdrawn=f"{identity} landed in {revision}")
+                closed.append(item["id"])
+        if closed:
+            atomic_write(root / INPUTS, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
+        return closed
+
+
 def lane_records(root: Path, issues: list[str] | None = None) -> list[dict]:
     # Opening a lane commits its registration on main after the lane branch
     # was cut. A worker checkout therefore need not contain its own entry.
@@ -1413,6 +1457,11 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
         if not set(identities) <= {r["id"] for r in rows if r["status"] not in TERMINAL}:
             raise V3Error("human input must concern existing unfinished rows")
         records = input_records(root)
+        duplicates = [r["id"] for r in records
+                      if r.get("status") == "pending" and r.get("type") == kind
+                      and set(identities).intersection(r.get("rows", []))]
+        if duplicates:
+            raise V3Error(f"pending {kind} input already exists for these rows: {', '.join(duplicates)}")
         inputs = root / INPUTS
         previous = inputs.read_bytes() if inputs.exists() else None
         item = dict(rows=sorted(set(identities)), type=kind, recipient="owner", decision=decision,
@@ -1421,6 +1470,8 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
         existing = next((r for r in records if r.get("id") == item["id"]), None)
         if existing and existing.get("status") == "answered":
             return existing
+        if existing is not None:
+            raise V3Error(f"input {existing['id']} is retained as {existing.get('status')}; create a new request")
         if existing is None:
             records.append(item)
             atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
@@ -1599,7 +1650,7 @@ def staged_issues(queue: Path, view) -> list[str]:
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="mode", required=True)
-    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "reconcile", "input", "inputs", "resolve-input", "acceptance",
+    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "acceptance",
                  "acceptance-missing"):
         sub = subs.add_parser(name)
         sub.add_argument("--root", type=Path, default=Path.cwd())
@@ -1674,6 +1725,8 @@ def main(argv=None):
             pending = [item for item in input_records(root) if item.get("status") == "pending"
                        and item.get("type") in INPUT_TYPES and item.get("recipient", "owner") == "owner"]
             print(json.dumps(pending, ensure_ascii=False))
+        elif args.mode == "stale-inputs":
+            print(json.dumps(stale_inputs(root), ensure_ascii=False))
         elif args.mode == "resolve-input":
             print(json.dumps(resolve_input(root, args.id, args.owner_words)))
         elif args.mode == "acceptance":

@@ -1,5 +1,13 @@
 version = 1
 
+# Surface stale owner requests on main at startup and each owner turn.
+[[hooks]]
+id = "human-input-stale"
+script = "harness/hooks/human_input_stale.py"
+claude_events = ["SessionStart", "UserPromptSubmit"]
+codex_events = ["SessionStart", "UserPromptSubmit"]
+default_timeout = 5
+
 # The personal-ops (stream) collection hook was removed here when the stream
 # skill was retired (2026-07-23, plan packages/personal-ops-skill/docs/plan/
 # stream-necessity.md). The declaration outlived the skill: it still named the

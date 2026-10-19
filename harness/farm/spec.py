@@ -139,6 +139,9 @@ def finish(repo, contract, entry, commit, args):
     if bound is None:
         return
     row, _ = bound
+    # The merge already happened, even if reconciliation needs a retry or the
+    # outcome keeps this row open. Do not leave sibling landing requests live.
+    V3.close_landing_inputs(Path(repo), row["id"], commit)
     derived = None
     if args.remainder_spec and args.outcome in {"REMAINDER", "CONSOLIDATE"}:
         derived = Path(repo) / args.remainder_spec
@@ -175,3 +178,9 @@ def finish(repo, contract, entry, commit, args):
     saved = next(r for r in V3.rows_from(committed) if r["id"] == row["id"])
     if not saved["reason"].startswith(f"Reconciliation {commit} {row['id']} {args.outcome}:"):
         raise ValueError("post-landing reconciliation is not committed")
+    committed_inputs = V3.git(Path(repo), "show", f"HEAD:{V3.INPUTS}", check=False)
+    if committed_inputs.returncode == 0 and any(
+            item.get("status") == "pending" and item.get("type") == "LANDING"
+            and row["id"] in item.get("rows", [])
+            for item in V3.rows_from(committed_inputs.stdout.decode())):
+        raise ValueError("pending LANDING input remains for the landed row")
