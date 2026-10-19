@@ -332,6 +332,29 @@ def command_substitutions(content: str):
                 break
 
 
+def assigned_directory(value: str, name: str, checkouts=()) -> str | None:
+    """The directory an assigned value denotes, with any literal path after
+    its anchor, as "$(dirname "$0")/hooks" or Path(__file__).parents[2] / "scripts"."""
+    value = value.strip()
+    tail = (re.fullmatch(r"(.*[)}])[\"']?((?:/[\w.-]+)+)/?[\"']?", value)
+            or re.fullmatch(r"(.*?)((?:\s*/\s*[\"'][\w./-]+[\"'])+)", value)
+            or re.fullmatch(r"(.*(?:os\.path\.join|\.joinpath)\(.*?)((?:\s*,\s*[\"'][\w./-]+[\"'])+)\s*\)", value)
+            or (checkouts and re.fullmatch(r"([\"']?(?:" + alternatives(checkouts) + r"))((?:/[\w.-]+)+)/?[\"']?", value)))
+    head, rest = (tail.group(1), tail.group(2)) if tail else (value, "")
+    directory = expression_directory(head, name, checkouts)
+    if directory is None:
+        return None
+    parts = list(PurePosixPath(directory).parts) if directory != "." else []
+    for part in re.findall(r"[\w.-]+", rest):
+        if part == "..":
+            if not parts:
+                return None  # Above the repository root.
+            parts.pop()
+        elif part != ".":
+            parts.append(part)
+    return PurePosixPath(*parts).as_posix() if parts else "."
+
+
 def anchored_prefixes(content: str, name: str, checkouts=()) -> dict[str, set[str]]:
     """Prefixes that build a path from a known directory, by that directory:
     a $(...) expression, or a variable the file assigns from one, as
@@ -346,7 +369,7 @@ def anchored_prefixes(content: str, name: str, checkouts=()) -> dict[str, set[st
     assignment = (r"(?:^|;)[ \t]*(?:(?:export|local|readonly)\s+)?([A-Za-z_]\w*)"
                   r"(?:[ \t]*:[ \t]*[\w\[\]., |]+?)?[ \t]*=(?!=)([^\n;]*)")
     for match in re.finditer(assignment, content, re.M):
-        if (directory := expression_directory(match.group(2), name, checkouts)) is not None:
+        if (directory := assigned_directory(match.group(2), name, checkouts)) is not None:
             variable = re.escape(match.group(1))
             prefixes.setdefault(directory, set()).add(rf"\${variable}\b|\$?\{{{variable}\}}")
     return prefixes
@@ -1040,21 +1063,17 @@ def active_contracts(root: Path) -> list[dict]:
         # implicit, notes-only grant (section 5.4) is not ownership another
         # lane contends with, so collisions use the rest.
         paths = [p for p in paths if p != data.get("spec")]
-        contracts.append(dict(lane=name, row_id=identity, owned_paths=paths, spec=data.get("spec"), **{
+        contracts.append(dict(lane=name, row_id=identity, owned_paths=paths, **{
             "base_commit": entry.get("base_commit"), "contract": data}))
     for issue in issues:
         print(f"WARNING: {issue}", file=sys.stderr)
     return contracts
 
 
-def conflicts(paths, contracts, *, spec=None, except_lane=None):
+def conflicts(paths, contracts, *, except_lane=None):
     collision = farm_modules()[1]
-    # Derivation names another Spec that mentions a seed literally; owning
-    # that whole file contends with its open lane's notes grant, in either
-    # direction, which a wildcard such as docs/specs/** does not.
     return [c["lane"] for c in contracts if c["lane"] != except_lane and not c.get("error")
-            and (collision._colliding(paths, c["owned_paths"]) or c.get("spec") in paths
-                 or spec in c["owned_paths"])]
+            and collision._colliding(paths, c["owned_paths"])]
 
 
 def ready_rows(root: Path):
@@ -1067,7 +1086,7 @@ def ready_rows(root: Path):
             and all(by_id[d]["status"] == "done" for d in r["depends_on"])
             # A candidate's own Spec is its notes-only grant (section 5.4), as
             # active_contracts treats an open lane's, not contended ownership.
-            and not conflicts([p for p in specs[r["spec"]].owned_paths if p != r["spec"]], lanes, spec=r["spec"])]
+            and not conflicts([p for p in specs[r["spec"]].owned_paths if p != r["spec"]], lanes)]
 
 
 def contract_for(root: Path, identity: str, lane: str, *, committed=True) -> str:
@@ -1135,7 +1154,7 @@ def validate_lane(root: Path, lane: str, rows, specs):
     # The contract is the lane's ownership, as the farm grants it; a contract
     # opened before derivation may be narrower than the Spec's Owned paths, so
     # changed paths below must fall within both (sections 2.6, 5.4).
-    others = conflicts(current["owned_paths"], active, spec=current.get("spec"), except_lane=lane)
+    others = conflicts(current["owned_paths"], active, except_lane=lane)
     if others:
         raise V3Error(f"lane {lane}: ownership overlaps {', '.join(others)}")
     if any(c["lane"] != lane and c["row_id"] == row["id"] for c in active):
