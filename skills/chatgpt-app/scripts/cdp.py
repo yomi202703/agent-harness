@@ -324,7 +324,7 @@ class WS:
         """Loaded scripts, including dynamic imports absent from Resource Timing.
 
         Debugger.enable reports already parsed scripts before its response.
-        Disable it on this connection afterwards; no breakpoints or pauses.
+        Skip pauses before enabling it, then disable it on this connection.
         """
         urls = set()
 
@@ -334,14 +334,27 @@ class WS:
                 if isinstance(url, str) and url:
                     urls.add(url)
 
+        result = self.cmd("Debugger.setSkipAllPauses", {"skip": True})
+        if "error" in result:
+            raise CDPError("CDP Debugger.setSkipAllPauses failed before listing scripts")
+        failed = True
         try:
             result = self.cmd("Debugger.enable", on_event=collect)
             if "error" in result:
                 raise CDPError("CDP Debugger.enable failed to list loaded scripts")
+            failed = False
             return sorted(urls)
         finally:
             if not self.timed_out:
-                self.cmd("Debugger.disable")
+                try:
+                    result = self.cmd("Debugger.disable")
+                    if "error" in result:
+                        raise CDPError("CDP Debugger.disable failed after listing scripts")
+                except (OSError, ValueError):
+                    # A closed socket or a second protocol error must not
+                    # replace the failure that prevented the listing.
+                    if not failed:
+                        raise
 
     def evaluate(self, expr, await_promise=True):
         r = self.cmd("Runtime.evaluate", {

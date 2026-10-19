@@ -2280,7 +2280,8 @@ def _app_get_once(ws, route, conv):
     app itself makes; the app supplies its own credentials and nothing here
     sees them. The module is found by name among the page's loaded
     resources, falling back to CDP's parsed scripts for dynamic imports
-    (26.1013.40934, build 20770), and exactly one must match. An error
+    (26.1013.40934, build 20770), and exactly one must match. The URL is
+    reused for later reads on the same connection. An error
     names only its kind and HTTP status. The response-header hook reads only
     Retry-After and returns a numeric delay, never headers, credentials or
     an error response body.
@@ -2288,6 +2289,7 @@ def _app_get_once(ws, route, conv):
     expression = r"""(async () => {
       const ARGS = %s;
       let retryAfter = 0;
+      let moduleURL = null;
       const responseHeaders = headers => {
         const value = headers.get('retry-after');
         if (typeof value !== 'string') return;
@@ -2307,13 +2309,16 @@ def _app_get_once(ws, route, conv):
           return JSON.stringify({error: 'the app request module was found '
                                  + found.length + ' times, not once',
                                  request_module_missing: found.length === 0});
-        const Request = (await import(found[0])).Request;
+        moduleURL = found[0];
+        const Request = (await import(moduleURL)).Request;
         if (!Request || typeof Request.safeGet !== 'function')
-          return JSON.stringify({error: 'the app request module has no Request.safeGet'});
+          return JSON.stringify({error: 'the app request module has no Request.safeGet',
+                                 request_module_url: moduleURL});
         const body = await Request.safeGet(ARGS.route,
           {parameters: {path: {conversation_id: ARGS.conversation_id}},
            onResponseHeadersReceived: responseHeaders});
-        return JSON.stringify({body: body === undefined ? null : body});
+        return JSON.stringify({body: body === undefined ? null : body,
+                               request_module_url: moduleURL});
       } catch (e) {
         const code = e && (e.responseStatus === undefined ? e.status : e.responseStatus);
         const status = Number.isInteger(code) && code >= 100 && code <= 599
@@ -2323,21 +2328,32 @@ def _app_get_once(ws, route, conv):
         return JSON.stringify({error: 'the app request failed: '
           + name + (status === null ? '' : ' (HTTP ' + status + ')'),
           status: status, network: !!e && e.errorKind === 'network',
-          retry_after: retryAfter});
+          retry_after: retryAfter, request_module_url: moduleURL});
       }
     })()"""
+    cached = getattr(ws, "_request_module_url", None)
     args = {"route": route, "conversation_id": conv,
-            "module": REQUEST_MODULE, "script_urls": []}
+            "module": REQUEST_MODULE, "script_urls": [cached] if cached else []}
     for discovery in range(2):
         raw = ws.evaluate(expression % json.dumps(args))
         try:
             got = json.loads(raw) if isinstance(raw, str) else None
         except ValueError:
             got = None
+        if isinstance(got, dict):
+            url = got.get("request_module_url")
+            if isinstance(url, str) and re.search(REQUEST_MODULE, url):
+                ws._request_module_url = url
         if (discovery == 0 and isinstance(got, dict)
                 and got.get("request_module_missing") is True):
-            args["script_urls"] = [url for url in ws.script_urls()
-                                   if re.search(REQUEST_MODULE, url)]
+            try:
+                args["script_urls"] = [url for url in ws.script_urls()
+                                       if re.search(REQUEST_MODULE, url)]
+            except TimeoutError:
+                raise  # the command's deadline, not a listing failure
+            except (OSError, ValueError) as exc:
+                return (None, "the app request module could not be discovered "
+                        f"({type(exc).__name__}) for {route}", None, 0)
             continue
         break
     if not isinstance(got, dict) or not ("body" in got or "error" in got):
