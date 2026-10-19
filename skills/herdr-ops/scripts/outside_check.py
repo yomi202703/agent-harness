@@ -51,6 +51,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import time
 
 import _common as C
 import _worker_failure as F
@@ -369,8 +370,15 @@ def load_chatgpt():
     return module
 
 
+# chatgpt-app's exit for an issued id whose answer was not yet proven settled
+# (scripts/outcomes.py): fetch that id later and never resend.
+CHATGPT_ISSUED_UNSETTLED = 11
+CHATGPT_FETCH_PAUSE_S = 60
+
+
 def ask_chatgpt(text, timeout, out_dir):
     client = load_chatgpt()
+    deadline = time.monotonic() + timeout
     ask = os.environ.get("HERDR_OPS_CHATGPT_ASK") or None
     message = prompt(text)
     try:
@@ -388,12 +396,18 @@ def ask_chatgpt(text, timeout, out_dir):
         raise transport
     try:
         code, out, err = run_process(command, timeout=timeout + 60)
-        if code:
-            raise Incomplete("chatgpt-app send: " + client.exit_hole(code, err))
         conversation = client.conversation_id(out)
+        if code and not (code == CHATGPT_ISSUED_UNSETTLED and conversation):
+            raise Incomplete("chatgpt-app send: " + client.exit_hole(code, err))
         if not conversation:
             raise Incomplete("chatgpt-app send printed no conversation id")
-        code, out, err = run_process(client.fetch_command(conversation, ask=ask), timeout=120)
+        # An issued answer may still be streaming or the read may be rate
+        # limited; fetch the same id until the check's own deadline.
+        while True:
+            code, out, err = run_process(client.fetch_command(conversation, ask=ask), timeout=360)
+            if not code or time.monotonic() + CHATGPT_FETCH_PAUSE_S >= deadline:
+                break
+            time.sleep(CHATGPT_FETCH_PAUSE_S)
     except subprocess.TimeoutExpired:
         raise Incomplete(f"chatgpt-app gave no answer within {timeout:.0f}s") from None
     except OSError as exc:
