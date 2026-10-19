@@ -80,6 +80,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "verify"))
+import receipt_run
 
 
 def _load(name: str):
@@ -223,7 +225,8 @@ def gather_issues(repo: Path, lane: str) -> tuple[list[str], str | None]:
     receipt_dir = worktree / "_dev" / "farm" / "receipts" / lane
     expected = [(a.name, a.command) for a in contract.acceptance]
     issues.extend(f"(d) {line}" for line in receipts_mod.check_receipts(
-        receipt_dir, expected, tree))
+        receipt_dir, expected, tree,
+        live_names=[a.name for a in contract.acceptance if a.live]))
 
     # (f) every fix commit carries a test change
     issues.extend(f"(f) {line}" for line in fixgate_mod.check_fix_commits(
@@ -647,12 +650,17 @@ def _accept(repo: Path, commit: str, acceptance, tree_dir: Path,
               f"{' '.join(entry.command)}", flush=True)
         started = _now()
         try:
-            code = subprocess.run(entry.command, cwd=str(tree_dir)).returncode
+            # Force also reaches nested run.sh/done runners. A receipt from the
+            # lane must never replace execution on the materialised merge.
+            receipt = receipt_run.run(list(entry.command), cwd=tree_dir,
+                                      force=True, live=getattr(entry, "live", False))
+            code = receipt["exit"]
         except OSError as exc:
             print(f"integrate: acceptance {entry.name} could not start: {exc}",
                   file=sys.stderr)
             code = 127
-        results.append({"name": entry.name, "argv": list(entry.command),
+            receipt = {}
+        results.append({**receipt, "name": entry.name, "argv": list(entry.command),
                         "exit": code, "started_at": started,
                         "finished_at": _now(), "cwd": str(tree_dir)})
         print(f"integrate: acceptance {entry.name} exit {code}", flush=True)

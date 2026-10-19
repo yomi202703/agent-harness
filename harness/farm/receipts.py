@@ -24,7 +24,7 @@ def _load(path: Path) -> dict | str:
 
 
 def check_receipts(receipt_dir: Path, expected: list[tuple[str, list[str]]],
-                   tree: str) -> list[str]:
+                   tree: str, *, live_names=()) -> list[str]:
     issues: list[str] = []
     for name, argv in expected:
         path = receipt_dir / f"{name}.json"
@@ -34,6 +34,9 @@ def check_receipts(receipt_dir: Path, expected: list[tuple[str, list[str]]],
         data = _load(path)
         if isinstance(data, str):
             issues.append(f"{name}: receipt {data}")
+            continue
+        if name in live_names and (data.get("reused") or not data.get("live")):
+            issues.append(f"{name}: live acceptance needs a fresh --live receipt")
             continue
         if data.get("argv") != argv:
             issues.append(

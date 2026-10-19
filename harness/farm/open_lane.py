@@ -170,7 +170,10 @@ def gather(repo: Path, contract_mod, registry_mod, self_lane: str,
 
 
 def check_base(repo: Path, base_commit: str, acceptance: list) -> list[str]:
-    """Run acceptance in a disposable detached checkout; return refusals."""
+    """Run only entries declaring a red baseline in a detached checkout."""
+    acceptance = [item for item in acceptance if item.red_at_base is not None]
+    if not acceptance:
+        return []
     halts = []
     temporary_parent = Path(tempfile.gettempdir()).resolve()
     if temporary_parent.is_relative_to(repo.resolve()):

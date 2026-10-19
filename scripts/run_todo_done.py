@@ -92,9 +92,19 @@ def run_in_group(command: str, *, cwd: Path, timeout: float):
     holder outside the group could keep them open forever. Raises
     subprocess.TimeoutExpired once the group has been ended.
     """
+    # Every caller (including v3 reconciliation) shares the same fingerprinted
+    # runner. Keep the original shell semantics and this function's process
+    # group deadline around the entire invocation, including nested commands.
+    receipt_dir = cwd / "_dev" / "farm" / "receipts" / "done"
+    receipt_dir.mkdir(parents=True, exist_ok=True)
+    import hashlib
+    receipt = receipt_dir / (hashlib.sha256(command.encode()).hexdigest() + ".json")
+    runner = ROOT / "harness" / "verify" / "run.sh"
+    argv = ["bash", str(runner), "--out", str(receipt), "--", "/bin/sh", "-c", command]
     process = subprocess.Popen(
-        command, shell=True, cwd=cwd, stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE, text=True, start_new_session=True)
+        argv, cwd=cwd, stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE, text=True, start_new_session=True,
+        env={**os.environ, "HARNESS_VERIFY_TIMEOUT_S": str(timeout)})
     try:
         stdout, stderr = process.communicate(timeout=timeout)
     except BaseException:
