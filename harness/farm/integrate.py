@@ -699,6 +699,18 @@ def already_landed(lane: str, head: str, main: str) -> int:
     return EXIT_READY
 
 
+def farm_landed(repo: Path, lane: str, head: str) -> bool:
+    """Whether main carries this farm's own candidate for head, so a retry
+    after an interrupted close still closes; a plain merge has nothing to land."""
+    path = candidate_receipt_path(repo, lane)
+    try:
+        receipt = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return False
+    return (receipt.get("lane_head") == head and isinstance(receipt.get("commit"), str)
+            and is_landed(repo, main_head(repo), receipt["commit"]))
+
+
 def finish_landing(repo, lane, head, args, commit=None):
     registry = _load("registry")
     entry = registry.find(registry.registry_path(repo), lane)
@@ -708,7 +720,7 @@ def finish_landing(repo, lane, head, args, commit=None):
         try:
             bound = spec.preflight(repo, contract, entry, head, args)
             if bound is None:
-                if commit is None:
+                if commit is None and not farm_landed(repo, lane, head):
                     return already_landed(lane, head, main_head(repo))
             else:
                 if commit is None:
