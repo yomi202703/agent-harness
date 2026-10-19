@@ -243,9 +243,10 @@ directory; a root-level name has an extension a tracked file already uses or
 is conventional, as `Makefile`, `LICENSE` or `.gitignore` are.
 A root path in Scope, such as `README.md`, names the root file even when
 other files share its filename. `admit` writes this derived list in place of
-the section's glob bullets, keeping its prose, even if the reply already has Owned paths;
-it takes no caller-supplied `--owned-path`. Rerunning `admit` on an admitted
-Spec rewrites its Owned paths without adding a row or decision. Headerless replies become Scope
+the section's path bullets (annotated ones included), keeping its other prose, even if the
+reply already has Owned paths; it takes no caller-supplied `--owned-path`. Rerunning `admit`
+on an admitted Spec rewrites its Owned paths without adding a row or decision, and
+needs no `--owner-words`. Headerless replies become Scope
 without paraphrasing (their level-two headings demoted one level), with the
 original also preserved under Source text.
 The implementation is `scripts/todo_v3.py`; no main-session ownership choice

@@ -1238,8 +1238,8 @@ def execution_header(text: str, *, paths: list[str], acceptance=None) -> str:
     """Supply execution metadata while preserving the entire original reply."""
     parts = sections(text)
     paths_text = "\n".join(f"- `{p}`" for p in paths)
-    # An empty Owned paths heading is still present; only its glob bullets are
-    # replaced, so prose the owner adopted in that section stays.
+    # An empty Owned paths heading is still present; only its path bullets,
+    # annotated ones included, are replaced, so other prose stays.
     if "Owned paths" in parts and all(parts.get(h, "").strip() for h in HEADINGS if h != "Owned paths"):
         headers = header_positions(text)
         for index, (name, start, body) in enumerate(headers):
@@ -1247,7 +1247,7 @@ def execution_header(text: str, *, paths: list[str], acceptance=None) -> str:
                 end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
                 kept, at = [], None
                 for line in text[body:end].splitlines(keepends=True):
-                    if re.fullmatch(r"\s*[-*]\s+`[^`]+`\s*", line):
+                    if re.match(r"\s*[-*]\s+`[^`]+`", line):
                         at = len(kept) if at is None else at
                     else:
                         kept.append(line)
@@ -1328,8 +1328,8 @@ def resolve_input(root: Path, identity: str, owner_words: str):
 
 def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN", acceptance=None):
     """Register an owner-adopted spec; no review or Design prerequisite."""
-    if not owner_words.strip() or not why.strip():
-        raise V3Error("root admission requires the owner's adoption words and reason")
+    if not why.strip():
+        raise V3Error("admission requires a reason")
     normal_path(path, spec=True)
     original = file_text(root, path)
     # Ownership always comes from Scope, never a caller's list or the old
@@ -1355,6 +1355,9 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                 note = "Owned paths re-derived on readmission: " + " ".join(why.split())
                 atomic_write(root / path, add_note(prepared, note))
             return existing
+        # Readmission only re-derives; a new row needs the owner's adoption.
+        if not owner_words.strip():
+            raise V3Error("a new row requires the owner's adoption words")
         identity = allocate_id(rows, root=root)
         row = new_row(identity, path)
         validate_rows(root, [*rows, row], {path: prepared})
@@ -1480,7 +1483,8 @@ def main(argv=None):
             sub.add_argument("--lane", required=True)
         if name == "admit":
             sub.add_argument("--spec", required=True)
-            sub.add_argument("--owner-words", required=True)
+            # Required for a new row; readmission re-derives without it.
+            sub.add_argument("--owner-words", default="")
             sub.add_argument("--why", required=True)
             sub.add_argument("--model", default="UNKNOWN")
             sub.add_argument("--acceptance")
