@@ -181,10 +181,11 @@ class Controller:
         if not re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+", token):
             return False
         parts = token.split(".")
-        # The whole name is a module or package; a shorter prefix only as a
-        # module file whose attributes follow (`tests.test_x.Case.test_y`).
+        # The whole name is a module or package; a shorter prefix of two or
+        # more parts only as a module file whose attributes follow
+        # (`tests.test_x.Case.test_y`), so `data.json` beside `data.py` stays a path.
         names = ["/".join(parts) + "/__init__.py"] + ["/".join(parts[:end]) + ".py"
-                                                       for end in range(len(parts), 0, -1)]
+                                                       for end in range(len(parts), 1, -1)]
         return any(V.git(self.root, "cat-file", "-e", f"HEAD:{name}", check=False).returncode == 0
                    for name in names)
 
@@ -234,9 +235,11 @@ class Controller:
                 return
             if entry is None:
                 contract = f"contracts/{lane}.toml"
-                text = V.contract_for(self.root, row, lane)
-                V.atomic_write(self.root / contract, text)
-                V.commit_paths(self.root, [contract], f"Add contract for lane {lane}")
+                # Drivers commit escalations to main under this lock too.
+                with V.queue_lock(self.root):
+                    text = V.contract_for(self.root, row, lane)
+                    V.atomic_write(self.root / contract, text)
+                    V.commit_paths(self.root, [contract], f"Add contract for lane {lane}")
                 opened = self.call([sys.executable, self.root / "harness/farm/open_lane.py", lane,
                                     "--worktree", Path.home() / "harness" / f"lane-{lane}",
                                     "--contract", contract, "--repo", self.root, "--independent-of",
