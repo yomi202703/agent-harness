@@ -29,7 +29,8 @@ def main() -> int:
         if not stale:
             return 0
         message = (f"Human Input Queue: {len(stale)} stale pending input(s) in {root / V3.INPUTS}. "
-                   "Reconcile these retained records so the owner is not asked to decide stale requests.\n" +
+                   "Close a stale LANDING request with `todo_v3.py withdraw-input`; any other type "
+                   "is closed only by the owner through resolve-input, so ask the owner about it.\n" +
                    "\n".join(f"- {item['id']} ({item['type']}; {', '.join(item['rows'])}): {item['reason']}"
                              for item in stale))
     except (ValueError, OSError, UnicodeError, KeyError, TypeError, AttributeError) as error:
