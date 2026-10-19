@@ -1,0 +1,105 @@
+## Scope
+
+On 2026-10-20 the owner pasted a draft spec, "Spec v3 Draft: Infrastructure Failure Awareness", and said: 「B. 分けてOK」, choosing three rows by its phases, each verified by a one-off check through a named entry point instead of kept tests. This is Phase 2. It starts after Phase 1 (row t-ah-20261019-223110, `docs/specs/agent-sleep-network.md`) has landed `harness/infrastructure/monitor.py`; both rows own that file, so they never run at once.
+
+Finished behaviour:
+
+1. `python3 harness/infrastructure/monitor.py excluded --state-dir DIR --since ISO8601 --until ISO8601 --kind work|local` prints one JSON object with `excluded_seconds`: for `work`, the length of the union of the network outages and sleep intervals recorded in `DIR/history.jsonl` that fall inside the window, never counting an overlap twice; for `local`, 0. Example: work starts 14:00, network goes OFFLINE 14:20, sleep 14:30-14:40, network ONLINE 14:50: `excluded_seconds` is 1800.
+2. Deadlines:
+   - The Claude/Codex writer and reviewer deadline in `skills/herdr-ops/scripts/round.py` (`--timeout-ms`, default 60 minutes) and the outer deadline of a ChatGPT outside check in `skills/herdr-ops/scripts/outside_check.py` are extended by the `work` exclusion.
+   - Local command timeouts and local herdr call timeouts keep their behaviour and are not extended by network outages.
+   - An internal timeout does not spend the round's normal retry when it happened inside a recorded outage or sleep.
+3. Failure handling:
+   - A failure during a recorded outage or sleep is held, not confirmed as the agent's own failure, and does not spend the normal retry.
+   - After recovery, the existing worker and report state is checked again: a sealed report goes on to normal completion; a still-running agent is not started twice.
+   - Overlap in time with an outage alone never confirms a cause. Without a recorded outage or sleep, the existing failure policy is unchanged.
+4. Worker states: herdr `blocked` with no report is not treated as a dead worker (`WORKER_GONE`), does not spend the retry, and is returned to the caller as needing input or approval. Permission approval is never automated. Report seals, `needs-decision`, and `working`/`idle`/`done` keep their behaviour.
+5. ChatGPT failure detail from `outside_check.py` to its caller distinguishes: failure before send, sent but reply not settled, HTTP 429, CDP connection error, and timeout, and keeps the conversation id when one exists. The detail is not lost by stderr truncation. HTTP 429 is never treated as a network outage. A request with an issued conversation id is never resent unconditionally.
+
+Do not add kept tests.
+
+## Owned paths
+
+- `docs/failures/f-ah-20261007-011922.md`
+- `docs/failures/f-ah-20261007-015237.md`
+- `docs/human-input.jsonl`
+- `docs/specs/agent-sleep-network.md`
+- `docs/specs/chatgpt-app-effort-record.md`
+- `docs/specs/chatgpt-app-fetch-429.md`
+- `docs/specs/controller-placeholder-and-answers.md`
+- `docs/specs/controller.md`
+- `docs/specs/herdr-ops-review-roles.md`
+- `docs/specs/herdr-ops-whole-tree-quotes.md`
+- `docs/specs/human-input-stale.md`
+- `docs/specs/outside-check-material-size.md`
+- `docs/specs/outside-check-split-material.md`
+- `docs/specs/outside-check-split-threshold.md`
+- `docs/specs/retired-skill-live-names.md`
+- `docs/specs/skill-doc-decision-ids.md`
+- `docs/specs/t-ah-20261013-124717.md`
+- `docs/specs/t-ah-20261013-210908.md`
+- `docs/specs/todo-drop.md`
+- `harness/farm/controller.py`
+- `skills/herdr-ops/SKILL.md`
+- `skills/herdr-ops/reference/ops/multiwait.md`
+- `skills/herdr-ops/reference/ops/readers-writers.md`
+- `skills/herdr-ops/reference/ops/recipe-writer.md`
+- `skills/herdr-ops/reference/ops/refusals.md`
+- `skills/herdr-ops/reference/recipes.md`
+- `skills/herdr-ops/scripts/_common.py`
+- `skills/herdr-ops/scripts/cleanup.py`
+- `skills/herdr-ops/scripts/deliver.py`
+- `skills/herdr-ops/scripts/outside_check.py`
+- `skills/herdr-ops/scripts/round.py`
+- `skills/herdr-ops/scripts/smoke_live.py`
+- `skills/herdr-ops/scripts/tests/EVIDENCE.jsonl`
+- `skills/herdr-ops/scripts/tests/test_guards.py`
+
+## Acceptance
+
+`python3 -c 'import sys,json,tempfile,subprocess as s;d=tempfile.mkdtemp();M=[sys.executable,"harness/infrastructure/monitor.py"];T=lambda h,m,x=0:"2026-01-01T%02d:%02d:%02dZ"%(h,m,x);o=lambda now,pr,c,a:s.run(M+["once","--state-dir",d,"--now",now,"--probe",pr,"--continuous",str(c),"--awake",str(a),"--boot-id","b1"],check=True,capture_output=True);x=lambda k:json.loads(s.run(M+["excluded","--state-dir",d,"--since",T(14,0),"--until",T(15,0),"--kind",k],check=True,capture_output=True,text=True).stdout)["excluded_seconds"];o(T(14,0),"ok",0,0);o(T(14,20),"fail",1200,1200);o(T(14,20,10),"fail",1210,1210);o(T(14,20,20),"fail",1220,1220);o(T(14,30),"fail",1800,1800);o(T(14,40),"fail",2400,1800);o(T(14,50),"ok",3000,2400);assert x("work")==1800,x("work");assert x("local")==0;sys.exit(s.run([sys.executable,"-m","pytest","-q","-p","no:cacheprovider","skills/herdr-ops/scripts/tests"]).returncode)'`
+
+## Source text
+
+# Infrastructure failures do not spend retries (Phase 2)
+
+## Scope
+
+On 2026-10-20 the owner pasted a draft spec, "Spec v3 Draft: Infrastructure Failure Awareness", and said: 「B. 分けてOK」, choosing three rows by its phases, each verified by a one-off check through a named entry point instead of kept tests. This is Phase 2. It starts after Phase 1 (row t-ah-20261019-223110, `docs/specs/agent-sleep-network.md`) has landed `harness/infrastructure/monitor.py`; both rows own that file, so they never run at once.
+
+Finished behaviour:
+
+1. `python3 harness/infrastructure/monitor.py excluded --state-dir DIR --since ISO8601 --until ISO8601 --kind work|local` prints one JSON object with `excluded_seconds`: for `work`, the length of the union of the network outages and sleep intervals recorded in `DIR/history.jsonl` that fall inside the window, never counting an overlap twice; for `local`, 0. Example: work starts 14:00, network goes OFFLINE 14:20, sleep 14:30-14:40, network ONLINE 14:50: `excluded_seconds` is 1800.
+2. Deadlines:
+   - The Claude/Codex writer and reviewer deadline in `skills/herdr-ops/scripts/round.py` (`--timeout-ms`, default 60 minutes) and the outer deadline of a ChatGPT outside check in `skills/herdr-ops/scripts/outside_check.py` are extended by the `work` exclusion.
+   - Local command timeouts and local herdr call timeouts keep their behaviour and are not extended by network outages.
+   - An internal timeout does not spend the round's normal retry when it happened inside a recorded outage or sleep.
+3. Failure handling:
+   - A failure during a recorded outage or sleep is held, not confirmed as the agent's own failure, and does not spend the normal retry.
+   - After recovery, the existing worker and report state is checked again: a sealed report goes on to normal completion; a still-running agent is not started twice.
+   - Overlap in time with an outage alone never confirms a cause. Without a recorded outage or sleep, the existing failure policy is unchanged.
+4. Worker states: herdr `blocked` with no report is not treated as a dead worker (`WORKER_GONE`), does not spend the retry, and is returned to the caller as needing input or approval. Permission approval is never automated. Report seals, `needs-decision`, and `working`/`idle`/`done` keep their behaviour.
+5. ChatGPT failure detail from `outside_check.py` to its caller distinguishes: failure before send, sent but reply not settled, HTTP 429, CDP connection error, and timeout, and keeps the conversation id when one exists. The detail is not lost by stderr truncation. HTTP 429 is never treated as a network outage. A request with an issued conversation id is never resent unconditionally.
+
+Do not add kept tests.
+
+## Owned paths
+
+- `harness/infrastructure/monitor.py`
+- `skills/herdr-ops/scripts/round.py`
+- `skills/herdr-ops/scripts/_worker_failure.py`
+- `skills/herdr-ops/scripts/wait_any.py`
+- `skills/herdr-ops/scripts/outside_check.py`
+- `skills/chatgpt-app/scripts/client.py`
+
+## Acceptance
+
+## Non-goals
+
+The draft's non-goals: no `caffeinate`, no progress watchdog, no transcript watching, no CPU or memory checks, no agent hooks, no cause inference, no event delivery, no external database, no automatic re-instruction, no timeout unification. Reboot recovery is Phase 3.
+
+## Execution notes
+
+## Source text
+
+「B. 分けてOK」
