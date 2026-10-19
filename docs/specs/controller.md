@@ -275,3 +275,5 @@ This checks the plan only, including that each placeholder row is escalated and 
   - Item 8: a file extension contains at least one letter, so version-like tokens such as `python3.11` or `0.5` are not paths. The start check also skips a dotted token that resolves to a Python module at HEAD, and the value side of a `key=value` token is judged as its own token. These exemptions are part of item 8; a reviewer does not report them as deviations.
   - Item 5: `todo_v3.py admit` commits the queue, the Spec and the decision unit before it triggers `run`, because the detached run reads committed files. If that commit fails, the admission is rolled back and admit fails.
 
+Reconciliation c1ffe1b4722e4f483f1b38b07a70e4b9a546d8ec t-ah-20261019-200128 DONE: Landed controller-2: harness/farm/controller.py drives rows from start to landing request
+
