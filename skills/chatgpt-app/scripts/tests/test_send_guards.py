@@ -591,6 +591,13 @@ def test_a_fetch_polls_and_reports_an_unsettled_reply_never_9_never_a_reply(
     monkeypatch.setattr(sys, "argv", ["ask.py", "--timeout", "300", "fetch", conv])
     got = ask.run()
     captured = capsys.readouterr()
+    if lookup == "timeout":
+        # The fetch's deadline met inside discovery is still unsettled (11).
+        assert got == 11 and captured.out == "", captured.err
+        assert world.account.reads == 0
+        assert "Debugger.disable" not in window.debugger_calls
+        assert not hasattr(window, "_request_module_url")
+        return
     if lookup not in ("resource", "scripts"):
         assert got == 1 and captured.out == "", captured.err
         assert "the app request module" in captured.err and "NEXT:" in captured.err
@@ -603,7 +610,7 @@ def test_a_fetch_polls_and_reports_an_unsettled_reply_never_9_never_a_reply(
         elif lookup == "enable error":
             assert isinstance(window.script_error, cdp.CDPError)
             assert "Debugger.enable" in str(window.script_error)
-        elif lookup in ("skip error", "timeout"):
+        elif lookup == "skip error":
             assert "Debugger.disable" not in window.debugger_calls
         return
     assert got == rc, f"exit {got}, not {rc}: {captured.err}"

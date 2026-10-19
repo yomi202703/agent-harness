@@ -2349,6 +2349,8 @@ def _app_get_once(ws, route, conv):
             try:
                 args["script_urls"] = [url for url in ws.script_urls()
                                        if re.search(REQUEST_MODULE, url)]
+            except TimeoutError:
+                raise  # the command's deadline, not a listing failure
             except (OSError, ValueError) as exc:
                 return (None, "the app request module could not be discovered "
                         f"({type(exc).__name__}) for {route}", None, 0)
