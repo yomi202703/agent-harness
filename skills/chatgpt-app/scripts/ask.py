@@ -1148,6 +1148,7 @@ def grow(max_instances=DEFAULT_MAX_INSTANCES, wait_s=40):
     under a cap of two. A caller that waited here re-reads the cap, finds the
     instance its neighbour started, and claims a window there instead.
     """
+    grow.quitting = []
     alloc = WindowLock(0, "allocate")
     alloc.acquire(block=True)
     try:
@@ -1157,8 +1158,11 @@ def grow(max_instances=DEFAULT_MAX_INSTANCES, wait_s=40):
             lifecycle = WindowLock(port, "lifecycle")
             lifecycle.acquire(block=True)
             try:
-                if (port_alive(port) or signing_in(port)
-                        or profile_in_use(port)):
+                if port_alive(port) or signing_in(port):
+                    continue
+                if profile_in_use(port):
+                    # Still booting or quitting: claim retries once it is not.
+                    grow.quitting.append(port)
                     continue
                 ok, msg = start_managed(port, wait_s=wait_s)
                 if ok:
@@ -1599,6 +1603,7 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
     reason = "app is up but has no chat window"
     grown = False
     alive = 0
+    quitting = []
     reaping = False
     opened = False
     while True:
@@ -1687,12 +1692,15 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                 if _target:
                     continue
         if not (pinned or window) and (
-                not grown or len(managed_ports()) < alive):
+                not grown or len(managed_ports()) < alive
+                or not all(map(profile_in_use, quitting))):
             # Again once an instance quit meanwhile (a restart-pending one
-            # the reaper took down): there may be room for a clean one now.
+            # the reaper took down): there may be room for a clean one now,
+            # or once the process of one still quitting has gone.
             new_port, msg = grow(max_instances)
             grown = new_port is None
             alive = len(managed_ports())
+            quitting = list(getattr(grow, "quitting", ()))
             if new_port:
                 print(f"chatgpt-app: {msg}", file=sys.stderr)
                 continue
