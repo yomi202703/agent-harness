@@ -2770,6 +2770,16 @@ def finalize_attempt(clock, end):
                   f"{exc or 'the deadline passed'}", file=sys.stderr)
 
 
+def _refused_click(clock):
+    """The exit for a click step refused before its click: busy (6) when
+    the instance awaits its restart (click_once), as a claim refused for
+    that reports it, else a pre-click refusal (8)."""
+    if getattr(clock, "restart_pending", False):
+        set_outcome(reason="busy")
+        return 6
+    return 8
+
+
 def click_once(ws, token, prompt, clock, refusals=None):
     if getattr(clock, "click_called", False):
         raise RuntimeError("a logical attempt cannot click twice")
@@ -2779,6 +2789,7 @@ def click_once(ws, token, prompt, clock, refusals=None):
     pending = (_restart_pending(clock.port)
                if getattr(clock, "port", None) in MANAGED_PORTS else None)
     if pending:
+        clock.restart_pending = True
         return False, pending
     # Commit the conservative state before entering the remote evaluation.
     _mark_click(clock)
@@ -5189,7 +5200,8 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
               file=sys.stderr)
         if not taken:
             set_outcome(reason="composer", composer="uncertain", owner_action_required=False)
-        return 8
+            return 8
+        return _refused_click(clock)
     if ui_late(ws):
         # Never clicked again: an answer the deadline cut off may have been
         # a click, so observation is the only remaining action.
@@ -5327,7 +5339,7 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
     if clicked is False:
         clock.left = _run_prompt.left = "typed"
         print(f"ERROR: {refusal}; nothing was sent", file=sys.stderr)
-        return 8
+        return _refused_click(clock)
     if ui_late(ws):
         return timed_out(clock, "maybe", where)
     clock.enter("register")
