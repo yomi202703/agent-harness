@@ -8,7 +8,9 @@ OUTCOMES = {
     3: ("not signed in", "ask the owner to sign in to the managed instance named above"),
     5: ("send or reply outcome unknown before proof; a reply's id stays issued",
         "inspect the attempt and conversation before deciding whether to submit again"),
-    6: ("every window busy, or another reply to the conversation running; nothing sent", "wait for the active operation to finish"),
+    6: ("every window busy, another reply to the conversation running, or the instance awaiting "
+        "its restart after an uncertain send; nothing sent",
+        "wait for the active operation or that restart to finish"),
     7: ("requested reasoning effort not established; nothing sent",
         "report the effort failure; do not send until the requested effort can be verified"),
     8: ("pre-click refusal; composer state is recorded", "report the pre-click refusal"),
