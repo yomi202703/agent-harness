@@ -42,7 +42,7 @@ This Spec moves that work into a script. The main session and the owner remain o
 
 ### Finished behaviour
 
-1. **Entry points.** `harness/farm/controller.py` has five commands:
+1. **Entry points.** Create `harness/farm/controller.py` with five commands:
    - `run`
    - `drive L`
    - `plan`
@@ -188,6 +188,7 @@ This Spec moves that work into a script. The main session and the owner remain o
 - `docs/failures/f-ah-20261007-015237.md`
 - `docs/failures/f-ah-20261009-161132.md`
 - `docs/human-input.jsonl`
+- `docs/specs/controller.md`
 - `docs/specs/guard-removal.md`
 - `docs/specs/herdr-ops-quotation-base.md`
 - `docs/specs/herdr-ops-whole-tree-quotes.md`
@@ -204,9 +205,11 @@ This Spec moves that work into a script. The main session and the owner remain o
 - `docs/specs/todo-v3-after-landing.md`
 - `docs/specs/todo-v3-blocked-wording.md`
 - `docs/specs/todo-v3.md`
+- `harness/config/hooks.toml`
 - `harness/farm/attest.py`
 - `harness/farm/close_lane.py`
 - `harness/farm/collision_check.py`
+- `harness/farm/controller.py`
 - `harness/farm/integrate.py`
 - `harness/farm/integrate.sh`
 - `harness/farm/open_lane.py`
@@ -218,6 +221,7 @@ This Spec moves that work into a script. The main session and the owner remain o
 - `harness/farm/sim/runner.py`
 - `harness/farm/spec.py`
 - `harness/hooks/exec_guard.py`
+- `harness/hooks/human_input_stale.py`
 - `harness/verify/run.sh`
 - `scripts/check_repo_shape.py`
 - `scripts/check_todo.py`
