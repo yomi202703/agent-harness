@@ -13,28 +13,31 @@ Finished behaviour:
    - A failure during a recorded outage or sleep is held, not confirmed as the agent's own failure, and does not spend the normal retry.
    - After recovery, the existing worker and report state is checked again: a sealed report goes on to normal completion; a still-running agent is not started twice.
    - Overlap in time with an outage alone never confirms a cause. Without a recorded outage or sleep, the existing failure policy is unchanged.
-4. Worker states: herdr `blocked` with no report is not treated as a dead worker (`WORKER_GONE`), does not spend the retry, and is returned to the caller as needing input or approval. Permission approval is never automated. Report seals, `needs-decision`, and `working`/`idle`/`done` keep their behaviour.
-5. ChatGPT failure detail from `outside_check.py` to its caller distinguishes: failure before send, sent but reply not settled, HTTP 429, CDP connection error, and timeout, and keeps the conversation id when one exists. The detail is not lost by stderr truncation. HTTP 429 is never treated as a network outage. A request with an issued conversation id is never resent unconditionally.
+4. Worker states, in `skills/herdr-ops/scripts/_worker_failure.py` and `skills/herdr-ops/scripts/wait_any.py` (which must not mistake a sleep for a dead worker): herdr `blocked` with no report is not treated as a dead worker (`WORKER_GONE`), does not spend the retry, and is returned to the caller as needing input or approval. Permission approval is never automated. Report seals, `needs-decision`, and `working`/`idle`/`done` keep their behaviour.
+5. ChatGPT failure detail from `outside_check.py` to its caller, including what `skills/chatgpt-app/scripts/client.py` passes up, distinguishes: failure before send, sent but reply not settled, HTTP 429, CDP connection error, and timeout, and keeps the conversation id when one exists. The detail is not lost by stderr truncation. HTTP 429 is never treated as a network outage. A request with an issued conversation id is never resent unconditionally.
 
 Do not add kept tests.
 
 ## Owned paths
 
-- `harness/infrastructure/monitor.py`
-- `skills/herdr-ops/scripts/_worker_failure.py`
-- `skills/herdr-ops/scripts/wait_any.py`
-- `skills/chatgpt-app/scripts/client.py`
+- `docs/failures/f-ah-20261005-153841.md`
+- `docs/failures/f-ah-20261005-153842.md`
+- `docs/failures/f-ah-20261006-212551.md`
 - `docs/failures/f-ah-20261007-011922.md`
 - `docs/failures/f-ah-20261007-015237.md`
 - `docs/human-input.jsonl`
 - `docs/specs/agent-sleep-network.md`
+- `docs/specs/chatgpt-app-after-redesign.md`
 - `docs/specs/chatgpt-app-effort-record.md`
 - `docs/specs/chatgpt-app-fetch-429.md`
+- `docs/specs/chatgpt-app-request-volume.md`
 - `docs/specs/controller-placeholder-and-answers.md`
 - `docs/specs/controller.md`
 - `docs/specs/herdr-ops-review-roles.md`
 - `docs/specs/herdr-ops-whole-tree-quotes.md`
 - `docs/specs/human-input-stale.md`
+- `docs/specs/infra-failure-phase2.md`
+- `docs/specs/infra-failure-phase3.md`
 - `docs/specs/outside-check-material-size.md`
 - `docs/specs/outside-check-split-material.md`
 - `docs/specs/outside-check-split-threshold.md`
@@ -42,26 +45,41 @@ Do not add kept tests.
 - `docs/specs/skill-doc-decision-ids.md`
 - `docs/specs/t-ah-20261013-124717.md`
 - `docs/specs/t-ah-20261013-210908.md`
+- `docs/specs/t-ah-20261015-182517.md`
 - `docs/specs/todo-drop.md`
 - `harness/farm/controller.py`
+- `skills/chatgpt-app/scripts/client.py`
 - `skills/herdr-ops/SKILL.md`
 - `skills/herdr-ops/reference/ops/multiwait.md`
+- `skills/herdr-ops/reference/ops/orchestra.md`
 - `skills/herdr-ops/reference/ops/readers-writers.md`
+- `skills/herdr-ops/reference/ops/recipe-kinds.md`
 - `skills/herdr-ops/reference/ops/recipe-writer.md`
 - `skills/herdr-ops/reference/ops/refusals.md`
 - `skills/herdr-ops/reference/recipes.md`
 - `skills/herdr-ops/scripts/_common.py`
+- `skills/herdr-ops/scripts/_reports.py`
+- `skills/herdr-ops/scripts/_start.py`
+- `skills/herdr-ops/scripts/_worker_failure.py`
 - `skills/herdr-ops/scripts/cleanup.py`
 - `skills/herdr-ops/scripts/deliver.py`
 - `skills/herdr-ops/scripts/outside_check.py`
+- `skills/herdr-ops/scripts/pending.py`
 - `skills/herdr-ops/scripts/round.py`
 - `skills/herdr-ops/scripts/smoke_live.py`
+- `skills/herdr-ops/scripts/spawn.py`
 - `skills/herdr-ops/scripts/tests/EVIDENCE.jsonl`
 - `skills/herdr-ops/scripts/tests/test_guards.py`
+- `skills/herdr-ops/scripts/wait_any.py`
+- `skills/herdr-ops/scripts/wait_report.py`
 
 ## Acceptance
 
 `python3 -c 'import sys,json,tempfile,subprocess as s;d=tempfile.mkdtemp();M=[sys.executable,"harness/infrastructure/monitor.py"];T=lambda h,m,x=0:"2026-01-01T%02d:%02d:%02dZ"%(h,m,x);o=lambda now,pr,c,a:s.run(M+["once","--state-dir",d,"--now",now,"--probe",pr,"--continuous",str(c),"--awake",str(a),"--boot-id","b1"],check=True,capture_output=True);x=lambda k:json.loads(s.run(M+["excluded","--state-dir",d,"--since",T(14,0),"--until",T(15,0),"--kind",k],check=True,capture_output=True,text=True).stdout)["excluded_seconds"];o(T(14,0),"ok",0,0);o(T(14,20),"fail",1200,1200);o(T(14,20,10),"fail",1210,1210);o(T(14,20,20),"fail",1220,1220);o(T(14,30),"fail",1800,1800);o(T(14,40),"fail",2400,1800);o(T(14,50),"ok",3000,2400);assert x("work")==1800,x("work");assert x("local")==0;sys.exit(s.run([sys.executable,"-m","pytest","-q","-p","no:cacheprovider","skills/herdr-ops/scripts/tests"]).returncode)'`
+
+## Execution notes
+
+Owned paths re-derived on readmission: Name every file the work touches in Scope, so ownership is derived instead of hand-written.
 
 ## Source text
 
