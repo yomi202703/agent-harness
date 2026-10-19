@@ -1,0 +1,11 @@
+lane = "132553-2"
+row_id = "t-ah-20261015-132553"
+spec = "docs/specs/t-ah-20261015-132553.md"
+owned_paths = ["harness/global/CLAUDE.md", "scripts/check_repo_shape.py", "scripts/setup_repo.py", "tests/test_check_repo_shape.py", "tests/test_setup_repo.py", "tests/EVIDENCE.jsonl", "docs/specs/t-ah-20261015-132553.md"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261015-132553"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."
