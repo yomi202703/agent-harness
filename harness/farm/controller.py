@@ -52,11 +52,11 @@ def trigger(repo: Path):
 
 
 @contextmanager
-def lock(path: Path):
+def lock(path: Path, blocking=False):
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a") as stream:
         try:
-            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(stream, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
         except BlockingIOError:
             yield False
             return
@@ -107,11 +107,20 @@ class Controller:
 
     def escalate(self, row, lane, condition, decision, evidence, recipient="session"):
         rows = [row] if row else []
-        identity = json.dumps([rows, lane, condition, self.spec_blob(row)], sort_keys=True)
-        identity = hashlib.sha256(identity.encode()).hexdigest()[:20]
+        blob = self.spec_blob(row)
         with V.queue_lock(self.root):
             records = V.input_records(self.root)
-            item = next((i for i in records if i.get("id") == identity), None)
+            known = {i.get("id"): i for i in records}
+            # Only an unresolved condition is reused; once its item is
+            # answered or withdrawn, the same condition again is a new item.
+            occurrence = 0
+            while True:
+                key = [rows, lane, condition, blob] + ([occurrence] if occurrence else [])
+                identity = hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:20]
+                item = known.get(identity)
+                if item is None or item.get("status") == "pending":
+                    break
+                occurrence += 1
             if item is None:
                 item = dict(id=identity, type="ESCALATION", recipient=recipient, status="pending",
                             rows=rows, lane=lane, decision=decision, evidence=shared(evidence))
@@ -215,14 +224,9 @@ class Controller:
         return any(i.get("id") == state.get("input") and i.get("status") == "answered"
                    for i in V.input_records(self.root))
 
-    def idle(self, lane, state):
-        # An orphan round can outlive its driver. Do not create a
-        # drive -> round_busy -> run cycle while it owns this lock. Both locks
-        # are released before the driver starts, so it cannot find its own
-        # lock held and exit without its closing run.
-        with lock(Path(state["round_dir"]) / "round.lock") as round_free:
-            if not round_free:
-                return False
+    def idle(self, lane):
+        # Released before the driver starts, so it cannot find its own lock
+        # held and exit without its closing run.
         with lock(self.directory / f"{lane}.lock") as free:
             return free
 
@@ -236,7 +240,7 @@ class Controller:
                 self.save(lane, state)
             elif state["state"] == "starting":
                 self.starting(lane, state)
-            elif self.actionable(state) and self.idle(lane, state):
+            elif self.actionable(state) and self.idle(lane):
                 detach(self.root, "drive", lane)
         seen = set()
         while True:
@@ -325,6 +329,7 @@ class Controller:
     def landing(self, lane, state, record, entry):
         worktree = Path(entry["worktree"]).expanduser()
         receipt = f"_dev/farm/receipts/{lane}/spec-acceptance.json"
+        (worktree / receipt).parent.mkdir(parents=True, exist_ok=True)  # run.sh does not create it
         result = self.call(["bash", "harness/verify/run.sh", "--out", receipt, "--",
                             "python3", "scripts/todo_v3.py", "acceptance", "--row", state["row"]], cwd=worktree)
         if result.returncode == 0:
@@ -360,8 +365,15 @@ class Controller:
                 record = self.history(state)[-1]
                 result = self.deliver(state, record, item)
                 if result.returncode:
-                    self.waiting(lane, state, result.returncode, None, None,
-                                 dict(code="answer-refused", stdout=result.stdout, stderr=result.stderr))
+                    # The answered item is retained, so ask again on a new
+                    # item that resumes the same question when answered.
+                    refused = self.escalate(
+                        state["row"], lane, ["answer-refused", record["question"]["question_key"], item["answer"]],
+                        f"deliver.py refused the answer to: {item['decision']}",
+                        dict(exit_code=result.returncode, answered=item["id"], stdout=result.stdout,
+                             stderr=result.stderr), item["recipient"])
+                    state.update(input=refused["id"], resume_kind=12)
+                    self.save(lane, state)
                     return
                 flags = ["--resume"]
             else:
@@ -374,6 +386,10 @@ class Controller:
         if state["state"] != "running":
             return
         while True:
+            # An orphan round.py from a lost driver may still own the round;
+            # wait for its outcome instead of exiting on round_busy.
+            with lock(Path(state["round_dir"]) / "round.lock", blocking=True):
+                pass
             history = self.history(state)
             last = history[-1] if history else None
             inflight = state.get("inflight")
