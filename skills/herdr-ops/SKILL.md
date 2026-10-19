@@ -115,9 +115,8 @@ paths. Nonempty requests keep findings provisional; the orchestrator sends the
 full requested text at the judged commit in the same conversation (ChatGPT
 reply, Opus resume with the same read-only limits); a path that is not tracked
 text there is answered as unavailable. A request for a path that conversation
-already received (including the authority its shared context repeats) stops
-the check; a path another conversation received is not a repeat, within or over
-budget. The check's one deadline spans every turn and split. The 100,000-byte
+or one it continues after a split already received stops the check; a path a
+sibling part received is not a repeat, within or over budget. The check's one deadline spans every turn and split. The 100,000-byte
 conversation budget counts UTF-8 prompts and responses; oversized initial or requested material goes into separate
 conversations with shared context and whole files, never truncated. Indivisible
 sections may exceed the packing target. Every part must complete with no

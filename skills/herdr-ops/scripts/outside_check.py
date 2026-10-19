@@ -445,9 +445,9 @@ def needs_of(answer):
 def requested_sections(worktree, commit, requests, sent):
     """Resolve exact paths only against the judged tree, never the working copy.
 
-    `sent` is what this conversation already received. A path that is not
-    tracked text at the commit is answered as unavailable, and that answer
-    counts as sent, so asking again is a repeat.
+    `sent` is what this conversation and the ones it continues already
+    received. A path that is not tracked text at the commit is answered as
+    unavailable, and that answer counts as sent, so asking again is a repeat.
     """
     pairs = []
     tracked = set(git(worktree, "ls-tree", "-r", "--name-only", commit).splitlines())
@@ -467,11 +467,12 @@ def requested_sections(worktree, commit, requests, sent):
 def rally(client, args, header, files, summary, out_dir, result):
     """Complete every conversation and every split before finalizing findings."""
     initial = list(zip(summary["initial_paths"][1:], files))
-    # Each conversation: (context, first text, parent, paths it receives).
-    # A conversation can ask for what another conversation received; only a
-    # path it received itself is a repeat. The one deadline bounds splits.
+    # Each conversation: (context, first text, parent, paths it receives,
+    # paths its lineage received). A path a sibling received may be asked
+    # for; one this conversation or an ancestor received is a repeat. Every
+    # split adds new paths to its lineage, so splits end.
     pending = [(header, part, None, [summary["initial_paths"][0],
-                *(path for path, section in initial if section in part)])
+                *(path for path, section in initial if section in part)], set())
                for part in chatgpt_parts(header, files)]
     combined, findings = [], []
     journal = {"commit": args.commit, "budget_bytes": CONVERSATION_BUDGET_BYTES,
@@ -488,8 +489,8 @@ def rally(client, args, header, files, summary, out_dir, result):
     deadline = time.monotonic() + args.timeout_ms / 1000
     try:
         while pending:
-            context, text, parent, supplied_paths = pending.pop(0)
-            sent = set()
+            context, text, parent, supplied_paths, lineage = pending.pop(0)
+            sent = set(lineage)
             directory = out_dir / f"part-{len(journal['conversations']) + 1:03d}"
             directory.mkdir(exist_ok=True)
             session = {"directory": str(directory.resolve())}
@@ -546,15 +547,13 @@ def rally(client, args, header, files, summary, out_dir, result):
                 # whole files. Indivisible sections may exceed the target.
                 split_context = (context + "\n\nPREVIOUS PROVISIONAL ANSWERS (verify these findings):\n"
                                  + json.dumps(previous_answers, ensure_ascii=False)
-                                 + "\nThis conversation continues that check; the preceding conversation "
-                                 "already received: " + ", ".join(sorted(sent)) + ".")
+                                 + "\nThis conversation continues that check; the preceding conversations "
+                                 "already received, so do not request again: " + ", ".join(sorted(sent)) + ".")
                 pieces = chatgpt_parts(split_context, sections)
                 record["split"] = {"reason": "conversation_budget", "parts": len(pieces), "paths": paths}
-                # The shared context repeats the authority, so asking for it again is a repeat.
                 for piece in pieces:
                     received = [path for path, section in pairs if section in piece]
-                    pending.append((split_context, piece, str(directory),
-                                    [summary["initial_paths"][0], *received]))
+                    pending.append((split_context, piece, str(directory), received, set(sent)))
                 save()
                 break
         final = {"complete": True, "findings": combined, "need": []}
