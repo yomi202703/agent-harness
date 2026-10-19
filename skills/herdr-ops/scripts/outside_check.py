@@ -547,8 +547,8 @@ def rally(client, args, header, files, summary, out_dir, result):
                 # whole files. Indivisible sections may exceed the target.
                 again = sorted(moved.intersection(paths))
                 if again:
-                    raise Incomplete("repeated request for material already sent in this check: "
-                                     + ", ".join(again))
+                    raise Incomplete("repeated request for material an earlier split of this "
+                                     "conversation's lineage already moved: " + ", ".join(again))
                 split_context = (context + "\n\nPREVIOUS PROVISIONAL ANSWERS (verify these findings):\n"
                                  + json.dumps(previous_answers, ensure_ascii=False)
                                  + "\nThis conversation continues that check; the preceding conversation "
@@ -556,10 +556,11 @@ def rally(client, args, header, files, summary, out_dir, result):
                 pieces = chatgpt_parts(split_context, sections)
                 record["split"] = {"reason": "conversation_budget", "parts": len(pieces), "paths": paths}
                 # The shared context repeats the authority, so asking for it again is a repeat.
-                pending.extend((split_context, piece, str(directory),
-                                [summary["initial_paths"][0],
-                                 *(path for path, section in pairs if section in piece)], moved.union(paths))
-                               for piece in pieces)
+                # Each child's lineage moves only its own piece, never a sibling's.
+                for piece in pieces:
+                    received = [path for path, section in pairs if section in piece]
+                    pending.append((split_context, piece, str(directory),
+                                    [summary["initial_paths"][0], *received], moved.union(received)))
                 save()
                 break
         final = {"complete": True, "findings": combined, "need": []}

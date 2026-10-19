@@ -117,7 +117,8 @@ reply, Opus resume with the same read-only limits); a path that is not tracked
 text there is answered as unavailable. A request for a path that conversation
 already received (including the authority its shared context repeats) stops
 the check, and so does an over-budget request that would split again a path an
-earlier split of the same check already moved. The 100,000-byte conversation budget counts UTF-8 prompts and
+earlier split in that conversation's own lineage moved
+into it or its ancestors; a sibling's path is not a repeat. The 100,000-byte conversation budget counts UTF-8 prompts and
 responses; oversized initial or requested material goes into separate
 conversations with shared context and whole files, never truncated. Indivisible
 sections may exceed the packing target. Every part must complete with no
