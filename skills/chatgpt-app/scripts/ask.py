@@ -957,6 +957,18 @@ def _restart_pending(port):
     return None
 
 
+@contextlib.contextmanager
+def _alarm_held():
+    """Hold off the send's repeating alarm (SendClock.bounded) for a short
+    local cleanup, restoring the mask it found, so nesting is safe; an alarm
+    due meanwhile fires once it is over."""
+    previous = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGALRM})
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+
+
 def _mark_click(clock):
     """Durably take a managed instance off its home before a send's click.
 
@@ -985,8 +997,7 @@ def _mark_click(clock):
     except BaseException:
         # Nothing was clicked: remove the record wherever the rename left
         # it, before its lock goes, and with the repeating alarm held off.
-        signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGALRM})
-        try:
+        with _alarm_held():
             for path in (temporary, clock.click_record):
                 try:
                     os.unlink(path)
@@ -994,8 +1005,6 @@ def _mark_click(clock):
                     pass
             clock.click_record = None
             handle.close()
-        finally:
-            signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGALRM})
         raise
     clock.click_handle = handle
 
@@ -1019,12 +1028,13 @@ def _clear_click(clock, clicked=None):
     if not record or (clicked is not False
                       and getattr(clock, "composer", "clean") != "clean"):
         return
-    try:
-        os.unlink(record)
-    except FileNotFoundError:
-        pass
-    clock.click_record = None
-    _end_click(clock)
+    with _alarm_held():
+        try:
+            os.unlink(record)
+        except FileNotFoundError:
+            pass
+        clock.click_record = None
+        _end_click(clock)
 
 
 def desktop_settings(home):
@@ -4983,11 +4993,13 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
             rc = run_prompt(ws, target, prompt, port=port, timeout=timeout,
                             meta_path=meta_path, effort=effort, clock=clock)
     finally:
-        try:
-            _clear_click(clock)
-        finally:
-            _end_click(clock)
-            lock.release()
+        # With the alarm held off, so a deadline cannot skip the release.
+        with _alarm_held():
+            try:
+                _clear_click(clock)
+            finally:
+                _end_click(clock)
+                lock.release()
         if not late():
             mark_used(target.get("port", port))
             if target.get("port", port) in MANAGED_PORTS:
