@@ -1343,6 +1343,15 @@ def reply_scope(text: str) -> str:
     return text.strip()
 
 
+def ownership_text(text: str) -> str:
+    """Spec text that ownership derives from. It comes from Scope, never a
+    caller's list or the old Owned paths; a headerless reply's own words
+    serve as that Scope."""
+    if sections(text).get("Scope"):
+        return text  # Keeps a migrated Scope's Source text.
+    return "## Scope\n\n" + reply_scope(text)
+
+
 def execution_header(text: str, *, paths: list[str], acceptance=None) -> str:
     """Supply execution metadata while preserving the entire original reply."""
     parts = sections(text)
@@ -1354,12 +1363,23 @@ def execution_header(text: str, *, paths: list[str], acceptance=None) -> str:
         for index, (name, start, body) in enumerate(headers):
             if name == "Owned paths":
                 end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
-                kept, at = [], None
+                # A bullet's wrapped or indented continuation lines are its
+                # annotation and go with it.
+                kept, at, item, blank = [], None, False, []
                 for line in text[body:end].splitlines(keepends=True):
                     if re.match(r"\s*[-*]\s+`[^`]+`", line):
                         at = len(kept) if at is None else at
+                        item, blank = True, []
+                    elif item and line.strip() and not re.match(r"\s*([-*+]\s|\d+[.)]\s|#)", line) \
+                            and (not blank or re.match(r"\s{2,}\S", line)):
+                        blank = []
+                    elif item and not line.strip():
+                        blank.append(line)
                     else:
+                        kept.extend(blank)
                         kept.append(line)
+                        item, blank = False, []
+                kept.extend(blank)
                 if at is None:
                     return text[:body] + "\n" + paths_text + "\n\n" + "".join(kept).lstrip("\n") + text[end:]
                 kept.insert(at, paths_text + "\n")
@@ -1441,12 +1461,8 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         raise V3Error("admission requires a reason")
     normal_path(path, spec=True)
     original = file_text(root, path)
-    # Ownership always comes from Scope, never a caller's list or the old
-    # Owned paths; a headerless reply's own words serve as that Scope.
-    scope_text = "## Scope\n\n" + reply_scope(original)
-    if sections(original).get("Scope"):
-        scope_text = original  # Keeps a migrated Scope's Source text.
-    prepared = execution_header(original, paths=derived_owned_paths(root, scope_text), acceptance=acceptance)
+    prepared = execution_header(original, paths=derived_owned_paths(root, ownership_text(original)),
+                                acceptance=acceptance)
     spec = read_spec(root, path, {path: prepared})
     validate_owned_paths(root, spec.owned_paths, ownership_scope(prepared))
     queue = root / QUEUE
@@ -1631,7 +1647,7 @@ def main(argv=None):
                 print(f"TODO-V3-OK {len(rows)} rows (v3)")
         elif args.mode == "owned":
             normal_path(args.spec, spec=True)
-            print("\n".join(literal_glob(p) for p in derived_owned_paths(root, file_text(root, args.spec))))
+            print("\n".join(literal_glob(p) for p in derived_owned_paths(root, ownership_text(file_text(root, args.spec)))))
         elif args.mode == "migrate":
             changed = migrate(root, args.queue.resolve() if args.queue else None)
             print("TODO-V3-MIGRATED" if changed else "TODO-V3-UNCHANGED")
