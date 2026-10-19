@@ -11,57 +11,32 @@ Observed so far (2026-10-18 to 2026-10-19):
 - An investigation of failure times found three failures matching a network drop or sleep and two that did not (2026-10-18, summary only; its directory was deleted).
 - `skills/herdr-ops/scripts/round.py` treats a lost worker as `died` and allows one counted retry; a second loss is `exhausted`.
 
-Finished behaviour: not settled yet. The work is to find the solution: which agents and calls fail on a network drop or sleep, how each failure shows up today, and what keeps a round, a worker or an outside check from being lost or from spending its retry because of it. The Acceptance stays the placeholder until the owner settles the behaviour.
+On 2026-10-20 the owner pasted a draft spec, "Spec v3 Draft: Infrastructure Failure Awareness", and said: 「B. 分けてOK」, choosing to split it into three rows by its phases and to verify each with a one-off check through a named entry point instead of kept tests. This row is Phase 1. Phase 2 (deadline correction, retry preservation, ChatGPT failure detail) and Phase 3 (reboot recovery) are separate rows that use this monitor.
+
+Finished behaviour (Phase 1: Infrastructure Monitor, persistence, network, sleep and reboot detection):
+
+1. Create `harness/infrastructure/monitor.py`, shared by the whole harness. It only observes; it never restarts, retries or judges a worker or report. `round.py`, `wait_any.py` and `outside_check.py` do not grow their own network monitors.
+2. `python3 harness/infrastructure/monitor.py once --state-dir DIR` makes one observation and records it:
+   - network: a reachability probe of an outside host. The state is `ONLINE`, `OFFLINE` or `UNKNOWN`. Three consecutive failed probes make it `OFFLINE`; one successful probe makes it `ONLINE`. An outage starts at the first failed probe of the streak and ends at the successful probe.
+   - sleep: the gap between the macOS continuous clock (counts sleep) and the awake clock (does not) since the previous observation of the same boot is a sleep interval, recorded as ending at this observation. A gap with no observation during sleep is not recorded as a network outage.
+   - reboot: a changed boot identifier is a reboot event. Clock values from another boot are never compared with this boot's.
+   - For a check without a real outage or sleep, `once` accepts overrides: `--now ISO8601`, `--probe ok|fail`, `--continuous SECONDS`, `--awake SECONDS`, `--boot-id TEXT`. Without them it reads the real values.
+3. `DIR/state.json` holds the current state and is replaced atomically. `DIR/history.jsonl` keeps one JSON line per state change (network outage start and end, sleep interval, reboot), with ISO8601 `start`/`end` or `at` and a `kind` of `network`, `sleep` or `reboot`. History survives monitor and harness restarts.
+4. `python3 harness/infrastructure/monitor.py status --state-dir DIR [--now ISO8601]` prints one JSON object with at least `network`, `checked_at` and `boot_id`. When the last observation is older than 300 seconds at `--now` (default: the real time), `network` is `UNKNOWN`: an old success is never reported as current `ONLINE`.
+5. Without `--state-dir`, the monitor uses a default directory outside the repository, chosen by the implementer and named in Execution notes. How the monitor is run periodically (for example a launchd job) is the implementer's choice, also named in Execution notes.
+
+Non-goals are the draft's: no `caffeinate`, no progress watchdog, no transcript watching, no CPU or memory checks, no agent hooks, no cause inference, no event delivery, no external database, no automatic re-instruction, no timeout unification.
+
+Do not add kept tests.
 
 ## Owned paths
 
-- `docs/failures/f-ah-20261007-011922.md`
-- `docs/failures/f-ah-20261007-015237.md`
-- `docs/specs/chatgpt-app-after-redesign.md`
-- `docs/specs/chatgpt-app-after-reply-last.md`
-- `docs/specs/chatgpt-app-no-focus.md`
-- `docs/specs/chatgpt-app-reply-last-message.md`
-- `docs/specs/chatgpt-app-request-module-minors.md`
-- `docs/specs/chatgpt-app-request-module.md`
-- `docs/specs/controller.md`
-- `docs/specs/herdr-ops-review-roles.md`
-- `docs/specs/herdr-ops-whole-tree-quotes.md`
-- `docs/specs/human-input-stale.md`
-- `docs/specs/outside-check-material-size.md`
-- `docs/specs/outside-check-split-material.md`
-- `docs/specs/outside-check-split-threshold.md`
-- `docs/specs/t-ah-20261013-124717.md`
-- `docs/specs/t-ah-20261013-210908.md`
-- `skills/chatgpt-app/SKILL.md`
-- `skills/chatgpt-app/reference/owner-view.md`
-- `skills/chatgpt-app/reference/ui-contract.md`
-- `skills/chatgpt-app/scripts/agent.py`
-- `skills/chatgpt-app/scripts/ask.py`
-- `skills/chatgpt-app/scripts/cdp.py`
-- `skills/chatgpt-app/scripts/client.py`
-- `skills/chatgpt-app/scripts/outcomes.py`
-- `skills/chatgpt-app/scripts/render_check.py`
-- `skills/chatgpt-app/scripts/tests/EVIDENCE.jsonl`
-- `skills/chatgpt-app/scripts/tests/test_e2e_two_cases.py`
-- `skills/chatgpt-app/scripts/tests/test_send_guards.py`
-- `skills/herdr-ops/SKILL.md`
-- `skills/herdr-ops/reference/ops/multiwait.md`
-- `skills/herdr-ops/reference/ops/readers-writers.md`
-- `skills/herdr-ops/reference/ops/recipe-writer.md`
-- `skills/herdr-ops/reference/ops/refusals.md`
-- `skills/herdr-ops/reference/recipes.md`
-- `skills/herdr-ops/scripts/_common.py`
-- `skills/herdr-ops/scripts/cleanup.py`
-- `skills/herdr-ops/scripts/deliver.py`
-- `skills/herdr-ops/scripts/outside_check.py`
-- `skills/herdr-ops/scripts/round.py`
-- `skills/herdr-ops/scripts/smoke_live.py`
-- `skills/herdr-ops/scripts/tests/EVIDENCE.jsonl`
-- `skills/herdr-ops/scripts/tests/test_guards.py`
+- `harness/infrastructure/monitor.py`
+- `harness/config/**`
 
 ## Acceptance
 
-`python3 scripts/todo_v3.py acceptance-missing --row t-ah-20261019-223110`
+`python3 -c 'import sys,json,tempfile,subprocess as s,datetime as D;d=tempfile.mkdtemp();M=[sys.executable,"harness/infrastructure/monitor.py"];T=lambda h,m,x=0:"2026-01-01T%02d:%02d:%02dZ"%(h,m,x);P=lambda v:D.datetime.fromisoformat(v.replace("Z","+00:00"));o=lambda now,pr,c,a,b="b1":s.run(M+["once","--state-dir",d,"--now",now,"--probe",pr,"--continuous",str(c),"--awake",str(a),"--boot-id",b],check=True,capture_output=True);st=lambda now:json.loads(s.run(M+["status","--state-dir",d,"--now",now],check=True,capture_output=True,text=True).stdout);H=lambda k:[e for e in map(json.loads,open(d+"/history.jsonl").read().splitlines()) if e["kind"]==k];o(T(14,0),"ok",0,0);assert st(T(14,0,10))["network"]=="ONLINE";o(T(14,1),"fail",60,60);o(T(14,1,10),"fail",70,70);assert st(T(14,1,15))["network"]=="ONLINE";o(T(14,1,20),"fail",80,80);assert st(T(14,1,25))["network"]=="OFFLINE";o(T(14,5),"ok",300,300);assert st(T(14,5,5))["network"]=="ONLINE";n=H("network");assert len(n)==1 and P(n[0]["start"])==P(T(14,1)) and P(n[0]["end"])==P(T(14,5)),n;assert st(T(15,0))["network"]=="UNKNOWN";assert not H("sleep");o(T(14,10),"ok",600,600);o(T(14,30),"ok",1800,1200);z=H("sleep");assert len(z)==1 and P(z[0]["end"])==P(T(14,30)) and P(z[0]["start"])==P(T(14,20)),z;assert len(H("network"))==1;o(T(14,40),"ok",10,10,"b2");assert len(H("reboot"))==1 and len(H("sleep"))==1;assert st(T(14,40,5))["boot_id"]=="b2"'`
 
 ## Execution notes
 
