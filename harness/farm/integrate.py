@@ -751,7 +751,13 @@ def land(repo: Path, lane: str, args=None) -> int:
         entry = registry_mod.find(registry_mod.registry_path(repo), lane)
         contract = _load("contract").load(repo / entry.contract)
         try:
-            _load("spec").preflight(repo, contract, entry, head, args)
+            spec = _load("spec")
+            if args is not None and spec.binding(repo, contract, entry) is not None:
+                if args.outcome is None:
+                    args.outcome = "DONE"
+                if args.note is None:
+                    args.note = f"Landed {lane} at {head}"
+            spec.preflight(repo, contract, entry, head, args)
         except (ValueError, OSError) as exc:
             return refuse(lane, [f"(h) {exc}"])
         main = main_head(repo)
@@ -858,7 +864,10 @@ def main(argv: list[str] | None = None) -> int:
     repo = Path(args.repo).resolve()
 
     if not args.check_only:
-        return land(repo, args.lane, args)
+        result = land(repo, args.lane, args)
+        if result == EXIT_READY:
+            _load("controller").trigger(repo)
+        return result
 
     issues, head = gather_issues(repo, args.lane)
     if issues:

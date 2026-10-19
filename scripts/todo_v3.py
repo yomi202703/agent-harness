@@ -757,9 +757,10 @@ def input_records(root: Path, read=None) -> list[dict]:
 
 
 def owner_inputs(root: Path) -> list[dict]:
-    """Pending requests addressed to the owner: the queue `inputs` lists."""
+    """Pending owner requests and controller escalations for either recipient."""
     return [item for item in input_records(root) if item.get("status") == "pending"
-            and item.get("type") in INPUT_TYPES and item.get("recipient", "owner") == "owner"]
+            and (item.get("type") == "ESCALATION" or
+                 item.get("type") in INPUT_TYPES and item.get("recipient", "owner") == "owner")]
 
 
 def stale_inputs(root: Path) -> list[dict]:
@@ -1208,7 +1209,8 @@ def worker_brief(root: Path, identity: str) -> str:
             "Read relevant code, decide unspecified technical details, implement, run Acceptance, and report "
             "results with concise Execution notes. Do not create Design, Phase, review-plan or questionnaire "
             "deliverables. Only the owner decides landing, irreversible acts and recurrence. "
-            "Report additional path needs to the controller and continue independent work. "
+            "Report a need for a file outside Owned paths with needs-decision: "
+            "[key=outside-owned-<slug>] <question>, and continue independent work. "
             "The controller writes TODO and decisions; acceptance success does not authorize landing.\n\n" + spec.text)
 
 
@@ -1529,6 +1531,33 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
         return item
 
 
+def commit_paths(root: Path, paths: list[str], message: str):
+    """Commit just these paths; the caller holds the queue lock when needed."""
+    dirty = git(root, "status", "--porcelain", "--", *paths).stdout
+    if not dirty:
+        return
+    # --only includes worktree contents, so unrelated staged paths stay staged.
+    tracked = set(git(root, "ls-files", "-z", "--", *paths).stdout.decode().split("\0"))
+    new = [p for p in paths if p not in tracked and (root / p).exists()]
+    if new:
+        git(root, "add", "--", *new)
+    try:
+        git(root, "commit", "--only", "-m", message, "--", *paths)
+    except BaseException:
+        if new:
+            git(root, "rm", "-q", "--cached", "--", *new, check=False)
+        raise
+
+
+def trigger_controller(root: Path):
+    # Import lazily: controller uses this module for queue operations too.
+    farm = INSTALL_ROOT / "harness/farm"
+    if str(farm) not in sys.path:
+        sys.path.insert(0, str(farm))
+    import controller
+    controller.trigger(root)
+
+
 def resolve_input(root: Path, identity: str, owner_words: str):
     if not owner_words.strip():
         raise V3Error("record the owner's actual answer, not a delegated technical choice")
@@ -1540,9 +1569,18 @@ def resolve_input(root: Path, identity: str, owner_words: str):
         if item.get("status") == "answered":
             if item.get("answer") != owner_words:
                 raise V3Error("answered input is retained; a changed request is a new item")
+            if item.get("type") == "ESCALATION":
+                commit_paths(root, [INPUTS], f"Answer controller escalation {identity}")
             return item
+        previous = (root / INPUTS).read_bytes()
         item.update(status="answered", answer=owner_words)
         atomic_write(root / INPUTS, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
+        if item.get("type") == "ESCALATION":
+            try:
+                commit_paths(root, [INPUTS], f"Answer controller escalation {identity}")
+            except BaseException:
+                atomic_write(root / INPUTS, previous)
+                raise
         # Recording an answer is not a merge or permission to mark done. The
         # controller carries out the approved operation and reconciles it.
         return item
@@ -1558,6 +1596,7 @@ def withdraw_input(root: Path, identity: str, why: str):
         if item is None:
             raise V3Error(f"no human input {identity}")
         if item.get("status") == "withdrawn":
+            commit_paths(root, [QUEUE, INPUTS], f"Withdraw landing request {identity}")
             return item
         if item.get("status") != "pending":
             raise V3Error(f"input {identity} is retained as {item.get('status')}; only a pending request is withdrawn")
@@ -1578,6 +1617,7 @@ def withdraw_input(root: Path, identity: str, why: str):
             except BaseException:
                 atomic_write(inputs, previous)
                 raise
+        commit_paths(root, [QUEUE, INPUTS], f"Withdraw landing request {identity}")
         return item
 
 
@@ -1759,7 +1799,7 @@ def main(argv=None):
             sub.add_argument("--owner-words", required=True)
         if name == "withdraw-input":
             sub.add_argument("--id", required=True)
-            sub.add_argument("--why", required=True)
+            sub.add_argument("--why", "--reason", dest="why", required=True)
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
@@ -1789,6 +1829,7 @@ def main(argv=None):
         elif args.mode == "admit":
             print(json.dumps(admit(root, args.spec, owner_words=args.owner_words, why=args.why, model=args.model,
                                    acceptance=args.acceptance)))
+            trigger_controller(root)
         elif args.mode == "reconcile":
             print(json.dumps(reconcile(root, args.row, args.outcome, args.commit, note=args.note,
                                        target=args.target, remainder_path=args.remainder_spec)))
