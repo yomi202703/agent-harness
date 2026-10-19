@@ -163,3 +163,7 @@ Review round 16: readmission, the Controller's re-derivation, no longer needs
 `--owner-words`; a new row still does. Readmission replaces annotated path
 bullets in Owned paths too. A Scope naming no file is still refused, not given
 `**`, and a candidate's own Spec stays its notes grant as an open lane's is.
+
+Review round 17: the lane-validation comment no longer cites hand narrowing
+of the contract, which sections 2.6 and 5.4 now revoke; an older contract may
+still be narrower, so changed paths must fall within both.
