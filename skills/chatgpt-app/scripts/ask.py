@@ -2753,6 +2753,13 @@ def finalize_attempt(clock, end):
 def click_once(ws, token, prompt, clock, refusals=None):
     if getattr(clock, "click_called", False):
         raise RuntimeError("a logical attempt cannot click twice")
+    # A send in another window here, claimed alongside this one, may have
+    # ended with its click uncertain since: no click on that instance until
+    # its restart clears the draft (_restart_pending).
+    pending = (_restart_pending(clock.port)
+               if getattr(clock, "port", None) in MANAGED_PORTS else None)
+    if pending:
+        return False, pending
     # Commit the conservative state before entering the remote evaluation.
     _mark_click(clock)
     update_attempt(clock, click="maybe", outcome="click_unknown", composer="uncertain")
