@@ -22,3 +22,8 @@ Finished behaviour: a failure while listing the app's scripts returns through th
 ## Non-goals
 
 No send, reply, sign-in, show or attempt resolution as part of the work or its checks.
+
+## Execution notes
+
+Reconciliation 74309f94b338f7c9daf46e8cff70bc55cac4935c t-ah-20261019-022525 DONE: Landed request-minors-1; round 2 ok
+
