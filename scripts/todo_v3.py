@@ -1356,10 +1356,15 @@ def execution_header(text: str, *, paths: list[str], acceptance=None) -> str:
     """Supply execution metadata while preserving the entire original reply."""
     parts = sections(text)
     paths_text = "\n".join(f"- `{literal_glob(p)}`" for p in paths)
-    # An empty Owned paths heading is still present; only its path bullets,
-    # annotated ones included, are replaced, so other prose stays.
-    if "Owned paths" in parts and all(parts.get(h, "").strip() for h in HEADINGS if h != "Owned paths"):
+    if all(parts.get(h, "").strip() for h in HEADINGS if h != "Owned paths"):
         headers = header_positions(text)
+        # A reply with Scope and Acceptance needs only the derived section,
+        # placed before Acceptance; the rest of the reply stays as written.
+        if "Owned paths" not in parts:
+            start = next(start for name, start, _ in headers if name == "Acceptance")
+            return text[:start] + "## Owned paths\n\n" + paths_text + "\n\n" + text[start:]
+        # An empty Owned paths heading is still present; only its path bullets,
+        # annotated ones included, are replaced, so other prose stays.
         for index, (name, start, body) in enumerate(headers):
             if name == "Owned paths":
                 end = headers[index + 1][1] if index + 1 < len(headers) else len(text)

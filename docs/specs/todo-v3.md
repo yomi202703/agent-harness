@@ -199,7 +199,9 @@ ChatGPT が作成した Markdown Spec は、そのまま Spec として採用で
 翻訳、要約、Design 化、Phase 分割も要求しない。
 
 When the execution headings are present, admission preserves the reply except
-for replacing Owned paths with the mechanically derived list.
+for replacing Owned paths with the mechanically derived list. A reply with
+nonempty Scope and Acceptance but no Owned paths heading is likewise kept in
+place; admission inserts only the derived Owned paths section before Acceptance.
 
 不足する実行項目がある場合は、同じ Markdown ファイルに最小限の実行ヘッダーを追加する。
 
