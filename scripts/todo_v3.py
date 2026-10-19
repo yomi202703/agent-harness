@@ -1636,7 +1636,7 @@ def main(argv=None):
                 print(f"TODO-V3-OK {len(rows)} rows (v3)")
         elif args.mode == "owned":
             normal_path(args.spec, spec=True)
-            print("\n".join(derived_owned_paths(root, file_text(root, args.spec))))
+            print("\n".join(literal_glob(p) for p in derived_owned_paths(root, file_text(root, args.spec))))
         elif args.mode == "migrate":
             changed = migrate(root, args.queue.resolve() if args.queue else None)
             print("TODO-V3-MIGRATED" if changed else "TODO-V3-UNCHANGED")
