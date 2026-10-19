@@ -31,8 +31,9 @@ Apply docs/specs/todo-v3.md: decide implementation details, follow existing code
 
 Lane `todo-after-landing-1`, row `t-ah-20261018-000114`: LANDING request
 registration now commits the queue and Human Input Queue on main immediately,
-using a path-limited commit that preserves unrelated staged work. An unchanged
-retry makes no commit; a failed commit remains visible and can be retried.
+under one queue lock, committing only the files this request changed and
+preserving unrelated staged work. An unchanged retry makes no commit; a failed
+commit undoes the request and raises, so a retry registers and commits it.
 
 An already-carried legacy lane without a row binding reports nothing to land
 before looking for a candidate receipt. Bound lanes retain receipt-based
