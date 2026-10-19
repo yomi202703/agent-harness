@@ -756,13 +756,17 @@ def input_records(root: Path, read=None) -> list[dict]:
     return rows_from(read_utf8(path)) if path.exists() else []
 
 
+def owner_inputs(root: Path) -> list[dict]:
+    """Pending requests addressed to the owner: the queue `inputs` lists."""
+    return [item for item in input_records(root) if item.get("status") == "pending"
+            and item.get("type") in INPUT_TYPES and item.get("recipient", "owner") == "owner"]
+
+
 def stale_inputs(root: Path) -> list[dict]:
     """Report terminal-row requests and overlapping pending requests, read-only."""
     states = {row["id"]: row["status"] for row in rows_from(read_utf8(root / QUEUE))}
     pending, stale = [], []
-    for item in input_records(root):
-        if item.get("status") != "pending":
-            continue
+    for item in owner_inputs(root):
         identities = set(item.get("rows", []))
         reasons = []
         if identities and all(states.get(identity) in TERMINAL for identity in identities):
@@ -818,7 +822,7 @@ def reopen_unwaited(rows: list[dict], records: list[dict], withdrawn: list[dict]
     waited = {i for r in records if r.get("status") == "pending" for i in r.get("rows", [])}
     reopened = False
     for item in withdrawn:
-        reason = f"{item['type']}: {item['decision']}"
+        reason = f"{item.get('type')}: {item.get('decision')}"
         for row in rows:
             if (row["id"] in item.get("rows", []) and row["id"] != skip and row["id"] not in waited
                     and row["status"] == "waiting_owner" and row["reason"] == reason):
@@ -1547,7 +1551,9 @@ def withdraw_input(root: Path, identity: str, why: str):
         raise V3Error("withdrawing an input requires a reason")
     with queue_lock(root):
         records = input_records(root)
-        item = next((r for r in records if r.get("id") == identity), None)
+        # A hand-copied record can repeat an id; withdraw the pending copy first.
+        matches = [r for r in records if r.get("id") == identity]
+        item = next((r for r in matches if r.get("status") == "pending"), matches[0] if matches else None)
         if item is None:
             raise V3Error(f"no human input {identity}")
         if item.get("status") == "withdrawn":
@@ -1788,9 +1794,7 @@ def main(argv=None):
         elif args.mode == "input":
             print(json.dumps(register_input(root, args.row, args.type, args.decision, args.recommendation, args.evidence)))
         elif args.mode == "inputs":
-            pending = [item for item in input_records(root) if item.get("status") == "pending"
-                       and item.get("type") in INPUT_TYPES and item.get("recipient", "owner") == "owner"]
-            print(json.dumps(pending, ensure_ascii=False))
+            print(json.dumps(owner_inputs(root), ensure_ascii=False))
         elif args.mode == "stale-inputs":
             print(json.dumps(stale_inputs(root), ensure_ascii=False))
         elif args.mode == "resolve-input":
