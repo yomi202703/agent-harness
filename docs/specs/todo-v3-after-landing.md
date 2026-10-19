@@ -53,3 +53,6 @@ answers, and bound versus unbound recovery. Acceptance
 `python3 -m pytest -q tests skills/herdr-ops/scripts/tests` passed: 80 tests
 and 3 subtests (34.03s). Temporary/cache paths were directed into worker
 scratch. No permanent tests, queue edits or decision records were added.
+
+Reconciliation c2e29ed600e563b618e3f21b83c48067eb128a1c t-ah-20261018-000114 DONE: Landed todo-after-landing-1; round 8 ok
+
