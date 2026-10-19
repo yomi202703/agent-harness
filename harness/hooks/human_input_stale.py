@@ -6,8 +6,7 @@ import json
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
-import todo_v3 as V3
+SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 
 
 def main() -> int:
@@ -17,13 +16,18 @@ def main() -> int:
         event = payload.get("hook_event_name", "UserPromptSubmit")
         if event not in {"SessionStart", "UserPromptSubmit"}:
             return 0
+        # Imported here so a broken todo_v3 is reported, not a bare traceback.
+        sys.path.insert(0, str(SCRIPTS))
+        import todo_v3 as V3
         directory = Path(payload.get("cwd") or Path.cwd()).resolve()
         result = V3.git(directory, "rev-parse", "--show-toplevel", "--abbrev-ref", "HEAD", check=False)
         if result.returncode:
             return 0
         root_name, branch = result.stdout.decode().strip().splitlines()
         root = Path(root_name)
-        if branch != "main" or not (root / V3.INPUTS).is_file() or not (root / V3.QUEUE).is_file():
+        # Only a v3 queue has the done/dropped rows this check reads.
+        if (branch != "main" or not (root / V3.INPUTS).is_file() or not (root / V3.QUEUE).is_file()
+                or not V3.v3_queue(root / V3.QUEUE)):
             return 0
         stale = V3.stale_inputs(root)
         if not stale:
@@ -33,7 +37,7 @@ def main() -> int:
                    "is closed only by the owner through resolve-input, so ask the owner about it.\n" +
                    "\n".join(f"- {item['id']} ({item['type']}; {', '.join(item['rows'])}): {item['reason']}"
                              for item in stale))
-    except (ValueError, OSError, UnicodeError, KeyError, TypeError, AttributeError) as error:
+    except Exception as error:
         # A notification never blocks the session or silently claims a clean queue.
         message = f"Human Input Queue stale check could not run: {error}"
     print(json.dumps({"hookSpecificOutput": {"hookEventName": event, "additionalContext": message}}))
