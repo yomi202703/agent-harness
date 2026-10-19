@@ -62,3 +62,8 @@ Finished behaviour:
 ## Acceptance
 
 ## Execution notes
+
+Settled by the session on 2026-10-20 after outside checks in rounds 1-3 asked for opposite behaviour:
+
+- Recording never changes whether a send or reply goes ahead. A `keep` send still never refuses; if no level could be read, it records `effort: null`.
+- A failed attempt-record write does not refuse the send, does not exit 7, and does not skip the post-typing cleanup; it is reported on stderr.
