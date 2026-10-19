@@ -4,6 +4,7 @@ import re
 import subprocess
 import sys
 import tomllib
+import unicodedata
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 if str(SCRIPTS) not in sys.path:
@@ -80,11 +81,11 @@ def approves(answer, lane):
     Every word must be an approval word or filler, so a refusal, a condition, a
     question or prose that merely contains an approval word stops landing.
     """
-    text = answer.strip().casefold()
-    if "?" in text or "？" in text:
+    text = unicodedata.normalize("NFKC", answer).strip().casefold()
+    if "?" in text:
         return False
-    text = text.removeprefix(f"{lane.casefold()}は")
-    words = [w for w in re.split(r"[\s、,;:.!。！]+", text) if w]
+    text = text.removeprefix(f"{unicodedata.normalize('NFKC', lane).casefold()}は")
+    words = [w for w in re.split(r"[\s、,;:.!。]+", text) if w]
     return (bool(words) and all(w in APPROVALS or w in FILLER for w in words)
             and any(w in APPROVALS for w in words))
 
