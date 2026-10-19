@@ -1514,7 +1514,7 @@ def resolve_input(root: Path, identity: str, owner_words: str):
 
 
 def withdraw_input(root: Path, identity: str, why: str):
-    """Retain and withdraw one superseded pending request; never an owner answer."""
+    """Retain and withdraw one superseded pending LANDING request; never an owner answer."""
     if not why.strip():
         raise V3Error("withdrawing an input requires a reason")
     with queue_lock(root):
@@ -1526,8 +1526,29 @@ def withdraw_input(root: Path, identity: str, why: str):
             return item
         if item.get("status") != "pending":
             raise V3Error(f"input {identity} is retained as {item.get('status')}; only a pending request is withdrawn")
+        if item.get("type") != "LANDING":
+            raise V3Error(f"input {identity} is {item.get('type')}; only the owner closes it")
+        queue = root / QUEUE
+        before = read_utf8(queue)
+        rows, _ = load(root)
+        inputs = root / INPUTS
+        previous = inputs.read_bytes()
         item.update(status="withdrawn", closed_at=datetime.now().astimezone().isoformat(), withdrawn=why)
-        atomic_write(root / INPUTS, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
+        atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
+        # A row waiting only on this request goes back to open, so a withdrawal
+        # without a replacement cannot leave a silent owner wait behind.
+        waited = {i for r in records if r.get("status") == "pending" for i in r.get("rows", [])}
+        reason = f"{item['type']}: {item['decision']}"
+        reopened = [row for row in rows if row["id"] in item.get("rows", []) and row["id"] not in waited
+                    and row["status"] == "waiting_owner" and row["reason"] == reason]
+        for row in reopened:
+            row.update(status="open", reason="")
+        if reopened:
+            try:
+                publish(root, queue, before, rows)
+            except BaseException:
+                atomic_write(inputs, previous)
+                raise
         return item
 
 
