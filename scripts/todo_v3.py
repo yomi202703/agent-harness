@@ -1537,8 +1537,13 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
 
 
 def commit_paths(root: Path, paths: list[str], message: str):
-    """Commit just these paths; the caller holds the queue lock when needed."""
-    dirty = git(root, "status", "--porcelain", "--", *paths).stdout
+    """Commit just these paths; the caller holds the queue lock when needed.
+
+    A copied non-git rehearsal has nothing to commit into, as in queue_lock.
+    """
+    if git(root, "rev-parse", "--is-inside-work-tree", check=False).returncode:
+        return
+    dirty =git(root, "status", "--porcelain", "--", *paths).stdout
     if not dirty:
         return
     # --only includes worktree contents, so unrelated staged paths stay staged.
