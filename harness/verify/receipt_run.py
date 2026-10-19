@@ -208,7 +208,9 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
         if executable.suffix == ".py" and not executable.is_relative_to(root):
             runtime_dirs.add(str(executable.parent))
     for executable in sorted(executables):
-        file(executable, False)
+        # A checkout script is hashed by content like the rest of the checkout,
+        # so a fresh worktree of the same commit (open's base check) matches.
+        file(executable, executable.is_relative_to(root))
         if re.fullmatch(r"python[0-9.]*", executable.name):
             found = subprocess.run([str(executable), "-c",
                 "import json,os,sys; print(json.dumps([os.path.abspath(p) for p in sys.path if p and os.path.abspath(p) != os.getcwd()]))"],
@@ -217,6 +219,29 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
     runtime_dirs = {Path(p) for p in runtime_dirs}
     for directory in sorted(p for p in runtime_dirs if not any(q in p.parents for q in runtime_dirs)):
         file(directory, directory.absolute().is_relative_to(root))
+    # Tests start tools from PATH (git, perl, ps) and git reads machine-wide
+    # config and hooks; an upgrade or a config change must force a rerun.
+    for directory in dict.fromkeys(Path(p) for p in search_path.split(os.pathsep)):
+        if directory.is_dir() and not directory.absolute().is_relative_to(root):
+            for entry in sorted(directory.iterdir()):
+                try:
+                    info = entry.stat()
+                except OSError:
+                    continue
+                field([str(entry), info.st_size, info.st_mtime_ns])
+    origins = git(cwd, "config", "--list", "--show-origin", "-z").split(b"\0")
+    for origin in sorted({o for o in origins if o.startswith(b"file:")}):
+        path = Path(os.fsdecode(origin[5:]))
+        path = path if path.is_absolute() else cwd / path
+        if not path.absolute().is_relative_to(common):
+            file(path, False)
+    try:
+        hooks = Path(os.fsdecode(git(cwd, "config", "--path", "core.hooksPath")))
+    except ValueError:
+        hooks = None  # Unset: the hooks live in the common git dir.
+    if hooks is not None:
+        hooks = hooks if hooks.is_absolute() else root / hooks
+        file(hooks, hooks.is_relative_to(root))
     for path in inputs:
         file(path if path.is_absolute() else cwd / path, True)
     return digest.hexdigest()
