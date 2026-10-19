@@ -1015,8 +1015,11 @@ section.
 `owned_paths` が空の場合は、当初はリポジトリ全体を対象とする排他的な Lane として扱う。
 
 The Controller does not narrow this ownership by hand; it reruns
-`scripts/todo_v3.py admit`, which replaces it with the mechanically derived
-Owned paths (d-ah-20261019-012614).
+`scripts/todo_v3.py admit` while the row has no open lane, which replaces it
+with the mechanically derived Owned paths. A migrated Scope delegates to its
+Source text, so derivation reads both; when neither names a repository file,
+admission is refused and the whole-repository lane remains
+(d-ah-20261019-012614).
 
 #### 10.4 Row の変換
 

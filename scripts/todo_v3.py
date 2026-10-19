@@ -368,8 +368,21 @@ def imported_modules(text: str, path: str) -> set[str]:
             for end in range(1, len(module.split(".")) + 1)}
 
 
-def derived_owned_paths(root: Path, text: str) -> list[str]:
+MIGRATED_SCOPE = "Implement the requirements and observable completion conditions in Source text."
+
+
+def ownership_scope(text: str) -> str:
+    """Scope that ownership derives from; a migrated Scope delegates to its Source text."""
     scope = sections(text).get("Scope", "")
+    if scope == MIGRATED_SCOPE:
+        source = [body for name, _, body in header_positions(text) if name == "Source text"]
+        if source:
+            scope += "\n\n" + text[source[0]:]
+    return scope
+
+
+def derived_owned_paths(root: Path, text: str) -> list[str]:
+    scope = ownership_scope(text)
     if not scope:
         raise V3Error("ownership derivation requires a nonempty ## Scope naming repository files")
     tracked = tracked_files(root)
@@ -558,7 +571,7 @@ def migration_spec(row: dict, *, source=None, command=None) -> str:
         # explicit failing check prevents a structural migration inventing it.
         command = f"python3 scripts/todo_v3.py acceptance-missing --row {row['id']}"
     return (f"# Migrated work {row['id']}\n\n"
-            "## Scope\n\nImplement the requirements and observable completion conditions in Source text.\n\n"
+            f"## Scope\n\n{MIGRATED_SCOPE}\n\n"
             "## Owned paths\n\n" + "".join(f"- `{path}`\n" for path in paths) +
             "\n## Acceptance\n\n`" + command + "`\n\n"
             "## Non-goals\n\nDo not add objectives absent from Source text or create Design / Plan deliverables.\n\n"
@@ -1252,16 +1265,21 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     # Ownership always comes from Scope, never a caller's list or the old
     # Owned paths; a headerless reply's own words serve as that Scope.
     scope_text = "## Scope\n\n" + reply_scope(original)
+    if sections(original).get("Scope"):
+        scope_text = original  # Keeps a migrated Scope's Source text.
     prepared = execution_header(original, paths=derived_owned_paths(root, scope_text), acceptance=acceptance)
     spec = read_spec(root, path, {path: prepared})
-    validate_owned_paths(root, spec.owned_paths, sections(prepared)["Scope"])
+    validate_owned_paths(root, spec.owned_paths, ownership_scope(prepared))
     queue = root / QUEUE
     with queue_lock(root):
         before = read_utf8(queue)
         rows, _ = load(root)
         existing = next((r for r in rows if r["spec"] == path), None)
         if existing:
-            # Readmission re-derives ownership for a corrected hand-off.
+            # Readmission re-derives ownership for a corrected hand-off; an
+            # open lane's Spec/contract pair is not extended (section 5.4).
+            if prepared != original and any(c["row_id"] == existing["id"] for c in active_contracts(root)):
+                raise V3Error(f"{existing['id']} has an open lane; close it before re-deriving ownership")
             if prepared != original:
                 atomic_write(root / path, prepared)
             return existing
@@ -1415,7 +1433,7 @@ def main(argv=None):
         if args.mode == "validate":
             if args.spec:
                 spec = read_spec(root, args.spec)
-                validate_owned_paths(root, spec.owned_paths, sections(spec.text)["Scope"])
+                validate_owned_paths(root, spec.owned_paths, ownership_scope(spec.text))
                 print(f"SPEC-OK {args.spec}")
             else:
                 queue = args.queue.resolve() if args.queue else root / QUEUE

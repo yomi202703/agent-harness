@@ -105,3 +105,9 @@ only when unique. `Add` creates only with `new`, `file`, `script` or
 dotfile such as `.gitignore` may be created. Imports after `;` or a one-line
 compound header count. A reply with Non-goals, Owned paths or an empty Scope
 but no nonempty Scope is refused rather than read whole as Scope.
+
+Review round 8: a migrated Spec's Scope delegates to its Source text, so
+derivation and the creation check read that Source text too, and readmission
+narrows a migrated `**` ownership where the text names files; otherwise
+admission is refused and the whole-repository lane remains. Readmission that
+would change Owned paths is refused while the row has an open lane.
