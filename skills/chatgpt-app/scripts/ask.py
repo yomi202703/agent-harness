@@ -4338,7 +4338,7 @@ def verify_effort(ws, level, clock):
         observed = read_state(ws).get("effort")
     except TimeoutError:
         raise
-    except OSError:
+    except (OSError, ValueError):
         if level != "keep":
             raise
         observed = None
