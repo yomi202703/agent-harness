@@ -337,21 +337,30 @@ def created_paths(scope: str, tracked, checkouts=()) -> set[str]:
     # A colon may introduce the paths, as in 'Create a new file: x.py'.
     filler = r"(?:(?:a|an|the|new|following|files?|scripts?|modules?|at|named|called)(?:\s*:\s*|\s+))*"
     before = re.compile(
-        r"\b(?:(?:create|introduce)\s+|add\s+(?:(?:a|an|the)\s+)?(?:new|files?|scripts?|modules?)\s+)"
+        r"(?:\b(?:(?:create|introduce)\s+|add\s+(?:(?:a|an|the)\s+)?(?:new|files?|scripts?|modules?)\s+)"
+        r"|(?:新規(?:作成|追加)|作成|新設)(?:する|します)?(?:ファイル)?\s*[:：]\s*|新規ファイル\s*[:：]?\s*)"
         + filler + listed + r"[\x60\"']?$", re.I)
     after = re.compile(
         r"^[\x60\"']?\s+(?:(?:is|will be|must be|should be|as)\s+)?"
         r"(?:created|a (?:new )?file to create|a new file)\b", re.I)
+    # A Japanese reply puts the verb after its paths, as in
+    # 'scripts/a.py と scripts/b.py を新規作成する', and negates it after the
+    # verb, as in '作成しない' or '作らない'.
+    member = r"[\x60\"'「」]?\s*(?:、|,|と|および|及び|や)\s*[\x60\"'「]?[\w-]*[./][\w./-]*"
+    after_ja = re.compile(
+        r"^(?:" + member + r")*[\x60\"'」』]?\s*(?:を|は|が|も)?\s*"
+        r"(?:(?:新規に?|新しく|新たに)?\s*(?:作成|新設|作(?=[らりるれろっ]))|(?:新規に?|新しく|新たに)\s*追加)"
+        r"(?![^\s。、]{0,4}?(?:ない|ず|ません|ぬ|なら))", re.A)
     # Negation governs the creation verb only when it directly precedes it.
     directory = re.compile(r"^[\x60\"']?\s+(?:as\s+)?(?:an?\s+|the\s+)?(?:new\s+)?(?:directory|folder)\b", re.I)
     # A list item continues a clause that introduces the list with a colon,
     # as in 'Create the following files:' followed by bullets.
     item = r"[ \t]*(?:[-*+]|\d+[.)])[ \t]+"
-    introduced = re.compile(r"([^\n]*:)[ \t]*\n(?:[ \t]*\n)*(?:" + item + r"[^\n]*\n(?:[ \t]*\n)*)*"
+    introduced = re.compile(r"([^\n]*[:：])[ \t]*\n(?:[ \t]*\n)*(?:" + item + r"[^\n]*\n(?:[ \t]*\n)*)*"
                             + item + r"[\x60\"']?$")
     negative = re.compile(r"(?:\b(?:not|never|no|without|avoid|cannot)|n't)\s+(?:\w+\s+)?$", re.I)
     # A wrapped line continues its clause; a blank line, list item or heading ends it.
-    clause_end = r"[;.!?](?:\s|$)|\n\s*\n|\n[ \t]*(?:[-*+]|\d+[.)]|#+)[ \t]"
+    clause_end = r"[;.!?](?:\s|$)|[。！？]|\n\s*\n|\n[ \t]*(?:[-*+]|\d+[.)]|#+)[ \t]"
     candidates = r"`([^`\n]+)`|(?<![\w./*?\[\]~-])(~?/?" + token + r")(?![\w./*?\[\]-])"
     for match in re.finditer(candidates, scope, re.A):
         raw = (match.group(1) or match.group(2)).rstrip(".")
@@ -391,7 +400,7 @@ def created_paths(scope: str, tracked, checkouts=()) -> set[str]:
             verb = before.search(left)
         if verb and negative.search(left[:verb.start()]):
             continue
-        if verb or after.search(right):
+        if verb or after.search(right) or after_ja.search(right):
             try:
                 paths.add(normal_path(name))
             except V3Error:
