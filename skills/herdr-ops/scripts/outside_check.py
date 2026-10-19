@@ -550,8 +550,10 @@ def rally(client, args, header, files, summary, out_dir, result):
                                  "already received: " + ", ".join(sorted(sent)) + ".")
                 pieces = chatgpt_parts(split_context, sections)
                 record["split"] = {"reason": "conversation_budget", "parts": len(pieces), "paths": paths}
+                # The shared context repeats the authority, so asking for it again is a repeat.
                 pending.extend((split_context, piece, str(directory),
-                                [path for path, section in pairs if section in piece], moved.union(paths))
+                                [summary["initial_paths"][0],
+                                 *(path for path, section in pairs if section in piece)], moved.union(paths))
                                for piece in pieces)
                 save()
                 break
