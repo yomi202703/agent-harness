@@ -153,3 +153,8 @@ as `docs/specs/**`. Section 5.4 of todo-v3.md keeps its rule that no Owner
 question is created for an ownership gap (d-ah-20261019-012754 routes it to
 the main session). Other Specs that name a seed stay derived, as Scope's
 "every tracked file that refers" requires; 2.6 still governs their meaning.
+
+Review round 15: a caller that builds a seed's path from a root expression,
+as `"$ROOT/scripts/check_todo.py"`, `$(git rev-parse --show-toplevel)/...`,
+`$(dirname "$0")/check_todo.py` or `f"{ROOT}/..."`, now refers to it; a
+directory name before the slash still names another file.
