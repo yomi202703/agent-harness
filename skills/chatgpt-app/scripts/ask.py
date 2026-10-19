@@ -938,8 +938,12 @@ def _ended_clicks(port):
                 fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
             except OSError:
                 continue
+            # A send clearing its record unlinks it before letting go of
+            # the lock, so one unlinked by the time the lock is free was cleared.
+            cleared = os.fstat(handle.fileno()).st_nlink == 0
             fcntl.flock(handle, fcntl.LOCK_UN)
-        ended.append(record)
+        if not cleared:
+            ended.append(record)
     return ended
 
 
