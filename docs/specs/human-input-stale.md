@@ -32,3 +32,6 @@ Finished behaviour:
 - Registration refuses any pending request of the same type sharing a row, under the existing queue lock. Landing withdraws all pending LANDING requests for its row once reconciliation succeeds, retaining their records and the answered approval; retries are idempotent, including CONTINUE outcomes.
 - The four historical stale/duplicate records were already withdrawn in the starting checkout. Verified all four remain present and withdrawn; there are zero pending requests, so the Spec acceptance passes.
 - Eight disposable checks passed for registration, concurrency, detection, hook context and rendering, record retention, landing cleanup and retries. The five existing harness guards passed. No permanent tests were added. Hook installation on the running surfaces remains the controller's post-landing operation.
+
+Reconciliation 4d980815bbbb542596c8a6b51cfc24aa0e9a85c2 t-ah-20261019-020725 DONE: Landed human-input-stale-1; round 11 ok
+
