@@ -69,3 +69,7 @@ other present, non-excluded file shares it, and imports are read only from
 Python files. The todo-v3 authority table now gives the Controller mechanical
 re-derivation rather than path adjustment; section 10.3 describes historical
 v2 migration and is unchanged.
+
+Review round 3: a full path spelled through a checkout directory of this
+repository, such as `~/harness/agent-harness/<path>` in the global layer,
+now counts as a reference and a Scope name.

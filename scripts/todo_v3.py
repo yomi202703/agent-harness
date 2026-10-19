@@ -267,11 +267,24 @@ def ownership_excluded(path: str) -> bool:
             or path == "docs/TODO.done.jsonl")
 
 
-def named_file_pattern(names) -> re.Pattern:
+def checkout_names(root: Path) -> set[str]:
+    """Directory names this repository is checked out under, linked worktree included."""
+    common = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.decode().strip()
+    return {root.resolve().name, Path(common).parent.name}
+
+
+def named_file_pattern(names, checkouts=()) -> re.Pattern:
     # Full paths and bare filenames are distinct: naming other/check.py must
     # not also select scripts/check.py. A final prose period is punctuation.
-    alternatives = "|".join(re.escape(name) for name in sorted(set(names), key=lambda n: (-len(n), n)))
-    return re.compile(r"(?<![\w./-])(?:" + alternatives + r")(?![\w/-]|\.[\w])")
+    # A full path may also be spelled through a checkout, as in
+    # ~/harness/agent-harness/scripts/check.py.
+    def alternatives(items):
+        return "|".join(re.escape(item) for item in sorted(set(items), key=lambda n: (-len(n), n)))
+    pattern = r"(?<![\w./-])(?:" + alternatives(names) + ")"
+    full = [name for name in names if "/" in name and not name.startswith(".")]
+    if checkouts and full:
+        pattern += "|/(?:" + alternatives(checkouts) + ")/(?:" + alternatives(full) + ")"
+    return re.compile("(?:" + pattern + r")(?![\w/-]|\.[\w])")
 
 
 def created_paths(scope: str, tracked) -> set[str]:
@@ -348,7 +361,8 @@ def derived_owned_paths(root: Path, text: str) -> list[str]:
         bare = PurePosixPath(name).name
         return [name, "./" + name] + ([bare] if bare in unique else [])
 
-    seeds = {name for name in files if named_file_pattern(spellings(name)).search(scope)}
+    checkouts = checkout_names(root)
+    seeds = {name for name in files if named_file_pattern(spellings(name), checkouts).search(scope)}
     seeds |= {name for name in created_paths(scope, tracked) if not ownership_excluded(name)}
     if not seeds:
         raise V3Error("Scope names no repository files or explicit files to create")
@@ -364,7 +378,7 @@ def derived_owned_paths(root: Path, text: str) -> list[str]:
                 modules.add(path.stem)
             if path.name == "__init__.py":
                 modules.add(path.parent.as_posix().replace("/", "."))
-    references = named_file_pattern(names)
+    references = named_file_pattern(names, checkouts)
     owned = set(seeds)
     for name in files:
         path = root / name

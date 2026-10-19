@@ -231,7 +231,9 @@ See `docs/specs/spec-writing.md` for writing and requesting a Spec.
 
 `python3 scripts/todo_v3.py owned --spec PATH` prints the sorted repository
 files named in Scope, plus their direct tracked referrers. References include
-paths, bare filenames shared by no other file, and imports in Python files.
+paths (also spelled through a checkout, as in
+`~/harness/agent-harness/scripts/check.py`), bare filenames shared by no other
+file, and imports in Python files.
 Derivation excludes
 `docs/decisions/**`, `contracts/**`, archive directories and
 `docs/TODO.done.jsonl`. Missing files are allowed only when Scope explicitly
