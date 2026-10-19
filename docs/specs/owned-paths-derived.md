@@ -184,3 +184,9 @@ matching section 2.2 and `execution_header`.
 Review round 21: a file's own directory resolves a bare sibling name, so a
 script importing `_common` or naming `"$(dirname "$0")/_common.py"` refers to
 its sibling `_common.py` even when that filename recurs elsewhere.
+
+Review round 22: a variable prefix such as `$ROOT/` or `f"{ROOT}/"` counts as
+the repository root only when the same file assigns it from a root expression
+(`git rev-parse --show-toplevel`, `dirname`, `pwd`, `__file__` or a checkout
+path), so `$SKILL_DIR/scripts/check_todo.py` names another file. Section 2.3
+of todo-v3.md now states the sibling and root-variable references.
