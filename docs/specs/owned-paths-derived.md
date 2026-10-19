@@ -199,3 +199,11 @@ directory, so `HERE=$(dirname "$0")` in `skills/x/scripts/` makes
 as `$(dirname "$CFG")`, anchor nothing. An extensionless executable with a
 Python shebang is read for imports, and `creates`, `creating` and
 `introduces` declare a file to create as `create` does.
+
+Review round 24: a literal path after a root expression or variable's
+anchor, as `HOOKS="$(dirname "$0")/hooks"` or
+`Path(__file__).parents[2] / "scripts"`, now places that variable in the
+named subdirectory. The literal-Spec lane conflict of rounds 12 and 13 is
+withdrawn: section 5.4 keeps the existing conflict checks, and that rule held
+rows unready behind every lane whose Spec merely names a seed; a candidate's
+own Spec stays its notes grant (round 14).
