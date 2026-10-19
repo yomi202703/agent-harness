@@ -21,3 +21,8 @@ No new permanent tests (d-ah-20261018-042132).
 ## Agent discretion
 
 Apply docs/specs/todo-v3.md.
+
+## Execution notes
+
+Reconciliation c0977f1c68cb602bc06a184c49e2bd14668bb2f0 t-ah-20261018-050712 DONE: Landed chatgpt-uncertain-2; round 49 ok
+
