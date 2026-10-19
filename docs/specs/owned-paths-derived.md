@@ -211,3 +211,9 @@ own Spec stays its notes grant (round 14).
 Review round 25: a derived file name holding glob syntax is written as a
 glob matching it: `*` and `?` as a one-character class, and a bracket,
 backslash or backtick, which a bullet cannot spell, as `?`.
+
+Review round 26: lane validation limits every queued Spec, an open lane's
+included, to Execution notes changes within the lane's ownership, so a
+derived reference to another Spec grants no edit to its requirements
+(section 2.6). Readmission that would change a done or dropped row's Spec
+is refused, as that row is terminal (section 3.7).
