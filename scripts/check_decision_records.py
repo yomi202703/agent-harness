@@ -114,11 +114,9 @@ CONFIRMATION_RUNNERS = (
     "npm", "sed", "awk", "test", "[",
 )
 
-# The reason floor on the UNKNOWN escape, in characters after the token. Same
-# number and same argument as the declined-disposition note floor in seats'
-# rounds.py: the note is the entire record of what was traded, so a bare
-# token is the thing being refused. Without a floor the escape is the old
-# behaviour spelled longer.
+# The reason floor on the UNKNOWN escape, in characters after the token. The
+# note is the entire record of what was traded, so a bare token is the thing
+# being refused. Without a floor the escape is the old behaviour spelled longer.
 CONFIRMATION_REASON_FLOOR = 40
 
 RELATION_FIELDS = ("id", "subject", "type", "object", "provenance")

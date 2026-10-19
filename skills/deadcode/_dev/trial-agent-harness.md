@@ -65,22 +65,20 @@ framework wiring, not a speculative excuse to discard scanner evidence.
 
 A fresh scan on 2026-10-06 after the round-2 parser/test changes retained counts
 of symbol 133, file 2 and script 51. The literal top ten above remain one
-pytest-fixture pattern. The following are the next five high-confidence subjects
-in scan order with a different file, followed by a distinct unused-local pattern
-later in the same report. They expand triage without replacing the top ten or
+pytest-fixture pattern. The following retained examples have a different file.
+Rows for removed source files are omitted; the snapshot counts above are
+unchanged. These examples expand triage without replacing the top ten or
 turning lexical confidence into deletion permission.
 
 | Subject | Unit | Detector / confidence | Triage and disposition |
 |---|---|---|---|
 | `skills/deadcode/scripts/tests/test_deadcode.py:56` — `canned` | symbol | vulture; high (100%) | Framework entrypoint. The `canned` fixture monkeypatches `run_adapter`; pytest requests its side effect by argument name. Retain. |
-| `skills/docops/scripts/verify_migration.py:27` — `option_string` | symbol | vulture; high (100%) | Framework callback. `Literal.__call__` implements the `argparse.Action` callback signature; the optional argument is unread but is part of that interface. Retain. |
 | `skills/herdr-ops/scripts/pending.py:12` — `Path` | symbol | Ruff F401; high | Unused import candidate. The module imports `pathlib.Path` but uses `os.path` for its paths; no `Path` read appears in the inspected source. Keep for an isolated import-removal batch with the herdr-ops checks; outside this worker's edit scope. |
 | `skills/herdr-ops/scripts/tests/test_review_summary.py:1` — `json` | symbol | Ruff F401; high | Unused import candidate. The test delegates report parsing to `F.run` and never reads `json`. Keep for a separately verified cleanup batch; outside this worker's edit scope. |
 | `skills/herdr-ops/scripts/tests/test_spawn.py:7` — `flags` | symbol | Ruff F401; high | Imported module with unread binding. The only `flags` token is the import. Import-time side effects remain unproved; inspect that module before proposing removal. Retain pending that check. |
-| `tests/test_docops_fleet_readonly.py:91` — `payload` | symbol | Ruff F841; high | Unused local candidate. `payload = self.sweep()` precedes the subprocess check of the recorded file but the value is never read. Preserve the `self.sweep()` call: it creates the record being checked. A future batch may remove only the binding and run this test. Outside this worker's edit scope. |
 
-No candidate in this table was changed. The callback, unused import and unused
-local cases give the owner additional patterns to review, with concrete limits
+No candidate in this table was changed. The fixture and unused import
+cases give the owner additional patterns to review, with concrete limits
 on what a possible cleanup would remove.
 
 No cleanup batch was attempted, so there is no deletion verification receipt.

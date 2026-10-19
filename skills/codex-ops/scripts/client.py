@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """The one place a caller in another skill learns how to call codex.
 
-seats, grill (regen, deleted 2026-10-05) and herdr-ops each used to build
-their own codex command line, and the copies drifted (d-ah-20260930-041326). grill was deleted
-2026-10-03; the two that remain reach this file
-through a relative symlink, `<skill>/scripts/codex_client.py ->
-../../codex-ops/scripts/client.py`, and declare `requires = ["codex-ops"]` in
+herdr-ops reaches this file through a relative symlink,
+`<skill>/scripts/codex_client.py ->
+../../codex-ops/scripts/client.py`, and declares `requires = ["codex-ops"]` in
 registry.toml, which `skillctl validate` checks.
 
 A caller chooses only what the run means: the prompt, the access level, the
@@ -133,7 +131,7 @@ def has_node_repl(home=None):
     The home is the one the run will use: a caller that relocates it through
     auth_env(env, home=...) runs codex against that config.toml, not the
     process's, and the override alone defined a transport-less server there
-    (measured 2026-10-06 on 0.160.1, on the seats launcher's dedicated home).
+    (measured 2026-10-06 on 0.160.1, with a dedicated caller home).
     """
     try:
         with open(Path(home or codex_home()) / "config.toml", "rb") as fh:
@@ -480,8 +478,8 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
         cmd += ["-c", f"sandbox_mode={access}"]
     else:
         cmd += ["--sandbox", access]
-    # Callers choose their cwd on purpose, and seats runs in empty non-git
-    # directories, which codex refuses without this flag.
+    # Callers choose their cwd on purpose, including non-git directories,
+    # which codex refuses without this flag.
     cmd += ["--skip-git-repo-check", "--json"]
     if schema_path:
         cmd += ["--output-schema", str(schema_path)]

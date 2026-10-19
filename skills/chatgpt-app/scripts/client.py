@@ -179,8 +179,7 @@ def escape_controls(text):
     """Escape raw control characters inside JSON strings; keep what they said.
 
     A model quoting a long passage wraps it, and the newline lands inside the
-    string literal, which strict JSON rejects (seats rounds 39-46 of the
-    doc-ops-skill loop lost five replies this way). Only characters inside
+    string literal, which strict JSON rejects. Only characters inside
     string literals change, and backslash escapes are honoured, so a reply
     that is already valid JSON round-trips unchanged.
     """
