@@ -300,8 +300,10 @@ def named_file_pattern(names, checkouts=(), full=()) -> re.Pattern:
     # A caller may build the path from a root expression, as in
     # "$ROOT/scripts/check.py", $(git rev-parse --show-toplevel)/scripts/check.py,
     # $(dirname "$0")/check.py or f"{ROOT}/scripts/check.py"; a directory
-    # name before the slash still selects another file.
-    rooted = r"(?:\$\w+|\$?\{[^{}\n]*\}|\$\([^\n]*\))[\"']?/"
+    # name before the slash, or a home or temporary directory such as
+    # $HOME/scripts/check.py, still selects another file.
+    rooted = (r"(?<![\w./$-])(?!\$?\{?(?:HOME|TMPDIR|TMP|TEMP|USERPROFILE)\b)"
+              r"(?:\$\w+|\$?\{[^{}\n]*\}|\$\([^\n]*\))[\"']?/")
     # An empty alternation would match everywhere, so it matches nothing.
     names = set(names)
     patterns = [r"(?:(?<![\w./-])|" + rooted + ")(?:" + alternatives(names) + ")"] if names else []
