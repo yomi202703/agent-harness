@@ -820,14 +820,17 @@ def close_landing_inputs(root: Path, identity: str, commit: str) -> list[str]:
 def reopen_unwaited(rows: list[dict], records: list[dict], withdrawn: list[dict], skip=None) -> bool:
     """Reopen rows that waited only on withdrawn requests, so no silent owner wait remains."""
     waited = {i for r in records if r.get("status") == "pending" for i in r.get("rows", [])}
+    touched = {i for item in withdrawn for i in item.get("rows", [])}
+    # Any withdrawn request may be the one a row's reason names: withdrawing
+    # duplicates in either order must still release the row.
+    released = {(i, f"{r.get('type')}: {r.get('decision')}") for r in records
+                if r.get("status") == "withdrawn" for i in r.get("rows", [])}
     reopened = False
-    for item in withdrawn:
-        reason = f"{item.get('type')}: {item.get('decision')}"
-        for row in rows:
-            if (row["id"] in item.get("rows", []) and row["id"] != skip and row["id"] not in waited
-                    and row["status"] == "waiting_owner" and row["reason"] == reason):
-                row.update(status="open", reason="")
-                reopened = True
+    for row in rows:
+        if (row["id"] in touched and row["id"] != skip and row["id"] not in waited
+                and row["status"] == "waiting_owner" and (row["id"], row["reason"]) in released):
+            row.update(status="open", reason="")
+            reopened = True
     return reopened
 
 
