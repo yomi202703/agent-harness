@@ -159,12 +159,11 @@ class Controller:
         if acceptance == placeholder:
             return dict(reason="acceptance-missing", detail={**detail, "placeholder": placeholder})
         scope = V.sections(V.read_spec(self.root, row["spec"]).text)["Scope"]
-        tokens = re.findall(r'''[^\s'"`]+''', acceptance)
-        for index, token in enumerate(tokens):
+        for token in re.findall(r'''[^\s'"`]+''', acceptance):
             if (token.startswith(("/", "~", "$", "-"))
                     or re.search(r"[;|&<>(){}\[\]*?!$\\=]", token)
                     or not ("/" in token or re.search(r"\.[A-Za-z0-9]+$", token))
-                    or "/" not in token and self.dotted_module(token, tokens[index - 1] if index else "")):
+                    or "/" not in token and self.dotted_module(token)):
                 continue
             name = token.removeprefix("./")
             if token in scope or name in scope:
@@ -174,16 +173,20 @@ class Controller:
                 return dict(reason="missing-path", detail={**detail, "missing": token})
         return None
 
-    def dotted_module(self, token, previous):
-        """A Python module or test name such as `-m harness.farm.sim.runner`, not a file."""
+    def dotted_module(self, token):
+        """A module or test name such as `harness.farm.sim.runner` naming a file at HEAD.
+
+        An unresolved dotted name stays a path token, so a missing module is escalated.
+        """
         if not re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+", token):
             return False
-        if previous == "-m":
-            return True
         parts = token.split(".")
+        # The whole name is a module or package; a shorter prefix only as a
+        # module file whose attributes follow (`tests.test_x.Case.test_y`).
+        names = ["/".join(parts) + "/__init__.py"] + ["/".join(parts[:end]) + ".py"
+                                                       for end in range(len(parts), 0, -1)]
         return any(V.git(self.root, "cat-file", "-e", f"HEAD:{name}", check=False).returncode == 0
-                   for end in range(len(parts), 0, -1)
-                   for name in ("/".join(parts[:end]) + ".py", "/".join(parts[:end]) + "/__init__.py"))
+                   for name in names)
 
     def lane_name(self, row, used):
         stem = row["id"].rsplit("-", 1)[-1]
@@ -192,13 +195,17 @@ class Controller:
             number += 1
         return f"{stem}-{number}"
 
-    def plan(self):
+    def plan(self, tree: Path):
+        # Rows and their checks come from the invoking worktree, which is main
+        # for the session; lane names still avoid every lane main knows.
+        view = Controller(tree)
+        view.directory = self.directory
         files = self.files()
         registry = self.registry()
-        used = self.used_lanes()
+        used = self.used_lanes() | view.used_lanes()
         start, escalate = [], []
-        for row in V.ready_rows(self.root):
-            failure = self.start_check(row)
+        for row in V.ready_rows(view.root):
+            failure = view.start_check(row)
             if failure:
                 escalate.append(dict(row=row["id"], **failure))
             else:
@@ -592,7 +599,8 @@ def main(argv=None):
         root = main_root(Path.cwd())
         controller = Controller(root)
         if args.command == "plan":
-            print(json.dumps(controller.plan(), ensure_ascii=False))
+            tree = Path(V.git(Path.cwd(), "rev-parse", "--show-toplevel").stdout.decode().strip())
+            print(json.dumps(controller.plan(tree), ensure_ascii=False))
             return 0
         logging.basicConfig(filename=os.environ.pop("FARM_CONTROLLER_LOG", None) or log_path(root, args.command),
                             level=logging.INFO,

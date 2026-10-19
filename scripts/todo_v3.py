@@ -1556,7 +1556,11 @@ def trigger_controller(root: Path):
     farm = INSTALL_ROOT / "harness/farm"
     if str(farm) not in sys.path:
         sys.path.insert(0, str(farm))
-    import controller
+    try:
+        import controller
+    except Exception as exc:  # An install without the controller still admits.
+        print(f"todo_v3: controller run not triggered: {exc}", file=sys.stderr)
+        return
     controller.trigger(root)
 
 
@@ -1604,10 +1608,6 @@ def withdraw_input(root: Path, identity: str, why: str):
             raise V3Error(f"input {identity} is retained as {item.get('status')}; only a pending request is withdrawn")
         if item.get("type") != "LANDING":
             raise V3Error(f"input {identity} is {item.get('type')}; only the owner closes it")
-        # The commit takes both files whole, so unrelated pending edits there
-        # would be swept into it; refuse before writing anything.
-        if git(root, "status", "--porcelain", "--", QUEUE, INPUTS).stdout:
-            raise V3Error(f"{QUEUE} or {INPUTS} has uncommitted changes; commit or restore them, then withdraw")
         queue = root / QUEUE
         before = read_utf8(queue)
         rows, _ = load(root)
@@ -1618,9 +1618,14 @@ def withdraw_input(root: Path, identity: str, why: str):
         try:
             # A row waiting only on this request goes back to open, so a withdrawal
             # without a replacement cannot leave a silent owner wait behind.
+            # Both files are written only under the queue lock: an uncommitted
+            # owner answer there is queue state, and publish refuses a manual
+            # queue edit, so committing them whole sweeps in nothing foreign.
+            paths = [INPUTS]
             if reopen_unwaited(rows, records, [item]):
                 publish(root, queue, before, rows)
-            commit_paths(root, [QUEUE, INPUTS], f"Withdraw landing request {identity}")
+                paths.append(QUEUE)
+            commit_paths(root, paths, f"Withdraw landing request {identity}")
         except BaseException:
             atomic_write(inputs, previous)
             atomic_write(queue, before)

@@ -96,6 +96,17 @@ def _load(name: str):
     return mod
 
 
+def _trigger_controller(repo: Path):
+    # The caller's work is done; an install without a loadable controller
+    # must not change its exit status.
+    try:
+        controller = _load("controller")
+    except (Exception, SystemExit) as exc:
+        print(f"integrate: controller run not triggered: {exc}", file=sys.stderr)
+        return
+    controller.trigger(repo)
+
+
 def git(repo: Path, *args: str) -> str:
     result = subprocess.run(("git", "-C", str(repo)) + args,
                             capture_output=True, text=True)
@@ -866,7 +877,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.check_only:
         result = land(repo, args.lane, args)
         if result == EXIT_READY:
-            _load("controller").trigger(repo)
+            _trigger_controller(repo)
         return result
 
     issues, head = gather_issues(repo, args.lane)
