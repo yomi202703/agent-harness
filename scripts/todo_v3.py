@@ -8,6 +8,7 @@ Validation checks the stored queue. --root makes copied-queue rehearsals explici
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -245,6 +246,13 @@ def owned_globs(text: str) -> list[str]:
     return list(dict.fromkeys(patterns))
 
 
+def literal_glob(path: str) -> str:
+    """An Owned paths glob matching this file name, which may hold glob syntax."""
+    # `*` and `?` match themselves inside a class; a bracket, backslash or
+    # backtick cannot be spelled in a farm glob bullet, so one `?` stands in.
+    return re.sub(r"[*?]|[][\\`]", lambda m: f"[{m[0]}]" if m[0] in "*?" else "?", path)
+
+
 def farm_modules():
     # Reuse the existing glob and collision semantics, including their
     # conservative refusal when an intersection cannot be ruled out.
@@ -252,6 +260,360 @@ def farm_modules():
         sys.path.insert(0, str(INSTALL_ROOT))
     from harness.farm import scope, collision_check
     return scope, collision_check
+
+
+def tracked_files(root: Path) -> list[str]:
+    if git(root, "rev-parse", "--absolute-git-dir", check=False).returncode:
+        # A copied non-git rehearsal, as queue_lock allows, tracks what it holds.
+        return sorted(path.relative_to(root).as_posix() for path in root.rglob("*")
+                      if path.is_file() or path.is_symlink())
+    names = git(root, "ls-files", "--cached", "-z").stdout.decode("utf-8").split("\0")
+    return sorted(set(names) - {""})
+
+
+def ownership_excluded(path: str) -> bool:
+    # The Controller writes the queue, and existing Plans stay unchanged
+    # reference material (todo-v3.md 5.4, 8.2).
+    parts = PurePosixPath(path).parts
+    return (path.startswith(("docs/decisions/", "contracts/", "_dev/plan/"))
+            or any(part.lower() in {"archive", "archives", "_archive"} for part in parts[:-1])
+            or path in {"docs/TODO.jsonl", "docs/TODO.done.jsonl"})
+
+
+def checkout_names(root: Path) -> set[str]:
+    """Where this repository is checked out, linked worktree included, as
+    absolute and home-relative spellings; another directory of the same name
+    is no checkout of it."""
+    common = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir", check=False)
+    places = {root.absolute(), root.resolve()}
+    if not common.returncode:
+        places.add(Path(common.stdout.decode().strip()).parent)
+    home = Path.home()
+    spelled = set()
+    for place in places | {place.resolve() for place in places}:
+        spelled.add(place.as_posix())
+        if place.is_relative_to(home) and place != home:
+            spelled.add("~/" + place.relative_to(home).as_posix())
+    return spelled
+
+
+def alternatives(items) -> str:
+    return "|".join(re.escape(item) for item in sorted(set(items), key=lambda n: (-len(n), n)))
+
+
+def expression_directory(expression: str, name: str, checkouts=()) -> str | None:
+    """The repository directory a path expression in file name denotes, '.'
+    for the root, or None when it may be any directory. dirname, __file__,
+    .parent, parents[k] and '..' count levels up from name itself, so
+    $(cd "$(dirname "$0")/.." && pwd) in scripts/x.sh is the root while
+    $(dirname "$0") in skills/x/scripts/y.sh is skills/x/scripts."""
+    homes = {"$HOME/" + place[2:] for place in checkouts if place.startswith("~/")}
+    homes |= {"${HOME}/" + place[6:] for place in homes}
+    if re.search(r"git\s+rev-parse\s+--show-toplevel", expression) or (checkouts and re.search(
+            r"(?<![\w./~-])(?:" + alternatives({*checkouts, *homes}) + r")/?(?=[\"'\s)]|$)", expression)):
+        return "."
+    levels = (len(re.findall(r"\bdirname\b|\.parent\b|%/\*", expression))
+              + sum(int(k) + 1 for k in re.findall(r"\.parents\[(\d+)\]", expression))
+              + len(re.findall(r"(?<![\w.])\.\.(?![\w.])", expression)))
+    if not re.search(r"\$0\b|\$\{0\}|__file__|BASH_SOURCE", expression):
+        # Levels from another path, as $(dirname "$CONFIG"), lead anywhere; a
+        # bare pwd is the directory the caller runs from, the root by convention.
+        return "." if re.fullmatch(r"\W*pwd\W*", expression) else None
+    if not levels:
+        return None  # The file itself, as Path(__file__), is no directory.
+    parts = PurePosixPath(name).parent.parts
+    kept = len(parts) - (levels - 1)
+    return None if kept < 0 else PurePosixPath(*parts[:kept]).as_posix() if kept else "."
+
+
+def command_substitutions(content: str):
+    """Each $(...) on one line, nested ones included."""
+    for match in re.finditer(r"\$\(", content):
+        depth = 0
+        for index in range(match.start() + 1, len(content)):
+            if content[index] == "\n":
+                break
+            depth += {"(": 1, ")": -1}.get(content[index], 0)
+            if not depth:
+                yield content[match.start():index + 1]
+                break
+
+
+def assigned_directory(value: str, name: str, checkouts=()) -> str | None:
+    """The directory an assigned value denotes, with any literal path after
+    its anchor, as "$(dirname "$0")/hooks" or Path(__file__).parents[2] / "scripts"."""
+    value = value.strip()
+    tail = (re.fullmatch(r"(.*[)}])[\"']?((?:/[\w.-]+)+)/?[\"']?", value)
+            or re.fullmatch(r"(.*?)((?:\s*/\s*[\"'][\w./-]+[\"'])+)", value)
+            or re.fullmatch(r"(.*(?:os\.path\.join|\.joinpath)\(.*?)((?:\s*,\s*[\"'][\w./-]+[\"'])+)\s*\)", value)
+            or (checkouts and re.fullmatch(r"([\"']?(?:" + alternatives(checkouts) + r"))((?:/[\w.-]+)+)/?[\"']?", value)))
+    head, rest = (tail.group(1), tail.group(2)) if tail else (value, "")
+    directory = expression_directory(head, name, checkouts)
+    if directory is None:
+        return None
+    parts = list(PurePosixPath(directory).parts) if directory != "." else []
+    for part in re.findall(r"[\w.-]+", rest):
+        if part == "..":
+            if not parts:
+                return None  # Above the repository root.
+            parts.pop()
+        elif part != ".":
+            parts.append(part)
+    return PurePosixPath(*parts).as_posix() if parts else "."
+
+
+def anchored_prefixes(content: str, name: str, checkouts=()) -> dict[str, set[str]]:
+    """Prefixes that build a path from a known directory, by that directory:
+    a $(...) expression, or a variable the file assigns from one, as
+    ROOT="$(cd "$(dirname "$0")/.." && pwd)", top="$(git rev-parse --show-toplevel)",
+    ROOT = Path(__file__).resolve().parents[1] or H=~/harness/agent-harness.
+    A variable the file does not assign, as $SKILL_DIR or $VENV from the
+    environment, may hold any directory, so it anchors nothing."""
+    prefixes = {}
+    for expression in set(command_substitutions(content)):
+        if (directory := expression_directory(expression, name, checkouts)) is not None:
+            prefixes.setdefault(directory, set()).add(re.escape(expression))
+    assignment = (r"(?:^|;)[ \t]*(?:(?:export|local|readonly)\s+)?([A-Za-z_]\w*)"
+                  r"(?:[ \t]*:[ \t]*[\w\[\]., |]+?)?[ \t]*=(?!=)([^\n;]*)")
+    for match in re.finditer(assignment, content, re.M):
+        if (directory := assigned_directory(match.group(2), name, checkouts)) is not None:
+            variable = re.escape(match.group(1))
+            prefixes.setdefault(directory, set()).add(rf"\${variable}\b|\$?\{{{variable}\}}")
+    return prefixes
+
+
+def anchored_pattern(prefixes: dict[str, set[str]], seeds) -> re.Pattern:
+    """A seed reached from an anchored prefix by its path relative to that
+    prefix's directory; a directory name before the slash, as in
+    $(dirname "$0")/scripts/x.py read from elsewhere, names another file."""
+    patterns = [r"(?:" + "|".join(sorted(spellings)) + r")[\"']?/(?:"
+                + alternatives(os.path.relpath(seed, directory) for seed in seeds) + ")"
+                for directory, spellings in prefixes.items()]
+    return re.compile("(?:" + ("|".join(patterns) or r"(?!)") + r")(?![\w/-]|\.[\w])", re.A)
+
+
+def named_file_pattern(names, checkouts=(), full=()) -> re.Pattern:
+    # Full paths and bare filenames are distinct: naming other/check.py must
+    # not also select scripts/check.py. A final prose period is punctuation.
+    # A repository path in full may also be spelled through a checkout, as in
+    # ~/harness/agent-harness/scripts/check.py or ~/harness/agent-harness/README.md.
+    # An empty alternation would match everywhere, so it matches nothing.
+    names = set(names)
+    patterns = [r"(?<![\w./-])(?:" + alternatives(names) + ")"] if names else []
+    if checkouts and full:
+        patterns.append(r"(?<![\w./~-])(?:" + alternatives(checkouts) + ")/(?:" + alternatives(full) + ")")
+    # ASCII boundaries: prose such as scripts/x.pyを変更する ends the path.
+    return re.compile("(?:" + ("|".join(patterns) or r"(?!)") + r")(?![\w/-]|\.[\w])", re.A)
+
+
+# Extensionless root files by convention; any other capitalized word is prose.
+CONVENTIONAL_ROOT = (r"(?:Makefile|GNUmakefile|Dockerfile|Containerfile|Gemfile|Rakefile|Procfile|Pipfile"
+                     r"|Brewfile|Justfile|justfile|Vagrantfile|Jenkinsfile|LICENSE|COPYING|NOTICE|AUTHORS"
+                     r"|CODEOWNERS|README|CHANGELOG|CONTRIBUTING|VERSION)")
+
+
+def created_paths(scope: str, tracked, checkouts=()) -> set[str]:
+    """Explicit file-creation clauses, not arbitrary missing path mentions."""
+    paths = set()
+    # A path spelled through a checkout, as ~/harness/agent-harness/x.py, is x.py.
+    through = re.compile("(?:" + "|".join(map(re.escape, checkouts)) + ")/(.+)") if checkouts else None
+    directories = {parent.as_posix() for name in tracked for parent in PurePosixPath(name).parents}
+    suffixes = {PurePosixPath(name).suffix for name in tracked} - {""}
+    token = r"[\w.-]+(?:/[\w.-]+)*"
+    # Earlier members of a list after the verb, as in 'Create a.py, b.py and
+    # c.py', leave the verb governing each later member.
+    # An unquoted member is path-like or a conventional root file, so a prose
+    # word cannot extend the list.
+    listed = r"(?:(?:\x60[^\x60\n]+\x60|\"[^\"\n]+\"|'[^'\n]+'|[\w-]*[./][\w./-]*|" + CONVENTIONAL_ROOT + r")\s*(?:,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+))*"
+    # 'Add' alone also means appending to something, so it creates a file
+    # only when it says so, as in 'Add a new file' or 'Add script x.py'.
+    # A colon may introduce the paths, as in 'Create a new file: x.py'.
+    filler = r"(?:(?:a|an|the|new|following|files?|scripts?|modules?|at|named|called)(?:\s*:\s*|\s+))*"
+    before = re.compile(
+        r"(?:\b(?:(?:creat|introduc)(?:e|es|ing)\s+|add(?:s|ing)?\s+(?:(?:a|an|the)\s+)?(?:new|files?|scripts?|modules?)\s+)"
+        r"|(?:新規(?:作成|追加)|作成|新設)(?:する|します)?(?:ファイル)?\s*[:：]\s*|新規ファイル\s*[:：]?\s*)"
+        + filler + listed + r"[\x60\"']?$", re.I)
+    after = re.compile(
+        r"^[\x60\"']?\s+(?:(?:is|will be|must be|should be|as)\s+)?"
+        r"(?:created|a (?:new )?file to create|a new file)\b", re.I)
+    # A Japanese reply puts the verb after its paths, as in
+    # 'scripts/a.py と scripts/b.py を新規作成する', and negates it after the
+    # verb, as in '作成しない' or '作らない'.
+    member = r"[\x60\"'「」]?\s*(?:、|,|と|および|及び|や)\s*[\x60\"'「]?[\w-]*[./][\w./-]*"
+    after_ja = re.compile(
+        r"^(?:" + member + r")*[\x60\"'」』]?\s*(?:を|は|が|も)?\s*"
+        r"(?:(?:新規に?|新しく|新たに)?\s*(?:作成|新設|作(?=[らりるれろっ]))|(?:新規に?|新しく|新たに)\s*追加)"
+        r"(?![^\s。、]{0,4}?(?:ない|ず|ません|ぬ|なら))", re.A)
+    # Negation governs the creation verb only when it directly precedes it.
+    directory = re.compile(r"^[\x60\"']?\s+(?:as\s+)?(?:an?\s+|the\s+)?(?:new\s+)?(?:directory|folder)\b", re.I)
+    # A list item continues a clause that introduces the list with a colon,
+    # as in 'Create the following files:' followed by bullets.
+    item = r"[ \t]*(?:[-*+]|\d+[.)])[ \t]+"
+    introduced = re.compile(r"([^\n]*[:：])[ \t]*\n(?:[ \t]*\n)*(?:" + item + r"[^\n]*\n(?:[ \t]*\n)*)*"
+                            + item + r"[\x60\"']?$")
+    negative = re.compile(r"(?:\b(?:not|never|no|without|avoid|cannot)|n't)\s+(?:\w+\s+)?$", re.I)
+    # A wrapped line continues its clause; a blank line, list item or heading ends it.
+    clause_end = r"[;.!?](?:\s|$)|[。！？]|\n\s*\n|\n[ \t]*(?:[-*+]|\d+[.)]|#+)[ \t]"
+    candidates = r"`([^`\n]+)`|(?<![\w./*?\[\]~-])(~?/?" + token + r")(?![\w./*?\[\]-])"
+    for match in re.finditer(candidates, scope, re.A):
+        raw = (match.group(1) or match.group(2)).rstrip(".")
+        name = through.fullmatch(raw).group(1) if through and through.fullmatch(raw) else raw
+        name = name[2:] if name.startswith("./") else name
+        if name.startswith(("~", "/")):
+            continue  # Outside every checkout, so no repository file.
+        if any(char in name for char in "*?[]") or name.endswith("/"):
+            continue
+        # A file to create carries an extension the repository already uses
+        # or sits in an existing directory; option names, versions and
+        # identifiers such as numpy.ndarray do not. At the root, where any
+        # prose word would sit, an extensionless name must be conventional,
+        # as Makefile, Dockerfile or LICENSE are. A dotted module path such
+        # as harness.farm.spec names no file even with a known extension.
+        path = PurePosixPath(name)
+        in_directory = path.parent.as_posix() in directories and (
+            "/" in name or re.fullmatch(CONVENTIONAL_ROOT, name)
+            or (re.fullmatch(r"\.[A-Za-z][\w.-]*", name) and name not in suffixes))
+        dotted = "/" not in name and name.count(".") > 1 and (
+            PurePosixPath(name.replace(".", "/")).parent.as_posix() in directories)
+        # A path with a directory is no identifier, so any alphabetic
+        # extension marks it as a file even in a new directory.
+        spelled = "/" in name and re.fullmatch(r"\.[A-Za-z]\w*", path.suffix)
+        if name.startswith("-") or dotted or not (path.suffix in suffixes or in_directory or spelled):
+            continue
+        # Restrict creation language to this clause; another sentence saying
+        # 'create' cannot authorize a typo elsewhere in Scope.
+        left = re.split(clause_end, scope[:match.start()])[-1]
+        end = match.end() - (len(match.group(2)) - len(raw) if match.group(2) else 0)
+        right = re.split(clause_end, scope[end:])[0]
+        if directory.search(right):
+            continue
+        verb = before.search(left)
+        if not verb and (intro := introduced.search(scope[:match.start()])):
+            left = re.split(clause_end, intro.group(1))[-1]
+            verb = before.search(left)
+        if verb and negative.search(left[:verb.start()]):
+            continue
+        if verb or after.search(right) or after_ja.search(right):
+            try:
+                paths.add(normal_path(name))
+            except V3Error:
+                continue  # Not a repository-relative path, so not a file to create.
+    return paths
+
+
+def imported_modules(text: str, path: str) -> set[str]:
+    modules = set()
+    text = re.sub(r"\\\r?\n", " ", text)  # Join backslash-continued lines.
+    # A statement starts a line or follows ';' or a one-line compound header.
+    imports = r"(?:^|[;:])[ \t]*(?:from\s+([\w.]+)\s+)?import\s+(\([^)]*\)|[^\n;]+)"
+    for match in re.finditer(imports, text, re.M):
+        prefix = match.group(1) or ""
+        if prefix.startswith("."):
+            level = len(prefix) - len(prefix.lstrip("."))
+            package = PurePosixPath(path).parent.parts
+            prefix = ".".join((*package[:len(package) - level + 1], prefix.lstrip("."))).rstrip(".")
+        if prefix:
+            modules.add(prefix)
+        names = re.sub(r"#[^\n]*", "", match.group(2)).strip("() \n\t")
+        for item in names.split(","):
+            name = item.strip().split()
+            if name:
+                modules.add(f"{prefix}.{name[0]}" if prefix else name[0])
+    return {".".join(module.split(".")[:end]) for module in modules
+            for end in range(1, len(module.split(".")) + 1)}
+
+
+MIGRATED_SCOPE = "Implement the requirements and observable completion conditions in Source text."
+
+
+def ownership_scope(text: str) -> str:
+    """Scope that ownership derives from; a migrated Scope delegates to its Source text."""
+    scope = sections(text).get("Scope", "")
+    if scope == MIGRATED_SCOPE:
+        source = [body for name, _, body in header_positions(text) if name == "Source text"]
+        if source:
+            scope += "\n\n" + text[source[0]:]
+    return scope
+
+
+def derived_owned_paths(root: Path, text: str) -> list[str]:
+    scope = ownership_scope(text)
+    if not scope:
+        raise V3Error("ownership derivation requires a nonempty ## Scope naming repository files")
+    tracked = tracked_files(root)
+    files = [name for name in tracked if not ownership_excluded(name)
+             and ((root / name).is_file() or (root / name).is_symlink())]
+    checkouts = checkout_names(root)
+    created = {name for name in created_paths(scope, tracked, checkouts) if not ownership_excluded(name)}
+    # A bare filename identifies a file only when no other file, present or
+    # to be created, shares it; README.md or __init__.py alone names no
+    # particular file.
+    basenames = Counter(PurePosixPath(name).name for name in {*files, *created})
+    unique = {name for name, count in basenames.items() if count == 1}
+
+    def spellings(name):
+        bare = PurePosixPath(name).name
+        return [name, "./" + name] + ([bare] if bare in unique else [])
+
+    def referring(spelling):
+        # A spelling without a directory is a bare filename wherever it is
+        # read, a root path or a same-directory relative name included.
+        path = PurePosixPath(spelling)
+        return len(path.parts) > 1 or path.name in unique
+
+    # Scope names files by repository path, so a root path such as README.md
+    # names the root file there even though, read elsewhere, it is ambiguous.
+    seeds = {name for name in files
+             if named_file_pattern(spellings(name), checkouts, [name]).search(scope)}
+    seeds |= created
+    if not seeds:
+        raise V3Error("Scope names no repository files or explicit files to create")
+    names, modules = set(), set()
+    for name in seeds:
+        path = PurePosixPath(name)
+        names.update(filter(referring, spellings(name)))
+        if path.suffix == ".py":
+            qualified = path.with_suffix("").as_posix().replace("/", ".")
+            if "." in qualified:  # A root module's name alone is a prose word.
+                names.add(qualified)
+                modules.add(qualified)
+            if path.name in unique:
+                modules.add(path.stem)
+            if path.name == "__init__.py":
+                modules.add(path.parent.as_posix().replace("/", "."))
+    owned = set(seeds)
+    for name in files:
+        path = root / name
+        try:
+            content = os.readlink(path) if path.is_symlink() else read_utf8(path)
+        except UnicodeError:
+            continue  # Binary tracked files contain no textual references.
+        # A sibling's bare name is relative to this file's own directory, as
+        # a script's own directory heads sys.path, so it names that seed even
+        # when the filename recurs elsewhere.
+        here = PurePosixPath(name).parent
+        siblings = {seed for seed in seeds if PurePosixPath(seed).parent == here}
+        relative_names = {relative for seed in seeds
+                          if referring(relative := os.path.relpath(seed, here.as_posix())) or seed in siblings}
+        local = {PurePosixPath(seed).stem for seed in siblings if seed.endswith(".py")}
+        # An extensionless executable with a Python shebang imports as a .py file does.
+        python = name.endswith(".py") or re.match(r"#![^\n]*\bpython", content)
+        if (named_file_pattern(names, checkouts, seeds).search(content)
+                or (python and (modules | local).intersection(imported_modules(content, name)))
+                or (relative_names and named_file_pattern(relative_names).search(content))
+                or anchored_pattern(anchored_prefixes(content, name, checkouts), seeds).search(content)):
+            owned.add(name)
+    return sorted(owned)
+
+
+def validate_owned_paths(root: Path, patterns: list[str], scope: str):
+    tracked = tracked_files(root)
+    created = {literal_glob(p) for p in created_paths(scope, tracked, checkout_names(root))}
+    matcher = farm_modules()[0]
+    for pattern in patterns:
+        if pattern not in created and not any(matcher.matches(name, [pattern]) for name in tracked):
+            raise V3Error(f"Owned path {pattern!r} matches no tracked file; "
+                          "Scope must explicitly name an untracked file to create")
 
 
 @dataclass(frozen=True)
@@ -374,7 +736,7 @@ def migration_spec(row: dict, *, source=None, command=None) -> str:
         # explicit failing check prevents a structural migration inventing it.
         command = f"python3 scripts/todo_v3.py acceptance-missing --row {row['id']}"
     return (f"# Migrated work {row['id']}\n\n"
-            "## Scope\n\nImplement the requirements and observable completion conditions in Source text.\n\n"
+            f"## Scope\n\n{MIGRATED_SCOPE}\n\n"
             "## Owned paths\n\n" + "".join(f"- `{path}`\n" for path in paths) +
             "\n## Acceptance\n\n`" + command + "`\n\n"
             "## Non-goals\n\nDo not add objectives absent from Source text or create Design / Plan deliverables.\n\n"
@@ -729,7 +1091,9 @@ def ready_rows(root: Path):
     return [r for r in sorted(rows, key=lambda r: (r["p"], r["id"]))
             if r["status"] == "open" and r["id"] not in busy
             and all(by_id[d]["status"] == "done" for d in r["depends_on"])
-            and not conflicts(specs[r["spec"]].owned_paths, lanes)]
+            # A candidate's own Spec is its notes-only grant (section 5.4), as
+            # active_contracts treats an open lane's, not contended ownership.
+            and not conflicts([p for p in specs[r["spec"]].owned_paths if p != r["spec"]], lanes)]
 
 
 def contract_for(root: Path, identity: str, lane: str, *, committed=True) -> str:
@@ -794,8 +1158,9 @@ def validate_lane(root: Path, lane: str, rows, specs):
     if row is None:
         raise V3Error(f"lane {lane} has no bound row and spec")
     spec = specs[row["spec"]]
-    # The contract is the lane's ownership: the controller may narrow it from
-    # the Spec's Owned paths (sections 2.6, 5.4), and the farm grants that.
+    # The contract is the lane's ownership, as the farm grants it; a contract
+    # opened before derivation may be narrower than the Spec's Owned paths, so
+    # changed paths below must fall within both (sections 2.6, 5.4).
     others = conflicts(current["owned_paths"], active, except_lane=lane)
     if others:
         raise V3Error(f"lane {lane}: ownership overlaps {', '.join(others)}")
@@ -960,17 +1325,75 @@ def add_note(text: str, note: str) -> str:
     return text[:source].rstrip() + "\n\n## Execution notes\n\n" + note + "\n\n" + text[source:]
 
 
-def execution_header(text: str, *, paths=None, acceptance=None) -> str:
+def reply_scope(text: str) -> str:
+    """Scope of a reply; a reply without one supplies its own words, with its
+    level-two headings demoted so they cannot collide with execution headings."""
+    parts = sections(text)
+    if parts.get("Scope"):
+        return parts["Scope"]
+    # Only a reply without Scope is headerless; an empty Scope, or exclusions
+    # and a hand-written list beside no Scope, cannot become ownership seeds.
+    if {"Scope", "Non-goals", "Owned paths"} & parts.keys():
+        raise V3Error("reply has execution headings but no nonempty ## Scope naming repository files")
+    # header_positions stops after a Source text heading; demoting it exposes
+    # the headings that follow.
+    while headers := header_positions(text):
+        for _, start, _ in reversed(headers):
+            text = text[:start] + "#" + text[start:]
+    return text.strip()
+
+
+def ownership_text(text: str) -> str:
+    """Spec text that ownership derives from. It comes from Scope, never a
+    caller's list or the old Owned paths; a headerless reply's own words
+    serve as that Scope."""
+    if sections(text).get("Scope"):
+        return text  # Keeps a migrated Scope's Source text.
+    return "## Scope\n\n" + reply_scope(text)
+
+
+def execution_header(text: str, *, paths: list[str], acceptance=None) -> str:
     """Supply execution metadata while preserving the entire original reply."""
     parts = sections(text)
-    if all(parts.get(h, "").strip() for h in HEADINGS):
-        return text
+    paths_text = "\n".join(f"- `{literal_glob(p)}`" for p in paths)
+    if all(parts.get(h, "").strip() for h in HEADINGS if h != "Owned paths"):
+        headers = header_positions(text)
+        # A reply with Scope and Acceptance needs only the derived section,
+        # placed before Acceptance; the rest of the reply stays as written.
+        if "Owned paths" not in parts:
+            start = next(start for name, start, _ in headers if name == "Acceptance")
+            return text[:start] + "## Owned paths\n\n" + paths_text + "\n\n" + text[start:]
+        # An empty Owned paths heading is still present; only its path bullets,
+        # annotated ones included, are replaced, so other prose stays.
+        for index, (name, start, body) in enumerate(headers):
+            if name == "Owned paths":
+                end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
+                # A bullet's wrapped or indented continuation lines are its
+                # annotation and go with it.
+                kept, at, item, blank = [], None, False, []
+                for line in text[body:end].splitlines(keepends=True):
+                    if re.match(r"\s*[-*]\s+`[^`]+`", line):
+                        at = len(kept) if at is None else at
+                        item, blank = True, []
+                    elif item and line.strip() and not re.match(r"\s*([-*+]\s|\d+[.)]\s|#)", line) \
+                            and (not blank or re.match(r"\s{2,}\S", line)):
+                        blank = []
+                    elif item and not line.strip():
+                        blank.append(line)
+                    else:
+                        kept.extend(blank)
+                        kept.append(line)
+                        item, blank = False, []
+                kept.extend(blank)
+                if at is None:
+                    return text[:body] + "\n" + paths_text + "\n\n" + "".join(kept).lstrip("\n") + text[end:]
+                kept.insert(at, paths_text + "\n")
+                return text[:body] + "".join(kept) + text[end:]
     check = parts.get("Acceptance") or acceptance
     if not check:
         raise V3Error("controller must supply --acceptance for a spec missing its execution check")
-    paths_text = parts.get("Owned paths") or "\n".join(f"- `{p}`" for p in (paths or ["**"]))
     values = {
-        "Scope": parts.get("Scope") or "Implement the requirements and observable completion conditions in Source text.",
+        "Scope": reply_scope(text),
         "Owned paths": paths_text,
         "Acceptance": check if check.strip().startswith(("`", "```")) else f"`{check}`",
     }
@@ -1037,21 +1460,37 @@ def resolve_input(root: Path, identity: str, owner_words: str):
         return item
 
 
-def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN", paths=None, acceptance=None):
+def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN", acceptance=None):
     """Register an owner-adopted spec; no review or Design prerequisite."""
-    if not owner_words.strip() or not why.strip():
-        raise V3Error("root admission requires the owner's adoption words and reason")
+    if not why.strip():
+        raise V3Error("admission requires a reason")
     normal_path(path, spec=True)
     original = file_text(root, path)
-    prepared = execution_header(original, paths=paths, acceptance=acceptance)
+    prepared = execution_header(original, paths=derived_owned_paths(root, ownership_text(original)),
+                                acceptance=acceptance)
     spec = read_spec(root, path, {path: prepared})
+    validate_owned_paths(root, spec.owned_paths, ownership_scope(prepared))
     queue = root / QUEUE
     with queue_lock(root):
         before = read_utf8(queue)
         rows, _ = load(root)
         existing = next((r for r in rows if r["spec"] == path), None)
         if existing:
+            # Readmission re-derives ownership for a corrected hand-off; an
+            # open lane's Spec/contract pair is not extended (section 5.4).
+            # A done or dropped row is terminal (section 3.7); its Spec stays.
+            if prepared != original and existing["status"] in TERMINAL:
+                raise V3Error(f"{existing['id']} is terminal; returning work needs another spec")
+            if prepared != original and any(c["row_id"] == existing["id"] for c in active_contracts(root)):
+                raise V3Error(f"{existing['id']} has an open lane; close it before re-deriving ownership")
+            if prepared != original:
+                # Section 2.6: the reason for the re-derivation is recorded.
+                note = "Owned paths re-derived on readmission: " + " ".join(why.split())
+                atomic_write(root / path, add_note(prepared, note))
             return existing
+        # Readmission only re-derives; a new row needs the owner's adoption.
+        if not owner_words.strip():
+            raise V3Error("a new row requires the owner's adoption words")
         identity = allocate_id(rows, root=root)
         row = new_row(identity, path)
         validate_rows(root, [*rows, row], {path: prepared})
@@ -1160,7 +1599,7 @@ def staged_issues(queue: Path, view) -> list[str]:
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="mode", required=True)
-    for name in ("validate", "migrate", "ready", "contract", "brief", "admit", "reconcile", "input", "inputs", "resolve-input", "acceptance",
+    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "reconcile", "input", "inputs", "resolve-input", "acceptance",
                  "acceptance-missing"):
         sub = subs.add_parser(name)
         sub.add_argument("--root", type=Path, default=Path.cwd())
@@ -1169,16 +1608,18 @@ def main(argv=None):
         if name == "validate":
             sub.add_argument("--lane")
             sub.add_argument("--spec")
+        if name == "owned":
+            sub.add_argument("--spec", required=True)
         if name in {"contract", "brief", "reconcile", "acceptance-missing", "acceptance"}:
             sub.add_argument("--row", required=True)
         if name == "contract":
             sub.add_argument("--lane", required=True)
         if name == "admit":
             sub.add_argument("--spec", required=True)
-            sub.add_argument("--owner-words", required=True)
+            # Required for a new row; readmission re-derives without it.
+            sub.add_argument("--owner-words", default="")
             sub.add_argument("--why", required=True)
             sub.add_argument("--model", default="UNKNOWN")
-            sub.add_argument("--owned-path", action="append")
             sub.add_argument("--acceptance")
         if name == "reconcile":
             sub.add_argument("--outcome", choices=("DONE", "REMAINDER", "CONSOLIDATE", "CONTINUE"), required=True)
@@ -1200,7 +1641,8 @@ def main(argv=None):
     try:
         if args.mode == "validate":
             if args.spec:
-                read_spec(root, args.spec)
+                spec = read_spec(root, args.spec)
+                validate_owned_paths(root, spec.owned_paths, ownership_scope(spec.text))
                 print(f"SPEC-OK {args.spec}")
             else:
                 queue = args.queue.resolve() if args.queue else root / QUEUE
@@ -1208,6 +1650,9 @@ def main(argv=None):
                 if args.lane:
                     validate_lane(root, args.lane, rows, specs)
                 print(f"TODO-V3-OK {len(rows)} rows (v3)")
+        elif args.mode == "owned":
+            normal_path(args.spec, spec=True)
+            print("\n".join(literal_glob(p) for p in derived_owned_paths(root, ownership_text(file_text(root, args.spec)))))
         elif args.mode == "migrate":
             changed = migrate(root, args.queue.resolve() if args.queue else None)
             print("TODO-V3-MIGRATED" if changed else "TODO-V3-UNCHANGED")
@@ -1219,7 +1664,7 @@ def main(argv=None):
             print(worker_brief(root, args.row))
         elif args.mode == "admit":
             print(json.dumps(admit(root, args.spec, owner_words=args.owner_words, why=args.why, model=args.model,
-                                   paths=args.owned_path, acceptance=args.acceptance)))
+                                   acceptance=args.acceptance)))
         elif args.mode == "reconcile":
             print(json.dumps(reconcile(root, args.row, args.outcome, args.commit, note=args.note,
                                        target=args.target, remainder_path=args.remainder_spec)))
