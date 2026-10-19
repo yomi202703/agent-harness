@@ -232,14 +232,16 @@ See `docs/specs/spec-writing.md` for writing and requesting a Spec.
 `python3 scripts/todo_v3.py owned --spec PATH` prints the sorted repository
 files named in Scope, plus their direct tracked referrers. References include
 paths (also spelled through a checkout, as in
-`~/harness/agent-harness/scripts/check.py`, or through a root expression or
-a variable the file assigns from one, as `"$ROOT/scripts/check.py"`), bare
-filenames shared by no other file or naming a sibling in the referrer's own
-directory, and imports in Python files.
+`~/harness/agent-harness/scripts/check.py`, or relative to the directory a
+`$(...)` expression or a variable the file assigns from one resolves to, as
+`"$ROOT/scripts/check.py"` or `"$(dirname "$0")/check.py"`), bare filenames
+shared by no other file or naming a sibling in the referrer's own directory,
+and imports in Python files, extensionless ones with a Python shebang included.
 Derivation excludes
 `docs/decisions/**`, `contracts/**`, `_dev/plan/**`, archive directories,
 `docs/TODO.jsonl` and `docs/TODO.done.jsonl`. Missing files are allowed only when Scope explicitly
-names them for creation, for example `Create scripts/new_guard.py`. Such a
+names them for creation, for example `Create scripts/new_guard.py` or
+`This lane creates scripts/new_guard.py`. Such a
 path with a directory has an alphabetic extension or sits in an existing
 directory; a root-level name has an extension a tracked file already uses or
 is conventional, as `Makefile`, `LICENSE` or `.gitignore` are.

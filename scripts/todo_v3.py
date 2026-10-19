@@ -294,40 +294,82 @@ def alternatives(items) -> str:
     return "|".join(re.escape(item) for item in sorted(set(items), key=lambda n: (-len(n), n)))
 
 
-def root_variables(content: str, checkouts=()) -> set[str]:
-    """Variables a file assigns from a root expression, such as
+def expression_directory(expression: str, name: str, checkouts=()) -> str | None:
+    """The repository directory a path expression in file name denotes, '.'
+    for the root, or None when it may be any directory. dirname, __file__,
+    .parent, parents[k] and '..' count levels up from name itself, so
+    $(cd "$(dirname "$0")/.." && pwd) in scripts/x.sh is the root while
+    $(dirname "$0") in skills/x/scripts/y.sh is skills/x/scripts."""
+    homes = {"$HOME/" + place[2:] for place in checkouts if place.startswith("~/")}
+    homes |= {"${HOME}/" + place[6:] for place in homes}
+    if re.search(r"git\s+rev-parse\s+--show-toplevel", expression) or (checkouts and re.search(
+            r"(?<![\w./~-])(?:" + alternatives({*checkouts, *homes}) + r")/?(?=[\"'\s)]|$)", expression)):
+        return "."
+    levels = (len(re.findall(r"\bdirname\b|\.parent\b|%/\*", expression))
+              + sum(int(k) + 1 for k in re.findall(r"\.parents\[(\d+)\]", expression))
+              + len(re.findall(r"(?<![\w.])\.\.(?![\w.])", expression)))
+    if not re.search(r"\$0\b|\$\{0\}|__file__|BASH_SOURCE", expression):
+        # Levels from another path, as $(dirname "$CONFIG"), lead anywhere; a
+        # bare pwd is the directory the caller runs from, the root by convention.
+        return "." if re.fullmatch(r"\W*pwd\W*", expression) else None
+    if not levels:
+        return None  # The file itself, as Path(__file__), is no directory.
+    parts = PurePosixPath(name).parent.parts
+    kept = len(parts) - (levels - 1)
+    return None if kept < 0 else PurePosixPath(*parts[:kept]).as_posix() if kept else "."
+
+
+def command_substitutions(content: str):
+    """Each $(...) on one line, nested ones included."""
+    for match in re.finditer(r"\$\(", content):
+        depth = 0
+        for index in range(match.start() + 1, len(content)):
+            if content[index] == "\n":
+                break
+            depth += {"(": 1, ")": -1}.get(content[index], 0)
+            if not depth:
+                yield content[match.start():index + 1]
+                break
+
+
+def anchored_prefixes(content: str, name: str, checkouts=()) -> dict[str, set[str]]:
+    """Prefixes that build a path from a known directory, by that directory:
+    a $(...) expression, or a variable the file assigns from one, as
     ROOT="$(cd "$(dirname "$0")/.." && pwd)", top="$(git rev-parse --show-toplevel)",
     ROOT = Path(__file__).resolve().parents[1] or H=~/harness/agent-harness.
     A variable the file does not assign, as $SKILL_DIR or $VENV from the
-    environment, may hold any directory, so it names no repository root."""
-    homes = {"$HOME/" + name[2:] for name in checkouts if name.startswith("~/")}
-    homes |= {"${HOME}/" + name[2:] for name in homes}
-    sources = [r"git\s+rev-parse\s+--show-toplevel", r"\bdirname\b", r"\bpwd\b",
-               r"__file__", r"BASH_SOURCE"]
-    if checkouts:
-        sources.append(r"(?<![\w./~-])(?:" + alternatives({*checkouts, *homes}) + r")/?(?=[\"'\s]|$)")
-    source = re.compile("|".join(sources))
+    environment, may hold any directory, so it anchors nothing."""
+    prefixes = {}
+    for expression in set(command_substitutions(content)):
+        if (directory := expression_directory(expression, name, checkouts)) is not None:
+            prefixes.setdefault(directory, set()).add(re.escape(expression))
     assignment = (r"(?:^|;)[ \t]*(?:(?:export|local|readonly)\s+)?([A-Za-z_]\w*)"
                   r"(?:[ \t]*:[ \t]*[\w\[\]., |]+?)?[ \t]*=(?!=)([^\n;]*)")
-    return {match.group(1) for match in re.finditer(assignment, content, re.M)
-            if source.search(match.group(2))}
+    for match in re.finditer(assignment, content, re.M):
+        if (directory := expression_directory(match.group(2), name, checkouts)) is not None:
+            variable = re.escape(match.group(1))
+            prefixes.setdefault(directory, set()).add(rf"\${variable}\b|\$?\{{{variable}\}}")
+    return prefixes
 
 
-def named_file_pattern(names, checkouts=(), full=(), roots=()) -> re.Pattern:
+def anchored_pattern(prefixes: dict[str, set[str]], seeds) -> re.Pattern:
+    """A seed reached from an anchored prefix by its path relative to that
+    prefix's directory; a directory name before the slash, as in
+    $(dirname "$0")/scripts/x.py read from elsewhere, names another file."""
+    patterns = [r"(?:" + "|".join(sorted(spellings)) + r")[\"']?/(?:"
+                + alternatives(os.path.relpath(seed, directory) for seed in seeds) + ")"
+                for directory, spellings in prefixes.items()]
+    return re.compile("(?:" + ("|".join(patterns) or r"(?!)") + r")(?![\w/-]|\.[\w])", re.A)
+
+
+def named_file_pattern(names, checkouts=(), full=()) -> re.Pattern:
     # Full paths and bare filenames are distinct: naming other/check.py must
     # not also select scripts/check.py. A final prose period is punctuation.
     # A repository path in full may also be spelled through a checkout, as in
     # ~/harness/agent-harness/scripts/check.py or ~/harness/agent-harness/README.md.
-    # A caller may build the path from a root expression, as in
-    # $(git rev-parse --show-toplevel)/scripts/check.py or $(dirname "$0")/check.py,
-    # or from a variable in roots, as "$ROOT/scripts/check.py" or
-    # f"{ROOT}/scripts/check.py"; a directory name before the slash, or any
-    # other variable such as $HOME or $SKILL_DIR, still selects another file.
-    variables = r"\$(?:" + alternatives(roots) + r")\b|\$?\{(?:" + alternatives(roots) + r")\}|" if roots else ""
-    rooted = r"(?<![\w./$-])(?:" + variables + r"\$\([^\n]*\))[\"']?/"
     # An empty alternation would match everywhere, so it matches nothing.
     names = set(names)
-    patterns = [r"(?:(?<![\w./-])|" + rooted + ")(?:" + alternatives(names) + ")"] if names else []
+    patterns = [r"(?<![\w./-])(?:" + alternatives(names) + ")"] if names else []
     if checkouts and full:
         patterns.append(r"(?<![\w./~-])(?:" + alternatives(checkouts) + ")/(?:" + alternatives(full) + ")")
     # ASCII boundaries: prose such as scripts/x.pyを変更する ends the path.
@@ -358,7 +400,7 @@ def created_paths(scope: str, tracked, checkouts=()) -> set[str]:
     # A colon may introduce the paths, as in 'Create a new file: x.py'.
     filler = r"(?:(?:a|an|the|new|following|files?|scripts?|modules?|at|named|called)(?:\s*:\s*|\s+))*"
     before = re.compile(
-        r"(?:\b(?:(?:create|introduce)\s+|add\s+(?:(?:a|an|the)\s+)?(?:new|files?|scripts?|modules?)\s+)"
+        r"(?:\b(?:(?:creat|introduc)(?:e|es|ing)\s+|add(?:s|ing)?\s+(?:(?:a|an|the)\s+)?(?:new|files?|scripts?|modules?)\s+)"
         r"|(?:新規(?:作成|追加)|作成|新設)(?:する|します)?(?:ファイル)?\s*[:：]\s*|新規ファイル\s*[:：]?\s*)"
         + filler + listed + r"[\x60\"']?$", re.I)
     after = re.compile(
@@ -524,10 +566,12 @@ def derived_owned_paths(root: Path, text: str) -> list[str]:
         relative_names = {relative for seed in seeds
                           if referring(relative := os.path.relpath(seed, here.as_posix())) or seed in siblings}
         local = {PurePosixPath(seed).stem for seed in siblings if seed.endswith(".py")}
-        roots = root_variables(content, checkouts)
-        if (named_file_pattern(names, checkouts, seeds, roots).search(content)
-                or (name.endswith(".py") and (modules | local).intersection(imported_modules(content, name)))
-                or (relative_names and named_file_pattern(relative_names, roots=roots).search(content))):
+        # An extensionless executable with a Python shebang imports as a .py file does.
+        python = name.endswith(".py") or re.match(r"#![^\n]*\bpython", content)
+        if (named_file_pattern(names, checkouts, seeds).search(content)
+                or (python and (modules | local).intersection(imported_modules(content, name)))
+                or (relative_names and named_file_pattern(relative_names).search(content))
+                or anchored_pattern(anchored_prefixes(content, name, checkouts), seeds).search(content)):
             owned.add(name)
     return sorted(owned)
 
