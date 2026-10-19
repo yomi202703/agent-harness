@@ -2,7 +2,8 @@
 """Run acceptance, reusing only a successful, unchanged local receipt.
 
 The fingerprint covers checkout bytes (including tests and dependency locks),
-installed Python runtimes/packages, local dependency directories, executables,
+installed Python runtimes/packages, ignored local files (settings, data links,
+dependency directories) except farm records and nested checkouts, executables,
 argv, the cwd within the checkout and environment. Paths inside the checkout
 are recorded relative to it, so another worktree of the same commit can reuse
 a receipt. External services/state must be declared live (--live, a contract
@@ -35,7 +36,6 @@ FORCE_ENV = "HARNESS_VERIFY_FORCE"
 # routes the Spec's acceptance through this runner so that it may be reused.
 NESTED_ENV = "HARNESS_VERIFY_NESTED"
 VOLATILE_ENV = {"_", "SHLVL", "PWD", "OLDPWD", FORCE_ENV, NESTED_ENV}
-DEPENDENCY_DIRS = {".venv", "venv", "node_modules"}
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache"}
 # An assignment enabling the real-app e2e in any language (`X=1`, perl's
 # `$ENV{X}=1`, `environ["X"]="1"`), or a named e2e/live test file.
@@ -89,8 +89,15 @@ def row_declared_live(root: Path, row: str) -> bool:
     return False
 
 
+def head_tree(cwd: Path) -> str:
+    try:
+        return os.fsdecode(git(cwd, "rev-parse", "HEAD^{tree}"))
+    except (OSError, ValueError):
+        return ""
+
+
 def fingerprint(cwd: Path, root: Path, argv: list[str], out: Path | None,
-                inputs: list[Path]) -> tuple[str, str]:
+                inputs: list[Path]) -> str:
     tree = os.fsdecode(git(cwd, "rev-parse", "HEAD^{tree}"))
     digest = hashlib.sha256()
 
@@ -149,8 +156,13 @@ def fingerprint(cwd: Path, root: Path, argv: list[str], out: Path | None,
     ignored = git(root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
     for name in sorted(set(ignored.split(b"\0")) - {b""}):
         rel = Path(os.fsdecode(name))
-        if DEPENDENCY_DIRS.intersection(rel.parts) or rel.name == ".env":
-            file(root / rel, rel.name == ".env")
+        # Ignored local settings, inputs and dependency trees are read by
+        # runs; farm records, exploration and nested checkouts are not.
+        if (rel.parts[:2] in {("_dev", "farm"), ("_dev", "explore")}
+                or SKIP_DIRS.intersection(rel.parts) or rel.suffix in {".pyc", ".pyo"}
+                or (root / rel / ".git").exists()):
+            continue
+        file(root / rel, rel.name == ".env")
     executables = {Path(sys.executable).absolute()}
     search_path = os.pathsep.join(str(Path(p) if Path(p).is_absolute() else cwd / p)
                                   for p in os.get_exec_path())
@@ -175,7 +187,7 @@ def fingerprint(cwd: Path, root: Path, argv: list[str], out: Path | None,
         file(directory, directory.absolute().is_relative_to(root))
     for path in inputs:
         file(path if path.is_absolute() else cwd / path, True)
-    return digest.hexdigest(), tree
+    return digest.hexdigest()
 
 
 def read_receipt(path: Path) -> dict:
@@ -225,10 +237,11 @@ def run(argv: list[str], *, cwd: Path, out: Path | None = None,
     reusable = not live and not force and row is None
     started = dt.datetime.now(dt.timezone.utc).isoformat()
     clock = time.monotonic()
-    key = tree = ""
+    key = ""
+    tree = head_tree(cwd)
     if common is not None:
         try:
-            key, tree = fingerprint(cwd, root, argv, out, inputs)
+            key = fingerprint(cwd, root, argv, out, inputs)
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             print(f"run.sh: reuse unavailable: {exc}", file=sys.stderr)
     cache = common / "verify-cache" / f"{key}.json" if key and common else None
@@ -259,7 +272,7 @@ def run(argv: list[str], *, cwd: Path, out: Path | None = None,
     # the starting fingerprint for reuse.
     if key and reusable and code == 0:
         try:
-            reusable = fingerprint(cwd, root, argv, out, inputs)[0] == key
+            reusable = fingerprint(cwd, root, argv, out, inputs) == key
         except (OSError, ValueError, subprocess.SubprocessError):
             reusable = False
     receipt = {"argv": argv, "exit": code, "started_at": started,
