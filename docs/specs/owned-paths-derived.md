@@ -111,3 +111,11 @@ derivation and the creation check read that Source text too, and readmission
 narrows a migrated `**` ownership where the text names files; otherwise
 admission is refused and the whole-repository lane remains. Readmission that
 would change Owned paths is refused while the row has an open lane.
+
+Review round 9: admission fills an empty Owned paths heading in place, keeping
+Non-goals and the rest of a complete reply. A colon may introduce created
+paths, as in `Create a new file: scripts/new_guard.py` or a bulleted list after
+`Create the following files:`. A path with a directory and an alphabetic
+extension qualifies for creation even in a new directory; a path declared
+`as a directory` does not. Readmission that changes Owned paths records its
+reason in Execution notes (todo-v3.md 2.6).
