@@ -176,3 +176,7 @@ Review round 19: a Japanese creation clause counts, as in
 `scripts/new_guard.py を新規作成する`, a list joined by `と` or `、` before
 `を作成する`, or `新規ファイル:` before the path; a verb negated after it, as
 `作成しない` or `作らない`, does not, and `。` ends a clause.
+
+Review round 20: section 10.3 of todo-v3.md again states that a Spec with the
+three required headings is kept in place except for replacing Owned paths,
+matching section 2.2 and `execution_header`.
