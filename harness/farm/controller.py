@@ -515,9 +515,21 @@ class Controller:
                     record = None
             except (OSError, ValueError):
                 record = None
-            flags = []
+            launched, flags = flags, []
             state["flags"] = []
             state.pop("inflight", None)
+            refusal = stdout.get("error", stdout)
+            if record is None and "--approach-brief" in launched and refusal.get("code") == "round_approach_brief":
+                # The left_behind still awaits a brief, so ask again on a new
+                # item that resumes it when answered.
+                answered = state["input"]
+                refused = self.escalate(
+                    state["row"], lane, ["approach-refused", answered, refusal.get("message", "")],
+                    f"round.py refused the approach brief: {refusal.get('message', '')}",
+                    dict(exit_code=result.returncode, answered=answered, refusal=stdout))
+                state.update(state="waiting", input=refused["id"], resume_kind=14)
+                self.save(lane, state)
+                return
             if record is None:
                 self.waiting(lane, state, result.returncode, None, path, stdout)
                 return
@@ -552,7 +564,7 @@ class Controller:
             state = json.loads((self.directory / f"{lane}.json").read_text())
             try:
                 self.drive_loop(lane, state)
-            except (OSError, ValueError, KeyError, StopIteration) as exc:
+            except Exception as exc:
                 logging.exception("driver stopped")
                 # Park first: if this escalation cannot be committed either, a
                 # running lane would be respawned by the closing run without end.
