@@ -88,3 +88,11 @@ extensionless file to create must be conventional, as `Makefile` or `LICENSE`
 are, so prose words are not taken as files. Any repository path, root-level
 and dot paths included, counts when spelled through a checkout; a bare
 filename does not.
+
+Review round 6: a creation clause qualifies an extension only when a tracked
+file already uses it, and a dotted module path such as `harness.farm.spec` is
+not a file, so identifiers like `numpy.ndarray` are neither derived nor
+exempted. A spelling with no directory, whether a root path, a root module
+name or a same-directory relative name, references a seed only when no other
+file shares that filename. Section 10.3 of todo-v3.md now has migrated Specs
+readmitted for derived ownership instead of narrowed by hand.

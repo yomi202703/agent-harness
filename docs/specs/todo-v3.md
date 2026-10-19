@@ -1005,16 +1005,18 @@ Migration は専用コマンド1つで完了する。
 `Non-goals` には、Source text にない新規目的の追加と Design 成果物の作成を禁止することを記載する。
 
 Generated Specs do not add an `Agent discretion` section. Admission adds only
-missing required execution metadata and preserves the original reply under
-`Source text`; a Spec with the three required headings already present needs
-no added header. Contract and brief generation require no Agent discretion
+missing required execution headings, writes Owned paths as
+`scripts/todo_v3.py owned` derives them, and preserves the original reply
+under `Source text`. Contract and brief generation require no Agent discretion
 section.
 
 本文の要約や LLM による書き直しは実施しない。
 
 `owned_paths` が空の場合は、当初はリポジトリ全体を対象とする排他的な Lane として扱う。
 
-Controller は実装箇所を特定した時点で所有範囲を縮小してよい。
+The Controller does not narrow this ownership by hand; it reruns
+`scripts/todo_v3.py admit`, which replaces it with the mechanically derived
+Owned paths (d-ah-20261019-012614).
 
 #### 10.4 Row の変換
 
