@@ -48,7 +48,11 @@ def detach(root: Path, command: str = "run", *args: str):
 
 
 def trigger(repo: Path):
-    detach(main_root(repo))
+    # The caller's own work is already done; a failed trigger must not undo its exit status.
+    try:
+        detach(main_root(repo))
+    except (V.V3Error, OSError) as exc:
+        print(f"controller: run not triggered: {exc}", file=sys.stderr)
 
 
 @contextmanager
@@ -123,7 +127,7 @@ class Controller:
                 occurrence += 1
             if item is None:
                 item = dict(id=identity, type="ESCALATION", recipient=recipient, status="pending",
-                            rows=rows, lane=lane, decision=decision, evidence=shared(evidence))
+                            rows=rows, lane=lane, decision=shared(decision), evidence=shared(evidence))
                 records.append(item)
                 V.atomic_write(self.root / V.INPUTS, "".join(json.dumps(i, ensure_ascii=False) + "\n"
                                                             for i in records))
@@ -499,7 +503,7 @@ class Controller:
         item = next((i for i in V.input_records(self.root) if i.get("id") == identity), None)
         if not item or item.get("type") != "ESCALATION":
             raise ValueError("answer requires an ESCALATION item; LANDING uses the owner's existing input route")
-        V.resolve_input(self.root, identity, words)
+        V.resolve_input(self.root, identity, shared(words))
         detach(self.root)
 
     def wait(self):
