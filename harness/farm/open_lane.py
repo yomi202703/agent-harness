@@ -189,13 +189,25 @@ def check_base(repo: Path, base_commit: str, acceptance: list) -> list[str]:
                 return halts
             runner = HERE.parent / "verify" / "run.sh"
             for index, item in enumerate(acceptance):
+                command = list(item.command)
+                program = command[0] if command else ""
+                found = program and shutil.which(
+                    str(worktree / program) if os.sep in program else program)
+                # A declared red_at_base may fail or pass at base and the open
+                # proceeds either way, so only the gating entries need a base
+                # run; a declared entry whose program cannot start still halts.
+                if item.red_at_base is not None:
+                    if found:
+                        print(f"open-lane: {item.name}: not run at base; "
+                              f"red_at_base: {item.red_at_base}")
+                    else:
+                        halts.append(f"(base-check) {item.name}: cannot run command: "
+                                     f"{program!r} not found")
+                    continue
                 # Through run.sh a base result already proven on an unchanged
                 # fingerprint is reused; live entries always run. A program
                 # that cannot start still runs bare so it halts as before.
-                command = list(item.command)
-                program = command[0] if command else ""
-                if runner.is_file() and shutil.which(
-                        str(worktree / program) if os.sep in program else program):
+                if runner.is_file() and found:
                     command = ["bash", str(runner), "--out",
                                str(Path(temporary) / f"receipt-{index}.json"),
                                *(["--live"] if item.live else []), "--", *command]
@@ -209,7 +221,7 @@ def check_base(repo: Path, base_commit: str, acceptance: list) -> list[str]:
                     except (OSError, ValueError, IndexError) as exc:
                         halts.append(f"(base-check) {item.name}: cannot run command: {exc}")
                         continue
-                    if code != 0 and item.red_at_base is None:
+                    if code != 0:
                         output.seek(0)
                         tail = deque(output, maxlen=20)
                         detail = [f"(base-check) {item.name}: exit {code} at base"]
@@ -218,13 +230,6 @@ def check_base(repo: Path, base_commit: str, acceptance: list) -> list[str]:
                             'NEXT: fix the base, narrow the command, or declare '
                             'red_at_base = "<reason>" if this lane makes it pass')
                         halts.append("\n".join(detail))
-                    elif item.red_at_base is not None:
-                        if code != 0:
-                            print(f"open-lane: {item.name}: exit {code} at base; "
-                                  f"red_at_base: {item.red_at_base}")
-                        else:
-                            print(f"open-lane: {item.name}: passes at base; "
-                                  f"stale red_at_base: {item.red_at_base}")
         finally:
             removed = _git(repo, "worktree", "remove", "--force", "--force",
                            str(worktree))
