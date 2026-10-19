@@ -292,6 +292,7 @@ def created_paths(scope: str, tracked) -> set[str]:
     """Explicit file-creation clauses, not arbitrary missing path mentions."""
     paths = set()
     directories = {parent.as_posix() for name in tracked for parent in PurePosixPath(name).parents}
+    suffixes = {PurePosixPath(name).suffix for name in tracked} - {""}
     token = r"[\w.-]+(?:/[\w.-]+)*"
     # Earlier members of a list after the verb, as in 'Create a.py, b.py and
     # c.py', leave the verb governing each later member.
@@ -309,14 +310,18 @@ def created_paths(scope: str, tracked) -> set[str]:
         name = (match.group(1) or match.group(2)).rstrip(".")
         if any(char in name for char in "*?[]") or name.endswith("/"):
             continue
-        # A file to create carries an extension or sits in an existing
-        # directory; option names, versions and identifiers do not. At the
-        # root, where any prose word would sit, an extensionless name must be
-        # conventional, as Makefile, Dockerfile or LICENSE are.
+        # A file to create carries an extension the repository already uses
+        # or sits in an existing directory; option names, versions and
+        # identifiers such as numpy.ndarray do not. At the root, where any
+        # prose word would sit, an extensionless name must be conventional,
+        # as Makefile, Dockerfile or LICENSE are. A dotted module path such
+        # as harness.farm.spec names no file even with a known extension.
         path = PurePosixPath(name)
         in_directory = path.parent.as_posix() in directories and (
             "/" in name or re.fullmatch(r"[A-Z][a-z]*file|[A-Z]{5,}", name))
-        if name.startswith("-") or not (re.fullmatch(r"\.[A-Za-z][\w-]*", path.suffix) or in_directory):
+        dotted = "/" not in name and name.count(".") > 1 and (
+            PurePosixPath(name.replace(".", "/")).parent.as_posix() in directories)
+        if name.startswith("-") or dotted or not (path.suffix in suffixes or in_directory):
             continue
         # Restrict creation language to this clause; another sentence saying
         # 'create' cannot authorize a typo elsewhere in Scope.
@@ -370,6 +375,11 @@ def derived_owned_paths(root: Path, text: str) -> list[str]:
         bare = PurePosixPath(name).name
         return [name, "./" + name] + ([bare] if bare in unique else [])
 
+    def referring(spelling):
+        # A spelling without a directory is a bare filename wherever it is
+        # read, a root path or a same-directory relative name included.
+        return "/" in spelling or spelling in unique
+
     checkouts = checkout_names(root)
     seeds = {name for name in files if named_file_pattern(spellings(name), checkouts, [name]).search(scope)}
     seeds |= {name for name in created_paths(scope, tracked) if not ownership_excluded(name)}
@@ -378,10 +388,11 @@ def derived_owned_paths(root: Path, text: str) -> list[str]:
     names, modules = set(), set()
     for name in seeds:
         path = PurePosixPath(name)
-        names.update(spellings(name))
+        names.update(filter(referring, spellings(name)))
         if path.suffix == ".py":
             qualified = path.with_suffix("").as_posix().replace("/", ".")
-            names.add(qualified)
+            if "." in qualified:  # A root module's name alone is a prose word.
+                names.add(qualified)
             modules.add(qualified)
             if path.name in unique:
                 modules.add(path.stem)
@@ -395,10 +406,11 @@ def derived_owned_paths(root: Path, text: str) -> list[str]:
             content = os.readlink(path) if path.is_symlink() else read_utf8(path)
         except UnicodeError:
             continue  # Binary tracked files contain no textual references.
-        relative_names = {os.path.relpath(seed, PurePosixPath(name).parent.as_posix()) for seed in seeds}
+        relative_names = {relative for seed in seeds
+                          if referring(relative := os.path.relpath(seed, PurePosixPath(name).parent.as_posix()))}
         if (references.search(content)
                 or (name.endswith(".py") and modules.intersection(imported_modules(content, name)))
-                or named_file_pattern(relative_names).search(content)):
+                or (relative_names and named_file_pattern(relative_names).search(content))):
             owned.add(name)
     return sorted(owned)
 
