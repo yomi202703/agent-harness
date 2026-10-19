@@ -85,7 +85,7 @@ def preflight(repo, contract, entry, head, args):
     # Only an explicit affirmative is permission. Do not guess the meaning of
     # arbitrary prose, conditions or a refusal containing an approval word.
     answer = item["answer"].strip().casefold().rstrip(".!。！").strip()
-    answer = answer.removeprefix(f"{contract.lane.casefold()}は")
+    answer = answer.removeprefix(f"{contract.lane.casefold()}は").lstrip("、, \t\u3000")
     if answer not in {"approve", "approved", "yes", "ok", "land", "merge",
                       "取り込む", "取り込み", "取り込みましょう", "本体に入れる",
                       "承認", "承認する", "承認します"}:
