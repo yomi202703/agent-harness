@@ -1457,11 +1457,6 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
         if not set(identities) <= {r["id"] for r in rows if r["status"] not in TERMINAL}:
             raise V3Error("human input must concern existing unfinished rows")
         records = input_records(root)
-        duplicates = [r["id"] for r in records
-                      if r.get("status") == "pending" and r.get("type") == kind
-                      and set(identities).intersection(r.get("rows", []))]
-        if duplicates:
-            raise V3Error(f"pending {kind} input already exists for these rows: {', '.join(duplicates)}")
         inputs = root / INPUTS
         previous = inputs.read_bytes() if inputs.exists() else None
         item = dict(rows=sorted(set(identities)), type=kind, recipient="owner", decision=decision,
@@ -1470,8 +1465,14 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
         existing = next((r for r in records if r.get("id") == item["id"]), None)
         if existing and existing.get("status") == "answered":
             return existing
-        if existing is not None:
+        if existing is not None and existing.get("status") != "pending":
             raise V3Error(f"input {existing['id']} is retained as {existing.get('status')}; create a new request")
+        # Re-registering this same pending request is a retry, not a duplicate.
+        duplicates = [r["id"] for r in records
+                      if r.get("status") == "pending" and r.get("type") == kind and r is not existing
+                      and set(identities).intersection(r.get("rows", []))]
+        if duplicates:
+            raise V3Error(f"pending {kind} input already exists for these rows: {', '.join(duplicates)}")
         if existing is None:
             records.append(item)
             atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
