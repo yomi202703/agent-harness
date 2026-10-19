@@ -4,10 +4,13 @@
 The fingerprint covers checkout bytes (including tests and dependency locks),
 installed Python runtimes/packages, ignored local files (settings, data links,
 dependency directories) except farm records and nested checkouts, executables,
-argv, the cwd within the checkout and environment. Paths inside the checkout
-are recorded relative to it, so another worktree of the same commit can reuse
-a receipt. External services/state must be declared live (--live, a contract
-entry's `live = true`, or the real-app e2e markers) and are never reused;
+argv, the cwd within the checkout, environment and git state including the
+checked-out branch name. Paths inside the checkout are recorded relative to it,
+so another worktree on the same commit and branch state (a detached checkout,
+as open's base check makes) can reuse a receipt; two branch worktrees cannot.
+External services/state must be declared live (--live, also inside a Spec's
+command, a contract entry's `live = true`, the real-app e2e markers, or the
+route check that reads machine-wide git hooks) and are never reused;
 explicit --input paths extend the file dependency boundary. --force and live
 runs export HARNESS_VERIFY_FORCE=<checkout> so nested runners in the same
 checkout also execute. Receipt values never contain env secrets.
@@ -40,9 +43,10 @@ SKIP_DIRS = {".git", "__pycache__", ".pytest_cache"}
 # Git-dir entries covered elsewhere (index entries, refs) or never read by runs.
 GIT_SKIP = {"objects", "logs", "worktrees", "verify-cache", "index", "refs", "packed-refs"}
 # An assignment enabling the real-app e2e in any language (`X=1`, perl's
-# `$ENV{X}=1`, `environ["X"]="1"`), or a named e2e/live test file.
+# `$ENV{X}=1`, `environ["X"]="1"`), a named e2e/live test file, or the route
+# check whose leak-wiring step reads the machine-wide git hooks.
 LIVE_PATTERN = (r"CHATGPT_APP_E2E[}'\"\]]*\s*=\s*['\"]?(?!0(?![\w.]))[^\s;'\"]"
-                r"|test_\w*e2e\w*\.py|smoke_live\.py")
+                r"|test_\w*e2e\w*\.py|smoke_live\.py|(?<![\w.-])check(?:_leak_wiring)?\.py$")
 
 
 def git(cwd: Path, *args: str) -> bytes:
@@ -64,8 +68,12 @@ def tokens(argv: list[str]) -> list[str]:
 
 
 def live_command(argv: list[str]) -> bool:
-    return (os.environ.get("CHATGPT_APP_E2E", "0") not in {"", "0"}
-            or any(re.search(LIVE_PATTERN, w) for w in tokens(argv)))
+    words = tokens(argv)
+    # A nested run.sh --live (how a Spec's acceptance declares outside state)
+    # must not be skipped by reusing the enclosing command's receipt.
+    nested_live = "--live" in words and any(Path(w).name in {"run.sh", "receipt_run.py"} for w in words)
+    return (os.environ.get("CHATGPT_APP_E2E", "0") not in {"", "0"} or nested_live
+            or any(re.search(LIVE_PATTERN, w) for w in words))
 
 
 def dispatched_row(argv: list[str]) -> str | None:
