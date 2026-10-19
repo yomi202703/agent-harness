@@ -167,3 +167,7 @@ bullets in Owned paths too. A Scope naming no file is still refused, not given
 Review round 17: the lane-validation comment no longer cites hand narrowing
 of the contract, which sections 2.6 and 5.4 now revoke; an older contract may
 still be narrower, so changed paths must fall within both.
+
+Review round 18: a root expression counts only at the start of a path, so
+`skills/{name}/scripts/check_todo.py` names another file, and `$HOME`,
+`$TMPDIR` and similar home or temporary prefixes are not the repository root.
