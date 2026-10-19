@@ -1,0 +1,11 @@
+lane = "human-input-stale-1"
+row_id = "t-ah-20261019-020725"
+spec = "docs/specs/human-input-stale.md"
+owned_paths = ["scripts/todo_v3.py", "harness/farm/integrate.py", "harness/farm/spec.py", "harness/hooks/human_input_stale.py", "harness/config/hooks.toml", "docs/human-input.jsonl", "docs/specs/human-input-stale.md"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261019-020725"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."
