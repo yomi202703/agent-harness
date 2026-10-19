@@ -80,8 +80,6 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent / "verify"))
-import receipt_run
 
 
 def _load(name: str):
@@ -650,17 +648,15 @@ def _accept(repo: Path, commit: str, acceptance, tree_dir: Path,
               f"{' '.join(entry.command)}", flush=True)
         started = _now()
         try:
-            # Force also reaches nested run.sh/done runners. A receipt from the
-            # lane must never replace execution on the materialised merge.
-            receipt = receipt_run.run(list(entry.command), cwd=tree_dir,
-                                      force=True, live=getattr(entry, "live", False))
-            code = receipt["exit"]
+            # A receipt from the lane must never replace execution on the
+            # materialised merge, including in a nested harness/verify/run.sh.
+            code = subprocess.run(entry.command, cwd=str(tree_dir), env={
+                **os.environ, "HARNESS_VERIFY_FORCE": str(tree_dir.resolve())}).returncode
         except OSError as exc:
             print(f"integrate: acceptance {entry.name} could not start: {exc}",
                   file=sys.stderr)
             code = 127
-            receipt = {}
-        results.append({**receipt, "name": entry.name, "argv": list(entry.command),
+        results.append({"name": entry.name, "argv": list(entry.command),
                         "exit": code, "started_at": started,
                         "finished_at": _now(), "cwd": str(tree_dir)})
         print(f"integrate: acceptance {entry.name} exit {code}", flush=True)
