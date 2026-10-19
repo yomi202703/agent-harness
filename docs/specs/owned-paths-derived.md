@@ -228,3 +228,8 @@ another Spec's meaning (section 9.3). Terminal readmission stays refused.
 Review round 29: `owned` reads a headerless reply's own words as Scope, as
 `admit` does, so it previews the list `admit` writes. Readmission also drops
 a replaced bullet's wrapped or indented continuation lines, its annotation.
+
+Review round 30: a reply with nonempty Scope and Acceptance but no Owned
+paths heading, the shape spec-writing.md now requests, is kept in place;
+admission inserts only the derived Owned paths section before Acceptance
+instead of moving the reply, Non-goals included, under Source text (2.2).
