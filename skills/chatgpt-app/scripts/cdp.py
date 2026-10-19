@@ -19,10 +19,12 @@ query (`?initialRoute=/avatar-overlay` is the floating mascot,
 A window created from outside through `Target.createTarget` opens blank with no
 preload. The app's own File > New Window does work, and each window is a
 separate `app://-/index.html` target holding its own conversation, so
-`chat_targets()` returns a list and a caller fans out over it (ask.py opens
-them and locks one per caller). Measured 2026-09-19: two windows generated
-replies at the same time, 70s wall against 117s for the same pair run one
-after the other.
+`chat_targets()` returns a list and a caller fans out over it (ask.py locks
+one per caller). Measured 2026-09-19: two windows generated replies at the
+same time, 70s wall against 117s for the same pair run one after the other.
+ask.py never opens a native window on a managed instance, since the menu
+action can take keyboard focus; it reuses windows through CDP, starts another
+instance within the cap, or waits.
 """
 import base64
 import contextlib
@@ -187,7 +189,7 @@ def close_target(target_id, port=PORT):
 
 
 def activate_target(target_id, port=PORT):
-    """Bring one window to the front, so a System Events click lands on it."""
+    """Bring one window to the front. Only ask.py raise_window (signin, show) calls this."""
     try:
         left = _left()
         with _http_open(
