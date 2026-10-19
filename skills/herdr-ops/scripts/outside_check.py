@@ -455,8 +455,11 @@ def requested_sections(worktree, commit, requests, sent):
 
 def rally(client, args, header, files, summary, out_dir, result):
     """Complete every conversation and every split before finalizing findings."""
-    pending = [(header, part, None) for part in chatgpt_parts(header, files)]
-    sent = set(summary["initial_paths"])
+    initial = list(zip(summary["initial_paths"][1:], files))
+    pending = [(header, part, None, [summary["initial_paths"][0],
+                *(path for path, section in initial if section in part)])
+               for part in chatgpt_parts(header, files)]
+    sent = set()
     combined, findings = [], []
     journal = {"commit": args.commit, "budget_bytes": CONVERSATION_BUDGET_BYTES,
                "conversations": []}
@@ -469,7 +472,7 @@ def rally(client, args, header, files, summary, out_dir, result):
 
     try:
         while pending:
-            context, text, parent = pending.pop(0)
+            context, text, parent, supplied_paths = pending.pop(0)
             directory = out_dir / f"part-{len(journal['conversations']) + 1:03d}"
             directory.mkdir(exist_ok=True)
             session = {"directory": str(directory.resolve())}
@@ -483,13 +486,15 @@ def rally(client, args, header, files, summary, out_dir, result):
                 material_path = turn_dir / "material.md"
                 material_path.write_text(text, encoding="utf-8")
                 (turn_dir / "prompt.txt").write_text(prompt(text), encoding="utf-8")
-                turn = {"material": str(material_path), "prompt_bytes": len(prompt(text).encode())}
+                turn = {"material": str(material_path), "prompt_bytes": len(prompt(text).encode()),
+                        "supplied_paths": supplied_paths}
                 record["turns"].append(turn)
                 record["bytes"] += turn["prompt_bytes"]
                 save()
                 timeout = args.timeout_ms / 1000
                 raw, answer = (ask_opus(text, timeout, turn_dir, session) if client == "opus"
                                else ask_chatgpt(text, timeout, turn_dir, session))
+                sent.update(supplied_paths)
                 answer_path = turn_dir / "answer.txt"
                 answer_path.write_text(raw, encoding="utf-8")
                 turn.update(answer=str(answer_path), response_bytes=len(raw.encode()))
@@ -512,8 +517,8 @@ def rally(client, args, header, files, summary, out_dir, result):
                 turn["resolved_paths"] = paths
                 followup = "FURTHER MATERIAL (same judged commit):\n\n" + "\n\n".join(sections)
                 if record["bytes"] + len(prompt(followup).encode()) <= CONVERSATION_BUDGET_BYTES:
-                    sent.update(paths)
                     text = followup
+                    supplied_paths = paths
                     save()
                     continue
                 # The budget changes the conversation, never the lane or the
@@ -525,8 +530,9 @@ def rally(client, args, header, files, summary, out_dir, result):
                                  "do not request them again. This conversation continues that check.")
                 pieces = chatgpt_parts(split_context, sections)
                 record["split"] = {"reason": "conversation_budget", "parts": len(pieces), "paths": paths}
-                sent.update(paths)
-                pending.extend((split_context, piece, str(directory)) for piece in pieces)
+                pending.extend((split_context, piece, str(directory),
+                                [path for path, section in zip(paths, sections) if section in piece])
+                               for piece in pieces)
                 save()
                 break
         final = {"complete": True, "findings": combined, "need": []}
