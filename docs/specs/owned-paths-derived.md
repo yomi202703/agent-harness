@@ -146,3 +146,10 @@ skipped. A lane whose Owned paths literally name a candidate's Spec conflicts
 with it too. A creation list may follow its colon after blank lines, a
 `./` spelling is created as its repository path, and only named conventional
 root files such as `Makefile` or `LICENSE` qualify, not any capitalized word.
+
+Review round 14: a candidate's own Spec, which derivation lists, is its
+notes-only grant and no longer collides with an open lane's covering glob such
+as `docs/specs/**`. Section 5.4 of todo-v3.md keeps its rule that no Owner
+question is created for an ownership gap (d-ah-20261019-012754 routes it to
+the main session). Other Specs that name a seed stay derived, as Scope's
+"every tracked file that refers" requires; 2.6 still governs their meaning.
