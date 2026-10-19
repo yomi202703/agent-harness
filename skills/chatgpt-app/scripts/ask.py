@@ -1687,24 +1687,25 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                 print(f"chatgpt-app: {msg}", file=sys.stderr)
                 continue
             reason = f"{reason}; {msg}"
+        pending = None if pinned or window else next(
+            filter(None, map(_restart_pending, managed_ports())), None)
+        if pending and not reaping:
+            # Its slot frees only once it is quit, and a reaper that exited
+            # (a CDPError while reaping, or none started by a send past its
+            # deadline) leaves nothing to quit it; a second one exits at once.
+            _start_reaper_quietly()
+            reaping = True
         reachable = (port_alive(port) if pinned or window
                      else bool(worker_ports(inspection)))
-        if not reachable and not (pinned or window):
+        if not reachable and pending:
             # Up but off its home until the reaper quits it: not an instance
             # to start by hand. Wait for that within the budget; once it is
             # quit, growth may start a clean one.
-            claim.restart_pending = next(
-                filter(None, map(_restart_pending, managed_ports())), None)
-            if claim.restart_pending:
-                if time.monotonic() >= deadline or late():
-                    return None, claim.restart_pending, None
-                if not reaping:
-                    # A reaper that exited (a CDPError while reaping) leaves
-                    # nothing to quit it; a second one exits at once.
-                    _start_reaper_quietly()
-                    reaping = True
-                pause(2)
-                continue
+            claim.restart_pending = pending
+            if time.monotonic() >= deadline or late():
+                return None, pending, None
+            pause(2)
+            continue
         if not reachable:
             return None, (f"ChatGPT app is not reachable on CDP port {port}. "
                           "Start it explicitly: python3 scripts/ask.py up"), None
