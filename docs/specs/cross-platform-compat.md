@@ -20,7 +20,7 @@ Finished behaviour: not settled yet. This row is a note to think about later. Wh
 
 ## Acceptance
 
-`python3 scripts/todo_v3.py acceptance-missing --row PENDING`
+`python3 scripts/todo_v3.py acceptance-missing --row t-ah-20261020-022512`
 
 ## Source text
 
