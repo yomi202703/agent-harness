@@ -1472,7 +1472,8 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
                       if r.get("status") == "pending" and r.get("type") == kind and r is not existing
                       and set(identities).intersection(r.get("rows", []))]
         if duplicates:
-            raise V3Error(f"pending {kind} input already exists for these rows: {', '.join(duplicates)}")
+            raise V3Error(f"pending {kind} input already exists for these rows: {', '.join(duplicates)}; "
+                          "withdraw-input a superseded request before registering its replacement")
         if existing is None:
             records.append(item)
             atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
@@ -1509,6 +1510,24 @@ def resolve_input(root: Path, identity: str, owner_words: str):
         atomic_write(root / INPUTS, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
         # Recording an answer is not a merge or permission to mark done. The
         # controller carries out the approved operation and reconciles it.
+        return item
+
+
+def withdraw_input(root: Path, identity: str, why: str):
+    """Retain and withdraw one superseded pending request; never an owner answer."""
+    if not why.strip():
+        raise V3Error("withdrawing an input requires a reason")
+    with queue_lock(root):
+        records = input_records(root)
+        item = next((r for r in records if r.get("id") == identity), None)
+        if item is None:
+            raise V3Error(f"no human input {identity}")
+        if item.get("status") == "withdrawn":
+            return item
+        if item.get("status") != "pending":
+            raise V3Error(f"input {identity} is retained as {item.get('status')}; only a pending request is withdrawn")
+        item.update(status="withdrawn", closed_at=datetime.now().astimezone().isoformat(), withdrawn=why)
+        atomic_write(root / INPUTS, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
         return item
 
 
@@ -1651,7 +1670,7 @@ def staged_issues(queue: Path, view) -> list[str]:
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="mode", required=True)
-    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "acceptance",
+    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
                  "acceptance-missing"):
         sub = subs.add_parser(name)
         sub.add_argument("--root", type=Path, default=Path.cwd())
@@ -1688,6 +1707,9 @@ def main(argv=None):
         if name == "resolve-input":
             sub.add_argument("--id", required=True)
             sub.add_argument("--owner-words", required=True)
+        if name == "withdraw-input":
+            sub.add_argument("--id", required=True)
+            sub.add_argument("--why", required=True)
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
@@ -1730,6 +1752,8 @@ def main(argv=None):
             print(json.dumps(stale_inputs(root), ensure_ascii=False))
         elif args.mode == "resolve-input":
             print(json.dumps(resolve_input(root, args.id, args.owner_words)))
+        elif args.mode == "withdraw-input":
+            print(json.dumps(withdraw_input(root, args.id, args.why), ensure_ascii=False))
         elif args.mode == "acceptance":
             rows, specs = load(root)
             row = next((r for r in rows if r["id"] == args.row), None)
