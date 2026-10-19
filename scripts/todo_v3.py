@@ -1499,8 +1499,9 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
                       if r.get("status") == "pending" and r.get("type") == kind and r is not existing
                       and set(identities).intersection(r.get("rows", []))]
         if duplicates:
-            raise V3Error(f"pending {kind} input already exists for these rows: {', '.join(duplicates)}; "
-                          "withdraw-input a superseded request before registering its replacement")
+            remedy = ("withdraw-input a superseded request before registering its replacement" if kind == "LANDING"
+                      else "only the owner closes it, through resolve-input")
+            raise V3Error(f"pending {kind} input already exists for these rows: {', '.join(duplicates)}; {remedy}")
         if existing is None:
             records.append(item)
             atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
