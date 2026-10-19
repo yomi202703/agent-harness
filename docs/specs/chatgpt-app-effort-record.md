@@ -47,6 +47,8 @@ Settled by the session on 2026-10-20 after outside checks in rounds 1-3 asked fo
 - Recording never changes whether a send or reply goes ahead. A `keep` send still never refuses; if no level could be read, it records `effort: null`.
 - A failed attempt-record write does not refuse the send, does not exit 7, and does not skip the post-typing cleanup; it is reported on stderr.
 
+Reconciliation a5c767b9b725864da80b1256483af1567e61bdb9 t-ah-20261019-223525 DONE: Landed effort-record-1: every ChatGPT send and reply records its verified effort in the attempt record
+
 ## Source text
 
 # Record the reasoning effort of every ChatGPT send
