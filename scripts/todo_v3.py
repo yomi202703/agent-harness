@@ -1050,8 +1050,9 @@ def validate_lane(root: Path, lane: str, rows, specs):
     if row is None:
         raise V3Error(f"lane {lane} has no bound row and spec")
     spec = specs[row["spec"]]
-    # The contract is the lane's ownership: the controller may narrow it from
-    # the Spec's Owned paths (sections 2.6, 5.4), and the farm grants that.
+    # The contract is the lane's ownership, as the farm grants it; a contract
+    # opened before derivation may be narrower than the Spec's Owned paths, so
+    # changed paths below must fall within both (sections 2.6, 5.4).
     others = conflicts(current["owned_paths"], active, spec=current.get("spec"), except_lane=lane)
     if others:
         raise V3Error(f"lane {lane}: ownership overlaps {', '.join(others)}")
