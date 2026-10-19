@@ -1639,7 +1639,11 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                             f"its plain-text composer, so it is never used; "
                             f"quit it with `ask.py down --port {scan}`")
                         if pinned or window:
-                            # Named, and waiting will not move it to its home.
+                            # Named, and waiting will not move it to its home;
+                            # a restart-pending one moves once the reaper,
+                            # perhaps not running, quits it.
+                            if claim.restart_pending:
+                                _start_reaper_quietly()
                             return None, reason, None
                     continue
                 try:
