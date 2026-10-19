@@ -65,11 +65,12 @@ GENERIC_NAMES = {"README.md", "SKILL.md", "AGENTS.md", "CLAUDE.md", "__init__.py
                  "TODO.jsonl", "run.py", "main.py", "client.py"}
 DEFAULT_TIMEOUT_MS = 30 * 60 * 1000
 # A prompt target for the app's insertion/check stage, independent of
-# argv/CDP transport limits. The owner chose about 1 MB (d-ah-20261019-132503);
-# one 873,578-byte send once timed out there after 1800 s.
+# argv/CDP transport limits. The owner chose 450,000 bytes (d-ah-20261019-170502):
+# every recorded send of 595,459 characters or more got no saved conversation
+# id, and every settled one was at most 463,793 characters.
 # Count the review instructions too. An indivisible header plus file may
 # exceed this target: send it alone rather than drop or cut any material.
-CHATGPT_PROMPT_TARGET_BYTES = 1_000_000
+CHATGPT_PROMPT_TARGET_BYTES = 450_000
 OPUS_TOOLS = "WebSearch,WebFetch"
 OPUS_ALLOWED = ("WebSearch", "WebFetch(domain:export.arxiv.org)")
 # GitHub is withheld outright; every other fetch is refused by dontAsk.
