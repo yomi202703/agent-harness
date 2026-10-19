@@ -484,6 +484,9 @@ def rally(client, args, header, files, summary, out_dir, result):
     def save():
         journal_path.write_text(json.dumps(journal, ensure_ascii=False, indent=1), encoding="utf-8")
 
+    # --timeout-ms is the whole check's deadline; every turn of every
+    # conversation spends what is left of it.
+    deadline = time.monotonic() + args.timeout_ms / 1000
     try:
         while pending:
             context, text, parent, supplied_paths, moved = pending.pop(0)
@@ -506,7 +509,9 @@ def rally(client, args, header, files, summary, out_dir, result):
                 record["turns"].append(turn)
                 record["bytes"] += turn["prompt_bytes"]
                 save()
-                timeout = args.timeout_ms / 1000
+                timeout = deadline - time.monotonic()
+                if timeout <= 0:
+                    raise Incomplete(f"the outside check gave no final answer within {args.timeout_ms / 1000:.0f}s")
                 raw, answer = (ask_opus(text, timeout, turn_dir, session) if client == "opus"
                                else ask_chatgpt(text, timeout, turn_dir, session))
                 sent.update(supplied_paths)
