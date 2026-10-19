@@ -3,9 +3,13 @@
 
 The fingerprint covers checkout bytes (including tests and dependency locks),
 installed Python runtimes/packages, local dependency directories, executables,
-argv, cwd and environment. External services/state must use --live; explicit
---input paths extend the file dependency boundary. Landing uses --force and
-exports that choice to nested runners. Receipt values never contain env secrets.
+argv, the cwd within the checkout and environment. Paths inside the checkout
+are recorded relative to it, so another worktree of the same commit can reuse
+a receipt. External services/state must be declared live (--live, a contract
+entry's `live = true`, or the real-app e2e markers) and are never reused;
+explicit --input paths extend the file dependency boundary. --force and live
+runs export HARNESS_VERIFY_FORCE=<checkout> so nested runners in the same
+checkout also execute. Receipt values never contain env secrets.
 """
 from __future__ import annotations
 
@@ -21,10 +25,16 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import time
+import tomllib
 
 
-VOLATILE_ENV = {"_", "SHLVL", "HARNESS_VERIFY_FORCE"}
+FORCE_ENV = "HARNESS_VERIFY_FORCE"
+# Set to the checkout while a non-live v3 dispatcher runs: run_todo_done then
+# routes the Spec's acceptance through this runner so that it may be reused.
+NESTED_ENV = "HARNESS_VERIFY_NESTED"
+VOLATILE_ENV = {"_", "SHLVL", "PWD", "OLDPWD", FORCE_ENV, NESTED_ENV}
 DEPENDENCY_DIRS = {".venv", "venv", "node_modules"}
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache"}
 # An assignment enabling the real-app e2e in any language (`X=1`, perl's
@@ -52,25 +62,35 @@ def tokens(argv: list[str]) -> list[str]:
 
 
 def live_command(argv: list[str]) -> bool:
-    words = tokens(argv)
     return (os.environ.get("CHATGPT_APP_E2E", "0") not in {"", "0"}
-            or any(re.search(LIVE_PATTERN, w) for w in words))
+            or any(re.search(LIVE_PATTERN, w) for w in tokens(argv)))
 
 
-def dispatcher(argv: list[str]) -> bool:
-    # The v3 adapter validates the Spec, then calls run_in_group with the real
-    # command. Always enter it: an outer cache cannot know whether that command
-    # is live. The inner runner owns reuse of the actual acceptance.
+def dispatched_row(argv: list[str]) -> str | None:
+    """The row of a `todo_v3.py acceptance --row R` invocation, if argv is one."""
     words = tokens(argv)
-    return any(Path(w).name == "todo_v3.py" for w in words) and "acceptance" in words
+    if not any(Path(w).name == "todo_v3.py" for w in words) or "acceptance" not in words:
+        return None
+    index = words.index("--row") if "--row" in words else -1
+    return words[index + 1] if 0 <= index < len(words) - 1 else ""
 
 
-def fingerprint(cwd: Path, argv: list[str], out: Path | None,
-                inputs: list[Path]) -> tuple[str, str, Path]:
-    root = Path(os.fsdecode(git(cwd, "rev-parse", "--show-toplevel")))
-    common = Path(os.fsdecode(git(cwd, "rev-parse", "--git-common-dir")))
-    if not common.is_absolute():
-        common = cwd / common
+def row_declared_live(root: Path, row: str) -> bool:
+    """Whether a lane contract for row declares an acceptance entry live."""
+    for path in sorted((root / "contracts").glob("*.toml")):
+        try:
+            data = tomllib.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if data.get("row_id") == row and any(
+                isinstance(item, dict) and item.get("live") is True
+                for item in data.get("acceptance", [])):
+            return True
+    return False
+
+
+def fingerprint(cwd: Path, root: Path, argv: list[str], out: Path | None,
+                inputs: list[Path]) -> tuple[str, str]:
     tree = os.fsdecode(git(cwd, "rev-parse", "HEAD^{tree}"))
     digest = hashlib.sha256()
 
@@ -79,10 +99,18 @@ def fingerprint(cwd: Path, argv: list[str], out: Path | None,
         digest.update(len(data).to_bytes(8, "big"))
         digest.update(data)
 
-    def file(path: Path, ancestors=frozenset()):
+    def label(path: Path) -> str:
+        try:
+            return "@/" + path.absolute().relative_to(root).as_posix()
+        except ValueError:
+            return str(path.absolute())
+
+    def file(path: Path, content: bool, ancestors=frozenset()):
+        # Checkout files are hashed by content; files outside the checkout and
+        # ignored dependency trees by size and mtime, which every install changes.
         if out is not None and path.absolute() == out.absolute():
             return
-        field(str(path))
+        field(label(path))
         if not path.exists() and not path.is_symlink():
             field("absent")
             return
@@ -92,36 +120,37 @@ def fingerprint(cwd: Path, argv: list[str], out: Path | None,
             field(os.readlink(path))
             target = path.resolve()
             if target not in ancestors:
-                file(target, ancestors | {path})
+                file(target, content, ancestors | {path})
         elif path.is_dir():
             real = path.resolve()
             if real in ancestors:
                 return
             for child in sorted(path.iterdir()):
                 if child.name not in SKIP_DIRS and child.suffix not in {".pyc", ".pyo"}:
-                    file(child, ancestors | {real})
-        elif path.is_file():
+                    file(child, content, ancestors | {real})
+        elif path.is_file() and content:
             with path.open("rb") as stream:
                 while block := stream.read(1024 * 1024):
                     digest.update(block)
             field(info.st_size)
         else:
-            raise ValueError(f"cannot fingerprint special file {path}")
+            field([stat.S_IFMT(info.st_mode), info.st_size, info.st_mtime_ns])
 
-    field(["receipt-v1", str(cwd), tree, argv,
-           {k: v for k, v in os.environ.items() if k not in VOLATILE_ENV}])
-    file(Path(__file__).resolve())
+    env = {k: v.replace(str(root), "@") for k, v in os.environ.items()
+           if k not in VOLATILE_ENV}
+    field(["receipt-v2", label(cwd), tree, argv, env])
+    file(Path(__file__).resolve(), True)
     names = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split(b"\0")
     for name in sorted(set(names) - {b""}):
         rel = Path(os.fsdecode(name))
         if rel.parts[:3] == ("_dev", "farm", "receipts"):
             continue
-        file(root / rel)
+        file(root / rel, True)
     ignored = git(root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
     for name in sorted(set(ignored.split(b"\0")) - {b""}):
         rel = Path(os.fsdecode(name))
         if DEPENDENCY_DIRS.intersection(rel.parts) or rel.name == ".env":
-            file(root / rel)
+            file(root / rel, rel.name == ".env")
     executables = {Path(sys.executable).absolute()}
     search_path = os.pathsep.join(str(Path(p) if Path(p).is_absolute() else cwd / p)
                                   for p in os.get_exec_path())
@@ -135,7 +164,7 @@ def fingerprint(cwd: Path, argv: list[str], out: Path | None,
             executables.add(path.absolute())
     runtime_dirs = set()
     for executable in sorted(executables):
-        file(executable)
+        file(executable, False)
         if re.fullmatch(r"python[0-9.]*", executable.name):
             found = subprocess.run([str(executable), "-c",
                 "import json,os,sys; print(json.dumps([os.path.abspath(p) for p in sys.path if p and os.path.abspath(p) != os.getcwd()]))"],
@@ -143,10 +172,10 @@ def fingerprint(cwd: Path, argv: list[str], out: Path | None,
             runtime_dirs.update(json.loads(found.stdout))
     runtime_dirs = {Path(p) for p in runtime_dirs}
     for directory in sorted(p for p in runtime_dirs if not any(q in p.parents for q in runtime_dirs)):
-        file(Path(directory))
+        file(directory, directory.absolute().is_relative_to(root))
     for path in inputs:
-        file(path if path.is_absolute() else cwd / path)
-    return digest.hexdigest(), tree, common.resolve()
+        file(path if path.is_absolute() else cwd / path, True)
+    return digest.hexdigest(), tree
 
 
 def read_receipt(path: Path) -> dict:
@@ -159,7 +188,6 @@ def read_receipt(path: Path) -> dict:
 
 def write_receipt(path: Path, receipt: dict) -> None:
     # Unique temporary names let concurrent readers see only complete JSON.
-    import tempfile
     with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
                                      prefix=path.name + ".", delete=False) as stream:
         temporary = Path(stream.name)
@@ -171,37 +199,57 @@ def write_receipt(path: Path, receipt: dict) -> None:
         temporary.unlink(missing_ok=True)
 
 
+def checkout(cwd: Path) -> tuple[Path, Path] | None:
+    try:
+        root = Path(os.fsdecode(git(cwd, "rev-parse", "--show-toplevel"))).resolve()
+        common = Path(os.fsdecode(git(cwd, "rev-parse", "--git-common-dir")))
+    except (OSError, ValueError) as exc:
+        print(f"run.sh: reuse unavailable: {exc}", file=sys.stderr)
+        return None
+    return root, (common if common.is_absolute() else cwd / common).resolve()
+
+
 def run(argv: list[str], *, cwd: Path, out: Path | None = None,
-        force: bool = False, live: bool = False, inputs: list[Path] = ()) -> dict:
+        force: bool = False, live: bool = False, inputs: list[Path] | tuple = ()) -> dict:
     cwd = cwd.resolve()
     if out is not None and not out.is_absolute():
         out = cwd / out
-    force = force or os.environ.get("HARNESS_VERIFY_FORCE") == "1"
-    live = live or live_command(argv)
-    reusable = not live and not dispatcher(argv)
+    found = checkout(cwd)
+    root, common = found if found else (cwd, None)
+    forced = os.environ.get(FORCE_ENV)
+    force = force or (forced is not None and forced != "" and Path(forced).resolve() == root)
+    row = dispatched_row(argv)
+    live = live or live_command(argv) or (row is not None and row_declared_live(root, row))
+    # The v3 adapter's outer command is never reused: the inner runner sees
+    # the Spec's real command and owns its reuse.
+    reusable = not live and not force and row is None
     started = dt.datetime.now(dt.timezone.utc).isoformat()
     clock = time.monotonic()
-    try:
-        key, tree, common = fingerprint(cwd, argv, out, inputs)
-    except (OSError, ValueError, subprocess.SubprocessError) as exc:
-        print(f"run.sh: reuse unavailable: {exc}", file=sys.stderr)
-        key, tree, common = "", "", None
+    key = tree = ""
+    if common is not None:
+        try:
+            key, tree = fingerprint(cwd, root, argv, out, inputs)
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            print(f"run.sh: reuse unavailable: {exc}", file=sys.stderr)
     cache = common / "verify-cache" / f"{key}.json" if key and common else None
-    if reusable and not force and cache is not None:
+    if reusable and cache is not None:
         previous = read_receipt(cache)
         recorded = previous.get("recorded_at", 0)
         if (previous.get("fingerprint") == key and previous.get("argv") == argv
                 and previous.get("exit") == 0 and previous.get("reusable") is True
                 and isinstance(recorded, (int, float))
                 and 0 <= time.time() - recorded < 86400):
-            receipt = {**previous, "reused": True, "reuse_checked_at": started}
+            receipt = {**previous, "cwd": str(cwd), "reused": True,
+                       "reuse_checked_at": started}
             if out is not None:
                 write_receipt(out, receipt)
             print(f"run.sh: reused {key}", file=sys.stderr)
             return receipt
     env = dict(os.environ)
     if force or live:
-        env["HARNESS_VERIFY_FORCE"] = "1"
+        env[FORCE_ENV] = str(root)
+    if row is not None and not live:
+        env[NESTED_ENV] = str(root)
     try:
         code = subprocess.run(argv, cwd=cwd, env=env).returncode
     except OSError as exc:
@@ -209,10 +257,9 @@ def run(argv: list[str], *, cwd: Path, out: Path | None = None,
         code = 127
     # Tests may create/change inputs. Such a run is recorded but cannot certify
     # the starting fingerprint for reuse.
-    if key and reusable:
+    if key and reusable and code == 0:
         try:
-            after, _, _ = fingerprint(cwd, argv, out, inputs)
-            reusable = after == key
+            reusable = fingerprint(cwd, root, argv, out, inputs)[0] == key
         except (OSError, ValueError, subprocess.SubprocessError):
             reusable = False
     receipt = {"argv": argv, "exit": code, "started_at": started,
@@ -223,8 +270,11 @@ def run(argv: list[str], *, cwd: Path, out: Path | None = None,
     if out is not None:
         write_receipt(out, receipt)
     if cache is not None and reusable and code == 0:
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        write_receipt(cache, receipt)
+        try:
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            write_receipt(cache, receipt)
+        except OSError as exc:
+            print(f"run.sh: receipt not cached: {exc}", file=sys.stderr)
     return receipt
 
 
