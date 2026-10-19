@@ -106,8 +106,32 @@ def dispatched_row(argv: list[str]) -> str | None:
 
 
 def row_declared_live(root: Path, row: str) -> bool:
-    """Whether a lane contract for row declares an acceptance entry live."""
-    for path in sorted((root / "contracts").glob("*.toml")):
+    """Whether a lane contract for row declares an acceptance entry live.
+
+    Contracts and their registry live in the main checkout, where open reads
+    them uncommitted, so a lane worktree may not hold them itself.
+    """
+    roots = [root]
+    try:
+        listed = os.fsdecode(git(root, "worktree", "list", "--porcelain"))
+        roots.append(Path(listed.splitlines()[0].removeprefix("worktree ")))
+    except (OSError, ValueError, IndexError):
+        pass
+    paths = set()
+    for base in roots:
+        paths.update((base / "contracts").glob("*.toml"))
+        try:
+            lines = (base / "contracts" / "lanes.jsonl").read_text(encoding="utf-8").splitlines()
+        except OSError:
+            lines = []
+        for line in lines:
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(entry, dict) and isinstance(entry.get("contract"), str):
+                paths.add(base / entry["contract"])
+    for path in sorted(paths):
         try:
             data = tomllib.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
