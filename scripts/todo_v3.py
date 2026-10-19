@@ -1179,12 +1179,12 @@ def validate_lane(root: Path, lane: str, rows, specs):
     # --no-renames yields both sides of a rename, even with odd path bytes.
     paths = git(root, "diff", "--no-renames", "--name-only", "-z", f"{base}..{head}").stdout
     scope = farm_modules()[0]
-    # Derivation lists other Specs that name a seed, but a Worker changes no
-    # row's requirements (section 2.6): any queued Spec, including an open
-    # lane's, is changed only in its Execution notes, and only when owned.
-    queued = {r["spec"] for r in rows}
+    # Derivation lists other Specs that name a seed, which collisions skip as
+    # notes grants, so an open lane's Spec is changed here only in its
+    # Execution notes, and only when owned (sections 2.6, 5.4).
+    running = {c["contract"].get("spec") for c in active if c["lane"] != lane}
     for name in [p.decode() for p in paths.split(b"\0") if p]:
-        if name == spec.path or name in queued:
+        if name == spec.path or name in running:
             old = git(root, "show", f"{base}:{name}", check=False)
             new = git(root, "show", f"{head}:{name}", check=False)
             if old.returncode or new.returncode or without_notes(old.stdout.decode()) != without_notes(new.stdout.decode()):
