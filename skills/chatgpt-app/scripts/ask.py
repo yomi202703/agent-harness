@@ -1001,13 +1001,17 @@ def start_managed(port, wait_s=40, headless=True, foreground=False):
     """
     record = _home_record(port)
     os.makedirs(LOCK_DIR, exist_ok=True)
-    for stale in [record] + _click_records(port):
+    try:
+        os.unlink(record)
+    except FileNotFoundError:
+        pass
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    home = prepare_home(port)
+    for stale in _click_records(port):
         try:
             os.unlink(stale)
         except FileNotFoundError:
             pass
-    os.makedirs(CACHE_DIR, exist_ok=True)
-    home = prepare_home(port)
     settings = desktop_settings(home)
     ok, msg = launch(port, wait_s=wait_s, profile=managed_profile(port),
                      headless=headless, home=home, foreground=foreground)
