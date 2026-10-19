@@ -977,7 +977,9 @@ def _mark_click(clock):
     before it appears until _end_click; it counts once that lock is free
     (_ended_clicks). Only start_managed removes a record the send does not
     clear (_clear_click), after prepare_home empties the draft; the reaper
-    quits the instance without the idle delay.
+    quits the instance without the idle delay. The caller holds the send's
+    alarm off (_alarm_held) until the attempt says click=maybe, so no
+    deadline can leave a record behind a click that never ran.
     """
     if clock.port not in MANAGED_PORTS:
         return
@@ -996,15 +998,14 @@ def _mark_click(clock):
         sync_directory(LOCK_DIR)
     except BaseException:
         # Nothing was clicked: remove the record wherever the rename left
-        # it, before its lock goes, and with the repeating alarm held off.
-        with _alarm_held():
-            for path in (temporary, clock.click_record):
-                try:
-                    os.unlink(path)
-                except FileNotFoundError:
-                    pass
-            clock.click_record = None
-            handle.close()
+        # it, before its lock goes.
+        for path in (temporary, clock.click_record):
+            try:
+                os.unlink(path)
+            except FileNotFoundError:
+                pass
+        clock.click_record = None
+        handle.close()
         raise
     clock.click_handle = handle
 
@@ -2810,7 +2811,8 @@ def finalize_attempt(clock, end):
 def _refused_click(clock):
     """The exit for a click step refused before its click: busy (6) when
     the instance awaits its restart (click_once), as a claim refused for
-    that reports it, else a pre-click refusal (8)."""
+    that reports it, else a pre-click refusal (8). A reply whose typed text
+    is not proven taken back reports that composer (8) instead (run_reply)."""
     if getattr(clock, "restart_pending", False):
         set_outcome(reason="busy")
         return 6
@@ -2828,18 +2830,21 @@ def click_once(ws, token, prompt, clock, refusals=None):
     if pending:
         clock.restart_pending = True
         return False, pending
-    # Commit the conservative state before entering the remote evaluation.
-    _mark_click(clock)
-    try:
-        update_attempt(clock, click="maybe", outcome="click_unknown",
-                       composer="uncertain")
-    except BaseException:
-        # click_send never ran: the record goes, as for a refused click.
-        _clear_click(clock, False)
-        raise
-    clock.click = "maybe"
-    clock.composer = "uncertain"
-    clock.click_called = True
+    # Commit the conservative state before entering the remote evaluation,
+    # with the alarm held off so a deadline lands before the record or
+    # after click=maybe, never between.
+    with _alarm_held():
+        _mark_click(clock)
+        try:
+            update_attempt(clock, click="maybe", outcome="click_unknown",
+                           composer="uncertain")
+        except BaseException:
+            # click_send never ran: the record goes, as for a refused click.
+            _clear_click(clock, False)
+            raise
+        clock.click = "maybe"
+        clock.composer = "uncertain"
+        clock.click_called = True
     refusals = refusals or SEND_STEP_REFUSALS
     clicked, refusal = click_send(ws, token, prompt, refusals=refusals)
     if clicked is False:
