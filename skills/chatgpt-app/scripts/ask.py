@@ -1606,7 +1606,7 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
         if not window and not opened:
             # The same test as the scan, read again now: a port that went
             # under `signin` or off its home meanwhile is not touched.
-            live = [q for q in ports if _takeable(q)]
+            live = [q for q in ports if _openable(q, inspection)]
             if live:
                 # Every reachable instance, not just `port`. The owner launches
                 # their app from the Dock, so PORT is normally dead and the
@@ -1621,7 +1621,7 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                     lifecycle = WindowLock(scan, "lifecycle")
                     lifecycle.acquire(block=True)
                     try:
-                        if not _takeable(scan):
+                        if not _openable(scan, inspection):
                             continue
                         try:
                             _target, msg = open_window(scan)
@@ -1683,6 +1683,13 @@ def _takeable(port):
     if port in MANAGED_PORTS:
         return not signing_in(port) and on_home(port)
     return True
+
+
+def _openable(port, inspection=False):
+    """True if a claim may open a new window on `port`: takeable, and not
+    an instance _claim_from refuses as busy while a send there has clicked."""
+    return _takeable(port) and (inspection or port not in MANAGED_PORTS
+                                or not _click_records(port))
 
 
 def _claim_from(port, windows, window, inspection=False):
