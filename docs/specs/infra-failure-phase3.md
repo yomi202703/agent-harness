@@ -1,0 +1,84 @@
+## Scope
+
+On 2026-10-20 the owner pasted a draft spec, "Spec v3 Draft: Infrastructure Failure Awareness", and said: 「B. 分けてOK」, choosing three rows by its phases, each verified by a one-off check through a named entry point instead of kept tests. This is Phase 3. It starts after Phase 1 (row t-ah-20261019-223110) and Phase 2 (row t-ah-20261020-034625) have landed; all three own `harness/infrastructure/monitor.py`, so they never run at once.
+
+Finished behaviour, using herdr's existing session restore (`herdr --resume`) after a reboot:
+
+1. `python3 harness/infrastructure/monitor.py status --state-dir DIR` also prints `reboots`: the reboot events recorded in `DIR/history.jsonl`, oldest first, each with its `at` time and the old and new boot identifiers.
+2. `skills/herdr-ops/scripts/round.py` finds rounds left unfinished by a reboot, using the monitor's reboot record.
+3. A worker PID or launch command recorded before the reboot is never taken as valid after it.
+4. When a herdr-restored agent session can be matched to its round by a trustworthy session identifier, the round's records are made consistent with it. When it cannot, the worker is never bound to the wrong round; the round is reported as needing recovery.
+5. A reboot alone never spends the round's normal retry.
+6. Interrupted tool calls and agent work are never resent automatically.
+
+Do not add kept tests.
+
+## Owned paths
+
+- `docs/failures/f-ah-20261007-011922.md`
+- `docs/failures/f-ah-20261007-015237.md`
+- `docs/human-input.jsonl`
+- `docs/specs/agent-sleep-network.md`
+- `docs/specs/controller-placeholder-and-answers.md`
+- `docs/specs/controller.md`
+- `docs/specs/herdr-ops-whole-tree-quotes.md`
+- `docs/specs/human-input-stale.md`
+- `docs/specs/infra-failure-phase2.md`
+- `docs/specs/retired-skill-live-names.md`
+- `docs/specs/t-ah-20261013-124717.md`
+- `docs/specs/t-ah-20261013-210908.md`
+- `docs/specs/todo-drop.md`
+- `harness/farm/controller.py`
+- `skills/herdr-ops/SKILL.md`
+- `skills/herdr-ops/reference/ops/multiwait.md`
+- `skills/herdr-ops/reference/ops/readers-writers.md`
+- `skills/herdr-ops/reference/ops/recipe-writer.md`
+- `skills/herdr-ops/reference/ops/refusals.md`
+- `skills/herdr-ops/reference/recipes.md`
+- `skills/herdr-ops/scripts/_common.py`
+- `skills/herdr-ops/scripts/cleanup.py`
+- `skills/herdr-ops/scripts/deliver.py`
+- `skills/herdr-ops/scripts/round.py`
+- `skills/herdr-ops/scripts/smoke_live.py`
+- `skills/herdr-ops/scripts/tests/EVIDENCE.jsonl`
+
+## Acceptance
+
+`python3 -c 'import sys,json,tempfile,subprocess as s;d=tempfile.mkdtemp();M=[sys.executable,"harness/infrastructure/monitor.py"];o=lambda now,b:s.run(M+["once","--state-dir",d,"--now",now,"--probe","ok","--continuous","10","--awake","10","--boot-id",b],check=True,capture_output=True);o("2026-01-01T14:00:00Z","b1");o("2026-01-01T14:10:00Z","b2");r=json.loads(s.run(M+["status","--state-dir",d,"--now","2026-01-01T14:10:05Z"],check=True,capture_output=True,text=True).stdout)["reboots"];assert len(r)==1 and "b1" in json.dumps(r) and "b2" in json.dumps(r),r;sys.exit(s.run([sys.executable,"-m","pytest","-q","-p","no:cacheprovider","skills/herdr-ops/scripts/tests"]).returncode)'`
+
+## Source text
+
+# Rounds survive a Mac reboot (Phase 3)
+
+## Scope
+
+On 2026-10-20 the owner pasted a draft spec, "Spec v3 Draft: Infrastructure Failure Awareness", and said: 「B. 分けてOK」, choosing three rows by its phases, each verified by a one-off check through a named entry point instead of kept tests. This is Phase 3. It starts after Phase 1 (row t-ah-20261019-223110) and Phase 2 (row t-ah-20261020-034625) have landed; all three own `harness/infrastructure/monitor.py`, so they never run at once.
+
+Finished behaviour, using herdr's existing session restore (`herdr --resume`) after a reboot:
+
+1. `python3 harness/infrastructure/monitor.py status --state-dir DIR` also prints `reboots`: the reboot events recorded in `DIR/history.jsonl`, oldest first, each with its `at` time and the old and new boot identifiers.
+2. `skills/herdr-ops/scripts/round.py` finds rounds left unfinished by a reboot, using the monitor's reboot record.
+3. A worker PID or launch command recorded before the reboot is never taken as valid after it.
+4. When a herdr-restored agent session can be matched to its round by a trustworthy session identifier, the round's records are made consistent with it. When it cannot, the worker is never bound to the wrong round; the round is reported as needing recovery.
+5. A reboot alone never spends the round's normal retry.
+6. Interrupted tool calls and agent work are never resent automatically.
+
+Do not add kept tests.
+
+## Owned paths
+
+- `harness/infrastructure/monitor.py`
+- `skills/herdr-ops/scripts/round.py`
+- `skills/herdr-ops/scripts/_reports.py`
+
+## Acceptance
+
+## Non-goals
+
+The draft's non-goals: no `caffeinate`, no progress watchdog, no transcript watching, no CPU or memory checks, no agent hooks, no cause inference, no event delivery, no external database, no automatic re-instruction, no timeout unification.
+
+## Execution notes
+
+## Source text
+
+「B. 分けてOK」
