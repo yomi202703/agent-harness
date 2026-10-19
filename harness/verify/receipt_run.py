@@ -41,6 +41,8 @@ NESTED_ENV = "HARNESS_VERIFY_NESTED"
 VOLATILE_ENV = {"_", "SHLVL", "PWD", "OLDPWD", FORCE_ENV, NESTED_ENV}
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache"}
 # Git-dir entries covered elsewhere (index entries, refs) or never read by runs.
+# Path arguments read as code by an interpreter (`python3 /install/x.py`).
+SCRIPT_SUFFIXES = {".py", ".sh", ".bash", ".pl", ".rb", ".js", ".mjs"}
 GIT_SKIP = {"objects", "logs", "worktrees", "verify-cache", "index", "refs", "packed-refs"}
 # An assignment enabling the real-app e2e in any language (`X=1`, perl's
 # `$ENV{X}=1`, `environ["X"]="1"`), a named e2e/live test file, or the route
@@ -186,6 +188,7 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
     executables = {Path(sys.executable).absolute()}
     search_path = os.pathsep.join(str(Path(p) if Path(p).is_absolute() else cwd / p)
                                   for p in os.get_exec_path())
+    runtime_dirs = set()
     for word in tokens(argv):
         candidate = str(cwd / word) if os.sep in word and not Path(word).is_absolute() else word
         executable = shutil.which(candidate, path=search_path)
@@ -194,7 +197,16 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
             if not path.is_absolute():
                 path = cwd / path
             executables.add(path.absolute())
-    runtime_dirs = set()
+        elif (os.sep in word and Path(candidate).suffix in SCRIPT_SUFFIXES
+              and Path(candidate).is_file()):
+            # A script read by an interpreter needs no execute bit; other path
+            # words (outputs, data) are left to --input.
+            executables.add(Path(candidate).absolute())
+    for executable in executables:
+        # Python puts a script's directory first on sys.path, so modules beside
+        # a script outside the checkout are dependencies too.
+        if executable.suffix == ".py" and not executable.is_relative_to(root):
+            runtime_dirs.add(str(executable.parent))
     for executable in sorted(executables):
         file(executable, False)
         if re.fullmatch(r"python[0-9.]*", executable.name):
