@@ -63,11 +63,12 @@ CODE_SUFFIXES = (".py", ".sh", ".js", ".ts", ".mjs", ".toml")
 GENERIC_NAMES = {"README.md", "SKILL.md", "AGENTS.md", "CLAUDE.md", "__init__.py", "conftest.py",
                  "TODO.jsonl", "run.py", "main.py", "client.py"}
 DEFAULT_TIMEOUT_MS = 30 * 60 * 1000
-# A practical prompt target for the app's insertion/check stage, independent
-# of argv/CDP transport limits. 873,578 bytes timed out there after 1800 s.
+# A prompt target for the app's insertion/check stage, independent of
+# argv/CDP transport limits. The owner chose about 1 MB (d-ah-20261019-132503);
+# one 873,578-byte send once timed out there after 1800 s.
 # Count the review instructions too. An indivisible header plus file may
 # exceed this target: send it alone rather than drop or cut any material.
-CHATGPT_PROMPT_TARGET_BYTES = 200_000
+CHATGPT_PROMPT_TARGET_BYTES = 1_000_000
 OPUS_TOOLS = "WebSearch,WebFetch"
 OPUS_ALLOWED = ("WebSearch", "WebFetch(domain:export.arxiv.org)")
 # GitHub is withheld outright; every other fetch is refused by dontAsk.
