@@ -29,11 +29,16 @@ def main_root(cwd: Path) -> Path:
     return Path(common.stdout.decode().strip()).parent
 
 
-def log_path(root: Path, command: str) -> Path:
+def log_stem(root: Path, command: str) -> str:
+    """The log path up to the pid: `<command>-<UTC timestamp>-`."""
     directory = root / RUNTIME / "log"
     directory.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
-    return directory / f"{command}-{stamp}-{os.getpid()}.log"
+    return str(directory / f"{command}-{stamp}-")
+
+
+def log_path(root: Path, command: str) -> Path:
+    return Path(f"{log_stem(root, command)}{os.getpid()}.log")
 
 
 def detach(root: Path, command: str = "run", *args: str):
@@ -41,10 +46,12 @@ def detach(root: Path, command: str = "run", *args: str):
     path = root / "harness/farm/controller.py"
     if not path.is_file():  # Older repositories can still use the farm tools.
         return
-    with log_path(root, command).open("ab") as output:
-        subprocess.Popen([sys.executable, str(path), command, *args], cwd=root,
-                         stdin=subprocess.DEVNULL, stdout=output, stderr=output,
-                         start_new_session=True, close_fds=True)
+    # The shell execs Python, so $$ is the child's pid: its output and its own
+    # log share the one file Spec item 1 names.
+    script = 'export FARM_CONTROLLER_LOG="$0$$.log"; exec "$@" >>"$FARM_CONTROLLER_LOG" 2>&1'
+    subprocess.Popen(["/bin/sh", "-c", script, log_stem(root, command), sys.executable, str(path), command, *args],
+                     cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
 
 
 def trigger(repo: Path):
@@ -152,10 +159,12 @@ class Controller:
         if acceptance == placeholder:
             return dict(reason="acceptance-missing", detail={**detail, "placeholder": placeholder})
         scope = V.sections(V.read_spec(self.root, row["spec"]).text)["Scope"]
-        for token in re.findall(r'''[^\s'"`]+''', acceptance):
+        tokens = re.findall(r'''[^\s'"`]+''', acceptance)
+        for index, token in enumerate(tokens):
             if (token.startswith(("/", "~", "$", "-"))
                     or re.search(r"[;|&<>(){}\[\]*?!$\\=]", token)
-                    or not ("/" in token or re.search(r"\.[A-Za-z0-9]+$", token))):
+                    or not ("/" in token or re.search(r"\.[A-Za-z0-9]+$", token))
+                    or "/" not in token and self.dotted_module(token, tokens[index - 1] if index else "")):
                 continue
             name = token.removeprefix("./")
             if token in scope or name in scope:
@@ -164,6 +173,17 @@ class Controller:
             if exists.returncode:
                 return dict(reason="missing-path", detail={**detail, "missing": token})
         return None
+
+    def dotted_module(self, token, previous):
+        """A Python module or test name such as `-m harness.farm.sim.runner`, not a file."""
+        if not re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+", token):
+            return False
+        if previous == "-m":
+            return True
+        parts = token.split(".")
+        return any(V.git(self.root, "cat-file", "-e", f"HEAD:{name}", check=False).returncode == 0
+                   for end in range(len(parts), 0, -1)
+                   for name in ("/".join(parts[:end]) + ".py", "/".join(parts[:end]) + "/__init__.py"))
 
     def lane_name(self, row, used):
         stem = row["id"].rsplit("-", 1)[-1]
@@ -278,18 +298,27 @@ class Controller:
         common = Path(V.git(self.root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.decode().strip())
         flag = common / "farm-controller.rerun"
         flag.touch()
+        failure = None
         while True:
             with lock(common / "farm-controller.lock") as free:
                 if not free:
-                    return
+                    break
                 flag.unlink(missing_ok=True)
-                if os.environ.get("HERDR_ENV") != "1":
-                    self.escalate("", "", "not-in-herdr", "HERDR_ENV=1 is missing",
-                                  dict(code="not_in_herdr", recovery="run controller.py run from a herdr pane"))
-                else:
-                    self.pass_once()
+                try:
+                    if os.environ.get("HERDR_ENV") != "1":
+                        self.escalate("", "", "not-in-herdr", "HERDR_ENV=1 is missing",
+                                      dict(code="not_in_herdr", recovery="run controller.py run from a herdr pane"))
+                    else:
+                        self.pass_once()
+                except Exception as exc:
+                    # A failed pass must still reach the rerun check below,
+                    # or a trigger that found the lock held is lost.
+                    logging.exception("controller pass failed")
+                    failure = exc
             if not flag.exists():
-                return
+                break
+        if failure is not None:
+            raise ValueError(f"controller pass failed: {failure}") from failure
 
     def history(self, state):
         records = []
@@ -565,7 +594,8 @@ def main(argv=None):
         if args.command == "plan":
             print(json.dumps(controller.plan(), ensure_ascii=False))
             return 0
-        logging.basicConfig(filename=log_path(root, args.command), level=logging.INFO,
+        logging.basicConfig(filename=os.environ.pop("FARM_CONTROLLER_LOG", None) or log_path(root, args.command),
+                            level=logging.INFO,
                             format="%(asctime)s %(levelname)s %(message)s")
         if args.command == "answer":
             controller.answer(args.id, args.text)

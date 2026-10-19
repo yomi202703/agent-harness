@@ -1604,6 +1604,10 @@ def withdraw_input(root: Path, identity: str, why: str):
             raise V3Error(f"input {identity} is retained as {item.get('status')}; only a pending request is withdrawn")
         if item.get("type") != "LANDING":
             raise V3Error(f"input {identity} is {item.get('type')}; only the owner closes it")
+        # The commit takes both files whole, so unrelated pending edits there
+        # would be swept into it; refuse before writing anything.
+        if git(root, "status", "--porcelain", "--", QUEUE, INPUTS).stdout:
+            raise V3Error(f"{QUEUE} or {INPUTS} has uncommitted changes; commit or restore them, then withdraw")
         queue = root / QUEUE
         before = read_utf8(queue)
         rows, _ = load(root)
@@ -1611,15 +1615,16 @@ def withdraw_input(root: Path, identity: str, why: str):
         previous = inputs.read_bytes()
         item.update(status="withdrawn", closed_at=datetime.now().astimezone().isoformat(), withdrawn=why)
         atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
-        # A row waiting only on this request goes back to open, so a withdrawal
-        # without a replacement cannot leave a silent owner wait behind.
-        if reopen_unwaited(rows, records, [item]):
-            try:
+        try:
+            # A row waiting only on this request goes back to open, so a withdrawal
+            # without a replacement cannot leave a silent owner wait behind.
+            if reopen_unwaited(rows, records, [item]):
                 publish(root, queue, before, rows)
-            except BaseException:
-                atomic_write(inputs, previous)
-                raise
-        commit_paths(root, [QUEUE, INPUTS], f"Withdraw landing request {identity}")
+            commit_paths(root, [QUEUE, INPUTS], f"Withdraw landing request {identity}")
+        except BaseException:
+            atomic_write(inputs, previous)
+            atomic_write(queue, before)
+            raise
         return item
 
 
