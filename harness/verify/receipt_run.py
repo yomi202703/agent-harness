@@ -101,6 +101,11 @@ def row_declared_live(root: Path, row: str) -> bool:
     return False
 
 
+def now() -> str:
+    # The receipt format run.sh has always written (and integrate._now writes).
+    return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def head_tree(cwd: Path) -> str:
     try:
         return os.fsdecode(git(cwd, "rev-parse", "HEAD^{tree}"))
@@ -172,7 +177,9 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
     names = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split(b"\0")
     for name in sorted(set(names) - {b""}):
         rel = Path(os.fsdecode(name))
-        if rel.parts[:3] == ("_dev", "farm", "receipts"):
+        # Farm records (receipts, controller state, rounds) change while
+        # checks run; integrate and close_lane treat all of _dev/farm/ so.
+        if rel.parts[:2] == ("_dev", "farm"):
             continue
         file(root / rel, True)
     ignored = git(root, "ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory")
@@ -292,7 +299,7 @@ def run(argv: list[str], *, cwd: Path, out: Path | None = None,
     # The v3 adapter's outer command is never reused: the inner runner sees
     # the Spec's real command and owns its reuse.
     reusable = not live and not force and row is None
-    started = dt.datetime.now(dt.timezone.utc).isoformat()
+    started = now()
     clock = time.monotonic()
     key = ""
     tree = head_tree(cwd)
@@ -318,6 +325,9 @@ def run(argv: list[str], *, cwd: Path, out: Path | None = None,
     env = dict(os.environ)
     if force or live:
         env[FORCE_ENV] = str(root)
+    # Only the dispatcher's own done-run may route through this runner; the
+    # Spec's command and anything it starts (audits, other rows) must not.
+    env.pop(NESTED_ENV, None)
     if row is not None and not live:
         env[NESTED_ENV] = str(root)
     try:
@@ -333,7 +343,7 @@ def run(argv: list[str], *, cwd: Path, out: Path | None = None,
         except (OSError, ValueError, subprocess.SubprocessError):
             reusable = False
     receipt = {"argv": argv, "exit": code, "started_at": started,
-               "finished_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+               "finished_at": now(),
                "cwd": str(cwd), "tree": tree, "fingerprint": key,
                "reusable": reusable, "reused": False, "live": live,
                "recorded_at": time.time(), "duration_s": time.monotonic() - clock}
