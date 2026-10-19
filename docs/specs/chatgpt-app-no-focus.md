@@ -27,3 +27,8 @@ Finished behaviour:
 ## Non-goals
 
 No send, reply, sign-in, show or attempt resolution as part of the work or its checks. No change to the owner's own ChatGPT app, to `~/.codex`, or to AeroSpace configuration. No separate macOS user.
+
+## Execution notes
+
+Reconciliation 8302024368f5391c0216e16c3155a2a4d4495cbe t-ah-20261019-034051 DONE: Landed no-focus-1; round 6 ok
+
