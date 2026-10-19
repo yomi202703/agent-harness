@@ -119,3 +119,10 @@ paths, as in `Create a new file: scripts/new_guard.py` or a bulleted list after
 extension qualifies for creation even in a new directory; a path declared
 `as a directory` does not. Readmission that changes Owned paths records its
 reason in Execution notes (todo-v3.md 2.6).
+
+Review round 10: a root path in Scope, such as `README.md`, seeds the root
+file even when other files share its filename; elsewhere that spelling stays
+ambiguous and references nothing. Readmission replaces only the glob bullets
+of Owned paths, keeping prose there such as todo-v3.md's. A copied non-git
+rehearsal root, which `queue_lock` supports, derives from the files it holds.
+Section 2.3 of todo-v3.md now states the creation rule `created_paths` applies.

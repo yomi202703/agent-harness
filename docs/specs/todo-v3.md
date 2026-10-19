@@ -219,7 +219,7 @@ An executable Spec requires these three nonempty headings. The existing
 | Heading | Required content |
 |---|---|
 | `## Scope` | Behaviour to add, change or remove, concrete enough to check |
-| `## Owned paths` | Mechanically derived files that may change; with `--spec`, each glob must match a tracked file |
+| `## Owned paths` | Mechanically derived files that may change; with `--spec`, each glob must match a tracked file unless Scope names it as a file to create |
 | `## Acceptance` | One command that checks completion |
 
 `## Non-goals` is optional, for exclusions that need stating. New Specs omit
@@ -237,9 +237,13 @@ file, and imports in Python files.
 Derivation excludes
 `docs/decisions/**`, `contracts/**`, `_dev/plan/**`, archive directories,
 `docs/TODO.jsonl` and `docs/TODO.done.jsonl`. Missing files are allowed only when Scope explicitly
-names them for creation, for example `Create scripts/new_guard.py`; such a
-path carries an extension or sits in an existing directory.
-`admit` writes this derived list even if the reply already has Owned paths;
+names them for creation, for example `Create scripts/new_guard.py`. Such a
+path with a directory has an alphabetic extension or sits in an existing
+directory; a root-level name has an extension a tracked file already uses or
+is conventional, as `Makefile`, `LICENSE` or `.gitignore` are.
+A root path in Scope, such as `README.md`, names the root file even when
+other files share its filename. `admit` writes this derived list in place of
+the section's glob bullets, keeping its prose, even if the reply already has Owned paths;
 it takes no caller-supplied `--owned-path`. Rerunning `admit` on an admitted
 Spec rewrites its Owned paths without adding a row or decision. Headerless replies become Scope
 without paraphrasing (their level-two headings demoted one level), with the
