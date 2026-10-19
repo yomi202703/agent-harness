@@ -139,9 +139,6 @@ def finish(repo, contract, entry, commit, args):
     if bound is None:
         return
     row, _ = bound
-    # The merge already happened, even if reconciliation needs a retry or the
-    # outcome keeps this row open. Do not leave sibling landing requests live.
-    V3.close_landing_inputs(Path(repo), row["id"], commit)
     derived = None
     if args.remainder_spec and args.outcome in {"REMAINDER", "CONSOLIDATE"}:
         derived = Path(repo) / args.remainder_spec
@@ -158,6 +155,10 @@ def finish(repo, contract, entry, commit, args):
         if derived is not None:
             V3.atomic_write(derived, original)
         raise
+    # The merge already happened, even if the outcome keeps this row open, so
+    # no sibling landing request stays live. Closing only after reconciliation
+    # keeps a failed reconcile from leaving the row waiting on nothing.
+    V3.close_landing_inputs(Path(repo), row["id"], commit)
     paths = [V3.QUEUE, row["spec"]]
     if (Path(repo) / V3.INPUTS).exists():
         paths.append(V3.INPUTS)
