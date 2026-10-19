@@ -35,6 +35,7 @@ REAL_CONNECT = ask.connect
 OWNER = cdp.PORT
 WORKER = ask.MANAGED_PORTS[0]
 PROMPT = "Name one prime number.\n\nAnswer in one word."
+MODULE_URL = "app://-/assets/chatgpt-request-current.js"
 
 
 class Account:
@@ -167,6 +168,15 @@ class Window:
         self.cost = 0.0              # seconds the last evaluation took
         self.hang = None             # what the page stops answering at (Socket)
         self.asked = []              # each CDP message's step or method (Socket)
+        self.module_resource = MODULE_URL
+        self.loaded_scripts = ["app://-/assets/other.js", MODULE_URL, MODULE_URL]
+        self.module_reads = []
+        self.script_listings = 0
+        self.debugger_calls = []
+        self.debugger_failures = {}
+        self.script_error = None
+        self.skip_pauses = False
+        self.timed_out = False
 
     def shown(self):
         return None if self.hidden else self.conv
@@ -189,7 +199,25 @@ class Window:
                 "generating": bool(turns and self.account.writing),
                 "streaming": 0, "policy": False}
 
-    def cmd(self, method, params=None):
+    def cmd(self, method, params=None, *, on_event=None):
+        if method.startswith("Debugger."):
+            self.debugger_calls.append(method)
+            failure = self.debugger_failures.get(method)
+            if isinstance(failure, BaseException):
+                self.timed_out = isinstance(failure, TimeoutError)
+                raise failure
+            if failure:
+                return {"error": {"message": "stand-in protocol failure"}}
+            if method == "Debugger.setSkipAllPauses":
+                self.skip_pauses = params["skip"]
+            elif method == "Debugger.enable":
+                assert self.skip_pauses, "script discovery must not pause the page"
+                for url in self.loaded_scripts:
+                    on_event({"method": "Debugger.scriptParsed",
+                              "params": {"url": url}})
+            else:
+                assert method == "Debugger.disable"
+            return {}
         # Page.navigate to MAIN_URL: the claim's reset of a used window.
         assert method == "Page.navigate"
         url = params["url"]
@@ -197,6 +225,14 @@ class Window:
         self.conv = None if url == cdp.MAIN_URL else url[len(cdp.CONVERSATION_URL):]
         self.previous_document = False
         return {}
+
+    def script_urls(self):
+        self.script_listings += 1
+        try:
+            return cdp.WS.script_urls(self)
+        except BaseException as exc:
+            self.script_error = exc
+            raise
 
     def evaluate(self, js):
         self.evaluations += 1
@@ -210,8 +246,18 @@ class Window:
         self.hidden = False
         if "Request.safeGet" in js:
             args = json.loads(re.search(r"const ARGS = (\{.*?\});", js).group(1))
-            return json.dumps(self.account.request(args["route"],
-                                                   args["conversation_id"]))
+            self.module_reads.append(args["script_urls"])
+            seen = set(args["script_urls"])
+            if self.module_resource:
+                seen.add(self.module_resource)
+            found = sorted(url for url in seen if re.search(args["module"], url))
+            if len(found) != 1:
+                return json.dumps({"error": "the app request module was found "
+                                   f"{len(found)} times, not once",
+                                   "request_module_missing": not found})
+            return json.dumps(dict(self.account.request(args["route"],
+                                                        args["conversation_id"]),
+                                   request_module_url=found[0]))
         if js == "globalThis.__chatgptAppPreviousDocument = true":
             self.previous_document = True
             return True
@@ -415,7 +461,10 @@ def test_a_send_with_no_identified_managed_instance_stops(world, capsys, worker)
 
 # --- 4.3 unknown is never a mismatch ----------------------------------------
 
-def test_reads_failing_until_the_deadline_are_unknown_not_a_mismatch(world, capsys):
+@pytest.mark.parametrize("module_resource", [MODULE_URL, None],
+                         ids=["resource", "parsed scripts"])
+def test_reads_failing_until_the_deadline_are_unknown_not_a_mismatch(
+        world, capsys, module_resource):
     # The 2026-10-13 defect: the check's conversation reads answered HTTP 429
     # after the prompt was sent, and the send reported a stored mismatch
     # (exit 9). The outcome is unknown: the deadline's exit 5, saying the
@@ -423,12 +472,16 @@ def test_reads_failing_until_the_deadline_are_unknown_not_a_mismatch(world, caps
     world.account.read_failure = {
         "error": "the app request failed: Error (HTTP 429)", "status": 429,
         "retry_after": 0}
+    window = world.windows[WORKER]
+    window.module_resource = module_resource
     rc = ask.main(["--timeout", "120", PROMPT])
     captured = capsys.readouterr()
     assert rc == 5, f"exit {rc}, not the unknown outcome's 5: {captured.err}"
     assert "the prompt was sent" in captured.err
     assert captured.out == "" and world.issued() == []
     assert world.windows[WORKER].typed == [PROMPT], "sent once, never again"
+    assert window.script_listings == int(module_resource is None)
+    assert window._request_module_url == MODULE_URL, "cached across read retries"
 
 
 @pytest.mark.parametrize("lose,rc,typed,clicks", [
@@ -500,8 +553,11 @@ def test_a_send_issues_its_id_at_registration_before_the_reply_settles(
 
 @pytest.mark.parametrize("writing,rc", [(3, 0), (10 ** 9, 11)],
                          ids=["settles while polled", "still written"])
+@pytest.mark.parametrize("lookup", ["resource", "scripts", "missing", "ambiguous",
+                                  "enable error", "closed socket", "two failures",
+                                  "disable error", "skip error", "timeout"])
 def test_a_fetch_polls_and_reports_an_unsettled_reply_never_9_never_a_reply(
-        world, capsys, monkeypatch, writing, rc):
+        world, capsys, monkeypatch, writing, rc, lookup):
     # An issued conversation whose reply is still being written: the fetch
     # asks again, paced, until two reads agree and the reply is finished
     # (exit 0, the conversation) or its --timeout passes (exit 11, nothing
@@ -512,11 +568,48 @@ def test_a_fetch_polls_and_reports_an_unsettled_reply_never_9_never_a_reply(
     with open(ask.ISSUED_PATH, "w", encoding="utf-8") as handle:
         handle.write(json.dumps({"conversation_id": conv}) + "\n")
     world.account.writing = writing
+    window = world.windows[WORKER]
+    window.module_resource = MODULE_URL if lookup == "resource" else None
+    primary = ConnectionError("original closed socket")
+    if lookup == "missing":
+        window.loaded_scripts = []
+    elif lookup == "ambiguous":
+        window.loaded_scripts.append("app://-/assets/chatgpt-request-second.js")
+    elif lookup == "enable error":
+        window.debugger_failures["Debugger.enable"] = "protocol error"
+    elif lookup in ("closed socket", "two failures"):
+        window.debugger_failures["Debugger.enable"] = primary
+        if lookup == "two failures":
+            window.debugger_failures["Debugger.disable"] = OSError("cleanup failure")
+    elif lookup == "disable error":
+        window.debugger_failures["Debugger.disable"] = "protocol error"
+    elif lookup == "skip error":
+        window.debugger_failures["Debugger.setSkipAllPauses"] = "protocol error"
+    elif lookup == "timeout":
+        window.debugger_failures["Debugger.enable"] = TimeoutError("listing timed out")
     start = world.now[0]
     monkeypatch.setattr(sys, "argv", ["ask.py", "--timeout", "300", "fetch", conv])
     got = ask.run()
     captured = capsys.readouterr()
+    if lookup not in ("resource", "scripts"):
+        assert got == 1 and captured.out == "", captured.err
+        assert "the app request module" in captured.err and "NEXT:" in captured.err
+        assert world.account.reads == 0
+        assert world.now[0] == start, "lookup errors are not retried as HTTP failures"
+        assert not hasattr(window, "_request_module_url"), "no ambiguous or failed cache"
+        if lookup in ("closed socket", "two failures"):
+            assert window.script_error is primary, "cleanup preserves the original error"
+            assert "ConnectionError" in captured.err
+        elif lookup == "enable error":
+            assert isinstance(window.script_error, cdp.CDPError)
+            assert "Debugger.enable" in str(window.script_error)
+        elif lookup in ("skip error", "timeout"):
+            assert "Debugger.disable" not in window.debugger_calls
+        return
     assert got == rc, f"exit {got}, not {rc}: {captured.err}"
+    assert window.script_listings == int(lookup == "scripts")
+    assert window._request_module_url == MODULE_URL
+    assert window.module_reads[1:] == [[MODULE_URL]] * (len(window.module_reads) - 1)
     assert world.account.reads > 3, "the fetch asked more than once"
     assert world.now[0] - start <= 300 + ask.FETCH_EVERY_S
     if rc == 0:
