@@ -960,12 +960,14 @@ def _mark_click(clock):
                  {"port": clock.port, "window": getattr(clock, "target_id", None)})
 
 
-def _clear_click(clock):
+def _clear_click(clock, clicked=None):
     """Put the instance back on its home once its composer is proven clean
-    (publish_id, a clean refusal, or the send's end); a record left in place
-    awaits restart."""
+    (publish_id, or the send's end), or once the click is proven not to have
+    run (`clicked` False: a pre-click refusal, left to _send's quit); a record
+    left in place awaits restart."""
     record = getattr(clock, "click_record", None)
-    if not record or getattr(clock, "composer", "clean") != "clean":
+    if not record or (clicked is not False
+                      and getattr(clock, "composer", "clean") != "clean"):
         return
     try:
         os.unlink(record)
@@ -2764,7 +2766,7 @@ def click_once(ws, token, prompt, clock, refusals=None):
         # Only the last try's 'no button' answer read the composer empty.
         if refusal == refusals["no button"] + " before the prompt was sent":
             clock.composer = "clean"
-            _clear_click(clock)
+        _clear_click(clock, clicked)
         update_attempt(clock, click="no", outcome="reserved",
                        composer=getattr(clock, "composer", "uncertain"))
     elif clicked is True:
