@@ -274,11 +274,20 @@ def ownership_excluded(path: str) -> bool:
 
 
 def checkout_names(root: Path) -> set[str]:
-    """Directory names this repository is checked out under, linked worktree included."""
+    """Where this repository is checked out, linked worktree included, as
+    absolute and home-relative spellings; another directory of the same name
+    is no checkout of it."""
     common = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir", check=False)
-    if common.returncode:
-        return {root.resolve().name}
-    return {root.resolve().name, Path(common.stdout.decode().strip()).parent.name}
+    places = {root.absolute(), root.resolve()}
+    if not common.returncode:
+        places.add(Path(common.stdout.decode().strip()).parent)
+    home = Path.home()
+    spelled = set()
+    for place in places | {place.resolve() for place in places}:
+        spelled.add(place.as_posix())
+        if place.is_relative_to(home) and place != home:
+            spelled.add("~/" + place.relative_to(home).as_posix())
+    return spelled
 
 
 def named_file_pattern(names, checkouts=(), full=()) -> re.Pattern:
@@ -292,16 +301,22 @@ def named_file_pattern(names, checkouts=(), full=()) -> re.Pattern:
     names = set(names)
     patterns = [r"(?<![\w./-])(?:" + alternatives(names) + ")"] if names else []
     if checkouts and full:
-        patterns.append("/(?:" + alternatives(checkouts) + ")/(?:" + alternatives(full) + ")")
+        patterns.append(r"(?<![\w./~-])(?:" + alternatives(checkouts) + ")/(?:" + alternatives(full) + ")")
     # ASCII boundaries: prose such as scripts/x.pyを変更する ends the path.
     return re.compile("(?:" + ("|".join(patterns) or r"(?!)") + r")(?![\w/-]|\.[\w])", re.A)
+
+
+# Extensionless root files by convention; any other capitalized word is prose.
+CONVENTIONAL_ROOT = (r"(?:Makefile|GNUmakefile|Dockerfile|Containerfile|Gemfile|Rakefile|Procfile|Pipfile"
+                     r"|Brewfile|Justfile|justfile|Vagrantfile|Jenkinsfile|LICENSE|COPYING|NOTICE|AUTHORS"
+                     r"|CODEOWNERS|README|CHANGELOG|CONTRIBUTING|VERSION)")
 
 
 def created_paths(scope: str, tracked, checkouts=()) -> set[str]:
     """Explicit file-creation clauses, not arbitrary missing path mentions."""
     paths = set()
     # A path spelled through a checkout, as ~/harness/agent-harness/x.py, is x.py.
-    through = re.compile(r"[~/].*?/(?:" + "|".join(map(re.escape, checkouts)) + ")/(.+)") if checkouts else None
+    through = re.compile("(?:" + "|".join(map(re.escape, checkouts)) + ")/(.+)") if checkouts else None
     directories = {parent.as_posix() for name in tracked for parent in PurePosixPath(name).parents}
     suffixes = {PurePosixPath(name).suffix for name in tracked} - {""}
     token = r"[\w.-]+(?:/[\w.-]+)*"
@@ -309,7 +324,7 @@ def created_paths(scope: str, tracked, checkouts=()) -> set[str]:
     # c.py', leave the verb governing each later member.
     # An unquoted member is path-like or a conventional root file, so a prose
     # word cannot extend the list.
-    listed = r"(?:(?:\x60[^\x60\n]+\x60|\"[^\"\n]+\"|'[^'\n]+'|[\w-]*[./][\w./-]*|[A-Z][a-z]*file|[A-Z]{5,})\s*(?:,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+))*"
+    listed = r"(?:(?:\x60[^\x60\n]+\x60|\"[^\"\n]+\"|'[^'\n]+'|[\w-]*[./][\w./-]*|" + CONVENTIONAL_ROOT + r")\s*(?:,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+))*"
     # 'Add' alone also means appending to something, so it creates a file
     # only when it says so, as in 'Add a new file' or 'Add script x.py'.
     # A colon may introduce the paths, as in 'Create a new file: x.py'.
@@ -325,14 +340,16 @@ def created_paths(scope: str, tracked, checkouts=()) -> set[str]:
     # A list item continues a clause that introduces the list with a colon,
     # as in 'Create the following files:' followed by bullets.
     item = r"[ \t]*(?:[-*+]|\d+[.)])[ \t]+"
-    introduced = re.compile(r"([^\n]*:)[ \t]*\n(?:" + item + r"[^\n]*\n)*" + item + r"[\x60\"']?$")
+    introduced = re.compile(r"([^\n]*:)[ \t]*\n(?:[ \t]*\n)*(?:" + item + r"[^\n]*\n(?:[ \t]*\n)*)*"
+                            + item + r"[\x60\"']?$")
     negative = re.compile(r"(?:\b(?:not|never|no|without|avoid|cannot)|n't)\s+(?:\w+\s+)?$", re.I)
     # A wrapped line continues its clause; a blank line, list item or heading ends it.
     clause_end = r"[;.!?](?:\s|$)|\n\s*\n|\n[ \t]*(?:[-*+]|\d+[.)]|#+)[ \t]"
     candidates = r"`([^`\n]+)`|(?<![\w./*?\[\]~-])(~?/?" + token + r")(?![\w./*?\[\]-])"
     for match in re.finditer(candidates, scope, re.A):
         raw = (match.group(1) or match.group(2)).rstrip(".")
-        name = through.match(raw).group(1) if through and through.match(raw) else raw
+        name = through.fullmatch(raw).group(1) if through and through.fullmatch(raw) else raw
+        name = name[2:] if name.startswith("./") else name
         if name.startswith(("~", "/")):
             continue  # Outside every checkout, so no repository file.
         if any(char in name for char in "*?[]") or name.endswith("/"):
@@ -345,7 +362,7 @@ def created_paths(scope: str, tracked, checkouts=()) -> set[str]:
         # as harness.farm.spec names no file even with a known extension.
         path = PurePosixPath(name)
         in_directory = path.parent.as_posix() in directories and (
-            "/" in name or re.fullmatch(r"[A-Z][a-z]*file|[A-Z]{5,}", name)
+            "/" in name or re.fullmatch(CONVENTIONAL_ROOT, name)
             or (re.fullmatch(r"\.[A-Za-z][\w.-]*", name) and name not in suffixes))
         dotted = "/" not in name and name.count(".") > 1 and (
             PurePosixPath(name.replace(".", "/")).parent.as_posix() in directories)
@@ -943,13 +960,14 @@ def active_contracts(root: Path) -> list[dict]:
     return contracts
 
 
-def conflicts(paths, contracts, *, except_lane=None):
+def conflicts(paths, contracts, *, spec=None, except_lane=None):
     collision = farm_modules()[1]
     # Derivation names another Spec that mentions a seed literally; owning
-    # that whole file contends with its open lane's notes grant, which a
-    # wildcard such as docs/specs/** does not.
+    # that whole file contends with its open lane's notes grant, in either
+    # direction, which a wildcard such as docs/specs/** does not.
     return [c["lane"] for c in contracts if c["lane"] != except_lane and not c.get("error")
-            and (collision._colliding(paths, c["owned_paths"]) or c.get("spec") in paths)]
+            and (collision._colliding(paths, c["owned_paths"]) or c.get("spec") in paths
+                 or spec in c["owned_paths"])]
 
 
 def ready_rows(root: Path):
@@ -960,7 +978,7 @@ def ready_rows(root: Path):
     return [r for r in sorted(rows, key=lambda r: (r["p"], r["id"]))
             if r["status"] == "open" and r["id"] not in busy
             and all(by_id[d]["status"] == "done" for d in r["depends_on"])
-            and not conflicts(specs[r["spec"]].owned_paths, lanes)]
+            and not conflicts(specs[r["spec"]].owned_paths, lanes, spec=r["spec"])]
 
 
 def contract_for(root: Path, identity: str, lane: str, *, committed=True) -> str:
@@ -1027,7 +1045,7 @@ def validate_lane(root: Path, lane: str, rows, specs):
     spec = specs[row["spec"]]
     # The contract is the lane's ownership: the controller may narrow it from
     # the Spec's Owned paths (sections 2.6, 5.4), and the farm grants that.
-    others = conflicts(current["owned_paths"], active, except_lane=lane)
+    others = conflicts(current["owned_paths"], active, spec=current.get("spec"), except_lane=lane)
     if others:
         raise V3Error(f"lane {lane}: ownership overlaps {', '.join(others)}")
     if any(c["lane"] != lane and c["row_id"] == row["id"] for c in active):

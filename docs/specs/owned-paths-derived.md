@@ -139,3 +139,10 @@ can fall back to an old or empty Owned paths body. A candidate whose Owned
 paths literally name an open lane's Spec, as derivation does for a Spec that
 mentions a seed, conflicts with that lane; a wildcard such as `docs/specs/**`
 still does not.
+
+Review round 13: a checkout is matched by its actual location, absolute or
+home-relative, so `/tmp/agent-harness/...` or `~/other/agent-harness/...` is
+skipped. A lane whose Owned paths literally name a candidate's Spec conflicts
+with it too. A creation list may follow its colon after blank lines, a
+`./` spelling is created as its repository path, and only named conventional
+root files such as `Makefile` or `LICENSE` qualify, not any capitalized word.
