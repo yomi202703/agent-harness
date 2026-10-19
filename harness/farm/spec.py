@@ -67,6 +67,26 @@ def check_lane(repo, lane, contract, entry):
         V3.validate_lane(Path(repo), lane, *V3.load(Path(repo)))
 
 
+APPROVALS = {"approve", "approved", "yes", "ok", "okay", "lgtm", "land", "merge", "go",
+             "はい", "了解", "承認", "承認する", "承認します", "承認です", "お願いします",
+             "取り込む", "取り込み", "取り込みましょう", "取り込んで", "取り込んでください",
+             "本体に入れる", "本体に入れて", "本体に入れてください"}
+FILLER = {"it", "landing", "the", "lane", "please", "ahead", "now"}
+
+
+def approves(answer, lane):
+    """Only an explicit affirmative is permission.
+
+    Every word must be an approval word or filler, so a refusal, a condition or
+    prose that merely contains an approval word stops landing.
+    """
+    text = answer.strip().casefold()
+    text = text.removeprefix(f"{lane.casefold()}は")
+    words = [w for w in re.split(r"[\s、,;:.!?。！？]+", text) if w]
+    return (bool(words) and all(w in APPROVALS or w in FILLER for w in words)
+            and any(w in APPROVALS for w in words))
+
+
 def preflight(repo, contract, entry, head, args):
     bound = binding(repo, contract, entry)
     if bound is None:
@@ -82,13 +102,7 @@ def preflight(repo, contract, entry, head, args):
             or item.get("status") != "answered" or not item.get("answer", "").strip()
             or row["id"] not in item.get("rows", []) or head not in item.get("evidence", [])):
         raise ValueError("owner input must be an answered LANDING request for this row and lane head")
-    # Only an explicit affirmative is permission. Do not guess the meaning of
-    # arbitrary prose, conditions or a refusal containing an approval word.
-    answer = item["answer"].strip().casefold().rstrip(".!。！").strip()
-    answer = answer.removeprefix(f"{contract.lane.casefold()}は").lstrip("、, \t\u3000")
-    if answer not in {"approve", "approved", "yes", "ok", "land", "merge",
-                      "取り込む", "取り込み", "取り込みましょう", "本体に入れる",
-                      "承認", "承認する", "承認します"}:
+    if not approves(item["answer"], contract.lane):
         raise ValueError("owner's LANDING answer does not explicitly approve landing; "
                          "an affirmative answer such as 'approve', 'OK' or '取り込む' is required")
     if not args.outcome or not args.note or not args.note.strip():
