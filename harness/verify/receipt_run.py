@@ -17,7 +17,6 @@ checkout also execute. Receipt values never contain env secrets.
 """
 from __future__ import annotations
 
-import argparse
 import datetime as dt
 import hashlib
 import json
@@ -58,12 +57,31 @@ def git(cwd: Path, *args: str) -> bytes:
     return result.stdout.rstrip(b"\n")
 
 
+def shell_script(args: list[str]) -> str | None:
+    """The command string of a shell's arguments (`-c`, `-lc`, `-e -c`, `-o x -c`)."""
+    command = False
+    index = 0
+    while index < len(args) and args[index][:1] in {"-", "+"} and args[index] not in {"-", "--"}:
+        arg = args[index]
+        if arg.startswith("--"):
+            index += 2 if arg in {"--rcfile", "--init-file"} else 1
+            continue
+        command = command or "c" in arg[1:]
+        index += 2 if arg[1:].endswith("o") or arg[1:].endswith("O") else 1
+    if index < len(args) and args[index] == "--":
+        index += 1
+    return args[index] if command and index < len(args) else None
+
+
 def tokens(argv: list[str]) -> list[str]:
     words = list(argv)
     for index, arg in enumerate(argv[:-1]):
-        if arg == "-c" and index and Path(argv[index - 1]).name in {"sh", "bash", "zsh"}:
+        if Path(arg).name in {"sh", "bash", "zsh", "dash", "ksh"}:
+            script = shell_script(argv[index + 1:])
+            if script is None:
+                continue
             try:
-                words.extend(shlex.split(argv[index + 1]))
+                words.extend(shlex.split(script))
             except ValueError:
                 pass  # Shell syntax errors are still executed and reported.
     return words
@@ -358,21 +376,36 @@ def run(argv: list[str], *, cwd: Path, out: Path | None = None,
     return receipt
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("--force", action="store_true", help="run even with a matching receipt (landing)")
-    parser.add_argument("--live", action="store_true", help="always run entries that read outside state")
-    parser.add_argument("--input", action="append", default=[], type=Path,
-                        help="additional external file/directory dependency")
-    parser.add_argument("command", nargs=argparse.REMAINDER)
-    args = parser.parse_args()
-    command = args.command[1:] if args.command[:1] == ["--"] else args.command
-    if not command:
-        parser.error("a command is required after --")
+USAGE = ("run.sh: usage: run.sh --out <receipt.json> [--force] [--live] "
+         "[--input <path>]... -- <command> [args...]")
+
+
+def main(args: list[str]) -> int:
+    # The interface run.sh has always had: options, `--`, then the command;
+    # anything else is refused before the command runs.
+    out, force, live, inputs = "", False, False, []
+    while args and args[0] != "--":
+        option = args.pop(0)
+        if option in {"--out", "--input"}:
+            value = args.pop(0) if args else ""
+            if option == "--out":
+                out = value
+            elif value:
+                inputs.append(Path(value))
+        elif option == "--force":
+            force = True
+        elif option == "--live":
+            live = True
+        else:
+            print(f"run.sh: unexpected argument: {option}", file=sys.stderr)
+            return 2
+    command = args[1:]
+    if not out or not command:
+        print(USAGE, file=sys.stderr)
+        return 2
     try:
-        receipt = run(command, cwd=Path.cwd(), out=args.out, force=args.force,
-                      live=args.live, inputs=args.input)
+        receipt = run(command, cwd=Path.cwd(), out=Path(out), force=force,
+                      live=live, inputs=inputs)
     except OSError as exc:
         print(f"run.sh: could not write receipt: {exc}", file=sys.stderr)
         return 1
@@ -381,4 +414,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
