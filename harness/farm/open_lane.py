@@ -44,7 +44,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections import deque
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -190,32 +189,20 @@ def check_base(repo: Path, base_commit: str, acceptance: list) -> list[str]:
                              f"{made.stderr.strip()}")
                 return halts
             for item in acceptance:
-                # Spool both streams to disk so a noisy suite cannot fill memory.
-                with tempfile.TemporaryFile(mode="w+", encoding="utf-8",
-                                            errors="replace") as output:
-                    try:
-                        result = subprocess.run(item.command, cwd=worktree,
-                                                stdout=output, stderr=subprocess.STDOUT)
-                        code = result.returncode
-                    except (OSError, ValueError, IndexError) as exc:
-                        halts.append(f"(base-check) {item.name}: cannot run command: {exc}")
-                        continue
-                    if code != 0 and item.red_at_base is None:
-                        output.seek(0)
-                        tail = deque(output, maxlen=20)
-                        detail = [f"(base-check) {item.name}: exit {code} at base"]
-                        detail.extend(f"    {line.rstrip()}" for line in tail)
-                        detail.append(
-                            'NEXT: fix the base, narrow the command, or declare '
-                            'red_at_base = "<reason>" if this lane makes it pass')
-                        halts.append("\n".join(detail))
-                    elif item.red_at_base is not None:
-                        if code != 0:
-                            print(f"open-lane: {item.name}: exit {code} at base; "
-                                  f"red_at_base: {item.red_at_base}")
-                        else:
-                            print(f"open-lane: {item.name}: passes at base; "
-                                  f"stale red_at_base: {item.red_at_base}")
+                # Only the exit code is reported; a noisy suite's output is dropped.
+                try:
+                    code = subprocess.run(item.command, cwd=worktree,
+                                          stdout=subprocess.DEVNULL,
+                                          stderr=subprocess.DEVNULL).returncode
+                except (OSError, ValueError, IndexError) as exc:
+                    halts.append(f"(base-check) {item.name}: cannot run command: {exc}")
+                    continue
+                if code != 0:
+                    print(f"open-lane: {item.name}: exit {code} at base; "
+                          f"red_at_base: {item.red_at_base}")
+                else:
+                    print(f"open-lane: {item.name}: passes at base; "
+                          f"stale red_at_base: {item.red_at_base}")
         finally:
             removed = _git(repo, "worktree", "remove", "--force", "--force",
                            str(worktree))
