@@ -246,6 +246,13 @@ def owned_globs(text: str) -> list[str]:
     return list(dict.fromkeys(patterns))
 
 
+def literal_glob(path: str) -> str:
+    """An Owned paths glob matching this file name, which may hold glob syntax."""
+    # `*` and `?` match themselves inside a class; a bracket, backslash or
+    # backtick cannot be spelled in a farm glob bullet, so one `?` stands in.
+    return re.sub(r"[*?]|[][\\`]", lambda m: f"[{m[0]}]" if m[0] in "*?" else "?", path)
+
+
 def farm_modules():
     # Reuse the existing glob and collision semantics, including their
     # conservative refusal when an intersection cannot be ruled out.
@@ -601,7 +608,7 @@ def derived_owned_paths(root: Path, text: str) -> list[str]:
 
 def validate_owned_paths(root: Path, patterns: list[str], scope: str):
     tracked = tracked_files(root)
-    created = created_paths(scope, tracked, checkout_names(root))
+    created = {literal_glob(p) for p in created_paths(scope, tracked, checkout_names(root))}
     matcher = farm_modules()[0]
     for pattern in patterns:
         if pattern not in created and not any(matcher.matches(name, [pattern]) for name in tracked):
@@ -1339,7 +1346,7 @@ def reply_scope(text: str) -> str:
 def execution_header(text: str, *, paths: list[str], acceptance=None) -> str:
     """Supply execution metadata while preserving the entire original reply."""
     parts = sections(text)
-    paths_text = "\n".join(f"- `{p}`" for p in paths)
+    paths_text = "\n".join(f"- `{literal_glob(p)}`" for p in paths)
     # An empty Owned paths heading is still present; only its path bullets,
     # annotated ones included, are replaced, so other prose stays.
     if "Owned paths" in parts and all(parts.get(h, "").strip() for h in HEADINGS if h != "Owned paths"):
