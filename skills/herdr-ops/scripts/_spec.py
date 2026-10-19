@@ -54,16 +54,27 @@ def landing_input(worktree, identity, lane, commit, evidence):
         finally:
             V3.queue_lock = lock
         changed = [(p, old) for p, old, new in zip(paths, before, snapshot()) if old != new]
+        committed = V3.git(root, "show", f"HEAD:{V3.INPUTS}", check=False).stdout.decode()
+        if not changed and f'"id": "{item["id"]}"' not in committed:
+            # A request an earlier run left uncommitted reads as unchanged now;
+            # it is still this request's write, so commit what differs from HEAD.
+            dirty = V3.git(root, "status", "--porcelain", "-z", "--", *paths).stdout
+            changed = [(p, old) for p, old in zip(paths, before) if f" {p}\0".encode() in dirty]
         names = [p for p, _ in changed]
         if names:
+            tracked = V3.git(root, "ls-files", "-z", "--", *names).stdout.decode().split("\0")
+            new_names = [n for n in names if n not in tracked]
             try:
-                V3.git(root, "add", "--", *names)
+                if new_names:
+                    V3.git(root, "add", "--", *new_names)
                 V3.git(root, "commit", "--only", "-m",
                        f"Request owner landing for {identity} at {commit}", "--", *names)
             except BaseException:
                 # An uncommitted request would make a retry look unchanged;
-                # undo it so the retry registers and commits it again.
-                V3.git(root, "reset", "-q", "--", *names, check=False)
+                # undo it so the retry registers and commits it again. A failed
+                # --only commit leaves the index of tracked paths as it was.
+                if new_names:
+                    V3.git(root, "rm", "-q", "--cached", "--", *new_names, check=False)
                 for name, old in changed:
                     if old is None:
                         (root / name).unlink(missing_ok=True)
