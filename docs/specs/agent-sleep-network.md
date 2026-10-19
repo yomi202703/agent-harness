@@ -41,3 +41,9 @@ Do not add kept tests.
 ## Execution notes
 
 Admitted 2026-10-19 on the owner's word as a row to think about; the controller escalates it as acceptance-missing until its behaviour is settled.
+
+Implemented 2026-10-20 (lane 223110-1):
+
+- Default state directory: `~/.local/state/agent-harness/infrastructure`, outside every worktree and shared by them.
+- Periodic run: the launchd agent template `harness/config/infrastructure-monitor.plist` runs `monitor.py once` at load and every 60 seconds without preventing sleep. Installing it writes `~/Library/LaunchAgents` outside this tree, so the owner installs it once from the stable checkout with the steps in `harness/config/infrastructure-monitor.md`. Until then nothing observes on a schedule and `status` reports `UNKNOWN`, never a stale `ONLINE`.
+- The probe is one TCP connection to `1.1.1.1:443` with a three-second timeout; sleep uses the Mach continuous and absolute clocks; the boot identifier is `kern.bootsessionuuid`.

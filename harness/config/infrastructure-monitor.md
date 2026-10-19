@@ -44,7 +44,10 @@ PY
 launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/local.agent-harness.infrastructure-monitor.plist"
 ```
 
-The template is inert until rendered and bootstrapped. It schedules observations
+The template is inert until rendered and bootstrapped. Installing it changes
+machine state outside this tree, so the owner runs these steps once, after this
+monitor lands on main; no harness command installs it. Until then no observation
+is scheduled and `status` reports `UNKNOWN`, never a stale `ONLINE`. It schedules observations
 while the user is logged in; reboot detection happens on the first observation
 after login. Installing it does not change worker timeout or retry policy.
 
