@@ -171,3 +171,8 @@ still be narrower, so changed paths must fall within both.
 Review round 18: a root expression counts only at the start of a path, so
 `skills/{name}/scripts/check_todo.py` names another file, and `$HOME`,
 `$TMPDIR` and similar home or temporary prefixes are not the repository root.
+
+Review round 19: a Japanese creation clause counts, as in
+`scripts/new_guard.py を新規作成する`, a list joined by `と` or `、` before
+`を作成する`, or `新規ファイル:` before the path; a verb negated after it, as
+`作成しない` or `作らない`, does not, and `。` ends a clause.
