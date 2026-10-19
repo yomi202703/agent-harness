@@ -290,20 +290,41 @@ def checkout_names(root: Path) -> set[str]:
     return spelled
 
 
-def named_file_pattern(names, checkouts=(), full=()) -> re.Pattern:
+def alternatives(items) -> str:
+    return "|".join(re.escape(item) for item in sorted(set(items), key=lambda n: (-len(n), n)))
+
+
+def root_variables(content: str, checkouts=()) -> set[str]:
+    """Variables a file assigns from a root expression, such as
+    ROOT="$(cd "$(dirname "$0")/.." && pwd)", top="$(git rev-parse --show-toplevel)",
+    ROOT = Path(__file__).resolve().parents[1] or H=~/harness/agent-harness.
+    A variable the file does not assign, as $SKILL_DIR or $VENV from the
+    environment, may hold any directory, so it names no repository root."""
+    homes = {"$HOME/" + name[2:] for name in checkouts if name.startswith("~/")}
+    homes |= {"${HOME}/" + name[2:] for name in homes}
+    sources = [r"git\s+rev-parse\s+--show-toplevel", r"\bdirname\b", r"\bpwd\b",
+               r"__file__", r"BASH_SOURCE"]
+    if checkouts:
+        sources.append(r"(?<![\w./~-])(?:" + alternatives({*checkouts, *homes}) + r")/?(?=[\"'\s]|$)")
+    source = re.compile("|".join(sources))
+    assignment = (r"(?:^|;)[ \t]*(?:(?:export|local|readonly)\s+)?([A-Za-z_]\w*)"
+                  r"(?:[ \t]*:[ \t]*[\w\[\]., |]+?)?[ \t]*=(?!=)([^\n;]*)")
+    return {match.group(1) for match in re.finditer(assignment, content, re.M)
+            if source.search(match.group(2))}
+
+
+def named_file_pattern(names, checkouts=(), full=(), roots=()) -> re.Pattern:
     # Full paths and bare filenames are distinct: naming other/check.py must
     # not also select scripts/check.py. A final prose period is punctuation.
     # A repository path in full may also be spelled through a checkout, as in
     # ~/harness/agent-harness/scripts/check.py or ~/harness/agent-harness/README.md.
-    def alternatives(items):
-        return "|".join(re.escape(item) for item in sorted(set(items), key=lambda n: (-len(n), n)))
     # A caller may build the path from a root expression, as in
-    # "$ROOT/scripts/check.py", $(git rev-parse --show-toplevel)/scripts/check.py,
-    # $(dirname "$0")/check.py or f"{ROOT}/scripts/check.py"; a directory
-    # name before the slash, or a home or temporary directory such as
-    # $HOME/scripts/check.py, still selects another file.
-    rooted = (r"(?<![\w./$-])(?!\$?\{?(?:HOME|TMPDIR|TMP|TEMP|USERPROFILE)\b)"
-              r"(?:\$\w+|\$?\{[^{}\n]*\}|\$\([^\n]*\))[\"']?/")
+    # $(git rev-parse --show-toplevel)/scripts/check.py or $(dirname "$0")/check.py,
+    # or from a variable in roots, as "$ROOT/scripts/check.py" or
+    # f"{ROOT}/scripts/check.py"; a directory name before the slash, or any
+    # other variable such as $HOME or $SKILL_DIR, still selects another file.
+    variables = r"\$(?:" + alternatives(roots) + r")\b|\$?\{(?:" + alternatives(roots) + r")\}|" if roots else ""
+    rooted = r"(?<![\w./$-])(?:" + variables + r"\$\([^\n]*\))[\"']?/"
     # An empty alternation would match everywhere, so it matches nothing.
     names = set(names)
     patterns = [r"(?:(?<![\w./-])|" + rooted + ")(?:" + alternatives(names) + ")"] if names else []
@@ -488,7 +509,6 @@ def derived_owned_paths(root: Path, text: str) -> list[str]:
                 modules.add(path.stem)
             if path.name == "__init__.py":
                 modules.add(path.parent.as_posix().replace("/", "."))
-    references = named_file_pattern(names, checkouts, seeds)
     owned = set(seeds)
     for name in files:
         path = root / name
@@ -504,9 +524,10 @@ def derived_owned_paths(root: Path, text: str) -> list[str]:
         relative_names = {relative for seed in seeds
                           if referring(relative := os.path.relpath(seed, here.as_posix())) or seed in siblings}
         local = {PurePosixPath(seed).stem for seed in siblings if seed.endswith(".py")}
-        if (references.search(content)
+        roots = root_variables(content, checkouts)
+        if (named_file_pattern(names, checkouts, seeds, roots).search(content)
                 or (name.endswith(".py") and (modules | local).intersection(imported_modules(content, name)))
-                or (relative_names and named_file_pattern(relative_names).search(content))):
+                or (relative_names and named_file_pattern(relative_names, roots=roots).search(content))):
             owned.add(name)
     return sorted(owned)
 
