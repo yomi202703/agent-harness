@@ -5,18 +5,19 @@ Required: --worktree --base --commit --row --round --out-dir.
 V3 rows supply their Spec; --unit is needed only for legacy/v2 rows.
 The client is fixed by the loop round: odd rounds a bare Opus, even rounds
 ChatGPT (round 1 Opus, round 2 ChatGPT, then alternating). Neither has
-earlier context. Both get the same collected material: the row, the decision
-unit, the diff base..commit, the full text at the commit of every changed
-file, and the tracked files that call into or are called by them (Python
-imports both ways and literal mentions of a changed file's name in code).
-Only the state after the change is shown: the diff omits the text of a deleted
-file, a deleted file is listed by name, and a deleted file seeds only the
-files that still call it (d-ah-20261016-164935). Every collected related file is
-included in full; no size cap drops material.
-ChatGPT material is packed at file boundaries into separate conversations,
-each repeating the row, authority and diff under a note naming the part and
-closed by an end line so the app's trim cannot reach a file. All
-parts must answer completely; their findings are combined, identical ones once. The packing target never cuts a file or header.
+earlier context. The first message holds the row, implementation authority,
+referenced documents and diff with surrounding context. Answers name further
+repository paths in `need`; their complete text comes from the judged commit,
+in the same conversation. Opus resumes its session with identical read-only
+limits; ChatGPT replies to its issued conversation id. Findings become final
+only after an answer has complete=true and need=[]. A repeated request stops
+as incomplete. Every prompt, answer, request and session id is saved.
+
+The conversation budget counts UTF-8 prompt and response bytes. Material past
+100,000 bytes starts separate conversations, each repeating the shared row,
+authority and diff; requested files are packed whole, without truncation, as
+on main (d-ah-20261019-215321). Indivisible header/file sections may exceed the
+packing target. Every split must finish; identical final findings combine once.
 
 The bare agent runs `claude -p` in an empty directory with WebSearch and
 WebFetch limited to the arXiv API, no other tool, no subagent, no settings,
@@ -31,8 +32,8 @@ preflight for oversized material. Its argv and environment remain subject to
 OS limits; material is never truncated.
 
 The answer must be the JSON object of SCHEMA with `complete` true. A client
-that fails, times out or answers `complete` false is `outside_incomplete`;
-an answer that cannot be parsed into that shape is `outside_unreadable`.
+that fails, times out or answers `complete` false without further requests is
+`outside_incomplete`; an answer that cannot be parsed into that shape is `outside_unreadable`.
 Both are machinery errors that stop the loop and are never read as no
 findings (R6). Findings come back in review_summary's finding shape.
 
@@ -50,8 +51,8 @@ import os
 from pathlib import Path
 import re
 import subprocess
-import tempfile
 import time
+import uuid
 
 import _common as C
 import _worker_failure as F
@@ -59,11 +60,8 @@ import _worker_failure as F
 VERB = "outside_check"
 SCRIPTS = Path(__file__).resolve().parent
 CHATGPT_CLIENT = SCRIPTS.parents[1] / "chatgpt-app/scripts/client.py"
-CODE_SUFFIXES = (".py", ".sh", ".js", ".ts", ".mjs", ".toml")
-# Names every tree repeats; a mention of one is not a call.
-GENERIC_NAMES = {"README.md", "SKILL.md", "AGENTS.md", "CLAUDE.md", "__init__.py", "conftest.py",
-                 "TODO.jsonl", "run.py", "main.py", "client.py"}
 DEFAULT_TIMEOUT_MS = 30 * 60 * 1000
+CONVERSATION_BUDGET_BYTES = 100_000
 # A prompt target for the app's insertion/check stage, independent of
 # argv/CDP transport limits. The owner chose 450,000 bytes (d-ah-20261019-170502):
 # every recorded send of 595,459 characters or more got no saved conversation
@@ -78,8 +76,10 @@ OPUS_DISALLOWED = ("Agent", "Task", "Bash", "Read", "Edit", "Write", "MultiEdit"
                    "Glob", "Grep", "Skill", "TodoWrite", "WebFetch(domain:github.com)",
                    "WebFetch(domain:api.github.com)", "WebFetch(domain:raw.githubusercontent.com)",
                    "WebFetch(domain:gist.github.com)")
-SCHEMA = {"type": "object", "additionalProperties": False, "required": ["complete", "findings"],
-          "properties": {"complete": {"type": "boolean"}, "findings": {"type": "array", "items": {
+SCHEMA = {"type": "object", "additionalProperties": False, "required": ["complete", "findings", "need"],
+          "properties": {"complete": {"type": "boolean"},
+                         "need": {"type": "array", "items": {"type": "string"}},
+                         "findings": {"type": "array", "items": {
               "type": "object", "additionalProperties": False,
               "required": ["severity", "path", "line", "finding"],
               "properties": {"severity": {"enum": ["blocking", "minor"]}, "path": {"type": "string"},
@@ -157,72 +157,8 @@ def show(worktree, commit, path):
         return None
 
 
-def imports(text):
-    names = set()
-    for match in re.finditer(r"^\s*(?:from\s+([\w.]+)\s+import|import\s+([\w., ]+))", text, re.M):
-        for module in (match[1] or match[2] or "").split(","):
-            module = module.strip().split(" ")[0]
-            if module:
-                names.add(module.split(".")[-1])
-                names.add(module.split(".")[0])
-    return names
-
-
-
-def qualified_mention(path, text):
-    """Qualified literal paths remain evidence even for generic client.py names."""
-    parts = Path(path).parts
-    return any(re.search(r"(?<![\w./-])" + re.escape("/".join(parts[index:])) + r"(?![\w./-])", text)
-               for index in range(len(parts) - 1))
-
-
-def related_files(worktree, commit, changed, base=None, deleted=()):
-    """Tracked files calling into or called by the changed files, nearest first.
-
-    A deleted file seeds only its callers: they still exist and may now break,
-    while what it called is no part of the state after the change.
-    """
-    tracked = [p for p in git(worktree, "ls-tree", "-r", "--name-only", commit).splitlines() if p]
-    texts = {}
-    for path in tracked:
-        if path.endswith(CODE_SUFFIXES):
-            text = show(worktree, commit, path)
-            if text is not None:
-                texts[path] = text
-    stems = {}
-    for path in tracked:
-        if path.endswith(".py"):
-            stems.setdefault(Path(path).stem, []).append(path)
-    related = []
-    for path in changed:
-        name, stem = Path(path).name, Path(path).stem
-        text = texts.get(path) or show(worktree, commit, path)
-        if text is None and base:
-            text = show(worktree, base, path)
-        text = text or ""
-        called = [] if path in deleted else [p for module in sorted(imports(text)) for p in stems.get(module, [])]
-        called += [] if path in deleted else [p for p in tracked if p.endswith(CODE_SUFFIXES) and (
-            qualified_mention(p, text) or (Path(p).name not in GENERIC_NAMES and Path(p).name != name
-                and re.search(r"(?<![\w.-])" + re.escape(Path(p).name) + r"(?![\w-])", text)))]
-        callers = []
-        for other, body in texts.items():
-            if path.endswith(".py") and stem in imports(body):
-                callers.append(other)
-            elif qualified_mention(path, body) or (name not in GENERIC_NAMES
-                    and re.search(r"(?<![\w.-])" + re.escape(name) + r"(?![\w-])", body)):
-                callers.append(other)
-        for other in sorted(set(called + callers), key=lambda p: (Path(p).parent != Path(path).parent, p)):
-            if other not in changed and other not in related:
-                related.append(other)
-    return related, texts
-
-
 def material_sections(worktree, base, commit, row, unit):
-    """The shared row/authority/diff header, whole file sections and summary.
-
-    Keep boundaries from collection; source text can itself contain section
-    headings, so a rendered material must never be split by matching them.
-    """
+    """Collect initial context; keep document boundaries for whole-file packing."""
     queue = show(worktree, commit, "docs/TODO.jsonl") or ""
     rows = [json.loads(line) for line in queue.splitlines() if line.strip()]
     matches = [r for r in rows if isinstance(r, dict) and r.get("id") == row]
@@ -231,30 +167,43 @@ def material_sections(worktree, base, commit, row, unit):
     decision = show(worktree, commit, authority_path)
     if len(matches) != 1 or decision is None:
         raise Incomplete("the row or its implementation authority is not readable at the judged commit")
-    diff = git(worktree, "diff", "--irreversible-delete", f"{base}..{commit}")
+    diff = git(worktree, "diff", "--irreversible-delete", "--unified=20", f"{base}..{commit}")
     changed = [p for p in git(worktree, "diff", "--name-only", "--no-renames", f"{base}..{commit}").splitlines() if p]
     deleted = set(git(worktree, "diff", "--name-only", "--no-renames", "--diff-filter=D", f"{base}..{commit}").splitlines())
-    related, texts = related_files(worktree, commit, changed, base, deleted)
     parts = ["ROW:\n" + json.dumps(matches[0], ensure_ascii=False, indent=1),
              f"AUTHORITY ({authority_path}):\n" + decision, f"DIFF {base}..{commit}:\n" + diff]
     if deleted:
-        parts.append("DELETED FILES (names only; the state after the change is what is judged):\n"
+        parts.append("DELETED FILES (names only; judge the state after the change):\n"
                      + "\n".join(sorted(deleted)))
-    header = "\n\n".join(parts)
-    files = []
-    for path in changed:
-        if path in deleted:
+    # Include the decision when a legacy authority or explicit unit names it,
+    # and documents explicitly referenced by that authority. Full source files
+    # and callers are collected only when the checker asks for them.
+    documents = {}
+    unit_path = f"docs/decisions/units/{unit}.md" if unit else None
+    if unit_path and unit_path != authority_path:
+        body = show(worktree, commit, unit_path)
+        if body is None:
+            raise Incomplete(f"decision {unit_path} is not readable at the judged commit")
+        documents[unit_path] = body
+    # A Spec may name its decisions by id rather than Markdown path. Load
+    # those first so their amended documents are part of the first message.
+    candidates = [f"docs/decisions/units/{identity}.md"
+                  for identity in re.findall(r"\bd-ah-\d{8}-[\w-]+", decision)]
+    for path in candidates:
+        if path != authority_path and path not in documents:
+            body = show(worktree, commit, path)
+            if body is not None:
+                documents[path] = body
+    references = decision + "\n" + "\n".join(documents.values())
+    for path in re.findall(r"[\w./-]+\.md\b", references):
+        if path == authority_path or path in documents:
             continue
-        text = show(worktree, commit, path)
-        if text is None:
-            raise Incomplete(f"changed file {path} cannot be delivered as full text")
-        files.append(f"CHANGED FILE {path} (full text at {commit}):\n" + text)
-    for path in related:
-        text = texts.get(path) or show(worktree, commit, path)
-        if text is None:
-            raise Incomplete(f"related file {path} is not readable at the judged commit")
-        files.append(f"RELATED FILE {path} (calls into or is called by a changed file):\n" + text)
-    return header, files, {"changed": changed, "related": related, "omitted": []}
+        body = show(worktree, commit, path)
+        if body is not None:
+            documents[path] = body
+    files = [f"DOCUMENT {path} (full text at {commit}):\n{body}" for path, body in documents.items()]
+    return "\n\n".join(parts), files, {"changed": changed, "related": [], "omitted": [],
+                                         "initial_paths": [authority_path, *documents]}
 
 
 def material(worktree, base, commit, row, unit):
@@ -264,7 +213,7 @@ def material(worktree, base, commit, row, unit):
 
 
 def prompt(text):
-    return ("You are an outside check of one commit on a lane. You have no earlier context and you only "
+    return ("You are an outside check of one commit on a lane. Use the material in this conversation and only "
             "read; you cannot change anything. Perform both spec verification and bug finding against "
             "the row and authority (the Spec for v3, including Scope, Non-goals and acceptance even for "
             "edits under docs/specs/**). Check all three directions: "
@@ -276,18 +225,23 @@ def prompt(text):
             "explaining the defect; include those citations in the finding sentence. "
             "Web search and the arXiv API are available; no repository access.\n"
             "Answer with exactly one JSON object and nothing else: "
-            '{"complete": true, "findings": [{"severity": "blocking" or "minor", "path": "<repo path>", '
-            '"line": <line >= 1>, "finding": "<one sentence>"}]}. '
-            "Set complete to true only when you read all the material; no finding is an empty array.\n\n"
+            '{"complete": false, "findings": [{"severity": "blocking" or "minor", "path": "<repo path>", '
+            '"line": <line >= 1>, "finding": "<one sentence>"}], "need": ["<repo path>"]}. '
+            "Request further material in need using exact repository-relative file paths (no glob, "
+            "line ranges or prose). For definitions, callers or design passages, name the containing "
+            "files; their full text at the judged commit will be supplied. Set complete false while "
+            "need is nonempty. Findings are provisional until need is empty. Never request a file "
+            "already supplied in full. Set complete true only after reading all supplied material "
+            "and needing nothing more; no finding is an empty array.\n\n"
             + text)
 
 
 def part_note(index, count):
     """Tell one conversation of a split material what the others hold."""
     return (f"PART {index} OF {count}: this material was split by size across {count} separate "
-            "conversations. Each holds the same row, authority and diff; the changed and related "
+            "conversations. Each holds the same row, authority and diff; documents and requested "
             "files are divided between them, so a file absent here was sent to another part. "
-            "Do not report material as missing or unverifiable because it is not in this part. "
+            "Do not request or report material as missing because it is in another part. "
             + ("Judge the diff on its own here." if index == 1 else
                "Part 1 judges the diff on its own; report a defect only when a file in this part shows it."))
 
@@ -297,15 +251,16 @@ def part_end(index, count):
     return f"END OF PART {index} OF {count}."
 
 
-def chatgpt_parts(header, files):
+def chatgpt_parts(header, files, target=None):
     """Pack whole files in collection order, repeating the shared header.
 
     A material whose whole prompt fits is sent unchanged, byte for byte.
     Oversized indivisible sections still go whole, alone; the client's failure
     remains an incomplete check.
     """
+    target = target if target is not None else min(CONVERSATION_BUDGET_BYTES, CHATGPT_PROMPT_TARGET_BYTES)
     whole = "\n\n".join([header, *files])
-    if len(prompt(whole).encode("utf-8")) <= CHATGPT_PROMPT_TARGET_BYTES:
+    if len(prompt(whole).encode("utf-8")) <= target:
         return [whole]
     frame_bytes = 4 + len(part_note(2, 999).encode("utf-8")) + len(part_end(999, 999).encode("utf-8"))
     header_bytes = len(prompt(header).encode("utf-8")) + frame_bytes
@@ -313,7 +268,7 @@ def chatgpt_parts(header, files):
     size = header_bytes
     for section in files:
         section_bytes = 2 + len(section.encode("utf-8"))
-        if current and size + section_bytes > CHATGPT_PROMPT_TARGET_BYTES:
+        if current and size + section_bytes > target:
             groups.append(current)
             current, size = [], header_bytes
         current.append(section)
@@ -331,19 +286,30 @@ def opus_argv(binary):
     return [binary, "-p", "--safe-mode", "--output-format", "json", "--json-schema", json.dumps(SCHEMA, separators=(",", ":")),
             "--model", "opus", "--tools", OPUS_TOOLS, "--allowedTools", *OPUS_ALLOWED,
             "--disallowedTools", *OPUS_DISALLOWED, "--permission-mode", "dontAsk",
-            "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands",
-            "--no-session-persistence"]
+            "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands"]
 
 
-def ask_opus(text, timeout):
+def ask_opus(text, timeout, out_dir, session):
     binary = os.environ.get("HERDR_OPS_CLAUDE_BIN") or "claude"
-    with tempfile.TemporaryDirectory(prefix="ho-outside-") as empty:
-        try:
-            code, out, err = run_process(opus_argv(binary), stdin=prompt(text), timeout=timeout, cwd=empty)
-        except subprocess.TimeoutExpired:
-            raise Incomplete(f"bare Opus gave no answer within {timeout:.0f}s") from None
-        except OSError as exc:
-            raise Incomplete(f"bare Opus could not start: {exc}") from None
+    command = opus_argv(binary)
+    if session.get("id"):
+        command += ["--resume", session["id"]]
+    else:
+        session["id"] = str(uuid.uuid4())
+        command += ["--session-id", session["id"]]
+    # A stable empty directory and persistent session are necessary for resume.
+    # Every invocation repeats the same tool, settings and permission limits.
+    empty = Path(session["directory"]) / "opus-work"
+    empty.mkdir(exist_ok=True)
+    (Path(out_dir) / "session.json").write_text(json.dumps(session), encoding="utf-8")
+    try:
+        code, out, err = run_process(command, stdin=prompt(text), timeout=timeout, cwd=empty)
+    except subprocess.TimeoutExpired:
+        raise Incomplete(f"bare Opus gave no answer within {timeout:.0f}s") from None
+    except OSError as exc:
+        raise Incomplete(f"bare Opus could not start: {exc}") from None
+    (Path(out_dir) / "stdout.txt").write_text(out, encoding="utf-8")
+    (Path(out_dir) / "stderr.txt").write_text(err, encoding="utf-8")
     if code:
         raise Incomplete(f"bare Opus exited {code}: {err.strip()[-300:]}")
     try:
@@ -356,6 +322,8 @@ def ask_opus(text, timeout):
         raise Unreadable("bare Opus printed no result object")
     if data.get("is_error"):
         raise Incomplete("bare Opus reported an error")
+    if data.get("session_id") != session["id"]:
+        raise Incomplete("bare Opus did not confirm the requested session id")
     if isinstance(data.get("structured_output"), dict):
         return out, data["structured_output"]
     try:
@@ -377,13 +345,15 @@ CHATGPT_ISSUED_UNSETTLED = 11
 CHATGPT_FETCH_PAUSE_S = 60
 
 
-def ask_chatgpt(text, timeout, out_dir):
+def ask_chatgpt(text, timeout, out_dir, session):
     client = load_chatgpt()
     deadline = time.monotonic() + timeout
     ask = os.environ.get("HERDR_OPS_CHATGPT_ASK") or None
     message = prompt(text)
     try:
-        command = client.send_command(message, Path(out_dir) / "chatgpt-meta.json", timeout, ask=ask)
+        meta = Path(out_dir) / "chatgpt-meta.json"
+        command = (client.reply_command(session["id"], message, meta, timeout, ask=ask)
+                   if session.get("id") else client.send_command(message, meta, timeout, ask=ask))
     except OSError as exc:
         # A prompt-file client prepares the file before returning argv. A
         # refused write is a machinery error just like a refused process start.
@@ -397,7 +367,14 @@ def ask_chatgpt(text, timeout, out_dir):
         raise transport
     try:
         code, out, err = run_process(command, timeout=timeout + 60)
+        (Path(out_dir) / "send-stdout.txt").write_text(out, encoding="utf-8")
+        (Path(out_dir) / "send-stderr.txt").write_text(err, encoding="utf-8")
         conversation = client.conversation_id(out)
+        if session.get("id") and conversation and conversation != session["id"]:
+            raise Incomplete("chatgpt-app reply changed the conversation id")
+        if conversation:
+            session["id"] = conversation
+            (Path(out_dir) / "session.json").write_text(json.dumps(session), encoding="utf-8")
         if code and not (code == CHATGPT_ISSUED_UNSETTLED and conversation):
             raise Incomplete("chatgpt-app send: " + client.exit_hole(code, err))
         if not conversation:
@@ -415,6 +392,8 @@ def ask_chatgpt(text, timeout, out_dir):
         if exc.errno == errno.E2BIG:
             raise transport from None
         raise Incomplete(f"chatgpt-app could not start: {exc}") from None
+    (Path(out_dir) / "fetch-stdout.txt").write_text(out, encoding="utf-8")
+    (Path(out_dir) / "fetch-stderr.txt").write_text(err, encoding="utf-8")
     if code:
         raise Incomplete("chatgpt-app fetch: " + client.exit_hole(code, err))
     reply = client.latest_reply(client.read_fetch(out))
@@ -437,9 +416,128 @@ def findings_of(answer):
             raise Unreadable("a finding lacks severity, path, line or text")
         sentence = " ".join(item["finding"].split())
         rows.append(f"- [{item['severity']}] {item['path']}:{item['line']} {sentence}")
-    if not answer["complete"]:
+    if not answer["complete"] or answer.get("need"):
         raise Incomplete("the outside check answered that it did not complete")
     return rows
+
+
+def needs_of(answer):
+    """Validate every turn, including provisional answers, before collecting."""
+    if (not isinstance(answer, dict) or not isinstance(answer.get("need"), list)
+            or any(not isinstance(path, str) or not path.strip() for path in answer["need"])):
+        raise Unreadable("the answer lacks need, an array of nonempty repository paths")
+    # Reuse the finding validator without treating provisional findings as final.
+    findings_of({**answer, "complete": True, "need": []})
+    if type(answer.get("complete")) is not bool:
+        raise Unreadable("the answer lacks a boolean complete")
+    return answer["need"]
+
+
+def requested_sections(worktree, commit, requests, sent):
+    """Resolve exact paths only against the judged tree, never the working copy."""
+    sections, paths = [], []
+    tracked = set(git(worktree, "ls-tree", "-r", "--name-only", commit).splitlines())
+    for request in requests:
+        path = Path(request).as_posix()
+        if Path(path).is_absolute() or ".." in Path(path).parts or path not in tracked:
+            raise Incomplete(f"requested material {request!r} is not a tracked path at {commit}")
+        if path in sent:
+            raise Incomplete(f"repeated request for material already sent: {path}")
+        if path in paths:
+            continue
+        body = show(worktree, commit, path)
+        if body is None:
+            raise Incomplete(f"requested material {path} is not readable text at {commit}")
+        paths.append(path)
+        sections.append(f"REQUESTED FILE {path} (full text at {commit}):\n{body}")
+    return sections, paths
+
+
+def rally(client, args, header, files, summary, out_dir, result):
+    """Complete every conversation and every split before finalizing findings."""
+    pending = [(header, part, None) for part in chatgpt_parts(header, files)]
+    sent = set(summary["initial_paths"])
+    combined, findings = [], []
+    journal = {"commit": args.commit, "budget_bytes": CONVERSATION_BUDGET_BYTES,
+               "conversations": []}
+    journal_path = out_dir / "rally.json"
+    result["rally"] = str(journal_path)
+    result["parts"] = journal["conversations"]
+
+    def save():
+        journal_path.write_text(json.dumps(journal, ensure_ascii=False, indent=1), encoding="utf-8")
+
+    try:
+        while pending:
+            context, text, parent = pending.pop(0)
+            directory = out_dir / f"part-{len(journal['conversations']) + 1:03d}"
+            directory.mkdir(exist_ok=True)
+            session = {"directory": str(directory.resolve())}
+            record = {"directory": str(directory), "parent": parent, "complete": False,
+                      "bytes": 0, "turns": []}
+            journal["conversations"].append(record)
+            previous_answers = []
+            while True:
+                turn_dir = directory / f"turn-{len(record['turns']) + 1:03d}"
+                turn_dir.mkdir(exist_ok=True)
+                material_path = turn_dir / "material.md"
+                material_path.write_text(text, encoding="utf-8")
+                (turn_dir / "prompt.txt").write_text(prompt(text), encoding="utf-8")
+                turn = {"material": str(material_path), "prompt_bytes": len(prompt(text).encode())}
+                record["turns"].append(turn)
+                record["bytes"] += turn["prompt_bytes"]
+                save()
+                timeout = args.timeout_ms / 1000
+                raw, answer = (ask_opus(text, timeout, turn_dir, session) if client == "opus"
+                               else ask_chatgpt(text, timeout, turn_dir, session))
+                answer_path = turn_dir / "answer.txt"
+                answer_path.write_text(raw, encoding="utf-8")
+                turn.update(answer=str(answer_path), response_bytes=len(raw.encode()))
+                record.update(session_id=session.get("id"), bytes=record["bytes"] + turn["response_bytes"])
+                save()
+                requests = needs_of(answer)
+                turn["need"] = requests
+                previous_answers.append(answer)
+                save()
+                if not requests:
+                    rows = findings_of(answer)
+                    record.update(complete=True, findings=rows)
+                    for row_text, item in zip(rows, answer["findings"]):
+                        if row_text not in findings:
+                            findings.append(row_text)
+                            combined.append(item)
+                    save()
+                    break
+                sections, paths = requested_sections(args.worktree, args.commit, requests, sent)
+                turn["resolved_paths"] = paths
+                followup = "FURTHER MATERIAL (same judged commit):\n\n" + "\n\n".join(sections)
+                if record["bytes"] + len(prompt(followup).encode()) <= CONVERSATION_BUDGET_BYTES:
+                    sent.update(paths)
+                    text = followup
+                    save()
+                    continue
+                # The budget changes the conversation, never the lane or the
+                # material. As on main, repeat the shared context and pack
+                # whole files. Indivisible sections may exceed the target.
+                split_context = (context + "\n\nPREVIOUS PROVISIONAL ANSWERS (verify these findings):\n"
+                                 + json.dumps(previous_answers, ensure_ascii=False)
+                                 + "\nEarlier supplied files are in the preceding conversation; "
+                                 "do not request them again. This conversation continues that check.")
+                pieces = chatgpt_parts(split_context, sections)
+                record["split"] = {"reason": "conversation_budget", "parts": len(pieces), "paths": paths}
+                sent.update(paths)
+                pending.extend((split_context, piece, str(directory)) for piece in pieces)
+                save()
+                break
+        final = {"complete": True, "findings": combined, "need": []}
+        (out_dir / "answer.txt").write_text(json.dumps(final, ensure_ascii=False, indent=1), encoding="utf-8")
+        result["findings"] = findings
+        result["answer"] = str(out_dir / "answer.txt")
+    except (Incomplete, Unreadable) as exc:
+        journal["error"] = str(exc)
+        raise
+    finally:
+        save()
 
 
 def main(argv=None):
@@ -462,40 +560,7 @@ def main(argv=None):
         text = "\n\n".join([header, *files])
         (out_dir / "material.md").write_text(text, encoding="utf-8")
         result.update(summary, material=str(out_dir / "material.md"), material_bytes=len(text.encode()))
-        timeout = args.timeout_ms / 1000
-        parts = chatgpt_parts(header, files) if client == "chatgpt" else [text]
-        if len(parts) == 1:
-            raw, answer = ask_opus(text, timeout) if client == "opus" else ask_chatgpt(text, timeout, out_dir)
-            (out_dir / "answer.txt").write_text(raw, encoding="utf-8")
-            result["findings"] = findings_of(answer)
-        else:
-            result["parts"] = []
-            combined, findings = [], []
-            for index, part in enumerate(parts, 1):
-                part_dir = out_dir / f"part-{index:03d}"
-                part_dir.mkdir(parents=True, exist_ok=True)
-                part_path = part_dir / "material.md"
-                part_path.write_text(part, encoding="utf-8")
-                record = {"part": index, "complete": False, "material": str(part_path),
-                          "material_bytes": len(part.encode("utf-8"))}
-                result["parts"].append(record)
-                raw, answer = ask_chatgpt(part, timeout, part_dir)
-                answer_path = part_dir / "answer.txt"
-                answer_path.write_text(raw, encoding="utf-8")
-                record["answer"] = str(answer_path)
-                rows = findings_of(answer)
-                record.update(complete=True, findings=rows)
-                # Every part repeats the diff; one defect named alike by
-                # several parts is one open item.
-                for row_text, item in zip(rows, answer["findings"]):
-                    if row_text not in findings:
-                        findings.append(row_text)
-                        combined.append(item)
-            (out_dir / "answer.txt").write_text(
-                json.dumps({"complete": True, "findings": combined}, ensure_ascii=False, indent=1),
-                encoding="utf-8")
-            result["findings"] = findings
-        result["answer"] = str(out_dir / "answer.txt")
+        rally(client, args, header, files, summary, out_dir, result)
     except TransportLimit as exc:
         C.emit_error(VERB, "outside_incomplete", str(exc), exit_code=2,
                      extra={**extra, **result, **exc.details})
