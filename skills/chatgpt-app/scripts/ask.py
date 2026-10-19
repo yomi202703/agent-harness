@@ -4773,11 +4773,6 @@ def _send_bounded(clock, args, prompt_file, port, window, pinned, show_after,
             return timed_out(clock, clock.left, clock.port)
         finally:
             clock.done()
-            if getattr(clock, "click_record", None) \
-                    and time.monotonic() >= clock.deadline:
-                # Past the deadline too, with the alarm off: only the reaper
-                # quits this instance.
-                _start_reaper_quietly()
 
 
 def _send_input(clock, args, prompt_file, port, window, pinned, show_after,
