@@ -1543,7 +1543,7 @@ def commit_paths(root: Path, paths: list[str], message: str):
     """
     if git(root, "rev-parse", "--is-inside-work-tree", check=False).returncode:
         return
-    dirty =git(root, "status", "--porcelain", "--", *paths).stdout
+    dirty = git(root, "status", "--porcelain", "--", *paths).stdout
     if not dirty:
         return
     # --only includes worktree contents, so unrelated staged paths stay staged.
