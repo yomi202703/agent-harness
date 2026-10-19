@@ -25,3 +25,10 @@ Finished behaviour:
 ## Acceptance
 
 `bash -c 'test "$(python3 scripts/todo_v3.py inputs | python3 -c "import json,sys; print(len(json.load(sys.stdin)))")" -le 1'`
+
+## Execution notes
+
+- Added `todo_v3.py stale-inputs` and a read-only main-branch notification hook for Claude and Codex SessionStart/UserPromptSubmit. It reports pending requests for terminal rows and same-type requests with overlapping rows; clean queues and worker branches stay quiet.
+- Registration refuses any pending request of the same type sharing a row, under the existing queue lock. Landing withdraws all pending LANDING requests for its row once reconciliation succeeds, retaining their records and the answered approval; retries are idempotent, including CONTINUE outcomes.
+- The four historical stale/duplicate records were already withdrawn in the starting checkout. Verified all four remain present and withdrawn; there are zero pending requests, so the Spec acceptance passes.
+- Eight disposable checks passed for registration, concurrency, detection, hook context and rendering, record retention, landing cleanup and retries. The five existing harness guards passed. No permanent tests were added. Hook installation on the running surfaces remains the controller's post-landing operation.

@@ -756,6 +756,84 @@ def input_records(root: Path, read=None) -> list[dict]:
     return rows_from(read_utf8(path)) if path.exists() else []
 
 
+def owner_inputs(root: Path) -> list[dict]:
+    """Pending requests addressed to the owner: the queue `inputs` lists."""
+    return [item for item in input_records(root) if item.get("status") == "pending"
+            and item.get("type") in INPUT_TYPES and item.get("recipient", "owner") == "owner"]
+
+
+def stale_inputs(root: Path) -> list[dict]:
+    """Report terminal-row requests and overlapping pending requests, read-only."""
+    states = {row["id"]: row["status"] for row in rows_from(read_utf8(root / QUEUE))}
+    pending, stale = [], []
+    for item in owner_inputs(root):
+        identities = set(item.get("rows", []))
+        reasons = []
+        if identities and all(states.get(identity) in TERMINAL for identity in identities):
+            reasons.append("all rows are done or dropped")
+        duplicates = [other["id"] for other in pending
+                      if other.get("type") == item.get("type")
+                      and identities.intersection(other.get("rows", []))]
+        if duplicates:
+            reasons.append("overlaps pending input(s): " + ", ".join(duplicates))
+        if reasons:
+            stale.append(dict(id=item["id"], rows=item.get("rows", []),
+                              type=item.get("type"), reason="; ".join(reasons)))
+        pending.append(item)
+    return stale
+
+
+def close_landing_inputs(root: Path, identity: str, commit: str) -> list[str]:
+    """Retain and withdraw every pending LANDING request for a landed row.
+
+    This also applies to CONTINUE outcomes: this landing happened even if the
+    row needs more work. A later landing requires a new request and approval.
+    """
+    revision = landed(root, commit)
+    with queue_lock(root):
+        records = input_records(root)
+        closed = [item for item in records
+                  if item.get("status") == "pending" and item.get("type") == "LANDING"
+                  and identity in item.get("rows", [])]
+        if not closed:
+            return []
+        queue = root / QUEUE
+        before = read_utf8(queue)
+        rows, _ = load(root)
+        inputs = root / INPUTS
+        previous = inputs.read_bytes()
+        for item in closed:
+            item.update(status="withdrawn", closed_at=datetime.now().astimezone().isoformat(),
+                        withdrawn=f"{identity} landed in {revision}")
+        atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
+        # Reconciliation owns the landed row; other rows of a shared request
+        # must not keep waiting on a request that is no longer pending.
+        if reopen_unwaited(rows, records, closed, skip=identity):
+            try:
+                publish(root, queue, before, rows)
+            except BaseException:
+                atomic_write(inputs, previous)
+                raise
+        return [item["id"] for item in closed]
+
+
+def reopen_unwaited(rows: list[dict], records: list[dict], withdrawn: list[dict], skip=None) -> bool:
+    """Reopen rows that waited only on withdrawn requests, so no silent owner wait remains."""
+    waited = {i for r in records if r.get("status") == "pending" for i in r.get("rows", [])}
+    touched = {i for item in withdrawn for i in item.get("rows", [])}
+    # Any withdrawn request may be the one a row's reason names: withdrawing
+    # duplicates in either order must still release the row.
+    released = {(i, f"{r.get('type')}: {r.get('decision')}") for r in records
+                if r.get("status") == "withdrawn" for i in r.get("rows", [])}
+    reopened = False
+    for row in rows:
+        if (row["id"] in touched and row["id"] != skip and row["id"] not in waited
+                and row["status"] == "waiting_owner" and (row["id"], row["reason"]) in released):
+            row.update(status="open", reason="")
+            reopened = True
+    return reopened
+
+
 def lane_records(root: Path, issues: list[str] | None = None) -> list[dict]:
     # Opening a lane commits its registration on main after the lane branch
     # was cut. A worker checkout therefore need not contain its own entry.
@@ -1421,6 +1499,16 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
         existing = next((r for r in records if r.get("id") == item["id"]), None)
         if existing and existing.get("status") == "answered":
             return existing
+        if existing is not None and existing.get("status") != "pending":
+            raise V3Error(f"input {existing['id']} is retained as {existing.get('status')}; create a new request")
+        # Re-registering this same pending request is a retry, not a duplicate.
+        duplicates = [r["id"] for r in records
+                      if r.get("status") == "pending" and r.get("type") == kind and r is not existing
+                      and set(identities).intersection(r.get("rows", []))]
+        if duplicates:
+            remedy = ("withdraw-input a superseded request before registering its replacement" if kind == "LANDING"
+                      else "only the owner closes it, through resolve-input")
+            raise V3Error(f"pending {kind} input already exists for these rows: {', '.join(duplicates)}; {remedy}")
         if existing is None:
             records.append(item)
             atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
@@ -1457,6 +1545,39 @@ def resolve_input(root: Path, identity: str, owner_words: str):
         atomic_write(root / INPUTS, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
         # Recording an answer is not a merge or permission to mark done. The
         # controller carries out the approved operation and reconciles it.
+        return item
+
+
+def withdraw_input(root: Path, identity: str, why: str):
+    """Retain and withdraw one superseded pending LANDING request; never an owner answer."""
+    if not why.strip():
+        raise V3Error("withdrawing an input requires a reason")
+    with queue_lock(root):
+        records = input_records(root)
+        item = next((r for r in records if r.get("id") == identity), None)
+        if item is None:
+            raise V3Error(f"no human input {identity}")
+        if item.get("status") == "withdrawn":
+            return item
+        if item.get("status") != "pending":
+            raise V3Error(f"input {identity} is retained as {item.get('status')}; only a pending request is withdrawn")
+        if item.get("type") != "LANDING":
+            raise V3Error(f"input {identity} is {item.get('type')}; only the owner closes it")
+        queue = root / QUEUE
+        before = read_utf8(queue)
+        rows, _ = load(root)
+        inputs = root / INPUTS
+        previous = inputs.read_bytes()
+        item.update(status="withdrawn", closed_at=datetime.now().astimezone().isoformat(), withdrawn=why)
+        atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
+        # A row waiting only on this request goes back to open, so a withdrawal
+        # without a replacement cannot leave a silent owner wait behind.
+        if reopen_unwaited(rows, records, [item]):
+            try:
+                publish(root, queue, before, rows)
+            except BaseException:
+                atomic_write(inputs, previous)
+                raise
         return item
 
 
@@ -1599,7 +1720,7 @@ def staged_issues(queue: Path, view) -> list[str]:
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="mode", required=True)
-    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "reconcile", "input", "inputs", "resolve-input", "acceptance",
+    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
                  "acceptance-missing"):
         sub = subs.add_parser(name)
         sub.add_argument("--root", type=Path, default=Path.cwd())
@@ -1636,6 +1757,9 @@ def main(argv=None):
         if name == "resolve-input":
             sub.add_argument("--id", required=True)
             sub.add_argument("--owner-words", required=True)
+        if name == "withdraw-input":
+            sub.add_argument("--id", required=True)
+            sub.add_argument("--why", required=True)
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
@@ -1671,11 +1795,13 @@ def main(argv=None):
         elif args.mode == "input":
             print(json.dumps(register_input(root, args.row, args.type, args.decision, args.recommendation, args.evidence)))
         elif args.mode == "inputs":
-            pending = [item for item in input_records(root) if item.get("status") == "pending"
-                       and item.get("type") in INPUT_TYPES and item.get("recipient", "owner") == "owner"]
-            print(json.dumps(pending, ensure_ascii=False))
+            print(json.dumps(owner_inputs(root), ensure_ascii=False))
+        elif args.mode == "stale-inputs":
+            print(json.dumps(stale_inputs(root), ensure_ascii=False))
         elif args.mode == "resolve-input":
             print(json.dumps(resolve_input(root, args.id, args.owner_words)))
+        elif args.mode == "withdraw-input":
+            print(json.dumps(withdraw_input(root, args.id, args.why), ensure_ascii=False))
         elif args.mode == "acceptance":
             rows, specs = load(root)
             row = next((r for r in rows if r["id"] == args.row), None)

@@ -155,6 +155,10 @@ def finish(repo, contract, entry, commit, args):
         if derived is not None:
             V3.atomic_write(derived, original)
         raise
+    # The merge already happened, even if the outcome keeps this row open, so
+    # no sibling landing request stays live. Closing only after reconciliation
+    # keeps a failed reconcile from leaving the row waiting on nothing.
+    V3.close_landing_inputs(Path(repo), row["id"], commit)
     paths = [V3.QUEUE, row["spec"]]
     if (Path(repo) / V3.INPUTS).exists():
         paths.append(V3.INPUTS)
@@ -175,3 +179,9 @@ def finish(repo, contract, entry, commit, args):
     saved = next(r for r in V3.rows_from(committed) if r["id"] == row["id"])
     if not saved["reason"].startswith(f"Reconciliation {commit} {row['id']} {args.outcome}:"):
         raise ValueError("post-landing reconciliation is not committed")
+    committed_inputs = V3.git(Path(repo), "show", f"HEAD:{V3.INPUTS}", check=False)
+    if committed_inputs.returncode == 0 and any(
+            item.get("status") == "pending" and item.get("type") == "LANDING"
+            and row["id"] in item.get("rows", [])
+            for item in V3.rows_from(committed_inputs.stdout.decode())):
+        raise ValueError("pending LANDING input remains for the landed row")
