@@ -1710,11 +1710,12 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                 if _target:
                     continue
         if not (pinned or window) and (
-                not grown or len(managed_ports()) < alive
-                or not all(map(profile_in_use, quitting))):
-            # Again once an instance quit meanwhile (a restart-pending one
-            # the reaper took down): there may be room for a clean one now,
-            # or once the process of one still quitting has gone.
+                not grown or reaping and (
+                    len(managed_ports()) < alive
+                    or not all(map(profile_in_use, quitting)))):
+            # Again once the reaper may have taken a restart-pending instance
+            # down: there may be room for a clean one now, or once the
+            # process of one still quitting has gone.
             new_port, msg = grow(max_instances)
             grown = new_port is None
             alive = len(managed_ports())
