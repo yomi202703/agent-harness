@@ -41,8 +41,10 @@ def landing_input(worktree, identity, lane, commit, evidence):
                              "Approve landing after reviewing the acceptance and scope evidence.",
                              [commit, *map(shared_path, evidence)])
     paths = [V3.QUEUE, V3.INPUTS]
-    if V3.git(root, "status", "--porcelain", "--", *paths).stdout:
-        V3.git(root, "add", "--", *paths)
-        V3.git(root, "commit", "--only", "-m",
-               f"Request owner landing for {identity} at {commit}", "--", *paths)
+    # Commit under the queue lock so no other controller write is caught half-done.
+    with V3.queue_lock(root):
+        if V3.git(root, "status", "--porcelain", "--", *paths).stdout:
+            V3.git(root, "add", "--", *paths)
+            V3.git(root, "commit", "--only", "-m",
+                   f"Request owner landing for {identity} at {commit}", "--", *paths)
     return item
