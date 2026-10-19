@@ -23,3 +23,8 @@ Finished behaviour:
 ## Non-goals
 
 No change to how parts are packed, to the Opus check, or to `skills/chatgpt-app`. No send to ChatGPT as part of the work or its checks.
+
+## Execution notes
+
+Reconciliation ed8223dc641d4e07da6c21dd6246c1e8b2cd090d t-ah-20261019-132503 DONE: Committed on main at the owner's word to change the threshold first; acceptance passed
+
