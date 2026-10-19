@@ -380,10 +380,16 @@ def ask_chatgpt(text, timeout, out_dir, session):
         if not conversation:
             raise Incomplete("chatgpt-app send printed no conversation id")
         # An issued answer may still be streaming or the read may be rate
-        # limited; fetch the same id until the check's own deadline.
+        # limited; fetch the same id until the check's own deadline. A
+        # continued conversation already holds earlier answers, so only an
+        # answer to this turn's message counts.
+        session["sends"] = session.get("sends", 0) + 1
         while True:
             code, out, err = run_process(client.fetch_command(conversation, ask=ask), timeout=360)
-            if not code or time.monotonic() + CHATGPT_FETCH_PAUSE_S >= deadline:
+            turns = (client.read_fetch(out) or {}).get("turns") or [] if not code else []
+            answered = (len(turns) == session["sends"] and isinstance(turns[-1], dict)
+                        and (turns[-1].get("assistant") or "").strip())
+            if answered or time.monotonic() + CHATGPT_FETCH_PAUSE_S >= deadline:
                 break
             time.sleep(CHATGPT_FETCH_PAUSE_S)
     except subprocess.TimeoutExpired:
@@ -396,9 +402,9 @@ def ask_chatgpt(text, timeout, out_dir, session):
     (Path(out_dir) / "fetch-stderr.txt").write_text(err, encoding="utf-8")
     if code:
         raise Incomplete("chatgpt-app fetch: " + client.exit_hole(code, err))
-    reply = client.latest_reply(client.read_fetch(out))
-    if not reply.strip():
-        raise Incomplete("chatgpt-app conversation has no reply")
+    if not answered:
+        raise Incomplete(f"chatgpt-app conversation has no answer to message {session['sends']}")
+    reply = turns[-1]["assistant"]
     return reply, client.parse_reply(reply)
 
 
