@@ -225,8 +225,8 @@ def prompt(text):
             "explaining the defect; include those citations in the finding sentence. "
             "Web search and the arXiv API are available; no repository access.\n"
             "Answer with exactly one JSON object and nothing else: "
-            '{"complete": false, "findings": [{"severity": "blocking" or "minor", "path": "<repo path>", '
-            '"line": <line >= 1>, "finding": "<one sentence>"}], "need": ["<repo path>"]}. '
+            '{"complete": true or false, "findings": [{"severity": "blocking" or "minor", "path": "<repo path>", '
+            '"line": <line >= 1>, "finding": "<one sentence>"}], "need": [] or ["<repo path>", ...]}. '
             "Request further material in need using exact repository-relative file paths (no glob, "
             "line ranges or prose). For definitions, callers or design passages, name the containing "
             "files; their full text at the judged commit will be supplied. Set complete false while "
@@ -241,7 +241,8 @@ def part_note(index, count):
     return (f"PART {index} OF {count}: this material was split by size across {count} separate "
             "conversations. Each holds the same row, authority and diff; documents and requested "
             "files are divided between them, so a file absent here was sent to another part. "
-            "Do not request or report material as missing because it is in another part. "
+            "Do not report material as missing because it is in another part; request it only "
+            "when this part cannot be judged without it. "
             + ("Judge the diff on its own here." if index == 1 else
                "Part 1 judges the diff on its own; report a defect only when a file in this part shows it."))
 
@@ -324,11 +325,13 @@ def ask_opus(text, timeout, out_dir, session):
         raise Incomplete("bare Opus reported an error")
     if data.get("session_id") != session["id"]:
         raise Incomplete("bare Opus did not confirm the requested session id")
+    # The answer is the result, not the envelope stdout.txt keeps; the
+    # conversation budget counts only the answer's bytes.
     if isinstance(data.get("structured_output"), dict):
-        return out, data["structured_output"]
+        return json.dumps(data["structured_output"], ensure_ascii=False), data["structured_output"]
     try:
-        return out, json.loads(data.get("result"))
-    except (TypeError, ValueError):
+        return data["result"], json.loads(data.get("result"))
+    except (KeyError, TypeError, ValueError):
         raise Unreadable("bare Opus result carries no JSON object") from None
 
 
@@ -440,32 +443,37 @@ def needs_of(answer):
 
 
 def requested_sections(worktree, commit, requests, sent):
-    """Resolve exact paths only against the judged tree, never the working copy."""
-    sections, paths = [], []
+    """Resolve exact paths only against the judged tree, never the working copy.
+
+    `sent` is what this conversation already received. A path that is not
+    tracked text at the commit is answered as unavailable, and that answer
+    counts as sent, so asking again is a repeat.
+    """
+    pairs = []
     tracked = set(git(worktree, "ls-tree", "-r", "--name-only", commit).splitlines())
     for request in requests:
         path = Path(request).as_posix()
-        if Path(path).is_absolute() or ".." in Path(path).parts or path not in tracked:
-            raise Incomplete(f"requested material {request!r} is not a tracked path at {commit}")
         if path in sent:
             raise Incomplete(f"repeated request for material already sent: {path}")
-        if path in paths:
+        if path in (p for p, _ in pairs):
             continue
-        body = show(worktree, commit, path)
-        if body is None:
-            raise Incomplete(f"requested material {path} is not readable text at {commit}")
-        paths.append(path)
-        sections.append(f"REQUESTED FILE {path} (full text at {commit}):\n{body}")
-    return sections, paths
+        inside = not Path(path).is_absolute() and ".." not in Path(path).parts and path in tracked
+        body = show(worktree, commit, path) if inside else None
+        pairs.append((path, f"REQUESTED FILE {path} (full text at {commit}):\n{body}" if body is not None
+                      else f"UNAVAILABLE {path}: not a tracked UTF-8 text file at {commit}; do not request it again."))
+    return pairs
 
 
 def rally(client, args, header, files, summary, out_dir, result):
     """Complete every conversation and every split before finalizing findings."""
     initial = list(zip(summary["initial_paths"][1:], files))
+    # Each conversation: (context, first text, parent, paths it receives,
+    # paths its ancestors moved into new conversations). A conversation can
+    # ask for what another conversation received; a split may move a path
+    # only once per lineage, so splits end.
     pending = [(header, part, None, [summary["initial_paths"][0],
-                *(path for path, section in initial if section in part)])
+                *(path for path, section in initial if section in part)], frozenset())
                for part in chatgpt_parts(header, files)]
-    sent = set()
     combined, findings = [], []
     journal = {"commit": args.commit, "budget_bytes": CONVERSATION_BUDGET_BYTES,
                "conversations": []}
@@ -478,7 +486,8 @@ def rally(client, args, header, files, summary, out_dir, result):
 
     try:
         while pending:
-            context, text, parent, supplied_paths = pending.pop(0)
+            context, text, parent, supplied_paths, moved = pending.pop(0)
+            sent = set()
             directory = out_dir / f"part-{len(journal['conversations']) + 1:03d}"
             directory.mkdir(exist_ok=True)
             session = {"directory": str(directory.resolve())}
@@ -519,7 +528,8 @@ def rally(client, args, header, files, summary, out_dir, result):
                             combined.append(item)
                     save()
                     break
-                sections, paths = requested_sections(args.worktree, args.commit, requests, sent)
+                pairs = requested_sections(args.worktree, args.commit, requests, sent)
+                paths, sections = [p for p, _ in pairs], [section for _, section in pairs]
                 turn["resolved_paths"] = paths
                 followup = "FURTHER MATERIAL (same judged commit):\n\n" + "\n\n".join(sections)
                 if record["bytes"] + len(prompt(followup).encode()) <= CONVERSATION_BUDGET_BYTES:
@@ -530,14 +540,18 @@ def rally(client, args, header, files, summary, out_dir, result):
                 # The budget changes the conversation, never the lane or the
                 # material. As on main, repeat the shared context and pack
                 # whole files. Indivisible sections may exceed the target.
+                again = sorted(moved.intersection(paths))
+                if again:
+                    raise Incomplete("repeated request for material already sent in this check: "
+                                     + ", ".join(again))
                 split_context = (context + "\n\nPREVIOUS PROVISIONAL ANSWERS (verify these findings):\n"
                                  + json.dumps(previous_answers, ensure_ascii=False)
-                                 + "\nEarlier supplied files are in the preceding conversation; "
-                                 "do not request them again. This conversation continues that check.")
+                                 + "\nThis conversation continues that check; the preceding conversation "
+                                 "already received: " + ", ".join(sorted(sent)) + ".")
                 pieces = chatgpt_parts(split_context, sections)
                 record["split"] = {"reason": "conversation_budget", "parts": len(pieces), "paths": paths}
                 pending.extend((split_context, piece, str(directory),
-                                [path for path, section in zip(paths, sections) if section in piece])
+                                [path for path, section in pairs if section in piece], moved.union(paths))
                                for piece in pieces)
                 save()
                 break

@@ -113,8 +113,10 @@ stops the round as `died` without spending it; `--retry` reruns the check once.
 Outside answers include `need`, an array of exact repository-relative file
 paths. Nonempty requests keep findings provisional; the orchestrator sends the
 full requested text at the judged commit in the same conversation (ChatGPT
-reply, Opus resume with the same read-only limits). A repeated request stops
-the check. The 100,000-byte conversation budget counts UTF-8 prompts and
+reply, Opus resume with the same read-only limits); a path that is not tracked
+text there is answered as unavailable. A request for a path that conversation
+already received, or that an earlier split of the same check already moved,
+stops the check. The 100,000-byte conversation budget counts UTF-8 prompts and
 responses; oversized initial or requested material goes into separate
 conversations with shared context and whole files, never truncated. Indivisible
 sections may exceed the packing target. Every part must complete with no
