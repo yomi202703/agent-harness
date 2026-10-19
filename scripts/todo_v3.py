@@ -301,7 +301,8 @@ def created_paths(scope: str, tracked) -> set[str]:
     listed = r"(?:(?:\x60[^\x60\n]+\x60|\"[^\"\n]+\"|'[^'\n]+'|[\w./-]+)\s*(?:,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+))*"
     # 'Add' alone also means appending to something, so it creates a file
     # only when it says so, as in 'Add a new file' or 'Add script x.py'.
-    filler = r"(?:(?:a|an|the|new|files?|scripts?|modules?|at|named|called)\s+)*"
+    # A colon may introduce the paths, as in 'Create a new file: x.py'.
+    filler = r"(?:(?:a|an|the|new|following|files?|scripts?|modules?|at|named|called)(?:\s*:\s*|\s+))*"
     before = re.compile(
         r"\b(?:(?:create|introduce)\s+|add\s+(?:(?:a|an|the)\s+)?(?:new|files?|scripts?|modules?)\s+)"
         + filler + listed + r"[\x60\"']?$", re.I)
@@ -309,6 +310,11 @@ def created_paths(scope: str, tracked) -> set[str]:
         r"^[\x60\"']?\s+(?:(?:is|will be|must be|should be|as)\s+)?"
         r"(?:created|a (?:new )?file to create|a new file)\b", re.I)
     # Negation governs the creation verb only when it directly precedes it.
+    directory = re.compile(r"^[\x60\"']?\s+(?:as\s+)?(?:an?\s+|the\s+)?(?:new\s+)?(?:directory|folder)\b", re.I)
+    # A list item continues a clause that introduces the list with a colon,
+    # as in 'Create the following files:' followed by bullets.
+    item = r"[ \t]*(?:[-*+]|\d+[.)])[ \t]+"
+    introduced = re.compile(r"([^\n]*:)[ \t]*\n(?:" + item + r"[^\n]*\n)*" + item + r"[\x60\"']?$")
     negative = re.compile(r"(?:\b(?:not|never|no|without|avoid|cannot)|n't)\s+(?:\w+\s+)?$", re.I)
     # A wrapped line continues its clause; a blank line, list item or heading ends it.
     clause_end = r"[;.!?](?:\s|$)|\n\s*\n|\n[ \t]*(?:[-*+]|\d+[.)]|#+)[ \t]"
@@ -329,14 +335,22 @@ def created_paths(scope: str, tracked) -> set[str]:
             or (re.fullmatch(r"\.[A-Za-z][\w.-]*", name) and name not in suffixes))
         dotted = "/" not in name and name.count(".") > 1 and (
             PurePosixPath(name.replace(".", "/")).parent.as_posix() in directories)
-        if name.startswith("-") or dotted or not (path.suffix in suffixes or in_directory):
+        # A path with a directory is no identifier, so any alphabetic
+        # extension marks it as a file even in a new directory.
+        spelled = "/" in name and re.fullmatch(r"\.[A-Za-z]\w*", path.suffix)
+        if name.startswith("-") or dotted or not (path.suffix in suffixes or in_directory or spelled):
             continue
         # Restrict creation language to this clause; another sentence saying
         # 'create' cannot authorize a typo elsewhere in Scope.
         left = re.split(clause_end, scope[:match.start()])[-1]
         end = match.end() - (len(match.group(2)) - len(name) if match.group(2) else 0)
         right = re.split(clause_end, scope[end:])[0]
+        if directory.search(right):
+            continue
         verb = before.search(left)
+        if not verb and (intro := introduced.search(scope[:match.start()])):
+            left = re.split(clause_end, intro.group(1))[-1]
+            verb = before.search(left)
         if verb and negative.search(left[:verb.start()]):
             continue
         if verb or after.search(right):
@@ -1179,7 +1193,8 @@ def execution_header(text: str, *, paths=None, acceptance=None) -> str:
     """Supply execution metadata while preserving the entire original reply."""
     parts = sections(text)
     paths_text = "\n".join(f"- `{p}`" for p in paths) if paths is not None else parts.get("Owned paths", "")
-    if all(parts.get(h, "").strip() for h in HEADINGS):
+    # An empty Owned paths heading is still present; only its list is replaced.
+    if "Owned paths" in parts and all(parts.get(h, "").strip() for h in HEADINGS if h != "Owned paths"):
         headers = header_positions(text)
         for index, (name, start, body) in enumerate(headers):
             if name == "Owned paths":
@@ -1281,7 +1296,9 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
             if prepared != original and any(c["row_id"] == existing["id"] for c in active_contracts(root)):
                 raise V3Error(f"{existing['id']} has an open lane; close it before re-deriving ownership")
             if prepared != original:
-                atomic_write(root / path, prepared)
+                # Section 2.6: the reason for the re-derivation is recorded.
+                note = "Owned paths re-derived on readmission: " + " ".join(why.split())
+                atomic_write(root / path, add_note(prepared, note))
             return existing
         identity = allocate_id(rows, root=root)
         row = new_row(identity, path)
