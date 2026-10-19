@@ -160,7 +160,9 @@ class Controller:
             return dict(reason="acceptance-missing", detail={**detail, "placeholder": placeholder})
         scope = V.sections(V.read_spec(self.root, row["spec"]).text)["Scope"]
         for token in re.findall(r'''[^\s'"`]+''', acceptance):
-            if (token.startswith(("/", "~", "$", "-"))
+            # The value side of `key=value` is judged as its own token.
+            token = token.split("=", 1)[-1]
+            if (not token or token.startswith(("/", "~", "$", "-"))
                     or re.search(r"[;|&<>(){}\[\]*?!$\\=]", token)
                     or not ("/" in token or re.search(r"\.[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*$", token))
                     or "/" not in token and self.dotted_module(token)):
@@ -245,11 +247,13 @@ class Controller:
                                     "--contract", contract, "--repo", self.root, "--independent-of",
                                     *[r["lane"] for r in self.registry() if not r.get("closed_at")]])
                 if opened.returncode:
+                    # Close first: if the escalation cannot be committed, a
+                    # starting lane would rerun open_lane.py on every pass.
+                    state["state"] = "closed"
+                    self.save(lane, state)
                     self.escalate(row, lane, ["open-refused", opened.returncode],
                                   "open_lane.py refused the start", dict(exit_code=opened.returncode,
                                   stdout=opened.stdout, stderr=opened.stderr))
-                    state["state"] = "closed"
-                    self.save(lane, state)
                     return
                 entry = next(r for r in self.registry() if r["lane"] == lane)
             state.update(state="running", base=entry["base_commit"],
@@ -257,9 +261,9 @@ class Controller:
             self.save(lane, state)
             detach(self.root, "drive", lane)
         except (V.V3Error, OSError, ValueError) as exc:
-            self.escalate(row, lane, ["start-refused", str(exc)], str(exc), {"refusal": str(exc)})
             state["state"] = "closed"
             self.save(lane, state)
+            self.escalate(row, lane, ["start-refused", str(exc)], str(exc), {"refusal": str(exc)})
 
     def actionable(self, state):
         if state["state"] == "running":
