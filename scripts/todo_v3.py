@@ -1179,13 +1179,18 @@ def validate_lane(root: Path, lane: str, rows, specs):
     # --no-renames yields both sides of a rename, even with odd path bytes.
     paths = git(root, "diff", "--no-renames", "--name-only", "-z", f"{base}..{head}").stdout
     scope = farm_modules()[0]
+    # Derivation lists other Specs that name a seed, but a Worker changes no
+    # row's requirements (section 2.6): any queued Spec, including an open
+    # lane's, is changed only in its Execution notes, and only when owned.
+    queued = {r["spec"] for r in rows}
     for name in [p.decode() for p in paths.split(b"\0") if p]:
-        if name == spec.path:
+        if name == spec.path or name in queued:
             old = git(root, "show", f"{base}:{name}", check=False)
             new = git(root, "show", f"{head}:{name}", check=False)
-            if not old.returncode and not new.returncode and without_notes(old.stdout.decode()) == without_notes(new.stdout.decode()):
+            if old.returncode or new.returncode or without_notes(old.stdout.decode()) != without_notes(new.stdout.decode()):
+                raise V3Error(f"{name}: only Execution notes are implicitly owned")
+            if name == spec.path:
                 continue
-            raise V3Error(f"{name}: only Execution notes are implicitly owned")
         issues = scope.check_scope([name], current["contract"]["owned_paths"],
                                    current["contract"].get("forbidden_paths", []))
         if issues:
@@ -1457,6 +1462,9 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         if existing:
             # Readmission re-derives ownership for a corrected hand-off; an
             # open lane's Spec/contract pair is not extended (section 5.4).
+            # A done or dropped row is terminal (section 3.7); its Spec stays.
+            if prepared != original and existing["status"] in TERMINAL:
+                raise V3Error(f"{existing['id']} is terminal; returning work needs another spec")
             if prepared != original and any(c["row_id"] == existing["id"] for c in active_contracts(root)):
                 raise V3Error(f"{existing['id']} has an open lane; close it before re-deriving ownership")
             if prepared != original:
