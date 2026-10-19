@@ -1368,10 +1368,13 @@ def test_an_unknown_reply_does_not_block_a_later_reply(
     assert ask.main(["reply", conv, "More context.", "--timeout", "30"]) == 5
     assert capsys.readouterr().out == ""
     # The uncertain composer takes the worker off its home until a restart
-    # clears its draft (docs/specs/chatgpt-app-uncertain-after-click.md);
-    # start_managed's step stands in.
-    for record in ask._click_records(WORKER):
-        os.unlink(record)
+    # clears its draft (docs/specs/chatgpt-app-uncertain-after-click.md):
+    # a later reply waits that restart out, then runs on the restarted worker.
+    assert ask.main(["reply", conv, "One more definition."]) == 6
+    assert capsys.readouterr().out == ""
+    monkeypatch.setattr(ask, "launch", lambda *a, **k: (True, "started"))
+    assert ask.start_managed(WORKER) == (True, "started")
+    assert ask._click_records(WORKER) == []
     win.unreadable = False
     if stored == "other":
         world.account.conversations[conv][-1] = "Not the reply typed."
