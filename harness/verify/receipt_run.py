@@ -27,6 +27,10 @@ import time
 VOLATILE_ENV = {"_", "SHLVL", "HARNESS_VERIFY_FORCE"}
 DEPENDENCY_DIRS = {".venv", "venv", "node_modules"}
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache"}
+# An assignment enabling the real-app e2e in any language (`X=1`, perl's
+# `$ENV{X}=1`, `environ["X"]="1"`), or a named e2e/live test file.
+LIVE_PATTERN = (r"CHATGPT_APP_E2E[}'\"\]]*\s*=\s*['\"]?(?!0(?![\w.]))[^\s;'\"]"
+                r"|test_\w*e2e\w*\.py|smoke_live\.py")
 
 
 def git(cwd: Path, *args: str) -> bytes:
@@ -50,8 +54,7 @@ def tokens(argv: list[str]) -> list[str]:
 def live_command(argv: list[str]) -> bool:
     words = tokens(argv)
     return (os.environ.get("CHATGPT_APP_E2E", "0") not in {"", "0"}
-            or any(re.search(r"CHATGPT_APP_E2E=(?!0(?:\s|$))\S+|(?:test_.*e2e|smoke_live)\.py", w)
-                   for w in words))
+            or any(re.search(LIVE_PATTERN, w) for w in words))
 
 
 def dispatcher(argv: list[str]) -> bool:
