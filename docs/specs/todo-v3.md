@@ -648,6 +648,8 @@ the affected work and reports the gap to the Controller. The Controller
 corrects the hand-off before opening a new lane; it does not add paths to an
 open Spec/contract pair (d-ah-20261019-030409). Independent work may continue.
 
+Owner への質問は作成しない。
+
 Spec 自身の Execution notes の編集は、その row に暗黙に許可する。
 
 TODO と Decision Ledger の変更は Controller が担当する。
