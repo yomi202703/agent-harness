@@ -233,3 +233,6 @@ Review round 30: a reply with nonempty Scope and Acceptance but no Owned
 paths heading, the shape spec-writing.md now requests, is kept in place;
 admission inserts only the derived Owned paths section before Acceptance
 instead of moving the reply, Non-goals included, under Source text (2.2).
+
+Reconciliation 84e883ce3d0b270ad92550d0467b0984835d6988 t-ah-20261019-030433 DONE: Landed owned-derive-1; round 30 ok
+
