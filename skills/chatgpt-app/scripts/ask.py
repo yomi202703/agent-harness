@@ -764,12 +764,19 @@ class WindowLock:
 
     @staticmethod
     def busy(port, target_id):
-        """True if some other process holds this window right now."""
-        probe = WindowLock(port, target_id)
-        if probe.acquire():
-            probe.release()
-            return False
-        return True
+        """True if some other process holds this window right now.
+
+        The probe takes a shared lock, so two probes never read each other as
+        a holder; a claim's exclusive lock still does.
+        """
+        os.makedirs(LOCK_DIR, exist_ok=True)
+        with open(WindowLock(port, target_id).path, "a+") as handle:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except OSError:
+                return True
+            fcntl.flock(handle, fcntl.LOCK_UN)
+        return False
 
 
 def managed_profile(port):
@@ -1499,7 +1506,7 @@ def quit_if_free(port, idle_s=None, wipe=False):
                 and idle_seconds(port) < idle_s:
             return False
         locks = [WindowLock(port, t["id"]) for t in chat_targets(port)]
-        held = [lock for lock in locks if lock.acquire()]
+        held = [lock for lock in locks if _acquire_past_probe(lock)]
         try:
             if len(held) != len(locks):
                 return False
@@ -1510,6 +1517,16 @@ def quit_if_free(port, idle_s=None, wipe=False):
                 lock.release()
     finally:
         lifecycle.release()
+
+
+def _acquire_past_probe(lock):
+    """lock.acquire, tried once more a moment later: a WindowLock.busy probe
+    (_ended_clicks) holds a window for only that long, and must not cost a
+    restart-pending quit a whole reap cycle."""
+    if lock.acquire():
+        return True
+    time.sleep(0.05)
+    return lock.acquire()
 
 
 def reap(idle_s=IDLE_SECONDS, every_s=60):
