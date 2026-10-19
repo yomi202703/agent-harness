@@ -903,6 +903,140 @@ def _home_record(port):
     return os.path.join(LOCK_DIR, f"home-{port}.json")
 
 
+def _click_records(port):
+    """The click records on `port`: one per send or reply that reached its
+    click and whose composer was not proven clean afterwards."""
+    prefix = os.path.basename(_home_record(port)) + ".click-"
+    try:
+        names = os.listdir(LOCK_DIR)
+    except FileNotFoundError:
+        return []
+    return [os.path.join(LOCK_DIR, n) for n in names if n.startswith(prefix)]
+
+
+def _ended_clicks(port):
+    """The click records on `port` whose send has ended: the send no longer
+    holds the record's own lock, which it takes before the record appears
+    and keeps until it returns or is killed.
+
+    A send still holding it may yet prove its composer clean and clear its
+    record, so its instance stays usable meanwhile; a fetch holding that
+    send's window afterwards does not. A record that cannot be opened counts
+    as ended.
+    """
+    ended = []
+    for record in _click_records(port):
+        try:
+            handle = open(record)
+        except FileNotFoundError:
+            continue
+        except OSError:
+            ended.append(record)
+            continue
+        with handle:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except OSError:
+                continue
+            # A send clearing its record unlinks it before letting go of
+            # the lock, so one unlinked by the time the lock is free was cleared.
+            cleared = os.fstat(handle.fileno()).st_nlink == 0
+            fcntl.flock(handle, fcntl.LOCK_UN)
+        if not cleared:
+            ended.append(record)
+    return ended
+
+
+def _restart_pending(port):
+    """Why `port` is off its home until the reaper quits it and a later start
+    clears its draft (a send there may have left composer text), or None."""
+    if _ended_clicks(port):
+        return (f"port {port} is off its home until the reaper quits it and a "
+                f"later start clears its draft, since a send there may have "
+                f"left text in its composer; rerun shortly")
+    return None
+
+
+@contextlib.contextmanager
+def _alarm_held():
+    """Hold off the send's repeating alarm (SendClock.bounded) for a short
+    local cleanup, restoring the mask it found, so nesting is safe; an alarm
+    due meanwhile fires once it is over."""
+    previous = signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGALRM})
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, previous)
+
+
+def _mark_click(clock):
+    """Durably take a managed instance off its home before a send's click.
+
+    Written before the attempt says click=maybe, so a send killed at any
+    point after leaves it behind. The send holds the record's lock from
+    before it appears until _end_click; it counts once that lock is free
+    (_ended_clicks). Only start_managed removes a record the send does not
+    clear (_clear_click), after prepare_home empties the draft; the reaper
+    quits the instance without the idle delay.
+    """
+    if clock.port not in MANAGED_PORTS:
+        return
+    clock.click_record = f"{_home_record(clock.port)}.click-{clock.attempt_id}"
+    os.makedirs(LOCK_DIR, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".state-", dir=LOCK_DIR)
+    handle = os.fdopen(fd, "w", encoding="utf-8")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        os.fchmod(handle.fileno(), 0o600)
+        json.dump({"port": clock.port,
+                   "window": getattr(clock, "target_id", None)}, handle)
+        handle.flush()
+        os.fsync(handle.fileno())
+        os.replace(temporary, clock.click_record)
+        sync_directory(LOCK_DIR)
+    except BaseException:
+        # Nothing was clicked: remove the record wherever the rename left
+        # it, before its lock goes, and with the repeating alarm held off.
+        with _alarm_held():
+            for path in (temporary, clock.click_record):
+                try:
+                    os.unlink(path)
+                except FileNotFoundError:
+                    pass
+            clock.click_record = None
+            handle.close()
+        raise
+    clock.click_handle = handle
+
+
+def _end_click(clock):
+    """Let go of the click record's lock as the send ends: a record still
+    in place now takes its instance off its home (_ended_clicks)."""
+    handle = getattr(clock, "click_handle", None)
+    if handle:
+        handle.close()
+        clock.click_handle = None
+
+
+def _clear_click(clock, clicked=None):
+    """Put the instance back on its home once its composer is proven clean
+    (publish_id, or the send's end), or once the click is proven not to have
+    run (`clicked` False: the instance is left as a pre-click refusal leaves
+    it, which _send quits only for a new chat); a record left in place awaits
+    restart."""
+    record = getattr(clock, "click_record", None)
+    if not record or (clicked is not False
+                      and getattr(clock, "composer", "clean") != "clean"):
+        return
+    with _alarm_held():
+        try:
+            os.unlink(record)
+        except FileNotFoundError:
+            pass
+        clock.click_record = None
+        _end_click(clock)
+
+
 def desktop_settings(home):
     """The DESKTOP_SETTINGS keys as `home`'s config.toml holds them now:
     {key: value or None}, every value None when the file cannot be read."""
@@ -936,6 +1070,11 @@ def start_managed(port, wait_s=40, headless=True, foreground=False):
         pass
     os.makedirs(CACHE_DIR, exist_ok=True)
     home = prepare_home(port)
+    for stale in _click_records(port):
+        try:
+            os.unlink(stale)
+        except FileNotFoundError:
+            pass
     settings = desktop_settings(home)
     ok, msg = launch(port, wait_s=wait_s, profile=managed_profile(port),
                      headless=headless, home=home, foreground=foreground)
@@ -985,15 +1124,17 @@ def managed_ports(alive_only=True):
     return [p for p in MANAGED_PORTS if port_alive(p) or not alive_only]
 
 
-def worker_ports():
+def worker_ports(inspection=False):
     """The managed ports an unpinned claim may take a window on.
 
-    Up, not under `signin`, and started on their own home (on_home). The
+    Up, not under `signin`, started on their own home (on_home) and, unless
+    for an inspection, not awaiting a restart (_restart_pending). The
     owner's app is never one of them: an unpinned send or fetch runs only
     on a managed instance, so the owner's new-chat draft can neither refuse
     it nor receive what a refused or killed send leaves in its composer.
     """
-    return [p for p in managed_ports() if not signing_in(p) and on_home(p)]
+    return [p for p in managed_ports() if not signing_in(p) and on_home(p)
+            and (inspection or not _restart_pending(p))]
 
 
 def is_managed(port):
@@ -1021,6 +1162,7 @@ def grow(max_instances=DEFAULT_MAX_INSTANCES, wait_s=40):
     under a cap of two. A caller that waited here re-reads the cap, finds the
     instance its neighbour started, and claims a window there instead.
     """
+    grow.quitting = []
     alloc = WindowLock(0, "allocate")
     alloc.acquire(block=True)
     try:
@@ -1030,8 +1172,11 @@ def grow(max_instances=DEFAULT_MAX_INSTANCES, wait_s=40):
             lifecycle = WindowLock(port, "lifecycle")
             lifecycle.acquire(block=True)
             try:
-                if (port_alive(port) or signing_in(port)
-                        or profile_in_use(port)):
+                if port_alive(port) or signing_in(port):
+                    continue
+                if profile_in_use(port):
+                    # Still booting or quitting: claim retries once it is not.
+                    grow.quitting.append(port)
                     continue
                 ok, msg = start_managed(port, wait_s=wait_s)
                 if ok:
@@ -1060,6 +1205,10 @@ def up_managed(port):
     lifecycle.acquire(block=True)
     try:
         if port_alive(port):
+            pending = _restart_pending(port)
+            if pending:
+                _start_reaper_quietly()
+                return False, pending
             if on_home(port):
                 return True, f"already up on CDP port {port}, on its own home"
             return False, (f"port {port} is up but was not started on its own "
@@ -1179,6 +1328,15 @@ def start_reaper():
     subprocess.Popen([sys.executable, os.path.abspath(__file__), "reap"],
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True)
+
+
+def _start_reaper_quietly():
+    """start_reaper, where a failure to start it must not change the result:
+    the next start_reaper call starts one."""
+    try:
+        start_reaper()
+    except OSError:
+        pass
 
 
 def _processes():
@@ -1378,14 +1536,15 @@ def _quit_with_helpers(port, wipe=False, wait_s=15):
 
 
 def reap_once(idle_s=IDLE_SECONDS):
-    """Quit each managed instance idle for `idle_s`. Returns the ports quit.
+    """Quit idle or restart-pending managed instances. Returns the ports quit.
 
     Sends leave shutdown to this detached reaper so it cannot delay their
     return past --timeout. A fetch still quits its free instance directly.
     """
     return [port for port in managed_ports()
             if is_managed(port) and not signing_in(port)
-            and idle_seconds(port) >= idle_s and quit_if_free(port, idle_s=idle_s)]
+            and (_restart_pending(port) or idle_seconds(port) >= idle_s)
+            and quit_if_free(port, idle_s=idle_s)]
 
 
 def quit_if_free(port, idle_s=None, wipe=False):
@@ -1400,7 +1559,8 @@ def quit_if_free(port, idle_s=None, wipe=False):
     try:
         if not port_alive(port) or signing_in(port):
             return False
-        if idle_s is not None and idle_seconds(port) < idle_s:
+        if idle_s is not None and not _restart_pending(port) \
+                and idle_seconds(port) < idle_s:
             return False
         locks = [WindowLock(port, t["id"]) for t in chat_targets(port)]
         held = [lock for lock in locks if lock.acquire()]
@@ -1452,28 +1612,38 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
     send deadline and the existing wait budget."""
     claim.signed_out = None
     claim.wrong_mode = None
+    claim.restart_pending = None
     deadline = time.monotonic() + max(wait, 0)
     reason = "app is up but has no chat window"
     grown = False
+    alive = 0
+    quitting = []
+    reaping = False
     opened = False
     while True:
         # Unpinned, only the managed instances on their own homes: never the
         # owner's app (worker_ports). Pinned, the one port named.
-        ports = [port] if pinned or window else worker_ports()
+        ports = [port] if pinned or window else worker_ports(inspection)
         signed_out = None
         for scan in ports:
             lifecycle = WindowLock(scan, "lifecycle")
             lifecycle.acquire(block=True)
             try:
-                if not _takeable(scan):
+                if not _takeable(scan, inspection):
                     if port_alive(scan) and scan in MANAGED_PORTS \
                             and not signing_in(scan):
-                        reason = (f"the instance on port {scan} was not started "
-                                  f"on its own home by this script, or not with "
-                                  f"its plain-text composer, so it is never used; "
-                                  f"quit it with `ask.py down --port {scan}`")
+                        claim.restart_pending = _restart_pending(scan)
+                        reason = claim.restart_pending or (
+                            f"the instance on port {scan} was not started "
+                            f"on its own home by this script, or not with "
+                            f"its plain-text composer, so it is never used; "
+                            f"quit it with `ask.py down --port {scan}`")
                         if pinned or window:
-                            # Named, and waiting will not move it to its home.
+                            # Named, and waiting will not move it to its home;
+                            # a restart-pending one moves once the reaper,
+                            # perhaps not running, quits it.
+                            if claim.restart_pending:
+                                _start_reaper_quietly()
                             return None, reason, None
                     continue
                 try:
@@ -1510,7 +1680,7 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
         if not window and not opened:
             # The same test as the scan, read again now: a port that went
             # under `signin` or off its home meanwhile is not touched.
-            live = [q for q in ports if _takeable(q)]
+            live = [q for q in ports if _takeable(q, inspection)]
             if live:
                 # Every reachable instance, not just `port`. The owner launches
                 # their app from the Dock, so PORT is normally dead and the
@@ -1525,7 +1695,7 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                     lifecycle = WindowLock(scan, "lifecycle")
                     lifecycle.acquire(block=True)
                     try:
-                        if not _takeable(scan):
+                        if not _takeable(scan, inspection):
                             continue
                         try:
                             _target, msg = open_window(scan)
@@ -1539,15 +1709,40 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                               f"{scan}: {msg}")
                 if _target:
                     continue
-        if not (pinned or window) and not grown:
+        if not (pinned or window) and (
+                not grown or reaping and (
+                    len(managed_ports()) < alive
+                    or not all(map(profile_in_use, quitting)))):
+            # Again once the reaper may have taken a restart-pending instance
+            # down: there may be room for a clean one now, or once the
+            # process of one still quitting has gone.
             new_port, msg = grow(max_instances)
             grown = new_port is None
+            alive = len(managed_ports())
+            quitting = list(getattr(grow, "quitting", ()))
             if new_port:
                 print(f"chatgpt-app: {msg}", file=sys.stderr)
                 continue
             reason = f"{reason}; {msg}"
+        pending = None if pinned or window else next(
+            filter(None, map(_restart_pending, managed_ports())), None)
+        if pending and not reaping:
+            # Its slot frees only once it is quit, and a reaper that exited
+            # (a CDPError while reaping, or none started by a send past its
+            # deadline) leaves nothing to quit it; a second one exits at once.
+            _start_reaper_quietly()
+            reaping = True
         reachable = (port_alive(port) if pinned or window
-                     else bool(worker_ports()))
+                     else bool(worker_ports(inspection)))
+        if not reachable and pending:
+            # Up but off its home until the reaper quits it: not an instance
+            # to start by hand. Wait for that within the budget; once it is
+            # quit, growth may start a clean one.
+            claim.restart_pending = pending
+            if time.monotonic() >= deadline or late():
+                return None, pending, None
+            pause(2)
+            continue
         if not reachable:
             return None, (f"ChatGPT app is not reachable on CDP port {port}. "
                           "Start it explicitly: python3 scripts/ask.py up"), None
@@ -1556,16 +1751,18 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
         pause(2)
 
 
-def _takeable(port):
+def _takeable(port, inspection=False):
     """True if a claim may look at `port`'s windows at all.
 
     Up, and, on a managed port, neither under `signin` nor started off its
-    own home. The owner's port is takeable only when the caller pinned it.
+    own home, nor, unless for an inspection, awaiting a restart. The
+    owner's port is takeable only when the caller pinned it.
     """
     if not port_alive(port):
         return False
     if port in MANAGED_PORTS:
-        return not signing_in(port) and on_home(port)
+        return not signing_in(port) and on_home(port) and (
+            inspection or not _restart_pending(port))
     return True
 
 
@@ -1585,6 +1782,8 @@ def _claim_from(port, windows, window, inspection=False):
         if not lock.acquire():
             _claim_from.reason = "every chat window is busy"
             continue
+        if _clicked_since(port, lock, inspection):
+            return None
         try:
             ws = connect(target)
         except OSError as exc:
@@ -1631,6 +1830,8 @@ def _claim_from(port, windows, window, inspection=False):
         if state.get("user_turns") or state.get("assistant_turns"):
             if port in MANAGED_PORTS and not state.get("generating"):
                 if reset_chat(ws):
+                    if _clicked_since(port, lock):
+                        return None
                     target["port"] = port
                     return ws, target, lock
                 _claim_from.reason = (f"window {target['id'][:8]} carries a "
@@ -1648,17 +1849,39 @@ def _claim_from(port, windows, window, inspection=False):
                         f"and never typed into; drop --window")
             lock.release()
             continue
+        if _clicked_since(port, lock):
+            return None
         # Which instance answered travels with the target: a claim may
         # land on a managed instance the caller never named.
         target["port"] = port
         return ws, target, lock
     return None
 
+
+def _clicked_since(port, lock, inspection=False):
+    """True, with `lock` released and the refusal on _claim_from.reason, if
+    a send on managed `port` has ended with its click record since the scan
+    (_restart_pending). An inspection is never refused.
+
+    Asked once the window is locked and again just before the claim returns
+    it, after the slow attach and reset, so a send that ended meanwhile is
+    seen. One that ends later is seen by click_once.
+    """
+    if inspection or port not in MANAGED_PORTS:
+        return False
+    pending = _restart_pending(port)
+    if not pending:
+        return False
+    claim.restart_pending = _claim_from.reason = pending
+    lock.release()
+    return True
+
 _claim_from.reason = None
 _claim_from.refused = None
 _claim_from.signed_out = False
 claim.signed_out = None
 claim.wrong_mode = None
+claim.restart_pending = None
 
 
 def instance_pid(port=PORT):
@@ -2585,13 +2808,41 @@ def finalize_attempt(clock, end):
                   f"{exc or 'the deadline passed'}", file=sys.stderr)
 
 
+def _refused_click(clock):
+    """The exit for a click step refused before its click: busy (6) when
+    the instance awaits its restart (click_once), as a claim refused for
+    that reports it, else a pre-click refusal (8). A reply whose typed text
+    is not proven taken back reports that composer (8) instead (run_reply)."""
+    if getattr(clock, "restart_pending", False):
+        set_outcome(reason="busy")
+        return 6
+    return 8
+
+
 def click_once(ws, token, prompt, clock, refusals=None):
     if getattr(clock, "click_called", False):
         raise RuntimeError("a logical attempt cannot click twice")
+    # A send in another window here, claimed alongside this one, may have
+    # ended with its click uncertain since: no click on that instance until
+    # its restart clears the draft (_restart_pending).
+    pending = (_restart_pending(clock.port)
+               if getattr(clock, "port", None) in MANAGED_PORTS else None)
+    if pending:
+        clock.restart_pending = True
+        return False, pending
     # Commit the conservative state before entering the remote evaluation.
-    update_attempt(clock, click="maybe", outcome="click_unknown", composer="uncertain")
-    clock.click = "maybe"
-    clock.click_called = True
+    # The send's deadline still bounds this file I/O (SendClock.bounded).
+    try:
+        _mark_click(clock)
+        update_attempt(clock, click="maybe", outcome="click_unknown",
+                       composer="uncertain")
+        clock.click = "maybe"
+        clock.composer = "uncertain"
+        clock.click_called = True
+    except BaseException:
+        # click_send never ran: the record goes, as for a refused click.
+        _clear_click(clock, False)
+        raise
     refusals = refusals or SEND_STEP_REFUSALS
     clicked, refusal = click_send(ws, token, prompt, refusals=refusals)
     if clicked is False:
@@ -2599,6 +2850,7 @@ def click_once(ws, token, prompt, clock, refusals=None):
         # Only the last try's 'no button' answer read the composer empty.
         if refusal == refusals["no button"] + " before the prompt was sent":
             clock.composer = "clean"
+        _clear_click(clock, clicked)
         update_attempt(clock, click="no", outcome="reserved",
                        composer=getattr(clock, "composer", "uncertain"))
     elif clicked is True:
@@ -3498,6 +3750,7 @@ def publish_id(clock, conv):
     if clock.printed_id:
         raise RuntimeError("attempt already issued a different id")
     clock.composer = "clean"
+    _clear_click(clock)
     clock.conversation_id = conv
     try:
         update_attempt(clock, issued_id=conv, outcome="issued", composer="clean")
@@ -4179,10 +4432,16 @@ def classify_ui_failure(state, phase):
     return (6, "busy") if state.get("busy") else (1, phase)
 
 
+def _busy(error):
+    """A busy window, or an instance waiting for its restart (claim)."""
+    pending = getattr(claim, "restart_pending", None)
+    return "busy" in str(error) or bool(pending and pending in str(error))
+
+
 def claim_failure(phase, error):
     state = {"signed_out": getattr(claim, "signed_out", None),
              "wrong_mode": getattr(claim, "wrong_mode", None),
-             "busy": "busy" in str(error)}
+             "busy": _busy(error)}
     code, reason = classify_ui_failure(state, phase)
     set_outcome(reason=reason, port=state["signed_out"])
     return code
@@ -4194,7 +4453,7 @@ def inspection_failure(conv, error, phase):
         "refused": getattr(fetch_conversation, "refused", False),
         "signed_out": getattr(claim, "signed_out", None),
         "wrong_mode": getattr(claim, "wrong_mode", None),
-        "busy": "busy" in str(error)}, phase)
+        "busy": _busy(error)}, phase)
     set_outcome(reason=reason, issued_id=conv,
                 port=getattr(claim, "signed_out", None))
     if reason == "proof_unread":
@@ -4721,7 +4980,8 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
         print(f"ERROR: {target}", file=sys.stderr)
         return claim_failure("send", target), None
     clock.port = target.get("port", port)
-    update_attempt(clock, port=clock.port, target_id=target.get("id"))
+    clock.target_id = target.get("id")
+    update_attempt(clock, port=clock.port, target_id=clock.target_id)
     try:
         if reply_id:
             # A conversation can be open in several windows or instances.
@@ -4740,7 +5000,13 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
             rc = run_prompt(ws, target, prompt, port=port, timeout=timeout,
                             meta_path=meta_path, effort=effort, clock=clock)
     finally:
-        lock.release()
+        # With the alarm held off, so a deadline cannot skip the release.
+        with _alarm_held():
+            try:
+                _clear_click(clock)
+            finally:
+                _end_click(clock)
+                lock.release()
         if not late():
             mark_used(target.get("port", port))
             if target.get("port", port) in MANAGED_PORTS:
@@ -4982,7 +5248,8 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
               file=sys.stderr)
         if not taken:
             set_outcome(reason="composer", composer="uncertain", owner_action_required=False)
-        return 8
+            return 8
+        return _refused_click(clock)
     if ui_late(ws):
         # Never clicked again: an answer the deadline cut off may have been
         # a click, so observation is the only remaining action.
@@ -5120,7 +5387,7 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
     if clicked is False:
         clock.left = _run_prompt.left = "typed"
         print(f"ERROR: {refusal}; nothing was sent", file=sys.stderr)
-        return 8
+        return _refused_click(clock)
     if ui_late(ws):
         return timed_out(clock, "maybe", where)
     clock.enter("register")
