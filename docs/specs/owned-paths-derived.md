@@ -180,3 +180,7 @@ Review round 19: a Japanese creation clause counts, as in
 Review round 20: section 10.3 of todo-v3.md again states that a Spec with the
 three required headings is kept in place except for replacing Owned paths,
 matching section 2.2 and `execution_header`.
+
+Review round 21: a file's own directory resolves a bare sibling name, so a
+script importing `_common` or naming `"$(dirname "$0")/_common.py"` refers to
+its sibling `_common.py` even when that filename recurs elsewhere.

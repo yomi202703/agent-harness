@@ -496,10 +496,16 @@ def derived_owned_paths(root: Path, text: str) -> list[str]:
             content = os.readlink(path) if path.is_symlink() else read_utf8(path)
         except UnicodeError:
             continue  # Binary tracked files contain no textual references.
+        # A sibling's bare name is relative to this file's own directory, as
+        # a script's own directory heads sys.path, so it names that seed even
+        # when the filename recurs elsewhere.
+        here = PurePosixPath(name).parent
+        siblings = {seed for seed in seeds if PurePosixPath(seed).parent == here}
         relative_names = {relative for seed in seeds
-                          if referring(relative := os.path.relpath(seed, PurePosixPath(name).parent.as_posix()))}
+                          if referring(relative := os.path.relpath(seed, here.as_posix())) or seed in siblings}
+        local = {PurePosixPath(seed).stem for seed in siblings if seed.endswith(".py")}
         if (references.search(content)
-                or (name.endswith(".py") and modules.intersection(imported_modules(content, name)))
+                or (name.endswith(".py") and (modules | local).intersection(imported_modules(content, name)))
                 or (relative_names and named_file_pattern(relative_names).search(content))):
             owned.add(name)
     return sorted(owned)
