@@ -133,3 +133,9 @@ A file to create spelled through a checkout counts as its repository path, and
 a home or absolute path outside every checkout is skipped. Path boundaries are
 ASCII, so `scripts/check_todo.pyを変更する` names that file, and
 backslash-continued imports count.
+
+Review round 12: `execution_header` requires the derived paths, so no caller
+can fall back to an old or empty Owned paths body. A candidate whose Owned
+paths literally name an open lane's Spec, as derivation does for a Spec that
+mentions a seed, conflicts with that lane; a wildcard such as `docs/specs/**`
+still does not.

@@ -936,7 +936,7 @@ def active_contracts(root: Path) -> list[dict]:
         # implicit, notes-only grant (section 5.4) is not ownership another
         # lane contends with, so collisions use the rest.
         paths = [p for p in paths if p != data.get("spec")]
-        contracts.append(dict(lane=name, row_id=identity, owned_paths=paths, **{
+        contracts.append(dict(lane=name, row_id=identity, owned_paths=paths, spec=data.get("spec"), **{
             "base_commit": entry.get("base_commit"), "contract": data}))
     for issue in issues:
         print(f"WARNING: {issue}", file=sys.stderr)
@@ -945,8 +945,11 @@ def active_contracts(root: Path) -> list[dict]:
 
 def conflicts(paths, contracts, *, except_lane=None):
     collision = farm_modules()[1]
+    # Derivation names another Spec that mentions a seed literally; owning
+    # that whole file contends with its open lane's notes grant, which a
+    # wildcard such as docs/specs/** does not.
     return [c["lane"] for c in contracts if c["lane"] != except_lane and not c.get("error")
-            and collision._colliding(paths, c["owned_paths"])]
+            and (collision._colliding(paths, c["owned_paths"]) or c.get("spec") in paths)]
 
 
 def ready_rows(root: Path):
@@ -1206,10 +1209,10 @@ def reply_scope(text: str) -> str:
     return text.strip()
 
 
-def execution_header(text: str, *, paths=None, acceptance=None) -> str:
+def execution_header(text: str, *, paths: list[str], acceptance=None) -> str:
     """Supply execution metadata while preserving the entire original reply."""
     parts = sections(text)
-    paths_text = "\n".join(f"- `{p}`" for p in paths) if paths is not None else parts.get("Owned paths", "")
+    paths_text = "\n".join(f"- `{p}`" for p in paths)
     # An empty Owned paths heading is still present; only its glob bullets are
     # replaced, so prose the owner adopted in that section stays.
     if "Owned paths" in parts and all(parts.get(h, "").strip() for h in HEADINGS if h != "Owned paths"):
