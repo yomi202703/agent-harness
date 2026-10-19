@@ -4331,10 +4331,14 @@ def establish_effort(ws, level):
 
 def verify_effort(ws, level, clock):
     # Recording never decides the send: a failed write is only reported.
+    # The send's deadline passing in it is not a failed write; its stage
+    # reports that (timed_out), as before any record was written.
     observed = read_state(ws).get("effort")
     if level == "keep" or observed == level:
         try:
             update_attempt(clock, effort=observed)
+        except TimeoutError:
+            raise
         except (OSError, ValueError) as exc:
             print(f"WARNING: the verified effort could not be recorded ({exc})",
                   file=sys.stderr)
