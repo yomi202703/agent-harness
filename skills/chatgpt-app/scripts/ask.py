@@ -4332,8 +4332,16 @@ def establish_effort(ws, level):
 def verify_effort(ws, level, clock):
     # Recording never decides the send: a failed write is only reported.
     # The send's deadline passing in it is not a failed write; its stage
-    # reports that (timed_out), as before any record was written.
-    observed = read_state(ws).get("effort")
+    # reports that (timed_out), as before any record was written. keep never
+    # needed this read, so a page that cannot answer it records null.
+    try:
+        observed = read_state(ws).get("effort")
+    except TimeoutError:
+        raise
+    except OSError:
+        if level != "keep":
+            raise
+        observed = None
     if level == "keep" or observed == level:
         try:
             update_attempt(clock, effort=observed)
