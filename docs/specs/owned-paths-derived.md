@@ -126,3 +126,10 @@ ambiguous and references nothing. Readmission replaces only the glob bullets
 of Owned paths, keeping prose there such as todo-v3.md's. A copied non-git
 rehearsal root, which `queue_lock` supports, derives from the files it holds.
 Section 2.3 of todo-v3.md now states the creation rule `created_paths` applies.
+
+Review round 11: an unquoted member of a creation list must be path-like or a
+conventional root file, so a prose word cannot carry the verb to a later path.
+A file to create spelled through a checkout counts as its repository path, and
+a home or absolute path outside every checkout is skipped. Path boundaries are
+ASCII, so `scripts/check_todo.pyを変更する` names that file, and
+backslash-continued imports count.
