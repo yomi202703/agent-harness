@@ -764,19 +764,12 @@ class WindowLock:
 
     @staticmethod
     def busy(port, target_id):
-        """True if some other process holds this window right now.
-
-        The probe takes a shared lock, so two probes never read each other as
-        a holder; a claim's exclusive lock still does.
-        """
-        os.makedirs(LOCK_DIR, exist_ok=True)
-        with open(WindowLock(port, target_id).path, "a+") as handle:
-            try:
-                fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
-            except OSError:
-                return True
-            fcntl.flock(handle, fcntl.LOCK_UN)
-        return False
+        """True if some other process holds this window right now."""
+        probe = WindowLock(port, target_id)
+        if probe.acquire():
+            probe.release()
+            return False
+        return True
 
 
 def managed_profile(port):
@@ -921,30 +914,39 @@ def _click_records(port):
     return [os.path.join(LOCK_DIR, n) for n in names if n.startswith(prefix)]
 
 
-def _ended_clicks(port, held=None):
-    """The click records on `port` whose send has ended: its window is no
-    longer locked by it, or is `held`, a window the caller has just locked.
+def _ended_clicks(port):
+    """The click records on `port` whose send has ended: the send no longer
+    holds the record's own lock, which it takes before the record appears
+    and keeps until it returns or is killed.
 
-    A send still holding its window may yet prove its composer clean and
-    clear its record, so its instance stays usable meanwhile. A record that
-    cannot be read counts as ended.
+    A send still holding it may yet prove its composer clean and clear its
+    record, so its instance stays usable meanwhile; a fetch holding that
+    send's window afterwards does not. A record that cannot be opened counts
+    as ended.
     """
     ended = []
     for record in _click_records(port):
         try:
-            with open(record) as handle:
-                window = json.load(handle).get("window")
-        except (OSError, ValueError, AttributeError):
-            window = None
-        if not window or window == held or not WindowLock.busy(port, window):
+            handle = open(record)
+        except FileNotFoundError:
+            continue
+        except OSError:
             ended.append(record)
+            continue
+        with handle:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except OSError:
+                continue
+            fcntl.flock(handle, fcntl.LOCK_UN)
+        ended.append(record)
     return ended
 
 
-def _restart_pending(port, held=None):
+def _restart_pending(port):
     """Why `port` is off its home until the reaper quits it and a later start
     clears its draft (a send there may have left composer text), or None."""
-    if _ended_clicks(port, held):
+    if _ended_clicks(port):
         return (f"port {port} is off its home until the reaper quits it and a "
                 f"later start clears its draft, since a send there may have "
                 f"left text in its composer; rerun shortly")
@@ -955,16 +957,42 @@ def _mark_click(clock):
     """Durably take a managed instance off its home before a send's click.
 
     Written before the attempt says click=maybe, so a send killed at any
-    point after leaves it behind. It counts once the send no longer holds
-    its window (_ended_clicks). Only start_managed removes a record the send
-    does not clear (_clear_click), after prepare_home empties the draft; the
-    reaper quits the instance without the idle delay.
+    point after leaves it behind. The send holds the record's lock from
+    before it appears until _end_click; it counts once that lock is free
+    (_ended_clicks). Only start_managed removes a record the send does not
+    clear (_clear_click), after prepare_home empties the draft; the reaper
+    quits the instance without the idle delay.
     """
     if clock.port not in MANAGED_PORTS:
         return
     clock.click_record = f"{_home_record(clock.port)}.click-{clock.attempt_id}"
-    durable_json(clock.click_record,
-                 {"port": clock.port, "window": getattr(clock, "target_id", None)})
+    os.makedirs(LOCK_DIR, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix=".state-", dir=LOCK_DIR)
+    handle = os.fdopen(fd, "w", encoding="utf-8")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        os.fchmod(handle.fileno(), 0o600)
+        json.dump({"port": clock.port,
+                   "window": getattr(clock, "target_id", None)}, handle)
+        handle.flush()
+        os.fsync(handle.fileno())
+        os.replace(temporary, clock.click_record)
+        sync_directory(LOCK_DIR)
+    except BaseException:
+        handle.close()
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+        raise
+    clock.click_handle = handle
+
+
+def _end_click(clock):
+    """Let go of the click record's lock as the send ends: a record still
+    in place now takes its instance off its home (_ended_clicks)."""
+    handle = getattr(clock, "click_handle", None)
+    if handle:
+        handle.close()
+        clock.click_handle = None
 
 
 def _clear_click(clock, clicked=None):
@@ -982,6 +1010,7 @@ def _clear_click(clock, clicked=None):
     except FileNotFoundError:
         pass
     clock.click_record = None
+    _end_click(clock)
 
 
 def desktop_settings(home):
@@ -1506,7 +1535,7 @@ def quit_if_free(port, idle_s=None, wipe=False):
                 and idle_seconds(port) < idle_s:
             return False
         locks = [WindowLock(port, t["id"]) for t in chat_targets(port)]
-        held = [lock for lock in locks if _acquire_past_probe(lock)]
+        held = [lock for lock in locks if lock.acquire()]
         try:
             if len(held) != len(locks):
                 return False
@@ -1517,16 +1546,6 @@ def quit_if_free(port, idle_s=None, wipe=False):
                 lock.release()
     finally:
         lifecycle.release()
-
-
-def _acquire_past_probe(lock):
-    """lock.acquire, tried once more a moment later: a WindowLock.busy probe
-    (_ended_clicks) holds a window for only that long, and must not cost a
-    restart-pending quit a whole reap cycle."""
-    if lock.acquire():
-        return True
-    time.sleep(0.05)
-    return lock.acquire()
 
 
 def reap(idle_s=IDLE_SECONDS, every_s=60):
@@ -1725,7 +1744,7 @@ def _claim_from(port, windows, window, inspection=False):
         if not lock.acquire():
             _claim_from.reason = "every chat window is busy"
             continue
-        if _clicked_since(port, target, lock, inspection):
+        if _clicked_since(port, lock, inspection):
             return None
         try:
             ws = connect(target)
@@ -1773,7 +1792,7 @@ def _claim_from(port, windows, window, inspection=False):
         if state.get("user_turns") or state.get("assistant_turns"):
             if port in MANAGED_PORTS and not state.get("generating"):
                 if reset_chat(ws):
-                    if _clicked_since(port, target, lock):
+                    if _clicked_since(port, lock):
                         return None
                     target["port"] = port
                     return ws, target, lock
@@ -1792,7 +1811,7 @@ def _claim_from(port, windows, window, inspection=False):
                         f"and never typed into; drop --window")
             lock.release()
             continue
-        if _clicked_since(port, target, lock):
+        if _clicked_since(port, lock):
             return None
         # Which instance answered travels with the target: a claim may
         # land on a managed instance the caller never named.
@@ -1801,7 +1820,7 @@ def _claim_from(port, windows, window, inspection=False):
     return None
 
 
-def _clicked_since(port, target, lock, inspection=False):
+def _clicked_since(port, lock, inspection=False):
     """True, with `lock` released and the refusal on _claim_from.reason, if
     a send on managed `port` has ended with its click record since the scan
     (_restart_pending). An inspection is never refused.
@@ -1812,7 +1831,7 @@ def _clicked_since(port, target, lock, inspection=False):
     """
     if inspection or port not in MANAGED_PORTS:
         return False
-    pending = _restart_pending(port, target["id"])
+    pending = _restart_pending(port)
     if not pending:
         return False
     claim.restart_pending = _claim_from.reason = pending
@@ -4358,8 +4377,8 @@ def classify_ui_failure(state, phase):
 
 def _busy(error):
     """A busy window, or an instance waiting for its restart (claim)."""
-    return ("busy" in str(error)
-            or getattr(claim, "restart_pending", None) == error)
+    pending = getattr(claim, "restart_pending", None)
+    return "busy" in str(error) or bool(pending and pending in str(error))
 
 
 def claim_failure(phase, error):
@@ -4927,6 +4946,7 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
         try:
             _clear_click(clock)
         finally:
+            _end_click(clock)
             lock.release()
         if not late():
             mark_used(target.get("port", port))
