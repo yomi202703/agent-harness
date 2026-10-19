@@ -1877,12 +1877,39 @@ def instance_pid(port=PORT):
     return None
 
 
+def _focus_now():
+    """(process name, AeroSpace workspace) currently focused, either may be None."""
+    proc = process_run(
+        ["osascript", "-e",
+         'tell application "System Events" to get name of first process '
+         'whose frontmost is true'],
+        capture_output=True, text=True).stdout.strip() or None
+    space = None
+    if shutil.which("aerospace"):
+        space = process_run(["aerospace", "list-workspaces", "--focused"],
+                               capture_output=True, text=True).stdout.strip() or None
+    return proc, space
+
+
+def _focus_restore(proc, space):
+    """Put the screen back where it was before a native New Window took it."""
+    if proc:
+        process_run(
+            ["osascript", "-e",
+             'tell application "System Events" to set frontmost of (first '
+             f'process whose name is "{proc}") to true'],
+            capture_output=True, text=True)
+    if space and shutil.which("aerospace"):
+        process_run(["aerospace", "workspace", space], capture_output=True)
+
+
 def menu_click(pid, menu_index, names):
     """Click the first item of a menu whose name contains one of `names`.
 
     Direct non-managed new-window maintenance only. Addressed by pid and
     menu index, without raising the process. Managed allocation never uses
-    native menus: the menu action itself may focus the new window.
+    native menus: the menu action itself may focus the new window, which
+    is why open_window puts the previous focus back afterwards.
     """
     tests = " or ".join(f'n contains "{n}"' for n in names)
     script = (
@@ -1974,17 +2001,24 @@ def open_window(port=PORT, wait_s=25):
     if not pid:
         return None, f"no ChatGPT process is listening on port {port}"
     before = {t["id"] for t in chat_targets(port)}
-    clicked = menu_click(pid, 3, [NEW_WINDOW_ITEM, NEW_WINDOW_ITEM_EN])
-    if clicked in ("", "NONE"):
-        return None, ("File menu has no New Window item (Accessibility "
-                      "permission missing, or the app refused another window)")
-    target = None
-    for _ in range(wait_s * 2):
-        pause(0.5)
-        fresh = [t for t in chat_targets(port) if t["id"] not in before]
-        if fresh:
-            target = fresh[0]
-            break
+    # The new window may take focus once it appears, so the owner's
+    # frontmost app and AeroSpace room are put back after the wait.
+    focus = _focus_now()
+    try:
+        clicked = menu_click(pid, 3, [NEW_WINDOW_ITEM, NEW_WINDOW_ITEM_EN])
+        if clicked in ("", "NONE"):
+            return None, ("File menu has no New Window item (Accessibility "
+                          "permission missing, or the app refused another "
+                          "window)")
+        target = None
+        for _ in range(wait_s * 2):
+            pause(0.5)
+            fresh = [t for t in chat_targets(port) if t["id"] not in before]
+            if fresh:
+                target = fresh[0]
+                break
+    finally:
+        _focus_restore(*focus)
     if not target:
         return None, "the menu item was clicked but no new window appeared"
     ws = connect(target)
