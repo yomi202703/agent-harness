@@ -4329,8 +4329,27 @@ def establish_effort(ws, level):
     return level == "keep" or ensure_effort(ws, level) or ensure_effort(ws, level)
 
 
-def verify_effort(ws, level):
-    if level == "keep" or read_state(ws).get("effort") == level:
+def verify_effort(ws, level, clock):
+    # Recording never decides the send: a failed write is only reported.
+    # The send's deadline passing in it is not a failed write; its stage
+    # reports that (timed_out), as before any record was written. keep never
+    # needed this read, so a page that cannot answer it records null.
+    try:
+        observed = read_state(ws).get("effort")
+    except TimeoutError:
+        raise
+    except (OSError, ValueError):
+        if level != "keep":
+            raise
+        observed = None
+    if level == "keep" or observed == level:
+        try:
+            update_attempt(clock, effort=observed)
+        except TimeoutError:
+            raise
+        except (OSError, ValueError) as exc:
+            print(f"WARNING: the verified effort could not be recorded ({exc})",
+                  file=sys.stderr)
         return True
     print("ERROR: requested reasoning effort was not established; nothing sent", file=sys.stderr)
     return False
@@ -5224,7 +5243,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
         if not taken:
             set_outcome(reason="composer", composer="uncertain", owner_action_required=False)
         return 8
-    if not verify_effort(ws, effort):
+    if not verify_effort(ws, effort, clock):
         cleanup_reply(ws, conv, token, prompt, last_user_id, clock)
         return 7
     clock.enter("click")
@@ -5373,7 +5392,7 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
     if refusal:
         print(f"ERROR: {refusal}; nothing was sent; composer may hold text", file=sys.stderr)
         return 8
-    if not verify_effort(ws, effort):
+    if not verify_effort(ws, effort, clock):
         taken = _abandon(ws, token, prompt)
         clock.composer = "clean" if taken else "uncertain"
         update_attempt(clock, composer=clock.composer)

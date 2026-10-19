@@ -40,6 +40,13 @@ Finished behaviour:
 
 `python3 -c 'import os,re,sys,subprocess as s;t=open("skills/chatgpt-app/scripts/ask.py").read();assert re.search(r"update_attempt\(clock,[^)]*effort=",t);e=dict(os.environ);e.pop("CHATGPT_APP_E2E",None);sys.exit(s.run([sys.executable,"-m","pytest","-q","-p","no:cacheprovider","skills/chatgpt-app/scripts/tests"],env=e).returncode)'`
 
+## Execution notes
+
+Settled by the session on 2026-10-20 after outside checks in rounds 1-3 asked for opposite behaviour:
+
+- Recording never changes whether a send or reply goes ahead. A `keep` send still never refuses; if no level could be read, it records `effort: null`.
+- A failed attempt-record write does not refuse the send, does not exit 7, and does not skip the post-typing cleanup; it is reported on stderr.
+
 ## Source text
 
 # Record the reasoning effort of every ChatGPT send
