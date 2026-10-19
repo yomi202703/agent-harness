@@ -467,12 +467,11 @@ def requested_sections(worktree, commit, requests, sent):
 def rally(client, args, header, files, summary, out_dir, result):
     """Complete every conversation and every split before finalizing findings."""
     initial = list(zip(summary["initial_paths"][1:], files))
-    # Each conversation: (context, first text, parent, paths it receives,
-    # paths its ancestors moved into new conversations). A conversation can
-    # ask for what another conversation received; a split may move a path
-    # only once per lineage, so splits end.
+    # Each conversation: (context, first text, parent, paths it receives).
+    # A conversation can ask for what another conversation received; only a
+    # path it received itself is a repeat. The one deadline bounds splits.
     pending = [(header, part, None, [summary["initial_paths"][0],
-                *(path for path, section in initial if section in part)], frozenset())
+                *(path for path, section in initial if section in part)])
                for part in chatgpt_parts(header, files)]
     combined, findings = [], []
     journal = {"commit": args.commit, "budget_bytes": CONVERSATION_BUDGET_BYTES,
@@ -489,7 +488,7 @@ def rally(client, args, header, files, summary, out_dir, result):
     deadline = time.monotonic() + args.timeout_ms / 1000
     try:
         while pending:
-            context, text, parent, supplied_paths, moved = pending.pop(0)
+            context, text, parent, supplied_paths = pending.pop(0)
             sent = set()
             directory = out_dir / f"part-{len(journal['conversations']) + 1:03d}"
             directory.mkdir(exist_ok=True)
@@ -545,10 +544,6 @@ def rally(client, args, header, files, summary, out_dir, result):
                 # The budget changes the conversation, never the lane or the
                 # material. As on main, repeat the shared context and pack
                 # whole files. Indivisible sections may exceed the target.
-                again = sorted(moved.intersection(paths))
-                if again:
-                    raise Incomplete("repeated request for material an earlier split of this "
-                                     "conversation's lineage already moved: " + ", ".join(again))
                 split_context = (context + "\n\nPREVIOUS PROVISIONAL ANSWERS (verify these findings):\n"
                                  + json.dumps(previous_answers, ensure_ascii=False)
                                  + "\nThis conversation continues that check; the preceding conversation "
@@ -556,11 +551,10 @@ def rally(client, args, header, files, summary, out_dir, result):
                 pieces = chatgpt_parts(split_context, sections)
                 record["split"] = {"reason": "conversation_budget", "parts": len(pieces), "paths": paths}
                 # The shared context repeats the authority, so asking for it again is a repeat.
-                # Each child's lineage moves only its own piece, never a sibling's.
                 for piece in pieces:
                     received = [path for path, section in pairs if section in piece]
                     pending.append((split_context, piece, str(directory),
-                                    [summary["initial_paths"][0], *received], moved.union(received)))
+                                    [summary["initial_paths"][0], *received]))
                 save()
                 break
         final = {"complete": True, "findings": combined, "need": []}
