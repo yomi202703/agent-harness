@@ -14,7 +14,8 @@ null `checked_at` and `boot_id`.
 
 Three failed probes confirm an outage beginning at the first failure. One
 successful probe closes it. One or two failures followed by success create no
-outage. Observation gaps alone never count as failed probes. Each confirmed
+outage. Observation gaps alone never count as failed probes, and a sleep
+interval or reboot restarts an unconfirmed failure streak. Each confirmed
 outage has one JSONL history record with `end: null` until recovery; recovery
 atomically replaces that record with its end time. Sleep intervals and reboot
 events have their own records. A pending-observation journal and stable event

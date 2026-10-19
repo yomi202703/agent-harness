@@ -186,13 +186,16 @@ def observe(directory: Path, args: argparse.Namespace) -> dict:
                                "end": checked_at})
 
         outage = previous.get("outage")
+        # An unconfirmed failure streak does not continue across sleep or a
+        # reboot, so the unobserved gap never becomes part of an outage.
+        streak = not events or outage is not None
         if online:
             if outage is not None:
                 events.append(dict(outage, end=checked_at))
             state.update(network="ONLINE", failed_probes=0, first_failure=None, outage=None)
         else:
-            failed = previous.get("failed_probes", 0) + 1
-            first_failure = previous.get("first_failure") or checked_at
+            failed = (previous.get("failed_probes", 0) if streak else 0) + 1
+            first_failure = (previous.get("first_failure") if streak else None) or checked_at
             state.update(failed_probes=failed, first_failure=first_failure)
             if failed >= 3:
                 state["network"] = "OFFLINE"
