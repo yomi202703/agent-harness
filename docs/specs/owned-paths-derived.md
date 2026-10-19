@@ -158,3 +158,8 @@ Review round 15: a caller that builds a seed's path from a root expression,
 as `"$ROOT/scripts/check_todo.py"`, `$(git rev-parse --show-toplevel)/...`,
 `$(dirname "$0")/check_todo.py` or `f"{ROOT}/..."`, now refers to it; a
 directory name before the slash still names another file.
+
+Review round 16: readmission, the Controller's re-derivation, no longer needs
+`--owner-words`; a new row still does. Readmission replaces annotated path
+bullets in Owned paths too. A Scope naming no file is still refused, not given
+`**`, and a candidate's own Spec stays its notes grant as an open lane's is.
