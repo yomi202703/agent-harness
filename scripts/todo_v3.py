@@ -978,7 +978,9 @@ def ready_rows(root: Path):
     return [r for r in sorted(rows, key=lambda r: (r["p"], r["id"]))
             if r["status"] == "open" and r["id"] not in busy
             and all(by_id[d]["status"] == "done" for d in r["depends_on"])
-            and not conflicts(specs[r["spec"]].owned_paths, lanes, spec=r["spec"])]
+            # A candidate's own Spec is its notes-only grant (section 5.4), as
+            # active_contracts treats an open lane's, not contended ownership.
+            and not conflicts([p for p in specs[r["spec"]].owned_paths if p != r["spec"]], lanes, spec=r["spec"])]
 
 
 def contract_for(root: Path, identity: str, lane: str, *, committed=True) -> str:
