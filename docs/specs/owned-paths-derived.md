@@ -96,3 +96,12 @@ exempted. A spelling with no directory, whether a root path, a root module
 name or a same-directory relative name, references a seed only when no other
 file shares that filename. Section 10.3 of todo-v3.md now has migrated Specs
 readmitted for derived ownership instead of narrowed by hand.
+
+Review round 7: a file to create counts toward bare-name uniqueness, so its
+bare filename and module name reference it, and an ambiguous root path or
+`./` spelling neither seeds nor references. A root module name joins imports
+only when unique. `Add` creates only with `new`, `file`, `script` or
+`module`; a single line break no longer ends a creation clause, and a root
+dotfile such as `.gitignore` may be created. Imports after `;` or a one-line
+compound header count. A reply with Non-goals, Owned paths or an empty Scope
+but no nonempty Scope is refused rather than read whole as Scope.

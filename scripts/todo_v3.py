@@ -282,10 +282,12 @@ def named_file_pattern(names, checkouts=(), full=()) -> re.Pattern:
     # ~/harness/agent-harness/scripts/check.py or ~/harness/agent-harness/README.md.
     def alternatives(items):
         return "|".join(re.escape(item) for item in sorted(set(items), key=lambda n: (-len(n), n)))
-    pattern = r"(?<![\w./-])(?:" + alternatives(names) + ")"
+    # An empty alternation would match everywhere, so it matches nothing.
+    names = set(names)
+    patterns = [r"(?<![\w./-])(?:" + alternatives(names) + ")"] if names else []
     if checkouts and full:
-        pattern += "|/(?:" + alternatives(checkouts) + ")/(?:" + alternatives(full) + ")"
-    return re.compile("(?:" + pattern + r")(?![\w/-]|\.[\w])")
+        patterns.append("/(?:" + alternatives(checkouts) + ")/(?:" + alternatives(full) + ")")
+    return re.compile("(?:" + ("|".join(patterns) or r"(?!)") + r")(?![\w/-]|\.[\w])")
 
 
 def created_paths(scope: str, tracked) -> set[str]:
@@ -297,14 +299,19 @@ def created_paths(scope: str, tracked) -> set[str]:
     # Earlier members of a list after the verb, as in 'Create a.py, b.py and
     # c.py', leave the verb governing each later member.
     listed = r"(?:(?:\x60[^\x60\n]+\x60|\"[^\"\n]+\"|'[^'\n]+'|[\w./-]+)\s*(?:,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+))*"
+    # 'Add' alone also means appending to something, so it creates a file
+    # only when it says so, as in 'Add a new file' or 'Add script x.py'.
+    filler = r"(?:(?:a|an|the|new|files?|scripts?|modules?|at|named|called)\s+)*"
     before = re.compile(
-        r"\b(?:create|add|introduce)\s+"
-        r"(?:(?:a|an|the|new|files?|scripts?|modules?|at|named|called)\s+)*" + listed + r"[\x60\"']?$", re.I)
+        r"\b(?:(?:create|introduce)\s+|add\s+(?:(?:a|an|the)\s+)?(?:new|files?|scripts?|modules?)\s+)"
+        + filler + listed + r"[\x60\"']?$", re.I)
     after = re.compile(
         r"^[\x60\"']?\s+(?:(?:is|will be|must be|should be|as)\s+)?"
         r"(?:created|a (?:new )?file to create|a new file)\b", re.I)
     # Negation governs the creation verb only when it directly precedes it.
     negative = re.compile(r"(?:\b(?:not|never|no|without|avoid|cannot)|n't)\s+(?:\w+\s+)?$", re.I)
+    # A wrapped line continues its clause; a blank line, list item or heading ends it.
+    clause_end = r"[;.!?](?:\s|$)|\n\s*\n|\n[ \t]*(?:[-*+]|\d+[.)]|#+)[ \t]"
     candidates = r"`([^`\n]+)`|(?<![\w./*?\[\]-])(" + token + r")(?![\w./*?\[\]-])"
     for match in re.finditer(candidates, scope):
         name = (match.group(1) or match.group(2)).rstrip(".")
@@ -318,16 +325,17 @@ def created_paths(scope: str, tracked) -> set[str]:
         # as harness.farm.spec names no file even with a known extension.
         path = PurePosixPath(name)
         in_directory = path.parent.as_posix() in directories and (
-            "/" in name or re.fullmatch(r"[A-Z][a-z]*file|[A-Z]{5,}", name))
+            "/" in name or re.fullmatch(r"[A-Z][a-z]*file|[A-Z]{5,}", name)
+            or (re.fullmatch(r"\.[A-Za-z][\w.-]*", name) and name not in suffixes))
         dotted = "/" not in name and name.count(".") > 1 and (
             PurePosixPath(name.replace(".", "/")).parent.as_posix() in directories)
         if name.startswith("-") or dotted or not (path.suffix in suffixes or in_directory):
             continue
         # Restrict creation language to this clause; another sentence saying
         # 'create' cannot authorize a typo elsewhere in Scope.
-        left = re.split(r"[\n;.!?](?:\s|$)", scope[:match.start()])[-1]
+        left = re.split(clause_end, scope[:match.start()])[-1]
         end = match.end() - (len(match.group(2)) - len(name) if match.group(2) else 0)
-        right = re.split(r"[\n;.!?](?:\s|$)", scope[end:])[0]
+        right = re.split(clause_end, scope[end:])[0]
         verb = before.search(left)
         if verb and negative.search(left[:verb.start()]):
             continue
@@ -341,7 +349,8 @@ def created_paths(scope: str, tracked) -> set[str]:
 
 def imported_modules(text: str, path: str) -> set[str]:
     modules = set()
-    imports = r"^\s*(?:from\s+([\w.]+)\s+)?import\s+(\([^)]*\)|[^\n;]+)"
+    # A statement starts a line or follows ';' or a one-line compound header.
+    imports = r"(?:^|[;:])[ \t]*(?:from\s+([\w.]+)\s+)?import\s+(\([^)]*\)|[^\n;]+)"
     for match in re.finditer(imports, text, re.M):
         prefix = match.group(1) or ""
         if prefix.startswith("."):
@@ -366,9 +375,11 @@ def derived_owned_paths(root: Path, text: str) -> list[str]:
     tracked = tracked_files(root)
     files = [name for name in tracked if not ownership_excluded(name)
              and ((root / name).is_file() or (root / name).is_symlink())]
-    # A bare filename identifies a file only when no other tracked file
-    # shares it; README.md or __init__.py alone names no particular file.
-    basenames = Counter(PurePosixPath(name).name for name in files)
+    created = {name for name in created_paths(scope, tracked) if not ownership_excluded(name)}
+    # A bare filename identifies a file only when no other file, present or
+    # to be created, shares it; README.md or __init__.py alone names no
+    # particular file.
+    basenames = Counter(PurePosixPath(name).name for name in {*files, *created})
     unique = {name for name, count in basenames.items() if count == 1}
 
     def spellings(name):
@@ -378,11 +389,13 @@ def derived_owned_paths(root: Path, text: str) -> list[str]:
     def referring(spelling):
         # A spelling without a directory is a bare filename wherever it is
         # read, a root path or a same-directory relative name included.
-        return "/" in spelling or spelling in unique
+        path = PurePosixPath(spelling)
+        return len(path.parts) > 1 or path.name in unique
 
     checkouts = checkout_names(root)
-    seeds = {name for name in files if named_file_pattern(spellings(name), checkouts, [name]).search(scope)}
-    seeds |= {name for name in created_paths(scope, tracked) if not ownership_excluded(name)}
+    seeds = {name for name in files
+             if named_file_pattern(filter(referring, spellings(name)), checkouts, [name]).search(scope)}
+    seeds |= created
     if not seeds:
         raise V3Error("Scope names no repository files or explicit files to create")
     names, modules = set(), set()
@@ -393,7 +406,7 @@ def derived_owned_paths(root: Path, text: str) -> list[str]:
             qualified = path.with_suffix("").as_posix().replace("/", ".")
             if "." in qualified:  # A root module's name alone is a prose word.
                 names.add(qualified)
-            modules.add(qualified)
+                modules.add(qualified)
             if path.name in unique:
                 modules.add(path.stem)
             if path.name == "__init__.py":
@@ -1134,9 +1147,13 @@ def add_note(text: str, note: str) -> str:
 def reply_scope(text: str) -> str:
     """Scope of a reply; a reply without one supplies its own words, with its
     level-two headings demoted so they cannot collide with execution headings."""
-    scope = sections(text).get("Scope")
-    if scope:
-        return scope
+    parts = sections(text)
+    if parts.get("Scope"):
+        return parts["Scope"]
+    # Only a reply without Scope is headerless; an empty Scope, or exclusions
+    # and a hand-written list beside no Scope, cannot become ownership seeds.
+    if {"Scope", "Non-goals", "Owned paths"} & parts.keys():
+        raise V3Error("reply has execution headings but no nonempty ## Scope naming repository files")
     # header_positions stops after a Source text heading; demoting it exposes
     # the headings that follow.
     while headers := header_positions(text):
