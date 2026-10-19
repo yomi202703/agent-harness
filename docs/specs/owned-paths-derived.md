@@ -190,3 +190,12 @@ the repository root only when the same file assigns it from a root expression
 (`git rev-parse --show-toplevel`, `dirname`, `pwd`, `__file__` or a checkout
 path), so `$SKILL_DIR/scripts/check_todo.py` names another file. Section 2.3
 of todo-v3.md now states the sibling and root-variable references.
+
+Review round 23: a `$(...)` prefix or a variable assigned from one resolves
+to a directory, counting `dirname`, `__file__`, `.parent`, `parents[k]` and
+`..` from the referring file, and a path after it is read relative to that
+directory, so `HERE=$(dirname "$0")` in `skills/x/scripts/` makes
+`$HERE/scripts/check_todo.py` name another file; levels from another path,
+as `$(dirname "$CFG")`, anchor nothing. An extensionless executable with a
+Python shebang is read for imports, and `creates`, `creating` and
+`introduces` declare a file to create as `create` does.
