@@ -256,6 +256,10 @@ def farm_modules():
 
 
 def tracked_files(root: Path) -> list[str]:
+    if git(root, "rev-parse", "--absolute-git-dir", check=False).returncode:
+        # A copied non-git rehearsal, as queue_lock allows, tracks what it holds.
+        return sorted(path.relative_to(root).as_posix() for path in root.rglob("*")
+                      if path.is_file() or path.is_symlink())
     names = git(root, "ls-files", "--cached", "-z").stdout.decode("utf-8").split("\0")
     return sorted(set(names) - {""})
 
@@ -271,8 +275,10 @@ def ownership_excluded(path: str) -> bool:
 
 def checkout_names(root: Path) -> set[str]:
     """Directory names this repository is checked out under, linked worktree included."""
-    common = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.decode().strip()
-    return {root.resolve().name, Path(common).parent.name}
+    common = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir", check=False)
+    if common.returncode:
+        return {root.resolve().name}
+    return {root.resolve().name, Path(common.stdout.decode().strip()).parent.name}
 
 
 def named_file_pattern(names, checkouts=(), full=()) -> re.Pattern:
@@ -420,8 +426,10 @@ def derived_owned_paths(root: Path, text: str) -> list[str]:
         return len(path.parts) > 1 or path.name in unique
 
     checkouts = checkout_names(root)
+    # Scope names files by repository path, so a root path such as README.md
+    # names the root file there even though, read elsewhere, it is ambiguous.
     seeds = {name for name in files
-             if named_file_pattern(filter(referring, spellings(name)), checkouts, [name]).search(scope)}
+             if named_file_pattern(spellings(name), checkouts, [name]).search(scope)}
     seeds |= created
     if not seeds:
         raise V3Error("Scope names no repository files or explicit files to create")
@@ -1193,13 +1201,23 @@ def execution_header(text: str, *, paths=None, acceptance=None) -> str:
     """Supply execution metadata while preserving the entire original reply."""
     parts = sections(text)
     paths_text = "\n".join(f"- `{p}`" for p in paths) if paths is not None else parts.get("Owned paths", "")
-    # An empty Owned paths heading is still present; only its list is replaced.
+    # An empty Owned paths heading is still present; only its glob bullets are
+    # replaced, so prose the owner adopted in that section stays.
     if "Owned paths" in parts and all(parts.get(h, "").strip() for h in HEADINGS if h != "Owned paths"):
         headers = header_positions(text)
         for index, (name, start, body) in enumerate(headers):
             if name == "Owned paths":
                 end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
-                return text[:body] + "\n" + paths_text + "\n\n" + text[end:]
+                kept, at = [], None
+                for line in text[body:end].splitlines(keepends=True):
+                    if re.fullmatch(r"\s*[-*]\s+`[^`]+`\s*", line):
+                        at = len(kept) if at is None else at
+                    else:
+                        kept.append(line)
+                if at is None:
+                    return text[:body] + "\n" + paths_text + "\n\n" + "".join(kept).lstrip("\n") + text[end:]
+                kept.insert(at, paths_text + "\n")
+                return text[:body] + "".join(kept) + text[end:]
     check = parts.get("Acceptance") or acceptance
     if not check:
         raise V3Error("controller must supply --acceptance for a spec missing its execution check")
