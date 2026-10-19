@@ -1708,22 +1708,7 @@ def _claim_from(port, windows, window, inspection=False):
         if not lock.acquire():
             _claim_from.reason = "every chat window is busy"
             continue
-        pending = port in MANAGED_PORTS and _restart_pending(port, target["id"])
-        if pending:
-            # A send here ended, or was killed, after the scan read the
-            # instance on its home.
-            lock.release()
-            claim.restart_pending = _claim_from.reason = pending
-            return None
-        if port in MANAGED_PORTS and not inspection and _click_records(port):
-            # A send in another window here has clicked and may yet end with
-            # its composer uncertain: none takes this instance meanwhile, so
-            # none holds it once that send ends. A record written after this
-            # check belongs to a click made after this claim took its window.
-            lock.release()
-            _claim_from.reason = (f"port {port} is busy: a send there has "
-                                  f"clicked and not yet proven its composer "
-                                  f"clean")
+        if _clicked_since(port, target, lock, inspection):
             return None
         try:
             ws = connect(target)
@@ -1771,6 +1756,8 @@ def _claim_from(port, windows, window, inspection=False):
         if state.get("user_turns") or state.get("assistant_turns"):
             if port in MANAGED_PORTS and not state.get("generating"):
                 if reset_chat(ws):
+                    if _clicked_since(port, target, lock):
+                        return None
                     target["port"] = port
                     return ws, target, lock
                 _claim_from.reason = (f"window {target['id'][:8]} carries a "
@@ -1788,11 +1775,42 @@ def _claim_from(port, windows, window, inspection=False):
                         f"and never typed into; drop --window")
             lock.release()
             continue
+        if _clicked_since(port, target, lock):
+            return None
         # Which instance answered travels with the target: a claim may
         # land on a managed instance the caller never named.
         target["port"] = port
         return ws, target, lock
     return None
+
+
+def _clicked_since(port, target, lock, inspection=False):
+    """True, with `lock` released and the refusal on _claim_from.reason, if
+    a send on managed `port` has clicked since its scan.
+
+    Asked once the window is locked and again just before the claim returns
+    it, after the slow attach and reset, so a send that clicked or ended
+    meanwhile is seen. A record written after the last ask belongs to a
+    click made after this claim took its window.
+    """
+    if port not in MANAGED_PORTS:
+        return False
+    pending = _restart_pending(port, target["id"])
+    if pending:
+        # A send here ended, or was killed, after the scan read the
+        # instance on its home.
+        claim.restart_pending = _claim_from.reason = pending
+    elif not inspection and _click_records(port):
+        # A send in another window here has clicked and may yet end with
+        # its composer uncertain: none takes this instance meanwhile, so
+        # none holds it once that send ends.
+        _claim_from.reason = (f"port {port} is busy: a send there has "
+                              f"clicked and not yet proven its composer "
+                              f"clean")
+    else:
+        return False
+    lock.release()
+    return True
 
 _claim_from.reason = None
 _claim_from.refused = None
