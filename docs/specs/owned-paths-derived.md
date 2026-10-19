@@ -219,3 +219,8 @@ is refused, as that row is terminal (section 3.7).
 
 Review round 27: `owned` prints each derived path as the glob `admit`
 writes, so a file name holding glob syntax prints escaped, as in Owned paths.
+
+Review round 28: the open-lane Spec gate of round 26 is withdrawn, as
+section 9.2 grants only a lane's own Spec notes and section 14.5 bars new
+gates; lane validation is again as before this lane, and reviewers judge
+another Spec's meaning (section 9.3). Terminal readmission stays refused.
