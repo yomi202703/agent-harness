@@ -369,7 +369,8 @@ def ask_chatgpt(text, timeout, out_dir, session):
     if counts["argv_limit_bytes"] > 0 and counts["argv_bytes"] + counts["environment_bytes"] > counts["argv_limit_bytes"]:
         raise transport
     try:
-        code, out, err = run_process(command, timeout=timeout + 60)
+        # Every subprocess spends only what is left of the check's deadline.
+        code, out, err = run_process(command, timeout=timeout)
         (Path(out_dir) / "send-stdout.txt").write_text(out, encoding="utf-8")
         (Path(out_dir) / "send-stderr.txt").write_text(err, encoding="utf-8")
         conversation = client.conversation_id(out)
@@ -388,7 +389,10 @@ def ask_chatgpt(text, timeout, out_dir, session):
         # answer to this turn's message counts.
         session["sends"] = session.get("sends", 0) + 1
         while True:
-            code, out, err = run_process(client.fetch_command(conversation, ask=ask), timeout=360)
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise subprocess.TimeoutExpired("chatgpt-app fetch", timeout)
+            code, out, err = run_process(client.fetch_command(conversation, ask=ask), timeout=min(360, left))
             turns = (client.read_fetch(out) or {}).get("turns") or [] if not code else []
             answered = (len(turns) == session["sends"] and isinstance(turns[-1], dict)
                         and (turns[-1].get("assistant") or "").strip())
