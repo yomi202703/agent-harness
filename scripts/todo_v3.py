@@ -788,16 +788,43 @@ def close_landing_inputs(root: Path, identity: str, commit: str) -> list[str]:
     revision = landed(root, commit)
     with queue_lock(root):
         records = input_records(root)
-        closed = []
-        for item in records:
-            if (item.get("status") == "pending" and item.get("type") == "LANDING"
-                    and identity in item.get("rows", [])):
-                item.update(status="withdrawn", closed_at=datetime.now().astimezone().isoformat(),
-                            withdrawn=f"{identity} landed in {revision}")
-                closed.append(item["id"])
-        if closed:
-            atomic_write(root / INPUTS, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
-        return closed
+        closed = [item for item in records
+                  if item.get("status") == "pending" and item.get("type") == "LANDING"
+                  and identity in item.get("rows", [])]
+        if not closed:
+            return []
+        queue = root / QUEUE
+        before = read_utf8(queue)
+        rows, _ = load(root)
+        inputs = root / INPUTS
+        previous = inputs.read_bytes()
+        for item in closed:
+            item.update(status="withdrawn", closed_at=datetime.now().astimezone().isoformat(),
+                        withdrawn=f"{identity} landed in {revision}")
+        atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
+        # Reconciliation owns the landed row; other rows of a shared request
+        # must not keep waiting on a request that is no longer pending.
+        if reopen_unwaited(rows, records, closed, skip=identity):
+            try:
+                publish(root, queue, before, rows)
+            except BaseException:
+                atomic_write(inputs, previous)
+                raise
+        return [item["id"] for item in closed]
+
+
+def reopen_unwaited(rows: list[dict], records: list[dict], withdrawn: list[dict], skip=None) -> bool:
+    """Reopen rows that waited only on withdrawn requests, so no silent owner wait remains."""
+    waited = {i for r in records if r.get("status") == "pending" for i in r.get("rows", [])}
+    reopened = False
+    for item in withdrawn:
+        reason = f"{item['type']}: {item['decision']}"
+        for row in rows:
+            if (row["id"] in item.get("rows", []) and row["id"] != skip and row["id"] not in waited
+                    and row["status"] == "waiting_owner" and row["reason"] == reason):
+                row.update(status="open", reason="")
+                reopened = True
+    return reopened
 
 
 def lane_records(root: Path, issues: list[str] | None = None) -> list[dict]:
@@ -1537,13 +1564,7 @@ def withdraw_input(root: Path, identity: str, why: str):
         atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
         # A row waiting only on this request goes back to open, so a withdrawal
         # without a replacement cannot leave a silent owner wait behind.
-        waited = {i for r in records if r.get("status") == "pending" for i in r.get("rows", [])}
-        reason = f"{item['type']}: {item['decision']}"
-        reopened = [row for row in rows if row["id"] in item.get("rows", []) and row["id"] not in waited
-                    and row["status"] == "waiting_owner" and row["reason"] == reason]
-        for row in reopened:
-            row.update(status="open", reason="")
-        if reopened:
+        if reopen_unwaited(rows, records, [item]):
             try:
                 publish(root, queue, before, rows)
             except BaseException:
