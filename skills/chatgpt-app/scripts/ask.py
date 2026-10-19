@@ -184,6 +184,9 @@ def late():
     return cdp._bound is not None and time.monotonic() >= cdp._bound
 
 
+OFF_SWITCH = os.path.expanduser("~/.local/state/chatgpt-app/off")
+
+
 def pause(seconds):
     """A polling pause cannot outlast the whole send's remaining budget."""
     left = cdp._left()
@@ -4489,6 +4492,11 @@ def main(argv=None):
     if args == ["--help"]:
         print(__doc__ + "\n" + help_text())
         return 0
+    if os.path.exists(OFF_SWITCH):
+        # The owner's temporary stop for every session: nothing reaches the app.
+        print(f"ERROR: ChatGPT use is stopped by the owner ({OFF_SWITCH} exists)\n"
+              "NEXT: do not use ChatGPT; the owner removes that file to resume", file=sys.stderr)
+        return 2
     show_after = whole = False
     timeout = DEFAULT_TIMEOUT
     effort = DEFAULT_EFFORT

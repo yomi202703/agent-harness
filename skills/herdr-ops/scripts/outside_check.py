@@ -125,6 +125,8 @@ def client_for(loop_round):
     send is broken (d-ah-20261016-165641); any other value is refused.
     """
     forced = os.environ.get("HERDR_OPS_OUTSIDE")
+    if (Path.home() / ".local/state/chatgpt-app/off").exists():
+        return "opus"  # the owner's temporary stop of ChatGPT in every session
     if forced is not None:
         if forced != "opus":
             raise Incomplete(f"HERDR_OPS_OUTSIDE must be opus, not {forced!r}")
