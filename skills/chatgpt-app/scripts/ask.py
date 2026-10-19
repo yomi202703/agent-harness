@@ -4331,7 +4331,7 @@ def establish_effort(ws, level):
 
 def verify_effort(ws, level, clock):
     observed = read_state(ws).get("effort")
-    if level == "keep" or observed == level:
+    if observed and (level == "keep" or observed == level):
         update_attempt(clock, effort=observed)
         return True
     print("ERROR: requested reasoning effort was not established; nothing sent", file=sys.stderr)
