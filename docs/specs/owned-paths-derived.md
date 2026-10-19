@@ -207,3 +207,7 @@ named subdirectory. The literal-Spec lane conflict of rounds 12 and 13 is
 withdrawn: section 5.4 keeps the existing conflict checks, and that rule held
 rows unready behind every lane whose Spec merely names a seed; a candidate's
 own Spec stays its notes grant (round 14).
+
+Review round 25: a derived file name holding glob syntax is written as a
+glob matching it: `*` and `?` as a one-character class, and a bracket,
+backslash or backtick, which a bullet cannot spell, as `?`.
