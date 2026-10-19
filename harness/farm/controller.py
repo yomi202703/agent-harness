@@ -77,10 +77,6 @@ def shared(value):
     return value
 
 
-def committed_paths(root: Path, paths: list[str], message: str):
-    V.commit_paths(root, paths, message)
-
-
 class Controller:
     def __init__(self, root: Path):
         self.root = root
@@ -122,7 +118,7 @@ class Controller:
                 records.append(item)
                 V.atomic_write(self.root / V.INPUTS, "".join(json.dumps(i, ensure_ascii=False) + "\n"
                                                             for i in records))
-            committed_paths(self.root, [V.INPUTS], f"Record controller escalation {identity}")
+            V.commit_paths(self.root, [V.INPUTS], f"Record controller escalation {identity}")
         return item
 
     def start_check(self, row):
@@ -189,7 +185,7 @@ class Controller:
                 contract = f"contracts/{lane}.toml"
                 text = V.contract_for(self.root, row, lane)
                 V.atomic_write(self.root / contract, text)
-                committed_paths(self.root, [contract], f"Add contract for lane {lane}")
+                V.commit_paths(self.root, [contract], f"Add contract for lane {lane}")
                 opened = self.call([sys.executable, self.root / "harness/farm/open_lane.py", lane,
                                     "--worktree", Path.home() / "harness" / f"lane-{lane}",
                                     "--contract", contract, "--repo", self.root, "--independent-of",
@@ -219,6 +215,17 @@ class Controller:
         return any(i.get("id") == state.get("input") and i.get("status") == "answered"
                    for i in V.input_records(self.root))
 
+    def idle(self, lane, state):
+        # An orphan round can outlive its driver. Do not create a
+        # drive -> round_busy -> run cycle while it owns this lock. Both locks
+        # are released before the driver starts, so it cannot find its own
+        # lock held and exit without its closing run.
+        with lock(Path(state["round_dir"]) / "round.lock") as round_free:
+            if not round_free:
+                return False
+        with lock(self.directory / f"{lane}.lock") as free:
+            return free
+
     def pass_once(self):
         registry = {r["lane"]: r for r in self.registry()}
         for lane, state in self.files():
@@ -229,14 +236,8 @@ class Controller:
                 self.save(lane, state)
             elif state["state"] == "starting":
                 self.starting(lane, state)
-            elif self.actionable(state):
-                # An orphan round can outlive its driver. Do not create a
-                # drive -> round_busy -> run cycle while it owns this lock.
-                with lock(Path(state["round_dir"]) / "round.lock") as round_free:
-                    if round_free:
-                        with lock(self.directory / f"{lane}.lock") as free:
-                            if free:
-                                detach(self.root, "drive", lane)
+            elif self.actionable(state) and self.idle(lane, state):
+                detach(self.root, "drive", lane)
         seen = set()
         while True:
             row = next((r for r in V.ready_rows(self.root) if r["id"] not in seen), None)
