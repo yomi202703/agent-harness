@@ -162,7 +162,7 @@ class Controller:
         for token in re.findall(r'''[^\s'"`]+''', acceptance):
             if (token.startswith(("/", "~", "$", "-"))
                     or re.search(r"[;|&<>(){}\[\]*?!$\\=]", token)
-                    or not ("/" in token or re.search(r"\.[A-Za-z0-9]+$", token))
+                    or not ("/" in token or re.search(r"\.[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*$", token))
                     or "/" not in token and self.dotted_module(token)):
                 continue
             name = token.removeprefix("./")
