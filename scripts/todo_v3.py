@@ -1660,6 +1660,12 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                 # Section 2.6: the reason for the re-derivation is recorded.
                 note = "Owned paths re-derived on readmission: " + " ".join(why.split())
                 atomic_write(root / path, add_note(prepared, note))
+                try:
+                    # Dispatch reads the committed Spec (section 4.1 step 5).
+                    commit_paths(root, [path], f"Re-derive Owned paths for {existing['id']}")
+                except BaseException:
+                    atomic_write(root / path, original)
+                    raise
             return existing
         # Readmission only re-derives; a new row needs the owner's adoption.
         if not owner_words.strip():
@@ -1686,10 +1692,15 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
             raise V3Error("empty decision ledger: record its first unit with new_decision.py --prefix")
         unit = new_decision.allocate(directory, prefix, body, "unit", datetime.now())
         raw = (root / path).read_bytes()
+        published = False
         try:
             if prepared != original:
                 atomic_write(root / path, prepared)
             publish(root, queue, before, [*rows, row])
+            published = True
+            # Section 4.1 step 5: the row is dispatchable, so the controller
+            # run admission triggers cuts a lane from a HEAD holding it.
+            commit_paths(root, [QUEUE, path, unit.relative_to(root).as_posix()], f"Admit {path} as {identity}")
         except BaseException:
             # The unit is append-only once committed; uncommitted, it is this
             # call's own file. A refused publish leaves no record without its
@@ -1697,6 +1708,8 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
             unit.unlink(missing_ok=True)
             if prepared != original:
                 atomic_write(root / path, raw)
+            if published:
+                atomic_write(queue, before)
             raise
         return row
 
