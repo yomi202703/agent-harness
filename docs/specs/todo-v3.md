@@ -1014,7 +1014,9 @@ Migration は専用コマンド1つで完了する。
 Generated Specs do not add an `Agent discretion` section. Admission adds only
 missing required execution headings, writes Owned paths as
 `scripts/todo_v3.py owned` derives them, and preserves the original reply
-under `Source text`. Contract and brief generation require no Agent discretion
+under `Source text`; a Spec with the three required headings already present
+is kept in place except for replacing Owned paths, as section 2.2 states.
+Contract and brief generation require no Agent discretion
 section.
 
 本文の要約や LLM による書き直しは実施しない。
