@@ -1,0 +1,641 @@
+#!/usr/bin/env python3
+"""Drive ready Spec rows to the owner's landing word, without a resident loop."""
+from __future__ import annotations
+
+import argparse
+from contextlib import contextmanager
+from datetime import datetime, timezone
+import fcntl
+import hashlib
+import json
+import logging
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1] / "scripts"))
+import todo_v3 as V
+
+LANE = re.compile(r"[a-z0-9]+(?:[-.][a-z0-9]+)*\Z")
+RUNTIME = Path("_dev/farm/controller")
+
+
+def main_root(cwd: Path) -> Path:
+    common = V.git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    return Path(common.stdout.decode().strip()).parent
+
+
+def log_stem(root: Path, command: str) -> str:
+    """The log path up to the pid: `<command>-<UTC timestamp>-`."""
+    directory = root / RUNTIME / "log"
+    directory.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+    return str(directory / f"{command}-{stamp}-")
+
+
+def log_path(root: Path, command: str) -> Path:
+    return Path(f"{log_stem(root, command)}{os.getpid()}.log")
+
+
+def detach(root: Path, command: str = "run", *args: str):
+    """Shared, non-waiting trigger; preserve the caller's environment."""
+    path = root / "harness/farm/controller.py"
+    if not path.is_file():  # Older repositories can still use the farm tools.
+        return
+    # The shell execs Python, so $$ is the child's pid: its output and its own
+    # log share the one file Spec item 1 names.
+    script = 'export FARM_CONTROLLER_LOG="$0$$.log"; exec "$@" >>"$FARM_CONTROLLER_LOG" 2>&1'
+    subprocess.Popen(["/bin/sh", "-c", script, log_stem(root, command), sys.executable, str(path), command, *args],
+                     cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+
+
+def trigger(repo: Path):
+    # The caller's own work is already done; a failed trigger must not undo its exit status.
+    try:
+        detach(main_root(repo))
+    except (V.V3Error, OSError) as exc:
+        print(f"controller: run not triggered: {exc}", file=sys.stderr)
+
+
+@contextmanager
+def lock(path: Path, blocking=False):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a") as stream:
+        try:
+            fcntl.flock(stream, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
+        except BlockingIOError:
+            yield False
+            return
+        try:
+            yield True
+        finally:
+            fcntl.flock(stream, fcntl.LOCK_UN)
+
+
+def shared(value):
+    """Keep machine home paths out of the committed input queue."""
+    if isinstance(value, dict):
+        return {k: shared(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [shared(v) for v in value]
+    if isinstance(value, str):
+        return value.replace(str(Path.home()) + "/", "~/")
+    return value
+
+
+class Controller:
+    def __init__(self, root: Path):
+        self.root = root
+        self.directory = root / RUNTIME
+
+    def registry(self):
+        path = self.root / "contracts/lanes.jsonl"
+        return V.rows_from(path.read_text()) if path.exists() else []
+
+    def files(self):
+        return [(p.stem, json.loads(p.read_text()))
+                for p in sorted(self.directory.glob("*.json"))]
+
+    def used_lanes(self):
+        return {r["lane"] for r in self.registry()} | {
+            lane for lane, state in self.files() if state["state"] != "closed"}
+
+    def save(self, lane, state):
+        V.atomic_write(self.directory / f"{lane}.json", json.dumps(state, indent=2) + "\n")
+
+    def spec_blob(self, row):
+        if not row:
+            return ""
+        path = next((r["spec"] for r in V.rows_from(V.read_utf8(self.root / V.QUEUE))
+                     if r["id"] == row), "")
+        result = V.git(self.root, "rev-parse", f"HEAD:{path}", check=False)
+        return result.stdout.decode().strip() if result.returncode == 0 else ""
+
+    def escalate(self, row, lane, condition, decision, evidence, recipient="session"):
+        rows = [row] if row else []
+        blob = self.spec_blob(row)
+        with V.queue_lock(self.root):
+            records = V.input_records(self.root)
+            known = {i.get("id"): i for i in records}
+            # Only an unresolved condition is reused; once its item is
+            # answered or withdrawn, the same condition again is a new item.
+            occurrence = 0
+            while True:
+                key = [rows, lane, condition, blob] + ([occurrence] if occurrence else [])
+                identity = hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:20]
+                item = known.get(identity)
+                if item is None or item.get("status") == "pending":
+                    break
+                occurrence += 1
+            if item is None:
+                item = dict(id=identity, type="ESCALATION", recipient=recipient, status="pending",
+                            rows=rows, lane=lane, decision=shared(decision), evidence=shared(evidence))
+                records.append(item)
+                previous = (self.root / V.INPUTS).read_bytes() if (self.root / V.INPUTS).exists() else None
+                V.atomic_write(self.root / V.INPUTS, "".join(json.dumps(i, ensure_ascii=False) + "\n"
+                                                            for i in records))
+                try:
+                    V.commit_paths(self.root, [V.INPUTS], f"Record controller escalation {identity}")
+                except BaseException:
+                    # An uncommitted item must not be reused later as recorded.
+                    if previous is None:
+                        (self.root / V.INPUTS).unlink(missing_ok=True)
+                    else:
+                        V.atomic_write(self.root / V.INPUTS, previous)
+                    raise
+            else:
+                V.commit_paths(self.root, [V.INPUTS], f"Record controller escalation {identity}")
+        return item
+
+    def start_check(self, row):
+        acceptance = V.acceptance_command(self.root, row).strip()
+        detail = dict(spec=row["spec"], acceptance=acceptance)
+        placeholder = f"python3 scripts/todo_v3.py acceptance-missing --row {row['id']}"
+        if acceptance == placeholder:
+            return dict(reason="acceptance-missing", detail={**detail, "placeholder": placeholder})
+        scope = V.sections(V.read_spec(self.root, row["spec"]).text)["Scope"]
+        for token in re.findall(r'''[^\s'"`]+''', acceptance):
+            # The value side of `key=value` is judged as its own token.
+            token = token.split("=", 1)[-1]
+            if (not token or token.startswith(("/", "~", "$", "-"))
+                    or re.search(r"[;|&<>(){}\[\]*?!$\\=]", token)
+                    or not ("/" in token or re.search(r"\.[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*$", token))
+                    or "/" not in token and self.dotted_module(token)):
+                continue
+            name = token.removeprefix("./")
+            if token in scope or name in scope:
+                continue
+            exists = V.git(self.root, "cat-file", "-e", f"HEAD:{name}", check=False)
+            if exists.returncode:
+                return dict(reason="missing-path", detail={**detail, "missing": token})
+        return None
+
+    def dotted_module(self, token):
+        """A module or test name such as `harness.farm.sim.runner` naming a file at HEAD.
+
+        An unresolved dotted name stays a path token, so a missing module is escalated.
+        """
+        if not re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+", token):
+            return False
+        parts = token.split(".")
+        # The whole name is a module or package; a shorter prefix of two or
+        # more parts only as a module file whose attributes follow
+        # (`tests.test_x.Case.test_y`), so `data.json` beside `data.py` stays a path.
+        names = ["/".join(parts) + "/__init__.py"] + ["/".join(parts[:end]) + ".py"
+                                                       for end in range(len(parts), 1, -1)]
+        return any(V.git(self.root, "cat-file", "-e", f"HEAD:{name}", check=False).returncode == 0
+                   for name in names)
+
+    def lane_name(self, row, used):
+        stem = row["id"].rsplit("-", 1)[-1]
+        number = 1
+        while f"{stem}-{number}" in used:
+            number += 1
+        return f"{stem}-{number}"
+
+    def plan(self, tree: Path):
+        # Rows and their checks come from the invoking worktree, which is main
+        # for the session; lane names still avoid every lane main knows.
+        view = Controller(tree)
+        view.directory = self.directory
+        files = self.files()
+        registry = self.registry()
+        used = self.used_lanes() | view.used_lanes()
+        start, escalate = [], []
+        for row in V.ready_rows(view.root):
+            failure = view.start_check(row)
+            if failure:
+                escalate.append(dict(row=row["id"], **failure))
+            else:
+                lane = self.lane_name(row, used)
+                used.add(lane)
+                start.append(dict(row=row["id"], lane=lane))
+        return dict(start=start, escalate=escalate,
+                    lanes=[dict(lane=l, state=s["state"]) for l, s in files],
+                    unmanaged=[r["lane"] for r in registry
+                               if not r.get("closed_at") and r["lane"] not in dict(files)])
+
+    def call(self, args, cwd=None):
+        logging.info("exec %r in %s", args, cwd or self.root)
+        result = subprocess.run(list(map(str, args)), cwd=cwd or self.root,
+                                capture_output=True, text=True)
+        logging.info("exit %s\n%s\n%s", result.returncode, result.stdout, result.stderr)
+        return result
+
+    def starting(self, lane, state):
+        row = state["row"]
+        try:
+            entry = next((r for r in self.registry() if r["lane"] == lane), None)
+            if entry and entry.get("closed_at"):
+                state["state"] = "closed"
+                self.save(lane, state)
+                return
+            if entry is None:
+                contract = f"contracts/{lane}.toml"
+                # Drivers commit escalations to main under this lock too.
+                with V.queue_lock(self.root):
+                    text = V.contract_for(self.root, row, lane)
+                    V.atomic_write(self.root / contract, text)
+                    V.commit_paths(self.root, [contract], f"Add contract for lane {lane}")
+                opened = self.call([sys.executable, self.root / "harness/farm/open_lane.py", lane,
+                                    "--worktree", Path.home() / "harness" / f"lane-{lane}",
+                                    "--contract", contract, "--repo", self.root, "--independent-of",
+                                    *[r["lane"] for r in self.registry() if not r.get("closed_at")]])
+                if opened.returncode:
+                    # Close first: if the escalation cannot be committed, a
+                    # starting lane would rerun open_lane.py on every pass.
+                    state["state"] = "closed"
+                    self.save(lane, state)
+                    self.escalate(row, lane, ["open-refused", opened.returncode],
+                                  "open_lane.py refused the start", dict(exit_code=opened.returncode,
+                                  stdout=opened.stdout, stderr=opened.stderr))
+                    return
+                entry = next(r for r in self.registry() if r["lane"] == lane)
+            state.update(state="running", base=entry["base_commit"],
+                         round_dir=str(self.root / "_dev/farm/rounds" / lane), offset=0, continued=False)
+            self.save(lane, state)
+            detach(self.root, "drive", lane)
+        except (V.V3Error, OSError, ValueError) as exc:
+            state["state"] = "closed"
+            self.save(lane, state)
+            self.escalate(row, lane, ["start-refused", str(exc)], str(exc), {"refusal": str(exc)})
+
+    def actionable(self, state):
+        if state["state"] == "running":
+            return True
+        if state["state"] != "waiting" or state.get("resume_kind") not in (12, 14):
+            return False
+        return any(i.get("id") == state.get("input") and i.get("status") == "answered"
+                   for i in V.input_records(self.root))
+
+    def idle(self, lane):
+        # Released before the driver starts, so it cannot find its own lock
+        # held and exit without its closing run.
+        with lock(self.directory / f"{lane}.lock") as free:
+            return free
+
+    def pass_once(self):
+        registry = {r["lane"]: r for r in self.registry()}
+        for lane, state in self.files():
+            if state["state"] == "closed":
+                continue
+            if registry.get(lane, {}).get("closed_at"):
+                state["state"] = "closed"
+                self.save(lane, state)
+            elif state["state"] == "starting":
+                self.starting(lane, state)
+            elif self.actionable(state) and self.idle(lane):
+                detach(self.root, "drive", lane)
+        seen = set()
+        while True:
+            row = next((r for r in V.ready_rows(self.root) if r["id"] not in seen), None)
+            if row is None:
+                break
+            seen.add(row["id"])
+            failure = self.start_check(row)
+            if failure:
+                self.escalate(row["id"], "", [failure["reason"], failure["detail"].get("missing", "")],
+                              failure["reason"], failure["detail"])
+                continue
+            used = self.used_lanes()
+            lane = self.lane_name(row, used)
+            state = dict(state="starting", row=row["id"])
+            self.save(lane, state)
+            self.starting(lane, state)
+
+    def run(self):
+        common = Path(V.git(self.root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.decode().strip())
+        flag = common / "farm-controller.rerun"
+        flag.touch()
+        failure = None
+        while True:
+            with lock(common / "farm-controller.lock") as free:
+                if not free:
+                    break
+                flag.unlink(missing_ok=True)
+                try:
+                    if os.environ.get("HERDR_ENV") != "1":
+                        self.escalate("", "", "not-in-herdr", "HERDR_ENV=1 is missing",
+                                      dict(code="not_in_herdr", recovery="run controller.py run from a herdr pane"))
+                    else:
+                        self.pass_once()
+                except Exception as exc:
+                    # A failed pass must still reach the rerun check below,
+                    # or a trigger that found the lock held is lost.
+                    logging.exception("controller pass failed")
+                    failure = exc
+            if not flag.exists():
+                break
+        if failure is not None:
+            raise ValueError(f"controller pass failed: {failure}") from failure
+
+    def history(self, state):
+        records = []
+        for path in Path(state["round_dir"]).glob("round-*.json"):
+            if re.fullmatch(r"round-\d+\.json", path.name):
+                record = json.loads(path.read_text())
+                if not isinstance(record.get("round"), int) or path.name != f"round-{record['round']}.json":
+                    raise ValueError(f"invalid round identity at {path}")
+                records.append(record)
+        return sorted(records, key=lambda r: r["round"])
+
+    def waiting(self, lane, state, code, record, path, stdout):
+        evidence = dict(exit_code=code, stop_state=record.get("stop_state") if record else None)
+        if record:
+            evidence["record"] = str(path)
+        else:
+            evidence["refusal"] = stdout
+        recipient, resume_kind = "session", None
+        question = record.get("question", {}) if record else {}
+        if record and code == 12:
+            text = question.get("line", record.get("error", {}).get("message", "needs_decision"))
+            # Generated fallback keys are not an outside-owned request.
+            match = re.search(r"\[key=([^\]]+)\]", text)
+            recipient = "session" if match and match[1].startswith("outside-owned") else "owner"
+            condition = ["question", question.get("question_key", ""), text]
+            resume_kind = 12
+        elif record and code == 14:
+            text = "left_behind: the session must change the approach"
+            evidence["left_behind_items"] = record.get("left_behind_items", [])
+            condition = ["left_behind", evidence["left_behind_items"]]
+            resume_kind = 14
+        else:
+            refusal = stdout.get("error", stdout)
+            text = (record.get("error", {}).get("message") or record.get("stop_state") or "round stopped") if record else refusal.get("message", "round refused without a matching record")
+            condition = ["round-stop", record.get("stop_state"), record.get("error", {}).get("code")] if record else ["refusal", refusal.get("code", refusal)]
+        item = self.escalate(state["row"], lane, condition, text, evidence, recipient)
+        state.update(state="waiting", input=item["id"], resume_kind=resume_kind)
+        self.save(lane, state)
+
+    def words(self, item):
+        """The answer as given; the committed queue holds only its shared form."""
+        path = self.directory / "answers" / f"{item['id']}.txt"
+        try:
+            words = path.read_text()
+        except OSError:
+            return item["answer"]
+        return words if shared(words) == item["answer"] else item["answer"]
+
+    def deliver(self, state, record, item):
+        question = record["question"]
+        ledger = Path(record["paths"]["ledger"])
+        saved = json.loads(ledger.read_text())
+        worker = next(e for e in saved["created"] if e["attempt_id"] == question["attempt_id"])
+        args = [sys.executable, self.root / "skills/herdr-ops/scripts/deliver.py", "--target",
+                worker["name"], "--created-file", ledger, "--attempt-id", question["attempt_id"],
+                "--resolve-key", question["question_key"], "--text", self.words(item)]
+        if item["recipient"] == "owner":
+            args.append("--owner-answer")
+        return self.call(args)
+
+    def landing(self, lane, state, record, entry):
+        worktree = Path(entry["worktree"]).expanduser()
+        receipt = f"_dev/farm/receipts/{lane}/spec-acceptance.json"
+        (worktree / receipt).parent.mkdir(parents=True, exist_ok=True)  # run.sh does not create it
+        result = self.call(["bash", "harness/verify/run.sh", "--out", receipt, "--",
+                            "python3", "scripts/todo_v3.py", "acceptance", "--row", state["row"]], cwd=worktree)
+        if result.returncode == 0:
+            result = self.call(["bash", self.root / "harness/farm/integrate.sh", lane,
+                                "--repo", self.root, "--check-only"])
+            passed = result.returncode in (0, 3)
+        else:
+            passed = False
+        if passed:
+            state.update(state="landing", head=record["judged_commit"])
+            self.save(lane, state)
+            return
+        failure = f"Controller landing preparation failed (exit {result.returncode}): {result.stdout} {result.stderr}"
+        items = [i for i in V.input_records(self.root) if i.get("type") == "LANDING"
+                 and i.get("status") == "pending" and state["row"] in i.get("rows", [])]
+        for item in items:
+            V.withdraw_input(self.root, item["id"], shared(failure))
+        self.waiting(lane, state, result.returncode, None, None,
+                     dict(code="landing-preparation", message=shared(failure)))
+
+    def drive_loop(self, lane, state):
+        entry = next(r for r in self.registry() if r["lane"] == lane)
+        if entry.get("closed_at"):
+            state["state"] = "closed"
+            self.save(lane, state)
+            return
+        flags = state.get("flags", [])
+        if state["state"] == "waiting":
+            item = next((i for i in V.input_records(self.root) if i.get("id") == state.get("input")), None)
+            if not item or item.get("status") != "answered" or state.get("resume_kind") not in (12, 14):
+                return
+            if state["resume_kind"] == 12:
+                record = self.history(state)[-1]
+                result = self.deliver(state, record, item)
+                if result.returncode:
+                    # The answered item is retained, so ask again on a new
+                    # item that resumes the same question when answered.
+                    refused = self.escalate(
+                        state["row"], lane, ["answer-refused", record["question"]["question_key"], item["answer"]],
+                        f"deliver.py refused the answer to: {item['decision']}",
+                        dict(exit_code=result.returncode, answered=item["id"], stdout=result.stdout,
+                             stderr=result.stderr), item["recipient"])
+                    state.update(input=refused["id"], resume_kind=12)
+                    self.save(lane, state)
+                    return
+                flags = ["--resume"]
+            else:
+                brief = Path(self.words(item)).expanduser()
+                if not brief.is_absolute():
+                    brief = self.root / brief
+                flags = ["--approach-brief", str(brief)]
+            state.update(state="running", flags=flags)
+            self.save(lane, state)
+        if state["state"] != "running":
+            return
+        while True:
+            # An orphan round.py from a lost driver may still own the round;
+            # wait for its outcome instead of exiting on round_busy.
+            with lock(Path(state["round_dir"]) / "round.lock", blocking=True):
+                pass
+            history = self.history(state)
+            last = history[-1] if history else None
+            inflight = state.get("inflight")
+            if last and "exit_code" not in last:
+                # A lost resume or approach invocation is a lost controller,
+                # too. round.py normalizes it before applying its retry budget.
+                flags = ["--retry"]
+            recovered = (inflight and last and last["round"] == inflight["number"]
+                         and isinstance(last.get("exit_code"), int)
+                         and hashlib.sha256(json.dumps(last, sort_keys=True).encode()).hexdigest() != inflight["before"])
+            # Recover a driver that disappeared after round.py persisted its outcome.
+            if not recovered and not flags and last and last.get("stage") != "complete":
+                if last.get("stop_state") == "died" and last.get("retry_count", 0) == 0:
+                    flags = ["--retry"]
+                elif "exit_code" not in last:
+                    # round.py normalizes a lost controller before honoring retry.
+                    flags = ["--retry"]
+                elif last.get("exit_code") in (2, 12):
+                    if last.get("stop_state") == "exhausted" and not state["continued"]:
+                        self.continue_lane(lane, state, last["round"])
+                        continue
+                    self.waiting(lane, state, last["exit_code"], last,
+                                 Path(state["round_dir"]) / f"round-{last['round']}.json", {})
+                    return
+            if not recovered and not flags and last and last.get("exit_code") in (0, 14):
+                if last["exit_code"] == 0:
+                    self.landing(lane, state, last, entry)
+                else:
+                    self.waiting(lane, state, 14, last, Path(state["round_dir"]) / f"round-{last['round']}.json", {})
+                return
+            recovery = "--retry" in flags or "--resume" in flags
+            number = inflight["number"] if recovered else ((last["round"] if recovery else last["round"] + 1) if last else 1)
+            # Save the invocation before launching: restart must not accidentally allocate another round.
+            if recovered:
+                result = subprocess.CompletedProcess([], last["exit_code"], "", "")
+                stdout = {}
+            else:
+                before = hashlib.sha256(json.dumps(last, sort_keys=True).encode()).hexdigest() if last and last["round"] == number else ""
+                state.update(flags=flags, inflight=dict(number=number, before=before))
+                self.save(lane, state)
+                result = self.call([sys.executable, self.root / "skills/herdr-ops/scripts/round.py",
+                                    "--lane", lane, "--worktree", str(Path(entry["worktree"]).expanduser()),
+                                    "--branch", f"lane/{lane}", "--base", state["base"], "--row", state["row"],
+                                    "--round-dir", state["round_dir"], "--round-offset", str(state["offset"]), *flags])
+                try:
+                    stdout = json.loads(result.stdout.strip().splitlines()[-1])
+                except (ValueError, IndexError):
+                    stdout = dict(stdout=result.stdout, stderr=result.stderr)
+            if stdout.get("error", {}).get("code") == "round_busy" or stdout.get("code") == "round_busy":
+                return
+            path = Path(state["round_dir"]) / f"round-{number}.json"
+            try:
+                record = json.loads(path.read_text())
+                if record.get("round") != number or record.get("exit_code") != result.returncode:
+                    record = None
+                elif (not recovered and state.get("inflight", {}).get("before")
+                      == hashlib.sha256(json.dumps(record, sort_keys=True).encode()).hexdigest()):
+                    # A startup refusal on a retry can have the old exit code.
+                    # The unchanged old record is not this invocation's outcome.
+                    record = None
+            except (OSError, ValueError):
+                record = None
+            launched, flags = flags, []
+            state["flags"] = []
+            state.pop("inflight", None)
+            refusal = stdout.get("error", stdout)
+            if record is None and "--approach-brief" in launched and refusal.get("code") == "round_approach_brief":
+                # The left_behind still awaits a brief, so ask again on a new
+                # item that resumes it when answered.
+                answered = state["input"]
+                refused = self.escalate(
+                    state["row"], lane, ["approach-refused", answered, refusal.get("message", "")],
+                    f"round.py refused the approach brief: {refusal.get('message', '')}",
+                    dict(exit_code=result.returncode, answered=answered, refusal=stdout))
+                state.update(state="waiting", input=refused["id"], resume_kind=14)
+                self.save(lane, state)
+                return
+            if record is None:
+                self.waiting(lane, state, result.returncode, None, path, stdout)
+                return
+            code = result.returncode
+            if code in (10, 11):
+                self.save(lane, state)
+                continue
+            if code == 2 and record.get("stop_state") == "died" and record.get("retry_count", 0) == 0:
+                flags = ["--retry"]
+                state["flags"] = flags
+                self.save(lane, state)
+                continue
+            if code == 2 and record.get("stop_state") == "exhausted" and not state["continued"]:
+                self.continue_lane(lane, state, number)
+                continue
+            if code == 0:
+                self.landing(lane, state, record, entry)
+                return
+            self.waiting(lane, state, code, record, path, stdout)
+            return
+
+    def continue_lane(self, lane, state, spent):
+        state.update(continued=True, round_dir=str(self.root / "_dev/farm/rounds" / f"{lane}-c1"),
+                     offset=state["offset"] + spent, flags=[])
+        state.pop("inflight", None)
+        self.save(lane, state)
+
+    def drive(self, lane):
+        with lock(self.directory / f"{lane}.lock") as free:
+            if not free:
+                return
+            state = json.loads((self.directory / f"{lane}.json").read_text())
+            try:
+                self.drive_loop(lane, state)
+            except Exception as exc:
+                logging.exception("driver stopped")
+                # Park first: if this escalation cannot be committed either, a
+                # running lane would be respawned by the closing run without end.
+                state.update(state="waiting", resume_kind=None)
+                self.save(lane, state)
+                self.waiting(lane, state, 2, None, None, dict(code="controller-driver", message=str(exc)))
+            finally:
+                detach(self.root)
+
+    def answer(self, identity, words):
+        item = next((i for i in V.input_records(self.root) if i.get("id") == identity), None)
+        if not item or item.get("type") != "ESCALATION":
+            raise ValueError("answer requires an ESCALATION item; LANDING uses the owner's existing input route")
+        # Delivered verbatim later: deliver.py accepts only exact quotations or owner words.
+        V.atomic_write(self.directory / "answers" / f"{identity}.txt", words)
+        V.resolve_input(self.root, identity, shared(words))
+        detach(self.root)
+
+    def wait(self):
+        def pending():
+            return [i for i in V.input_records(self.root) if i.get("status") == "pending"
+                    and i.get("type") in ("ESCALATION", "LANDING")]
+        seen = {i["id"] for i in pending()}
+        V.atomic_write(self.directory / "wait-seen.txt", json.dumps(sorted(seen)) + "\n")
+        while True:
+            time.sleep(30)
+            new = [i for i in pending() if i["id"] not in seen]
+            if new:
+                for item in new:
+                    print(json.dumps(item, ensure_ascii=False), flush=True)
+                return
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name in ("run", "plan", "wait"):
+        sub.add_parser(name)
+    sub.add_parser("drive").add_argument("lane")
+    answer = sub.add_parser("answer")
+    answer.add_argument("--id", required=True)
+    answer.add_argument("--text", required=True)
+    args = parser.parse_args(argv)
+    if args.command == "drive" and not LANE.fullmatch(args.lane):
+        parser.error("invalid lane name")
+    try:
+        root = main_root(Path.cwd())
+        controller = Controller(root)
+        if args.command == "plan":
+            tree = Path(V.git(Path.cwd(), "rev-parse", "--show-toplevel").stdout.decode().strip())
+            print(json.dumps(controller.plan(tree), ensure_ascii=False))
+            return 0
+        logging.basicConfig(filename=os.environ.pop("FARM_CONTROLLER_LOG", None) or log_path(root, args.command),
+                            level=logging.INFO,
+                            format="%(asctime)s %(levelname)s %(message)s")
+        if args.command == "answer":
+            controller.answer(args.id, args.text)
+        elif args.command == "drive":
+            controller.drive(args.lane)
+        else:
+            getattr(controller, args.command)()
+        return 0
+    except (V.V3Error, OSError, ValueError, KeyError) as exc:
+        logging.exception("controller failed")
+        print(f"controller: {exc}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

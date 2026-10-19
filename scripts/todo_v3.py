@@ -757,16 +757,19 @@ def input_records(root: Path, read=None) -> list[dict]:
 
 
 def owner_inputs(root: Path) -> list[dict]:
-    """Pending requests addressed to the owner: the queue `inputs` lists."""
+    """Pending owner requests and controller escalations for either recipient."""
     return [item for item in input_records(root) if item.get("status") == "pending"
-            and item.get("type") in INPUT_TYPES and item.get("recipient", "owner") == "owner"]
+            and (item.get("type") == "ESCALATION" or
+                 item.get("type") in INPUT_TYPES and item.get("recipient", "owner") == "owner")]
 
 
 def stale_inputs(root: Path) -> list[dict]:
     """Report terminal-row requests and overlapping pending requests, read-only."""
     states = {row["id"]: row["status"] for row in rows_from(read_utf8(root / QUEUE))}
     pending, stale = [], []
-    for item in owner_inputs(root):
+    # Controller escalations are not owner-closed requests; a changed
+    # condition legitimately leaves its predecessor pending on the same row.
+    for item in (i for i in owner_inputs(root) if i.get("type") != "ESCALATION"):
         identities = set(item.get("rows", []))
         reasons = []
         if identities and all(states.get(identity) in TERMINAL for identity in identities):
@@ -819,7 +822,10 @@ def close_landing_inputs(root: Path, identity: str, commit: str) -> list[str]:
 
 def reopen_unwaited(rows: list[dict], records: list[dict], withdrawn: list[dict], skip=None) -> bool:
     """Reopen rows that waited only on withdrawn requests, so no silent owner wait remains."""
-    waited = {i for r in records if r.get("status") == "pending" for i in r.get("rows", [])}
+    # Only an owner input type can hold a row in waiting_owner; a pending
+    # controller ESCALATION names rows but is not a wait on their behalf.
+    waited = {i for r in records if r.get("status") == "pending" and r.get("type") in INPUT_TYPES
+              for i in r.get("rows", [])}
     touched = {i for item in withdrawn for i in item.get("rows", [])}
     # Any withdrawn request may be the one a row's reason names: withdrawing
     # duplicates in either order must still release the row.
@@ -1208,7 +1214,8 @@ def worker_brief(root: Path, identity: str) -> str:
             "Read relevant code, decide unspecified technical details, implement, run Acceptance, and report "
             "results with concise Execution notes. Do not create Design, Phase, review-plan or questionnaire "
             "deliverables. Only the owner decides landing, irreversible acts and recurrence. "
-            "Report additional path needs to the controller and continue independent work. "
+            "Report a need for a file outside Owned paths with needs-decision: "
+            "[key=outside-owned-<slug>] <question>, and continue independent work. "
             "The controller writes TODO and decisions; acceptance success does not authorize landing.\n\n" + spec.text)
 
 
@@ -1529,6 +1536,42 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
         return item
 
 
+def commit_paths(root: Path, paths: list[str], message: str):
+    """Commit just these paths; the caller holds the queue lock when needed.
+
+    A copied non-git rehearsal has nothing to commit into, as in queue_lock.
+    """
+    if git(root, "rev-parse", "--is-inside-work-tree", check=False).returncode:
+        return
+    dirty = git(root, "status", "--porcelain", "--", *paths).stdout
+    if not dirty:
+        return
+    # --only includes worktree contents, so unrelated staged paths stay staged.
+    tracked = set(git(root, "ls-files", "-z", "--", *paths).stdout.decode().split("\0"))
+    new = [p for p in paths if p not in tracked and (root / p).exists()]
+    if new:
+        git(root, "add", "--", *new)
+    try:
+        git(root, "commit", "--only", "-m", message, "--", *paths)
+    except BaseException:
+        if new:
+            git(root, "rm", "-q", "--cached", "--", *new, check=False)
+        raise
+
+
+def trigger_controller(root: Path):
+    # Import lazily: controller uses this module for queue operations too.
+    farm = INSTALL_ROOT / "harness/farm"
+    if str(farm) not in sys.path:
+        sys.path.insert(0, str(farm))
+    try:
+        import controller
+    except Exception as exc:  # An install without the controller still admits.
+        print(f"todo_v3: controller run not triggered: {exc}", file=sys.stderr)
+        return
+    controller.trigger(root)
+
+
 def resolve_input(root: Path, identity: str, owner_words: str):
     if not owner_words.strip():
         raise V3Error("record the owner's actual answer, not a delegated technical choice")
@@ -1540,9 +1583,18 @@ def resolve_input(root: Path, identity: str, owner_words: str):
         if item.get("status") == "answered":
             if item.get("answer") != owner_words:
                 raise V3Error("answered input is retained; a changed request is a new item")
+            if item.get("type") == "ESCALATION":
+                commit_paths(root, [INPUTS], f"Answer controller escalation {identity}")
             return item
+        previous = (root / INPUTS).read_bytes()
         item.update(status="answered", answer=owner_words)
         atomic_write(root / INPUTS, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
+        if item.get("type") == "ESCALATION":
+            try:
+                commit_paths(root, [INPUTS], f"Answer controller escalation {identity}")
+            except BaseException:
+                atomic_write(root / INPUTS, previous)
+                raise
         # Recording an answer is not a merge or permission to mark done. The
         # controller carries out the approved operation and reconciles it.
         return item
@@ -1558,6 +1610,7 @@ def withdraw_input(root: Path, identity: str, why: str):
         if item is None:
             raise V3Error(f"no human input {identity}")
         if item.get("status") == "withdrawn":
+            commit_paths(root, [QUEUE, INPUTS], f"Withdraw landing request {identity}")
             return item
         if item.get("status") != "pending":
             raise V3Error(f"input {identity} is retained as {item.get('status')}; only a pending request is withdrawn")
@@ -1570,14 +1623,21 @@ def withdraw_input(root: Path, identity: str, why: str):
         previous = inputs.read_bytes()
         item.update(status="withdrawn", closed_at=datetime.now().astimezone().isoformat(), withdrawn=why)
         atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
-        # A row waiting only on this request goes back to open, so a withdrawal
-        # without a replacement cannot leave a silent owner wait behind.
-        if reopen_unwaited(rows, records, [item]):
-            try:
+        try:
+            # A row waiting only on this request goes back to open, so a withdrawal
+            # without a replacement cannot leave a silent owner wait behind.
+            # Both files are written only under the queue lock: an uncommitted
+            # owner answer there is queue state, and publish refuses a manual
+            # queue edit, so committing them whole sweeps in nothing foreign.
+            paths = [INPUTS]
+            if reopen_unwaited(rows, records, [item]):
                 publish(root, queue, before, rows)
-            except BaseException:
-                atomic_write(inputs, previous)
-                raise
+                paths.append(QUEUE)
+            commit_paths(root, paths, f"Withdraw landing request {identity}")
+        except BaseException:
+            atomic_write(inputs, previous)
+            atomic_write(queue, before)
+            raise
         return item
 
 
@@ -1608,6 +1668,12 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                 # Section 2.6: the reason for the re-derivation is recorded.
                 note = "Owned paths re-derived on readmission: " + " ".join(why.split())
                 atomic_write(root / path, add_note(prepared, note))
+                try:
+                    # Dispatch reads the committed Spec (section 4.1 step 5).
+                    commit_paths(root, [path], f"Re-derive Owned paths for {existing['id']}")
+                except BaseException:
+                    atomic_write(root / path, original)
+                    raise
             return existing
         # Readmission only re-derives; a new row needs the owner's adoption.
         if not owner_words.strip():
@@ -1634,10 +1700,15 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
             raise V3Error("empty decision ledger: record its first unit with new_decision.py --prefix")
         unit = new_decision.allocate(directory, prefix, body, "unit", datetime.now())
         raw = (root / path).read_bytes()
+        published = False
         try:
             if prepared != original:
                 atomic_write(root / path, prepared)
             publish(root, queue, before, [*rows, row])
+            published = True
+            # Section 4.1 step 5: the row is dispatchable, so the controller
+            # run admission triggers cuts a lane from a HEAD holding it.
+            commit_paths(root, [QUEUE, path, unit.relative_to(root).as_posix()], f"Admit {path} as {identity}")
         except BaseException:
             # The unit is append-only once committed; uncommitted, it is this
             # call's own file. A refused publish leaves no record without its
@@ -1645,6 +1716,8 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
             unit.unlink(missing_ok=True)
             if prepared != original:
                 atomic_write(root / path, raw)
+            if published:
+                atomic_write(queue, before)
             raise
         return row
 
@@ -1759,7 +1832,7 @@ def main(argv=None):
             sub.add_argument("--owner-words", required=True)
         if name == "withdraw-input":
             sub.add_argument("--id", required=True)
-            sub.add_argument("--why", required=True)
+            sub.add_argument("--why", "--reason", dest="why", required=True)
     args = parser.parse_args(argv)
     root = args.root.resolve()
     try:
@@ -1789,6 +1862,7 @@ def main(argv=None):
         elif args.mode == "admit":
             print(json.dumps(admit(root, args.spec, owner_words=args.owner_words, why=args.why, model=args.model,
                                    acceptance=args.acceptance)))
+            trigger_controller(root)
         elif args.mode == "reconcile":
             print(json.dumps(reconcile(root, args.row, args.outcome, args.commit, note=args.note,
                                        target=args.target, remainder_path=args.remainder_spec)))

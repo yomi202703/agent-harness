@@ -28,3 +28,5 @@ __pycache__/
 # Farm runtime records: integrate.py candidate receipts and one-use landing attestations
 /_dev/farm/candidates/
 /_dev/farm/attest/
+/_dev/farm/controller/
+/_dev/farm/rounds/

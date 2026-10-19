@@ -82,6 +82,17 @@ def _load(name: str):
     return mod
 
 
+def _trigger_controller(repo: Path):
+    # The caller's work is done; an install without a loadable controller
+    # must not change its exit status.
+    try:
+        controller = _load("controller")
+    except (Exception, SystemExit) as exc:
+        print(f"close-lane: controller run not triggered: {exc}", file=sys.stderr)
+        return
+    controller.trigger(repo)
+
+
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(("git", "-C", str(repo)) + args,
                           capture_output=True, text=True)
@@ -771,6 +782,8 @@ def main(argv: list[str] | None = None) -> int:
                         and head_contract.stdout.split()[:3] == [mode, "blob", blob]):
                     print(f"CLOSE-LANE-OK {args.lane} closed_at={entry.closed_at} "
                           "record already committed")
+                    if not args.abandon:
+                        _trigger_controller(repo)
                     return 0
             commit = commit_close(repo, paths, entry, registry_mod)
         except (CommitError, OSError, ValueError) as exc:
@@ -778,6 +791,8 @@ def main(argv: list[str] | None = None) -> int:
                   f"After fixing the cause, run: {recovery}", file=sys.stderr)
             return 1
         print(f"CLOSE-LANE-OK {args.lane} closed_at={entry.closed_at} commit={commit}")
+        if not args.abandon:
+            _trigger_controller(repo)
         return 0
     if entry.closed_at:
         print(f"close-lane: lane {args.lane!r} was already closed at "
@@ -912,6 +927,8 @@ def main(argv: list[str] | None = None) -> int:
           + (f" commit={commit}" if commit else "")
           + ("" if args.keep_worktree or not present else f" worktree removed: {worktree}")
           + (f" {branch_status}" if branch_status else ""))
+    if not args.abandon:
+        _trigger_controller(repo)
     if runs_problem:
         return 1
     return 0
