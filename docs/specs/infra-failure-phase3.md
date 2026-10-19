@@ -15,6 +15,8 @@ Do not add kept tests.
 
 ## Owned paths
 
+- `harness/infrastructure/monitor.py`
+- `skills/herdr-ops/scripts/_reports.py`
 - `docs/failures/f-ah-20261007-011922.md`
 - `docs/failures/f-ah-20261007-015237.md`
 - `docs/human-input.jsonl`
