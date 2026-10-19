@@ -36,6 +36,18 @@ def shared_path(path):
     return "~" + text[len(home):] if text == home or text.startswith(home + "/") else text
 
 
+def carried(root, path, item):
+    """Whether HEAD already holds this request's write to path."""
+    shown = V3.git(root, "show", f"HEAD:{path}", check=False)
+    records = V3.rows_from(shown.stdout.decode()) if shown.returncode == 0 else []
+    if path == V3.INPUTS:
+        return any(r.get("id") == item["id"] for r in records)
+    reason = f"{item['type']}: {item['decision']}"
+    return item["status"] != "pending" or all(
+        r.get("status") == "waiting_owner" and r.get("reason") == reason
+        for r in records if r.get("id") in item["rows"])
+
+
 def landing_input(worktree, identity, lane, commit, evidence):
     root = controller_root(worktree)
     paths = [V3.QUEUE, V3.INPUTS]
@@ -54,12 +66,13 @@ def landing_input(worktree, identity, lane, commit, evidence):
         finally:
             V3.queue_lock = lock
         changed = [(p, old) for p, old, new in zip(paths, before, snapshot()) if old != new]
-        committed = V3.git(root, "show", f"HEAD:{V3.INPUTS}", check=False).stdout.decode()
-        if not changed and f'"id": "{item["id"]}"' not in committed:
-            # A request an earlier run left uncommitted reads as unchanged now;
-            # it is still this request's write, so commit what differs from HEAD.
-            dirty = V3.git(root, "status", "--porcelain", "-z", "--", *paths).stdout
-            changed = [(p, old) for p, old in zip(paths, before) if f" {p}\0".encode() in dirty]
+        # A request an earlier run left uncommitted, in either file, reads as
+        # unchanged now; it is still this request's write, so commit it too.
+        dirty = V3.git(root, "status", "--porcelain", "-z", "--", *paths).stdout
+        for p, old in zip(paths, before):
+            if (p not in [n for n, _ in changed] and f" {p}\0".encode() in dirty
+                    and not carried(root, p, item)):
+                changed.append((p, old))
         names = [p for p, _ in changed]
         if names:
             tracked = V3.git(root, "ls-files", "-z", "--", *names).stdout.decode().split("\0")
