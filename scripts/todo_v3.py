@@ -822,7 +822,10 @@ def close_landing_inputs(root: Path, identity: str, commit: str) -> list[str]:
 
 def reopen_unwaited(rows: list[dict], records: list[dict], withdrawn: list[dict], skip=None) -> bool:
     """Reopen rows that waited only on withdrawn requests, so no silent owner wait remains."""
-    waited = {i for r in records if r.get("status") == "pending" for i in r.get("rows", [])}
+    # Only an owner input type can hold a row in waiting_owner; a pending
+    # controller ESCALATION names rows but is not a wait on their behalf.
+    waited = {i for r in records if r.get("status") == "pending" and r.get("type") in INPUT_TYPES
+              for i in r.get("rows", [])}
     touched = {i for item in withdrawn for i in item.get("rows", [])}
     # Any withdrawn request may be the one a row's reason names: withdrawing
     # duplicates in either order must still release the row.
