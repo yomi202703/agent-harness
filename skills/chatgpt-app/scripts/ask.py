@@ -2804,7 +2804,13 @@ def click_once(ws, token, prompt, clock, refusals=None):
         return False, pending
     # Commit the conservative state before entering the remote evaluation.
     _mark_click(clock)
-    update_attempt(clock, click="maybe", outcome="click_unknown", composer="uncertain")
+    try:
+        update_attempt(clock, click="maybe", outcome="click_unknown",
+                       composer="uncertain")
+    except BaseException:
+        # click_send never ran: the record goes, as for a refused click.
+        _clear_click(clock, False)
+        raise
     clock.click = "maybe"
     clock.composer = "uncertain"
     clock.click_called = True
