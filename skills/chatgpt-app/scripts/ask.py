@@ -34,12 +34,12 @@ DEFAULT_TIMEOUT = 1200
 DEFAULT_WAIT = 900          # seconds to wait for a free window
 LOCK_DIR = os.path.join(tempfile.gettempdir(), "chatgpt-app-windows")
 # Capacity this script may start for itself when every window is busy. The
-# owner's own app is never one of these: a managed instance is headless, has
+# owner's own app is never one of these: a managed instance starts inactive, has
 # its own profile under CACHE_DIR, and `down` will only quit one of these.
 CACHE_DIR = os.path.expanduser("~/Library/Caches/chatgpt-app")
 MANAGED_PORTS = (9336, 9337, 9338, 9339)
 DEFAULT_MAX_INSTANCES = 4
-# The one instance with a screen this script starts, and only `show` starts
+# The dedicated viewer this script starts, and only `show` starts
 # it. Outside MANAGED_PORTS on purpose: claim() never sends into it and
 # reset_chat() never navigates it, so what the owner is reading stays put.
 VIEWER_PORT = 9340
@@ -484,9 +484,13 @@ def launch_command(port=PORT, profile=None, headless=False, home=None,
     """`open -a` for the one app, `open -n -a` for a second instance.
 
     With `-g` unless `foreground` (only `signin`, which the owner asked to
-    see): launching must not pull the owner's screen to whatever this script
-    is doing. The app still comes up and still answers CDP; it just does not
-    become the frontmost application.
+    see). Managed ports and the viewer also get
+    CODEX_ELECTRON_START_IN_BACKGROUND=1:
+    `-g` alone cannot prevent Electron's startup show()/focus(). The app
+    ignores --headless=new and can show windows; the background variable
+    selects showInactive() instead. It is internal and undocumented
+    (investigated 2026-10-19, Electron 42.3.0). `signin` and `show` raise
+    their window explicitly after startup.
 
     A second instance needs its own --user-data-dir: Chromium's SingletonLock
     lives there, and without a fresh one `open -n` just hands the arguments to
@@ -497,9 +501,11 @@ def launch_command(port=PORT, profile=None, headless=False, home=None,
     in CODEX_HOME and the profile in CODEX_ELECTRON_USER_DATA_PATH, without
     which the app takes CODEX_HOME back from the login shell's environment.
     """
+    background = (["--env", "CODEX_ELECTRON_START_IN_BACKGROUND=1"]
+                  if port in MANAGED_PORTS + (VIEWER_PORT,) else [])
     if profile:
         profile = os.path.expanduser(profile)
-        cmd = ["open", "-n"] + ([] if foreground else ["-g"])
+        cmd = ["open", "-n"] + ([] if foreground else ["-g"]) + background
         if home:
             cmd += ["--env", f"CODEX_HOME={home}",
                     "--env", f"CODEX_ELECTRON_USER_DATA_PATH={profile}"]
@@ -508,7 +514,7 @@ def launch_command(port=PORT, profile=None, headless=False, home=None,
         if headless:
             cmd.append("--headless=new")
         return cmd
-    return ["open", "-g", "-a", APP, "--args",
+    return ["open", "-g", *background, "-a", APP, "--args",
             f"--remote-debugging-port={port}"]
 
 
@@ -518,9 +524,9 @@ def launch(port=PORT, wait_s=40, profile=None, headless=False, home=None,
 
     When the owner's app is already open without a port - the ordinary case,
     since they launch it from the Dock - a port cannot be added to it, and
-    telling the caller to quit it only stops the caller. A headless instance
-    with its own profile starts instead; it is signed in already and nothing
-    on the screen changes.
+    telling the caller to quit it only stops the caller. A managed instance
+    with its own profile starts instead; it needs its own sign-in and may
+    show an inactive window without taking the owner's keyboard focus.
 
     Returns once a window can take a prompt, not when its page target
     appears: a fresh instance shows a target at about 2s and a usable
@@ -543,7 +549,7 @@ def launch(port=PORT, wait_s=40, profile=None, headless=False, home=None,
                           f"left alone and {msg}. Send the prompt with no "
                           f"--port; it will claim a window there. Never ask "
                           f"the owner to quit their app.")
-        return False, (f"ChatGPT is open without a debug port and no headless "
+        return False, (f"ChatGPT is open without a debug port and no managed "
                        f"instance could start ({msg}). This script never "
                        f"kills the app.")
     process_run(launch_command(port, profile, headless, home, foreground),
@@ -1152,7 +1158,7 @@ def is_managed(port):
 
 
 def grow(max_instances=DEFAULT_MAX_INSTANCES, wait_s=40):
-    """Start one more headless instance for a caller with nowhere to run.
+    """Start one more inactive managed instance for a caller with nowhere to run.
 
     Several sessions reach this at once, so the cap check, the choice of port
     and the launch all happen under one allocation lock, held until the new
@@ -1182,7 +1188,7 @@ def grow(max_instances=DEFAULT_MAX_INSTANCES, wait_s=40):
                 if ok:
                     mark_used(port)
                     start_reaper()
-                    return port, f"started a headless instance on port {port}"
+                    return port, f"started a managed instance on port {port}"
                 return None, msg
             finally:
                 lifecycle.release()
@@ -1280,6 +1286,12 @@ def signin(port, wait_s=SIGNIN_WAIT_S):
             alloc.release()
         if not ok:
             return 1, msg
+        try:
+            target = main_target(port)
+            if target:
+                raise_window(port, target["id"])
+        except OSError:
+            pass    # the wait loop below still watches and quits the instance
         print(f"chatgpt-app: sign in to ChatGPT in the window that opened "
               f"(port {port}); it is quit once a composer shows",
               file=sys.stderr)
@@ -1619,7 +1631,6 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
     alive = 0
     quitting = []
     reaping = False
-    opened = False
     while True:
         # Unpinned, only the managed instances on their own homes: never the
         # owner's app (worker_ports). Pinned, the one port named.
@@ -1677,38 +1688,8 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                           f"signed in: its own CODEX_HOME "
                           f"({managed_home(signed_out)}) holds no ChatGPT "
                           f"session; nothing was sent"), None
-        if not window and not opened:
-            # The same test as the scan, read again now: a port that went
-            # under `signin` or off its home meanwhile is not touched.
-            live = [q for q in ports if _takeable(q, inspection)]
-            if live:
-                # Every reachable instance, not just `port`. The owner launches
-                # their app from the Dock, so PORT is normally dead and the
-                # windows that exist are on the managed instances -- gating this
-                # on port_alive(port) left a send with no route at all once each
-                # managed window had been used once, which is a deadlock and not
-                # a busy app. File > New Window reaches a --headless=new
-                # instance too (measured 2026-09-30 on port 9336).
-                opened = True
-                _target = None
-                for scan in live:
-                    lifecycle = WindowLock(scan, "lifecycle")
-                    lifecycle.acquire(block=True)
-                    try:
-                        if not _takeable(scan, inspection):
-                            continue
-                        try:
-                            _target, msg = open_window(scan)
-                        except OSError as exc:
-                            _target, msg = None, str(exc)
-                    finally:
-                        lifecycle.release()
-                    if _target:
-                        break
-                    reason = (f"{reason}; could not open a new chat window on "
-                              f"{scan}: {msg}")
-                if _target:
-                    continue
+        # Native New Window can take keyboard focus even from a background
+        # process. Reuse completed windows through CDP, grow, or wait instead.
         if not (pinned or window) and (
                 not grown or reaping and (
                     len(managed_ports()) < alive
@@ -1915,7 +1896,7 @@ def _focus_now():
 
 
 def _focus_restore(proc, space):
-    """Put the screen back where it was before a menu click took it."""
+    """Put the screen back where it was before a native New Window took it."""
     if proc:
         process_run(
             ["osascript", "-e",
@@ -1926,24 +1907,18 @@ def _focus_restore(proc, space):
         process_run(["aerospace", "workspace", space], capture_output=True)
 
 
-def menu_click(pid, menu_index, names, keep_focus=True):
+def menu_click(pid, menu_index, names):
     """Click the first item of a menu whose name contains one of `names`.
 
-    Addressed by pid and by menu index, never by process name: the menu bar is
-    the frontmost app's, so the process is raised first and the item is matched
-    by substring because the app ships a localised menu. Raising it takes the
-    owner's screen, so unless the caller wants the app in front, whatever was
-    frontmost - and the AeroSpace room it was on - is put back afterwards.
-    This is the only route left that needs the screen at all; every send
-    goes through the DOM.
+    Direct `new-window` maintenance only. Addressed by pid and
+    menu index, without raising the process. Managed allocation never uses
+    native menus: the menu action itself may focus the new window, which
+    is why open_window puts the previous focus back afterwards.
     """
-    before = _focus_now() if keep_focus else (None, None)
     tests = " or ".join(f'n contains "{n}"' for n in names)
     script = (
         'tell application "System Events"\n'
         f'  set p to first process whose unix id is {pid}\n'
-        '  set frontmost of p to true\n'
-        '  delay 0.5\n'
         f'  set menuNames to name of every menu item of menu 1 of menu bar item {menu_index} of menu bar 1 of p\n'
         '  repeat with i from 1 to count of menuNames\n'
         '    set n to item i of menuNames\n'
@@ -1959,8 +1934,6 @@ def menu_click(pid, menu_index, names, keep_focus=True):
     )
     done = process_run(["osascript", "-e", script],
                           capture_output=True, text=True)
-    if keep_focus:
-        _focus_restore(*before)
     return done.stdout.strip()
 
 
@@ -1990,9 +1963,9 @@ def reset_chat(ws, wait_s=15):
 
     Page.navigate to MAIN_URL reloads the app in the same target, and the page
     that comes back is a new chat: composer present, picker labelled, no turns
-    (measured 2026-10-01 on 26.928, headless instance on 9337: composer at
+    (measured 2026-10-01 on 26.928 with --headless=new on 9337: composer at
     about 6s, picker at 7s). The conversation the window held is unchanged in
-    the account's history. CDP only, so it works where the menu bar does not,
+    the account's history. CDP only, so it needs no native menu interaction,
     and the target id and the socket survive the navigation -- the caller
     keeps using the same ws. The owner's windows are never passed here: a
     navigation takes the thread the owner is reading off their screen.
@@ -2013,8 +1986,9 @@ def reset_chat(ws, wait_s=15):
 
 
 def open_window(port=PORT, wait_s=25):
-    """Open one more chat window through File > New Window. (target, reason).
+    """Direct `new-window` maintenance through File > New Window. (target, reason).
 
+    Allocation never calls this: the new native window can take focus.
     Target.createTarget opens a window with no preload, so the app's own menu
     item is the only route. The new window boots by acknowledging the workspace
     policy; when that call fails it comes up blank, so this waits for a
@@ -2027,17 +2001,24 @@ def open_window(port=PORT, wait_s=25):
     if not pid:
         return None, f"no ChatGPT process is listening on port {port}"
     before = {t["id"] for t in chat_targets(port)}
-    clicked = menu_click(pid, 3, [NEW_WINDOW_ITEM, NEW_WINDOW_ITEM_EN])
-    if clicked in ("", "NONE"):
-        return None, ("File menu has no New Window item (Accessibility "
-                      "permission missing, or the app refused another window)")
-    target = None
-    for _ in range(wait_s * 2):
-        pause(0.5)
-        fresh = [t for t in chat_targets(port) if t["id"] not in before]
-        if fresh:
-            target = fresh[0]
-            break
+    # The new window may take focus once it appears, so the owner's
+    # frontmost app and AeroSpace room are put back after the wait.
+    focus = _focus_now()
+    try:
+        clicked = menu_click(pid, 3, [NEW_WINDOW_ITEM, NEW_WINDOW_ITEM_EN])
+        if clicked in ("", "NONE"):
+            return None, ("File menu has no New Window item (Accessibility "
+                          "permission missing, or the app refused another "
+                          "window)")
+        target = None
+        for _ in range(wait_s * 2):
+            pause(0.5)
+            fresh = [t for t in chat_targets(port) if t["id"] not in before]
+            if fresh:
+                target = fresh[0]
+                break
+    finally:
+        _focus_restore(*focus)
     if not target:
         return None, "the menu item was clicked but no new window appeared"
     ws = connect(target)
@@ -2143,7 +2124,7 @@ def open_conversation(ws, conv, wait_s=20, refresh=False):
 
 
 def raise_window(port, target_id):
-    """Put one window in front and leave it there. Only show() calls this.
+    """Put one window in front and leave it there. Only signin/show call this.
 
     Making the process frontmost is not enough under AeroSpace: ChatGPT's
     windows sit in their own room, and the raise lands there while the owner
@@ -2199,8 +2180,8 @@ def show(conv):
     instance with two windows once showed the owner the other one, a clean
     chat (2026-10-06, port 9334).
 
-    Unlike menu_click, the previous frontmost app is NOT put back: taking the
-    screen is what the owner asked for.
+    The previous frontmost app is not put back: taking the screen is what
+    the owner asked for.
     """
     if not port_alive(VIEWER_PORT):
         ok, msg = launch(VIEWER_PORT, profile=managed_profile(VIEWER_PORT))
@@ -4359,7 +4340,7 @@ def read_model(ws):
     """The model the picker has checked, or None. Opens the menu and closes it.
 
     Only the claimed window is touched, and only through the DOM, so this
-    takes no focus and works headless.
+    does not activate the native window.
     """
     _open_picker(ws)
     name = None
@@ -4733,7 +4714,7 @@ def main(argv=None):
                 out["reason"] = (
                     f"{target} - but ChatGPT IS open, just without a debug "
                     f"port. That is not an outage: a prompt with no --port "
-                    f"starts a headless instance on its own (so does `ask.py "
+                    f"starts a managed instance on its own (so does `ask.py "
                     f"up`). Do not ask the owner to quit the app.")
             if elsewhere:
                 out["alive_elsewhere"] = elsewhere
