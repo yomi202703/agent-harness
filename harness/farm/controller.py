@@ -129,9 +129,20 @@ class Controller:
                 item = dict(id=identity, type="ESCALATION", recipient=recipient, status="pending",
                             rows=rows, lane=lane, decision=shared(decision), evidence=shared(evidence))
                 records.append(item)
+                previous = (self.root / V.INPUTS).read_bytes() if (self.root / V.INPUTS).exists() else None
                 V.atomic_write(self.root / V.INPUTS, "".join(json.dumps(i, ensure_ascii=False) + "\n"
                                                             for i in records))
-            V.commit_paths(self.root, [V.INPUTS], f"Record controller escalation {identity}")
+                try:
+                    V.commit_paths(self.root, [V.INPUTS], f"Record controller escalation {identity}")
+                except BaseException:
+                    # An uncommitted item must not be reused later as recorded.
+                    if previous is None:
+                        (self.root / V.INPUTS).unlink(missing_ok=True)
+                    else:
+                        V.atomic_write(self.root / V.INPUTS, previous)
+                    raise
+            else:
+                V.commit_paths(self.root, [V.INPUTS], f"Record controller escalation {identity}")
         return item
 
     def start_check(self, row):
@@ -318,6 +329,15 @@ class Controller:
         state.update(state="waiting", input=item["id"], resume_kind=resume_kind)
         self.save(lane, state)
 
+    def words(self, item):
+        """The answer as given; the committed queue holds only its shared form."""
+        path = self.directory / "answers" / f"{item['id']}.txt"
+        try:
+            words = path.read_text()
+        except OSError:
+            return item["answer"]
+        return words if shared(words) == item["answer"] else item["answer"]
+
     def deliver(self, state, record, item):
         question = record["question"]
         ledger = Path(record["paths"]["ledger"])
@@ -325,7 +345,7 @@ class Controller:
         worker = next(e for e in saved["created"] if e["attempt_id"] == question["attempt_id"])
         args = [sys.executable, self.root / "skills/herdr-ops/scripts/deliver.py", "--target",
                 worker["name"], "--created-file", ledger, "--attempt-id", question["attempt_id"],
-                "--resolve-key", question["question_key"], "--text", item["answer"]]
+                "--resolve-key", question["question_key"], "--text", self.words(item)]
         if item["recipient"] == "owner":
             args.append("--owner-answer")
         return self.call(args)
@@ -381,7 +401,7 @@ class Controller:
                     return
                 flags = ["--resume"]
             else:
-                brief = Path(item["answer"]).expanduser()
+                brief = Path(self.words(item)).expanduser()
                 if not brief.is_absolute():
                     brief = self.root / brief
                 flags = ["--approach-brief", str(brief)]
@@ -495,6 +515,10 @@ class Controller:
                 self.drive_loop(lane, state)
             except (OSError, ValueError, KeyError, StopIteration) as exc:
                 logging.exception("driver stopped")
+                # Park first: if this escalation cannot be committed either, a
+                # running lane would be respawned by the closing run without end.
+                state.update(state="waiting", resume_kind=None)
+                self.save(lane, state)
                 self.waiting(lane, state, 2, None, None, dict(code="controller-driver", message=str(exc)))
             finally:
                 detach(self.root)
@@ -503,6 +527,8 @@ class Controller:
         item = next((i for i in V.input_records(self.root) if i.get("id") == identity), None)
         if not item or item.get("type") != "ESCALATION":
             raise ValueError("answer requires an ESCALATION item; LANDING uses the owner's existing input route")
+        # Delivered verbatim later: deliver.py accepts only exact quotations or owner words.
+        V.atomic_write(self.directory / "answers" / f"{identity}.txt", words)
         V.resolve_input(self.root, identity, shared(words))
         detach(self.root)
 
