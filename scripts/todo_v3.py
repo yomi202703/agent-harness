@@ -1179,18 +1179,13 @@ def validate_lane(root: Path, lane: str, rows, specs):
     # --no-renames yields both sides of a rename, even with odd path bytes.
     paths = git(root, "diff", "--no-renames", "--name-only", "-z", f"{base}..{head}").stdout
     scope = farm_modules()[0]
-    # Derivation lists other Specs that name a seed, which collisions skip as
-    # notes grants, so an open lane's Spec is changed here only in its
-    # Execution notes, and only when owned (sections 2.6, 5.4).
-    running = {c["contract"].get("spec") for c in active if c["lane"] != lane}
     for name in [p.decode() for p in paths.split(b"\0") if p]:
-        if name == spec.path or name in running:
+        if name == spec.path:
             old = git(root, "show", f"{base}:{name}", check=False)
             new = git(root, "show", f"{head}:{name}", check=False)
-            if old.returncode or new.returncode or without_notes(old.stdout.decode()) != without_notes(new.stdout.decode()):
-                raise V3Error(f"{name}: only Execution notes are implicitly owned")
-            if name == spec.path:
+            if not old.returncode and not new.returncode and without_notes(old.stdout.decode()) == without_notes(new.stdout.decode()):
                 continue
+            raise V3Error(f"{name}: only Execution notes are implicitly owned")
         issues = scope.check_scope([name], current["contract"]["owned_paths"],
                                    current["contract"].get("forbidden_paths", []))
         if issues:
