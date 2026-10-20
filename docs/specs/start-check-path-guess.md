@@ -23,6 +23,7 @@ Do not add kept tests.
 - `docs/specs/infra-failure-phase2.md`
 - `docs/specs/infra-failure-phase3.md`
 - `docs/specs/retired-skill-live-names.md`
+- `docs/specs/start-check-path-guess.md`
 - `docs/specs/todo-drop.md`
 - `docs/specs/todo-order.md`
 - `harness/farm/controller.py`
@@ -37,6 +38,8 @@ Do not add kept tests.
 Changing the other start checks.
 
 ## Execution notes
+
+Owned paths re-derived on readmission: Re-derive after naming the probe spec in Scope
 
 ## Source text
 
