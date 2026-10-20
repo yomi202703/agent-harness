@@ -406,11 +406,16 @@ def run(argv: list[str], *, cwd: Path, out: Path | None = None,
     env.pop(NESTED_ENV, None)
     if row is not None and not live:
         env[NESTED_ENV] = str(root)
+    # bash runs the command, as run.sh always did, so the recorded exit keeps
+    # bash's meaning: 126 not executable, 127 not found, 128+N on signal N.
     try:
-        code = subprocess.run(argv, cwd=cwd, env=env).returncode
+        code = subprocess.run(["bash", "-c", '"$@"; exit $?', "run.sh", *argv],
+                              cwd=cwd, env=env).returncode
     except OSError as exc:
         print(f"run.sh: {exc}", file=sys.stderr)
         code = 127
+    if code < 0:
+        code = 128 - code
     # Tests may create/change inputs. Such a run is recorded but cannot certify
     # the starting fingerprint for reuse.
     if key and reusable and code == 0:
@@ -468,8 +473,7 @@ def main(args: list[str]) -> int:
     except OSError as exc:
         print(f"run.sh: could not write receipt: {exc}", file=sys.stderr)
         return 1
-    code = receipt["exit"]
-    return code if code >= 0 else 128 - code
+    return receipt["exit"]
 
 
 if __name__ == "__main__":
