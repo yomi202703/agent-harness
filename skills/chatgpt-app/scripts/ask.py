@@ -4270,10 +4270,14 @@ def insert_prompt(ws, prompt, token, retry=False,
                                  "composer_save")
         clock.insertion_started = True
     got, why, _lost = _send_step(ws, token, prompt, "send_guard_insert", body, refusals)
-    if why and clock is not None and got and got.get("untouched") is True \
-            and (earlier or why == refusals["not empty"]):
-        # Nothing was pasted over held text: it is left as it is, never
-        # taken back as this attempt's, and never wiped by a restart.
+    kept = bool(got and got.get("untouched") is True)
+    if saved and not kept:
+        # Reported even when the step then refused: the paste may have begun.
+        print(f"chatgpt-app: replaced {len(earlier)} characters of earlier composer "
+              f"text; saved to {saved}", file=sys.stderr)
+    if why and clock is not None and kept:
+        # Nothing was pasted: whatever the composer holds is left as it is,
+        # never taken back as this attempt's, and never wiped by a restart.
         clock.insertion_started = False
         clock.preserve_composer = True
         if why == refusals["not empty"]:
@@ -4281,9 +4285,6 @@ def insert_prompt(ws, prompt, token, retry=False,
             set_outcome(reason="composer_changed", composer="uncertain")
     if why:
         return False, f"{why} before the prompt was typed"
-    if saved:
-        print(f"chatgpt-app: replaced {len(earlier)} characters of earlier composer "
-              f"text; saved to {saved}", file=sys.stderr)
     return True, None
 
 
