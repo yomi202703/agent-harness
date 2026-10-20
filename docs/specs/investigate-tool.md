@@ -1,22 +1,27 @@
-# A tool that briefs, runs and checks pre-Spec investigations
+# An owner-started investigation skill, its tool, and the admit gate
 
 ## Scope
 
-The owner said: 「1裏で問題なさそうだ. 2会社？ 3seats使わない 4毎回必須 5作る」 and 「A」, answering how pre-Spec investigations run. The rules are d-ah-20261020-125722 and d-ah-20261020-130139.
+The owner said: 「1裏で問題なさそうだ. 2会社？ 3seats使わない 4毎回必須 5作る」, 「A」, then 「1だとするとskillにしてギチギチにworkflowに落とすとかになりそうだね. 2skill起動時に一緒に私の文言も入れるとかになるのかな。 skillにする場合の話だが.」 and 「OK」. The rules are d-ah-20261020-125722, d-ah-20261020-130139 and d-ah-20261020-133142. ChatGPT reviewed the first version of this Spec (conversation 6ad6ea28-28e4-83ec-a6f3-022d0831ed26); its accepted points are folded in below.
 
-Finished: create `scripts/investigate.py` with two commands.
+Finished:
 
-1. `python3 scripts/investigate.py brief --name NAME --owner-words TEXT [--owner-words TEXT ...] --observations FILE [--dry-run]`
-   - `FILE` is a JSON list. Each item is either `{"path","line","text"}` (the text occurs in that line of that repository file) or `{"argv":[...],"expect_contains":"..."}` (running argv, without a shell, prints that text). Any other key, or an item whose source does not check, refuses the whole brief before anything is written or run.
-   - It writes `_dev/explore/NAME/brief.md`. The brief holds only the owner's words verbatim, the checked observations, the five fixed questions of d-ah-20261020-125722 (how it behaves now; what decides that; what depends on it; what constrains a change; counts), the fixed prohibitions, and the answer format below. The fixed questions use the words now, decide, depend, constrain and count.
-   - Without `--dry-run` it runs two read-only headless investigators on that brief at the same time, in the repository: Claude through `claude -p` with file reading and search tools only, and codex through the read-only route of `skills/codex-ops/scripts/client.py`. Each answer is saved under `_dev/explore/NAME/`, every claim is re-checked as in `verify`, and `_dev/explore/NAME/report.md` shows each question's claims from both, each marked verified, refuted or unverified, with the claims only one investigator made listed as disagreements, and both `looked_at` lists.
-2. `python3 scripts/investigate.py verify --answer FILE` prints one JSON object whose `claims` give, for each claim in order, its `status`: `verified` when its source `{"path","line","text"}` holds, `refuted` when it does not, `unverified` when it has no source. Commands in an investigator's answer are never run.
+1. Create `skills/investigate/SKILL.md` and add `[skills.investigate]` to `registry.toml`; regenerate what `scripts/render_harness.py` generates from them. The owner starts the skill as `/investigate WORDS`. Its steps, in order: run `brief` with the owner's WORDS, wait for the run to finish, read `report.md`, and only then write the Spec. The session never starts an investigation on its own judgement.
+2. Create `scripts/investigate.py`. `python3 scripts/investigate.py brief --name NAME --owner-words TEXT [--owner-words TEXT ...] --observations FILE --transcript PATH [--dry-run]`:
+   - Each `--owner-words` must occur as the arguments of a `/investigate` command in a user message of the session transcript `PATH` (`<command-name>/investigate</command-name>` with `<command-args>TEXT</command-args>`); otherwise the brief is refused.
+   - `FILE` is a JSON list. An item is `{"path","line","text"}`, where `path` is repository-relative, inside the repository, not a symlink leaving it, and its line holds the text; or `{"argv":[...],"expect_contains":"..."}`, where `argv` is a read-only command (`git` with `log`, `show`, `grep`, `blame`, `ls-files` or `rev-parse`, or `grep`, `ls`, `wc`), run without a shell, whose output holds the text. Any other key, any other command, or an item that does not check refuses the brief.
+   - `NAME` is one path component and must not already exist under `_dev/explore/`. A refused brief writes nothing and starts nothing.
+   - It writes `_dev/explore/NAME/brief.md`: the owner's words verbatim, the checked observations, the five fixed questions of d-ah-20261020-125722, the fixed prohibitions, and the answer format below, and nothing else. It writes `_dev/explore/NAME/status.json` with `state` `dry-run`, `running`, `completed` or `failed`.
+   - Without `--dry-run` it runs in the background two investigators on that brief, each in its own temporary clone of the same commit, so neither sees the other's answer or later edits: Claude through `claude -p` with only file reading and search tools and no settings or resumed session, and codex through the read-only route of `skills/codex-ops/scripts/client.py`. `status.json` becomes `completed` only when both answers are valid, else `failed` naming which side failed.
+   - `_dev/explore/NAME/report.md` places, for each of the five questions, both investigators' answers side by side, each claim marked as in `verify`, with no merged verdict. It states that `source-match` means only that the cited line holds the cited text, not that the claim is true, and that `looked_at` is each investigator's own account.
+3. `python3 scripts/investigate.py verify --answer FILE` refuses an answer that does not answer all five questions, and otherwise prints one JSON object whose `claims` give each claim's `status` in order: `source-match`, `source-mismatch`, or `no-source`. Commands in an investigator's answer are never run.
+4. In `scripts/todo_v3.py`, `admit` of a new Spec requires `--investigation NAME` and refuses, before writing or committing anything, unless `_dev/explore/NAME/status.json` is `completed`. Readmission of an existing Spec is unchanged. `docs/specs/todo-v3.md` names the option.
 
-Answer format: `{"answers":[{"question":N,"claims":[{"statement":"...","source":{"path","line","text"} or null}]}],"looked_at":["..."]}`.
+Answer format: `{"answers":[{"question":N,"claims":[{"statement":"...","source":{"path","line","text"} or null}]}],"looked_at":["..."]}`, one entry for each question 1 to 5; a question the investigator cannot answer has an empty `claims` list.
 
 Execution notes record one real run without `--dry-run`, with its run time.
 
-The acceptance writes `o.json`, `a.json` and `_dev/explore/zz/brief.md` only inside a temporary clone.
+The acceptance writes `o.json`, `a.json`, `x.jsonl`, `../x.jsonl`, `docs/specs/zq.md`, `_dev/explore` and `_dev/explore/zz/brief.md` only inside a temporary clone.
 
 Do not add kept tests.
 
@@ -38,11 +43,11 @@ Do not add kept tests.
 
 ## Acceptance
 
-`python3 -c 'import sys,json,tempfile,subprocess as s,pathlib as p;t=p.Path(tempfile.mkdtemp())/"r";s.run(["git","clone","-q",".",str(t)],check=True);T=lambda *a:s.run([sys.executable,"scripts/investigate.py",*a],cwd=t,capture_output=True,text=True);o=(t.parent/"o.json");w=lambda x:o.write_text(json.dumps(x));line=(t/"README.md").read_text().splitlines()[0];w([{"path":"README.md","line":1,"text":line}]);B=["brief","--name","zz","--owner-words","調べて","--observations",str(o),"--dry-run"];r=T(*B);assert r.returncode==0,r;b=(t/"_dev/explore/zz/brief.md").read_text();assert "調べて" in b and line in b,b;assert all(k in b for k in ("now","decide","depend","constrain","count")),b;w([{"path":"README.md","line":1,"text":"no such text zz"}]);assert T(*B).returncode;w([{"path":"README.md","line":1,"text":line,"hypothesis":"x"}]);assert T(*B).returncode;a=(t.parent/"a.json");a.write_text(json.dumps({"answers":[{"question":1,"claims":[{"statement":"s","source":{"path":"README.md","line":1,"text":line}},{"statement":"f","source":{"path":"README.md","line":1,"text":"no such text zz"}},{"statement":"u","source":None}]}],"looked_at":["README.md"]}));v=T("verify","--answer",str(a));assert v.returncode==0,v;st=[c["status"] for c in json.loads(v.stdout)["claims"]];assert st==["verified","refuted","unverified"],st'`
+`python3 -c 'import sys,json,tempfile,subprocess as s,pathlib as p;q=chr(96);t=p.Path(tempfile.mkdtemp())/"r";s.run(["git","clone","-q",".",str(t)],check=True);T=lambda *a:s.run([sys.executable,"scripts/investigate.py",*a],cwd=t,capture_output=True,text=True);o=(t.parent/"o.json");w=lambda x:o.write_text(json.dumps(x));x=(t.parent/"x.jsonl");x.write_text(json.dumps({"type":"user","message":{"role":"user","content":"<command-name>/investigate</command-name>\n<command-args>調べて</command-args>"}})+"\n");line=(t/"README.md").read_text().splitlines()[0];g=s.run(["git","log","-1","--format=%s"],cwd=t,capture_output=True,text=True).stdout.strip();B=lambda n,words="調べて":T("brief","--name",n,"--owner-words",words,"--observations",str(o),"--transcript",str(x),"--dry-run");w([{"path":"README.md","line":1,"text":line},{"argv":["git","log","-1","--format=%s"],"expect_contains":g}]);r=B("zz");assert r.returncode==0,r;b=(t/"_dev/explore/zz/brief.md").read_text();assert "調べて" in b and line in b,b;assert B("zz").returncode;assert B("za","嘘です").returncode;w([{"path":"README.md","line":1,"text":"no such text zz"}]);assert B("zb").returncode;w([{"path":"README.md","line":1,"text":line,"hypothesis":"x"}]);assert B("zc").returncode;w([{"argv":["python3","-c","print(1)"],"expect_contains":"1"}]);assert B("zd").returncode;w([{"path":"../x.jsonl","line":1,"text":"user"}]);assert B("ze").returncode;assert not any((t/"_dev/explore"/n).exists() for n in ("za","zb","zc","zd","ze"));a=(t.parent/"a.json");a.write_text(json.dumps({"answers":[{"question":q,"claims":[]} for q in (2,3,4,5)]+[{"question":1,"claims":[{"statement":"s","source":{"path":"README.md","line":1,"text":line}},{"statement":"f","source":{"path":"README.md","line":1,"text":"no such text zz"}},{"statement":"u","source":None}]}],"looked_at":["README.md"]}));v=T("verify","--answer",str(a));assert v.returncode==0,v;st=[c["status"] for c in json.loads(v.stdout)["claims"]];assert st==["source-match","source-mismatch","no-source"],st;a.write_text(json.dumps({"answers":[{"question":1,"claims":[]}],"looked_at":[]}));assert T("verify","--answer",str(a)).returncode;assert "--investigation" in s.run([sys.executable,"scripts/todo_v3.py","admit","--help"],cwd=t,capture_output=True,text=True).stdout;(t/"docs/specs/zq.md").write_text("# q\n\n## Scope\n\nChange "+q+"scripts/check.py"+q+".\n\n## Acceptance\n\n"+q+"python3 scripts/check.py"+q+"\n");A=lambda *e:s.run([sys.executable,"scripts/todo_v3.py","admit","--root",str(t),"--spec","docs/specs/zq.md","--owner-words","x","--why","x",*e],cwd=t,capture_output=True,text=True);assert A().returncode and A("--investigation","zz").returncode;assert s.run(["git","-C",str(t),"status","--porcelain","docs/TODO.jsonl"],capture_output=True,text=True).stdout=="";assert (t/"skills/investigate/SKILL.md").is_file() and "[skills.investigate]" in (t/"registry.toml").read_text()'`
 
 ## Non-goals
 
-Writing the Spec from the report; changing herdr-ops; using seats.
+Writing the Spec from the report; changing herdr-ops; using seats; command output as a claim's source.
 
 ## Execution notes
 
@@ -50,3 +55,5 @@ Writing the Spec from the report; changing herdr-ops; using seats.
 
 「1裏で問題なさそうだ. 2会社？ 3seats使わない 4毎回必須 5作る」
 「A」
+「1だとするとskillにしてギチギチにworkflowに落とすとかになりそうだね. 2skill起動時に一緒に私の文言も入れるとかになるのかな。 skillにする場合の話だが.」
+「OK」
