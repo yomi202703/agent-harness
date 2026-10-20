@@ -346,6 +346,10 @@ def load_chatgpt():
 # (scripts/outcomes.py): fetch that id later and never resend.
 CHATGPT_ISSUED_UNSETTLED = 11
 CHATGPT_FETCH_PAUSE_S = 60
+# Seconds of the send's subprocess kept past ask.py's own --timeout: its clock
+# starts after the interpreter does and keeps a FINISH_S tail for its attempt
+# record, so it must report its own expiry (and any id it printed) first.
+CHATGPT_SEND_GRACE_S = 60
 
 
 def ask_chatgpt(text, timeout, out_dir, session):
@@ -353,10 +357,13 @@ def ask_chatgpt(text, timeout, out_dir, session):
     deadline = time.monotonic() + timeout
     ask = os.environ.get("HERDR_OPS_CHATGPT_ASK") or None
     message = prompt(text)
+    send_timeout = timeout - CHATGPT_SEND_GRACE_S
+    if send_timeout < 1:
+        raise Incomplete(f"chatgpt-app gave no answer within {timeout:.0f}s")
     try:
         meta = Path(out_dir) / "chatgpt-meta.json"
-        command = (client.reply_command(session["id"], message, meta, timeout, ask=ask)
-                   if session.get("id") else client.send_command(message, meta, timeout, ask=ask))
+        command = (client.reply_command(session["id"], message, meta, send_timeout, ask=ask)
+                   if session.get("id") else client.send_command(message, meta, send_timeout, ask=ask))
     except OSError as exc:
         # A prompt-file client prepares the file before returning argv. A
         # refused write is a machinery error just like a refused process start.
@@ -369,7 +376,8 @@ def ask_chatgpt(text, timeout, out_dir, session):
     if counts["argv_limit_bytes"] > 0 and counts["argv_bytes"] + counts["environment_bytes"] > counts["argv_limit_bytes"]:
         raise transport
     try:
-        # Every subprocess spends only what is left of the check's deadline.
+        # Every subprocess spends only what is left of the check's deadline;
+        # ask.py's own --timeout ends CHATGPT_SEND_GRACE_S before it.
         code, out, err = run_process(command, timeout=timeout)
         (Path(out_dir) / "send-stdout.txt").write_text(out, encoding="utf-8")
         (Path(out_dir) / "send-stderr.txt").write_text(err, encoding="utf-8")
