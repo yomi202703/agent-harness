@@ -9,6 +9,7 @@ On 2026-10-20 `start_check` in `harness/farm/controller.py` escalated row t-ah-2
 Finished:
 - `start_check` does not report a piece such as `c.stdout+c.stderr` as a missing path.
 - A missing file named in the acceptance, such as `scripts/nope.py`, is still reported as `missing-path`.
+- The acceptance writes a probe spec `docs/specs/zz.md` only inside a temporary clone.
 
 Do not add kept tests.
 
