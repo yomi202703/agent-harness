@@ -13,18 +13,11 @@ Finished behaviour:
 - `SKILL.md` and any reference document that says agents never erase text they have not proven is theirs describe the new rule: held text is replaced only after it is saved, and where the saved copy is.
 - The guard `test_a_reply_into_a_composer_holding_a_draft_does_not_claim_the_draft` and its EVIDENCE line are replaced by guards for the new contract: a held draft is saved byte for byte before it is replaced, for both send and reply; a failed save leaves the composer untouched and refuses; the sent prompt is exactly the prompt, with no remnant of the held text. EVIDENCE lines cite this Spec.
 
+The work is in `skills/chatgpt-app/scripts/ask.py` (send and reply insertion, attempt records), `skills/chatgpt-app/scripts/outcomes.py`, `skills/chatgpt-app/scripts/agent.py` (invocation inspection), `skills/chatgpt-app/scripts/tests/test_send_guards.py`, `skills/chatgpt-app/scripts/tests/EVIDENCE.jsonl`, `skills/chatgpt-app/SKILL.md` and `skills/chatgpt-app/reference/ui-contract.md`. The first lane opened from this Spec (150938-1) was abandoned because its derived ownership left out the runtime and tests.
+
 ## Owned paths
 
-- `docs/specs/chatgpt-app-effort-record.md`
-- `docs/specs/chatgpt-app-fetch-429.md`
-- `docs/specs/chatgpt-app-helper-orphans.md`
-- `docs/specs/chatgpt-app-request-volume.md`
-- `docs/specs/chatgpt-app-windows-in-aerospace.md`
-- `skills/chatgpt-app/SKILL.md`
-- `skills/chatgpt-app/reference/faq.md`
-- `skills/chatgpt-app/reference/owner-view.md`
-- `skills/chatgpt-app/reference/parallel.md`
-- `skills/chatgpt-app/reference/ui-contract.md`
+- `skills/chatgpt-app/**`
 
 ## Acceptance
 
