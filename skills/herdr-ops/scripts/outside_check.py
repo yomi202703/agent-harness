@@ -260,15 +260,19 @@ def part_end(index, count):
     return f"END OF PART {index} OF {count}."
 
 
+MATERIAL_END = "END OF MATERIAL."
+
+
 def chatgpt_parts(header, files, target=None):
     """Pack whole files in collection order, repeating the shared header.
 
-    A material whose whole prompt fits is sent unchanged, byte for byte.
+    A material whose whole prompt fits is sent as one message, byte for byte,
+    closed by an end line so the app's trim never reaches the last file's text.
     Oversized indivisible sections still go whole, alone; the client's failure
     remains an incomplete check.
     """
     target = target if target is not None else min(FIRST_MESSAGE_TARGET_BYTES, CHATGPT_PROMPT_TARGET_BYTES)
-    whole = "\n\n".join([header, *files])
+    whole = "\n\n".join([header, *files, MATERIAL_END])
     if len(prompt(whole).encode("utf-8")) <= target:
         return [whole]
     frame_bytes = 4 + len(part_note(2, 999).encode("utf-8")) + len(part_end(999, 999).encode("utf-8"))
@@ -354,7 +358,7 @@ def load_chatgpt():
 # (scripts/outcomes.py): fetch that id later and never resend.
 CHATGPT_ISSUED_UNSETTLED = 11
 CHATGPT_FETCH_PAUSE_S = 60
-# Seconds of the send's subprocess kept past ask.py's own --timeout: its clock
+# Most seconds of the send's subprocess kept past ask.py's own --timeout: its clock
 # starts after the interpreter does and keeps a FINISH_S tail for its attempt
 # record, so it must report its own expiry (and any id it printed) first.
 CHATGPT_SEND_GRACE_S = 60
@@ -365,7 +369,8 @@ def ask_chatgpt(text, timeout, out_dir, session):
     deadline = time.monotonic() + timeout
     ask = os.environ.get("HERDR_OPS_CHATGPT_ASK") or None
     message = prompt(text)
-    send_timeout = timeout - CHATGPT_SEND_GRACE_S
+    # A short deadline still sends, keeping half of it as the grace.
+    send_timeout = timeout - min(CHATGPT_SEND_GRACE_S, timeout / 2)
     if send_timeout < 1:
         raise Incomplete(f"chatgpt-app gave no answer within {timeout:.0f}s")
     try:
@@ -385,7 +390,7 @@ def ask_chatgpt(text, timeout, out_dir, session):
         raise transport
     try:
         # Every subprocess spends only what is left of the check's deadline;
-        # ask.py's own --timeout ends CHATGPT_SEND_GRACE_S before it.
+        # ask.py's own --timeout ends its grace before it.
         code, out, err = run_process(command, timeout=timeout)
         (Path(out_dir) / "send-stdout.txt").write_text(out, encoding="utf-8")
         (Path(out_dir) / "send-stderr.txt").write_text(err, encoding="utf-8")
@@ -494,8 +499,9 @@ def rally(client, args, header, files, summary, out_dir, result):
     # paths its lineage moved, lineage paths a split already served again).
     # Only a path this conversation received is a repeat; one its lineage
     # moved is served again, since this conversation lacks its text. A split
-    # needs a tracked file new to the lineage or one it has not yet served
-    # again; both sets only grow within the judged tree, so splits end.
+    # needs a path new to the lineage (an unavailable one is answered and
+    # joins it too) or a tracked one it has not yet served again; both sets
+    # only grow, so no split repeats its parent's request.
     pending = [(header, part, None, [summary["initial_paths"][0],
                 *(path for path, section in initial if section in part)], set(), set())
                for part in chatgpt_parts(header, files)]
@@ -576,9 +582,10 @@ def rally(client, args, header, files, summary, out_dir, result):
                 # material. As on main, repeat the shared context and pack
                 # whole files. Indivisible sections may exceed the target.
                 moved = lineage | sent
-                files_asked = {path for path, _, available in pairs if available}
-                again = files_asked & moved
-                if not files_asked - moved and not again - resent:
+                # A path new to the lineage, tracked or answered unavailable,
+                # is progress; a moved one counts only if its text can be served again.
+                again = {path for path, _, available in pairs if available} & moved
+                if not set(paths) - moved and not again - resent:
                     raise Incomplete("repeated request for material already sent in this check, over the "
                                      "conversation budget: " + ", ".join(paths))
                 split_context = (context + "\n\nPREVIOUS PROVISIONAL ANSWERS (verify these findings):\n"
