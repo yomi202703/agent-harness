@@ -11,9 +11,8 @@ so another worktree on the same commit and branch state (a detached checkout,
 as open's base check makes) can reuse a receipt; two branch worktrees cannot.
 External services/state must be declared live (--live, also inside a Spec's
 command, a contract entry's `live = true`, the real-app e2e markers, or the
-route check that reads machine-wide git hooks) and are never reused;
-explicit --input paths extend the file dependency boundary. --force and live
-runs export HARNESS_VERIFY_FORCE=<checkout> so nested runners in the same
+route check that reads machine-wide git hooks) and are never reused.
+--force and live runs export HARNESS_VERIFY_FORCE=<checkout> so nested runners in the same
 checkout also execute. Receipt values never contain env secrets.
 """
 from __future__ import annotations
@@ -170,7 +169,7 @@ def head_tree(cwd: Path) -> str:
 
 
 def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
-                out: Path | None, inputs: list[Path]) -> str:
+                out: Path | None) -> str:
     tree = os.fsdecode(git(cwd, "rev-parse", "HEAD^{tree}"))
     git_dir = Path(os.fsdecode(git(cwd, "rev-parse", "--absolute-git-dir"))).resolve()
     digest = hashlib.sha256()
@@ -270,8 +269,7 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
             executables.add(path.absolute())
         elif (os.sep in word and Path(candidate).suffix in SCRIPT_SUFFIXES
               and Path(candidate).is_file()):
-            # A script read by an interpreter needs no execute bit; other path
-            # words (outputs, data) are left to --input.
+            # A script read by an interpreter needs no execute bit.
             executables.add(Path(candidate).absolute())
     for executable in executables:
         # Python puts a script's directory first on sys.path, so modules beside
@@ -316,8 +314,6 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
     if hooks is not None:
         hooks = hooks if hooks.is_absolute() else root / hooks
         file(hooks, hooks.is_relative_to(root))
-    for path in inputs:
-        file(path if path.is_absolute() else cwd / path, True)
     return digest.hexdigest()
 
 
@@ -365,7 +361,7 @@ def checkout(cwd: Path) -> tuple[Path, Path] | None:
 
 
 def run(argv: list[str], *, cwd: Path, out: Path | None = None,
-        force: bool = False, live: bool = False, inputs: list[Path] | tuple = ()) -> dict:
+        force: bool = False, live: bool = False) -> dict:
     cwd = cwd.resolve()
     if out is not None and not out.is_absolute():
         out = cwd / out
@@ -384,7 +380,7 @@ def run(argv: list[str], *, cwd: Path, out: Path | None = None,
     tree = head_tree(cwd)
     if common is not None:
         try:
-            key = fingerprint(cwd, root, common, argv, out, inputs)
+            key = fingerprint(cwd, root, common, argv, out)
         except (OSError, ValueError, subprocess.SubprocessError) as exc:
             print(f"run.sh: reuse unavailable: {exc}", file=sys.stderr)
     cache = common / "verify-cache" / f"{key}.json" if key and common else None
@@ -423,7 +419,7 @@ def run(argv: list[str], *, cwd: Path, out: Path | None = None,
     # the starting fingerprint for reuse.
     if key and reusable and code == 0:
         try:
-            reusable = fingerprint(cwd, root, common, argv, out, inputs) == key
+            reusable = fingerprint(cwd, root, common, argv, out) == key
         except (OSError, ValueError, subprocess.SubprocessError):
             reusable = False
     receipt = {"argv": argv, "exit": code, "started_at": started,
@@ -444,21 +440,17 @@ def run(argv: list[str], *, cwd: Path, out: Path | None = None,
 
 
 USAGE = ("run.sh: usage: run.sh --out <receipt.json> [--force] [--live] "
-         "[--input <path>]... -- <command> [args...]")
+         "-- <command> [args...]")
 
 
 def main(args: list[str]) -> int:
     # The interface run.sh has always had: options, `--`, then the command;
     # anything else is refused before the command runs.
-    out, force, live, inputs = "", False, False, []
+    out, force, live = "", False, False
     while args and args[0] != "--":
         option = args.pop(0)
-        if option in {"--out", "--input"}:
-            value = args.pop(0) if args else ""
-            if option == "--out":
-                out = value
-            elif value:
-                inputs.append(Path(value))
+        if option == "--out":
+            out = args.pop(0) if args else ""
         elif option == "--force":
             force = True
         elif option == "--live":
@@ -472,7 +464,7 @@ def main(args: list[str]) -> int:
         return 2
     try:
         receipt = run(command, cwd=Path.cwd(), out=Path(out), force=force,
-                      live=live, inputs=inputs)
+                      live=live)
     except OSError as exc:
         print(f"run.sh: could not write receipt: {exc}", file=sys.stderr)
         return 1
