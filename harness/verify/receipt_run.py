@@ -53,9 +53,9 @@ SCRIPT_SUFFIXES = {".py", ".sh", ".bash", ".pl", ".rb", ".js", ".mjs"}
 # attributes, shallow and submodule state). Index entries and refs are covered
 # by git commands; other entries are records tools rewrite without changing
 # what runs (queue-write and id claims, farm triggers, FETCH_HEAD).
+GIT_READ = {"HEAD", "config", "hooks", "info", "shallow", "modules", "commondir"}
 # A cached receipt older than this is never reused, so it is pruned on write.
 REUSE_WINDOW_S = 86400
-GIT_READ = {"HEAD", "config", "hooks", "info", "shallow", "modules", "commondir"}
 # An assignment enabling the real-app e2e in any language (`X=1`, perl's
 # `$ENV{X}=1`, `environ["X"]="1"`), a named e2e/live test file, or the route
 # check whose leak-wiring step reads the machine-wide git hooks.
