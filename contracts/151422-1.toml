@@ -1,0 +1,11 @@
+lane = "151422-1"
+row_id = "t-ah-20261020-151422"
+spec = "docs/specs/start-check-git-ref.md"
+owned_paths = ["docs/failures/f-ah-20261020-145431.md", "docs/failures/f-ah-20261020-145433.md", "docs/failures/f-ah-20261020-145434.md", "docs/failures/f-ah-20261020-151023.md", "docs/specs/admit-dropped-paths.md", "docs/specs/controller-exhausted-tabs.md", "docs/specs/controller-placeholder-and-answers.md", "docs/specs/controller-resume-exhausted.md", "docs/specs/controller.md", "docs/specs/infra-failure-phase2.md", "docs/specs/infra-failure-phase3.md", "docs/specs/investigate-tool.md", "docs/specs/retired-skill-live-names.md", "docs/specs/start-check-path-guess.md", "docs/specs/todo-drop.md", "docs/specs/todo-order.md", "harness/farm/controller.py", "scripts/todo_v3.py", "docs/specs/start-check-git-ref.md"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261020-151422"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."
