@@ -39,9 +39,9 @@ FORCE_ENV = "HARNESS_VERIFY_FORCE"
 NESTED_ENV = "HARNESS_VERIFY_NESTED"
 VOLATILE_ENV = {"_", "SHLVL", "PWD", "OLDPWD", FORCE_ENV, NESTED_ENV}
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache"}
-# Git-dir entries covered elsewhere (index entries, refs) or never read by runs.
 # Path arguments read as code by an interpreter (`python3 /install/x.py`).
 SCRIPT_SUFFIXES = {".py", ".sh", ".bash", ".pl", ".rb", ".js", ".mjs"}
+# Git-dir entries covered elsewhere (index entries, refs) or never read by runs.
 GIT_SKIP = {"objects", "logs", "worktrees", "verify-cache", "index", "refs", "packed-refs"}
 # An assignment enabling the real-app e2e in any language (`X=1`, perl's
 # `$ENV{X}=1`, `environ["X"]="1"`), a named e2e/live test file, or the route
