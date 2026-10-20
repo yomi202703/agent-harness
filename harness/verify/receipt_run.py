@@ -167,6 +167,7 @@ def head_tree(cwd: Path) -> str:
 def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
                 out: Path | None, inputs: list[Path]) -> str:
     tree = os.fsdecode(git(cwd, "rev-parse", "HEAD^{tree}"))
+    git_dir = Path(os.fsdecode(git(cwd, "rev-parse", "--absolute-git-dir"))).resolve()
     digest = hashlib.sha256()
 
     def field(value):
@@ -175,6 +176,10 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
         digest.update(data)
 
     def label(path: Path) -> str:
+        # A linked worktree's own git dir (worktrees/<name>/) is labelled
+        # without its name, so another checkout's same settings still match.
+        if git_dir != common and path.absolute().is_relative_to(git_dir):
+            return "gitdir:/" + path.absolute().relative_to(git_dir).as_posix()
         if path.absolute().is_relative_to(common):
             return "git:/" + path.absolute().relative_to(common).as_posix()
         try:
@@ -292,7 +297,10 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
     for origin in sorted({o for o in origins if o.startswith(b"file:")}):
         path = Path(os.fsdecode(origin[5:]))
         path = path if path.is_absolute() else cwd / path
-        if not path.absolute().is_relative_to(common):
+        # The common config is hashed with the common git dir; a linked
+        # worktree's config.worktree sits under the skipped worktrees/.
+        if not path.absolute().is_relative_to(common) or (
+                git_dir != common and path.absolute().is_relative_to(git_dir)):
             file(path, False)
     try:
         hooks = Path(os.fsdecode(git(cwd, "config", "--path", "core.hooksPath")))
