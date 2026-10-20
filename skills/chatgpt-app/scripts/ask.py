@@ -2783,13 +2783,13 @@ def save_composer(clock, text):
     data = text.encode("utf-8")
     # Exclusive creation prevents a second insertion from overwriting the copy.
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "wb") as handle:
-        os.fchmod(handle.fileno(), 0o600)
-        handle.write(data)
-        handle.flush()
-        os.fsync(handle.fileno())
-    sync_directory(os.path.dirname(path))
     try:
+        with os.fdopen(fd, "wb") as handle:
+            os.fchmod(handle.fileno(), 0o600)
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        sync_directory(os.path.dirname(path))
         update_attempt(clock, saved_composer_path=path,
                        saved_composer_length=len(text),
                        saved_composer_sha256=hashlib.sha256(data).hexdigest())
@@ -4235,7 +4235,7 @@ def insert_prompt(ws, prompt, token, retry=False,
       if (!expected()) return keep('not empty');
       if (HELD) return out({ok: true});
       const placed = select() || (text() === EARLIER ? null : 'not empty')
-        || held(true);
+        || held(EARLIER !== '');
       if (placed) return keep(placed);
       for (let at = 0; at < PROMPT.length;) {
         let end = Math.min(at + %d, PROMPT.length);
@@ -4273,7 +4273,8 @@ def insert_prompt(ws, prompt, token, retry=False,
     kept = bool(got and got.get("untouched") is True)
     if saved and not kept:
         # Reported even when the step then refused: the paste may have begun.
-        print(f"chatgpt-app: replaced {len(earlier)} characters of earlier composer "
+        done = "replaced" if why is None else "may have partly replaced"
+        print(f"chatgpt-app: {done} {len(earlier)} characters of earlier composer "
               f"text; saved to {saved}", file=sys.stderr)
     if why and clock is not None and kept:
         # Nothing was pasted: whatever the composer holds is left as it is,
