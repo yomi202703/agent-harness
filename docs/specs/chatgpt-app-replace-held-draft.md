@@ -26,3 +26,8 @@ The work is in `skills/chatgpt-app/scripts/ask.py` (send and reply insertion, at
 ## Non-goals
 
 No real send or reply as part of the work or its checks; the `CHATGPT_APP_E2E=1` tests are run by the session after landing, with the owner's go, because they create real conversations. No change to the owner's own ChatGPT app or `~/.codex`. No change to how issued ids, effort selection or completion are proven.
+
+## Execution notes
+
+Reconciliation c859fba99bf09b9b42fa4df9138f599f344041c8 t-ah-20261020-150938 DONE: Landed 150938-3 at cc7bc02a051720cc0defe2bddbec38bbc2c83a96
+
