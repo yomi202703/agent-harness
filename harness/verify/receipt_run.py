@@ -217,11 +217,12 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
            if k not in VOLATILE_ENV and not SESSION_ENV.search(k)}
     field(["receipt-v2", label(cwd), tree, argv, env])
     file(Path(__file__).resolve(), True)
-    # Runs also read git state the tree does not show: staged entries, refs
-    # (other lanes, main) and receipts kept in the common git dir.
+    # Runs also read git state the tree does not show: the commit and history
+    # (a detached HEAD's sits under worktrees/), staged entries, refs (other
+    # lanes, main) and receipts kept in the common git dir.
     field([os.fsdecode(git(cwd, *args)) for args in (
-        ("rev-parse", "--symbolic-full-name", "HEAD"), ("ls-files", "-s", "-z"),
-        ("for-each-ref", "--format=%(refname) %(objectname)"))])
+        ("rev-parse", "--symbolic-full-name", "HEAD"), ("rev-parse", "HEAD"),
+        ("ls-files", "-s", "-z"), ("for-each-ref", "--format=%(refname) %(objectname)"))])
     for entry in sorted(common.iterdir()):
         if entry.name not in GIT_SKIP and entry.suffix != ".lock":
             file(entry, False)
