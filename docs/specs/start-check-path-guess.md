@@ -41,8 +41,9 @@ Changing the other start checks.
 
 Owned paths re-derived on readmission: Re-derive after naming the probe spec in Scope
 
-- Added `+` to the path-token exclusions in `Controller.start_check`, so joined
-  expressions such as `c.stdout+c.stderr` bypass the missing-path lookup.
+- `Controller.start_check` skips a token holding `+` and no `/`, so joined
+  expressions such as `c.stdout+c.stderr` bypass the missing-path lookup while
+  a slash path such as `docs/c++.md` is still looked up.
 - The supplied Acceptance passed (exit 0): the joined expression is accepted and
   `scripts/nope.py` still produces `missing-path`.
 - Ran Acceptance with `TMPDIR` set to the worker scratch directory. The probe
