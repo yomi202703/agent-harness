@@ -1,0 +1,107 @@
+# Farm rows and their questions belong to the session that admitted them
+
+## Scope
+
+The owner said: 「これはProjectsにエラーとして報告しておいて.」 and then 「TODOにして.」, after two sessions operated the farm in this repository at once on 2026-10-20.
+
+Observed on 2026-10-20 (reported by the session that admitted row t-ah-20261020-150938, and by this session):
+- ESCALATION items in `docs/human-input.jsonl` are written by `escalate` in `harness/farm/controller.py` with `recipient: "session"` and no session identity. Both sessions treated every lane's questions as their own and answered the same item (b7aecb133a39636d15df, c44caac876a6abcc4dac).
+- `admit` in `scripts/todo_v3.py` triggers `controller.py run`, whose `pass_once` starts every ready row. Lane 150938-1 started within a minute of admission, before its session could check the derived Owned paths, and one session's run also started the other session's row as lane 151422-1.
+- Claude Code exports `CLAUDE_CODE_SESSION_ID` to each session's shell.
+
+Finished:
+- `admit` records the admitting session's `CLAUDE_CODE_SESSION_ID` on the new row as `session`.
+- Every ESCALATION item the controller writes for a row carries that row's `session`.
+- `controller.py wait` prints only items whose `session` is the caller's, or that carry none.
+- `controller.py answer` refuses an item whose `session` is another session's, and writes nothing.
+- A controller pass started in one session does not start a row whose `session` is another session's. Rows without `session` start as today.
+- `admit --hold` admits the row without starting it: `ready_rows` does not offer a held row. `python3 scripts/todo_v3.py release --row ROW` clears the hold through the scripted queue write and triggers the controller.
+- `docs/specs/todo-v3.md` and `docs/specs/controller.md` name the field, the option and the command.
+
+Do not add kept tests.
+
+## Owned paths
+
+- `docs/failures/f-ah-20261020-145429.md`
+- `docs/failures/f-ah-20261020-145431.md`
+- `docs/failures/f-ah-20261020-145432.md`
+- `docs/failures/f-ah-20261020-145433.md`
+- `docs/failures/f-ah-20261020-145434.md`
+- `docs/failures/f-ah-20261020-151023.md`
+- `docs/failures/f-ah-20261020-152026.md`
+- `docs/failures/f-ah-20261020-153052.md`
+- `docs/failures/f-ah-20261020-153352.md`
+- `docs/human-input.jsonl`
+- `docs/specs/admit-dropped-paths.md`
+- `docs/specs/chatgpt-app-after-redesign.md`
+- `docs/specs/chatgpt-app-after-reply-last.md`
+- `docs/specs/chatgpt-app-reply-contradicted.md`
+- `docs/specs/chatgpt-app-reply-last-message.md`
+- `docs/specs/chatgpt-app-uncertain-after-click.md`
+- `docs/specs/controller-exhausted-tabs.md`
+- `docs/specs/controller-placeholder-and-answers.md`
+- `docs/specs/controller-resume-exhausted.md`
+- `docs/specs/controller.md`
+- `docs/specs/cross-platform-compat.md`
+- `docs/specs/git-gate-hookspath-override.md`
+- `docs/specs/herdr-ops-quotation-base.md`
+- `docs/specs/herdr-ops-review-roles.md`
+- `docs/specs/herdr-ops-whole-tree-quotes.md`
+- `docs/specs/human-input-stale.md`
+- `docs/specs/infra-failure-phase2.md`
+- `docs/specs/infra-failure-phase3.md`
+- `docs/specs/investigate-tool.md`
+- `docs/specs/multiple-main-sessions.md`
+- `docs/specs/outside-check-material-size.md`
+- `docs/specs/owned-paths-derived.md`
+- `docs/specs/retired-skill-live-names.md`
+- `docs/specs/skill-doc-decision-ids.md`
+- `docs/specs/spec-format-behaviour.md`
+- `docs/specs/spec-writing.md`
+- `docs/specs/start-check-git-ref.md`
+- `docs/specs/start-check-path-guess.md`
+- `docs/specs/t-ah-20261001-233739.md`
+- `docs/specs/t-ah-20261009-162134.md`
+- `docs/specs/t-ah-20261013-124717.md`
+- `docs/specs/t-ah-20261013-210908.md`
+- `docs/specs/t-ah-20261014-133428.md`
+- `docs/specs/t-ah-20261014-163314.md`
+- `docs/specs/t-ah-20261015-132553.md`
+- `docs/specs/t-ah-20261015-182507.md`
+- `docs/specs/t-ah-20261015-182517.md`
+- `docs/specs/t-ah-20261015-213020.md`
+- `docs/specs/t-ah-20261016-122804.md`
+- `docs/specs/t-ah-20261016-182655.md`
+- `docs/specs/t-ah-20261017-022732.md`
+- `docs/specs/t-ah-20261017-032330.md`
+- `docs/specs/todo-drop.md`
+- `docs/specs/todo-order.md`
+- `docs/specs/todo-v3-after-landing.md`
+- `docs/specs/todo-v3-blocked-wording.md`
+- `docs/specs/todo-v3.md`
+- `harness/farm/controller.py`
+- `harness/farm/sim/differential.py`
+- `harness/farm/spec.py`
+- `harness/hooks/human_input_stale.py`
+- `harness/verify/receipt_run.py`
+- `scripts/check_repo_shape.py`
+- `scripts/check_todo.py`
+- `scripts/new_todo.py`
+- `scripts/run_todo_done.py`
+- `scripts/todo_v3.py`
+- `skills/herdr-ops/scripts/_spec.py`
+- `skills/herdr-ops/scripts/round.py`
+
+## Acceptance
+
+`python3 -c 'import os,sys,json,tempfile,subprocess as s,pathlib as p;os.environ.pop("HERDR_ENV",None);t=p.Path(tempfile.mkdtemp())/"r";s.run(["git","clone","-q",".",str(t)],check=True);q=chr(96);(t/"docs/specs/zz.md").write_text("# z\n\n## Scope\n\nChange "+q+"scripts/check.py"+q+".\n\n## Acceptance\n\n"+q+"python3 scripts/check.py"+q+"\n");E=lambda sid:{**os.environ,"CLAUDE_CODE_SESSION_ID":sid};A=lambda *a,sid="A":s.run([sys.executable,str(p.Path("scripts/todo_v3.py").resolve()),*a,"--root",str(t)],cwd=t,env=E(sid),capture_output=True,text=True);r=A("admit","--spec","docs/specs/zz.md","--owner-words","x","--why","x","--hold");assert r.returncode==0,r;row=[r for r in map(json.loads,filter(str.strip,(t/"docs/TODO.jsonl").read_text().splitlines())) if r["spec"]=="docs/specs/zz.md"][0];assert row.get("session")=="A",row;sys.path[:0]=["scripts","harness/farm"];import todo_v3 as V,controller as C;assert row["id"] not in [x["id"] for x in V.ready_rows(t)];r=A("release","--row",row["id"]);assert r.returncode==0,r;assert row["id"] in [x["id"] for x in V.ready_rows(t)];os.environ["CLAUDE_CODE_SESSION_ID"]="B";c=C.Controller(t);started=[];c.starting=lambda lane,st:started.append(st["row"]);c.start_check=lambda r:None;c.pass_once();assert row["id"] not in started,started;i=c.escalate(row["id"],"zz-1",["probe"],"probe",{});assert i.get("session")=="A",i;N=lambda sid:s.run([sys.executable,str(p.Path("harness/farm/controller.py").resolve()),"answer","--id",i["id"],"--text","w"],cwd=t,env=E(sid),capture_output=True,text=True);assert N("B").returncode,"answered from session B";r=N("A");assert r.returncode==0,r'`
+
+## Non-goals
+
+Settling how several main sessions share agent-harness in general (row t-ah-20261019-224528).
+
+## Execution notes
+
+## Source text
+
+「これはProjectsにエラーとして報告しておいて.」「TODOにして.」
