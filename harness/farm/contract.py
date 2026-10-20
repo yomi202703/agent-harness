@@ -30,6 +30,7 @@ class Acceptance:
     name: str
     command: list[str]
     red_at_base: str | None = None
+    live: bool = False
 
 
 @dataclass(frozen=True)
@@ -93,8 +94,11 @@ def load(path: Path) -> Contract:
                 not isinstance(red_at_base, str) or not red_at_base.strip()):
             raise ContractError(
                 f"{path}: acceptance[{index}].red_at_base must be a non-empty string")
+        live = item.get("live", False)
+        if not isinstance(live, bool):
+            raise ContractError(f"{path}: acceptance[{index}].live must be a boolean")
         acceptance.append(Acceptance(name=str(item["name"]), command=list(command),
-                                     red_at_base=red_at_base))
+                                     red_at_base=red_at_base, live=live))
     for key in ("owned_paths", "forbidden_paths"):
         if not isinstance(data[key], list):
             raise ContractError(f"{path}: {key} must be a list of globs")

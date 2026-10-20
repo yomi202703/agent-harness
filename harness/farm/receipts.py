@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Do the receipts cover the contract, and do they belong to this tree?
 
-Three things are checked per acceptance entry, and the third is the one that
-matters: a receipt that does not name the tree it certifies can be reused at a
-later, broken commit. An empty tree id (which `run.sh` writes when it runs
+Four things are checked per acceptance entry: a live entry (real-app or
+outside state) needs a fresh `--live` receipt, never a reused one; the argv
+matches the contract; the exit is 0; and the receipt names the tree. The last
+is the one that matters most: a receipt that does not name the tree it
+certifies can be reused at a later, broken commit. An empty tree id (which `run.sh` writes when it runs
 outside a git repository) never satisfies anything, including another empty
 one ── otherwise two unknowns would agree.
 """
@@ -24,7 +26,7 @@ def _load(path: Path) -> dict | str:
 
 
 def check_receipts(receipt_dir: Path, expected: list[tuple[str, list[str]]],
-                   tree: str) -> list[str]:
+                   tree: str, *, live_names=()) -> list[str]:
     issues: list[str] = []
     for name, argv in expected:
         path = receipt_dir / f"{name}.json"
@@ -34,6 +36,9 @@ def check_receipts(receipt_dir: Path, expected: list[tuple[str, list[str]]],
         data = _load(path)
         if isinstance(data, str):
             issues.append(f"{name}: receipt {data}")
+            continue
+        if name in live_names and (data.get("reused") or not data.get("live")):
+            issues.append(f"{name}: live acceptance needs a fresh --live receipt")
             continue
         if data.get("argv") != argv:
             issues.append(

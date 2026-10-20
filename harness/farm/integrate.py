@@ -9,8 +9,9 @@ defect, which is how a gate becomes something people work around.
   b  the contract still hashes to the    the anchor is the registry, written
      value recorded when the lane opened when the lane opened, not the file
   c  the diff sits inside owned_paths    and touches no forbidden path
-  d  a receipt exists per acceptance     exit 0, argv matching, and naming the
-     entry                               tree it certifies
+  d  a receipt exists per acceptance     exit 0, argv matching, naming the
+     entry                               tree it certifies, and fresh and
+                                         --live for a live entry
   e  the integration target is a commit  branch names move; commit ids do not
      object id
   f  every fix commit carries a test     the reproduction ships with the fix
@@ -223,7 +224,8 @@ def gather_issues(repo: Path, lane: str) -> tuple[list[str], str | None]:
     receipt_dir = worktree / "_dev" / "farm" / "receipts" / lane
     expected = [(a.name, a.command) for a in contract.acceptance]
     issues.extend(f"(d) {line}" for line in receipts_mod.check_receipts(
-        receipt_dir, expected, tree))
+        receipt_dir, expected, tree,
+        live_names=[a.name for a in contract.acceptance if a.live]))
 
     # (f) every fix commit carries a test change
     issues.extend(f"(f) {line}" for line in fixgate_mod.check_fix_commits(
@@ -647,7 +649,10 @@ def _accept(repo: Path, commit: str, acceptance, tree_dir: Path,
               f"{' '.join(entry.command)}", flush=True)
         started = _now()
         try:
-            code = subprocess.run(entry.command, cwd=str(tree_dir)).returncode
+            # A receipt from the lane must never replace execution on the
+            # materialised merge, including in a nested harness/verify/run.sh.
+            code = subprocess.run(entry.command, cwd=str(tree_dir), env={
+                **os.environ, "HARNESS_VERIFY_FORCE": str(tree_dir.resolve())}).returncode
         except OSError as exc:
             print(f"integrate: acceptance {entry.name} could not start: {exc}",
                   file=sys.stderr)

@@ -40,6 +40,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -170,7 +171,10 @@ def gather(repo: Path, contract_mod, registry_mod, self_lane: str,
 
 
 def check_base(repo: Path, base_commit: str, acceptance: list) -> list[str]:
-    """Run acceptance in a disposable detached checkout; return refusals."""
+    """Run gating acceptance in a disposable detached checkout; return refusals.
+
+    An entry declaring red_at_base is not run; only its program is checked.
+    """
     halts = []
     temporary_parent = Path(tempfile.gettempdir()).resolve()
     if temporary_parent.is_relative_to(repo.resolve()):
@@ -186,33 +190,58 @@ def check_base(repo: Path, base_commit: str, acceptance: list) -> list[str]:
                 halts.append(f"(base-check) cannot create detached worktree: "
                              f"{made.stderr.strip()}")
                 return halts
-            for item in acceptance:
+            runner = HERE.parent / "verify" / "run.sh"
+            for index, item in enumerate(acceptance):
+                command = list(item.command)
+                program = command[0] if command else ""
+                found = program and shutil.which(
+                    str(worktree / program) if os.sep in program else program)
+                # A declared red_at_base may fail or pass at base and the open
+                # proceeds either way, so only the gating entries need a base
+                # run; a declared entry whose program cannot start still halts.
+                if item.red_at_base is not None:
+                    if found:
+                        print(f"open-lane: {item.name}: not run at base; "
+                              f"red_at_base: {item.red_at_base}")
+                    else:
+                        halts.append(f"(base-check) {item.name}: cannot run command: "
+                                     f"{program!r} not found")
+                    continue
+                # Through run.sh a base result already proven on an unchanged
+                # fingerprint is reused; live entries always run. A program
+                # that cannot start still runs bare so it halts as before.
+                receipt = None
+                if runner.is_file() and found:
+                    receipt = Path(temporary) / f"receipt-{index}.json"
+                    command = ["bash", str(runner), "--out", str(receipt),
+                               *(["--live"] if item.live else []), "--", *command]
                 # Spool both streams to disk so a noisy suite cannot fill memory.
                 with tempfile.TemporaryFile(mode="w+", encoding="utf-8",
                                             errors="replace") as output:
                     try:
-                        result = subprocess.run(item.command, cwd=worktree,
+                        result = subprocess.run(command, cwd=worktree,
                                                 stdout=output, stderr=subprocess.STDOUT)
                         code = result.returncode
                     except (OSError, ValueError, IndexError) as exc:
                         halts.append(f"(base-check) {item.name}: cannot run command: {exc}")
                         continue
-                    if code != 0 and item.red_at_base is None:
+                    if code != 0:
                         output.seek(0)
                         tail = deque(output, maxlen=20)
+                        # Without its receipt run.sh itself failed, not the
+                        # acceptance, so the open halts without blaming the base.
+                        if receipt is not None and not receipt.is_file():
+                            halts.append("\n".join([
+                                f"(base-check) {item.name}: run.sh failed (exit {code}) "
+                                "without a receipt",
+                                *(f"    {line.rstrip()}" for line in tail)]))
+                            continue
                         detail = [f"(base-check) {item.name}: exit {code} at base"]
                         detail.extend(f"    {line.rstrip()}" for line in tail)
                         detail.append(
                             'NEXT: fix the base, narrow the command, or declare '
                             'red_at_base = "<reason>" if this lane makes it pass')
                         halts.append("\n".join(detail))
-                    elif item.red_at_base is not None:
-                        if code != 0:
-                            print(f"open-lane: {item.name}: exit {code} at base; "
-                                  f"red_at_base: {item.red_at_base}")
-                        else:
-                            print(f"open-lane: {item.name}: passes at base; "
-                                  f"stale red_at_base: {item.red_at_base}")
         finally:
             removed = _git(repo, "worktree", "remove", "--force", "--force",
                            str(worktree))
