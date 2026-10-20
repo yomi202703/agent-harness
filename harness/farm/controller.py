@@ -174,7 +174,12 @@ class Controller:
             if token in scope or name in scope:
                 continue
             exists = V.git(self.root, "cat-file", "-e", f"HEAD:{name}", check=False)
-            if exists.returncode:
+            if exists.returncode == 0:
+                continue
+            # Slash-delimited git refs such as origin/main are not file paths.
+            ref = V.git(self.root, "rev-parse", "--verify", "--quiet", "--end-of-options", token,
+                        check=False)
+            if ref.returncode:
                 return dict(reason="missing-path", detail={**detail, "missing": token})
         return None
 
