@@ -205,7 +205,10 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
         field(stat.S_IMODE(info.st_mode))
         if path.is_symlink():
             field(os.readlink(path))
-            target = path.resolve()
+            try:
+                target = path.resolve()
+            except (OSError, RuntimeError):
+                return  # A symlink loop (RuntimeError before 3.13) is its link text.
             if target not in ancestors:
                 file(target, content, ancestors | {path})
         elif path.is_dir():
