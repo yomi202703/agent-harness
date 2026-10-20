@@ -207,9 +207,10 @@ def check_base(repo: Path, base_commit: str, acceptance: list) -> list[str]:
                 # Through run.sh a base result already proven on an unchanged
                 # fingerprint is reused; live entries always run. A program
                 # that cannot start still runs bare so it halts as before.
+                receipt = None
                 if runner.is_file() and found:
-                    command = ["bash", str(runner), "--out",
-                               str(Path(temporary) / f"receipt-{index}.json"),
+                    receipt = Path(temporary) / f"receipt-{index}.json"
+                    command = ["bash", str(runner), "--out", str(receipt),
                                *(["--live"] if item.live else []), "--", *command]
                 # Spool both streams to disk so a noisy suite cannot fill memory.
                 with tempfile.TemporaryFile(mode="w+", encoding="utf-8",
@@ -224,6 +225,14 @@ def check_base(repo: Path, base_commit: str, acceptance: list) -> list[str]:
                     if code != 0:
                         output.seek(0)
                         tail = deque(output, maxlen=20)
+                        # Without its receipt run.sh itself failed, not the
+                        # acceptance, so the open halts without blaming the base.
+                        if receipt is not None and not receipt.is_file():
+                            halts.append("\n".join([
+                                f"(base-check) {item.name}: run.sh failed (exit {code}) "
+                                "without a receipt",
+                                *(f"    {line.rstrip()}" for line in tail)]))
+                            continue
                         detail = [f"(base-check) {item.name}: exit {code} at base"]
                         detail.extend(f"    {line.rstrip()}" for line in tail)
                         detail.append(
