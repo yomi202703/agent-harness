@@ -50,6 +50,8 @@ Owned paths re-derived on readmission: Re-derive after naming the probe spec in 
   `docs/specs/zz.md` exists only in its temporary clone, not in the worktree.
 - No kept tests were added.
 
+Reconciliation eb4dbfd14dbe96ddfb542df8b94ee0f2ecb23618 t-ah-20261020-121336 DONE: Landed 121336-1 at f09c4a4ce2c9bf4cbf9cf6106938b07a618c736e
+
 ## Source text
 
 「todoにして」
