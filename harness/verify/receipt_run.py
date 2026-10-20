@@ -157,6 +157,31 @@ def row_declared_live(root: Path, row: str) -> bool:
     return False
 
 
+def shebang(path: Path, search_path: str) -> Path | None:
+    """The interpreter a script's `#!` line starts, if it names one."""
+    try:
+        with path.open("rb") as stream:
+            head = stream.read(4096)
+    except OSError:
+        return None
+    if not head.startswith(b"#!"):
+        return None
+    lines = os.fsdecode(head[2:]).splitlines()
+    words = lines[0].split() if lines else []
+    if words and Path(words[0]).name == "env":
+        words = [w for w in words[1:] if not w.startswith("-") and "=" not in w]
+    if words and Path(words[0]).name in {"sh", "bash"} and len(lines) > 1:
+        # pip writes `#!/bin/sh` then `'''exec' "<python>" "$0" "$@"` when the
+        # interpreter's path is too long or has spaces for a `#!` line.
+        match = re.match(r"""'''exec' "?([^"]+)"? """, lines[1])
+        if match:
+            words = [match.group(1)]
+    if not words:
+        return None
+    found = shutil.which(words[0], path=search_path)
+    return Path(found).absolute() if found else None
+
+
 def now() -> str:
     # The receipt format run.sh has always written (and integrate._now writes).
     return dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -272,6 +297,14 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
               and Path(candidate).is_file()):
             # A script read by an interpreter needs no execute bit.
             executables.add(Path(candidate).absolute())
+    # A console script or tool (a venv's `pytest`) runs its shebang's
+    # interpreter, whose packages are dependencies like a named python's.
+    pending = list(executables)
+    while pending:
+        interpreter = shebang(pending.pop(), search_path)
+        if interpreter is not None and interpreter not in executables:
+            executables.add(interpreter)
+            pending.append(interpreter)
     for executable in executables:
         # Python puts a script's directory first on sys.path, so modules beside
         # a script outside the checkout are dependencies too.
