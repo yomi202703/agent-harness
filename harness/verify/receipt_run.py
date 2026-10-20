@@ -4,7 +4,8 @@
 The fingerprint covers checkout bytes (including tests and dependency locks),
 installed Python runtimes/packages, ignored local files (settings, data links,
 dependency directories) except farm records and nested checkouts, executables,
-argv, the cwd within the checkout, environment and git state including the
+argv, the cwd within the checkout, environment (less the pane, session and
+terminal identifiers of whoever started the run) and git state including the
 checked-out branch name. Paths inside the checkout are recorded relative to it,
 so another worktree on the same commit and branch state (a detached checkout,
 as open's base check makes) can reuse a receipt; two branch worktrees cannot.
@@ -38,6 +39,14 @@ FORCE_ENV = "HARNESS_VERIFY_FORCE"
 # routes the Spec's acceptance through this runner so that it may be reused.
 NESTED_ENV = "HARNESS_VERIFY_NESTED"
 VOLATILE_ENV = {"_", "SHLVL", "PWD", "OLDPWD", FORCE_ENV, NESTED_ENV}
+# Names of the pane, session, terminal or agent process that started a run, not
+# settings of what it runs: a worker's receipt and the controller's re-check
+# come from different panes and must still match.
+SESSION_ENV = re.compile(
+    r"(?:^|_)(?:PANE|PANE_ID|TAB_ID|WORKSPACE_ID|SESSION_ID|SESSIONID|SESSION_KEY"
+    r"|SESSION_ATTENDED|CHILD_SESSION|PID|INSTANCE_ID|AUTH_SOCK|MESSAGING_SOCKET|MESSAGING_TOKEN)$"
+    r"|^(?:WEZTERM_|ITERM_|TMUX|STARSHIP_|TERM_PROGRAM|TERM_SESSION_ID$|COLORTERM$"
+    r"|XPC_SERVICE_NAME$|__CFBundleIdentifier$|LaunchInstanceID$)")
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache"}
 # Path arguments read as code by an interpreter (`python3 /install/x.py`).
 SCRIPT_SUFFIXES = {".py", ".sh", ".bash", ".pl", ".rb", ".js", ".mjs"}
@@ -205,7 +214,7 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
             field([stat.S_IFMT(info.st_mode), info.st_size, info.st_mtime_ns])
 
     env = {k: v.replace(str(root), "@") for k, v in os.environ.items()
-           if k not in VOLATILE_ENV}
+           if k not in VOLATILE_ENV and not SESSION_ENV.search(k)}
     field(["receipt-v2", label(cwd), tree, argv, env])
     file(Path(__file__).resolve(), True)
     # Runs also read git state the tree does not show: staged entries, refs
