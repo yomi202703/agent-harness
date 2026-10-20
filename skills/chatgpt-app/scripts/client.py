@@ -179,8 +179,7 @@ def escape_controls(text):
     """Escape raw control characters inside JSON strings; keep what they said.
 
     A model quoting a long passage wraps it, and the newline lands inside the
-    string literal, which strict JSON rejects (seats rounds 39-46 of the
-    doc-ops-skill loop lost five replies this way). Only characters inside
+    string literal, which strict JSON rejects. Only characters inside
     string literals change, and backslash escapes are honoured, so a reply
     that is already valid JSON round-trips unchanged.
     """
@@ -266,7 +265,7 @@ def _closes_a_string(rest):
     comma after a closing quote is followed by the next member or element, so
     a comma followed by something that cannot begin one -- `"see "x", y"` --
     says the quote was inside the string after all. This is what makes the
-    ambiguous case decidable; a seat refuted the claim that nothing could on
+    ambiguous case decidable; a review refuted the claim that nothing could on
     2026-10-02.
     """
     if not rest:
@@ -328,7 +327,7 @@ def escape_inner_quotes(text):
 
     A comma is the one closer that is not decisive, and this docstring used to
     claim no rule could resolve it: `"see "x", y"` reads as one string holding a
-    quoted `x`, or as a string ending at `x` followed by junk. A seat refuted
+    quoted `x`, or as a string ending at `x` followed by junk. A review refuted
     that on 2026-10-02, and it was right -- in valid JSON a comma after a
     closing quote is followed by the next member or element, so a comma followed
     by something that cannot begin one says the quote was inside the string.
@@ -340,7 +339,7 @@ def escape_inner_quotes(text):
     the object has its own quotes -- `He said "ok". Here is the answer:` -- and
     treating the first of them as a string opener inverted the tracking for
     everything after it, which escaped the object's own structural quotes
-    (refuted by a seat on 2026-10-02, measured on exactly that reply).
+    (refuted by a review on 2026-10-02, measured on exactly that reply).
     """
     source = text or ""
     start, end = source.find("{"), source.rfind("}")

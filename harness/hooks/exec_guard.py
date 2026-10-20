@@ -14,7 +14,7 @@ It is NOT a destructive-command classifier: `rm -rf` and friends stay with the
 existing `permissions.ask` rules, which already cover them.
 
 Read every rule below as "this exact spelling", not as "this class of
-command", and that is measured rather than assumed. A seats panel on
+command", and that is measured rather than assumed. An evaluation on
 2026-08-12 put fourteen command strings through find_violation that reach the
 outcome a rule is positioned to stop, and all fourteen passed: an absolute
 path to the shell rather than a bare name, a flag between the elevation verb

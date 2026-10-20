@@ -87,21 +87,11 @@ def route_commands() -> list[list[str]]:
         # Added 2026-10-02: d-ah-20261002-123208 measured the gap and
         # d-ah-20261002-133327 decided the shape. The route ran this
         # repository's own `tests/` and no skill's suite, so a change
-        # committed inside skills/chatgpt-app broke a committed test inside
-        # the seats skill and the route reported green -- seats reached that
-        # client through the `chatgpt_client.py` symlink. (seats stopped being
-        # a skill 2026-10-14, d-ah-20261014-142644; the dispatch grill-run
-        # keeps and its tests run inside grill-run's suite.) One process per
+        # committed inside skills/chatgpt-app broke a dependent skill's test
+        # and the route reported green. One process per
         # suite, not one pytest over all of them: codex-ops and chatgpt-app
         # both hold a `tests/test_client.py` importing `client`, and one
         # process would resolve the name once.
-        #
-        # It costs what it costs. Measured 2026-10-02: the route was 243s and
-        # the seven suites add 119s of it (seats 50, exsource 30, herdr-ops 20,
-        # grill 15, codex-ops 2, grill-exec 1, chatgpt-app 0.3), so 363s for
-        # 1508 tests that no gate saw before. skills/exsource was removed from
-        # the tree the next day and discovery dropped its suite with no edit
-        # here, which is the whole reason this is a glob and not a list.
         *([sys.executable, "-m", "pytest", "-q",
            str(suite.relative_to(ROOT))] for suite in skill_test_suites()),
     ]
