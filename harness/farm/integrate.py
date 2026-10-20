@@ -9,8 +9,9 @@ defect, which is how a gate becomes something people work around.
   b  the contract still hashes to the    the anchor is the registry, written
      value recorded when the lane opened when the lane opened, not the file
   c  the diff sits inside owned_paths    and touches no forbidden path
-  d  a receipt exists per acceptance     exit 0, argv matching, and naming the
-     entry                               tree it certifies
+  d  a receipt exists per acceptance     exit 0, argv matching, naming the
+     entry                               tree it certifies, and fresh and
+                                         --live for a live entry
   e  the integration target is a commit  branch names move; commit ids do not
      object id
   f  every fix commit carries a test     the reproduction ships with the fix
