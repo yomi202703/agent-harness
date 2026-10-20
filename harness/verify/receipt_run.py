@@ -50,8 +50,11 @@ SESSION_ENV = re.compile(
 SKIP_DIRS = {".git", "__pycache__", ".pytest_cache"}
 # Path arguments read as code by an interpreter (`python3 /install/x.py`).
 SCRIPT_SUFFIXES = {".py", ".sh", ".bash", ".pl", ".rb", ".js", ".mjs"}
-# Git-dir entries covered elsewhere (index entries, refs) or never read by runs.
-GIT_SKIP = {"objects", "logs", "worktrees", "verify-cache", "index", "refs", "packed-refs"}
+# Common git-dir entries git reads as settings (config, hooks, excludes and
+# attributes, shallow and submodule state). Index entries and refs are covered
+# by git commands; other entries are records tools rewrite without changing
+# what runs (queue-write and id claims, farm triggers, FETCH_HEAD).
+GIT_READ = {"HEAD", "config", "hooks", "info", "shallow", "modules", "commondir"}
 # An assignment enabling the real-app e2e in any language (`X=1`, perl's
 # `$ENV{X}=1`, `environ["X"]="1"`), a named e2e/live test file, or the route
 # check whose leak-wiring step reads the machine-wide git hooks.
@@ -224,13 +227,12 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
     file(Path(__file__).resolve(), True)
     # Runs also read git state the tree does not show: the commit and history
     # (a detached HEAD's sits under worktrees/), staged entries, refs (other
-    # lanes, main) and receipts kept in the common git dir.
+    # lanes, main) and the settings git reads from the common git dir.
     field([os.fsdecode(git(cwd, *args)) for args in (
         ("rev-parse", "--symbolic-full-name", "HEAD"), ("rev-parse", "HEAD"),
         ("ls-files", "-s", "-z"), ("for-each-ref", "--format=%(refname) %(objectname)"))])
-    for entry in sorted(common.iterdir()):
-        if entry.name not in GIT_SKIP and entry.suffix != ".lock":
-            file(entry, False)
+    for name in sorted(GIT_READ):
+        file(common / name, False)
     names = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split(b"\0")
     for name in sorted(set(names) - {b""}):
         rel = Path(os.fsdecode(name))
