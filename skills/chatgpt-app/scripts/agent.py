@@ -36,6 +36,8 @@ def inspect(identity):
     result["issued_id"] = next((row["issued_id"] for row in reversed(rows)
                                 if row.get("issued_id") in issued),
                                candidate if candidate in issued else None)
+    # Keep complete attempt receipts, including saved_composer_path, length
+    # and sha256; inspection never opens the private draft copy itself.
     result["attempts"] = rows
     result["owner_action_required"] = False
     if result.get("exit_code"):

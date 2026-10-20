@@ -14,9 +14,12 @@ The last guards (t-ah-20261013-181921) reach the windows through the real
 cdp.WS on a Socket: a 1.2 MB prompt is pasted within --timeout, and a page
 that stops answering ends the send by it.
 """
+import hashlib
 import io
 import json
 import os
+from pathlib import Path
+import stat
 import re
 import shutil
 import subprocess
@@ -285,7 +288,7 @@ class Window:
             token = re.search(r'const TOKEN = "(\w+)"', js).group(1)
             return json.dumps(dict(self.snapshot(), send_guard=True,
                                    token=token, armed=not self.conv))
-        step = re.search(r"\{send_guard_(insert|send|abandon): true\}", js)
+        step = re.search(r"\{send_guard_(read|insert|send|abandon): true\}", js)
         if step:
             got = self.step(step.group(1), js)
             return None if got is None else json.dumps(got)
@@ -341,7 +344,12 @@ class Window:
     def step(self, name, js):
         """The insertion takes the step's prompt; the send sends it."""
         marker = f"send_guard_{name}"
+        if name == "read":
+            return {marker: True, "ok": True, "text": self.composer}
         if name == "insert":
+            earlier = json.loads(re.search(r"const EARLIER = (.*);\n", js).group(1))
+            if self.composer != earlier:
+                return {marker: True, "ok": False, "why": "not empty"}
             # JSON on one line: the prompt's own newlines are escaped.
             prompt = json.loads(re.search(r"const PROMPT = (.*);\n", js).group(1))
             self.composer, self.cost = insertion(prompt, js)
@@ -1396,28 +1404,189 @@ def test_a_reply_insert_that_leaves_part_of_the_text_says_so(
     assert "may be left in that conversation's composer" in captured.err
 
 
-def test_a_reply_into_a_composer_holding_a_draft_does_not_claim_the_draft(
-        world, capsys, monkeypatch):
-    # Finding 17:7: a composer that held text before the reply was typed
-    # ('not empty') was reported as 'the typed reply may be left', and NEXT
-    # told the caller to empty it. Nothing was typed: the draft is left as it
-    # is, never taken back, and stderr and NEXT say it was there before.
-    conv = start_conversation(world, capsys)
+@pytest.mark.parametrize("operation", ["send", "reply"])
+def test_a_held_draft_is_saved_before_replacement(world, capsys, monkeypatch, operation):
+    import agent
+    conv = start_conversation(world, capsys) if operation == "reply" else None
     win = world.windows[WORKER]
+    draft = "  Private draft 日本語 😀\r\n\n`code`\t\ufeff  "
+    prompt = "More context.\n\n" + "x" * 8100
+    win.composer = draft
+    before_clicks = win.clicks
+    identity = "a" * 32
+    monkeypatch.setenv("CHATGPT_APP_INVOCATION_ID", identity)
     step = win.step
-    def drafted(name, js):
+    receipts = []
+    def checked(name, js):
         if name == "insert":
-            win.composer = "owner draft"
-            return {"send_guard_insert": True, "ok": False, "why": "not empty"}
+            with ask.issued_lock():
+                row = next(r for r in ask.attempts() if r["invocation_id"] == identity)
+            saved = Path(row["saved_composer_path"])
+            assert saved.parent == Path(ask.attempt_file(row["attempt_id"])).parent
+            assert saved.read_bytes() == draft.encode("utf-8")
+            assert stat.S_IMODE(saved.stat().st_mode) == 0o600
+            assert row["saved_composer_length"] == len(draft)
+            assert row["saved_composer_sha256"] == hashlib.sha256(draft.encode()).hexdigest()
+            assert win.composer == draft and win.clicks == before_clicks
+            receipts.append(row)
+        if name == "send":
+            assert win.composer == prompt
         return step(name, js)
-    monkeypatch.setattr(win, "step", drafted)
-    monkeypatch.setattr(sys, "argv", ["ask.py", "reply", conv, "More context."])
+    monkeypatch.setattr(win, "step", checked)
+    argv = (["reply", conv] if conv else []) + [prompt]
+    monkeypatch.setattr(sys, "argv", ["ask.py", *argv])
+    assert ask.run() == 0
+    captured = capsys.readouterr()
+    assert len(receipts) == 1 and win.clicks == before_clicks + 1
+    assert win.typed[-1] == prompt and win.composer == ""
+    row = receipts[0]
+    assert f"replaced {len(draft)} characters" in captured.err
+    assert row["saved_composer_path"] in captured.err
+    assert draft not in captured.out + captured.err
+    assert captured.out == win.conv + "\n"
+    assert world.windows[OWNER].typed == []
+    inspected = ask.inspect_attempt(row["attempt_id"])
+    ask.durable_json(str(agent.invocation_path(identity) / "invocation.json"),
+                     {"state": "finished", "exit_code": 0})
+    invocation = agent.inspect(identity)
+    for field in ("saved_composer_path", "saved_composer_length", "saved_composer_sha256"):
+        assert invocation["attempts"][0][field] == inspected[field] == row[field]
+    assert draft not in json.dumps(invocation, ensure_ascii=False)
+
+
+@pytest.mark.parametrize("operation", ["send", "reply"])
+@pytest.mark.parametrize("failure", ["read-lost", "read-invalid", "file", "sync", "receipt"])
+def test_an_unreadable_or_unsaved_draft_is_untouched(
+        world, capsys, monkeypatch, operation, failure):
+    conv = start_conversation(world, capsys) if operation == "reply" else None
+    win = world.windows[WORKER]
+    # Even a draft equal to the new prompt must not be taken back on failure.
+    draft = "Private text equal to the requested prompt."
+    win.composer = draft
+    before_clicks = win.clicks
+    step, opening, updating = win.step, ask.os.open, ask.update_attempt
+    syncing = ask.os.fsync
+    draft_fd = []
+    def checked(name, js):
+        if name == "read":
+            if failure == "read-lost":
+                return None
+            if failure == "read-invalid":
+                return {"send_guard_read": True, "ok": True, "text": None}
+        assert name not in ("insert", "abandon", "send")
+        return step(name, js)
+    def open_file(path, *args, **kwargs):
+        if str(path).endswith(".composer.txt") and failure == "file":
+            raise OSError("private test write refused")
+        fd = opening(path, *args, **kwargs)
+        if str(path).endswith(".composer.txt"):
+            draft_fd.append(fd)
+        return fd
+    def fsync(fd):
+        if failure == "sync" and draft_fd and fd == draft_fd[0]:
+            draft_fd.clear()
+            raise OSError("private test sync refused")
+        return syncing(fd)
+    def update(clock, **changes):
+        if "saved_composer_path" in changes and failure == "receipt":
+            raise OSError("private test receipt refused")
+        return updating(clock, **changes)
+    monkeypatch.setattr(win, "step", checked)
+    monkeypatch.setattr(ask.os, "open", open_file)
+    monkeypatch.setattr(ask.os, "fsync", fsync)
+    monkeypatch.setattr(ask, "update_attempt", update)
+    monkeypatch.setattr(ask, "quit_if_free", lambda *args: pytest.fail("unsaved draft retired"))
+    argv = (["reply", conv] if conv else []) + [draft]
+    monkeypatch.setattr(sys, "argv", ["ask.py", *argv])
     assert ask.run() == 8
     captured = capsys.readouterr()
-    assert captured.out == "" and win.clicks == 1
-    assert win.composer == "owner draft"
-    assert "already held text before the reply was typed" in captured.err
-    assert "may be left" not in captured.err
+    assert captured.out == "" and draft not in captured.err
+    assert win.composer == draft and win.clicks == before_clicks
+    assert "nothing replaced" in captured.err
+    assert "NEXT:" in captured.err and "left untouched" in captured.err
+    assert world.windows[OWNER].typed == []
+
+
+@pytest.mark.parametrize("case", ["replace", "draft-changed", "partial-selection",
+                                  "foreign-selection", "paste-ignored"])
+def test_saved_draft_replacement_checks_the_actual_selection(
+        monkeypatch, tmp_path, capsys, case):
+    # Execute the production JavaScript: a model that assigns self.composer
+    # cannot prove that the first paste replaces the whole saved draft.
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed; it runs the replacement JavaScript")
+    monkeypatch.setattr(ask, "ISSUED_PATH", str(tmp_path / "issued.jsonl"))
+    monkeypatch.setattr(ask, "_js_snapshot", lambda: "(() => 'snapshot')")
+    draft, prompt = "Private draft 日本語 😀\n\n  end  ", "New prompt\n" + "😀" * 4100
+    clock = ask.SendClock(60)
+    clock.port = WORKER
+    ask.begin_attempt(clock, prompt)
+    class ScriptPage:
+        content = draft
+        pastes = 0
+        def evaluate(self, js):
+            if "{send_guard_insert: true}" in js:
+                row = ask.inspect_attempt(clock.attempt_id)
+                assert Path(row["saved_composer_path"]).read_bytes() == draft.encode()
+            program = r"""
+              global.window = global;
+              let content = INPUT.content, pastes = INPUT.pastes;
+              const children = () => content.split('\n').map(data => ({
+                nodeType: 1, nodeName: 'P', childNodes: [{nodeType: 3, data}]}));
+              const e = {isConnected: true, get childNodes() {return children();},
+                contains: n => n === e,
+                focus: () => {if (INPUT.case === 'draft-changed') content += ' changed';},
+                dispatchEvent: event => {
+                  pastes++;
+                  if (INPUT.case === 'paste-ignored') return;
+                  const r = selection.range;
+                  if (r.startContainer === e && r.startOffset === 0
+                      && r.endOffset === e.childNodes.length) content = '';
+                  content += event.clipboardData.data;
+                  selection.range = {startContainer: e, endContainer: e,
+                    startOffset: e.childNodes.length, endOffset: e.childNodes.length};
+                }};
+              const selection = {rangeCount: 0, anchorNode: null, focusNode: null,
+                removeAllRanges() {this.rangeCount = 0;},
+                addRange(r) {
+                  this.range = r; this.rangeCount = 1;
+                  this.anchorNode = this.focusNode = INPUT.case === 'foreign-selection' ? {} : e;
+                  if (INPUT.case === 'partial-selection') r.startOffset = 1;
+                }, getRangeAt() {return this.range;}};
+              global.getSelection = () => selection;
+              global.document = {querySelector: () => e, createRange: () => ({
+                selectNodeContents(element) {
+                  this.startContainer = this.endContainer = element;
+                  this.startOffset = 0; this.endOffset = element.childNodes.length;
+                }})};
+              global.DataTransfer = class {setData(type, data) {this.data = data;}};
+              global.ClipboardEvent = class {constructor(type, options) {Object.assign(this, options);}};
+              window.__chatgptAppSendGuard = {token: 'token', armed: 'snapshot'};
+              const result = eval(SCRIPT);
+              console.log(JSON.stringify({result, content, pastes}));
+            """
+            setup = "const INPUT = " + json.dumps({"content": self.content,
+                "pastes": self.pastes, "case": case}) + "; const SCRIPT = " + json.dumps(js) + ";"
+            done = subprocess.run([node, "-e", setup + program], check=True,
+                                  capture_output=True, text=True)
+            got = json.loads(done.stdout)
+            self.content, self.pastes = got["content"], got["pastes"]
+            return got["result"]
+    page = ScriptPage()
+    ok, refusal = ask.insert_prompt(page, prompt, "token", clock=clock)
+    assert ok is (case == "replace")
+    assert (refusal is None) is ok
+    row = ask.inspect_attempt(clock.attempt_id)
+    assert Path(row["saved_composer_path"]).read_bytes() == draft.encode()
+    assert draft not in capsys.readouterr().err
+    if ok:
+        assert page.content == prompt and page.pastes == 3
+    elif case == "draft-changed":
+        assert page.content == draft + " changed" and page.pastes == 0
+    else:
+        assert page.content == draft
+        assert page.pastes == (3 if case == "paste-ignored" else 0)
 
 
 @pytest.mark.parametrize("argv", [["reply"], ["reply", "now"]])

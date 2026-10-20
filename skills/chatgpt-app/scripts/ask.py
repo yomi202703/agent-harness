@@ -2757,6 +2757,8 @@ def begin_attempt(clock, prompt, conv=None):
                "port": None, "target_id": None, "click": "no",
                "issued_id": conv, "outcome": "reserved",
                "composer": "clean", "pid": os.getpid(),
+               "saved_composer_path": None, "saved_composer_length": None,
+               "saved_composer_sha256": None,
                "invocation_id": os.environ.get("CHATGPT_APP_INVOCATION_ID")}
         durable_json(attempt_file(identity), row)
         clock.attempt_id = identity
@@ -2775,6 +2777,25 @@ def update_attempt(clock, **changes):
     return row
 
 
+def save_composer(clock, text):
+    """Persist the exact UTF-8 draft and its receipt before any replacement."""
+    path = attempt_file(clock.attempt_id) + ".composer.txt"
+    data = text.encode("utf-8")
+    # Exclusive creation prevents a second insertion from overwriting the copy.
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as handle:
+        os.fchmod(handle.fileno(), 0o600)
+        handle.write(data)
+        handle.flush()
+        os.fsync(handle.fileno())
+    sync_directory(os.path.dirname(path))
+    update_attempt(clock, saved_composer_path=path,
+                   saved_composer_length=len(text),
+                   saved_composer_sha256=hashlib.sha256(data).hexdigest())
+    clock.saved_composer_path = path
+    return path
+
+
 def finish_attempt(clock, rc):
     if not getattr(clock, "attempt_id", None):
         return
@@ -2790,7 +2811,8 @@ def finish_attempt(clock, rc):
                    known_conversation_id=clock.conversation_id, composer=composer,
                    phase=clock.stage or clock.last_stage,
                    proof="contradicted" if rc == 9 else "settled" if state == "settled" else "incomplete",
-                   owner_action_required=False)
+                   owner_action_required=False,
+                   reason=getattr(clock, "composer_refusal", None))
 
 
 def finalize_attempt(clock, end):
@@ -3281,12 +3303,7 @@ SEND_STEP_REFUSALS = {
     "gone": "the page's send record is gone (the page was replaced)",
     "changed": "the page is no longer the empty new chat it was",
     "no composer": "the page's composer is not the one the send checked",
-    "not empty": ("the composer already holds text, which is left as it is "
-                  "(one cause: a new chat restores the saved new-chat draft of "
-                  "its CODEX_HOME; on the owner's app that is the owner's own "
-                  "draft, while a managed instance has a home of its own, "
-                  "emptied of drafts each time it starts, so there it is text "
-                  "left since that start)"),
+    "not empty": "the composer differs from the text approved for insertion",
     "not taken": "the composer did not take the prompt exactly",
     "no button": "the page showed no enabled send button",
     "empty": "the composer no longer holds the prompt",
@@ -3303,8 +3320,7 @@ REPLY_STEP_REFUSALS = dict(
     SEND_STEP_REFUSALS,
     changed=("the page is no longer the issued conversation the reply armed "
              "on"),
-    **{"not empty": ("the conversation's composer already holds text, which "
-                     "is left as it is")})
+    **{"not empty": "the conversation's composer differs from the text approved for insertion"})
 LOST = "the page's answer to the send step was lost"
 
 
@@ -4139,64 +4155,75 @@ def trim_prompt(prompt):
     return trimmed
 
 
+def read_composer(ws, token):
+    """Read without focus, selection or cleanup, even if the answer is lost."""
+    try:
+        raw = ws.evaluate(_js_send_step(token, "send_guard_read", "", r"""
+          return out({ok: true, text: text()});"""))
+        got = json.loads(raw) if isinstance(raw, str) else None
+    except (OSError, ValueError):
+        got = None
+    if (not isinstance(got, dict) or got.get("send_guard_read") is not True
+            or got.get("ok") is not True or not isinstance(got.get("text"), str)):
+        return None
+    return got["text"]
+
+
 def insert_prompt(ws, prompt, token, retry=False,
-                  refusals=SEND_STEP_REFUSALS):
-    """Focus the composer and put the prompt in it, in one checked step.
+                  refusals=SEND_STEP_REFUSALS, clock=None):
+    """Save held managed-composer text, then paste over its full selection.
 
-    (True, None) or (False, refusal). The evaluation that focuses and types
-    first proves, in the same JavaScript task, that this is the document the
-    check armed and that it still reads as the empty new chat it was
-    (_js_send_step); no CDP Input event is sent after a check made in an
-    earlier round trip (d-ah-20261011-112436). The focus runs the page's
-    focus handlers, which may navigate at once (finding 7:1), so right after
-    it, and immediately before the text goes in, the same evaluation proves
-    the record, the snapshot and the composer again and finds the composer
-    empty. Selecting the composer's contents can focus it again and so run
-    those handlers once more (finding 8:1), so the proof and the empty
-    composer are checked once more after the selection, and the live
-    selection is found to be one range inside the composer (a handler may
-    have moved it to another editor; finding 9:2); only then does it insert
-    (d-ah-20261011-121027). The text goes in as `paste` ClipboardEvents
-    dispatched on the composer, each DataTransfer holding text/plain only,
-    the prompt cut into pieces of at most PASTE_CHUNK UTF-16 units (never
-    inside a surrogate pair); between pieces the same evaluation proves the
-    page again and finds the live selection still in the composer. The
-    managed instance runs the composer in plain-text mode
-    (PLAIN_TEXT_SETTING; on_home takes no instance started without it),
-    where the app's own paste handler splits the text on newlines into one
-    literal paragraph per line, every space and empty line kept, the open
-    first and last paragraphs joined at the selection, and the prompt the
-    app stores is that document's plain text (26.1007.30912 bundle and
-    sends, 2026-10-13; reference/ui-contract.md). In that mode the handler
-    ignores a paste with no text/plain, so the text/html paste used until
-    2026-10-13 (one `<p>` per line, `data-pm-slice`) inserts nothing there;
-    without the mode, that paste was taken exactly but the composer turned
-    the document into the prompt with a markdown serializer whenever it
-    held a link, escaping the literal text (exit 9, 2026-10-13).
-    `document.execCommand('insertText')` with the whole prompt, the route
-    before the paste, runs Chromium's insertion line by line on a growing
-    document and stored leading and doubled spaces as U+00A0 (2026-10-11);
-    it is a suspected cause of the 1,200,129-byte send stalls (2026-10-13).
-    The step succeeds only if the composer then holds exactly the prompt.
-    On any refusal the composer is left as it is:
-    text the step did not prove its own prompt is never replaced or deleted.
+    The read is guarded but never cleans up: an unreadable or unsaved draft
+    must remain untouched, including when it equals the requested prompt.
+    Before replacement, the private UTF-8 copy and its attempt receipt must
+    both be durable. Focus and selection then re-prove the document, exact
+    saved text and full-content range in the same evaluation as the paste.
+    A changed draft refuses rather than replacing text that was not saved.
 
-    An insertion `retry`, before any send click, finds the
-    composer still holding that attempt's prompt. Exactly the prompt, before
-    and after the focus, is taken as typed and left as it is; anything else
-    is refused like any non-empty composer. A reply passes
-    REPLY_STEP_REFUSALS, whose words name its issued conversation.
+    Pasting uses PASTE_CHUNK UTF-16 units without splitting surrogate pairs,
+    so the app's plain-text paste handler does not create an attachment.
+    Between pieces the document and live selection are checked again. Exact
+    readback of the whole prompt is required, as is the later pre-click check.
+    A retry only accepts this attempt's exact prompt; it saves nothing else.
     """
+    earlier, saved = "", None
+    if clock is not None:
+        clock.insertion_started = False
+        earlier = read_composer(ws, token)
+        if earlier is None:
+            clock.preserve_composer = True
+            clock.composer_refusal = "composer_read"
+            set_outcome(reason="composer_read", composer="uncertain")
+            disarm_guard(ws, token)
+            return False, "earlier composer text could not be read; nothing replaced"
+        if retry and earlier not in ("", prompt):
+            clock.preserve_composer = True
+            disarm_guard(ws, token)
+            return False, refusals["not empty"]
+        if earlier and not (retry and earlier == prompt):
+            try:
+                if clock.port not in MANAGED_PORTS:
+                    raise ValueError("replacement requires a managed instance")
+                saved = save_composer(clock, earlier)
+            except (OSError, ValueError):
+                # Exception messages (notably encoding errors) can contain text.
+                clock.preserve_composer = True
+                clock.composer_refusal = "composer_save"
+                set_outcome(reason="composer_save", composer="uncertain")
+                disarm_guard(ws, token)
+                return False, "earlier composer text could not be saved; nothing replaced"
+        clock.insertion_started = True
     _got, why, _lost = _send_step(ws, token, prompt, "send_guard_insert", r"""
       const HELD = %s && text() === PROMPT;
-      const empty = () => text() === '' || (HELD && text() === PROMPT);
+      const EARLIER = %s;
+      const expected = () => text() === EARLIER || (HELD && text() === PROMPT);
       e.focus();
       const late = proof();
       if (late) { drop(); return out({ok: false, why: late}); }
-      if (!empty()) { drop(); return out({ok: false, why: 'not empty'}); }
+      if (!expected()) { drop(); return out({ok: false, why: 'not empty'}); }
       if (HELD) return out({ok: true});
-      const placed = select() || (text() === '' ? null : 'not empty')
-        || held(false);
+      const placed = select() || (text() === EARLIER ? null : 'not empty')
+        || held(true);
       if (placed) { drop(); return out({ok: false, why: placed}); }
       for (let at = 0; at < PROMPT.length;) {
         let end = Math.min(at + %d, PROMPT.length);
@@ -4212,10 +4239,13 @@ def insert_prompt(ws, prompt, token, retry=False,
       }
       const now = proof() || (text() === PROMPT ? null : 'not taken');
       if (now) { drop(); return out({ok: false, why: now}); }
-      return out({ok: true});""" % ("true" if retry else "false", PASTE_CHUNK),
+      return out({ok: true});""" % ("true" if retry else "false", json.dumps(earlier), PASTE_CHUNK),
         refusals)
     if why:
         return False, f"{why} before the prompt was typed"
+    if saved:
+        print(f"chatgpt-app: replaced {len(earlier)} characters of earlier composer "
+              f"text; saved to {saved}", file=sys.stderr)
     return True, None
 
 
@@ -5048,9 +5078,10 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
                 raise
     elif not reply_id and getattr(clock, "composer", "clean") != "clean" \
             and getattr(clock, "click", "no") == "no" \
+            and not getattr(clock, "preserve_composer", False) \
             and stuck in MANAGED_PORTS and not (pinned or window) and not late():
-        # A new-chat draft that may hold text would refuse every later send
-        # there ('not empty'); the next start empties it (prepare_home).
+        # Preserve unreadable or unsaved held text. Other failed insertions
+        # retain the existing new-chat cleanup through a fresh start.
         print(f"chatgpt-app: port {stuck}'s composer may hold text; quitting "
               f"that instance so the next send starts on an empty one",
               file=sys.stderr)
@@ -5154,7 +5185,7 @@ def _take_back_reply(ws, conv, token, prompt, last_user_id):
 
 
 # Said after a refusal between insertion and click whose take-back was not
-# proven: the composer may still hold the reply, which a later reply refuses.
+# proven: the composer may still hold the reply; later operations save it first.
 REPLY_LEFT = ("nothing sent, and the typed reply may be left in that "
               "conversation's composer")
 
@@ -5217,22 +5248,16 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
     clock.composer = "uncertain"
     update_attempt(clock, composer="uncertain")
     _typed, refusal = insert_prompt(ws, prompt, token,
-                                    refusals=REPLY_STEP_REFUSALS)
+                                    refusals=REPLY_STEP_REFUSALS, clock=clock)
     if ui_late(ws):
         # The page may still be inserting: no take-back is tried.
         return timed_out(clock, "typed", where)
-    if refusal and refusal.startswith(REPLY_STEP_REFUSALS["not empty"]):
-        # Refused before any text went in: the composer held text that is
-        # not this reply, which no take-back may touch (finding 17:7).
-        disarm_guard(ws, token)
-        print(f"ERROR: that conversation's composer already held text before "
-              f"the reply was typed, which is left as it is; nothing typed or "
-              f"sent", file=sys.stderr)
-        set_outcome(reason="composer", composer="uncertain", owner_action_required=False)
+    if refusal and not clock.insertion_started:
+        print(f"ERROR: {refusal}; nothing typed or sent", file=sys.stderr)
         return 8
     if refusal:
         # A refused insertion can leave part of the text in this existing
-        # conversation's composer, which every later reply would refuse.
+        # conversation's composer. Keep the existing guarded take-back.
         taken = cleanup_reply(ws, conv, token, prompt, last_user_id, clock)
         print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
               file=sys.stderr)
@@ -5264,8 +5289,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
             return timed_out(clock, "typed", where)
         # A step refused before its click ('changed', 'gone', 'no composer',
         # 'not the prompt') leaves the typed reply in this existing
-        # conversation's composer, which every later reply would refuse as
-        # a draft not its own: take it back as after any refusal past the
+        # conversation's composer: take it back as after any refusal past the
         # insertion (finding 29:2). The emptied 'no button' case reads empty.
         taken = cleanup_reply(ws, conv, token, prompt, last_user_id, clock)
         print(f"ERROR: {refusal}; {'nothing sent' if taken else REPLY_LEFT}",
@@ -5394,7 +5418,7 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
     clock.left = _run_prompt.left = "typed"
     clock.composer = "uncertain"
     update_attempt(clock, composer="uncertain")
-    _typed, refusal = insert_prompt(ws, prompt, token)
+    _typed, refusal = insert_prompt(ws, prompt, token, clock=clock)
     if ui_late(ws):
         return timed_out(clock, "typed", where)
     if refusal:
@@ -5568,7 +5592,8 @@ def outcome_context(rc):
     if clock:
         context.update(phase=clock.stage or clock.last_stage, click=getattr(clock, "click", "no"),
                        known_conversation_id=clock.conversation_id,
-                       composer=getattr(clock, "composer", "clean"))
+                       composer=getattr(clock, "composer", "clean"),
+                       saved_composer_path=getattr(clock, "saved_composer_path", None))
         if clock.printed_id or clock.reply:
             context["issued_id"] = clock.printed_id or clock.conversation_id
     context["proof"] = "contradicted" if rc == 9 else "settled" if rc == 0 else "incomplete"
