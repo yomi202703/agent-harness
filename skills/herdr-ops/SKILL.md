@@ -15,19 +15,19 @@ hooks:
 
 # herdr-ops
 
-The owner talks to you; workers you start on herdr do the work. You discuss, brief, review and report — no file reads, retries or test output in this context (d-ah-20261003-084907). Scripts pin herdr 0.9.0 / protocol 22 and refuse other versions.
+The owner talks to you; workers you start on herdr do the work. You discuss, brief, review and report — no file reads, retries or test output in this context. Scripts pin herdr 0.9.0 / protocol 22 and refuse other versions.
 
 ## Held by code
 
 - `spawn.py --env KEY=VALUE` is repeatable, confirms exports before agent start, refuses credential and `HERDR_*` keys, and records keys only in the ledger, trace and stdout.
 
-- Session hooks: `deny_delegation.py` refuses `Agent`, `Task` and `Workflow` (d-ah-20261003-095547). `deny_herdr_commands.py` refuses server-wide calls, splits, workspace creation/closure, machine dispatch and any herdr group or leaf without arguments. Its header lists the denied calls; `--help` passes. Use `pending.py` to list your workers.
+- Session hooks: `deny_delegation.py` refuses `Agent`, `Task` and `Workflow`. `deny_herdr_commands.py` refuses server-wide calls, splits, workspace creation/closure, machine dispatch and any herdr group or leaf without arguments. Its header lists the denied calls; `--help` passes. Use `pending.py` to list your workers.
 - Scripts print one JSON line, capped at 1024 bytes (overflow at `detail_path`); validated `review_summary.py` envelopes retain all findings within 4096 bytes. An error carries `code`, `message` and `next`: do what `next` says.
-- `HERDR_ENV=1` is required; `pin_check.py` refuses versions off the pin. `cleanup.py` closes only its ledger's tabs. Scratch goes by script, records stay (`scratch.py`, d-ah-20261013-205244): a run spawned into a farm lane is cleaned when `close_lane.py` closes the lane, which a landing by `integrate.sh` does itself; any other run a week after its cleanup, by the sweep `cleanup.py` runs. `deliver.py` and `wait_report.py` stop on `blocked`; `wait_any.py` batches it. Completion is the report file (tmp-then-rename) alone, never `--wait`, `agent wait` or `agent read`.
+- `HERDR_ENV=1` is required; `pin_check.py` refuses versions off the pin. `cleanup.py` closes only its ledger's tabs. Scratch goes by script, records stay (`scratch.py`): a run spawned into a farm lane is cleaned when `close_lane.py` closes the lane, which a landing by `integrate.sh` does itself; any other run a week after its cleanup, by the sweep `cleanup.py` runs. `deliver.py` and `wait_report.py` stop on `blocked`; `wait_any.py` batches it. Completion is the report file (tmp-then-rename) alone, never `--wait`, `agent wait` or `agent read`.
 
 ## Yours
 
-- `blocked` and `needs_decision` are your turn within the authority tiers of the global layer (d-ah-20261006-150646): answer them yourself and report; the owner decides Spec changes, undelegated acts and landing. Repeated left_behind findings and exhausted rows are the session's to handle. Never answer with `send-keys`.
+- `blocked` and `needs_decision` are your turn within the authority tiers of the global layer: answer them yourself and report; the owner decides Spec changes, undelegated acts and landing. Repeated left_behind findings and exhausted rows are the session's to handle. Never answer with `send-keys`.
 - Merging is the owner's act. Report branch, worktree, verdict, checks, diffstat and findings; worktrees survive tab cleanup.
 - A worker's shell is outside the hook; the brief `deliver.py` composes carries the same list to it.
 
@@ -43,7 +43,7 @@ One invocation runs one round; writer kind defaults to codex
 (`--writer-kind claude` reverses the pair). Loop round 1 spawns a writer, closes
 its pane, then a fixing reviewer; every later round spawns only the fixing
 reviewer, as a writer in the lane worktree, handed the previous round's open
-items (d-ah-20261013-124703). Use the same round directory for revision rounds;
+items. Use the same round directory for revision rounds;
 a caller that moves rounds across directories passes `--round-offset` (rounds
 already spent) so the loop round stays counted.
 The row must be open in the worktree's `docs/TODO.jsonl`; both briefs name that
@@ -132,7 +132,7 @@ each as fixed, already resolved, wrong or out of scope with a one-line reason
 using `closed: R:I <disposition>: <reason>`. `review_summary.py` returns these
 as `closed_items`; `round.py` saves them and excludes closed defects from later
 briefs and finding registries, keeping history on disk. A fresh confirmation
-that the defect remains overrides a closure (d-ah-20261016-190818).
+that the defect remains overrides a closure.
 Open items are reviewer findings, outside findings, failing acceptance tests
 with their output and a dirty worktree; done (exit 0) needs one commit with a
 complete check, no finding, passing acceptance and no open item. It closes
@@ -144,14 +144,14 @@ defect is still there), introduced (a new defect the fix created) or moved (the
 earlier defect at another site); an unlabelled mark is refused. The record keeps
 id and label beside exact path/line `prior` links and counts marked findings in
 `repeats`. Use left_behind only after confirming the defect is still there.
-Every left_behind on an item exits 14, including a second or later occurrence
-(d-ah-20261018-042134): the next round is refused until the orchestrator passes a
+Every left_behind on an item exits 14, including a second or later occurrence:
+the next round is refused until the orchestrator passes a
 new reviewer brief as `--approach-brief FILE`: a non-empty JSON array of
 `{"item_id":"R:I","quote":{"file":"docs/decisions/units/UNIT.md","text":"verbatim passage"}}`.
 Each id must be handed to this reviewer, and each quotation must occur in the
 named file, either `docs/TODO.jsonl` (that row only) or its decision unit.
-Free text and additional fields are refused by `round.py`
-(d-ah-20261017-022706). Changes to the session's approach happen outside
+Free text and additional fields are refused by `round.py`.
+Changes to the session's approach happen outside
 `round.py`; Spec changes need the owner. Repeated left_behind on the same item
 requires another session approach brief. An introduced or moved repeat is the caller's next round.
 Questions return to the caller without an answer or tab cleanup; inspect the

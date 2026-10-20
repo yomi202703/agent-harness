@@ -1,5 +1,5 @@
 #!/bin/sh
-# agent-harness pre-commit: six gates at the commit boundary.
+# agent-harness pre-commit: seven gates at the commit boundary.
 #   1. leak-check  ── delegate to the leak-check skill's hook (staged PII/secret/real-data scan).
 #   2. render gate ── reject a commit whose rendered output is stale, so a stale
 #      harness/agents/codex/*.toml (or any rendered surface) never enters history.
@@ -124,6 +124,23 @@ if ! quiet python3 "$top/scripts/check_doc_roles.py"; then
   echo "  run 'python3 scripts/check_doc_roles.py', fix the reported violations, then re-commit."
   echo "  emergency bypass: git commit --no-verify"
   exit 1
+fi
+
+# 7. skills gate, only when the staged set touches skills/ (fail-closed)
+if git diff --cached --name-only --diff-filter=ACMRD | grep -q '^skills/'; then
+  if [ ! -f "$top/scripts/skillctl.py" ]; then
+    echo "skills: scripts/skillctl.py not found ── the commit was blocked."
+    echo "  restore the validator and run 'python3 scripts/skillctl.py validate --all', then re-commit."
+    echo "  emergency bypass: git commit --no-verify"
+    exit 1
+  fi
+  if ! quiet python3 "$top/scripts/skillctl.py" validate --all; then
+    echo ""
+    echo "skills: validation failed ── the commit was blocked."
+    echo "  run 'python3 scripts/skillctl.py validate --all', fix the reported violations, then re-commit."
+    echo "  emergency bypass: git commit --no-verify"
+    exit 1
+  fi
 fi
 
 exit 0

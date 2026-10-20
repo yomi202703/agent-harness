@@ -143,6 +143,15 @@ MAX_SKILL_NAME_LENGTH = 64
 MAX_DESCRIPTION_LENGTH = 1024
 
 
+def decision_id_errors(path: Path) -> list[str]:
+    """Report each decision or relation id in a skill's documentation."""
+    return [
+        f"{path}:{line_number}: decision id {match.group()} is not allowed"
+        for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+        for match in re.finditer(r"\b[dr]-[a-z]+-[0-9]{8}-[0-9]{3,6}\b", line)
+    ]
+
+
 def frontmatter_errors(skill_file: Path, *, parsed=None) -> list[str]:
     """The checks codex's skill-creator `quick_validate.py` makes, done here.
 
@@ -288,6 +297,10 @@ class Manager:
             if "description" not in keys:
                 errors.append("frontmatter missing description")
         errors.extend(frontmatter_errors(skill_file, parsed=parsed))
+        errors.extend(decision_id_errors(skill_file))
+        for readme in sorted(skill.source.rglob("README.md")):
+            if readme.is_file():
+                errors.extend(decision_id_errors(readme))
         if skill.source.name != skill.name:
             errors.append("source directory name does not match registry")
         if (skill.source / "vendor").exists():
