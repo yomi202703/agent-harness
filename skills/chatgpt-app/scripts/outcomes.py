@@ -31,12 +31,17 @@ REASONS = {
     "show": "retry show after the viewer is free",
     "owner_only": "ask the owner to perform this specific action through the direct CLI",
     "not_started": "nothing was sent: the deadline passed before ask.py started; launch it again",
+    "composer_read": "earlier composer text was unreadable and left untouched; inspect the managed composer before retrying",
+    "composer_save": "earlier composer text could not be saved and was left untouched; repair private attempt storage before retrying",
+    "composer_size": "earlier composer text is too large to replace with this prompt and was left untouched; inspect the managed composer before retrying",
+    "composer_changed": "composer text changed before it could be replaced and was left untouched; inspect the managed composer before retrying",
 }
 
 
 def format_outcome(code, *, phase=None, click="no", issued_id=None,
                    known_conversation_id=None, proof=None, owner_action_required=False,
                    composer="clean", reason=None, port=None, path=None,
+                   saved_composer_path=None,
                    **_):
     """One actionable recovery line, based on proof and actual issuance state."""
     action = OUTCOMES.get(code, OUTCOMES[1])[1]
@@ -67,6 +72,8 @@ def format_outcome(code, *, phase=None, click="no", issued_id=None,
         action += f" (`ask.py signin --port {port}`)"
     if path:
         action += f"; file {path}"
+    if saved_composer_path:
+        action += f"; earlier composer text saved at {saved_composer_path}"
     if code == 8 and composer == "clean" and reason != "proof_unread":
         action = "nothing was sent; " + action
     if composer != "clean":
