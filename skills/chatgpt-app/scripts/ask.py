@@ -2793,14 +2793,17 @@ def save_composer(clock, text):
         update_attempt(clock, saved_composer_path=path,
                        saved_composer_length=len(text),
                        saved_composer_sha256=hashlib.sha256(data).hexdigest())
-    except (OSError, ValueError):
-        # A copy no receipt names could never be found or reported: remove it.
+    except BaseException:
+        # Includes cdp.SendDeadline. A copy no receipt names could never be
+        # found or reported: remove it; a recorded one is reported (NEXT).
         try:
             with open(attempt_file(clock.attempt_id), encoding="utf-8") as handle:
                 recorded = json.load(handle).get("saved_composer_path") == path
         except (OSError, ValueError):
             recorded = False
-        if not recorded:
+        if recorded:
+            clock.saved_composer_path = path
+        else:
             try:
                 os.unlink(path)
             except OSError:
@@ -4181,17 +4184,22 @@ def trim_prompt(prompt):
 
 
 def read_composer(ws, token):
-    """Read without focus, selection or cleanup, even if the answer is lost."""
+    """(text, None), (None, a proof failure's why) or (None, None).
+
+    Read without focus, selection or cleanup, even if the answer is lost."""
     try:
         raw = ws.evaluate(_js_send_step(token, "send_guard_read", "", r"""
           return out({ok: true, text: text()});"""))
         got = json.loads(raw) if isinstance(raw, str) else None
     except (OSError, ValueError):
         got = None
-    if (not isinstance(got, dict) or got.get("send_guard_read") is not True
-            or got.get("ok") is not True or not isinstance(got.get("text"), str)):
-        return None
-    return got["text"]
+    if not isinstance(got, dict) or got.get("send_guard_read") is not True:
+        return None, None
+    if got.get("ok") is not True:
+        return None, got.get("why")
+    if not isinstance(got.get("text"), str):
+        return None, None
+    return got["text"], None
 
 
 def insert_prompt(ws, prompt, token, retry=False,
@@ -4222,7 +4230,10 @@ def insert_prompt(ws, prompt, token, retry=False,
     earlier, saved = "", None
     if clock is not None:
         clock.insertion_started = False
-        earlier = read_composer(ws, token)
+        earlier, failed = read_composer(ws, token)
+        if failed in ("gone", "changed", "no composer"):
+            # The page moved before the read: the same refusal as before saving.
+            return untouched(f"{refusals[failed]} before the prompt was typed")
         if earlier is None:
             return untouched("earlier composer text could not be read; nothing replaced",
                              "composer_read")
