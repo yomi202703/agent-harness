@@ -182,10 +182,11 @@ def material_sections(worktree, base, commit, row, unit):
     documents = {}
     unit_path = f"docs/decisions/units/{unit}.md" if unit else None
     if unit_path and unit_path != authority_path:
+        # A Spec row ignores --unit; an unreadable unit is simply not sent
+        # (a v2 row's unit is its authority, checked above).
         body = show(worktree, commit, unit_path)
-        if body is None:
-            raise Incomplete(f"decision {unit_path} is not readable at the judged commit")
-        documents[unit_path] = body
+        if body is not None:
+            documents[unit_path] = body
     # A Spec may name its decisions by id rather than Markdown path. Load
     # those first so their amended documents are part of the first message.
     candidates = [f"docs/decisions/units/{identity}.md"
