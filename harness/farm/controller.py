@@ -162,8 +162,9 @@ class Controller:
         for token in re.findall(r'''[^\s'"`]+''', acceptance):
             # The value side of `key=value` is judged as its own token.
             token = token.split("=", 1)[-1]
+            # Joined expressions such as c.stdout+c.stderr are not path tokens.
             if (not token or token.startswith(("/", "~", "$", "-"))
-                    or re.search(r"[;|&<>(){}\[\]*?!$\\=]", token)
+                    or re.search(r"[+;|&<>(){}\[\]*?!$\\=]", token)
                     or not ("/" in token or re.search(r"\.[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*$", token))
                     or "/" not in token and self.dotted_module(token)):
                 continue

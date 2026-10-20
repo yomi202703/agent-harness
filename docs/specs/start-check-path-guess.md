@@ -41,6 +41,14 @@ Changing the other start checks.
 
 Owned paths re-derived on readmission: Re-derive after naming the probe spec in Scope
 
+- Added `+` to the path-token exclusions in `Controller.start_check`, so joined
+  expressions such as `c.stdout+c.stderr` bypass the missing-path lookup.
+- The supplied Acceptance passed (exit 0): the joined expression is accepted and
+  `scripts/nope.py` still produces `missing-path`.
+- Ran Acceptance with `TMPDIR` set to the worker scratch directory. The probe
+  `docs/specs/zz.md` exists only in its temporary clone, not in the worktree.
+- No kept tests were added.
+
 ## Source text
 
 「todoにして」
