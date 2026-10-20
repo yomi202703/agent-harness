@@ -105,16 +105,17 @@ def run_in_group(command: str, *, cwd: Path, timeout: float):
         os.close(handle)
         argv = ["bash", str(ROOT / "harness" / "verify" / "run.sh"), "--out",
                 receipt, "--", "/bin/sh", "-c", command]
-    process = subprocess.Popen(
-        argv, shell=receipt is None, cwd=cwd, stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE, text=True, start_new_session=True)
     try:
-        stdout, stderr = process.communicate(timeout=timeout)
-    except BaseException:
-        end_group(process, KILL_GRACE_S)
-        process.stdout.close()
-        process.stderr.close()
-        raise
+        process = subprocess.Popen(
+            argv, shell=receipt is None, cwd=cwd, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True, start_new_session=True)
+        try:
+            stdout, stderr = process.communicate(timeout=timeout)
+        except BaseException:
+            end_group(process, KILL_GRACE_S)
+            process.stdout.close()
+            process.stderr.close()
+            raise
     finally:
         if receipt is not None:
             Path(receipt).unlink(missing_ok=True)
