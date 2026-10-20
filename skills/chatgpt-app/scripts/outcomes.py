@@ -33,6 +33,8 @@ REASONS = {
     "not_started": "nothing was sent: the deadline passed before ask.py started; launch it again",
     "composer_read": "earlier composer text was unreadable and left untouched; inspect the managed composer before retrying",
     "composer_save": "earlier composer text could not be saved and was left untouched; repair private attempt storage before retrying",
+    "composer_size": "earlier composer text is too large to replace with this prompt and was left untouched; inspect the managed composer before retrying",
+    "composer_changed": "composer text changed before it could be replaced and was left untouched; inspect the managed composer before retrying",
 }
 
 

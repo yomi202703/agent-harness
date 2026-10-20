@@ -2789,9 +2789,23 @@ def save_composer(clock, text):
         handle.flush()
         os.fsync(handle.fileno())
     sync_directory(os.path.dirname(path))
-    update_attempt(clock, saved_composer_path=path,
-                   saved_composer_length=len(text),
-                   saved_composer_sha256=hashlib.sha256(data).hexdigest())
+    try:
+        update_attempt(clock, saved_composer_path=path,
+                       saved_composer_length=len(text),
+                       saved_composer_sha256=hashlib.sha256(data).hexdigest())
+    except (OSError, ValueError):
+        # A copy no receipt names could never be found or reported: remove it.
+        try:
+            with open(attempt_file(clock.attempt_id), encoding="utf-8") as handle:
+                recorded = json.load(handle).get("saved_composer_path") == path
+        except (OSError, ValueError):
+            recorded = False
+        if not recorded:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+        raise
     clock.saved_composer_path = path
     return path
 
@@ -3233,7 +3247,7 @@ def _js_send_step(token, marker, prompt, body):
     return r"""(() => {
       const g = %s;
       const out = o => JSON.stringify(Object.assign({%s: true}, o));
-      if (!g || g.token !== %s) return out({ok: false, why: 'gone'});
+      if (!g || g.token !== %s) return out({ok: false, why: 'gone', untouched: true});
       const drop = () => { clearTimeout(g.timer); if (%s === g) delete %s; };
       const snap = %s;
       const e = document.querySelector('%s');
@@ -3245,7 +3259,7 @@ def _js_send_step(token, marker, prompt, body):
         return null;
       };
       const first = proof();
-      if (first) { drop(); return out({ok: false, why: first}); }
+      if (first) { drop(); return out({ok: false, why: first, untouched: true}); }
       const deco = n => n.nodeType === 1 && !!n.classList
         && n.classList.contains('ProseMirror-widget');
       const later = n => { let s = n.nextSibling;
@@ -3355,7 +3369,8 @@ def _abandon(ws, token, prompt):
 
 
 def _send_step(ws, token, prompt, marker, body, refusals=SEND_STEP_REFUSALS):
-    """Run one send step. (its result, None, False) or (None, why, lost).
+    """Run one send step. (its result, None, False), (its answer, why, False)
+    or (None, why, lost).
 
     Fail closed: an answer that is missing, unreadable or not this step's,
     or an evaluation that raised (a TimeoutError among them), is a refusal
@@ -3376,7 +3391,7 @@ def _send_step(ws, token, prompt, marker, body, refusals=SEND_STEP_REFUSALS):
             _abandon(ws, token, prompt)
         return None, LOST, True
     if got.get("ok") is not True:
-        return None, refusals.get(
+        return got, refusals.get(
             got.get("why"), "the page refused the send step"), False
     return got, None, False
 
@@ -4083,6 +4098,15 @@ def wait_signed_in(ws, tries=40, port=None):
     sys.exit(1)
 
 
+def step_message_size(step):
+    """Bytes of the Runtime.evaluate message carrying `step`, as cdp.WS.cmd
+    encodes it."""
+    message = json.dumps({"id": 0, "method": "Runtime.evaluate", "params": {
+        "expression": step, "returnByValue": True, "awaitPromise": True,
+        "userGesture": True}})
+    return len(message.encode())
+
+
 def prompt_refusal(prompt):
     """Why `prompt` cannot be inserted whole, or None.
 
@@ -4093,11 +4117,8 @@ def prompt_refusal(prompt):
     expression, seven bytes. A prompt that does not fit is refused before
     any instance is claimed; it is never cut to fit (2026-10-13).
     """
-    step = _js_send_step("0" * 16, "send_guard_insert", prompt, "")
-    message = json.dumps({"id": 0, "method": "Runtime.evaluate", "params": {
-        "expression": step, "returnByValue": True, "awaitPromise": True,
-        "userGesture": True}})
-    size = len(message.encode()) + STEP_BODY_ROOM
+    size = step_message_size(
+        _js_send_step("0" * 16, "send_guard_insert", prompt, "")) + STEP_BODY_ROOM
     if size <= CDP_MESSAGE_MAX:
         return None
     return (f"the prompt is {len(prompt.encode())} bytes, and each step "
@@ -4186,45 +4207,36 @@ def insert_prompt(ws, prompt, token, retry=False,
     readback of the whole prompt is required, as is the later pre-click check.
     A retry only accepts this attempt's exact prompt; it saves nothing else.
     """
+    def untouched(why, reason=None):
+        clock.preserve_composer = True
+        if reason:
+            clock.composer_refusal = reason
+            set_outcome(reason=reason, composer="uncertain")
+        disarm_guard(ws, token)
+        return False, why
+
     earlier, saved = "", None
     if clock is not None:
         clock.insertion_started = False
         earlier = read_composer(ws, token)
         if earlier is None:
-            clock.preserve_composer = True
-            clock.composer_refusal = "composer_read"
-            set_outcome(reason="composer_read", composer="uncertain")
-            disarm_guard(ws, token)
-            return False, "earlier composer text could not be read; nothing replaced"
+            return untouched("earlier composer text could not be read; nothing replaced",
+                             "composer_read")
         if retry and earlier not in ("", prompt):
-            clock.preserve_composer = True
-            disarm_guard(ws, token)
-            return False, refusals["not empty"]
-        if earlier and not (retry and earlier == prompt):
-            try:
-                if clock.port not in MANAGED_PORTS:
-                    raise ValueError("replacement requires a managed instance")
-                saved = save_composer(clock, earlier)
-            except (OSError, ValueError):
-                # Exception messages (notably encoding errors) can contain text.
-                clock.preserve_composer = True
-                clock.composer_refusal = "composer_save"
-                set_outcome(reason="composer_save", composer="uncertain")
-                disarm_guard(ws, token)
-                return False, "earlier composer text could not be saved; nothing replaced"
-        clock.insertion_started = True
-    _got, why, _lost = _send_step(ws, token, prompt, "send_guard_insert", r"""
+            return untouched(refusals["not empty"])
+    body = r"""
       const HELD = %s && text() === PROMPT;
       const EARLIER = %s;
       const expected = () => text() === EARLIER || (HELD && text() === PROMPT);
+      const keep = why => { drop(); return out({ok: false, why, untouched: true}); };
       e.focus();
       const late = proof();
-      if (late) { drop(); return out({ok: false, why: late}); }
-      if (!expected()) { drop(); return out({ok: false, why: 'not empty'}); }
+      if (late) return keep(late);
+      if (!expected()) return keep('not empty');
       if (HELD) return out({ok: true});
       const placed = select() || (text() === EARLIER ? null : 'not empty')
         || held(true);
-      if (placed) { drop(); return out({ok: false, why: placed}); }
+      if (placed) return keep(placed);
       for (let at = 0; at < PROMPT.length;) {
         let end = Math.min(at + %d, PROMPT.length);
         const unit = PROMPT.charCodeAt(end - 1);
@@ -4239,8 +4251,34 @@ def insert_prompt(ws, prompt, token, retry=False,
       }
       const now = proof() || (text() === PROMPT ? null : 'not taken');
       if (now) { drop(); return out({ok: false, why: now}); }
-      return out({ok: true});""" % ("true" if retry else "false", json.dumps(earlier), PASTE_CHUNK),
-        refusals)
+      return out({ok: true});""" % ("true" if retry else "false", json.dumps(earlier), PASTE_CHUNK)
+    if clock is not None:
+        if earlier and not (retry and earlier == prompt):
+            # The saved draft travels in the insert step's message too.
+            if step_message_size(_js_send_step(token, "send_guard_insert", prompt, body)) \
+                    > CDP_MESSAGE_MAX:
+                return untouched("earlier composer text and the prompt are too large "
+                                 "to replace in one checked step; nothing replaced",
+                                 "composer_size")
+            try:
+                if clock.port not in MANAGED_PORTS:
+                    raise ValueError("replacement requires a managed instance")
+                saved = save_composer(clock, earlier)
+            except (OSError, ValueError):
+                # Exception messages (notably encoding errors) can contain text.
+                return untouched("earlier composer text could not be saved; nothing replaced",
+                                 "composer_save")
+        clock.insertion_started = True
+    got, why, _lost = _send_step(ws, token, prompt, "send_guard_insert", body, refusals)
+    if why and clock is not None and got and got.get("untouched") is True \
+            and (earlier or why == refusals["not empty"]):
+        # Nothing was pasted over held text: it is left as it is, never
+        # taken back as this attempt's, and never wiped by a restart.
+        clock.insertion_started = False
+        clock.preserve_composer = True
+        if why == refusals["not empty"]:
+            clock.composer_refusal = "composer_changed"
+            set_outcome(reason="composer_changed", composer="uncertain")
     if why:
         return False, f"{why} before the prompt was typed"
     if saved:
@@ -5080,7 +5118,7 @@ def _send(clock, port, window, wait, max_instances, pinned, prompt, timeout,
             and getattr(clock, "click", "no") == "no" \
             and not getattr(clock, "preserve_composer", False) \
             and stuck in MANAGED_PORTS and not (pinned or window) and not late():
-        # Preserve unreadable or unsaved held text. Other failed insertions
+        # Preserve held text left untouched or unsaved. Other failed insertions
         # retain the existing new-chat cleanup through a fresh start.
         print(f"chatgpt-app: port {stuck}'s composer may hold text; quitting "
               f"that instance so the next send starts on an empty one",
