@@ -1,0 +1,11 @@
+lane = "132553-3"
+row_id = "t-ah-20261015-132553"
+spec = "docs/specs/t-ah-20261015-132553.md"
+owned_paths = ["AGENTS.md", "README.md", "WINDOWS.md", "_dev/demo/stage3-violation.log", "_dev/measure/2026-08-12-seats-first-real-panel/seat-findings.json", "docs/failures/collected.jsonl", "docs/failures/f-ah-20261005-120320.md", "docs/human-input.jsonl", "docs/specs/controller-placeholder-and-answers.md", "docs/specs/controller.md", "docs/specs/guard-removal.md", "docs/specs/multiple-main-sessions.md", "docs/specs/retired-skill-live-names.md", "docs/specs/t-ah-20261015-132553.md", "docs/specs/todo-drop.md", "harness/config/hooks.toml", "harness/generated/AGENTS.md", "harness/global/CLAUDE.md", "harness/global/reference/governance-failures.md", "harness/hooks/render_guard.py", "scripts/check.py", "scripts/check_failure_records.py", "scripts/check_repo_shape.py", "scripts/git-hooks/pre-commit", "scripts/governance_docs.py", "scripts/harnessctl.py", "scripts/hook_probe.py", "scripts/render_harness.py", "scripts/setup_repo.py", "skills/deadcode/reference/protocol.md", "tests/EVIDENCE.jsonl", "tests/test_harness_guards.py", "tests/test_harnessctl.py"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261015-132553"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."
