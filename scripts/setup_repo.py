@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Bring a git repository into the global shape without replacing its files.
+"""Bring a git repository or empty directory into the global shape.
 
 The required paths and common ignore block come from check_repo_shape.py.
+An empty directory is initialized as a git repository; existing files are kept.
+The farm registry at contracts/lanes.jsonl starts empty.
 TODO.policy.json uses the queue validator's empty grandfathered list;
 EVIDENCE.jsonl binds to HEAD, or Git's empty tree in an unborn repository.
 Git resolves that tree in every clone without an object or ref being written,
@@ -29,6 +31,11 @@ def evidence_base(root: Path) -> str:
 
 def setup(root: Path) -> None:
     top = git(root, "rev-parse", "--show-toplevel")
+    if top.returncode != 0 and root.is_dir() and not any(root.iterdir()):
+        initialized = git(root, "init")
+        if initialized.returncode != 0:
+            raise ValueError(f"{root}: git init: {initialized.stderr.strip()}")
+        top = git(root, "rev-parse", "--show-toplevel")
     if top.returncode != 0 or Path(top.stdout.strip()).resolve() != root:
         raise ValueError(f"{root}: --root must name a git repository's root")
 

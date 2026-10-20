@@ -29,7 +29,9 @@ what repositories happened to be, not the minimum they should be, and left
 `docs/` and `_dev/` optional. The source directory keeps its existing name, so
 it is the one drawn entry not checked by name. `_dev/explore/` holds disposable
 exploration and never lands (d-ah-20261014-120258), so git must ignore it and
-nothing may be tracked under it. Every repository's .gitignore starts with
+nothing may be tracked under it; it may be absent when ignored. Farm data
+requires `contracts/` and its `lanes.jsonl` registry (d-ah-20261015-132529).
+Every repository's .gitignore starts with
 the block in harness/global/gitignore.common (d-ah-20261014-140538).
 
 The client data rule is the one rule that is not applied unless asked for, with
@@ -75,6 +77,7 @@ DATA_MARKER = "README.md"
 REQUIRED = (
     GITIGNORE, ENV_EXAMPLE, ENV,
     "data/", "data/raw/", "data/received/",
+    "contracts/", "contracts/lanes.jsonl",
     "docs/", "docs/TODO.jsonl", "docs/TODO.policy.json",
     "docs/decisions/", "docs/decisions/README.md",
     "docs/decisions/units/", "docs/decisions/relations/",
@@ -205,11 +208,14 @@ def staged_rewrites(root: Path, prefix: str) -> list[str]:
 
 
 def missing_entries(root: Path) -> list[str]:
-    """Drawn entries absent on disk, or present as the wrong kind."""
+    """Drawn entries absent or the wrong kind, except ignored exploration."""
     out: list[str] = []
     for entry in REQUIRED:
         path = root / entry.rstrip("/")
         present = path.is_dir() if entry.endswith("/") else path.is_file()
+        if (entry == f"{EXPLORE}/" and not path.exists()
+                and not path.is_symlink() and ignores_contents(root, EXPLORE)):
+            continue
         if not present:
             out.append(entry)
     return out

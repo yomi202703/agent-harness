@@ -13,6 +13,8 @@
 ├── data/                             inputs from outside; gitignored
 │   ├── raw/                          immutable inputs from outside
 │   └── received/                     originals and conversation history
+├── contracts/                        one TOML per farm lane
+│   └── lanes.jsonl                   lane registry
 ├── docs/                             the one governance directory
 │   ├── TODO.jsonl                    what is next
 │   ├── TODO.policy.json              grandfathered row ids
