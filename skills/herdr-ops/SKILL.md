@@ -97,8 +97,8 @@ only, closes that pane, then spawns the fixing reviewer of the opposite family
 with `--write` there; it fixes, commits and reports only what it left unfixed.
 After it, `review_summary.py` validates the report, `outside_check.py` runs the
 read-only outside check on the reviewer's last commit (bare Opus on odd loop
-rounds, ChatGPT on even; row, decision, diff, changed files in full, calling and
-called files; the bare agent gets web search and arXiv only, no GitHub), then
+rounds, ChatGPT on even; row, authority, referenced documents and diff with
+context; the bare agent gets web search and arXiv only, no GitHub), then
 the row's acceptance runs in the worktree. Both outside check families verify
 the Spec and find bugs: Spec to code (required behaviour is present), code to
 Spec (added behaviour follows the Spec or an existing contract), and code to
@@ -110,6 +110,23 @@ shared client carries the whole prompt by file; the preflight measures its retur
 environment, so oversized material can pass while OS transport limits still
 fail closed. An incomplete or unreadable check
 stops the round as `died` without spending it; `--retry` reruns the check once.
+Outside answers include `need`, an array of exact repository-relative file
+paths. Nonempty requests keep findings provisional; the orchestrator sends the
+full requested text at the judged commit in the same conversation (ChatGPT
+reply, Opus resume with the same read-only limits); a path that is not tracked
+text there is answered as unavailable. A request for a path that conversation
+already received stops the check; a path another conversation received is
+served again, and an over-budget request splits unless every path in it was
+already sent or answered in the conversations it continues and every tracked one
+among them was already served again by a split, which stops the check. As each part on main, every conversation has the
+whole `--timeout-ms`, spent across its turns. The 100,000-byte
+conversation budget counts UTF-8 prompts and responses; a first message packs to
+half of it; larger initial or requested material goes into separate
+conversations with shared context and whole files, never truncated. Indivisible
+sections may exceed the packing target. Every part must complete with no
+further requests; a conversation that split is recorded complete only for its
+split, since its own last answer still asked for material. `rally.json` links every turn's material, answer, requests and
+conversation id under the round's outside-check directory.
 Handed items are verified on the current branch. The fixing reviewer closes
 each as fixed, already resolved, wrong or out of scope with a one-line reason
 using `closed: R:I <disposition>: <reason>`. `review_summary.py` returns these
