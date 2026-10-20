@@ -1,0 +1,11 @@
+lane = "010451-1"
+row_id = "t-ah-20261020-010451"
+spec = "docs/specs/skill-doc-decision-ids.md"
+owned_paths = ["README.md", "docs/failures/f-ah-20261005-153842.md", "docs/specs/agent-sleep-network.md", "docs/specs/controller.md", "docs/specs/guard-removal.md", "docs/specs/t-ah-20261015-182517.md", "harness/global/reference/HARNESS.md", "scripts/check.py", "scripts/check_skill_lifecycle.py", "scripts/check_skill_policy.py", "scripts/git-hooks-global/pre-commit", "scripts/git-hooks/pre-commit", "scripts/git-hooks/pre-push", "scripts/git-hooks/reference-transaction", "scripts/harnessctl.py", "scripts/hook_probe.py", "scripts/skillctl.py", "scripts/todo_v3.py", "skills/deadcode/reference/protocol.md", "skills/herdr-ops/SKILL.md", "tests/EVIDENCE.jsonl", "tests/test_harness_guards.py", "tests/test_skill_lifecycle.py", "tests/test_skillctl.py", "docs/specs/skill-doc-decision-ids.md"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261020-010451"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."
