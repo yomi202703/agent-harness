@@ -54,6 +54,8 @@ SCRIPT_SUFFIXES = {".py", ".sh", ".bash", ".pl", ".rb", ".js", ".mjs"}
 # attributes, shallow and submodule state). Index entries and refs are covered
 # by git commands; other entries are records tools rewrite without changing
 # what runs (queue-write and id claims, farm triggers, FETCH_HEAD).
+# A cached receipt older than this is never reused, so it is pruned on write.
+REUSE_WINDOW_S = 86400
 GIT_READ = {"HEAD", "config", "hooks", "info", "shallow", "modules", "commondir"}
 # An assignment enabling the real-app e2e in any language (`X=1`, perl's
 # `$ENV{X}=1`, `environ["X"]="1"`), a named e2e/live test file, or the route
@@ -337,6 +339,18 @@ def write_receipt(path: Path, receipt: dict) -> None:
         temporary.unlink(missing_ok=True)
 
 
+def prune(directory: Path) -> None:
+    # Entries past the reuse window can never be reused again; leftover
+    # temporaries from an interrupted write go with them.
+    limit = time.time() - REUSE_WINDOW_S
+    for path in directory.glob("*.json*"):
+        try:
+            if path.stat().st_mtime < limit:
+                path.unlink()
+        except OSError:
+            pass
+
+
 def checkout(cwd: Path) -> tuple[Path, Path] | None:
     try:
         root = Path(os.fsdecode(git(cwd, "rev-parse", "--show-toplevel"))).resolve()
@@ -377,7 +391,7 @@ def run(argv: list[str], *, cwd: Path, out: Path | None = None,
         if (previous.get("fingerprint") == key and previous.get("argv") == argv
                 and previous.get("exit") == 0 and previous.get("reusable") is True
                 and isinstance(recorded, (int, float))
-                and 0 <= time.time() - recorded < 86400):
+                and 0 <= time.time() - recorded < REUSE_WINDOW_S):
             receipt = {**previous, "cwd": str(cwd), "reused": True,
                        "reuse_checked_at": started}
             if out is not None:
@@ -417,6 +431,7 @@ def run(argv: list[str], *, cwd: Path, out: Path | None = None,
             write_receipt(cache, receipt)
         except OSError as exc:
             print(f"run.sh: receipt not cached: {exc}", file=sys.stderr)
+        prune(cache.parent)
     return receipt
 
 
