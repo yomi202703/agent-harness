@@ -58,4 +58,5 @@
 {"id": "t-ah-20261020-151422", "spec": "docs/specs/start-check-git-ref.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 590f2e8a5ebc1dd053275523b47c56affa97d055 t-ah-20261020-151422 DONE: Landed 151422-1 at b2a42a1ad64d431be44e7110f10faa03e7a459e7"}
 {"id": "t-ah-20261020-160327", "spec": "docs/specs/farm-session-rows.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261020-160338", "spec": "docs/specs/controller-terminal-resume.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
+{"id": "t-ah-20261020-160348", "spec": "docs/specs/abandon-live-lane.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261001-233739", "spec": "docs/specs/t-ah-20261001-233739.md", "status": "done", "p": 3, "depends_on": [], "reason": "Reconciliation 306f3b0ee73ab5c7f46db0a8e170793acc2120ce t-ah-20261001-233739 DONE: Decision unit records that a committed record cannot be relativised; landed on the owner's word"}
