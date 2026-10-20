@@ -22,3 +22,12 @@ against (d-ah-20261001-023457).
   `scripts/check_repo_doc_pair.py` checks this tree on the route, and checks any
   other with `--roots`; a tree holding neither file is not in violation
   (d-ah-20261001-124002, d-ah-20261001-231846).
+
+## File failures without being asked
+
+When a premise the session relied on is contradicted (a tool refuses or
+stops: an integrate refusal, a controller escalation, an exhausted round; or
+the session's own plan, brief or Spec proves wrong), file it with
+`scripts/new_decision.py failure` in the same turn, before reporting to the
+owner. Do not wait for the owner to ask. No command enforces this yet
+(owner, 2026-10-20: 「とりあえずlocalのagent.mdに書いておこうか.agent-harnessのlocalにも」).
