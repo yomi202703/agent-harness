@@ -40,7 +40,8 @@ NESTED_ENV = "HARNESS_VERIFY_NESTED"
 VOLATILE_ENV = {"_", "SHLVL", "PWD", "OLDPWD", FORCE_ENV, NESTED_ENV}
 # Names of the pane, session, terminal or agent process that started a run, not
 # settings of what it runs: a worker's receipt and the controller's re-check
-# come from different panes and must still match.
+# come from different panes and must still match. Whether one is set is still
+# recorded, since a script may behave differently outside a pane.
 SESSION_ENV = re.compile(
     r"(?:^|_)(?:PANE|PANE_ID|TAB_ID|WORKSPACE_ID|SESSION_ID|SESSIONID|SESSION_KEY"
     r"|SESSION_ATTENDED|CHILD_SESSION|PID|INSTANCE_ID|AUTH_SOCK|MESSAGING_SOCKET|MESSAGING_TOKEN)$"
@@ -225,8 +226,8 @@ def fingerprint(cwd: Path, root: Path, common: Path, argv: list[str],
         else:
             field([stat.S_IFMT(info.st_mode), info.st_size, info.st_mtime_ns])
 
-    env = {k: v.replace(str(root), "@") for k, v in os.environ.items()
-           if k not in VOLATILE_ENV and not SESSION_ENV.search(k)}
+    env = {k: "set" if SESSION_ENV.search(k) else v.replace(str(root), "@")
+           for k, v in os.environ.items() if k not in VOLATILE_ENV}
     field(["receipt-v2", label(cwd), tree, argv, env])
     file(Path(__file__).resolve(), True)
     # Runs also read git state the tree does not show: the commit and history
