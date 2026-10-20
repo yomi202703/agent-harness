@@ -3368,7 +3368,8 @@ def _abandon(ws, token, prompt):
             and (got.get("cleared") is True or got.get("why") == "empty"))
 
 
-def _send_step(ws, token, prompt, marker, body, refusals=SEND_STEP_REFUSALS):
+def _send_step(ws, token, prompt, marker, body, refusals=SEND_STEP_REFUSALS,
+               abandon=True):
     """Run one send step. (its result, None, False), (its answer, why, False)
     or (None, why, lost).
 
@@ -3388,7 +3389,10 @@ def _send_step(ws, token, prompt, marker, body, refusals=SEND_STEP_REFUSALS):
         got = None
     if not isinstance(got, dict) or got.get(marker) is not True:
         if marker != "send_guard_send":
-            _abandon(ws, token, prompt)
+            if abandon:
+                _abandon(ws, token, prompt)
+            else:
+                disarm_guard(ws, token)
         return None, LOST, True
     if got.get("ok") is not True:
         return got, refusals.get(
@@ -4269,7 +4273,13 @@ def insert_prompt(ws, prompt, token, retry=False,
                 return untouched("earlier composer text could not be saved; nothing replaced",
                                  "composer_save")
         clock.insertion_started = True
-    got, why, _lost = _send_step(ws, token, prompt, "send_guard_insert", body, refusals)
+    # A saved draft equal to the prompt reads the same whether or not a lost
+    # paste ran, so nothing may take it back as this attempt's text.
+    draft_is_prompt = bool(saved) and earlier == prompt
+    got, why, lost = _send_step(ws, token, prompt, "send_guard_insert", body,
+                                refusals, abandon=not draft_is_prompt)
+    if lost and draft_is_prompt:
+        clock.preserve_composer = True
     kept = bool(got and got.get("untouched") is True)
     if saved and not kept:
         # Reported even when the step then refused: the paste may have begun.
@@ -5231,6 +5241,9 @@ REPLY_LEFT = ("nothing sent, and the typed reply may be left in that "
 
 def cleanup_reply(ws, conv, token, prompt, last_user_id, clock):
     if getattr(clock, "click", "no") != "no":
+        return False
+    if getattr(clock, "preserve_composer", False):
+        disarm_guard(ws, token)
         return False
     taken = _take_back_reply(ws, conv, token, prompt, last_user_id)
     clock.composer = "clean" if taken else "uncertain"
