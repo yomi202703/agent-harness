@@ -392,7 +392,7 @@ def ask_chatgpt(text, timeout, out_dir, session):
             left = deadline - time.monotonic()
             if left <= 0:
                 raise subprocess.TimeoutExpired("chatgpt-app fetch", timeout)
-            code, out, err = run_process(client.fetch_command(conversation, ask=ask), timeout=min(360, left))
+            code, out, err = run_process(client.fetch_command(conversation, ask=ask), timeout=left)
             turns = (client.read_fetch(out) or {}).get("turns") or [] if not code else []
             answered = (len(turns) == session["sends"] and isinstance(turns[-1], dict)
                         and (turns[-1].get("assistant") or "").strip())
@@ -540,8 +540,13 @@ def rally(client, args, header, files, summary, out_dir, result):
                 pairs = requested_sections(args.worktree, args.commit, requests, sent)
                 paths, sections = [p for p, _ in pairs], [section for _, section in pairs]
                 turn["resolved_paths"] = paths
-                followup = "FURTHER MATERIAL (same judged commit):\n\n" + "\n\n".join(sections)
-                if record["bytes"] + len(prompt(followup).encode()) <= CONVERSATION_BUDGET_BYTES:
+                # The end line keeps the app's trim off the last file's text.
+                followup = ("FURTHER MATERIAL (same judged commit):\n\n" + "\n\n".join(sections)
+                            + "\n\nEND OF FURTHER MATERIAL.")
+                # The answer is not known yet; reserve this conversation's
+                # largest answer so far for it.
+                answer_bytes = max(t["response_bytes"] for t in record["turns"])
+                if record["bytes"] + len(prompt(followup).encode()) + answer_bytes <= CONVERSATION_BUDGET_BYTES:
                     text = followup
                     supplied_paths = paths
                     save()
@@ -560,6 +565,10 @@ def rally(client, args, header, files, summary, out_dir, result):
                     pending.append((split_context, piece, str(directory), received, set(sent)))
                 save()
                 break
+        # A split conversation's requests were answered by its parts, all
+        # of which completed with no further request.
+        for record in journal["conversations"]:
+            record["complete"] = True
         final = {"complete": True, "findings": combined, "need": []}
         (out_dir / "answer.txt").write_text(json.dumps(final, ensure_ascii=False, indent=1), encoding="utf-8")
         result["findings"] = findings
