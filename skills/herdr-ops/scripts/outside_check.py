@@ -10,8 +10,9 @@ referenced documents and diff with surrounding context. Answers name further
 repository paths in `need`; their complete text comes from the judged commit,
 in the same conversation. Opus resumes its session with identical read-only
 limits; ChatGPT replies to its issued conversation id. Findings become final
-only after an answer has complete=true and need=[]. A repeated request stops
-as incomplete. Every prompt, answer, request and session id is saved.
+only after an answer has complete=true and need=[]. A request for a path the
+same conversation received stops as incomplete, as does an over-budget request
+holding no path new to the conversations it continues. Every prompt, answer, request and session id is saved.
 
 The conversation budget counts UTF-8 prompt and response bytes. Material past
 100,000 bytes starts separate conversations, each repeating the shared row,
@@ -457,12 +458,13 @@ def needs_of(answer):
 def requested_sections(worktree, commit, requests, sent):
     """Resolve exact paths only against the judged tree, never the working copy.
 
-    `sent` is what this conversation and the ones it continues already
-    received. A path that is not tracked text at the commit is answered as
-    unavailable, and that answer counts as sent, so asking again is a repeat.
+    `sent` is what this conversation itself already received. A path that is
+    not tracked text at the commit is answered as unavailable, and that answer
+    counts as sent, so asking again is a repeat.
     """
     pairs = []
-    tracked = set(git(worktree, "ls-tree", "-r", "--name-only", commit).splitlines())
+    # -z keeps non-ASCII paths unquoted whatever core.quotePath says.
+    tracked = set(git(worktree, "ls-tree", "-r", "-z", "--name-only", commit).split("\0"))
     for request in requests:
         path = Path(request).as_posix()
         if path in sent:
@@ -480,9 +482,10 @@ def rally(client, args, header, files, summary, out_dir, result):
     """Complete every conversation and every split before finalizing findings."""
     initial = list(zip(summary["initial_paths"][1:], files))
     # Each conversation: (context, first text, parent, paths it receives,
-    # paths its lineage received). A path a sibling received may be asked
-    # for; one this conversation or an ancestor received is a repeat. Every
-    # split adds new paths to its lineage, so splits end.
+    # paths its lineage moved). Only a path this conversation received is a
+    # repeat; one its lineage moved is served again, since this conversation
+    # lacks its text. A split needs a path new to the lineage and its
+    # children inherit every requested path, so splits end.
     pending = [(header, part, None, [summary["initial_paths"][0],
                 *(path for path, section in initial if section in part)], set())
                for part in chatgpt_parts(header, files)]
@@ -502,7 +505,7 @@ def rally(client, args, header, files, summary, out_dir, result):
     try:
         while pending:
             context, text, parent, supplied_paths, lineage = pending.pop(0)
-            sent = set(lineage)
+            sent = set()
             directory = out_dir / f"part-{len(journal['conversations']) + 1:03d}"
             directory.mkdir(exist_ok=True)
             session = {"directory": str(directory.resolve())}
@@ -562,21 +565,30 @@ def rally(client, args, header, files, summary, out_dir, result):
                 # The budget changes the conversation, never the lane or the
                 # material. As on main, repeat the shared context and pack
                 # whole files. Indivisible sections may exceed the target.
+                moved = lineage | sent
+                if not set(paths) - moved:
+                    raise Incomplete("repeated request for material already sent in this check, over the "
+                                     "conversation budget: " + ", ".join(paths))
                 split_context = (context + "\n\nPREVIOUS PROVISIONAL ANSWERS (verify these findings):\n"
                                  + json.dumps(previous_answers, ensure_ascii=False)
-                                 + "\nThis conversation continues that check; the preceding conversations "
-                                 "already received, so do not request again: " + ", ".join(sorted(sent)) + ".")
+                                 + "\nThis conversation continues that check. Earlier conversations received "
+                                 + ", ".join(sorted(moved)) + "; this one holds only the text below, so "
+                                 "request one of those only when this check needs its text.")
                 pieces = chatgpt_parts(split_context, sections)
-                record["split"] = {"reason": "conversation_budget", "parts": len(pieces), "paths": paths}
+                record["split"] = {"reason": "conversation_budget", "parts": len(pieces), "paths": paths,
+                                   "complete": False}
                 for piece in pieces:
-                    received = [path for path, section in pairs if section in piece]
-                    pending.append((split_context, piece, str(directory), received, set(sent)))
+                    # The shared context repeats the authority in every part.
+                    received = [summary["initial_paths"][0],
+                                *(path for path, section in pairs if section in piece)]
+                    pending.append((split_context, piece, str(directory), received, moved | set(paths)))
                 save()
                 break
-        # A split conversation's requests were answered by its parts, all
-        # of which completed with no further request.
+        # A split conversation's own last answer still asked for material;
+        # its parts answered that and all completed with no further request.
         for record in journal["conversations"]:
-            record["complete"] = True
+            if "split" in record:
+                record["split"]["complete"] = True
         final = {"complete": True, "findings": combined, "need": []}
         (out_dir / "answer.txt").write_text(json.dumps(final, ensure_ascii=False, indent=1), encoding="utf-8")
         result["findings"] = findings

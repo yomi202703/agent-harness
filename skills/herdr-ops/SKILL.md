@@ -115,12 +115,14 @@ paths. Nonempty requests keep findings provisional; the orchestrator sends the
 full requested text at the judged commit in the same conversation (ChatGPT
 reply, Opus resume with the same read-only limits); a path that is not tracked
 text there is answered as unavailable. A request for a path that conversation
-or one it continues after a split already received stops the check; a path a
-sibling part received is not a repeat, within or over budget. The check's one deadline spans every turn and split. The 100,000-byte
+already received stops the check; a path another conversation received is
+served again, and an over-budget request splits unless every path in it was
+already sent in the conversations it continues, which stops the check. The check's one deadline spans every turn and split. The 100,000-byte
 conversation budget counts UTF-8 prompts and responses; oversized initial or requested material goes into separate
 conversations with shared context and whole files, never truncated. Indivisible
 sections may exceed the packing target. Every part must complete with no
-further requests. `rally.json` links every turn's material, answer, requests and
+further requests; a conversation that split is recorded complete only for its
+split, since its own last answer still asked for material. `rally.json` links every turn's material, answer, requests and
 conversation id under the round's outside-check directory.
 Handed items are verified on the current branch. The fixing reviewer closes
 each as fixed, already resolved, wrong or out of scope with a one-line reason
