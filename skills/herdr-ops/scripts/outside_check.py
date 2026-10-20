@@ -12,10 +12,13 @@ in the same conversation. Opus resumes its session with identical read-only
 limits; ChatGPT replies to its issued conversation id. Findings become final
 only after an answer has complete=true and need=[]. A request for a path the
 same conversation received stops as incomplete, as does an over-budget request
-holding no path new to the conversations it continues. Every prompt, answer, request and session id is saved.
+whose every tracked file the conversations it continues received and a split
+already served again. Every prompt, answer, request and session id is saved.
+Each conversation, like each part on main, has the whole --timeout-ms.
 
-The conversation budget counts UTF-8 prompt and response bytes. Material past
-100,000 bytes starts separate conversations, each repeating the shared row,
+The conversation budget counts UTF-8 prompt and response bytes. A first
+message packs to half of its 100,000 bytes, leaving room for answers and
+further material; past that, material starts separate conversations, each repeating the shared row,
 authority and diff; requested files are packed whole, without truncation, as
 on main (d-ah-20261019-215321). Indivisible header/file sections may exceed the
 packing target. Every split must finish; identical final findings combine once.
@@ -63,6 +66,9 @@ SCRIPTS = Path(__file__).resolve().parent
 CHATGPT_CLIENT = SCRIPTS.parents[1] / "chatgpt-app/scripts/client.py"
 DEFAULT_TIMEOUT_MS = 30 * 60 * 1000
 CONVERSATION_BUDGET_BYTES = 100_000
+# A first message packs to half the budget, leaving the rest of the
+# conversation for its answers and further material.
+FIRST_MESSAGE_TARGET_BYTES = CONVERSATION_BUDGET_BYTES // 2
 # A prompt target for the app's insertion/check stage, independent of
 # argv/CDP transport limits. The owner chose 450,000 bytes (d-ah-20261019-170502):
 # every recorded send of 595,459 characters or more got no saved conversation
@@ -261,7 +267,7 @@ def chatgpt_parts(header, files, target=None):
     Oversized indivisible sections still go whole, alone; the client's failure
     remains an incomplete check.
     """
-    target = target if target is not None else min(CONVERSATION_BUDGET_BYTES, CHATGPT_PROMPT_TARGET_BYTES)
+    target = target if target is not None else min(FIRST_MESSAGE_TARGET_BYTES, CHATGPT_PROMPT_TARGET_BYTES)
     whole = "\n\n".join([header, *files])
     if len(prompt(whole).encode("utf-8")) <= target:
         return [whole]
@@ -461,7 +467,8 @@ def requested_sections(worktree, commit, requests, sent):
 
     `sent` is what this conversation itself already received. A path that is
     not tracked text at the commit is answered as unavailable, and that answer
-    counts as sent, so asking again is a repeat.
+    counts as sent, so asking again is a repeat. Each entry is
+    (path, section, whether it is a tracked text file).
     """
     pairs = []
     # -z keeps non-ASCII paths unquoted whatever core.quotePath says.
@@ -470,12 +477,13 @@ def requested_sections(worktree, commit, requests, sent):
         path = Path(request).as_posix()
         if path in sent:
             raise Incomplete(f"repeated request for material already sent: {path}")
-        if path in (p for p, _ in pairs):
+        if path in (p for p, _, _ in pairs):
             continue
         inside = not Path(path).is_absolute() and ".." not in Path(path).parts and path in tracked
         body = show(worktree, commit, path) if inside else None
         pairs.append((path, f"REQUESTED FILE {path} (full text at {commit}):\n{body}" if body is not None
-                      else f"UNAVAILABLE {path}: not a tracked UTF-8 text file at {commit}; do not request it again."))
+                      else f"UNAVAILABLE {path}: not a tracked UTF-8 text file at {commit}; do not request it again.",
+                      body is not None))
     return pairs
 
 
@@ -483,12 +491,13 @@ def rally(client, args, header, files, summary, out_dir, result):
     """Complete every conversation and every split before finalizing findings."""
     initial = list(zip(summary["initial_paths"][1:], files))
     # Each conversation: (context, first text, parent, paths it receives,
-    # paths its lineage moved). Only a path this conversation received is a
-    # repeat; one its lineage moved is served again, since this conversation
-    # lacks its text. A split needs a path new to the lineage and its
-    # children inherit every requested path, so splits end.
+    # paths its lineage moved, lineage paths a split already served again).
+    # Only a path this conversation received is a repeat; one its lineage
+    # moved is served again, since this conversation lacks its text. A split
+    # needs a tracked file new to the lineage or one it has not yet served
+    # again; both sets only grow within the judged tree, so splits end.
     pending = [(header, part, None, [summary["initial_paths"][0],
-                *(path for path, section in initial if section in part)], set())
+                *(path for path, section in initial if section in part)], set(), set())
                for part in chatgpt_parts(header, files)]
     combined, findings = [], []
     journal = {"commit": args.commit, "budget_bytes": CONVERSATION_BUDGET_BYTES,
@@ -500,13 +509,13 @@ def rally(client, args, header, files, summary, out_dir, result):
     def save():
         journal_path.write_text(json.dumps(journal, ensure_ascii=False, indent=1), encoding="utf-8")
 
-    # --timeout-ms is the whole check's deadline; every turn of every
-    # conversation spends what is left of it.
-    deadline = time.monotonic() + args.timeout_ms / 1000
     try:
         while pending:
-            context, text, parent, supplied_paths, lineage = pending.pop(0)
+            context, text, parent, supplied_paths, lineage, resent = pending.pop(0)
             sent = set()
+            # As on main, every part gets the whole --timeout-ms; the turns of
+            # one conversation spend what is left of it.
+            deadline = time.monotonic() + args.timeout_ms / 1000
             directory = out_dir / f"part-{len(journal['conversations']) + 1:03d}"
             directory.mkdir(exist_ok=True)
             session = {"directory": str(directory.resolve())}
@@ -527,7 +536,7 @@ def rally(client, args, header, files, summary, out_dir, result):
                 save()
                 timeout = deadline - time.monotonic()
                 if timeout <= 0:
-                    raise Incomplete(f"the outside check gave no final answer within {args.timeout_ms / 1000:.0f}s")
+                    raise Incomplete(f"an outside conversation gave no final answer within {args.timeout_ms / 1000:.0f}s")
                 raw, answer = (ask_opus(text, timeout, turn_dir, session) if client == "opus"
                                else ask_chatgpt(text, timeout, turn_dir, session))
                 sent.update(supplied_paths)
@@ -550,7 +559,7 @@ def rally(client, args, header, files, summary, out_dir, result):
                     save()
                     break
                 pairs = requested_sections(args.worktree, args.commit, requests, sent)
-                paths, sections = [p for p, _ in pairs], [section for _, section in pairs]
+                paths, sections = [p for p, _, _ in pairs], [section for _, section, _ in pairs]
                 turn["resolved_paths"] = paths
                 # The end line keeps the app's trim off the last file's text.
                 followup = ("FURTHER MATERIAL (same judged commit):\n\n" + "\n\n".join(sections)
@@ -567,7 +576,9 @@ def rally(client, args, header, files, summary, out_dir, result):
                 # material. As on main, repeat the shared context and pack
                 # whole files. Indivisible sections may exceed the target.
                 moved = lineage | sent
-                if not set(paths) - moved:
+                files_asked = {path for path, _, available in pairs if available}
+                again = files_asked & moved
+                if not files_asked - moved and not again - resent:
                     raise Incomplete("repeated request for material already sent in this check, over the "
                                      "conversation budget: " + ", ".join(paths))
                 split_context = (context + "\n\nPREVIOUS PROVISIONAL ANSWERS (verify these findings):\n"
@@ -581,8 +592,9 @@ def rally(client, args, header, files, summary, out_dir, result):
                 for piece in pieces:
                     # The shared context repeats the authority in every part.
                     received = [summary["initial_paths"][0],
-                                *(path for path, section in pairs if section in piece)]
-                    pending.append((split_context, piece, str(directory), received, moved | set(paths)))
+                                *(path for path, section, _ in pairs if section in piece)]
+                    pending.append((split_context, piece, str(directory), received, moved | set(paths),
+                                    resent | again))
                 save()
                 break
         # A split conversation's own last answer still asked for material;

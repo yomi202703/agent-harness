@@ -116,9 +116,12 @@ full requested text at the judged commit in the same conversation (ChatGPT
 reply, Opus resume with the same read-only limits); a path that is not tracked
 text there is answered as unavailable. A request for a path that conversation
 already received stops the check; a path another conversation received is
-served again, and an over-budget request splits unless every path in it was
-already sent in the conversations it continues, which stops the check. The check's one deadline spans every turn and split. The 100,000-byte
-conversation budget counts UTF-8 prompts and responses; oversized initial or requested material goes into separate
+served again, and an over-budget request splits unless every tracked file in it
+was already sent in the conversations it continues and already served again by a
+split, which stops the check. As each part on main, every conversation has the
+whole `--timeout-ms`, spent across its turns. The 100,000-byte
+conversation budget counts UTF-8 prompts and responses; a first message packs to
+half of it; larger initial or requested material goes into separate
 conversations with shared context and whole files, never truncated. Indivisible
 sections may exceed the packing target. Every part must complete with no
 further requests; a conversation that split is recorded complete only for its
