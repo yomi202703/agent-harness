@@ -11,6 +11,13 @@ UI `blocked`, pane diagnostic, or `stalled_suspect` wakes you without ending
 the worker's assignment. `died` and `failed` are terminal. `failed` includes a starting entry older than
 600 seconds after `created_at` (a spawn killed mid-start); pre-lifecycle entries
 without `spawn_state` keep their original pane-observation behavior. A backend error is nonterminal.
+A gone pane, backend error or failed start whose observation gap overlaps a
+recorded outage or sleep (`harness/infrastructure/monitor.py`) is instead one
+nonterminal `infrastructure_hold` event per episode, and the attempt stays live:
+later scans recheck its report and pane. A gone verdict waits, up to 90 s, for
+the monitor's first observation after it, since a sleep is recorded only then.
+A worker still gone after recovery is `died` with `failure_event`
+`INFRASTRUCTURE_HELD`, which round.py stops as `infrastructure_hold`.
 
 Spawn omits `--report` to allocate `$RUN/<name>-<attempt uuid>/report.md`;
 `status_file` is beside it. The ledger and spawn result contain the paths and

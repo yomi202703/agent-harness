@@ -70,6 +70,8 @@ are checked against that state, independently of the exit code:
 
 | State | Exit | Recovery |
 | --- | --- | --- |
+| `blocked` | 12 | A herdr `blocked` worker with no report needs input or permission approval. Resolve it externally, then `--resume`; approval is never automated and the retry is not spent. |
+| `infrastructure_hold` | 2 | A failure overlapped a recorded outage or sleep. After recovery `--retry` rechecks the existing report and worker without spending the counted retry; a live attempt keeps its deadline. |
 | `needs_decision` | 12 | Deliver the recorded question's answer with `--resolve-key`, then `--resume`. The matching key and question event need a durable answer record; receipts are optional. `--retry` is refused. |
 | `died` | 2 | `--retry` once on the same record and round number; `--resume` is refused. Includes worker/controller death, failure, timeout and recoverable delivery failures. |
 | `exhausted` | 2 | The retry failed or its controller died; the session handles the row. Neither flag is allowed. |
@@ -101,7 +103,8 @@ and the previous attempt identities before any external action. A still-working
 attempt can finish; before a replacement is spawned, cleanup closes every tab
 recorded in the round's ledger, including attempts a dead spawn published before
 returning. An unfinished living worker receives recorded answers under their original ids; a replacement
-receives them in its generated brief. The worker deadline defaults to 60 minutes (`--timeout-ms 3600000`).
+receives them in its generated brief. The worker deadline defaults to 60 minutes (`--timeout-ms 3600000`),
+extended by recorded outage and sleep seconds.
 A controller lost without an outcome is recorded as `died` (or `exhausted` after
 its retry) when the next caller acquires the lock. A missing/corrupt round record
 is preserved, with a terminal `stop.json` beside it; a new round is not allocated.
@@ -109,7 +112,8 @@ An unfinished round without a recovery flag refuses a duplicate start.
 Worker observations, including delivery refusals, use the shared normalizer
 and recovery policy in `_worker_failure.py`. The normalized `failure_event`
 and persisted retry count determine the stop state: vanished workers and
-transient failures are `died` if the retry is unspent, `exhausted` if spent;
+transient failures are `died` if the retry is unspent, `exhausted` if spent,
+unless they overlap a recorded outage or sleep (`infrastructure_hold`);
 terminal refusals name a cause an answer or retry cannot fix. Cleanup closes
 only that round's tabs, keeping its worktree. Inspect the named cause and trace
 when an error stops the round.

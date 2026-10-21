@@ -65,7 +65,8 @@ Writer/reviewer deadlines in `round.py` and ChatGPT outside-check work deadlines
 exclude those recorded seconds. Local commands and herdr calls keep their local
 timeouts. A failure overlapping a recorded interval is held as
 `infrastructure_hold`; after recovery, `round.py --retry` rechecks the existing
-report and worker without spending the normal retry. It preserves an existing
+report and worker without spending the normal retry; the farm controller runs
+that retry itself once the outage closes. It preserves an existing
 live attempt and its deadline. Overlap does not establish a cause.
 A herdr `blocked` worker returns exit 12 with stop state `blocked`; resolve input
 or approval externally and use `--resume`. No permission is approved automatically.
