@@ -1725,7 +1725,6 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
             # down: there may be room for a clean one now, or once the
             # process of one still quitting has gone.
             if inspection:
-                grow.claimed = None
                 new_port, msg = grow(max_instances, inspection=True)
                 if grow.claimed:
                     return grow.claimed
@@ -2267,19 +2266,21 @@ class ReadRetry:
         self.delay = READ_RETRY_FIRST_S
         self.next_read = 0
         self.last_wait = 0
+        self.retry_after = 0
         self.status = None
 
     def failed(self, status, retry_after):
         self.attempt += 1
         self.status = status
+        self.retry_after = retry_after
         self.last_wait = max(self.delay, retry_after)
         self.next_read = time.monotonic() + self.last_wait
         self.delay = min(self.delay * 2, READ_RETRY_MAX_S)
 
     def wait_seconds(self):
-        # Recommend a full last interval if the deadline consumed the wait;
-        # never turn a rate-limited fetch into an immediate retry instruction.
-        return math.ceil(max(1, self.last_wait, self.next_read - time.monotonic()))
+        # The server's Retry-After when it sent one, else the full last
+        # backoff interval: never an immediate retry instruction.
+        return math.ceil(max(1, self.retry_after or self.last_wait))
 
 
 _fetch_read_retry = contextvars.ContextVar("fetch_read_retry", default=None)
