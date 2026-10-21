@@ -128,20 +128,29 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
             continue
         failure = F.observation(call)
         status = None
-        if failure in (F.WORKER_GONE, F.TRANSIENT_FAILURE) and F.held(since, observed_at):
-            # Leave the attempt live. The next scan rechecks its report and pane;
-            # temporal overlap is evidence for a hold, never a diagnosis.
-            if not worker.get("infra_held"):
-                worker["infra_episode"] = worker.get("infra_episode", 0) + 1
-                add(entry, f"infra-failure:{worker['infra_episode']}", "infrastructure_hold", {
-                    "target": target, "observed_failure": failure,
-                    "since": since, "observed_at": observed_at,
-                    **F.fields(F.INFRASTRUCTURE_HELD)})
-                worker["infra_held"] = True
-            continue
         if failure is not None:
             if F.starting_pending(call, lifecycle):
                 continue
+            if failure in (F.WORKER_GONE, F.TRANSIENT_FAILURE):
+                # A sleep is recorded at the monitor's first observation after
+                # wake; defer the verdict until then instead of blocking a scan.
+                since = worker.setdefault("failed_since", since)
+                if (failure == F.WORKER_GONE and not F.recorded_through(observed_at)
+                        and observed_at - since < F.SETTLE_S):
+                    continue
+                if F.held(since, observed_at):
+                    # Leave the attempt live. The next scan rechecks its report
+                    # and pane; overlap is evidence for a hold, never a diagnosis.
+                    if not worker.get("infra_held"):
+                        worker["infra_episode"] = worker.get("infra_episode", 0) + 1
+                        add(entry, f"infra-failure:{worker['infra_episode']}", "infrastructure_hold", {
+                            "target": target, "observed_failure": failure,
+                            "since": since, "observed_at": observed_at,
+                            **F.fields(F.INFRASTRUCTURE_HELD)})
+                        worker["infra_held"] = True
+                    worker.pop("failed_since", None)
+                    continue
+                worker.pop("failed_since", None)
             kind = F.waiter_kind(failure)
             held = P.launch_held(entry) if kind == "died" else None
             if kind == "died" and held is None and entry.get("launch_line") and entry.get("pane_id"):
@@ -156,7 +165,10 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
                     continue
                 status = "launched"
             elif kind == "died":
-                add(entry, "died", kind, {"target": target, **F.fields(failure)})
+                # Still gone after a held failure: the replacement is the
+                # infrastructure's, so it does not spend the normal retry.
+                add(entry, "died", kind, {"target": target, **F.fields(
+                    F.INFRASTRUCTURE_HELD if worker.get("infra_held") else failure)})
                 worker["terminal"] = kind
                 continue
             else:
@@ -168,6 +180,7 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
                 continue
         worker.pop("error", None)
         worker.pop("infra_held", None)
+        worker.pop("failed_since", None)
         if status is None:
             status = ((call["json"].get("result") or {}).get("agent") or {}).get("agent_status")
         if status == "working":

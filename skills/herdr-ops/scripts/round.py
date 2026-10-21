@@ -127,7 +127,7 @@ def call(script, *args):
             event = F.child_event(error, returncode, script)
             if (event in (F.WORKER_GONE, F.TRANSIENT_FAILURE)
                     and (error.get("failure_detail") or {}).get("kind") != "http_429"
-                    and F.held(since)):
+                    and F.held(since, settle=True)):
                 error = {**error, "observed_failure": event, "since": since,
                          "observed_at": time.time(), **F.fields(F.INFRASTRUCTURE_HELD)}
                 event = F.INFRASTRUCTURE_HELD
@@ -355,7 +355,7 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
                 since = entry.get("work_started_at", now)
                 remaining = int((deadline + F.excluded(since, now) - now) * 1000)
                 if remaining <= 0:
-                    refuse("timeout", "worker did not report before its deadline", "Retry this round once with --retry; after that the session handles the exhausted row.", F.INFRASTRUCTURE_HELD if F.infrastructure().active(now) else F.TRANSIENT_FAILURE)
+                    refuse("timeout", "worker did not report before its deadline", "Retry this round once with --retry; after that the session handles the exhausted row.", F.INFRASTRUCTURE_HELD if F.active(now) else F.TRANSIENT_FAILURE)
                 options = ["--timeout-ms", min(remaining, 30000)]
             batch = call("wait_any.py", "--created-file", ledger, "--after-seq", cutoff, *options)
         checkpoint(batch["last_seq"])
@@ -374,8 +374,9 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
             if kind in ("needs_decision", "worker_blocked"):
                 continue
             if kind == "infrastructure_hold":
-                raise Refusal({"code": kind, "message": "worker failure overlaps recorded infrastructure unavailability",
-                               "event": event, "ledger": str(ledger)}, F.INFRASTRUCTURE_HELD)
+                # The attempt stays live: wait_any rechecks its report and pane,
+                # and ends it as a held `died` only if it is still gone after recovery.
+                continue
             if kind == "blocked":
                 raise Refusal({"code": "worker_blocked", "message": str(event["payload"]),
                                "next": "Retry this round once with --retry.",
@@ -473,8 +474,9 @@ def worker_role(stage):
 
 def prepare_retry(args, record, save):
     infrastructure_retry = record.get("stop_state") == "infrastructure_hold"
-    if infrastructure_retry and F.infrastructure().active(time.time()):
-        raise Refusal(record["error"], F.INFRASTRUCTURE_HELD)
+    if infrastructure_retry and F.active():
+        # A fresh observation time makes this a new outcome the driver can see.
+        raise Refusal({**record["error"], "observed_at": C.now_iso()}, F.INFRASTRUCTURE_HELD)
     if not infrastructure_retry and record.get("retry_count", 0) >= 1:
         refuse("round_retry_exhausted", "this round has already been retried once",
                "The session handles the exhausted row; keep this round record and its commits.", F.TRANSIENT_FAILURE)
@@ -501,7 +503,7 @@ def prepare_retry(args, record, save):
             failure = F.observation(retry_observed)
             if failure == F.WORKER_BLOCKED:
                 raise Refusal({"code": "worker_blocked", "message": "worker needs input or permission approval"}, failure)
-            if failure in (F.WORKER_GONE, F.TRANSIENT_FAILURE) and F.held(since):
+            if failure in (F.WORKER_GONE, F.TRANSIENT_FAILURE) and F.held(since, settle=True):
                 raise Refusal({"code": "infrastructure_hold", "message": "recovery observation overlaps an outage or sleep"}, F.INFRASTRUCTURE_HELD)
     record.setdefault("retries", []).append({"stage": record["stage"], "error": record.get("error"),
         "writer": dict(record["writer"]), "reviewer": dict(record["reviewer"]), "at": C.now_iso()})
@@ -548,8 +550,10 @@ def prepare_retry(args, record, save):
                            for a in R.answers(R.run_dir(ledger), saved["run_id"]))
             if sealed or sealable_report(ledger, entry, observed):
                 record["stage"] = "wait_" + role
-            elif infrastructure_retry and (failure is None or (
-                    failure == F.WORKER_GONE and bound and P.launch_held(bound))):
+            elif infrastructure_retry and (
+                    # An undelivered brief on an idle worker is replaced below.
+                    failure is None and (record["stage"] == "wait_" + role or status == "working")
+                    or failure == F.WORKER_GONE and bound and P.launch_held(bound)):
                 record["stage"] = "wait_" + role
             elif failure == F.WORKER_BLOCKED:
                 raise Refusal({"code": "worker_blocked", "message": "worker needs input or permission approval"}, failure)
@@ -740,15 +744,21 @@ def outside_check(args, record, save):
     if previous.get("complete") and previous.get("commit") == commit:
         return
     prior_directory = Path(record["outside_attempts"][-1]) if record.get("outside_attempts") else None
-    issued_request_store = prior_directory and any(prior_directory.glob("part-*/turn-*/request.json"))
-    if prior_directory and (previous.get("client") == "chatgpt" and previous.get("commit") == commit
-                            or prior_commit == commit and issued_request_store):
+    # Only a send that may have been issued resumes in its directory. A settled
+    # answer that was unreadable or incomplete gets a fresh directory, as before.
+    unsettled = (previous.get("client") == "chatgpt" and previous.get("commit") == commit
+                 and previous.get("code") == "outside_incomplete"
+                 and (previous.get("failure_detail") or {}).get("send_state") in ("issued", "unknown"))
+    # A check whose controller was lost recorded no outcome for its directory.
+    lost = prior_commit == commit and record.get("outside_running") == str(prior_directory)
+    if prior_directory and (unsettled or lost):
         # Per-turn issuance records resume with fetch. A new directory would
         # discard that proof and unconditionally send the material again.
-        out_dir = Path(record["outside_attempts"][-1])
+        out_dir = prior_directory
     else:
         out_dir = Path(record["paths"]["directory"]) / f"outside-{len(record.get('outside_attempts', [])) + 1}"
         record.setdefault("outside_attempts", []).append(str(out_dir))
+    record["outside_running"] = str(out_dir)
     save()
     try:
         result = call("outside_check.py", "--worktree", args.worktree, "--base", args.base,
@@ -760,7 +770,9 @@ def outside_check(args, record, save):
         # spent; its one --retry resumes here on the same record.
         record["outside"] = dict(exc.error)
         record["outside"]["complete"] = False
+        record.pop("outside_running", None)
         raise
+    record.pop("outside_running", None)
     if not result.get("complete") or not isinstance(result.get("findings"), list) or result.get("commit") != commit:
         record["outside"] = {"client": result.get("client"), "commit": commit, "complete": False}
         refuse("outside_unreadable", "the outside check's result is not a complete answer on the judged commit",
