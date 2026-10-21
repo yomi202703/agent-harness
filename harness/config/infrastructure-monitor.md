@@ -55,7 +55,8 @@ after login.
 
 `monitor.py excluded --state-dir DIR --since ISO8601 --until ISO8601 --kind work`
 returns the union of recorded network and sleep intervals clipped to that window,
-as `excluded_seconds`. Open network intervals run through `--until`; reboot events
+as `excluded_seconds`. Open network intervals run through `--until`, but no further than
+`STALE_SECONDS` after the last observation; reboot events
 are not exclusions. `--kind local` returns zero. The reader never probes.
 `AGENT_HARNESS_INFRA_STATE_DIR` overrides the shared directory for the monitor and
 its consumers, including isolated checks.

@@ -249,6 +249,12 @@ def intervals(directory: Path, since: dt.datetime, until: dt.datetime) -> list[t
         lines = (directory / "history.jsonl").read_text(encoding="utf-8").splitlines()
     except FileNotFoundError:
         return []
+    # An open outage is recorded only while observations continue; a stopped
+    # monitor must not extend it, and every deadline, without bound.
+    try:
+        open_end = timestamp(read_state(directory)["checked_at"]) + dt.timedelta(seconds=STALE_SECONDS)
+    except (ValueError, TypeError, KeyError):
+        open_end = since  # no readable observation holds an open outage
     spans = []
     for line in lines:
         try:
@@ -256,7 +262,7 @@ def intervals(directory: Path, since: dt.datetime, until: dt.datetime) -> list[t
             if event["kind"] not in ("network", "sleep"):
                 continue
             start = max(since, timestamp(event["start"]))
-            end = min(until, timestamp(event["end"]) if event.get("end") else until)
+            end = min(until, timestamp(event["end"]) if event.get("end") else open_end)
             if end > start:
                 spans.append((start, end))
         except (ValueError, TypeError, KeyError):
