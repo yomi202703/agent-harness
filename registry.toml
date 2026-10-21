@@ -40,7 +40,7 @@ enabled = true
 
 [skills.opencode-ops]
 source = "skills/opencode-ops"
-enabled = true
+enabled = false
 
 [skills.deadcode]
 source = "skills/deadcode"
