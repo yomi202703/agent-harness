@@ -18,6 +18,8 @@ OUTCOMES = {
         "inspect the attempt and conversation; any new submission is a separate operation"),
     10: ("conversation id not issued by this tool", "use only an id this tool issued"),
     11: ("issued response not proven settled", "fetch the issued id later; never resend"),
+    12: ("fetch blocked by HTTP 429; no conversation snapshot returned",
+         "wait for the rate-limit interval, then fetch the same issued id; never resend"),
 }
 EXIT_MEANING = {code: meaning for code, (meaning, _) in OUTCOMES.items() if code}
 REASONS = {
@@ -42,6 +44,7 @@ def format_outcome(code, *, phase=None, click="no", issued_id=None,
                    known_conversation_id=None, proof=None, owner_action_required=False,
                    composer="clean", reason=None, port=None, path=None,
                    saved_composer_path=None,
+                   retry_after=None,
                    **_):
     """One actionable recovery line, based on proof and actual issuance state."""
     action = OUTCOMES.get(code, OUTCOMES[1])[1]
@@ -53,9 +56,17 @@ def format_outcome(code, *, phase=None, click="no", issued_id=None,
             action = f"known conversation {known_conversation_id}; this attempt established no new id; {action}"
         else:
             action = f"no id was issued; {action}"
+    elif code == 12:
+        wait = 60 if retry_after is None else retry_after
+        action = (f"wait {wait} seconds, then run `ask.py fetch {issued_id}`; "
+                  "never resend the prompt" if issued_id else
+                  "report the missing issued id to the owner; never resend")
     elif code == 11:
         action = (f"run `ask.py fetch {issued_id}` again later; never resend the prompt"
                   if issued_id else "report the missing issued id to the owner; never resend")
+        if phase == "fetch" and issued_id and retry_after is not None:
+            action = (f"wait {retry_after} seconds, then run `ask.py fetch {issued_id}`; "
+                      "never resend the prompt")
     elif code == 5 and reason == "not_started":
         action = REASONS[reason]
     elif code == 5 and reason == "read_pending":
