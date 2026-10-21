@@ -59,4 +59,5 @@
 {"id": "t-ah-20261020-160327", "spec": "docs/specs/farm-session-rows.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261020-160338", "spec": "docs/specs/controller-terminal-resume.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261020-160348", "spec": "docs/specs/abandon-live-lane.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
+{"id": "t-ah-20261021-142655", "spec": "docs/specs/herdr-agent-identity.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261001-233739", "spec": "docs/specs/t-ah-20261001-233739.md", "status": "done", "p": 3, "depends_on": [], "reason": "Reconciliation 306f3b0ee73ab5c7f46db0a8e170793acc2120ce t-ah-20261001-233739 DONE: Decision unit records that a committed record cannot be relativised; landed on the owner's word"}
