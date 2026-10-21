@@ -138,6 +138,11 @@ NEXT = {
 }
 
 
+def exit_code(state):
+    """Input stops (an answer or an approval) exit 12; every other stop exits 2."""
+    return 12 if state in ("needs_decision", "blocked") else 2
+
+
 def persist_stop(record, error, event):
     state = policy(event, record.get("retry_count", 0))
     error = {**error, **fields(event)}
@@ -145,7 +150,7 @@ def persist_stop(record, error, event):
         error = {"code": "round_retry_exhausted", "message": "this round's retry failed; the session handles the exhausted row",
                  "cause": error, **fields(event)}
     error.update(stop_state=state, next=NEXT[state])
-    record.update(stop_state=state, error=error, exit_code=12 if state in ("needs_decision", "blocked") else 2)
+    record.update(stop_state=state, error=error, exit_code=exit_code(state))
     if state == "needs_decision":
         record["question"] = next(q for q in error["questions"] if q["kind"] == "needs_decision")
         record["verdict"] = "needs_decision"
@@ -197,10 +202,10 @@ def refusal(error, event):
     """Restore an already persisted state without treating it as a new event."""
     recorded = error.get("stop_state")
     if recorded in NEXT and recorded == event:
-        return child_event(error), recorded, 12 if recorded in ("needs_decision", "blocked") else 2
+        return child_event(error), recorded, exit_code(recorded)
     event = normalize(condition=event)
     state = policy(event)
-    return event, state, 12 if state in ("needs_decision", "blocked") else 2
+    return event, state, exit_code(state)
 
 
 def startup_blocked(error):
