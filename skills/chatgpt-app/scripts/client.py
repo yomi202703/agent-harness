@@ -138,6 +138,42 @@ def model_label(meta):
     return model.strip()
 
 
+def failure_detail(code, stderr="", stdout="", *, meta=None, phase="send",
+                   issued_id=None, timed_out=False):
+    """Preserve the complete diagnostic and issuance evidence across callers.
+
+    Numeric 429 has a dedicated outcome; connection and deadline diagnostics
+    are classified before presentation truncates anything. An unknown send is
+    deliberately different from a proven pre-send refusal.
+    """
+    diagnostic = stderr or ""
+    if isinstance(diagnostic, bytes):
+        diagnostic = diagnostic.decode("utf-8", errors="replace")
+    if isinstance(stdout, bytes):
+        stdout = stdout.decode("utf-8", errors="replace")
+    conv = conversation_id(stdout) or (meta or {}).get("conversation_id") or issued_id
+    lower = diagnostic.lower()
+    not_sent = code in (2, 3, 6, 7, 8) or any(word in lower for word in
+        ("nothing sent", "nothing was sent", "before ask.py started", "nothing typed or sent"))
+    if code == 12 or re.search(r"(?:http[ /:]*)?\b429\b", lower):
+        kind = "http_429"
+    elif ("cdp" in lower and any(word in lower for word in
+          ("socket", "connect", "closed", "refused", "endpoint", "dropped"))):
+        kind = "cdp_connection_error"
+    elif timed_out or any(word in lower for word in ("timeout", "timed out", "deadline")):
+        kind = "timeout"
+    elif conv:
+        kind = "sent_unsettled"
+    elif not_sent:
+        kind = "before_send"
+    else:
+        kind = "send_unknown"
+    return {"kind": kind, "phase": phase, "exit_code": code,
+            "conversation_id": conv,
+            "send_state": "issued" if conv else "not_sent" if not_sent else "unknown",
+            "diagnostic": diagnostic}
+
+
 def exit_hole(code, stderr=""):
     """A hole string for a non-zero exit: ask.py's own message when it gave one."""
     text = (stderr or "").strip()[:400]

@@ -49,6 +49,7 @@ from __future__ import annotations
 
 import argparse
 import errno
+import hashlib
 import importlib.util
 import json
 import os
@@ -59,6 +60,7 @@ import time
 import uuid
 
 import _common as C
+import _run_state as R
 import _worker_failure as F
 
 VERB = "outside_check"
@@ -94,7 +96,9 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["complet
 
 
 class Incomplete(Exception):
-    pass
+    def __init__(self, message, details=None):
+        self.details = details if details is not None else getattr(self, "details", {})
+        super().__init__(message)
 
 
 CHATGPT_TRANSPORT_NEXT = ("The chatgpt-app prompt-file route is required when the prompt is in argv. "
@@ -141,11 +145,32 @@ def client_for(loop_round):
     return "opus" if loop_round % 2 == 1 else "chatgpt"
 
 
-def run_process(argv, *, stdin=None, timeout, cwd=None):
-    """The one process boundary: (exit code, stdout, stderr)."""
-    proc = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=timeout,
-                          cwd=cwd, check=False)
-    return proc.returncode, proc.stdout, proc.stderr
+def run_process(argv, *, stdin=None, timeout, cwd=None, work_since=None):
+    """One process boundary; only work waits opt in to recorded exclusions."""
+    if work_since is None:
+        proc = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=timeout,
+                              cwd=cwd)
+        return proc.returncode, proc.stdout, proc.stderr
+    started = time.time()
+    baseline = F.excluded(work_since, started)
+    with subprocess.Popen(argv, stdin=subprocess.PIPE if stdin is not None else None,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=cwd) as proc:
+        first = True
+        while True:
+            now = time.time()
+            left = timeout + F.excluded(work_since, now) - baseline - (now - started)
+            try:
+                out, err = proc.communicate(input=stdin if first else None,
+                                           timeout=max(0, min(left, 30)))
+                return proc.returncode, out, err
+            except subprocess.TimeoutExpired:
+                first = False
+                now = time.time()
+                if timeout + F.excluded(work_since, now) - baseline - (now - started) > 0:
+                    continue
+                proc.kill()
+                out, err = proc.communicate()
+                raise subprocess.TimeoutExpired(argv, timeout, output=out, stderr=err)
 
 
 def git(worktree, *args):
@@ -368,74 +393,148 @@ CHATGPT_SEND_GRACE_S = 60
 
 def ask_chatgpt(text, timeout, out_dir, session):
     client = load_chatgpt()
-    deadline = time.monotonic() + timeout
+    started = time.time()
+    work_since = session.get("work_started_at", started)
+    baseline = F.excluded(work_since, started)
+
+    def left():
+        now = time.time()
+        return timeout - (now - started) + F.excluded(work_since, now) - baseline
+
     ask = os.environ.get("HERDR_OPS_CHATGPT_ASK") or None
     message = prompt(text)
-    # A short deadline still sends, keeping half of it as the grace.
-    send_timeout = timeout - min(CHATGPT_SEND_GRACE_S, timeout / 2)
-    if send_timeout < 1:
-        raise Incomplete(f"chatgpt-app gave no answer within {timeout:.0f}s")
+    directory = Path(out_dir)
+    meta = directory / "chatgpt-meta.json"
+    request = directory / "request.json"
+    digest = hashlib.sha256(message.encode()).hexdigest()
     try:
-        meta = Path(out_dir) / "chatgpt-meta.json"
-        command = (client.reply_command(session["id"], message, meta, send_timeout, ask=ask)
-                   if session.get("id") else client.send_command(message, meta, send_timeout, ask=ask))
-    except OSError as exc:
-        # A prompt-file client prepares the file before returning argv. A
-        # refused write is a machinery error just like a refused process start.
-        raise Incomplete(f"chatgpt-app could not prepare its send: {exc}") from None
-    transport = TransportLimit(text, message, command)
-    counts = transport.details
-    # Use the OS's own aggregate limit, not a chosen material cap. The kernel
-    # also accounts for pointer/alignment overhead and may have a smaller
-    # per-argument limit; E2BIG below catches those cases without truncating.
-    if counts["argv_limit_bytes"] > 0 and counts["argv_bytes"] + counts["environment_bytes"] > counts["argv_limit_bytes"]:
-        raise transport
-    try:
-        # Every subprocess spends only what is left of the check's deadline;
-        # ask.py's own --timeout ends its grace before it.
-        code, out, err = run_process(command, timeout=timeout)
-        (Path(out_dir) / "send-stdout.txt").write_text(out, encoding="utf-8")
-        (Path(out_dir) / "send-stderr.txt").write_text(err, encoding="utf-8")
-        conversation = client.conversation_id(out)
+        saved = json.loads(request.read_text()) if request.exists() else None
+    except (OSError, ValueError) as exc:
+        raise Incomplete(f"cannot read saved ChatGPT request; will not resend: {exc}",
+                         {"failure_detail": client.failure_detail(None, str(exc),
+                             meta=client.read_meta(meta), issued_id=session.get("id"))}) from None
+    if saved is not None and (not isinstance(saved, dict)
+            or saved.get("state") not in ("sending", "issued", "complete", "not_sent")
+            or not isinstance(saved.get("session"), dict)
+            or saved.get("message_sha256") != digest):
+        raise Incomplete("saved ChatGPT request is invalid or belongs to different material; will not resend")
+    if saved:
+        session.update(saved["session"])
+    # An interrupted send with no issuance proof is uncertain, never permission
+    # to send again. Known issued requests resume with fetch alone.
+    if saved and saved["state"] == "sending":
+        detail = client.failure_detail(None, "interrupted send; inspect its attempt before resubmitting",
+                                       meta=client.read_meta(meta), issued_id=session.get("id"))
+        conv = detail["conversation_id"]
+        if not conv:
+            raise Incomplete("ChatGPT send outcome is unknown", {"failure_detail": detail})
+        session["id"] = conv
+        session["sends"] = saved["expected_sends"]
+        saved.update(state="issued", session=dict(session))
+        R.atomic_json(request, saved)
+
+    def persist(state, **extra):
+        nonlocal saved
+        saved = {"message_sha256": digest, "state": state, "session": dict(session), **extra}
+        R.atomic_json(request, saved)
+        R.atomic_json(directory / "session.json", session)
+
+    def fail(detail, message):
+        details = {"failure_detail": detail}
+        if detail["kind"] != "http_429" and F.held(started):
+            details.update(F.fields(F.INFRASTRUCTURE_HELD))
+        raise Incomplete(message, details)
+
+    if saved and saved["state"] == "complete":
+        reply = (directory / "reply.txt").read_text(encoding="utf-8")
+        return reply, client.parse_reply(reply)
+    if not saved or saved["state"] == "not_sent":
+        send_timeout = timeout - min(CHATGPT_SEND_GRACE_S, timeout / 2)
+        if send_timeout < 1:
+            fail(client.failure_detail(None, "deadline before send; nothing sent", timed_out=True),
+                 "chatgpt-app deadline before send")
+        try:
+            command = (client.reply_command(session["id"], message, meta, send_timeout, ask=ask)
+                       if session.get("id") else client.send_command(message, meta, send_timeout, ask=ask))
+        except OSError as exc:
+            fail(client.failure_detail(None, f"nothing sent; could not prepare send: {exc}"),
+                 f"chatgpt-app could not prepare its send: {exc}")
+        transport = TransportLimit(text, message, command)
+        counts = transport.details
+        if counts["argv_limit_bytes"] > 0 and counts["argv_bytes"] + counts["environment_bytes"] > counts["argv_limit_bytes"]:
+            raise transport
+        expected_sends = session.get("sends", 0) + 1
+        persist("sending", expected_sends=expected_sends)
+        timed_out = False
+        try:
+            code, out, err = run_process(command, timeout=left(), work_since=work_since)
+        except subprocess.TimeoutExpired as exc:
+            code, out, err = None, exc.stdout or "", exc.stderr or ""
+            timed_out = True
+        except OSError as exc:
+            persist("not_sent")  # exec failed; the process never ran
+            if exc.errno == errno.E2BIG:
+                raise transport from None
+            fail(client.failure_detail(None, f"nothing sent; could not start: {exc}"),
+                 f"chatgpt-app could not start: {exc}")
+        if isinstance(out, bytes):
+            out = out.decode("utf-8", errors="replace")
+        if isinstance(err, bytes):
+            err = err.decode("utf-8", errors="replace")
+        (directory / "send-stdout.txt").write_text(out, encoding="utf-8")
+        (directory / "send-stderr.txt").write_text(err, encoding="utf-8")
+        metadata = client.read_meta(meta)
+        conversation = client.conversation_id(out) or (metadata or {}).get("conversation_id")
+        detail = client.failure_detail(code, err, out, meta=metadata,
+                                       issued_id=session.get("id"), timed_out=timed_out)
         if session.get("id") and conversation and conversation != session["id"]:
-            raise Incomplete("chatgpt-app reply changed the conversation id")
+            fail(detail, "chatgpt-app reply changed the conversation id")
         if conversation:
             session["id"] = conversation
-            (Path(out_dir) / "session.json").write_text(json.dumps(session), encoding="utf-8")
-        if code and not (code == CHATGPT_ISSUED_UNSETTLED and conversation):
-            raise Incomplete("chatgpt-app send: " + client.exit_hole(code, err))
+            session["sends"] = expected_sends
+            persist("issued")
+        elif detail["send_state"] == "not_sent":
+            persist("not_sent")
+        # Keep a partial send's id even when its failure is CDP or a deadline.
+        if (code or timed_out) and not (code == CHATGPT_ISSUED_UNSETTLED and conversation):
+            fail(detail, "chatgpt-app send: " + client.exit_hole(code, err))
         if not conversation:
-            raise Incomplete("chatgpt-app send printed no conversation id")
-        # An issued answer may still be streaming or the read may be rate
-        # limited; fetch the same id until the check's own deadline. A
-        # continued conversation already holds earlier answers, so only an
-        # answer to this turn's message counts.
-        session["sends"] = session.get("sends", 0) + 1
-        while True:
-            left = deadline - time.monotonic()
-            if left <= 0:
-                raise subprocess.TimeoutExpired("chatgpt-app fetch", timeout)
-            code, out, err = run_process(client.fetch_command(conversation, ask=ask), timeout=left)
-            turns = (client.read_fetch(out) or {}).get("turns") or [] if not code else []
-            answered = (len(turns) == session["sends"] and isinstance(turns[-1], dict)
-                        and (turns[-1].get("assistant") or "").strip())
-            if answered or time.monotonic() + CHATGPT_FETCH_PAUSE_S >= deadline:
-                break
-            time.sleep(CHATGPT_FETCH_PAUSE_S)
-    except subprocess.TimeoutExpired:
-        raise Incomplete(f"chatgpt-app gave no answer within {timeout:.0f}s") from None
-    except OSError as exc:
-        if exc.errno == errno.E2BIG:
-            raise transport from None
-        raise Incomplete(f"chatgpt-app could not start: {exc}") from None
-    (Path(out_dir) / "fetch-stdout.txt").write_text(out, encoding="utf-8")
-    (Path(out_dir) / "fetch-stderr.txt").write_text(err, encoding="utf-8")
-    if code:
-        raise Incomplete("chatgpt-app fetch: " + client.exit_hole(code, err))
-    if not answered:
-        raise Incomplete(f"chatgpt-app conversation has no answer to message {session['sends']}")
-    reply = turns[-1]["assistant"]
-    return reply, client.parse_reply(reply)
+            fail(detail, "chatgpt-app send printed no conversation id")
+    conversation = session.get("id")
+    if not conversation:
+        raise Incomplete("saved ChatGPT request has no issued conversation id")
+    while True:
+        remaining = left()
+        if remaining <= 0:
+            fail(client.failure_detail(None, "outside-check deadline", phase="fetch",
+                                       issued_id=conversation, timed_out=True),
+                 "chatgpt-app gave no answer before its work deadline")
+        try:
+            code, out, err = run_process(client.fetch_command(conversation, ask=ask),
+                                         timeout=remaining, work_since=work_since)
+        except subprocess.TimeoutExpired as exc:
+            fail(client.failure_detail(None, exc.stderr or "fetch deadline", phase="fetch",
+                                       issued_id=conversation, timed_out=True),
+                 "chatgpt-app fetch timed out")
+        except OSError as exc:
+            fail(client.failure_detail(None, str(exc), phase="fetch", issued_id=conversation),
+                 f"chatgpt-app fetch could not start: {exc}")
+        (directory / "fetch-stdout.txt").write_text(out, encoding="utf-8")
+        (directory / "fetch-stderr.txt").write_text(err, encoding="utf-8")
+        detail = client.failure_detail(code, err, phase="fetch", issued_id=conversation)
+        turns = ((client.read_fetch(out) or {}).get("turns") or []) if not code else []
+        answered = (len(turns) == session["sends"] and isinstance(turns[-1], dict)
+                    and (turns[-1].get("assistant") or "").strip())
+        if answered:
+            reply = turns[-1]["assistant"]
+            (directory / "reply.txt").write_text(reply, encoding="utf-8")
+            persist("complete")
+            return reply, client.parse_reply(reply)
+        if code and code not in (CHATGPT_ISSUED_UNSETTLED, 12):
+            fail(detail, "chatgpt-app fetch: " + client.exit_hole(code, err))
+        if left() <= CHATGPT_FETCH_PAUSE_S:
+            fail(detail, "chatgpt-app fetch: " + client.exit_hole(code or CHATGPT_ISSUED_UNSETTLED, err))
+        time.sleep(min(CHATGPT_FETCH_PAUSE_S, left()))
 
 
 def findings_of(answer):
@@ -523,10 +622,11 @@ def rally(client, args, header, files, summary, out_dir, result):
             sent = set()
             # As on main, every part gets the whole --timeout-ms; the turns of
             # one conversation spend what is left of it.
-            deadline = time.monotonic() + args.timeout_ms / 1000
+            work_started_at = time.time()
+            deadline = work_started_at + args.timeout_ms / 1000
             directory = out_dir / f"part-{len(journal['conversations']) + 1:03d}"
             directory.mkdir(exist_ok=True)
-            session = {"directory": str(directory.resolve())}
+            session = {"directory": str(directory.resolve()), "work_started_at": work_started_at}
             record = {"directory": str(directory), "parent": parent, "complete": False,
                       "bytes": 0, "turns": []}
             journal["conversations"].append(record)
@@ -542,11 +642,20 @@ def rally(client, args, header, files, summary, out_dir, result):
                 record["turns"].append(turn)
                 record["bytes"] += turn["prompt_bytes"]
                 save()
-                timeout = deadline - time.monotonic()
+                timeout = deadline - time.time() + (F.excluded(work_started_at) if client == "chatgpt" else 0)
                 if timeout <= 0:
                     raise Incomplete(f"an outside conversation gave no final answer within {args.timeout_ms / 1000:.0f}s")
-                raw, answer = (ask_opus(text, timeout, turn_dir, session) if client == "opus"
-                               else ask_chatgpt(text, timeout, turn_dir, session))
+                try:
+                    raw, answer = (ask_opus(text, timeout, turn_dir, session) if client == "opus"
+                                   else ask_chatgpt(text, timeout, turn_dir, session))
+                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    # Retain client and issuance context even when local request
+                    # storage fails; recovery must not allocate a fresh send.
+                    if client != "chatgpt":
+                        raise
+                    raise Incomplete(f"ChatGPT request state failed: {exc}", {
+                        "failure_detail": load_chatgpt().failure_detail(None, str(exc),
+                            issued_id=session.get("id"))}) from None
                 sent.update(supplied_paths)
                 answer_path = turn_dir / "answer.txt"
                 answer_path.write_text(raw, encoding="utf-8")
@@ -617,6 +726,9 @@ def rally(client, args, header, files, summary, out_dir, result):
         result["answer"] = str(out_dir / "answer.txt")
     except (Incomplete, Unreadable) as exc:
         journal["error"] = str(exc)
+        if isinstance(exc, Incomplete):
+            journal["failure_detail"] = exc.details
+            record["session_id"] = session.get("id")
         raise
     finally:
         save()
@@ -647,7 +759,7 @@ def main(argv=None):
         C.emit_error(VERB, "outside_incomplete", str(exc), exit_code=2,
                      extra={**extra, **result, **exc.details})
     except Incomplete as exc:
-        C.emit_error(VERB, "outside_incomplete", str(exc), exit_code=2, extra={**extra, **result})
+        C.emit_error(VERB, "outside_incomplete", str(exc), exit_code=2, extra={**extra, **result, **exc.details})
     except Unreadable as exc:
         C.emit_error(VERB, "outside_unreadable", str(exc), exit_code=2, extra={**extra, **result})
     result["complete"] = True

@@ -90,6 +90,19 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
                      if created else worker.setdefault("starting_since", time.time()))
             if time.time() - began >= START_DEADLINE_S:
                 lifecycle = "failed"
+        if lifecycle == "failed" and worker.get("infra_held"):
+            # The local start bound stays fixed, but a held observation must
+            # recheck the actual pane instead of repeatedly declaring it failed.
+            lifecycle = "running"
+        if lifecycle == "failed" and F.held(worker.get("observed_at", time.time())):
+            if not worker.get("infra_held"):
+                worker["infra_episode"] = worker.get("infra_episode", 0) + 1
+                add(entry, f"infra-start:{worker['infra_episode']}", "infrastructure_hold", {
+                    "target": entry.get("pane_id") or entry["name"],
+                    **F.fields(F.INFRASTRUCTURE_HELD)})
+                worker["infra_held"] = True
+                worker["observed_at"] = time.time()
+            continue
         if lifecycle == "failed":
             add(entry, "failed", "failed", {"target": entry.get("pane_id") or entry["name"],
                 **F.fields(F.normalize(condition="failed"))})
@@ -102,7 +115,10 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
         if not observe_panes:
             continue
         target = entry.get("pane_id") or entry["name"]
+        since = worker.get("observed_at", time.time())
         call = C.run_herdr(["agent", "get", target], get_timeout_s)
+        observed_at = time.time()
+        worker["observed_at"] = observed_at
         # Reconcile disk again after a slow pane call before interpreting its verdict.
         lines = status_lines(status_file, worker)
         if result_ready(call):
@@ -112,6 +128,17 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
             continue
         failure = F.observation(call)
         status = None
+        if failure in (F.WORKER_GONE, F.TRANSIENT_FAILURE) and F.held(since, observed_at):
+            # Leave the attempt live. The next scan rechecks its report and pane;
+            # temporal overlap is evidence for a hold, never a diagnosis.
+            if not worker.get("infra_held"):
+                worker["infra_episode"] = worker.get("infra_episode", 0) + 1
+                add(entry, f"infra-failure:{worker['infra_episode']}", "infrastructure_hold", {
+                    "target": target, "observed_failure": failure,
+                    "since": since, "observed_at": observed_at,
+                    **F.fields(F.INFRASTRUCTURE_HELD)})
+                worker["infra_held"] = True
+            continue
         if failure is not None:
             if F.starting_pending(call, lifecycle):
                 continue
@@ -140,6 +167,7 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
                         {"code": C.error_code(call), "target": target, **F.fields(failure)})
                 continue
         worker.pop("error", None)
+        worker.pop("infra_held", None)
         if status is None:
             status = ((call["json"].get("result") or {}).get("agent") or {}).get("agent_status")
         if status == "working":

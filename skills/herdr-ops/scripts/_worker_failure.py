@@ -6,12 +6,39 @@ turns them into a durable stop state using the round's retry count.
 """
 from __future__ import annotations
 
+import importlib.util
+from pathlib import Path
+import time
+
+_INFRA = None
+
+
+def infrastructure():
+    global _INFRA
+    if _INFRA is None:
+        path = Path(__file__).resolve().parents[3] / "harness/infrastructure/monitor.py"
+        spec = importlib.util.spec_from_file_location("herdr_infrastructure_monitor", path)
+        _INFRA = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_INFRA)
+    return _INFRA
+
+
+def excluded(since, until=None):
+    return infrastructure().work_excluded(since, time.time() if until is None else until)
+
+
+def held(since, until=None):
+    until = time.time() if until is None else until
+    return excluded(since, until) > 0 or infrastructure().active(until)
+
+
 WORKER_GONE = "WORKER_GONE"
 TRANSIENT_FAILURE = "TRANSIENT_FAILURE"
 WORKER_BLOCKED = "WORKER_BLOCKED"
 NEEDS_DECISION = "NEEDS_DECISION"
+INFRASTRUCTURE_HELD = "INFRASTRUCTURE_HELD"
 TERMINAL_REFUSAL = "TERMINAL_REFUSAL"
-EVENTS = {WORKER_GONE, TRANSIENT_FAILURE, WORKER_BLOCKED, NEEDS_DECISION, TERMINAL_REFUSAL}
+EVENTS = {INFRASTRUCTURE_HELD, WORKER_GONE, TRANSIENT_FAILURE, WORKER_BLOCKED, NEEDS_DECISION, TERMINAL_REFUSAL}
 GONE_CODES = {"agent_not_found", "agent_name_not_found", "agent_not_running", "pane_not_found", "tab_not_found", "target_not_found"}
 DEAD_STATUSES = {"dead", "died", "exited", "failed", "stopped", "terminated"}
 TRANSIENT_CODES = {"timeout", "socket_error", "server_down", "herdr_missing", "unparseable", "oserror",
@@ -69,7 +96,7 @@ def observation(call, *, bound=True):
 
 def fields(event):
     return {"failure_event": event,
-            "recoverable": event in (WORKER_GONE, TRANSIENT_FAILURE, WORKER_BLOCKED)}
+            "recoverable": event in (WORKER_GONE, TRANSIENT_FAILURE, WORKER_BLOCKED, INFRASTRUCTURE_HELD)}
 
 
 def child_event(error, returncode=1, script=None):
@@ -92,12 +119,18 @@ def policy(event, retry_count=0):
     event = normalize(condition=event)
     if event == NEEDS_DECISION:
         return "needs_decision"
-    if event in (WORKER_GONE, TRANSIENT_FAILURE, WORKER_BLOCKED):
+    if event == WORKER_BLOCKED:
+        return "blocked"
+    if event == INFRASTRUCTURE_HELD:
+        return "infrastructure_hold"
+    if event in (WORKER_GONE, TRANSIENT_FAILURE):
         return "exhausted" if retry_count else "died"
     return "terminal"
 
 
 NEXT = {
+    "blocked": "Input or permission approval is required; resolve it externally, then use --resume. Approval is never automated.",
+    "infrastructure_hold": "Failure overlaps a recorded outage or sleep; after recovery use --retry to recheck existing work without spending the normal retry.",
     "needs_decision": "Record an answer for the question key with --resolve-key, then use --resume.",
     "died": "Retry this round once with --retry, preserving its number and commits.",
     "exhausted": "The session handles the exhausted row; no resume or retry is allowed in this round directory.",
@@ -112,7 +145,7 @@ def persist_stop(record, error, event):
         error = {"code": "round_retry_exhausted", "message": "this round's retry failed; the session handles the exhausted row",
                  "cause": error, **fields(event)}
     error.update(stop_state=state, next=NEXT[state])
-    record.update(stop_state=state, error=error, exit_code=12 if state == "needs_decision" else 2)
+    record.update(stop_state=state, error=error, exit_code=12 if state in ("needs_decision", "blocked") else 2)
     if state == "needs_decision":
         record["question"] = next(q for q in error["questions"] if q["kind"] == "needs_decision")
         record["verdict"] = "needs_decision"
@@ -164,10 +197,10 @@ def refusal(error, event):
     """Restore an already persisted state without treating it as a new event."""
     recorded = error.get("stop_state")
     if recorded in NEXT and recorded == event:
-        return child_event(error), recorded, 12 if recorded == "needs_decision" else 2
+        return child_event(error), recorded, 12 if recorded in ("needs_decision", "blocked") else 2
     event = normalize(condition=event)
     state = policy(event)
-    return event, state, 12 if state == "needs_decision" else 2
+    return event, state, 12 if state in ("needs_decision", "blocked") else 2
 
 
 def startup_blocked(error):

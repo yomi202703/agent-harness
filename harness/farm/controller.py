@@ -276,7 +276,7 @@ class Controller:
     def actionable(self, state):
         if state["state"] == "running":
             return True
-        if state["state"] != "waiting" or state.get("resume_kind") not in (12, 14):
+        if state["state"] != "waiting" or state.get("resume_kind") not in (12, 14, "blocked", "infrastructure_hold"):
             return False
         return any(i.get("id") == state.get("input") and i.get("status") == "answered"
                    for i in V.input_records(self.root))
@@ -366,7 +366,7 @@ class Controller:
             match = re.search(r"\[key=([^\]]+)\]", text)
             recipient = "session" if match and match[1].startswith("outside-owned") else "owner"
             condition = ["question", question.get("question_key", ""), text]
-            resume_kind = 12
+            resume_kind = "blocked" if record.get("stop_state") == "blocked" else 12
         elif record and code == 14:
             text = "left_behind: the session must change the approach"
             evidence["left_behind_items"] = record.get("left_behind_items", [])
@@ -376,6 +376,9 @@ class Controller:
             refusal = stdout.get("error", stdout)
             text = (record.get("error", {}).get("message") or record.get("stop_state") or "round stopped") if record else refusal.get("message", "round refused without a matching record")
             condition = ["round-stop", record.get("stop_state"), record.get("error", {}).get("code")] if record else ["refusal", refusal.get("code", refusal)]
+            if record and record.get("stop_state") == "infrastructure_hold":
+                resume_kind = "infrastructure_hold"
+                text += "; after infrastructure recovers, acknowledge to recheck existing work without spending a retry"
         item = self.escalate(state["row"], lane, condition, text, evidence, recipient)
         state.update(state="waiting", input=item["id"], resume_kind=resume_kind)
         self.save(lane, state)
@@ -434,7 +437,7 @@ class Controller:
         flags = state.get("flags", [])
         if state["state"] == "waiting":
             item = next((i for i in V.input_records(self.root) if i.get("id") == state.get("input")), None)
-            if not item or item.get("status") != "answered" or state.get("resume_kind") not in (12, 14):
+            if not item or item.get("status") != "answered" or state.get("resume_kind") not in (12, 14, "blocked", "infrastructure_hold"):
                 return
             if state["resume_kind"] == 12:
                 record = self.history(state)[-1]
@@ -451,6 +454,10 @@ class Controller:
                     self.save(lane, state)
                     return
                 flags = ["--resume"]
+            elif state["resume_kind"] in ("blocked", "infrastructure_hold"):
+                # An acknowledgement only rechecks state. It never sends an
+                # answer into an agent's permission prompt or resends its brief.
+                flags = ["--resume" if state["resume_kind"] == "blocked" else "--retry"]
             else:
                 brief = Path(self.words(item)).expanduser()
                 if not brief.is_absolute():

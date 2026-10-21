@@ -97,6 +97,15 @@ Do not add kept tests.
 
 Owned paths re-derived on readmission: Name every file the work touches in Scope, so ownership is derived instead of hand-written.
 
+Implemented in lane `034625-2`:
+
+- `harness/infrastructure/monitor.py` now exposes clipped union exclusions and a shared read-only API. A confirmed outage resumes at a failed wake probe while sleep stays a separate interval. `AGENT_HARNESS_INFRA_STATE_DIR` isolates the shared store for checks.
+- `skills/herdr-ops/scripts/_worker_failure.py`, `wait_any.py`, and `round.py` persist infrastructure holds separately from agent failures, preserve the normal retry on recovery, recheck existing reports and agents, and extend writer/reviewer work deadlines. Blocked workers return for external input or approval with no counted retry.
+- `skills/herdr-ops/scripts/outside_check.py` and `skills/chatgpt-app/scripts/client.py` retain structured failure detail, full diagnostics and conversation IDs. ChatGPT work waits exclude recorded intervals, and per-turn request records resume issued requests with fetch. HTTP 429 remains separate from infrastructure holds.
+- `harness/farm/controller.py` routes blocked and held recovery without delivering approval text. `harness/config/infrastructure-monitor.md` and `skills/herdr-ops/SKILL.md` document these entry points and states.
+- The named Acceptance passed (1,800 work seconds, zero local seconds, all 31 existing herdr guards). Disposable checks covered interval clipping and overlap, held sleep failures, live/report recovery, retry preservation, deadline extension, ChatGPT diagnostic transport and fetch-only continuation, HTTP 429, and controller routing. No kept tests were added.
+
+
 ## Source text
 
 # Infrastructure failures do not spend retries (Phase 2)

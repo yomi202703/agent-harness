@@ -194,11 +194,11 @@ def observe(directory: Path, args: argparse.Namespace) -> dict:
                                "end": checked_at})
 
         outage = previous.get("outage")
-        # Neither a failure streak nor a confirmed outage continues across sleep
-        # or a reboot, so the unobserved gap never becomes part of an outage. An
-        # open outage ends where the gap starts: the sleep start, or the last
-        # observation of the previous boot.
+        # Split confirmed outages at sleep and reboot boundaries so an
+        # unobserved gap is never labelled as network failure. A failed wake
+        # probe can resume a previously confirmed outage at wake.
         streak = not events
+        confirmed_before_sleep = bool(outage and events and events[0]["kind"] == "sleep")
         if events and outage is not None:
             gap_start = events[0].get("start", previous["checked_at"])
             end = max(timestamp(gap_start), timestamp(outage["start"]))
@@ -210,7 +210,10 @@ def observe(directory: Path, args: argparse.Namespace) -> dict:
                 events.append(dict(outage, end=checked_at))
             state.update(network="ONLINE", failed_probes=0, first_failure=None, outage=None)
         else:
-            failed = (previous.get("failed_probes", 0) if streak else 0) + 1
+            # A confirmed outage on both sides of sleep resumes at wake,
+            # without labelling the unobserved sleep itself a network outage.
+            failed = (previous.get("failed_probes", 0) if streak else
+                      2 if confirmed_before_sleep else 0) + 1
             first_failure = (previous.get("first_failure") if streak else None) or checked_at
             state.update(failed_probes=failed, first_failure=first_failure)
             if failed >= 3:
@@ -233,22 +236,83 @@ def status(directory: Path, now: dt.datetime) -> dict:
     return state
 
 
+def state_directory() -> Path:
+    """Shared store; an override isolates one-off checks and harness instances."""
+    return Path(os.environ.get("AGENT_HARNESS_INFRA_STATE_DIR", DEFAULT_STATE_DIR))
+
+
+def intervals(directory: Path, since: dt.datetime, until: dt.datetime) -> list[tuple]:
+    """Read recorded work exclusions only; no probes or cause inference."""
+    if until < since:
+        raise ValueError("until must not precede since")
+    try:
+        lines = (directory / "history.jsonl").read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return []
+    spans = []
+    for line in lines:
+        try:
+            event = json.loads(line)
+            if event["kind"] not in ("network", "sleep"):
+                continue
+            start = max(since, timestamp(event["start"]))
+            end = min(until, timestamp(event["end"]) if event.get("end") else until)
+            if end > start:
+                spans.append((start, end))
+        except (ValueError, TypeError, KeyError):
+            continue  # damaged history lines do not hide subsequent observations
+    merged = []
+    for start, end in sorted(spans):
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
+        else:
+            merged.append((start, end))
+    return merged
+
+
+def excluded(directory: Path, since: dt.datetime, until: dt.datetime, kind="work") -> dict:
+    if until < since:
+        raise ValueError("until must not precede since")
+    spans = intervals(directory, since, until) if kind == "work" else []
+    return {"excluded_seconds": sum((end - start).total_seconds() for start, end in spans)}
+
+
+def work_excluded(since: float, until: float) -> float:
+    return excluded(state_directory(), dt.datetime.fromtimestamp(since, dt.timezone.utc),
+                    dt.datetime.fromtimestamp(until, dt.timezone.utc))["excluded_seconds"]
+
+
+def active(now: float) -> bool:
+    # A closed sleep interval is historical; only a recorded open outage holds
+    # recovery now. A missing monitor is not evidence of an outage.
+    instant = dt.datetime.fromtimestamp(now, dt.timezone.utc)
+    return bool(intervals(state_directory(), instant, instant + dt.timedelta(microseconds=1)))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     for command in ("once", "status"):
         subparser = commands.add_parser(command)
-        subparser.add_argument("--state-dir", type=Path, default=DEFAULT_STATE_DIR)
+        subparser.add_argument("--state-dir", type=Path, default=state_directory())
         subparser.add_argument("--now", type=timestamp, help="timezone-qualified ISO8601 time")
         if command == "once":
             subparser.add_argument("--probe", choices=("ok", "fail"))
             subparser.add_argument("--continuous", type=seconds)
             subparser.add_argument("--awake", type=seconds)
             subparser.add_argument("--boot-id")
+    subparser = commands.add_parser("excluded")
+    subparser.add_argument("--state-dir", type=Path, default=state_directory())
+    subparser.add_argument("--since", type=timestamp, required=True)
+    subparser.add_argument("--until", type=timestamp, required=True)
+    subparser.add_argument("--kind", choices=("work", "local"), required=True)
     args = parser.parse_args()
     try:
-        result = (observe(args.state_dir, args) if args.command == "once" else
-                  status(args.state_dir, args.now or dt.datetime.now(dt.timezone.utc)))
+        if args.command == "excluded":
+            result = excluded(args.state_dir, args.since, args.until, args.kind)
+        else:
+            result = (observe(args.state_dir, args) if args.command == "once" else
+                      status(args.state_dir, args.now or dt.datetime.now(dt.timezone.utc)))
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(2, f"monitor: {error}\n")
     print(json.dumps(result, sort_keys=True))

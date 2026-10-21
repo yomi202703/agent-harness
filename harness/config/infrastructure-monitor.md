@@ -15,7 +15,9 @@ null `checked_at` and `boot_id`.
 Three failed probes confirm an outage beginning at the first failure. One
 successful probe closes it. One or two failures followed by success create no
 outage. Observation gaps alone never count as failed probes, and a sleep
-interval or reboot restarts an unconfirmed failure streak. Each confirmed
+interval or reboot restarts an unconfirmed failure streak. A confirmed outage
+is split around sleep; a failed wake probe resumes it at wake without counting
+the unobserved sleep as a network outage. Each confirmed
 outage has one JSONL history record with `end: null` until recovery; recovery
 atomically replaces that record with its end time. Sleep intervals and reboot
 events have their own records. A pending-observation journal and stable event
@@ -49,7 +51,25 @@ machine state outside this tree, so the owner runs these steps once, after this
 monitor lands on main; no harness command installs it. Until then no observation
 is scheduled and `status` reports `UNKNOWN`, never a stale `ONLINE`. It schedules observations
 while the user is logged in; reboot detection happens on the first observation
-after login. Installing it does not change worker timeout or retry policy.
+after login.
+
+`monitor.py excluded --state-dir DIR --since ISO8601 --until ISO8601 --kind work`
+returns the union of recorded network and sleep intervals clipped to that window,
+as `excluded_seconds`. Open network intervals run through `--until`; reboot events
+are not exclusions. `--kind local` returns zero. The reader never probes.
+`AGENT_HARNESS_INFRA_STATE_DIR` overrides the shared directory for the monitor and
+its consumers, including isolated checks.
+
+Writer/reviewer deadlines in `round.py` and ChatGPT outside-check work deadlines
+exclude those recorded seconds. Local commands and herdr calls keep their local
+timeouts. A failure overlapping a recorded interval is held as
+`infrastructure_hold`; after recovery, `round.py --retry` rechecks the existing
+report and worker without spending the normal retry. It preserves an existing
+live attempt and its deadline. Overlap does not establish a cause.
+A herdr `blocked` worker returns exit 12 with stop state `blocked`; resolve input
+or approval externally and use `--resume`. No permission is approved automatically.
+ChatGPT turn records preserve issued IDs, full failure details and completion;
+an incomplete outside check resumes issued requests by fetching the same ID.
 
 Clock semantics follow Apple's
 [Mach clock declarations](https://github.com/apple/darwin-xnu/blob/main/osfmk/mach/mach_time.h)

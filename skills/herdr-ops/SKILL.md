@@ -67,10 +67,13 @@ Only an unfinished living worker receives a replay of the latest answers; a
 gone worker with no report is `died` before the counted retry and `exhausted`
 when that retry is spent; a replacement receives the records
 in its brief.
-Recovery follows the persisted `stop_state` in the round record. Only
-`needs_decision` returns exit 12 and accepts `--resume`, after the recorded
-question revision has a durable answer. Resume uses completion evidence first,
-then replays only if work is unfinished.
+Recovery follows the persisted `stop_state` in the round record.
+`needs_decision` returns exit 12 and accepts `--resume` after the recorded
+question revision has a durable answer. A herdr `blocked` worker also returns
+exit 12, with stop state `blocked`; resolve its input or approval externally,
+then `--resume` rechecks it without sending permission approval or spending a
+retry. Resume uses completion evidence first, then replays only if work is
+unfinished.
 Worker observations share one normalizer and one recovery policy: a vanished
 ledger-bound worker is never a terminal bad target, including during brief
 delivery to a replacement. The round record saves the normalized `failure_event`
@@ -80,12 +83,19 @@ unspent, `exhausted` if spent, both exit 2. Only `died` permits the one counted
 `--retry` on the same record and round number. A controller lost without an
 outcome follows that retry path too. Retry preserves commits and completed
 writer work, and closes every tab in the round's ledger before a replacement
-spawn. `exhausted` (the retry is spent) and `terminal` (a named cause an answer
+spawn. Failures overlapping recorded network outages or sleep return exit 2 with
+`infrastructure_hold`; after recovery `--retry` rechecks the existing report and
+worker without spending the normal retry. A live attempt is preserved. Temporal
+overlap does not establish a cause. Writer/reviewer deadlines and ChatGPT outside
+work waits exclude the union of those recorded intervals; local command and herdr
+call timeouts keep their limits. HTTP 429 is a separate failure, and issued
+ChatGPT requests resume by fetching their saved conversation IDs.
+`exhausted` (the retry is spent) and `terminal` (a named cause an answer
 or retry cannot fix) return exit 2 and accept neither recovery flag; the session
 handles exhausted rows. `--timeout-ms` defaults to 3600000 per writer/reviewer;
 timeout recovery does not allocate a new round.
 Exit 0 means done, 10 changes-needed, 11 blocking (failing acceptance
-included), 12 needs_decision, 14 left_behind for the session, 2 an error/refusal. Follow `detail_path` for the complete record when stdout overflows.
+included), 12 needs_decision or blocked, 14 left_behind for the session, 2 an error/refusal. Follow `detail_path` for the complete record when stdout overflows.
 For bare workers, parallel assignments or recovery outside a completed round,
 use spawn/deliver/wait/cleanup directly; read `reference/ops/multiwait.md` for
 batches, re-arm, ack and keyed answers. `wait_report.py` is diagnostic only.
