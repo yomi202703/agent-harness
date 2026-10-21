@@ -11,25 +11,57 @@ from pathlib import Path
 import time
 
 _INFRA = None
+# The monitor observes every 60 s and records a sleep only at its first
+# observation after wake, so a failure seen right after wake waits this long.
+SETTLE_S = 90
 
 
 def infrastructure():
+    """The monitor beside this tree, or None: a missing monitor is no outage."""
     global _INFRA
     if _INFRA is None:
         path = Path(__file__).resolve().parents[3] / "harness/infrastructure/monitor.py"
-        spec = importlib.util.spec_from_file_location("herdr_infrastructure_monitor", path)
-        _INFRA = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(_INFRA)
-    return _INFRA
+        try:
+            spec = importlib.util.spec_from_file_location("herdr_infrastructure_monitor", path)
+            _INFRA = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(_INFRA)
+        except (OSError, ImportError, SyntaxError, AttributeError):
+            _INFRA = False
+    return _INFRA or None
 
 
 def excluded(since, until=None):
-    return infrastructure().work_excluded(since, time.time() if until is None else until)
-
-
-def held(since, until=None):
+    monitor = infrastructure()
     until = time.time() if until is None else until
-    return excluded(since, until) > 0 or infrastructure().active(until)
+    try:
+        # A backward clock step after wake is an empty window, not an error.
+        return monitor.work_excluded(since, max(since, until)) if monitor else 0.0
+    except (OSError, ValueError):
+        return 0.0
+
+
+def active(now=None):
+    monitor = infrastructure()
+    try:
+        return bool(monitor) and monitor.active(time.time() if now is None else now)
+    except (OSError, ValueError):
+        return False
+
+
+def recorded_through(at):
+    """False only while a running monitor has not yet observed after `at`."""
+    monitor = infrastructure()
+    try:
+        return not monitor or monitor.observed_since(at) is not False
+    except (OSError, ValueError, TypeError):
+        return True
+
+
+def held(since, until=None, settle=False):
+    until = time.time() if until is None else until
+    while settle and not recorded_through(until) and time.time() - until < SETTLE_S:
+        time.sleep(5)
+    return excluded(since, until) > 0 or active(until)
 
 
 WORKER_GONE = "WORKER_GONE"

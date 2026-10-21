@@ -295,6 +295,14 @@ def active(now: float) -> bool:
     return bool(intervals(state_directory(), instant, instant + dt.timedelta(microseconds=1)))
 
 
+def observed_since(at: float) -> bool | None:
+    """Whether an observation exists at or after `at`; None if none was ever made."""
+    checked = read_state(state_directory()).get("checked_at")
+    if checked is None:
+        return None
+    return timestamp(checked).timestamp() >= at
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
