@@ -42,6 +42,10 @@ Finished behaviour:
 
 `python3 -c 'import sys,tempfile,subprocess as s,pathlib as p;sys.path.insert(0,"scripts");import skillctl as k;t=p.Path(tempfile.mkdtemp())/"SKILL.md";t.write_text("x (d-ah-20261003-084907)\n");assert k.decision_id_errors(t);assert not k.decision_id_errors(p.Path("skills/herdr-ops/SKILL.md"));assert "skillctl.py validate --all" in p.Path("scripts/git-hooks/pre-commit").read_text();sys.exit(s.run([sys.executable,"scripts/skillctl.py","validate","--all"]).returncode)'`
 
+## Execution notes
+
+Reconciliation 7df157802938dc0f7995883afd02abbbddbe883f t-ah-20261020-010451 DONE: Landed 010451-1 at 6da791277d29c932caa1335b4934c7b1688b0253
+
 ## Source text
 
 # Skill SKILL.md and README files carry no decision ids
