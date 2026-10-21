@@ -42,7 +42,7 @@
 {"id": "t-ah-20261020-024348", "spec": "docs/specs/retired-skill-live-names.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261020-030831", "spec": "docs/specs/controller-placeholder-and-answers.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261020-032005", "spec": "docs/specs/todo-drop.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
-{"id": "t-ah-20261020-032829", "spec": "docs/specs/chatgpt-app-fetch-429.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
+{"id": "t-ah-20261020-032829", "spec": "docs/specs/chatgpt-app-fetch-429.md", "status": "waiting_owner", "p": 2, "depends_on": [], "reason": "LANDING: Land lane 032829-1 at 586a2cfa466e93628750c7695f0a7ddad7ceef74"}
 {"id": "t-ah-20261020-034625", "spec": "docs/specs/infra-failure-phase2.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261020-034711", "spec": "docs/specs/infra-failure-phase3.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261020-035535", "spec": "docs/specs/chatgpt-app-request-volume.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
