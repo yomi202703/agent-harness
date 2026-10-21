@@ -412,7 +412,7 @@ def ask_chatgpt(text, timeout, out_dir, session):
     except (OSError, ValueError) as exc:
         raise Incomplete(f"cannot read saved ChatGPT request; will not resend: {exc}",
                          {"failure_detail": client.failure_detail(None, str(exc),
-                             meta=client.read_meta(meta), issued_id=session.get("id"))}) from None
+                             meta=client.read_meta(meta), known_id=session.get("id"))}) from None
     if saved is not None and (not isinstance(saved, dict)
             or saved.get("state") not in ("sending", "issued", "complete", "not_sent")
             or not isinstance(saved.get("session"), dict)
@@ -420,17 +420,33 @@ def ask_chatgpt(text, timeout, out_dir, session):
         raise Incomplete("saved ChatGPT request is invalid or belongs to different material; will not resend")
     if saved:
         session.update(saved["session"])
-    # An interrupted send with no issuance proof is uncertain, never permission
-    # to send again. Known issued requests resume with fetch alone.
+    # A send interrupted before proof resumes with fetch when it was issued. A
+    # first message with no issued id may be sent again, as before; a reply is
+    # sent again only when the conversation proves it never stored it.
     if saved and saved["state"] == "sending":
         detail = client.failure_detail(None, "interrupted send; inspect its attempt before resubmitting",
-                                       meta=client.read_meta(meta), issued_id=session.get("id"))
-        conv = detail["conversation_id"]
-        if not conv:
-            raise Incomplete("ChatGPT send outcome is unknown", {"failure_detail": detail})
-        session["id"] = conv
-        session["sends"] = saved["expected_sends"]
-        saved.update(state="issued", session=dict(session))
+                                       meta=client.read_meta(meta), known_id=session.get("id"))
+        state = "issued" if detail["send_state"] == "issued" else None
+        if state is None and not session.get("id"):
+            state = "not_sent"
+        elif state is None:
+            try:
+                code, out, _ = run_process(client.fetch_command(session["id"], ask=ask),
+                                           timeout=max(1, min(left(), 120)))
+            except (OSError, subprocess.TimeoutExpired):
+                code, out = None, ""
+            stored = len((client.read_fetch(out) or {}).get("turns") or []) if code == 0 else None
+            # Exit 11 is an unsettled latest reply; the earlier turn had settled.
+            if code == CHATGPT_ISSUED_UNSETTLED or stored == saved["expected_sends"]:
+                state = "issued"
+            elif stored == saved["expected_sends"] - 1:
+                state = "not_sent"
+            else:
+                raise Incomplete("ChatGPT send outcome is unknown", {"failure_detail": detail})
+        if state == "issued":
+            session["id"] = detail["conversation_id"]
+            session["sends"] = saved["expected_sends"]
+        saved.update(state=state, session=dict(session))
         R.atomic_json(request, saved)
 
     def persist(state, **extra):
@@ -441,7 +457,7 @@ def ask_chatgpt(text, timeout, out_dir, session):
 
     def fail(detail, message):
         details = {"failure_detail": detail}
-        if detail["kind"] != "http_429" and F.held(started):
+        if detail["kind"] != "http_429" and F.held(started, settle=True):
             details.update(F.fields(F.INFRASTRUCTURE_HELD))
         raise Incomplete(message, details)
 
@@ -486,7 +502,7 @@ def ask_chatgpt(text, timeout, out_dir, session):
         metadata = client.read_meta(meta)
         conversation = client.conversation_id(out) or (metadata or {}).get("conversation_id")
         detail = client.failure_detail(code, err, out, meta=metadata,
-                                       issued_id=session.get("id"), timed_out=timed_out)
+                                       known_id=session.get("id"), timed_out=timed_out)
         if session.get("id") and conversation and conversation != session["id"]:
             fail(detail, "chatgpt-app reply changed the conversation id")
         if conversation:
@@ -655,7 +671,7 @@ def rally(client, args, header, files, summary, out_dir, result):
                         raise
                     raise Incomplete(f"ChatGPT request state failed: {exc}", {
                         "failure_detail": load_chatgpt().failure_detail(None, str(exc),
-                            issued_id=session.get("id"))}) from None
+                            known_id=session.get("id"))}) from None
                 sent.update(supplied_paths)
                 answer_path = turn_dir / "answer.txt"
                 answer_path.write_text(raw, encoding="utf-8")
