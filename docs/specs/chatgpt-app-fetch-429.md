@@ -48,6 +48,10 @@ Do not add kept tests.
 
 `env -u CHATGPT_APP_E2E python3 -m pytest -q -p no:cacheprovider skills/chatgpt-app/scripts/tests`
 
+## Execution notes
+
+Reconciliation 4c15654fdee5e667b2e32b25e8707e381a819a72 t-ah-20261020-032829 DONE: Landed 032829-1 at 586a2cfa466e93628750c7695f0a7ddad7ceef74
+
 ## Source text
 
 # chatgpt-app fetch stuck on HTTP 429
