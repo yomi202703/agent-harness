@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Direct ChatGPT desktop CLI. Agents use agent.py; outcomes.py owns exits."""
 import contextlib
+import contextvars
 import ctypes
 import fcntl
 import hashlib
@@ -1160,7 +1161,7 @@ def is_managed(port):
     return f"--user-data-dir={managed_profile(port)}" in cmd
 
 
-def grow(max_instances=DEFAULT_MAX_INSTANCES, wait_s=40):
+def grow(max_instances=DEFAULT_MAX_INSTANCES, wait_s=40, inspection=False):
     """Start one more inactive managed instance for a caller with nowhere to run.
 
     Several sessions reach this at once, so the cap check, the choice of port
@@ -1172,9 +1173,29 @@ def grow(max_instances=DEFAULT_MAX_INSTANCES, wait_s=40):
     instance its neighbour started, and claims a window there instead.
     """
     grow.quitting = []
+    grow.claimed = None
     alloc = WindowLock(0, "allocate")
     alloc.acquire(block=True)
     try:
+        if inspection:
+            # Another allocator may have started or freed a worker while we
+            # waited for this lock. Claim it before considering another start.
+            for scan in worker_ports(inspection=True):
+                lifecycle = WindowLock(scan, "lifecycle")
+                lifecycle.acquire(block=True)
+                try:
+                    if not _takeable(scan, inspection=True):
+                        continue
+                    try:
+                        windows = chat_targets(scan)
+                    except OSError:
+                        continue
+                    grow.claimed = _claim_from(scan, windows, None, inspection=True)
+                    if grow.claimed:
+                        mark_used(scan)
+                        return scan, "reused a ready running managed instance"
+                finally:
+                    lifecycle.release()
         if len(managed_ports()) >= max_instances:
             return None, f"already at --max-instances {max_instances}"
         for port in MANAGED_PORTS:
@@ -1553,8 +1574,8 @@ def _quit_with_helpers(port, wipe=False, wait_s=15):
 def reap_once(idle_s=IDLE_SECONDS):
     """Quit idle or restart-pending managed instances. Returns the ports quit.
 
-    Sends leave shutdown to this detached reaper so it cannot delay their
-    return past --timeout. A fetch still quits its free instance directly.
+    Sends and fetches leave shutdown to this detached reaper, allowing the
+    next operation to reuse a ready instance without another startup.
     """
     return [port for port in managed_ports()
             if is_managed(port) and not signing_in(port)
@@ -1638,6 +1659,9 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
         # Unpinned, only the managed instances on their own homes: never the
         # owner's app (worker_ports). Pinned, the one port named.
         ports = [port] if pinned or window else worker_ports(inspection)
+        if inspection and not (pinned or window) and not ports:
+            reason = ("no running managed instance" if not managed_ports() else
+                      "running managed instances are signing in or have no verified home")
         signed_out = None
         for scan in ports:
             lifecycle = WindowLock(scan, "lifecycle")
@@ -1700,11 +1724,18 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
             # Again once the reaper may have taken a restart-pending instance
             # down: there may be room for a clean one now, or once the
             # process of one still quitting has gone.
-            new_port, msg = grow(max_instances)
+            if inspection:
+                new_port, msg = grow(max_instances, inspection=True)
+                if grow.claimed:
+                    return grow.claimed
+            else:
+                new_port, msg = grow(max_instances)
             grown = new_port is None
             alive = len(managed_ports())
             quitting = list(getattr(grow, "quitting", ()))
             if new_port:
+                if inspection:
+                    msg += f"; no ready running managed window: {reason}"
                 print(f"chatgpt-app: {msg}", file=sys.stderr)
                 continue
             reason = f"{reason}; {msg}"
@@ -2227,6 +2258,50 @@ READ_RETRY_MAX_S = 60
 READ_FALLBACK_S = 300
 
 
+class ReadRetry:
+    """One counter and not-before schedule across every read in a fetch."""
+
+    def __init__(self):
+        self.attempt = 0
+        self.delay = READ_RETRY_FIRST_S
+        self.next_read = 0
+        self.last_wait = 0
+        self.retry_after = 0
+        self.status = None
+
+    def failed(self, status, retry_after):
+        self.attempt += 1
+        self.status = status
+        self.retry_after = retry_after
+        self.last_wait = max(self.delay, retry_after)
+        self.next_read = time.monotonic() + self.last_wait
+        self.delay = min(self.delay * 2, READ_RETRY_MAX_S)
+
+    def wait_seconds(self):
+        # The server's Retry-After when it sent one, else the full last
+        # backoff interval: never an immediate retry instruction.
+        return math.ceil(max(1, self.retry_after or self.last_wait))
+
+
+_fetch_read_retry = contextvars.ContextVar("fetch_read_retry", default=None)
+
+
+@contextlib.contextmanager
+def fetch_read_retries():
+    retry = ReadRetry()
+    main.fetch_reads = retry  # Retain evidence through deadline unwinding.
+    token = _fetch_read_retry.set(retry)
+    try:
+        yield
+    finally:
+        _fetch_read_retry.reset(token)
+
+
+def fetch_timeout_code():
+    retry = getattr(main, "fetch_reads", None)
+    return 12 if retry is not None and retry.status == 429 else 11
+
+
 def app_get(ws, route, conv):
     """Read through the app; retry transient HTTP failures, never a send.
 
@@ -2236,21 +2311,21 @@ def app_get(ws, route, conv):
     deadline = cdp._bound
     if deadline is None:
         deadline = time.monotonic() + READ_FALLBACK_S
-    delay, attempt = READ_RETRY_FIRST_S, 0
+    retry = _fetch_read_retry.get() or ReadRetry()
     with cdp.bounded(deadline):
         while True:
+            while retry.next_read > time.monotonic():
+                pause(retry.next_read - time.monotonic())
             cdp._left()
             body, err, status, retry_after = _app_get_once(ws, route, conv)
             if not err or status not in READ_RETRY_STATUSES:
+                retry.status = None
                 return body, err
-            attempt += 1
-            wait = max(delay, retry_after)
+            retry.failed(status, retry_after)
             reason = "network failure" if status == "network" else f"HTTP {status}"
             print(f"chatgpt-app: {reason} on {route}; read retry "
-                  f"{attempt} in {wait:.1f}s (within the deadline)",
+                  f"{retry.attempt} in {retry.last_wait:.1f}s (within the deadline)",
                   file=sys.stderr)
-            pause(wait)
-            delay = min(delay * 2, READ_RETRY_MAX_S)
 
 
 def _app_get_once(ws, route, conv):
@@ -3841,6 +3916,7 @@ def fetch_history_turns(graph):
     return turns, None, err
 
 
+@fetch_read_retries()
 def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                        max_instances=DEFAULT_MAX_INSTANCES,
                        timeout=DEFAULT_TIMEOUT):
@@ -3857,8 +3933,10 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
     d-ah-20261016-114849: an id is issued before its reply settles, so the
     fetch asks again every FETCH_EVERY_S while the reply is still being
     written or the conversation moved during the read, until `timeout`
-    seconds of reading have passed. Reads keep app_get's backoff and
-    Retry-After. Then `unsettled` is True with the last reason: the reply
+    seconds of reading have passed. All reads share app_get's retry count,
+    backoff and Retry-After schedule. Rate limiting ends with no snapshot
+    and its own CLI outcome. Otherwise `unsettled` is True with the last
+    reason: the reply
     is not proven settled, which is neither a refusal nor a reply. A graph
     that is not one whole tree, or a request service that failed in a way
     app_get does not retry, ends the fetch at once (`unsettled` False).
@@ -3925,6 +4003,10 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
                         return None, (f"conversation {conv} was not returned: "
                                       f"{err}"), scan, target.get("id"), False
         except TimeoutError:
+            if fetch_timeout_code() == 12:
+                return None, (f"conversation {conv} was not returned: HTTP 429 "
+                              "blocked conversation reading until the deadline"), \
+                    scan, target.get("id"), False
             reason = f" (last: {err})" if err else ""
             return None, (f"conversation {conv} was not returned: its reply "
                           f"had not settled when the fetch's {timeout} s of "
@@ -4576,6 +4658,7 @@ def main(argv=None):
     started = time.monotonic()
     main.outcome = {}
     main.clock = None
+    main.fetch_reads = None
     args = list(sys.argv[1:] if argv is None else argv)
     if len(args) == 2 and args[0] == "attempt":
         print(json.dumps(inspect_attempt(args[1]), ensure_ascii=False))
@@ -4713,11 +4796,16 @@ def main(argv=None):
         set_outcome(phase="fetch")
         # fetch and read --all are one snapshot, asked for until the reply
         # settles or --timeout passes (fetch_conversation); a reply still
-        # being written by then prints nothing and exits 11, any other
-        # conversation not proven finished exits 1 (d-ah-20261010-212954,
+        # being written by then prints nothing and exits 11. HTTP 429
+        # blocking the read exits 12; other inspection failures exit 1
+        # (d-ah-20261010-212954,
         # d-ah-20261016-114849).
         out, err, done_port, target_id, unsettled = fetch_conversation(
             args[1], port, pinned, wait, max_instances, timeout=timeout)
+        if err and fetch_timeout_code() == 12:
+            print(f"chatgpt-app: rate limited: {err}", file=sys.stderr)
+            set_outcome(reason="rate_limited")
+            return 12
         if err and unsettled:
             print(f"chatgpt-app: reply unsettled: {err}", file=sys.stderr)
             set_outcome(reason="unsettled")
@@ -4736,8 +4824,6 @@ def main(argv=None):
             print(transcript(out["turns"]))
         else:
             print(json.dumps(out, ensure_ascii=False))
-        if done_port in MANAGED_PORTS and not pinned:
-            quit_if_free(done_port)
         return 0
     if args and args[0] == "render-check":
         out, err, done_port = check_rendering(args[1], port, pinned, wait,
@@ -5652,6 +5738,12 @@ def set_outcome(**context):
 
 def outcome_context(rc):
     context = dict(getattr(main, "outcome", {}))
+    if rc == 12 or rc == 11 and context.get("phase") == "fetch":
+        retry = getattr(main, "fetch_reads", None)
+        if retry is not None and retry.last_wait:
+            context["retry_after"] = retry.wait_seconds()
+        else:
+            context["retry_after"] = FETCH_EVERY_S
     clock = getattr(main, "clock", None)
     if clock:
         context.update(phase=clock.stage or clock.last_stage, click=getattr(clock, "click", "no"),
@@ -5675,6 +5767,10 @@ def exception_exit(clock, exc):
             return 5
         if isinstance(exc, cdp.SendDeadline) or time.monotonic() >= clock.deadline:
             return 5
+    if (not clock and isinstance(exc, TimeoutError)
+            and getattr(main, "outcome", {}).get("phase") == "fetch"
+            and fetch_timeout_code() == 12):
+        return 12
     if isinstance(exc, SystemExit):
         return exc.code if isinstance(exc.code, int) else 1
     return 2 if isinstance(exc, (ValueError, IndexError)) else 1
@@ -5689,7 +5785,7 @@ def run():
         clock = getattr(main, "clock", None)
         with send_output(clock):
             rc = (timed_out(clock, clock.left, clock.port) if clock else
-                  11 if getattr(main, "outcome", {}).get("phase") == "fetch" else 1)
+                  fetch_timeout_code() if getattr(main, "outcome", {}).get("phase") == "fetch" else 1)
     except (ValueError, IndexError, SystemExit, OSError, RuntimeError) as exc:
         clock = getattr(main, "clock", None)
         rc = exception_exit(clock, exc)
@@ -5709,7 +5805,8 @@ def run():
                 print(f"NEXT: {format_outcome(rc, **outcome_context(rc))}", file=sys.stderr)
     except cdp.SendDeadline:
         # A stalled pipe cannot extend the operation or trigger disk cleanup.
-        rc = TIMED_OUT_EXIT.get(clock.left, 5) if clock else 5
+        rc = (TIMED_OUT_EXIT.get(clock.left, 5) if clock else
+              fetch_timeout_code() if getattr(main, "outcome", {}).get("phase") == "fetch" else 5)
     return rc
 
 

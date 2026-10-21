@@ -198,10 +198,11 @@ def main(argv):
         outcome = getattr(ask.main, "outcome", {})
         if outcome.get("phase") != "fetch":
             raise
-        # A fetch (or read --all) that meets the bound has not proven the
-        # reply settled: fetch the same id later (SKILL.md step 4).
-        print("NEXT: " + format_outcome(11, issued_id=outcome.get("issued_id")), file=sys.stderr)
-        return 11
+        # Preserve rate-limit evidence even when the foreground OS timer
+        # interrupts the reader or its cleanup instead of the polling loop.
+        rc = ask.fetch_timeout_code()
+        print("NEXT: " + format_outcome(rc, **ask.outcome_context(rc)), file=sys.stderr)
+        return rc
     return rc
 
 
