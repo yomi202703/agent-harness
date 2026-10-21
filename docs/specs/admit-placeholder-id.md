@@ -14,6 +14,7 @@ Finished:
 
 - `scripts/todo_v3.py` admit, given a spec with no Acceptance and no `--acceptance`, admits it and writes the placeholder naming the id it allocates for that row, so `start_check` reports acceptance-missing.
 - A spec that has an Acceptance, or an admission given `--acceptance`, is admitted as today.
+- The Acceptance writes a probe spec `docs/specs/zz-adm.md` only inside a temporary clone.
 
 Do not add kept tests.
 
