@@ -22,6 +22,9 @@ import todo_v3 as V
 
 LANE = re.compile(r"[a-z0-9]+(?:[-.][a-z0-9]+)*\Z")
 RUNTIME = Path("_dev/farm/controller")
+# round.py refuses an infrastructure_hold retry while the outage is still open;
+# the driver retries it on its own after this pause, like a died round.
+INFRASTRUCTURE_PAUSE_S = 60
 
 
 def main_root(cwd: Path) -> Path:
@@ -276,7 +279,7 @@ class Controller:
     def actionable(self, state):
         if state["state"] == "running":
             return True
-        if state["state"] != "waiting" or state.get("resume_kind") not in (12, 14, "blocked", "infrastructure_hold"):
+        if state["state"] != "waiting" or state.get("resume_kind") not in (12, 14, "blocked"):
             return False
         return any(i.get("id") == state.get("input") and i.get("status") == "answered"
                    for i in V.input_records(self.root))
@@ -376,9 +379,6 @@ class Controller:
             refusal = stdout.get("error", stdout)
             text = (record.get("error", {}).get("message") or record.get("stop_state") or "round stopped") if record else refusal.get("message", "round refused without a matching record")
             condition = ["round-stop", record.get("stop_state"), record.get("error", {}).get("code")] if record else ["refusal", refusal.get("code", refusal)]
-            if record and record.get("stop_state") == "infrastructure_hold":
-                resume_kind = "infrastructure_hold"
-                text += "; after infrastructure recovers, acknowledge to recheck existing work without spending a retry"
         item = self.escalate(state["row"], lane, condition, text, evidence, recipient)
         state.update(state="waiting", input=item["id"], resume_kind=resume_kind)
         self.save(lane, state)
@@ -437,7 +437,7 @@ class Controller:
         flags = state.get("flags", [])
         if state["state"] == "waiting":
             item = next((i for i in V.input_records(self.root) if i.get("id") == state.get("input")), None)
-            if not item or item.get("status") != "answered" or state.get("resume_kind") not in (12, 14, "blocked", "infrastructure_hold"):
+            if not item or item.get("status") != "answered" or state.get("resume_kind") not in (12, 14, "blocked"):
                 return
             if state["resume_kind"] == 12:
                 record = self.history(state)[-1]
@@ -454,10 +454,10 @@ class Controller:
                     self.save(lane, state)
                     return
                 flags = ["--resume"]
-            elif state["resume_kind"] in ("blocked", "infrastructure_hold"):
+            elif state["resume_kind"] == "blocked":
                 # An acknowledgement only rechecks state. It never sends an
                 # answer into an agent's permission prompt or resends its brief.
-                flags = ["--resume" if state["resume_kind"] == "blocked" else "--retry"]
+                flags = ["--resume"]
             else:
                 brief = Path(self.words(item)).expanduser()
                 if not brief.is_absolute():
@@ -484,7 +484,8 @@ class Controller:
                          and hashlib.sha256(json.dumps(last, sort_keys=True).encode()).hexdigest() != inflight["before"])
             # Recover a driver that disappeared after round.py persisted its outcome.
             if not recovered and not flags and last and last.get("stage") != "complete":
-                if last.get("stop_state") == "died" and last.get("retry_count", 0) == 0:
+                if (last.get("stop_state") == "died" and last.get("retry_count", 0) == 0
+                        or last.get("stop_state") == "infrastructure_hold"):
                     flags = ["--retry"]
                 elif "exit_code" not in last:
                     # round.py normalizes a lost controller before honoring retry.
@@ -556,7 +557,10 @@ class Controller:
             if code in (10, 11):
                 self.save(lane, state)
                 continue
-            if code == 2 and record.get("stop_state") == "died" and record.get("retry_count", 0) == 0:
+            if code == 2 and (record.get("stop_state") == "died" and record.get("retry_count", 0) == 0
+                              or record.get("stop_state") == "infrastructure_hold"):
+                if record["stop_state"] == "infrastructure_hold":
+                    time.sleep(INFRASTRUCTURE_PAUSE_S)
                 flags = ["--retry"]
                 state["flags"] = flags
                 self.save(lane, state)
