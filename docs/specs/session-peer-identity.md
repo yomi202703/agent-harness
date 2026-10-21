@@ -47,7 +47,7 @@ Finished behaviour: not settled yet. Whether to give sessions meaningful names w
 
 ## Acceptance
 
-`python3 scripts/todo_v3.py acceptance-missing --row t-ah-20261021-153820`
+`python3 scripts/todo_v3.py acceptance-missing --row t-ah-20261021-153821`
 
 ## Source text
 
