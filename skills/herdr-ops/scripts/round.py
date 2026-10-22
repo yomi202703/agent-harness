@@ -390,7 +390,7 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
                 continue
             if kind == "blocked":
                 raise Refusal({"code": "worker_blocked", "message": str(event["payload"]),
-                               "next": "Retry this round once with --retry.",
+                               "next": "Resolve the worker's input or approval externally, then --resume.",
                                "event": event, "ledger": str(ledger)},
                               event["payload"].get("failure_event") or F.normalize(condition=kind))
             if kind in ("died", "failed", "worker_error"):
