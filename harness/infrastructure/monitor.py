@@ -295,6 +295,12 @@ def active(now: float) -> bool:
     return bool(intervals(state_directory(), instant, instant + dt.timedelta(microseconds=1)))
 
 
+def confirming(now: float) -> bool:
+    """Whether fresh failed probes may yet confirm an outage with a backdated start."""
+    state = status(state_directory(), dt.datetime.fromtimestamp(now, dt.timezone.utc))
+    return state["network"] != "UNKNOWN" and state.get("outage") is None and state.get("failed_probes", 0) > 0
+
+
 def observed_since(at: float) -> bool | None:
     """Whether an observation exists at or after `at`; None if none was ever made."""
     checked = read_state(state_directory()).get("checked_at")

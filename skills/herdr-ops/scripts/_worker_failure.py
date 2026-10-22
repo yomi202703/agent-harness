@@ -48,6 +48,15 @@ def active(now=None):
         return False
 
 
+def confirming(now=None):
+    """True while failed probes may still confirm an outage that starts earlier."""
+    monitor = infrastructure()
+    try:
+        return bool(monitor) and monitor.confirming(time.time() if now is None else now)
+    except (OSError, ValueError, TypeError, KeyError):
+        return False
+
+
 def recorded_through(at):
     """False only while a running monitor has not yet observed after `at`."""
     monitor = infrastructure()

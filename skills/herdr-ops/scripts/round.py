@@ -355,6 +355,15 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
                 since = entry.get("work_started_at", now)
                 remaining = int((deadline + F.excluded(since, now) - now) * 1000)
                 if remaining <= 0:
+                    # A sleep is recorded only at the first observation after
+                    # wake, and an outage only when confirmed with a backdated
+                    # start; either may still extend this deadline.
+                    F.held(since, now, settle=True)
+                    now = time.time()
+                    remaining = int((deadline + F.excluded(since, now) - now) * 1000)
+                    if remaining <= 0 and F.confirming(now):
+                        remaining = 30000
+                if remaining <= 0:
                     refuse("timeout", "worker did not report before its deadline", "Retry this round once with --retry; after that the session handles the exhausted row.", F.INFRASTRUCTURE_HELD if F.active(now) else F.TRANSIENT_FAILURE)
                 options = ["--timeout-ms", min(remaining, 30000)]
             batch = call("wait_any.py", "--created-file", ledger, "--after-seq", cutoff, *options)
@@ -582,7 +591,8 @@ def prepare_retry(args, record, save):
                 record["stage"] = "spawn_" + role
             else:
                 record["stage"] = "wait_" + role
-        if not infrastructure_retry:
+        # A held timeout's deadline is already spent; its retry gets a new one.
+        if not infrastructure_retry or record.get("error", {}).get("code") == "timeout":
             record[role].pop("deadline", None)
             record[role].pop("work_started_at", None)
     save()
