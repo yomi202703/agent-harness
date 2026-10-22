@@ -421,15 +421,16 @@ def ask_chatgpt(text, timeout, out_dir, session):
     if saved:
         session.update(saved["session"])
     # A send interrupted before proof resumes with fetch when it was issued. A
-    # first message with no issued id may be sent again, as before; a reply is
-    # sent again only when the conversation proves it never stored it.
+    # first message with no issued id has no conversation to prove it absent,
+    # so its outcome is unknown, like ask.py's exit 5; a reply is sent again
+    # only when the conversation proves it never stored it.
     if saved and saved["state"] == "sending":
         detail = client.failure_detail(None, "interrupted send; inspect its attempt before resubmitting",
                                        meta=client.read_meta(meta), known_id=session.get("id"))
         state = "issued" if detail["send_state"] == "issued" else None
         if state is None and not session.get("id"):
-            state = "not_sent"
-        elif state is None:
+            raise Incomplete("ChatGPT first send outcome is unknown; will not resend", {"failure_detail": detail})
+        if state is None:
             try:
                 code, out, _ = run_process(client.fetch_command(session["id"], ask=ask),
                                            timeout=max(1, min(left(), 120)))
