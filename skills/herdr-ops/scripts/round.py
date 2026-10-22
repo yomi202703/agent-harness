@@ -472,6 +472,10 @@ def worker_role(stage):
     return role if step in ("spawn", "deliver", "wait") and role in ("writer", "reviewer") else None
 
 
+def dispatch_name_key(record):
+    return f"dispatch_name_{record.get('retry_count', 0)}"
+
+
 def prepare_retry(args, record, save):
     infrastructure_retry = record.get("stop_state") == "infrastructure_hold"
     if infrastructure_retry and F.active():
@@ -520,7 +524,19 @@ def prepare_retry(args, record, save):
             and all(entry.get(k) for k in ("attempt_id", "pane_id", "report"))):
         record["stage"] = "wait_" + role
     if record["stage"] in ("spawn_writer", "spawn_reviewer") and ledger and Path(ledger).exists():
-        cleanup_retry(record, ledger)
+        role = worker_role(record["stage"])
+        name = record[role].get(dispatch_name_key(record))
+        # A held spawn whose response was lost may have launched its worker:
+        # respawning the same dispatch returns that entry instead of a second one.
+        live = infrastructure_retry and name and any(
+            e.get("name") == name and e.get("spawn_state") in ("deferred", "running")
+            for e in C.load_ledger(ledger).get("created", []))
+        if not live:
+            cleanup_retry(record, ledger)
+            if infrastructure_retry:
+                # The held dispatch stays recorded and the retry count is
+                # unchanged, so only a new name avoids dispatch_unknown.
+                record[role].pop(dispatch_name_key(record), None)
     if record["stage"].startswith(("wait_", "deliver_")):
         role = record["stage"].split("_", 1)[1]
         entry = record[role]
@@ -627,8 +643,7 @@ def run(args, previous, record, save, resume=False):
             save()
             kind = record[role]["kind"]
             lane = re.sub(r"[^a-z0-9_-]", "-", args.lane.lower())[:8]
-            name_key = f"dispatch_name_{record.get('retry_count', 0)}"
-            name = record[role].setdefault(name_key,
+            name = record[role].setdefault(dispatch_name_key(record),
                 f"{role[0]}-{lane}-r{record['round']}-{uuid.uuid4().hex[:12]}")
             save()  # persist the dispatch identity before entering spawn
             # Both workers write: the reviewer fixes what it finds in the lane worktree.
@@ -744,11 +759,13 @@ def outside_check(args, record, save):
     if previous.get("complete") and previous.get("commit") == commit:
         return
     prior_directory = Path(record["outside_attempts"][-1]) if record.get("outside_attempts") else None
-    # Only a send that may have been issued resumes in its directory. A settled
-    # answer that was unreadable or incomplete gets a fresh directory, as before.
+    # A ChatGPT transport failure resumes in its directory: every part's
+    # request record there fetches an issued send, replays a completed part
+    # and sends only what was never sent. A settled answer that was unreadable
+    # or incomplete carries no failure_detail and gets a fresh directory, as before.
     unsettled = (previous.get("client") == "chatgpt" and previous.get("commit") == commit
                  and previous.get("code") == "outside_incomplete"
-                 and (previous.get("failure_detail") or {}).get("send_state") in ("issued", "unknown"))
+                 and bool(previous.get("failure_detail")))
     # A check whose controller was lost recorded no outcome for its directory.
     lost = prior_commit == commit and record.get("outside_running") == str(prior_directory)
     if prior_directory and (unsettled or lost):
@@ -770,7 +787,10 @@ def outside_check(args, record, save):
         # spent; its one --retry resumes here on the same record.
         record["outside"] = dict(exc.error)
         record["outside"]["complete"] = False
-        record.pop("outside_running", None)
+        # Only the check's own envelope records an outcome for its directory;
+        # a child killed before answering leaves it running, so --retry resumes there.
+        if exc.error.get("code") in ("outside_incomplete", "outside_unreadable"):
+            record.pop("outside_running", None)
         raise
     record.pop("outside_running", None)
     if not result.get("complete") or not isinstance(result.get("findings"), list) or result.get("commit") != commit:
