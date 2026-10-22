@@ -73,7 +73,7 @@ are checked against that state, independently of the exit code:
 | `blocked` | 12 | A herdr `blocked` worker with no report needs input or permission approval. Resolve it externally, then `--resume`; approval is never automated and the retry is not spent. |
 | `infrastructure_hold` | 2 | A failure overlapped a recorded outage or sleep. After recovery `--retry` rechecks the existing report and worker without spending the counted retry; a live attempt keeps its deadline. |
 | `needs_decision` | 12 | Deliver the recorded question's answer with `--resolve-key`, then `--resume`. The matching key and question event need a durable answer record; receipts are optional. `--retry` is refused. |
-| `died` | 2 | `--retry` once on the same record and round number; `--resume` is refused. Includes worker/controller death, failure, timeout and recoverable delivery failures. |
+| `died` | 2 | `--retry` once on the same record and round number; `--resume` is refused. Includes worker/controller death, failure, timeout and recoverable delivery failures; inside a recorded outage or sleep these stop as `infrastructure_hold` instead. |
 | `exhausted` | 2 | The retry failed or its controller died; the session handles the row. Neither flag is allowed. |
 | `terminal` | 2 | The error names a cause an answer or retry cannot fix, including missing/corrupt state, run identity mismatch or invalid delivery target. Neither flag is allowed. |
 
@@ -92,7 +92,8 @@ effort evidence and never determine closure. Recovery reads the final report
 and status file first: a completed worker advances without a send, even if its
 pane is unchanged or gone. With no completion, a living worker receives the
 latest durable answers, including with zero receipts; a gone worker uses the
-shared recovery policy: `died` if the counted retry is unspent, `exhausted` if
+shared recovery policy: `infrastructure_hold` if the loss overlaps a recorded
+outage or sleep, otherwise `died` if the counted retry is unspent, `exhausted` if
 spent. Every replay uses the same id and text and tells
 the worker to acknowledge an applied id without applying it twice. The next
 generated brief includes those records. Manually closing a key cannot authorize
