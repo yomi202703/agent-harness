@@ -417,15 +417,18 @@ def ask_chatgpt(text, timeout, out_dir, session):
             or saved.get("state") not in ("sending", "issued", "complete", "not_sent")
             or not isinstance(saved.get("session"), dict)
             or saved.get("message_sha256") != digest):
-        raise Incomplete("saved ChatGPT request is invalid or belongs to different material; will not resend")
+        # Its failure_detail keeps a retry in this directory, refusing again
+        # rather than sending the material afresh.
+        raise Incomplete("saved ChatGPT request is invalid or belongs to different material; will not resend",
+                         {"failure_detail": client.failure_detail(None, "invalid saved request",
+                             meta=client.read_meta(meta), known_id=session.get("id"))})
     if saved:
         session.update(saved["session"])
     # A send interrupted before proof resumes with fetch when it was issued,
-    # and is sent again when ask.py's attempt record shows it stopped before
-    # the click. Otherwise a first message with no issued id has no
-    # conversation to prove it absent, so its outcome is unknown, like ask.py's
-    # exit 5; a reply is sent again only when the conversation proves it never
-    # stored it.
+    # and is sent again only when ask.py's attempt record shows it stopped
+    # before the click. A conversation without the reply proves nothing: a
+    # clicked reply may not be stored yet. Otherwise its outcome is unknown,
+    # like ask.py's exit 5, and it is never sent again here.
     if saved and saved["state"] == "sending":
         detail = client.failure_detail(None, "interrupted send; inspect its attempt before resubmitting",
                                        meta=client.read_meta(meta), known_id=session.get("id"),
@@ -446,8 +449,6 @@ def ask_chatgpt(text, timeout, out_dir, session):
             # Exit 11 is an unsettled latest reply; the earlier turn had settled.
             if code == CHATGPT_ISSUED_UNSETTLED or stored == saved["expected_sends"]:
                 state = "issued"
-            elif stored == saved["expected_sends"] - 1:
-                state = "not_sent"
             else:
                 raise Incomplete("ChatGPT send outcome is unknown", {"failure_detail": detail})
         if state == "issued":
@@ -529,7 +530,9 @@ def ask_chatgpt(text, timeout, out_dir, session):
             fail(detail, "chatgpt-app send printed no conversation id")
     conversation = session.get("id")
     if not conversation:
-        raise Incomplete("saved ChatGPT request has no issued conversation id")
+        raise Incomplete("saved ChatGPT request has no issued conversation id",
+                         {"failure_detail": client.failure_detail(None, "saved request has no issued id",
+                                                                  meta=client.read_meta(meta))})
     while True:
         remaining = left()
         if remaining <= 0:
@@ -671,7 +674,11 @@ def rally(client, args, header, files, summary, out_dir, result):
                 save()
                 timeout = deadline - time.time() + (F.excluded(work_started_at) if client == "chatgpt" else 0)
                 if timeout <= 0:
-                    raise Incomplete(f"an outside conversation gave no final answer within {args.timeout_ms / 1000:.0f}s")
+                    # ChatGPT detail resumes a retry here: settled turns replay, not resend.
+                    raise Incomplete(f"an outside conversation gave no final answer within {args.timeout_ms / 1000:.0f}s",
+                                     {"failure_detail": load_chatgpt().failure_detail(
+                                         None, "deadline before the next turn; nothing sent", timed_out=True,
+                                         known_id=session.get("id"))} if client == "chatgpt" else {})
                 try:
                     raw, answer = (ask_opus(text, timeout, turn_dir, session) if client == "opus"
                                    else ask_chatgpt(text, timeout, turn_dir, session))
