@@ -591,8 +591,9 @@ def prepare_retry(args, record, save):
                 record["stage"] = "spawn_" + role
             else:
                 record["stage"] = "wait_" + role
-        # A held timeout's deadline is already spent; its retry gets a new one.
-        if not infrastructure_retry or record.get("error", {}).get("code") == "timeout":
+        # A kept attempt keeps its deadline: wait() extends it by the recorded
+        # outage or sleep, which a held timeout's closed interval now covers.
+        if not infrastructure_retry:
             record[role].pop("deadline", None)
             record[role].pop("work_started_at", None)
     save()
