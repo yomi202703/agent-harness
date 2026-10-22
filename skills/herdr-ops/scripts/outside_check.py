@@ -582,7 +582,8 @@ def findings_of(answer):
         sentence = " ".join(item["finding"].split())
         rows.append(f"- [{item['severity']}] {item['path']}:{item['line']} {sentence}")
     if not answer["complete"] or answer.get("need"):
-        raise Incomplete("the outside check answered that it did not complete")
+        # A settled answer is the model's own outcome, never an infrastructure hold.
+        raise Incomplete("the outside check answered that it did not complete", {"answered": True})
     return rows
 
 
@@ -795,7 +796,8 @@ def main(argv=None):
     except Incomplete as exc:
         C.emit_error(VERB, "outside_incomplete", str(exc), exit_code=2, extra={**extra, **result, **exc.details})
     except Unreadable as exc:
-        C.emit_error(VERB, "outside_unreadable", str(exc), exit_code=2, extra={**extra, **result})
+        C.emit_error(VERB, "outside_unreadable", str(exc), exit_code=2,
+                     extra={**extra, **result, "answered": True})
     result["complete"] = True
     path = out_dir / "outside.json"
     path.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")

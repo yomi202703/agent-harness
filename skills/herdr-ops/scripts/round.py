@@ -125,7 +125,9 @@ def call(script, *args):
             error = out.get("error") or {"code": "child_failed", "message": script,
                                           "next": "Inspect the round record and ledger."}
             event = F.child_event(error, returncode, script)
-            if (event in (F.WORKER_GONE, F.TRANSIENT_FAILURE)
+            # An answer the child received and judged unusable is its own
+            # failure even when an outage or sleep fell elsewhere in its run.
+            if (event in (F.WORKER_GONE, F.TRANSIENT_FAILURE) and not error.get("answered")
                     and (error.get("failure_detail") or {}).get("kind") != "http_429"
                     and F.held(since, settle=True)):
                 error = {**error, "observed_failure": event, "since": since,
