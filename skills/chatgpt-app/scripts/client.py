@@ -138,8 +138,28 @@ def model_label(meta):
     return model.strip()
 
 
+ATTEMPTS = os.path.expanduser("~/.local/state/chatgpt-app/issued.jsonl.attempts")
+
+
+def attempt_outcome(invocation_id):
+    """The outcome ask.py recorded for the attempt run under this invocation id, or None."""
+    try:
+        names = os.listdir(ATTEMPTS)
+    except OSError:
+        return None
+    for name in names:
+        try:
+            with open(os.path.join(ATTEMPTS, name), encoding="utf-8") as handle:
+                row = json.load(handle)
+        except (OSError, ValueError):
+            continue
+        if isinstance(row, dict) and invocation_id and row.get("invocation_id") == invocation_id:
+            return row.get("outcome")
+    return None
+
+
 def failure_detail(code, stderr="", stdout="", *, meta=None, phase="send",
-                   issued_id=None, known_id=None, timed_out=False):
+                   issued_id=None, known_id=None, timed_out=False, attempt=None):
     """Preserve the complete diagnostic and issuance evidence across callers.
 
     Only this request's printed id, its --meta (written at issuance) or
@@ -147,7 +167,8 @@ def failure_detail(code, stderr="", stdout="", *, meta=None, phase="send",
     earlier id, is kept but proves nothing about this request. Connection
     and deadline diagnostics are classified before presentation truncates
     anything. An unknown send is deliberately different from a proven
-    pre-send refusal.
+    pre-send refusal; `attempt`, ask.py's recorded attempt outcome, proves
+    nothing was sent when it is `safe_before_click`.
     """
     diagnostic = stderr or ""
     if isinstance(diagnostic, bytes):
@@ -156,7 +177,7 @@ def failure_detail(code, stderr="", stdout="", *, meta=None, phase="send",
         stdout = stdout.decode("utf-8", errors="replace")
     issued = conversation_id(stdout) or (meta or {}).get("conversation_id") or issued_id
     lower = diagnostic.lower()
-    not_sent = not issued and (code in (2, 3, 6, 7, 8) or any(word in lower for word in
+    not_sent = not issued and (code in (2, 3, 6, 7, 8) or attempt == "safe_before_click" or any(word in lower for word in
         ("nothing sent", "nothing was sent", "before ask.py started", "nothing typed or sent")))
     if code == 12 or re.search(r"\bhttp[ /:]*(?:status[ :]*)?429\b|too many requests", lower):
         kind = "http_429"

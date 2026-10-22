@@ -145,16 +145,16 @@ def client_for(loop_round):
     return "opus" if loop_round % 2 == 1 else "chatgpt"
 
 
-def run_process(argv, *, stdin=None, timeout, cwd=None, work_since=None):
+def run_process(argv, *, stdin=None, timeout, cwd=None, work_since=None, env=None):
     """One process boundary; only work waits opt in to recorded exclusions."""
     if work_since is None:
         proc = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=timeout,
-                              cwd=cwd)
+                              cwd=cwd, env=env)
         return proc.returncode, proc.stdout, proc.stderr
     started = time.time()
     baseline = F.excluded(work_since, started)
     with subprocess.Popen(argv, stdin=subprocess.PIPE if stdin is not None else None,
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=cwd) as proc:
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=cwd, env=env) as proc:
         first = True
         while True:
             now = time.time()
@@ -420,14 +420,20 @@ def ask_chatgpt(text, timeout, out_dir, session):
         raise Incomplete("saved ChatGPT request is invalid or belongs to different material; will not resend")
     if saved:
         session.update(saved["session"])
-    # A send interrupted before proof resumes with fetch when it was issued. A
-    # first message with no issued id has no conversation to prove it absent,
-    # so its outcome is unknown, like ask.py's exit 5; a reply is sent again
-    # only when the conversation proves it never stored it.
+    # A send interrupted before proof resumes with fetch when it was issued,
+    # and is sent again when ask.py's attempt record shows it stopped before
+    # the click. Otherwise a first message with no issued id has no
+    # conversation to prove it absent, so its outcome is unknown, like ask.py's
+    # exit 5; a reply is sent again only when the conversation proves it never
+    # stored it.
     if saved and saved["state"] == "sending":
         detail = client.failure_detail(None, "interrupted send; inspect its attempt before resubmitting",
-                                       meta=client.read_meta(meta), known_id=session.get("id"))
-        state = "issued" if detail["send_state"] == "issued" else None
+                                       meta=client.read_meta(meta), known_id=session.get("id"),
+                                       attempt=client.attempt_outcome(saved.get("invocation_id")))
+        state = {"issued": "issued", "not_sent": "not_sent"}.get(detail["send_state"])
+        if state == "issued" and session.get("id") and detail["conversation_id"] != session["id"]:
+            raise Incomplete("chatgpt-app reply changed the conversation id; will not continue it",
+                             {"failure_detail": detail})
         if state is None and not session.get("id"):
             raise Incomplete("ChatGPT first send outcome is unknown; will not resend", {"failure_detail": detail})
         if state is None:
@@ -481,10 +487,13 @@ def ask_chatgpt(text, timeout, out_dir, session):
         if counts["argv_limit_bytes"] > 0 and counts["argv_bytes"] + counts["environment_bytes"] > counts["argv_limit_bytes"]:
             raise transport
         expected_sends = session.get("sends", 0) + 1
-        persist("sending", expected_sends=expected_sends)
+        # ask.py records this id in its attempt, which can later prove nothing was sent.
+        invocation = uuid.uuid4().hex
+        persist("sending", expected_sends=expected_sends, invocation_id=invocation)
         timed_out = False
         try:
-            code, out, err = run_process(command, timeout=left(), work_since=work_since)
+            code, out, err = run_process(command, timeout=left(), work_since=work_since,
+                                         env=dict(os.environ, CHATGPT_APP_INVOCATION_ID=invocation))
         except subprocess.TimeoutExpired as exc:
             code, out, err = None, exc.stdout or "", exc.stderr or ""
             timed_out = True
@@ -503,7 +512,8 @@ def ask_chatgpt(text, timeout, out_dir, session):
         metadata = client.read_meta(meta)
         conversation = client.conversation_id(out) or (metadata or {}).get("conversation_id")
         detail = client.failure_detail(code, err, out, meta=metadata,
-                                       known_id=session.get("id"), timed_out=timed_out)
+                                       known_id=session.get("id"), timed_out=timed_out,
+                                       attempt=client.attempt_outcome(invocation))
         if session.get("id") and conversation and conversation != session["id"]:
             fail(detail, "chatgpt-app reply changed the conversation id")
         if conversation:
