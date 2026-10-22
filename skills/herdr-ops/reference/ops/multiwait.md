@@ -140,8 +140,9 @@ first. A sealed report advances without a pane send, whether the pane is idle,
 done or gone, and so does a published one not yet sealed, which the wait stage
 seals or stops `died` when the pane is gone. Only an unfinished living attempt receives the latest recorded
 answers under their original ids; a gone attempt without a report uses the
-shared round recovery policy: `died` if the counted retry is unspent,
-`exhausted` if spent. A replacement receives the records in its brief. Direct `--answer-id`
+shared round recovery policy: `infrastructure_hold`, with no retry spent, when
+it went across a recorded outage or sleep, otherwise `died` if the counted retry
+is unspent and `exhausted` if spent. A replacement receives the records in its brief. Direct `--answer-id`
 replay also skips sending when the attempt's report is published or sealed.
 Manual `wait_any.py --close-key <key> --question-event <event>` closes only that
 revision and cannot substitute for a durable answer when resuming a round.

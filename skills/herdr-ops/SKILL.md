@@ -27,7 +27,7 @@ The owner talks to you; workers you start on herdr do the work. You discuss, bri
 
 ## Yours
 
-- `blocked` and `needs_decision` are your turn within the authority tiers of the global layer: answer them yourself and report; the owner decides Spec changes, undelegated acts and landing. Repeated left_behind findings and exhausted rows are the session's to handle. Never answer with `send-keys`.
+- `needs_decision` is your turn within the authority tiers of the global layer: answer it yourself and report; `blocked` returns input or permission approval to you, which you resolve externally and never by approving a permission prompt automatically; the owner decides Spec changes, undelegated acts and landing. Repeated left_behind findings and exhausted rows are the session's to handle. Never answer with `send-keys`.
 - Merging is the owner's act. Report branch, worktree, verdict, checks, diffstat and findings; worktrees survive tab cleanup.
 - A worker's shell is outside the hook; the brief `deliver.py` composes carries the same list to it.
 
@@ -119,7 +119,9 @@ thoroughly, fixes within scope, and looks elsewhere only by choice. ChatGPT's
 shared client carries the whole prompt by file; the preflight measures its returned argv and inherited
 environment, so oversized material can pass while OS transport limits still
 fail closed. An incomplete or unreadable check
-stops the round as `died` without spending it; `--retry` reruns the check once.
+stops the round as `died`, or as `infrastructure_hold` when it overlaps a recorded
+outage or sleep and is not HTTP 429; `--retry` resumes the check in its directory,
+spending the one retry only after `died`.
 Outside answers include `need`, an array of exact repository-relative file
 paths. Nonempty requests keep findings provisional; the orchestrator sends the
 full requested text at the judged commit in the same conversation (ChatGPT
