@@ -185,7 +185,7 @@ def failure_detail(code, stderr="", stdout="", *, meta=None, phase="send",
     if code == 12 or re.search(r"\bhttp[ /:]*(?:status[ :]*)?429\b|too many requests", lower):
         kind = "http_429"
     elif ("cdp" in lower and any(word in lower for word in
-          ("socket", "connect", "closed", "refused", "endpoint", "dropped"))):
+          ("socket", "connect", "closed", "refused", "endpoint", "dropped", "reachable"))):
         kind = "cdp_connection_error"
     elif timed_out or any(word in lower for word in ("timeout", "timed out", "deadline")):
         kind = "timeout"
