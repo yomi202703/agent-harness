@@ -97,6 +97,8 @@ def normalize(call=None, *, condition=None, bound=True):
             return NEEDS_DECISION
         if condition in ("blocked", "worker_blocked", "agent_blocked"):
             return WORKER_BLOCKED
+        if condition == "infrastructure_hold":
+            return INFRASTRUCTURE_HELD
         if condition in ("died", *GONE_CODES, *DEAD_STATUSES):
             return WORKER_GONE if bound else TERMINAL_REFUSAL
         if condition in TRANSIENT_CODES:
