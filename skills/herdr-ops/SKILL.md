@@ -64,8 +64,8 @@ Recorded answers reach the next generated brief. `--answer-id <id>` replays an
 existing record. Recovery reads the worker's final report and status file first.
 A finished worker advances without any pane send, even if its pane is gone.
 Only an unfinished living worker receives a replay of the latest answers; a
-gone worker with no report is `died` before the counted retry and `exhausted`
-when that retry is spent; a replacement receives the records
+gone worker with no report is, outside a recorded outage or sleep, `died`
+before the counted retry and `exhausted` when that retry is spent; a replacement receives the records
 in its brief.
 Recovery follows the persisted `stop_state` in the round record.
 `needs_decision` returns exit 12 and accepts `--resume` after the recorded
@@ -78,8 +78,8 @@ Worker observations share one normalizer and one recovery policy: a vanished
 ledger-bound worker is never a terminal bad target, including during brief
 delivery to a replacement. The round record saves the normalized `failure_event`
 with its stop state; the policy uses the persisted retry count.
-Recoverable delivery failures use that shared policy: `died` if the retry is
-unspent, `exhausted` if spent, both exit 2. Only `died` permits the one counted
+Recoverable delivery failures outside a recorded outage or sleep use that shared
+policy: `died` if the retry is unspent, `exhausted` if spent, both exit 2. Only `died` permits the one counted
 `--retry` on the same record and round number. A controller lost without an
 outcome follows that retry path too. Retry preserves commits and completed
 writer work, and closes every tab in the round's ledger before a replacement
