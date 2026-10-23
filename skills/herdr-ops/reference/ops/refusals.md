@@ -53,7 +53,8 @@ sealed and bound to its ledger entry finishes a worker. A report published and
 bound but not yet sealed also stops the answers: round.py's resume moves to the
 wait stage without a send and deliver.py's answer replay sends nothing
 (`confirmed_by: published_report`); the wait stage then seals it, or stops `died`
-when the pane is gone. Only living work with no published report receives the
+when the pane is gone, or `infrastructure_hold` when that gap overlaps a recorded
+outage or sleep. Only living work with no published report receives the
 latest answers, ordered by per-question sequence, under the same ids. Replaying
 to a vanished worker without a published report is normalized as `WORKER_GONE`;
 the shared round recovery policy records `died` if the counted retry is unspent,
