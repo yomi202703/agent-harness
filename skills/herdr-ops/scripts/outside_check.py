@@ -452,15 +452,21 @@ def ask_chatgpt(text, timeout, out_dir, session):
                              {"failure_detail": detail, **F.fields(F.TERMINAL_REFUSAL)})
         while state is None:
             try:
-                code, out, _ = run_process(client.fetch_command(session["id"], ask=ask),
-                                           timeout=max(1, min(left(), 120)))
+                code, out, err = run_process(client.fetch_command(session["id"], ask=ask),
+                                             timeout=max(1, min(left(), 120)))
             except (OSError, subprocess.TimeoutExpired):
-                code, out = None, ""
+                code, out, err = None, "", ""
             if code == 0 and len((client.read_fetch(out) or {}).get("turns") or []) == saved["expected_sends"]:
                 state = "issued"
             # Exit 11 is a reply still being written or reads failing through
             # an outage alike, so it proves nothing: fetch again until settled.
             elif code != CHATGPT_ISSUED_UNSETTLED or left() <= CHATGPT_FETCH_PAUSE_S:
+                # The fetch's own class (HTTP 429, CDP, timeout) is reported;
+                # the send stays unknown, so a resume still never resends it.
+                fetched = client.failure_detail(code, err, phase="fetch", known_id=session.get("id"))
+                if fetched["kind"] in ("http_429", "cdp_connection_error", "timeout"):
+                    detail = dict(detail, kind=fetched["kind"], phase="fetch", exit_code=code,
+                                  diagnostic=fetched["diagnostic"])
                 fail(detail, "ChatGPT send outcome is unknown")
             else:
                 time.sleep(CHATGPT_FETCH_PAUSE_S)
