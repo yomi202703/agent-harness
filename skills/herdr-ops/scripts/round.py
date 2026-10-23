@@ -131,6 +131,8 @@ def call(script, *args):
             event = F.child_event(error, returncode, script)
             # An answer the child received and judged unusable is its own
             # failure even when an outage or sleep fell elsewhere in its run.
+            # A child naming its failing request's start bounds the window there.
+            since = error.get("hold_since", since)
             if (event in (F.WORKER_GONE, F.TRANSIENT_FAILURE) and not error.get("answered")
                     and (error.get("failure_detail") or {}).get("kind") != "http_429"
                     and F.held(since, settle=True)):

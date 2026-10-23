@@ -464,7 +464,8 @@ def ask_chatgpt(text, timeout, out_dir, session):
         R.atomic_json(directory / "session.json", session)
 
     def fail(detail, message):
-        details = {"failure_detail": detail}
+        # The hold window is this request's own; round.py judges no earlier part of the check.
+        details = {"failure_detail": detail, "hold_since": started}
         if detail["kind"] != "http_429" and F.held(started, settle=True):
             details.update(F.fields(F.INFRASTRUCTURE_HELD))
         raise Incomplete(message, details)
@@ -613,7 +614,7 @@ def requested_sections(worktree, commit, requests, sent):
     for request in requests:
         path = Path(request).as_posix()
         if path in sent:
-            raise Incomplete(f"repeated request for material already sent: {path}")
+            raise Incomplete(f"repeated request for material already sent: {path}", {"answered": True})
         if path in (p for p, _, _ in pairs):
             continue
         inside = not Path(path).is_absolute() and ".." not in Path(path).parts and path in tracked
@@ -733,7 +734,7 @@ def rally(client, args, header, files, summary, out_dir, result):
                 again = {path for path, _, available in pairs if available} & moved
                 if not set(paths) - moved and not again - resent:
                     raise Incomplete("repeated request for material already sent in this check, over the "
-                                     "conversation budget: " + ", ".join(paths))
+                                     "conversation budget: " + ", ".join(paths), {"answered": True})
                 split_context = (context + "\n\nPREVIOUS PROVISIONAL ANSWERS (verify these findings):\n"
                                  + json.dumps(previous_answers, ensure_ascii=False)
                                  + "\nThis conversation continues that check. Earlier conversations received "
