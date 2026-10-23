@@ -176,7 +176,10 @@ def failure_detail(code, stderr="", stdout="", *, meta=None, phase="send",
     if isinstance(stdout, bytes):
         stdout = stdout.decode("utf-8", errors="replace")
     issued = conversation_id(stdout) or (meta or {}).get("conversation_id") or issued_id
-    lower = diagnostic.lower()
+    # ask.py prints a progress line for every retried read, including ones
+    # that recovered; those lines name no failure and are not classified.
+    lower = "\n".join(line for line in diagnostic.lower().splitlines()
+                      if "; read retry " not in line)
     not_sent = not issued and (code in (2, 3, 6, 7, 8) or attempt == "safe_before_click" or any(word in lower for word in
         ("nothing sent", "nothing was sent", "before ask.py started", "nothing typed or sent")))
     if code == 12 or re.search(r"\bhttp[ /:]*(?:status[ :]*)?429\b|too many requests", lower):
