@@ -206,3 +206,6 @@ of this Spec (「8取り下げ」).
   symlink/directory cleanup without following the symlink, and a merge refused
   by an untracked-file collision in main. All checks used temporary repositories
   and a fake herdr; no live owner session was opened or closed.
+
+Reconciliation 18e059f1e589cd4b09410d170a98d3786097c2ed t-ah-20261019-224528 DONE: Lane 224528-1 round 1 ok at 2d10e9f3: no findings, acceptance passed; owner answered 取り込み
+
