@@ -139,7 +139,8 @@ timestamp. A new same-key question revision requires a new answer record.
 resume and the one counted `--retry` read the worker's report and status file
 first. A sealed report advances without a pane send, whether the pane is idle,
 done or gone, and so does a published one not yet sealed, which the wait stage
-seals or stops `died` when the pane is gone. Only an unfinished living attempt receives the latest recorded
+seals or stops `died` when the pane is gone, or holds as `infrastructure_hold`
+when that gap overlaps a recorded outage or sleep. Only an unfinished living attempt receives the latest recorded
 answers under their original ids; a gone attempt without a report uses the
 shared round recovery policy: `infrastructure_hold`, with no retry spent, when
 it went across a recorded outage or sleep, otherwise `died` if the counted retry
