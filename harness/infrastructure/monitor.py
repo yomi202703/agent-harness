@@ -302,11 +302,20 @@ def confirming(now: float) -> bool:
 
 
 def observed_since(at: float) -> bool | None:
-    """Whether an observation exists at or after `at`; None if none was ever made."""
-    checked = read_state(state_directory()).get("checked_at")
+    """Whether an observation exists at or after `at`; None if no monitor runs.
+
+    A store whose last observation is more than STALE_SECONDS of awake time
+    old, or from an earlier boot, has no running monitor; sleep since then
+    does not count, so a machine just woken still waits for its observation.
+    """
+    state = read_state(state_directory())
+    checked = state.get("checked_at")
     if checked is None:
         return None
-    return timestamp(checked).timestamp() >= at
+    if timestamp(checked).timestamp() >= at:
+        return True
+    awake = mac_clocks()[1] - float(state.get("awake", 0))
+    return None if awake < 0 or awake > STALE_SECONDS else False
 
 
 def main() -> int:
