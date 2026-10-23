@@ -424,6 +424,14 @@ def ask_chatgpt(text, timeout, out_dir, session):
                              meta=client.read_meta(meta), known_id=session.get("id"))})
     if saved:
         session.update(saved["session"])
+
+    def fail(detail, message):
+        # The hold window is this request's own; round.py judges no earlier part of the check.
+        details = {"failure_detail": detail, "hold_since": started}
+        if detail["kind"] != "http_429" and F.held(started, settle=True):
+            details.update(F.fields(F.INFRASTRUCTURE_HELD))
+        raise Incomplete(message, details)
+
     # A send interrupted before proof resumes with fetch when it was issued,
     # and is sent again only when ask.py's attempt record shows it stopped
     # before the click. A conversation without the reply proves nothing: a
@@ -442,18 +450,20 @@ def ask_chatgpt(text, timeout, out_dir, session):
             # (d-ah-20261015-133924), so it stops terminal and spends no retry.
             raise Incomplete("ChatGPT first send outcome is unknown; will not resend",
                              {"failure_detail": detail, **F.fields(F.TERMINAL_REFUSAL)})
-        if state is None:
+        while state is None:
             try:
                 code, out, _ = run_process(client.fetch_command(session["id"], ask=ask),
                                            timeout=max(1, min(left(), 120)))
             except (OSError, subprocess.TimeoutExpired):
                 code, out = None, ""
-            stored = len((client.read_fetch(out) or {}).get("turns") or []) if code == 0 else None
-            # Exit 11 is an unsettled latest reply; the earlier turn had settled.
-            if code == CHATGPT_ISSUED_UNSETTLED or stored == saved["expected_sends"]:
+            if code == 0 and len((client.read_fetch(out) or {}).get("turns") or []) == saved["expected_sends"]:
                 state = "issued"
+            # Exit 11 is a reply still being written or reads failing through
+            # an outage alike, so it proves nothing: fetch again until settled.
+            elif code != CHATGPT_ISSUED_UNSETTLED or left() <= CHATGPT_FETCH_PAUSE_S:
+                fail(detail, "ChatGPT send outcome is unknown")
             else:
-                raise Incomplete("ChatGPT send outcome is unknown", {"failure_detail": detail})
+                time.sleep(CHATGPT_FETCH_PAUSE_S)
         if state == "issued":
             session["id"] = detail["conversation_id"]
             session["sends"] = saved["expected_sends"]
@@ -465,13 +475,6 @@ def ask_chatgpt(text, timeout, out_dir, session):
         saved = {"message_sha256": digest, "state": state, "session": dict(session), **extra}
         R.atomic_json(request, saved)
         R.atomic_json(directory / "session.json", session)
-
-    def fail(detail, message):
-        # The hold window is this request's own; round.py judges no earlier part of the check.
-        details = {"failure_detail": detail, "hold_since": started}
-        if detail["kind"] != "http_429" and F.held(started, settle=True):
-            details.update(F.fields(F.INFRASTRUCTURE_HELD))
-        raise Incomplete(message, details)
 
     if saved and saved["state"] == "complete":
         reply = (directory / "reply.txt").read_text(encoding="utf-8")
@@ -564,8 +567,6 @@ def ask_chatgpt(text, timeout, out_dir, session):
             (directory / "reply.txt").write_text(reply, encoding="utf-8")
             persist("complete")
             return reply, client.parse_reply(reply)
-        if code and code not in (CHATGPT_ISSUED_UNSETTLED, 12):
-            fail(detail, "chatgpt-app fetch: " + client.exit_hole(code, err))
         if left() <= CHATGPT_FETCH_PAUSE_S:
             fail(detail, "chatgpt-app fetch: " + client.exit_hole(code or CHATGPT_ISSUED_UNSETTLED, err))
         time.sleep(min(CHATGPT_FETCH_PAUSE_S, left()))
