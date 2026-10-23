@@ -13,8 +13,10 @@ findings, each failing acceptance test with its output, and every finding the
 reviewer reported unfixed; they go to the next round's reviewer. Done (exit 0)
 only when, on one commit with a clean worktree, the outside check completed
 with no findings, acceptance passed and no item is open. An outside check
-that did not complete or cannot be read stops the round with stop_state died
-and spends no round: --retry resumes at the outside check on the same record.
+that did not complete or cannot be read stops the round with stop_state died,
+or infrastructure_hold when it overlaps a recorded outage or sleep, and spends
+no round: --retry resumes at the outside check on the same record. A first
+ChatGPT send of unknown outcome stops terminal and is never resent.
 
 Required: --lane --worktree --branch --base --row --round-dir.
 V3 dispatch uses the Spec brief and acceptance adapter, validates the bound
@@ -52,8 +54,10 @@ Output is one JSON envelope capped at 1024 bytes, overflow at detail_path.
 Records are published atomically at allocation and every stage, including errors.
 Questions preserve tabs for the caller; only recorded answers are replayed.
 Use --resume after the caller records the question's answer with
---resolve-key. Use --retry once for a died round, keeping its number and commits;
-a failed retry is exhausted and the session handles it. Terminal refusals permit
+--resolve-key. Use --retry once for a died round, keeping its number and commits, and for an
+infrastructure_hold round without spending that retry; a failed retry is
+exhausted and the session handles it. Use --resume for a blocked worker once its
+input or approval was given outside this script. Terminal refusals permit
 neither recovery flag. Each worker has a 60-minute deadline.
 Completed reviews clean up only that round's ledger tabs, never the worktree.
 Nothing lands a branch.
@@ -1228,8 +1232,8 @@ def main(argv=None):
     parser.add_argument("--unit", default="", help="legacy/v2 decision unit; unused for Spec rows")
     parser.add_argument("--writer-kind", choices=("codex", "claude"), default="codex")
     recovery = parser.add_mutually_exclusive_group()
-    recovery.add_argument("--resume", action="store_true", help="resume needs_decision after its keyed answer was recorded")
-    recovery.add_argument("--retry", action="store_true", help="retry a died round once, preserving its number and commits")
+    recovery.add_argument("--resume", action="store_true", help="resume needs_decision after its keyed answer was recorded, or blocked after its input or approval was given")
+    recovery.add_argument("--retry", action="store_true", help="retry a died round once, or an infrastructure_hold round without spending that retry, preserving its number and commits")
     recovery.add_argument("--approach-brief", metavar="FILE",
                           help="JSON array of {item_id, quote: {file, text}} after a left_behind (exit 14)")
     parser.add_argument("--round-offset", type=int, default=0,
