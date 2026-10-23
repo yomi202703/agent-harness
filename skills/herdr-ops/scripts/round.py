@@ -43,8 +43,11 @@ the same session approach-brief requirement. The owner decides Spec changes, und
 acts and landing. An introduced or moved repeat is an ordinary open item.
 
 Exit codes: 0 done; 10 open items; 11 open items with a blocking one;
-12 needs_decision; 14 left_behind for the orchestrator; 2 died, exhausted or
-terminal, with code/message/next. Persisted stop_state controls recovery: only an answered needs_decision resumes; only died retries.
+12 needs_decision or blocked; 14 left_behind for the orchestrator; 2 died,
+infrastructure_hold, exhausted or terminal, with code/message/next. Persisted
+stop_state controls recovery: only an answered needs_decision or an externally
+resolved blocked worker resumes; only died and infrastructure_hold retry, and an
+infrastructure_hold retry spends no counted retry.
 Output is one JSON envelope capped at 1024 bytes, overflow at detail_path.
 Records are published atomically at allocation and every stage, including errors.
 Questions preserve tabs for the caller; only recorded answers are replayed.
