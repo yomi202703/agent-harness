@@ -1,56 +1,100 @@
 ## Scope
 
-The owner said: 「OK.todoにしておいて」, agreeing to bundle these four defects found on 2026-10-20, the first day `harness/farm/controller.py` ran, into one row.
+The owner said: 「OK.todoにしておいて」, agreeing to bundle these defects found on 2026-10-20, the first day `harness/farm/controller.py` ran, into one row.
+
+The item "Admit cannot write the placeholder with the right id" moved to row t-ah-20261021-154515 (`docs/specs/admit-placeholder-id.md`) on the owner's 「おすすめでOK,」 of 2026-10-23, adopting 「030831 からこの部分を外して、154515 に移す」.
 
 1. **Start check misses a mistyped placeholder.**
    - Today `Controller.start_check` treats a row as unsettled only when its Acceptance equals `python3 scripts/todo_v3.py acceptance-missing --row <its own id>`.
    - Row t-ah-20261020-022512 was admitted with `--row PENDING`. `todo_v3.py admit` now commits and triggers `controller.py run` at once, so the controller opened lane 022512-1 and started a worker before the session corrected the id.
    - Finished: any Acceptance that runs `todo_v3.py acceptance-missing`, whatever its `--row` value, is escalated as `acceptance-missing` and never started.
-2. **Admit cannot write the placeholder with the right id.**
-   - `todo_v3.py admit` requires `--acceptance` for a Spec without one, but the row id is allocated inside admit.
-   - Finished:
-     - `admit` takes `--placeholder`, which writes `python3 scripts/todo_v3.py acceptance-missing --row <allocated id>` as the Acceptance.
-     - `admit` refuses an `--acceptance` that runs `acceptance-missing` with any other `--row` value.
-3. **A session answer that is not a quotation fails late.**
+2. **A session answer that is not a quotation fails late.**
    - `controller.py answer` records the answer and commits it. Only afterwards does `deliver.py --resolve-key` refuse it with `answer_not_quoted`, which raises a second escalation. This happened on lanes 132553-1 and 182517-1.
    - Finished: for an exit-12 item whose recipient is the session, `controller.py answer` checks the text with the same quotation rule against the lane's base commit before recording anything, and refuses with that rule's message.
-4. **A recorded answer does not resume the round.**
+3. **A recorded answer does not resume the round.**
    - On lane 132553-1, the escalation was recorded from round.py's `needs_decision` error envelope, and the lane state file kept `resume_kind: null`, so no pass resumed it.
    - A hand `round.py --resume` also stopped with `needs_decision`: the saved answer's `question_event` was `…:status:1:713` and the round's question `event_id` was `…:status:1:0`.
    - Finished: after `controller.py answer` records an answer for an exit-12 question, the next pass resumes that round and the worker receives the answer. This holds whether round.py reported the question as an exit-12 record or as a `needs_decision` error envelope.
    - Fix the matching in `skills/herdr-ops/scripts/round.py`, `skills/herdr-ops/scripts/deliver.py` or `harness/farm/controller.py`, wherever the cause is.
-
-Do not add kept tests.
 
 ## Owned paths
 
 - `docs/failures/f-ah-20261007-011922.md`
 - `docs/failures/f-ah-20261007-015237.md`
 - `docs/failures/f-ah-20261009-161132.md`
+- `docs/failures/f-ah-20261020-145429.md`
+- `docs/failures/f-ah-20261020-145431.md`
+- `docs/failures/f-ah-20261020-145432.md`
+- `docs/failures/f-ah-20261020-145433.md`
+- `docs/failures/f-ah-20261020-145434.md`
+- `docs/failures/f-ah-20261020-151023.md`
+- `docs/failures/f-ah-20261020-152026.md`
+- `docs/failures/f-ah-20261020-153052.md`
+- `docs/failures/f-ah-20261020-153352.md`
+- `docs/failures/f-ah-20261020-184343.md`
+- `docs/failures/f-ah-20261021-132723.md`
+- `docs/failures/f-ah-20261021-153846.md`
+- `docs/failures/f-ah-20261021-154639.md`
+- `docs/failures/f-ah-20261021-162334.md`
+- `docs/failures/f-ah-20261021-162335.md`
+- `docs/failures/f-ah-20261021-172152.md`
+- `docs/failures/f-ah-20261021-194815.md`
+- `docs/failures/f-ah-20261021-201356.md`
+- `docs/failures/f-ah-20261023-020449.md`
+- `docs/failures/f-ah-20261023-020450.md`
+- `docs/failures/f-ah-20261023-023714.md`
+- `docs/failures/f-ah-20261023-045002.md`
+- `docs/failures/f-ah-20261023-120305.md`
+- `docs/failures/f-ah-20261023-121134.md`
+- `docs/failures/f-ah-20261023-122153.md`
+- `docs/failures/f-ah-20261023-122558.md`
+- `docs/failures/f-ah-20261023-142406.md`
 - `docs/human-input.jsonl`
+- `docs/specs/abandon-live-lane.md`
+- `docs/specs/admit-dropped-paths.md`
+- `docs/specs/admit-placeholder-id.md`
 - `docs/specs/agent-sleep-network.md`
+- `docs/specs/chatgpt-app-request-volume.md`
+- `docs/specs/controller-exhausted-tabs.md`
+- `docs/specs/controller-placeholder-and-answers.md`
+- `docs/specs/controller-resume-exhausted.md`
+- `docs/specs/controller-terminal-resume.md`
 - `docs/specs/controller.md`
 - `docs/specs/cross-platform-compat.md`
+- `docs/specs/farm-session-rows.md`
+- `docs/specs/followup-todo.md`
+- `docs/specs/herdr-agent-identity.md`
 - `docs/specs/herdr-ops-quotation-base.md`
 - `docs/specs/herdr-ops-whole-tree-quotes.md`
 - `docs/specs/human-input-stale.md`
+- `docs/specs/infra-failure-phase2.md`
+- `docs/specs/infra-failure-phase3.md`
+- `docs/specs/investigate-tool.md`
 - `docs/specs/multiple-main-sessions.md`
+- `docs/specs/overlap-lanes.md`
 - `docs/specs/owned-paths-derived.md`
 - `docs/specs/retired-skill-live-names.md`
+- `docs/specs/session-peer-identity.md`
 - `docs/specs/skill-doc-decision-ids.md`
 - `docs/specs/spec-format-behaviour.md`
 - `docs/specs/spec-writing.md`
+- `docs/specs/start-check-git-ref.md`
+- `docs/specs/start-check-path-guess.md`
 - `docs/specs/t-ah-20261009-162134.md`
 - `docs/specs/t-ah-20261013-124717.md`
 - `docs/specs/t-ah-20261013-210908.md`
 - `docs/specs/t-ah-20261014-133428.md`
+- `docs/specs/t-ah-20261015-182517.md`
 - `docs/specs/t-ah-20261016-182655.md`
+- `docs/specs/todo-drop.md`
+- `docs/specs/todo-order.md`
 - `docs/specs/todo-v3-blocked-wording.md`
 - `docs/specs/todo-v3.md`
 - `harness/farm/controller.py`
 - `harness/farm/sim/differential.py`
 - `harness/farm/spec.py`
 - `harness/hooks/human_input_stale.py`
+- `harness/verify/receipt_run.py`
 - `scripts/check_repo_shape.py`
 - `scripts/check_todo.py`
 - `scripts/new_todo.py`
@@ -83,38 +127,4 @@ Do not add kept tests.
 
 ## Acceptance
 
-`python3 -c 'import sys,tempfile,subprocess as s,pathlib as p;sys.path[:0]=["harness/farm","scripts"];import controller as c;q=chr(96);t=p.Path(tempfile.mkdtemp());(t/"docs/specs").mkdir(parents=True);(t/"docs/specs/x.md").write_text("# x\n\n## Scope\n\nx\n\n## Owned paths\n\n- "+q+"x"+q+"\n\n## Acceptance\n\n"+q+"python3 scripts/todo_v3.py acceptance-missing --row PENDING"+q+"\n\n## Execution notes\n");r=c.Controller(t).start_check({"id":"t-ah-20990101-000000","spec":"docs/specs/x.md"});assert r and r["reason"]=="acceptance-missing",r;h=s.run([sys.executable,"scripts/todo_v3.py","admit","--help"],capture_output=True,text=True).stdout;assert "--placeholder" in h;sys.exit(s.run([sys.executable,"-m","pytest","-q","-p","no:cacheprovider","skills/herdr-ops/scripts/tests"]).returncode)'`
-
-## Source text
-
-# Controller: placeholder Acceptance and session answers
-
-## Scope
-
-The owner said: 「OK.todoにしておいて」, agreeing to bundle these four defects found on 2026-10-20, the first day `harness/farm/controller.py` ran, into one row.
-
-1. **Start check misses a mistyped placeholder.**
-   - Today `Controller.start_check` treats a row as unsettled only when its Acceptance equals `python3 scripts/todo_v3.py acceptance-missing --row <its own id>`.
-   - Row t-ah-20261020-022512 was admitted with `--row PENDING`. `todo_v3.py admit` now commits and triggers `controller.py run` at once, so the controller opened lane 022512-1 and started a worker before the session corrected the id.
-   - Finished: any Acceptance that runs `todo_v3.py acceptance-missing`, whatever its `--row` value, is escalated as `acceptance-missing` and never started.
-2. **Admit cannot write the placeholder with the right id.**
-   - `todo_v3.py admit` requires `--acceptance` for a Spec without one, but the row id is allocated inside admit.
-   - Finished:
-     - `admit` takes `--placeholder`, which writes `python3 scripts/todo_v3.py acceptance-missing --row <allocated id>` as the Acceptance.
-     - `admit` refuses an `--acceptance` that runs `acceptance-missing` with any other `--row` value.
-3. **A session answer that is not a quotation fails late.**
-   - `controller.py answer` records the answer and commits it. Only afterwards does `deliver.py --resolve-key` refuse it with `answer_not_quoted`, which raises a second escalation. This happened on lanes 132553-1 and 182517-1.
-   - Finished: for an exit-12 item whose recipient is the session, `controller.py answer` checks the text with the same quotation rule against the lane's base commit before recording anything, and refuses with that rule's message.
-4. **A recorded answer does not resume the round.**
-   - On lane 132553-1, the escalation was recorded from round.py's `needs_decision` error envelope, and the lane state file kept `resume_kind: null`, so no pass resumed it.
-   - A hand `round.py --resume` also stopped with `needs_decision`: the saved answer's `question_event` was `…:status:1:713` and the round's question `event_id` was `…:status:1:0`.
-   - Finished: after `controller.py answer` records an answer for an exit-12 question, the next pass resumes that round and the worker receives the answer. This holds whether round.py reported the question as an exit-12 record or as a `needs_decision` error envelope.
-   - Fix the matching in `skills/herdr-ops/scripts/round.py`, `skills/herdr-ops/scripts/deliver.py` or `harness/farm/controller.py`, wherever the cause is.
-
-Do not add kept tests.
-
-## Owned paths
-
-## Acceptance
-
-## Execution notes
+`python3 -c 'import sys,tempfile,subprocess as s,pathlib as p;sys.path[:0]=["harness/farm","scripts"];import controller as c;q=chr(96);t=p.Path(tempfile.mkdtemp());n="docs/specs/x{}.md".format("");(t/"docs/specs").mkdir(parents=True);(t/n).write_text("# x\n\n## Scope\n\nx\n\n## Owned paths\n\n- "+q+"x"+q+"\n\n## Acceptance\n\n"+q+"python3 scripts/todo_v3.py acceptance-missing --row PENDING"+q+"\n\n## Execution notes\n");r=c.Controller(t).start_check({"id":"t-ah-20990101-000000","spec":n});assert r and r["reason"]=="acceptance-missing",r;sys.exit(s.run([sys.executable,"-m","pytest","-q","-p","no:cacheprovider","skills/herdr-ops/scripts/tests"]).returncode)'`
