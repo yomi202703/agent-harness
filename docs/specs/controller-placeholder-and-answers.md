@@ -49,6 +49,7 @@ The item "Admit cannot write the placeholder with the right id" moved to row t-a
 - `docs/failures/f-ah-20261023-122153.md`
 - `docs/failures/f-ah-20261023-122558.md`
 - `docs/failures/f-ah-20261023-142406.md`
+- `docs/failures/f-ah-20261023-145302.md`
 - `docs/human-input.jsonl`
 - `docs/specs/abandon-live-lane.md`
 - `docs/specs/admit-dropped-paths.md`
@@ -70,7 +71,6 @@ The item "Admit cannot write the placeholder with the right id" moved to row t-a
 - `docs/specs/infra-failure-phase2.md`
 - `docs/specs/infra-failure-phase3.md`
 - `docs/specs/investigate-tool.md`
-- `docs/specs/multiple-main-sessions.md`
 - `docs/specs/overlap-lanes.md`
 - `docs/specs/owned-paths-derived.md`
 - `docs/specs/retired-skill-live-names.md`
@@ -128,3 +128,8 @@ The item "Admit cannot write the placeholder with the right id" moved to row t-a
 ## Acceptance
 
 `python3 -c 'import sys,tempfile,subprocess as s,pathlib as p;sys.path[:0]=["harness/farm","scripts"];import controller as c;q=chr(96);t=p.Path(tempfile.mkdtemp());n="docs/specs/x{}.md".format("");(t/"docs/specs").mkdir(parents=True);(t/n).write_text("# x\n\n## Scope\n\nx\n\n## Owned paths\n\n- "+q+"x"+q+"\n\n## Acceptance\n\n"+q+"python3 scripts/todo_v3.py acceptance-missing --row PENDING"+q+"\n\n## Execution notes\n");r=c.Controller(t).start_check({"id":"t-ah-20990101-000000","spec":n});assert r and r["reason"]=="acceptance-missing",r;sys.exit(s.run([sys.executable,"-m","pytest","-q","-p","no:cacheprovider","skills/herdr-ops/scripts/tests"]).returncode)'`
+
+## Execution notes
+
+Owned paths re-derived on readmission: the owner approved the Spec on 2026-10-23 (「3OK」)
+
