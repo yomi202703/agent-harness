@@ -447,7 +447,8 @@ def ask_chatgpt(text, timeout, out_dir, session):
                              {"failure_detail": detail})
         if state is None and not session.get("id"):
             # No retry can settle it: only the owner's check can
-            # (d-ah-20261015-133924), so it stops terminal and spends no retry.
+            # (d-ah-20261015-133924; no automatic resend, d-ah-20261016-114849),
+            # so it stops terminal and spends no retry.
             raise Incomplete("ChatGPT first send outcome is unknown; will not resend",
                              {"failure_detail": detail, **F.fields(F.TERMINAL_REFUSAL)})
         while state is None:

@@ -553,7 +553,7 @@ def prepare_retry(args, record, save):
         if live:
             # The reused attempt keeps the budget it started with.
             record[role].setdefault("work_started_at",
-                                    _dt.datetime.fromisoformat(live["created_at"]).timestamp())
+                                    _dt.datetime.fromisoformat(live["created_at"].replace("Z", "+00:00")).timestamp())
         else:
             cleanup_retry(record, ledger)
             if infrastructure_retry:
