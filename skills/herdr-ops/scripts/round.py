@@ -380,9 +380,11 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
         questions = batch.get("open_questions", [])
         if questions:
             question = next((q for q in questions if q["kind"] == "needs_decision"), questions[0])
+            # A worker's own `blocked:` status line keeps the died policy; only a
+            # herdr `blocked` agent stops as blocked for external input or approval.
             raise Refusal({"code": question["kind"], "message": question["line"],
                            "questions": questions, "ledger": str(ledger)},
-                          F.normalize(condition=question["kind"]))
+                          F.NEEDS_DECISION if question["kind"] == "needs_decision" else F.TRANSIENT_FAILURE)
         for event in batch.get("events", []):
             if event["attempt_id"] != entry["attempt_id"]:
                 continue
