@@ -58,6 +58,7 @@ Nothing lands a branch.
 from __future__ import annotations
 
 import argparse
+import datetime as _dt
 import json
 import os
 from pathlib import Path
@@ -539,10 +540,14 @@ def prepare_retry(args, record, save):
         name = record[role].get(dispatch_name_key(record))
         # A held spawn whose response was lost may have launched its worker:
         # respawning the same dispatch returns that entry instead of a second one.
-        live = infrastructure_retry and name and any(
-            e.get("name") == name and e.get("spawn_state") in ("deferred", "running")
-            for e in C.load_ledger(ledger).get("created", []))
-        if not live:
+        live = infrastructure_retry and name and next((
+            e for e in C.load_ledger(ledger).get("created", [])
+            if e.get("name") == name and e.get("spawn_state") in ("deferred", "running")), None)
+        if live:
+            # The reused attempt keeps the budget it started with.
+            record[role].setdefault("work_started_at",
+                                    _dt.datetime.fromisoformat(live["created_at"]).timestamp())
+        else:
             cleanup_retry(record, ledger)
             if infrastructure_retry:
                 # The held dispatch stays recorded and the retry count is
@@ -665,7 +670,8 @@ def run(args, previous, record, save, resume=False):
                          "--task-id", args.row, "--attempt-number", record.get("retry_count", 0) + 1)
             record[role].update({key: entry.get(key) for key in
                                  ("model", "attempt_id", "dispatch_id", "report", "status_file", "pane_id")})
-            record[role]["work_started_at"] = time.time()
+            if not (entry.get("reused") and "work_started_at" in record[role]):
+                record[role]["work_started_at"] = time.time()
             record[role]["deadline"] = record[role]["work_started_at"] + args.timeout_ms / 1000
             record["stage"] = "deliver_" + role
             save()
