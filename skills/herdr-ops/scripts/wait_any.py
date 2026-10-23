@@ -94,16 +94,22 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
             # The local start bound stays fixed, but a held start is judged by
             # its actual pane from then on, even after the hold has cleared.
             lifecycle = "running"
-        # The whole start is the window: a failed start first scanned after
-        # recovery still overlaps the outage or sleep it began in.
-        if lifecycle == "failed" and F.held(began):
-            worker["infra_episode"] = worker.get("infra_episode", 0) + 1
-            add(entry, f"infra-start:{worker['infra_episode']}", "infrastructure_hold", {
-                "target": entry.get("pane_id") or entry["name"],
-                **F.fields(F.INFRASTRUCTURE_HELD)})
-            worker.update(infra_held=True, start_held=True, observed_at=time.time())
-            continue
+        # The whole start, up to its deadline, is the window: a failed start
+        # first scanned after recovery still overlaps the outage or sleep it
+        # began in, while a later one is not its own. A sleep is recorded at
+        # the monitor's first observation after wake; defer until then.
         if lifecycle == "failed":
+            until = min(time.time(), began + START_DEADLINE_S)
+            seen = worker.setdefault("start_failed_seen_at", time.time())
+            if not F.recorded_through(until) and time.time() - seen < F.SETTLE_S:
+                continue
+            if F.held(began, until):
+                worker["infra_episode"] = worker.get("infra_episode", 0) + 1
+                add(entry, f"infra-start:{worker['infra_episode']}", "infrastructure_hold", {
+                    "target": entry.get("pane_id") or entry["name"],
+                    **F.fields(F.INFRASTRUCTURE_HELD)})
+                worker.update(infra_held=True, start_held=True, observed_at=time.time())
+                continue
             add(entry, "failed", "failed", {"target": entry.get("pane_id") or entry["name"],
                 **F.fields(F.normalize(condition="failed"))})
             worker.update(terminal="failed", paused=False)

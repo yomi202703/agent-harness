@@ -14,7 +14,8 @@ without `spawn_state` keep their original pane-observation behavior. A backend e
 A gone pane, backend error or failed start whose observation gap overlaps a
 recorded outage or sleep (`harness/infrastructure/monitor.py`) is instead one
 nonterminal `infrastructure_hold` event per episode, and the attempt stays live:
-later scans recheck its report and pane. A gone verdict waits, up to 90 s, for
+later scans recheck its report and pane. A failed start's gap is its start, up
+to that 600 s deadline. A gone verdict or failed start waits, up to 90 s, for
 the monitor's first observation after it, since a sleep is recorded only then.
 A worker still gone after recovery is `died` with `failure_event`
 `INFRASTRUCTURE_HELD`, which round.py stops as `infrastructure_hold`.
