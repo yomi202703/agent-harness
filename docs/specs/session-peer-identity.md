@@ -49,6 +49,10 @@ Finished behaviour: not settled yet. Whether to give sessions meaningful names w
 
 `python3 scripts/todo_v3.py acceptance-missing --row t-ah-20261021-153821`
 
+## Execution notes
+
+Reconciliation 58cfaef42dc176ac9fa5325a4a94f43b78009633 t-ah-20261021-153821 CONSOLIDATE: The owner merged this row into t-ah-20261019-224528 on 2026-10-23 (「9まとめる」); its Spec is docs/specs/multiple-main-sessions.md. Target: t-ah-20261019-224528.
+
 ## Source text
 
 # A session can tell which peer session handles a project
