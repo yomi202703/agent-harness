@@ -438,7 +438,10 @@ def ask_chatgpt(text, timeout, out_dir, session):
             raise Incomplete("chatgpt-app reply changed the conversation id; will not continue it",
                              {"failure_detail": detail})
         if state is None and not session.get("id"):
-            raise Incomplete("ChatGPT first send outcome is unknown; will not resend", {"failure_detail": detail})
+            # No retry can settle it: only the owner's check can
+            # (d-ah-20261015-133924), so it stops terminal and spends no retry.
+            raise Incomplete("ChatGPT first send outcome is unknown; will not resend",
+                             {"failure_detail": detail, **F.fields(F.TERMINAL_REFUSAL)})
         if state is None:
             try:
                 code, out, _ = run_process(client.fetch_command(session["id"], ask=ask),
