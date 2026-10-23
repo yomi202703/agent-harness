@@ -253,7 +253,7 @@ def intervals(directory: Path, since: dt.datetime, until: dt.datetime) -> list[t
     # monitor must not extend it, and every deadline, without bound.
     try:
         open_end = timestamp(read_state(directory)["checked_at"]) + dt.timedelta(seconds=STALE_SECONDS)
-    except (ValueError, TypeError, KeyError):
+    except (ValueError, TypeError, KeyError, AttributeError):
         open_end = since  # no readable observation holds an open outage
     spans = []
     for line in lines:
@@ -265,7 +265,7 @@ def intervals(directory: Path, since: dt.datetime, until: dt.datetime) -> list[t
             end = min(until, timestamp(event["end"]) if event.get("end") else open_end)
             if end > start:
                 spans.append((start, end))
-        except (ValueError, TypeError, KeyError):
+        except (ValueError, TypeError, KeyError, AttributeError):
             continue  # damaged history lines do not hide subsequent observations
     merged = []
     for start, end in sorted(spans):
@@ -314,6 +314,11 @@ def observed_since(at: float) -> bool | None:
         return None
     if timestamp(checked).timestamp() >= at:
         return True
+    try:
+        if state.get("boot_id") != boot_identifier():
+            return None
+    except subprocess.SubprocessError as exc:
+        raise ValueError(f"boot identifier unavailable: {exc}") from exc
     awake = mac_clocks()[1] - float(state.get("awake", 0))
     return None if awake < 0 or awake > STALE_SECONDS else False
 
