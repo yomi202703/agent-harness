@@ -233,7 +233,26 @@ def status(directory: Path, now: dt.datetime) -> dict:
     state = read_state(directory)
     if state["checked_at"] is None or (now - timestamp(state["checked_at"])).total_seconds() > STALE_SECONDS:
         state["network"] = "UNKNOWN"
-    return state
+    return dict(state, reboots=reboots(directory))
+
+
+def reboots(directory: Path) -> list[dict]:
+    """Recorded boot changes, oldest first; damaged lines hide no later event."""
+    try:
+        lines = (directory / "history.jsonl").read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return []
+    events = []
+    for line in lines:
+        try:
+            event = json.loads(line)
+            if (event["kind"] == "reboot" and timestamp(event["at"])
+                    and all(isinstance(event.get(k), str) and event[k]
+                            for k in ("previous_boot_id", "boot_id"))):
+                events.append(event)
+        except (ValueError, TypeError, KeyError, AttributeError):
+            continue
+    return sorted(events, key=lambda event: timestamp(event["at"]))
 
 
 def state_directory() -> Path:

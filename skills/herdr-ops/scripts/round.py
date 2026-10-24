@@ -409,6 +409,8 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
             if kind in ("needs_decision", "worker_blocked"):
                 continue
             if kind == "infrastructure_hold":
+                if event["payload"].get("code") == "reboot_recovery":
+                    raise Refusal({"code": "reboot_recovery", "message": "worker identity requires reboot recovery"}, F.INFRASTRUCTURE_HELD)
                 # The attempt stays live: wait_any rechecks its report and pane,
                 # and ends it as a held `died` only if it is still gone after recovery.
                 continue
@@ -511,7 +513,125 @@ def dispatch_name_key(record):
     return f"dispatch_name_{record.get('retry_count', 0)}"
 
 
+def reboot_events(record, saved):
+    events = P.recorded_reboots()
+    if record.get("boot_id"):
+        # Follow identifiers as well as timestamps: wall clocks can step at boot.
+        boot = record["boot_id"]
+        crossed = []
+        for event in events:
+            if event["previous_boot_id"] == boot:
+                crossed.append(event)
+                boot = event["boot_id"]
+        return crossed
+    began = record.get("boot_observed_at") or (saved or {}).get("started_at")
+    if not began:
+        began = _dt.datetime.fromtimestamp(Path(record["paths"]["record"]).stat().st_mtime,
+                                          _dt.timezone.utc).isoformat()
+    monitor = F.infrastructure()
+    return [event for event in events if monitor.timestamp(event["at"]) >= monitor.timestamp(began)]
+
+
+def reboot_hold(record, save, message):
+    refusal = Refusal({"code": "reboot_recovery", "message": message,
+                       "observed_at": _dt.datetime.now(_dt.timezone.utc).isoformat()}, F.INFRASTRUCTURE_HELD)
+    stop(record, refusal)
+    save()
+    raise refusal
+
+
+def recover_reboot(record, save):
+    """Read-only herdr recovery: never spawn, deliver, replay an answer or rerun a tool."""
+    recovery = record["reboot_recovery"]
+    boot = recovery["events"][-1]["boot_id"]
+    path = record["paths"].get("ledger")
+    if not path or not Path(path).exists():
+        reboot_hold(record, save, "reboot interrupted allocation; the round needs recovery")
+    inventory = C.run_herdr(["agent", "list"], 30)
+    agents = (inventory.get("json", {}).get("result") or {}).get("agents")
+    if inventory.get("exit") != 0 or not isinstance(agents, list):
+        reboot_hold(record, save, "restored session inventory is unavailable; no work resent")
+    with R.lock(R.run_dir(path) / "ledger.lock"):
+        saved = C.load_ledger(path)
+        restored_workspaces = []
+        for entry in saved["created"]:
+            if not P.predates_reboot(entry) and not entry.get("restored_session"):
+                continue
+            # Keep obsolete evidence for inspection, but remove it from every
+            # active process/launch consumer, including cleanup and report checks.
+            old = {key: entry.pop(key) for key in
+                   ("start_pid", "shell_pid", "launch_line", "launch_script", "agent_argv") if key in entry}
+            entry.setdefault("pre_reboot_process", old)
+            entry["recovery_required"] = True
+            Path(entry["report"] + ".settled.json").unlink(missing_ok=True)
+            session = P.saved_session(entry)
+            matches = [agent for agent in agents if session and P.session_identity(agent) == session
+                       and agent.get("pane_id") and agent.get("tab_id")
+                       and agent.get("agent_status") not in F.DEAD_STATUSES]
+            owners = [e for e in saved["created"] if session and P.saved_session(e) == session]
+            if len(matches) == len(owners) == 1:
+                agent = matches[0]
+                entry.update(pane_id=agent["pane_id"], tab_id=agent["tab_id"], boot_id=boot,
+                             agent_session=session, restored_session=session, recovery_required=False,
+                             spawn_state="running", started=True)
+                entry["workspace_id"] = agent.get("workspace_id")
+                restored_workspaces.append(agent.get("workspace_id"))
+                entry.pop("reboot_detached", None)
+            elif P.complete(entry):
+                # A sealed result needs no restored process. Its old pane may
+                # now belong to somebody else, so cleanup must not close it.
+                entry["reboot_detached"] = True
+        if restored_workspaces:
+            saved["workspace"] = (restored_workspaces[0] if restored_workspaces[0]
+                                  and len(set(restored_workspaces)) == 1 else None)
+        C.write_ledger(path, saved)
+    for role in roles(record):
+        current = record[role]
+        entries = [e for e in saved["created"] if e.get("attempt_id") == current.get("attempt_id")]
+        if len(entries) == 1:
+            for key in ("start_pid", "shell_pid", "launch_line", "launch_script", "agent_argv"):
+                current.pop(key, None)
+            for key in ("pane_id", "tab_id", "agent_session", "restored_session", "boot_id"):
+                if key in entries[0]:
+                    current[key] = entries[0][key]
+    save()
+    role = worker_role(record["stage"])
+    if record["stage"] == "pane_close":
+        role = "writer"
+    entry = ledger_entry(path, record.get(role) or {}) if role else None
+    if not entry or (not P.complete(entry) and (entry.get("recovery_required") or not entry.get("restored_session"))):
+        reboot_hold(record, save, "round needs recovery: no unique restored session, or an interrupted tool stage; no work resent")
+    if not P.complete(entry):
+        matches = [agent for agent in agents if P.matches_agent(entry, agent)]
+        if len(matches) != 1 or (matches[0].get("agent_status") != "working" and not P.prepared(entry)):
+            reboot_hold(record, save, "restored worker is unfinished and needs recovery; no brief or interrupted work resent")
+    with R.lock(R.run_dir(path) / "state.lock"):
+        state, _ = R.load(R.run_dir(path), saved["run_id"])
+        worker = state["workers"].setdefault(entry["attempt_id"], {})
+        if worker.get("terminal") != "result":
+            for key in ("terminal", "error", "reboot_held", "failed_since", "failure_seen_at", "settled_since"):
+                worker.pop(key, None)
+        record["wait_seq"] = state["last_seq"]
+        R.commit(R.run_dir(path), state, [])
+    # Resume observation with a fresh work deadline, never an interrupted send.
+    record[role].pop("deadline", None)
+    record[role].pop("work_started_at", None)
+    if record["stage"] != "pane_close":
+        record["stage"] = "wait_" + role
+    recovery.update(pending=False, recovered_at=C.now_iso())
+    record.update(boot_id=boot, boot_observed_at=C.now_iso(), stop_state=None)
+    record.pop("exit_code", None)
+    save()
+
+
 def prepare_retry(args, record, save):
+    if record.get("error", {}).get("code") == "reboot_recovery":
+        if not record.get("reboot_recovery", {}).get("events"):
+            reboot_hold(record, save, "waiting for the monitor's reboot record; no work resent")
+        record["reboot_recovery"]["pending"] = True
+    if record.get("reboot_recovery", {}).get("pending"):
+        recover_reboot(record, save)
+        return
     infrastructure_retry = record.get("stop_state") == "infrastructure_hold"
     if infrastructure_retry and F.active():
         # A fresh observation time makes this a new outcome the driver can see.
@@ -707,6 +827,8 @@ def run(args, previous, record, save, resume=False):
                 latest = {a["question_key"]: a for a in R.answers(directory, saved["run_id"])
                           if a["attempt_id"] == record[role]["attempt_id"]}
                 for answer in latest.values():
+                    if answer["answer_id"] in record.get("reboot_recovery", {}).get("no_replay_answer_ids", []):
+                        continue
                     state = worker_evidence(ledger, record[role])
                     if published_report(ledger, record[role]) or state["open_questions"]:
                         break
@@ -1018,6 +1140,12 @@ def stop(record, exc):
         # A retry cannot repair this shared-client transport. Keep its remedy
         # visible on the round envelope as well as the outside-check error.
         exc.error["next"] = transport_next
+    if exc.error.get("code") == "reboot_recovery":
+        if record.get("reboot_recovery"):
+            record["reboot_recovery"]["pending"] = True
+        exc.error["next"] = ("Restore herdr sessions with herdr --resume, then use --retry to recheck identity. "
+                             "Unmatched sessions and interrupted dispatch/tool stages need manual recovery; "
+                             "no work or tool call is resent and no normal retry is spent.")
 
 
 def ledger_for(record):
@@ -1195,7 +1323,17 @@ def drive(args, directory):
             if record.get("stop_state") in ("terminal", "exhausted"):
                 raise Refusal(record["error"], record["stop_state"])
             try:
-                ledger_for(record)
+                saved = ledger_for(record)
+                events = reboot_events(record, saved)
+                if events:
+                    suppressed = set(record.get("reboot_recovery", {}).get("no_replay_answer_ids", []))
+                    if saved:
+                        suppressed.update(answer["answer_id"] for answer in
+                                          R.answers(R.run_dir(record["paths"]["ledger"]), saved["run_id"]))
+                    record["reboot_recovery"] = {"pending": True, "events": events,
+                                                 "no_replay_answer_ids": sorted(suppressed)}
+                    stop(record, Refusal({"code": "reboot_recovery", "message": "unfinished round crossed a recorded reboot"}, F.INFRASTRUCTURE_HELD))
+                    save()
                 # Holding the lock proves the previous controller is gone. A
                 # missing exit is never an answer wait, even after a retry.
                 if "exit_code" not in record:
@@ -1262,6 +1400,7 @@ def drive(args, directory):
                 rejoin = {"main": main, "conflicts": rejoin_conflicts(args.worktree, main),
                           "acceptance": rejoin_acceptance(args.lane, args.worktree, main)}
             record = {**identity, "round": number, "loop_round": number_in_loop,
+                      "boot_id": P.current_boot_id(), "boot_observed_at": C.now_iso(),
                       # d-ah-20261013-124703: a writer works loop round 1 only.
                       "roles": LEGACY_ROLES if number_in_loop == 1 else ["reviewer"],
                       "stage": "allocated", "stop_state": None, "verdict": None,

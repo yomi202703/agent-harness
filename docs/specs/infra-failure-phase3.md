@@ -74,6 +74,29 @@ Do not add kept tests.
 
 Owned paths re-derived on readmission: Name every file the work touches in Scope, so ownership is derived instead of hand-written.
 
+Implemented in `harness/infrastructure/monitor.py`, `harness/farm/controller.py`,
+`skills/herdr-ops/scripts/_reports.py`, `skills/herdr-ops/scripts/round.py`,
+`skills/herdr-ops/scripts/spawn.py`, `skills/herdr-ops/scripts/wait_any.py`,
+`skills/herdr-ops/scripts/deliver.py`, and `skills/herdr-ops/scripts/cleanup.py`.
+This file, `docs/specs/infra-failure-phase3.md`, records execution only.
+
+Status exposes chronological reboot records. Workers record their boot and a
+verified herdr session id (or the existing bootstrap-bound Codex thread).
+Recovery invalidates old process evidence and updates ledger/round bindings only
+for a unique restored session. Missing or ambiguous identities, unfinished idle
+sessions, and interrupted tool stages remain `infrastructure_hold` with
+`reboot_recovery`; the controller parks them for a recovery acknowledgement.
+Rechecking spends no normal retry and resends neither interrupted work nor old
+answers. Newly recorded answers retain their normal delivery path. Durable final
+report seals survive boot changes; unsealed reports require current identity.
+
+Acceptance: 44 existing guards pass. Disposable checks cover stale PID/launch
+rejection, unique and ambiguous session restoration, retry preservation through
+the round driver, interrupted tool holds, report finality, answer replay, and
+controller recovery handoff. No kept tests were added. The controller's landing
+continuation also requires explicit next-action flags, avoiding the loop exposed
+by its existing acceptance guard. No live machine reboot was performed.
+
 ## Source text
 
 # Rounds survive a Mac reboot (Phase 3)

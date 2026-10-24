@@ -21,6 +21,7 @@ sys.path.insert(0, str(HERE.parents[1] / "scripts"))
 import todo_v3 as V
 sys.path.insert(0, str(HERE.parents[1] / "skills/herdr-ops/scripts"))
 import _common as H
+import _reports as P
 
 LANE = re.compile(r"[a-z0-9]+(?:[-.][a-z0-9]+)*\Z")
 RUNTIME = Path("_dev/farm/controller")
@@ -285,7 +286,7 @@ class Controller:
     def actionable(self, state):
         if state["state"] == "running":
             return True
-        if state["state"] != "waiting" or state.get("resume_kind") not in (12, 14, "blocked"):
+        if state["state"] != "waiting" or state.get("resume_kind") not in (12, 14, "blocked", "reboot"):
             return False
         return any(i.get("id") == state.get("input") and i.get("status") == "answered"
                    for i in V.input_records(self.root))
@@ -396,6 +397,10 @@ class Controller:
             evidence["left_behind_items"] = record.get("left_behind_items", [])
             condition = ["left_behind", evidence["left_behind_items"]]
             resume_kind = 14
+        elif record and record.get("error", {}).get("code") == "reboot_recovery":
+            text = record["error"]["message"] + "; " + record["error"]["next"]
+            condition = ["reboot-recovery", record["round"]]
+            resume_kind = "reboot"
         else:
             refusal = stdout.get("error", stdout)
             text = (record.get("error", {}).get("message") or record.get("stop_state") or "round stopped") if record else refusal.get("message", "round refused without a matching record")
@@ -484,12 +489,15 @@ class Controller:
         flags = state.get("flags", [])
         if state["state"] == "waiting":
             item = next((i for i in V.input_records(self.root) if i.get("id") == state.get("input")), None)
-            if not item or item.get("status") != "answered" or state.get("resume_kind") not in (12, 14, "blocked"):
+            if not item or item.get("status") != "answered" or state.get("resume_kind") not in (12, 14, "blocked", "reboot"):
                 return
             if state["resume_kind"] == 12:
                 record = self.history(state)[-1]
-                result = self.deliver(state, record, item)
-                if result.returncode:
+                ledger = json.loads(Path(record["paths"]["ledger"]).read_text())
+                stale = any(P.predates_reboot(worker) for worker in ledger["created"]
+                            if worker.get("attempt_id") == record["question"]["attempt_id"])
+                result = None if stale else self.deliver(state, record, item)
+                if result and result.returncode:
                     # The answered item is retained, so ask again on a new
                     # item that resumes the same question when answered.
                     refused = self.escalate(
@@ -500,7 +508,9 @@ class Controller:
                     state.update(input=refused["id"], resume_kind=12)
                     self.save(lane, state)
                     return
-                flags = ["--resume"]
+                flags = ["--retry"] if stale else ["--resume"]
+            elif state["resume_kind"] == "reboot":
+                flags = ["--retry"]  # identity recheck only; never deliver the acknowledgement
             elif state["resume_kind"] == "blocked":
                 # An acknowledgement only rechecks state. It never sends an
                 # answer into an agent's permission prompt or resends its brief.
@@ -547,7 +557,7 @@ class Controller:
             if not recovered and not flags and last and last.get("exit_code") in (0, 14):
                 if last["exit_code"] == 0:
                     self.landing(lane, state, last, entry)
-                    if state["state"] == "running":
+                    if state["state"] == "running" and state.get("flags"):
                         flags = state["flags"]  # sent back to rejoin main
                         continue
                 else:
@@ -612,6 +622,9 @@ class Controller:
                 continue
             if code == 2 and (record.get("stop_state") == "died" and record.get("retry_count", 0) == 0
                               or record.get("stop_state") == "infrastructure_hold"):
+                if record.get("error", {}).get("code") == "reboot_recovery":
+                    self.waiting(lane, state, code, record, path, stdout)
+                    return
                 if record["stop_state"] == "infrastructure_hold":
                     time.sleep(INFRASTRUCTURE_PAUSE_S)
                 flags = ["--retry"]
@@ -623,7 +636,7 @@ class Controller:
                 continue
             if code == 0:
                 self.landing(lane, state, record, entry)
-                if state["state"] == "running":
+                if state["state"] == "running" and state.get("flags"):
                     flags = state["flags"]  # sent back to rejoin main
                     continue
                 return

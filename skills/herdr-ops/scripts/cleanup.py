@@ -59,6 +59,8 @@ def owned_tab(entry, tab):
     None means a herdr observation failed transiently, so ownership is
     unknown rather than refused.
     """
+    if P.predates_reboot(entry):
+        return False
     if not isinstance(tab, dict) or tab.get("pane_count") != 1:
         return False
     pane = entry.get("pane_id")
@@ -66,6 +68,10 @@ def owned_tab(entry, tab):
         return False
     observed = C.run_herdr(["agent", "get", pane], LIST_TIMEOUT_S)
     agent = (observed.get("json", {}).get("result") or {}).get("agent") or {}
+    if entry.get("restored_session"):
+        # A restored session has no shell/PID fallback on this boot.
+        return (P.binding(entry, agent) if observed.get("exit") == 0 else
+                None if F.observation(observed) == F.TRANSIENT_FAILURE else False)
     if observed.get("exit") == 0 and agent:
         bound = P.binding(entry, agent)
         if bound is not False:
@@ -163,12 +169,16 @@ def main(argv: list[str] | None = None) -> None:
     refused_self: list[str] = []
     close_errors: list[str] = []
     failures = []
+    detached = []
     seen: set[str] = set()
     entries = [e for e in ledger.get("created", []) if not args.attempt_id or R.attempt(e) == args.attempt_id]
     if args.attempt_id and len(entries) != 1:
         C.emit_error(VERB, "attempt_not_found", "--attempt-id must name one ledger attempt", exit_code=2)
     for entry in entries:
         tab_id = str(entry.get("tab_id"))
+        if entry.get("reboot_detached") and P.complete(entry):
+            detached.append(tab_id)
+            continue
         if tab_id in seen:
             continue
         seen.add(tab_id)
@@ -203,6 +213,7 @@ def main(argv: list[str] | None = None) -> None:
         leftover = sorted(t for t in attempted if t in after)
 
     result = {"closed": closed, "already_gone": already_gone, "refused_self": refused_self, "leftover": leftover,
+              "reboot_detached": detached,
               **review(ledger)}
     if close_errors or leftover:
         C.emit_error(VERB, "close_failed", f"errors={close_errors} leftover={leftover} result={result}",

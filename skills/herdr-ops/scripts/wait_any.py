@@ -26,7 +26,7 @@ START_DEADLINE_S = 600  # bounds a spawn killed mid-start, including retries
 GET_TIMEOUT_S = 10
 
 
-def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=True):
+def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=True, ledger_path=None):
     """Every worker is visited before returning; pane errors don't short-circuit."""
     state = copy.deepcopy(state)
     events = []
@@ -80,6 +80,13 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
 
         if result_ready():
             continue
+        if P.predates_reboot(entry):
+            if not worker.get("reboot_held"):
+                add(entry, "reboot", "infrastructure_hold", {
+                    "code": "reboot_recovery", "target": entry.get("pane_id"),
+                    **F.fields(F.INFRASTRUCTURE_HELD)})
+                worker["reboot_held"] = True
+            continue
         # Pre-lifecycle ledgers observed panes even when started was false.
         lifecycle = entry.get("spawn_state", "running")
         if lifecycle == "deferred":
@@ -123,6 +130,16 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
         target = entry.get("pane_id") or entry["name"]
         since = worker.get("observed_at", time.time())
         call = C.run_herdr(["agent", "get", target], get_timeout_s)
+        agent = (call.get("json", {}).get("result") or {}).get("agent")
+        if ledger_path and call.get("exit") == 0:
+            P.remember_session(ledger_path, entry, agent)
+        if entry.get("restored_session") and not P.matches_agent(entry, agent):
+            if not worker.get("reboot_held"):
+                add(entry, "reboot-binding", "infrastructure_hold", {
+                    "code": "reboot_recovery", "target": target,
+                    **F.fields(F.INFRASTRUCTURE_HELD)})
+                worker["reboot_held"] = True
+            continue
         observed_at = time.time()
         worker["observed_at"] = observed_at
         # Reconcile disk again after a slow pane call before interpreting its verdict.
@@ -261,7 +278,7 @@ def main(argv=None):
                     state, history = R.load(directory, ledger["run_id"])
                     if args.after_seq > state["last_seq"]:
                         C.emit_error(VERB, "bad_ack", "presentation cutoff exceeds the last durable seq", exit_code=2)
-                    state, events = scan(ledger, state, args.grace_ms)
+                    state, events = scan(ledger, state, args.grace_ms, ledger_path=args.created_file)
                     R.commit(directory, state, events)
                     pending = [e for e in history + events if e["seq"] > max(state["ack_seq"], args.after_seq)]
                     active = [e["name"] for e in ledger.get("created", [])

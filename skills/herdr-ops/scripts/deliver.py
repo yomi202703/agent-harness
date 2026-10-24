@@ -311,6 +311,9 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         if len(entries) != 1:
             error("question_not_found", "target/report must identify one ledger attempt", exit_code=2)
         selected = entries[0]
+        if P.predates_reboot(selected):
+            error("reboot_recovery", "the worker predates a reboot; recover its round before delivery; nothing sent",
+                  event=F.INFRASTRUCTURE_HELD, exit_code=2)
         args.attempt_id = R.attempt(selected)
         if args.task_file and not args.report:
             args.report = selected.get("report")
