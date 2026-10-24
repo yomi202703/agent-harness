@@ -65,4 +65,5 @@
 {"id": "t-ah-20261021-154515", "spec": "docs/specs/admit-placeholder-id.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261022-134605", "spec": "docs/specs/followup-todo.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261024-034149", "spec": "docs/specs/herdr-ops-reviewer-tests.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
+{"id": "t-ah-20261024-192330", "spec": "docs/specs/human-input-notify.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261001-233739", "spec": "docs/specs/t-ah-20261001-233739.md", "status": "done", "p": 3, "depends_on": [], "reason": "Reconciliation 306f3b0ee73ab5c7f46db0a8e170793acc2120ce t-ah-20261001-233739 DONE: Decision unit records that a committed record cannot be relativised; landed on the owner's word"}
