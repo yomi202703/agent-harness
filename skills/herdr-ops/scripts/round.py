@@ -15,8 +15,7 @@ only when, on one commit with a clean worktree, the outside check completed
 with no findings, acceptance passed and no item is open. An outside check
 that did not complete or cannot be read stops the round with stop_state died,
 or infrastructure_hold when it overlaps a recorded outage or sleep, and spends
-no round: --retry resumes at the outside check on the same record. A first
-ChatGPT send of unknown outcome stops terminal and is never resent.
+no round: --retry resumes at the outside check on the same record.
 
 Required: --lane --worktree --branch --base --row --round-dir.
 V3 dispatch uses the Spec brief and acceptance adapter, validates the bound
@@ -135,10 +134,7 @@ def call(script, *args):
             event = F.child_event(error, returncode, script)
             # An answer the child received and judged unusable is its own
             # failure even when an outage or sleep fell elsewhere in its run.
-            # A child naming its failing request's start bounds the window there.
-            since = error.get("hold_since", since)
             if (event in (F.WORKER_GONE, F.TRANSIENT_FAILURE) and not error.get("answered")
-                    and (error.get("failure_detail") or {}).get("kind") != "http_429"
                     and F.held(since, settle=True)):
                 error = {**error, "observed_failure": event, "since": since,
                          "observed_at": time.time(), **F.fields(F.INFRASTRUCTURE_HELD)}
@@ -789,18 +785,9 @@ def outside_check(args, record, save):
     if previous.get("complete") and previous.get("commit") == commit:
         return
     prior_directory = Path(record["outside_attempts"][-1]) if record.get("outside_attempts") else None
-    # A ChatGPT transport failure resumes in its directory: every part's
-    # request record there fetches an issued send, replays a completed part
-    # and sends only what was never sent. A settled answer that was unreadable
-    # or incomplete carries no failure_detail and gets a fresh directory, as before.
-    unsettled = (previous.get("client") == "chatgpt" and previous.get("commit") == commit
-                 and previous.get("code") == "outside_incomplete"
-                 and bool(previous.get("failure_detail")))
     # A check whose controller was lost recorded no outcome for its directory.
     lost = prior_commit == commit and record.get("outside_running") == str(prior_directory)
-    if prior_directory and (unsettled or lost):
-        # Per-turn issuance records resume with fetch. A new directory would
-        # discard that proof and unconditionally send the material again.
+    if prior_directory and lost:
         out_dir = prior_directory
     else:
         out_dir = Path(record["paths"]["directory"]) / f"outside-{len(record.get('outside_attempts', [])) + 1}"

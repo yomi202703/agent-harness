@@ -86,10 +86,8 @@ writer work, and closes every tab in the round's ledger before a replacement
 spawn. Failures overlapping recorded network outages or sleep return exit 2 with
 `infrastructure_hold`; after recovery `--retry` rechecks the existing report and
 worker without spending the normal retry. A live attempt is preserved. Temporal
-overlap does not establish a cause. Writer/reviewer deadlines and ChatGPT outside
-work waits exclude the union of those recorded intervals; local command and herdr
-call timeouts keep their limits. HTTP 429 is a separate failure, and issued
-ChatGPT requests resume by fetching their saved conversation IDs.
+overlap does not establish a cause. Writer/reviewer deadlines exclude the union of those recorded intervals; local
+command and herdr call timeouts keep their limits.
 `exhausted` (the retry is spent) and `terminal` (a named cause an answer
 or retry cannot fix) return exit 2 and accept neither recovery flag; the session
 handles exhausted rows. `--timeout-ms` defaults to 3600000 per writer/reviewer;
@@ -120,11 +118,9 @@ shared client carries the whole prompt by file; the preflight measures its retur
 environment, so oversized material can pass while OS transport limits still
 fail closed. An incomplete or unreadable check
 stops the round as `died`, or as `infrastructure_hold` when it overlaps a recorded
-outage or sleep and is neither HTTP 429 nor a settled answer. An interrupted
-first ChatGPT send whose outcome is unknown stops it `terminal`, since only the
-owner's check can settle it. `--retry` spends the one retry only after `died`. It resumes in the same directory only a ChatGPT
-transport failure carrying `failure_detail` or a check whose controller was lost;
-any other check starts in a fresh directory.
+outage or sleep and is not a settled answer. `--retry` spends the one retry
+only after `died`. It resumes in the same directory only a check whose controller
+was lost; any other check starts in a fresh directory.
 Outside answers include `need`, an array of exact repository-relative file
 paths. Nonempty requests keep findings provisional; the orchestrator sends the
 full requested text at the judged commit in the same conversation (ChatGPT

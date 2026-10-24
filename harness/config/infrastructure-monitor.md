@@ -61,8 +61,7 @@ are not exclusions. `--kind local` returns zero. The reader never probes.
 `AGENT_HARNESS_INFRA_STATE_DIR` overrides the shared directory for the monitor and
 its consumers, including isolated checks.
 
-Writer/reviewer deadlines in `round.py` and ChatGPT outside-check work deadlines
-exclude those recorded seconds. Local commands and herdr calls keep their local
+Writer/reviewer deadlines in `round.py` exclude those recorded seconds. Local commands and herdr calls keep their local
 timeouts. A failure overlapping a recorded interval is held as
 `infrastructure_hold`; after recovery, `round.py --retry` rechecks the existing
 report and worker without spending the normal retry; the farm controller runs
@@ -70,8 +69,6 @@ that retry itself once the outage closes. It preserves an existing
 live attempt and its deadline. Overlap does not establish a cause.
 A herdr `blocked` worker returns exit 12 with stop state `blocked`; resolve input
 or approval externally and use `--resume`. No permission is approved automatically.
-ChatGPT turn records preserve issued IDs, full failure details and completion;
-an incomplete outside check resumes issued requests by fetching the same ID.
 
 Clock semantics follow Apple's
 [Mach clock declarations](https://github.com/apple/darwin-xnu/blob/main/osfmk/mach/mach_time.h)
