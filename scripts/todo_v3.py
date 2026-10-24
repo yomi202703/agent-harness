@@ -1152,19 +1152,13 @@ def active_contracts(root: Path) -> list[dict]:
             identity = mentioned[0] if len(set(mentioned)) == 1 else None
         # A v3 contract lists its Spec so the farm admits its notes; that
         # implicit, notes-only grant (section 5.4) is not ownership another
-        # lane contends with, so collisions use the rest.
+        # lane contends with, so ownership is the rest.
         paths = [p for p in paths if p != data.get("spec")]
         contracts.append(dict(lane=name, row_id=identity, owned_paths=paths, **{
             "base_commit": entry.get("base_commit"), "contract": data}))
     for issue in issues:
         print(f"WARNING: {issue}", file=sys.stderr)
     return contracts
-
-
-def conflicts(paths, contracts, *, except_lane=None):
-    collision = farm_modules()[1]
-    return [c["lane"] for c in contracts if c["lane"] != except_lane and not c.get("error")
-            and collision._colliding(paths, c["owned_paths"])]
 
 
 def ready_rows(root: Path):

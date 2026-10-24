@@ -758,9 +758,6 @@ def run(args, previous, record, save, resume=False):
         record["stage"] = "acceptance_run"
         save()
     if record["stage"] == "acceptance_run":
-        rejoin = latest_rejoin(previous, record)
-        if rejoin:
-            record["rejoin"] = rejoin
         acceptance(args, record, save)
         judge(args, previous, record)
         record["stage"] = "cleanup"
