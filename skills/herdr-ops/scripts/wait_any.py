@@ -82,7 +82,9 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
             continue
         if P.predates_reboot(entry):
             if not worker.get("reboot_held"):
-                add(entry, "reboot", "infrastructure_hold", {
+                # Recovery clears the hold, so each later reboot is a new episode.
+                worker["reboot_episode"] = worker.get("reboot_episode", 0) + 1
+                add(entry, f"reboot:{worker['reboot_episode']}", "infrastructure_hold", {
                     "code": "reboot_recovery", "target": entry.get("pane_id"),
                     **F.fields(F.INFRASTRUCTURE_HELD)})
                 worker["reboot_held"] = True
@@ -138,7 +140,8 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
             # Only another agent answering in the restored pane is a binding
             # conflict; a transient call or an exit is judged as for any worker.
             if not worker.get("reboot_held"):
-                add(entry, "reboot-binding", "infrastructure_hold", {
+                worker["reboot_episode"] = worker.get("reboot_episode", 0) + 1
+                add(entry, f"reboot-binding:{worker['reboot_episode']}", "infrastructure_hold", {
                     "code": "reboot_recovery", "target": target,
                     **F.fields(F.INFRASTRUCTURE_HELD)})
                 worker["reboot_held"] = True
