@@ -611,7 +611,14 @@ def recover_reboot(record, save):
         reboot_hold(record, save, "round needs recovery: no unique restored session, or an interrupted tool stage; no work resent")
     if not P.complete(entry):
         matches = [agent for agent in agents if P.matches_agent(entry, agent)]
-        if len(matches) != 1 or (matches[0].get("agent_status") != "working" and not P.prepared(entry)):
+        with R.lock(R.run_dir(path) / "state.lock"):
+            state, _ = R.snapshot(R.run_dir(path), saved["run_id"])
+        # A worker that ended its turn on an unanswered question was not interrupted:
+        # its wait stage reports the question again and the answer takes its normal path.
+        asking = any(q["attempt_id"] == entry["attempt_id"] and q["kind"] == "needs_decision"
+                     for q in state["open_questions"].values())
+        if len(matches) != 1 or (matches[0].get("agent_status") != "working"
+                                 and not P.prepared(entry) and not asking):
             reboot_hold(record, save, "restored worker is unfinished and needs recovery; no brief or interrupted work resent")
     with R.lock(R.run_dir(path) / "state.lock"):
         state, _ = R.load(R.run_dir(path), saved["run_id"])
