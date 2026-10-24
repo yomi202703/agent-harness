@@ -27,7 +27,7 @@ The owner talks to you; workers you start on herdr do the work. You discuss, bri
 
 ## Yours
 
-- `blocked` and `needs_decision` are your turn within the authority tiers of the global layer: answer them yourself and report; the owner decides Spec changes, undelegated acts and landing. Repeated left_behind findings and exhausted rows are the session's to handle. Never answer with `send-keys`.
+- `needs_decision` is your turn within the authority tiers of the global layer: answer it yourself and report; `blocked` returns input or permission approval to you, which you resolve externally and never by approving a permission prompt automatically; the owner decides Spec changes, undelegated acts and landing. Repeated left_behind findings and exhausted rows are the session's to handle. Never answer with `send-keys`.
 - Merging is the owner's act. Report branch, worktree, verdict, checks, diffstat and findings; worktrees survive tab cleanup.
 - A worker's shell is outside the hook; the brief `deliver.py` composes carries the same list to it.
 
@@ -64,28 +64,36 @@ Recorded answers reach the next generated brief. `--answer-id <id>` replays an
 existing record. Recovery reads the worker's final report and status file first.
 A finished worker advances without any pane send, even if its pane is gone.
 Only an unfinished living worker receives a replay of the latest answers; a
-gone worker with no report is `died` before the counted retry and `exhausted`
-when that retry is spent; a replacement receives the records
+gone worker with no report is, outside a recorded outage or sleep, `died`
+before the counted retry and `exhausted` when that retry is spent; a replacement receives the records
 in its brief.
-Recovery follows the persisted `stop_state` in the round record. Only
-`needs_decision` returns exit 12 and accepts `--resume`, after the recorded
-question revision has a durable answer. Resume uses completion evidence first,
-then replays only if work is unfinished.
+Recovery follows the persisted `stop_state` in the round record.
+`needs_decision` returns exit 12 and accepts `--resume` after the recorded
+question revision has a durable answer. A herdr `blocked` worker also returns
+exit 12, with stop state `blocked`; resolve its input or approval externally,
+then `--resume` rechecks it without sending permission approval or spending a
+retry. Resume uses completion evidence first, then replays only if work is
+unfinished.
 Worker observations share one normalizer and one recovery policy: a vanished
 ledger-bound worker is never a terminal bad target, including during brief
 delivery to a replacement. The round record saves the normalized `failure_event`
 with its stop state; the policy uses the persisted retry count.
-Recoverable delivery failures use that shared policy: `died` if the retry is
-unspent, `exhausted` if spent, both exit 2. Only `died` permits the one counted
+Recoverable delivery failures outside a recorded outage or sleep use that shared
+policy: `died` if the retry is unspent, `exhausted` if spent, both exit 2. Only `died` permits the one counted
 `--retry` on the same record and round number. A controller lost without an
 outcome follows that retry path too. Retry preserves commits and completed
 writer work, and closes every tab in the round's ledger before a replacement
-spawn. `exhausted` (the retry is spent) and `terminal` (a named cause an answer
+spawn. Failures overlapping recorded network outages or sleep return exit 2 with
+`infrastructure_hold`; after recovery `--retry` rechecks the existing report and
+worker without spending the normal retry. A live attempt is preserved. Temporal
+overlap does not establish a cause. Writer/reviewer deadlines exclude the union of those recorded intervals; local
+command and herdr call timeouts keep their limits.
+`exhausted` (the retry is spent) and `terminal` (a named cause an answer
 or retry cannot fix) return exit 2 and accept neither recovery flag; the session
 handles exhausted rows. `--timeout-ms` defaults to 3600000 per writer/reviewer;
 timeout recovery does not allocate a new round.
 Exit 0 means done, 10 changes-needed, 11 blocking (failing acceptance
-included), 12 needs_decision, 14 left_behind for the session, 2 an error/refusal. Follow `detail_path` for the complete record when stdout overflows.
+included), 12 needs_decision or blocked, 14 left_behind for the session, 2 an error/refusal. Follow `detail_path` for the complete record when stdout overflows.
 For bare workers, parallel assignments or recovery outside a completed round,
 use spawn/deliver/wait/cleanup directly; read `reference/ops/multiwait.md` for
 batches, re-arm, ack and keyed answers. `wait_report.py` is diagnostic only.
@@ -111,7 +119,9 @@ thoroughly, fixes within scope, and looks elsewhere only by choice. ChatGPT's
 shared client carries the whole prompt by file; the preflight measures its returned argv and inherited
 environment, so oversized material can pass while OS transport limits still
 fail closed. An incomplete or unreadable check
-stops the round as `died` without spending it; `--retry` reruns the check once.
+stops the round as `died`, or as `infrastructure_hold` when it overlaps a recorded
+outage or sleep and is not a settled answer. `--retry` reruns the check once,
+spending the one retry only after `died`.
 Outside answers include `need`, an array of exact repository-relative file
 paths. Nonempty requests keep findings provisional; the orchestrator sends the
 full requested text at the judged commit in the same conversation (ChatGPT

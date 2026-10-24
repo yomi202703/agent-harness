@@ -70,8 +70,10 @@ are checked against that state, independently of the exit code:
 
 | State | Exit | Recovery |
 | --- | --- | --- |
+| `blocked` | 12 | A herdr `blocked` worker with no report needs input or permission approval. Resolve it externally, then `--resume`; approval is never automated and the retry is not spent. |
+| `infrastructure_hold` | 2 | A failure overlapped a recorded outage or sleep. After recovery `--retry` rechecks the existing report and worker without spending the counted retry; a live attempt keeps its deadline. |
 | `needs_decision` | 12 | Deliver the recorded question's answer with `--resolve-key`, then `--resume`. The matching key and question event need a durable answer record; receipts are optional. `--retry` is refused. |
-| `died` | 2 | `--retry` once on the same record and round number; `--resume` is refused. Includes worker/controller death, failure, timeout and recoverable delivery failures. |
+| `died` | 2 | `--retry` once on the same record and round number; `--resume` is refused. Includes worker/controller death, failure, timeout and recoverable delivery failures; inside a recorded outage or sleep a worker's death, failure, timeout or delivery failure stops as `infrastructure_hold` instead, while a lost controller stays `died`. |
 | `exhausted` | 2 | The retry failed or its controller died; the session handles the row. Neither flag is allowed. |
 | `terminal` | 2 | The error names a cause an answer or retry cannot fix, including missing/corrupt state, run identity mismatch or invalid delivery target. Neither flag is allowed. |
 
@@ -90,18 +92,22 @@ effort evidence and never determine closure. Recovery reads the final report
 and status file first: a completed worker advances without a send, even if its
 pane is unchanged or gone. With no completion, a living worker receives the
 latest durable answers, including with zero receipts; a gone worker uses the
-shared recovery policy: `died` if the counted retry is unspent, `exhausted` if
+shared recovery policy: `infrastructure_hold` if the loss overlaps a recorded
+outage or sleep, otherwise `died` if the counted retry is unspent, `exhausted` if
 spent. Every replay uses the same id and text and tells
 the worker to acknowledge an applied id without applying it twice. The next
 generated brief includes those records. Manually closing a key cannot authorize
 resume, and an older answer cannot satisfy a newer question using that key.
 
 A retry preserves commits and completed writer work, and records `retry_count`
-and the previous attempt identities before any external action. A still-working
+and the previous attempt identities before any spawn, delivery or close. Only a
+read-only `herdr agent get` of an unfinished worker comes first: it stops the
+retry as `blocked` or `infrastructure_hold` without spending it. A still-working
 attempt can finish; before a replacement is spawned, cleanup closes every tab
 recorded in the round's ledger, including attempts a dead spawn published before
 returning. An unfinished living worker receives recorded answers under their original ids; a replacement
-receives them in its generated brief. The worker deadline defaults to 60 minutes (`--timeout-ms 3600000`).
+receives them in its generated brief. The worker deadline defaults to 60 minutes (`--timeout-ms 3600000`),
+extended by recorded outage and sleep seconds.
 A controller lost without an outcome is recorded as `died` (or `exhausted` after
 its retry) when the next caller acquires the lock. A missing/corrupt round record
 is preserved, with a terminal `stop.json` beside it; a new round is not allocated.
@@ -109,7 +115,8 @@ An unfinished round without a recovery flag refuses a duplicate start.
 Worker observations, including delivery refusals, use the shared normalizer
 and recovery policy in `_worker_failure.py`. The normalized `failure_event`
 and persisted retry count determine the stop state: vanished workers and
-transient failures are `died` if the retry is unspent, `exhausted` if spent;
+transient failures are `died` if the retry is unspent, `exhausted` if spent,
+unless they overlap a recorded outage or sleep (`infrastructure_hold`);
 terminal refusals name a cause an answer or retry cannot fix. Cleanup closes
 only that round's tabs, keeping its worktree. Inspect the named cause and trace
 when an error stops the round.

@@ -6,12 +6,80 @@ turns them into a durable stop state using the round's retry count.
 """
 from __future__ import annotations
 
+import importlib.util
+from pathlib import Path
+import time
+
+_INFRA = None
+# The monitor observes every 60 s and records a sleep only at its first
+# observation after wake, so a failure seen right after wake waits this long.
+SETTLE_S = 90
+
+
+def infrastructure():
+    """The monitor beside this tree, or None: a missing monitor is no outage."""
+    global _INFRA
+    if _INFRA is None:
+        path = Path(__file__).resolve().parents[3] / "harness/infrastructure/monitor.py"
+        try:
+            spec = importlib.util.spec_from_file_location("herdr_infrastructure_monitor", path)
+            _INFRA = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(_INFRA)
+        except (OSError, ImportError, SyntaxError, AttributeError):
+            _INFRA = False
+    return _INFRA or None
+
+
+def excluded(since, until=None):
+    monitor = infrastructure()
+    until = time.time() if until is None else until
+    try:
+        # A backward clock step after wake is an empty window, not an error.
+        return monitor.work_excluded(since, max(since, until)) if monitor else 0.0
+    except (OSError, ValueError):
+        return 0.0
+
+
+def active(now=None):
+    monitor = infrastructure()
+    try:
+        return bool(monitor) and monitor.active(time.time() if now is None else now)
+    except (OSError, ValueError):
+        return False
+
+
+def confirming(now=None):
+    """True while failed probes may still confirm an outage that starts earlier."""
+    monitor = infrastructure()
+    try:
+        return bool(monitor) and monitor.confirming(time.time() if now is None else now)
+    except (OSError, ValueError, TypeError, KeyError):
+        return False
+
+
+def recorded_through(at):
+    """False only while a running monitor has not yet observed after `at`."""
+    monitor = infrastructure()
+    try:
+        return not monitor or monitor.observed_since(at) is not False
+    except (OSError, ValueError, TypeError):
+        return True
+
+
+def held(since, until=None, settle=False):
+    until = time.time() if until is None else until
+    while settle and not recorded_through(until) and time.time() - until < SETTLE_S:
+        time.sleep(5)
+    return excluded(since, until) > 0 or active(until)
+
+
 WORKER_GONE = "WORKER_GONE"
 TRANSIENT_FAILURE = "TRANSIENT_FAILURE"
 WORKER_BLOCKED = "WORKER_BLOCKED"
 NEEDS_DECISION = "NEEDS_DECISION"
+INFRASTRUCTURE_HELD = "INFRASTRUCTURE_HELD"
 TERMINAL_REFUSAL = "TERMINAL_REFUSAL"
-EVENTS = {WORKER_GONE, TRANSIENT_FAILURE, WORKER_BLOCKED, NEEDS_DECISION, TERMINAL_REFUSAL}
+EVENTS = {INFRASTRUCTURE_HELD, WORKER_GONE, TRANSIENT_FAILURE, WORKER_BLOCKED, NEEDS_DECISION, TERMINAL_REFUSAL}
 GONE_CODES = {"agent_not_found", "agent_name_not_found", "agent_not_running", "pane_not_found", "tab_not_found", "target_not_found"}
 DEAD_STATUSES = {"dead", "died", "exited", "failed", "stopped", "terminated"}
 TRANSIENT_CODES = {"timeout", "socket_error", "server_down", "herdr_missing", "unparseable", "oserror",
@@ -29,6 +97,8 @@ def normalize(call=None, *, condition=None, bound=True):
             return NEEDS_DECISION
         if condition in ("blocked", "worker_blocked", "agent_blocked"):
             return WORKER_BLOCKED
+        if condition == "infrastructure_hold":
+            return INFRASTRUCTURE_HELD
         if condition in ("died", *GONE_CODES, *DEAD_STATUSES):
             return WORKER_GONE if bound else TERMINAL_REFUSAL
         if condition in TRANSIENT_CODES:
@@ -69,7 +139,7 @@ def observation(call, *, bound=True):
 
 def fields(event):
     return {"failure_event": event,
-            "recoverable": event in (WORKER_GONE, TRANSIENT_FAILURE, WORKER_BLOCKED)}
+            "recoverable": event in (WORKER_GONE, TRANSIENT_FAILURE, WORKER_BLOCKED, INFRASTRUCTURE_HELD)}
 
 
 def child_event(error, returncode=1, script=None):
@@ -92,17 +162,28 @@ def policy(event, retry_count=0):
     event = normalize(condition=event)
     if event == NEEDS_DECISION:
         return "needs_decision"
-    if event in (WORKER_GONE, TRANSIENT_FAILURE, WORKER_BLOCKED):
+    if event == WORKER_BLOCKED:
+        return "blocked"
+    if event == INFRASTRUCTURE_HELD:
+        return "infrastructure_hold"
+    if event in (WORKER_GONE, TRANSIENT_FAILURE):
         return "exhausted" if retry_count else "died"
     return "terminal"
 
 
 NEXT = {
+    "blocked": "Input or permission approval is required; resolve it externally, then use --resume. Approval is never automated.",
+    "infrastructure_hold": "Failure overlaps a recorded outage or sleep; after recovery use --retry to recheck existing work without spending the normal retry.",
     "needs_decision": "Record an answer for the question key with --resolve-key, then use --resume.",
     "died": "Retry this round once with --retry, preserving its number and commits.",
     "exhausted": "The session handles the exhausted row; no resume or retry is allowed in this round directory.",
     "terminal": "Inspect the named cause; no resume or retry is allowed in this round directory.",
 }
+
+
+def exit_code(state):
+    """Input stops (an answer or an approval) exit 12; every other stop exits 2."""
+    return 12 if state in ("needs_decision", "blocked") else 2
 
 
 def persist_stop(record, error, event):
@@ -112,7 +193,7 @@ def persist_stop(record, error, event):
         error = {"code": "round_retry_exhausted", "message": "this round's retry failed; the session handles the exhausted row",
                  "cause": error, **fields(event)}
     error.update(stop_state=state, next=NEXT[state])
-    record.update(stop_state=state, error=error, exit_code=12 if state == "needs_decision" else 2)
+    record.update(stop_state=state, error=error, exit_code=exit_code(state))
     if state == "needs_decision":
         record["question"] = next(q for q in error["questions"] if q["kind"] == "needs_decision")
         record["verdict"] = "needs_decision"
@@ -164,10 +245,10 @@ def refusal(error, event):
     """Restore an already persisted state without treating it as a new event."""
     recorded = error.get("stop_state")
     if recorded in NEXT and recorded == event:
-        return child_event(error), recorded, 12 if recorded == "needs_decision" else 2
+        return child_event(error), recorded, exit_code(recorded)
     event = normalize(condition=event)
     state = policy(event)
-    return event, state, 12 if state == "needs_decision" else 2
+    return event, state, exit_code(state)
 
 
 def startup_blocked(error):

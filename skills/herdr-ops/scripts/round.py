@@ -13,8 +13,9 @@ findings, each failing acceptance test with its output, and every finding the
 reviewer reported unfixed; they go to the next round's reviewer. Done (exit 0)
 only when, on one commit with a clean worktree, the outside check completed
 with no findings, acceptance passed and no item is open. An outside check
-that did not complete or cannot be read stops the round with stop_state died
-and spends no round: --retry resumes at the outside check on the same record.
+that did not complete or cannot be read stops the round with stop_state died,
+or infrastructure_hold when it overlaps a recorded outage or sleep, and spends
+no round: --retry resumes at the outside check on the same record.
 
 Required: --lane --worktree --branch --base --row --round-dir.
 V3 dispatch uses the Spec brief and acceptance adapter, validates the bound
@@ -43,14 +44,19 @@ the same session approach-brief requirement. The owner decides Spec changes, und
 acts and landing. An introduced or moved repeat is an ordinary open item.
 
 Exit codes: 0 done; 10 open items; 11 open items with a blocking one;
-12 needs_decision; 14 left_behind for the orchestrator; 2 died, exhausted or
-terminal, with code/message/next. Persisted stop_state controls recovery: only an answered needs_decision resumes; only died retries.
+12 needs_decision or blocked; 14 left_behind for the orchestrator; 2 died,
+infrastructure_hold, exhausted or terminal, with code/message/next. Persisted
+stop_state controls recovery: only an answered needs_decision or an externally
+resolved blocked worker resumes; only died and infrastructure_hold retry, and an
+infrastructure_hold retry spends no counted retry.
 Output is one JSON envelope capped at 1024 bytes, overflow at detail_path.
 Records are published atomically at allocation and every stage, including errors.
 Questions preserve tabs for the caller; only recorded answers are replayed.
 Use --resume after the caller records the question's answer with
---resolve-key. Use --retry once for a died round, keeping its number and commits;
-a failed retry is exhausted and the session handles it. Terminal refusals permit
+--resolve-key. Use --retry once for a died round, keeping its number and commits, and for an
+infrastructure_hold round without spending that retry; a failed retry is
+exhausted and the session handles it. Use --resume for a blocked worker once its
+input or approval was given outside this script. Terminal refusals permit
 neither recovery flag. Each worker has a 60-minute deadline.
 Completed reviews clean up only that round's ledger tabs, never the worktree.
 Nothing lands a branch.
@@ -58,6 +64,7 @@ Nothing lands a branch.
 from __future__ import annotations
 
 import argparse
+import datetime as _dt
 import json
 import os
 from pathlib import Path
@@ -80,7 +87,7 @@ VERB = "round"
 SCRIPTS = Path(__file__).resolve().parent
 EXITS = {"ok": 0, "changes-needed": 10, "blocking": 11}
 ORCHESTRATOR_EXIT = 14
-STOP_STATES = {"needs_decision", "died", "exhausted", "terminal"}
+STOP_STATES = set(F.NEXT)
 DEFAULT_TIMEOUT_MS = 60 * 60 * 1000
 ACCEPTANCE_TIMEOUT_MS = 10 * 60 * 1000
 OUTSIDE_TIMEOUT_MS = 30 * 60 * 1000
@@ -114,6 +121,7 @@ def run_child(script, args):
 
 
 def call(script, *args):
+    since = time.time()
     returncode, stdout = run_child(script, args)
     try:
         out = json.loads(stdout)
@@ -123,7 +131,15 @@ def call(script, *args):
         if returncode or "error" in out:
             error = out.get("error") or {"code": "child_failed", "message": script,
                                           "next": "Inspect the round record and ledger."}
-            raise Refusal(error, F.child_event(error, returncode, script))
+            event = F.child_event(error, returncode, script)
+            # An answer the child received and judged unusable is its own
+            # failure even when an outage or sleep fell elsewhere in its run.
+            if (event in (F.WORKER_GONE, F.TRANSIENT_FAILURE) and not error.get("answered")
+                    and F.held(since, settle=True)):
+                error = {**error, "observed_failure": event, "since": since,
+                         "observed_at": time.time(), **F.fields(F.INFRASTRUCTURE_HELD)}
+                event = F.INFRASTRUCTURE_HELD
+            raise Refusal(error, event)
         return out["result"]
     except (ValueError, KeyError, TypeError) as exc:
         refuse("child_output", f"{script}: invalid JSON envelope: {exc}",
@@ -343,9 +359,20 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
         else:
             options = []
             if deadline is not None:
-                remaining = int((deadline - time.time()) * 1000)
+                now = time.time()
+                since = entry.get("work_started_at", now)
+                remaining = int((deadline + F.excluded(since, now) - now) * 1000)
                 if remaining <= 0:
-                    refuse("timeout", "worker did not report before its deadline", "Retry this round once with --retry; after that the session handles the exhausted row.", F.TRANSIENT_FAILURE)
+                    # A sleep is recorded only at the first observation after
+                    # wake, and an outage only when confirmed with a backdated
+                    # start; either may still extend this deadline.
+                    F.held(since, now, settle=True)
+                    now = time.time()
+                    remaining = int((deadline + F.excluded(since, now) - now) * 1000)
+                    if remaining <= 0 and F.confirming(now):
+                        remaining = 30000
+                if remaining <= 0:
+                    refuse("timeout", "worker did not report before its deadline", "Retry this round once with --retry; after that the session handles the exhausted row.", F.INFRASTRUCTURE_HELD if F.active(now) else F.TRANSIENT_FAILURE)
                 options = ["--timeout-ms", min(remaining, 30000)]
             batch = call("wait_any.py", "--created-file", ledger, "--after-seq", cutoff, *options)
         checkpoint(batch["last_seq"])
@@ -353,9 +380,11 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
         questions = batch.get("open_questions", [])
         if questions:
             question = next((q for q in questions if q["kind"] == "needs_decision"), questions[0])
+            # A worker's own `blocked:` status line keeps the died policy; only a
+            # herdr `blocked` agent stops as blocked for external input or approval.
             raise Refusal({"code": question["kind"], "message": question["line"],
                            "questions": questions, "ledger": str(ledger)},
-                          F.normalize(condition=question["kind"]))
+                          F.NEEDS_DECISION if question["kind"] == "needs_decision" else F.TRANSIENT_FAILURE)
         for event in batch.get("events", []):
             if event["attempt_id"] != entry["attempt_id"]:
                 continue
@@ -363,9 +392,13 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
             # Closed status questions are historical evidence, not new questions.
             if kind in ("needs_decision", "worker_blocked"):
                 continue
+            if kind == "infrastructure_hold":
+                # The attempt stays live: wait_any rechecks its report and pane,
+                # and ends it as a held `died` only if it is still gone after recovery.
+                continue
             if kind == "blocked":
                 raise Refusal({"code": "worker_blocked", "message": str(event["payload"]),
-                               "next": "Retry this round once with --retry.",
+                               "next": "Resolve the worker's input or approval externally, then --resume.",
                                "event": event, "ledger": str(ledger)},
                               event["payload"].get("failure_event") or F.normalize(condition=kind))
             if kind in ("died", "failed", "worker_error"):
@@ -458,11 +491,20 @@ def worker_role(stage):
     return role if step in ("spawn", "deliver", "wait") and role in ("writer", "reviewer") else None
 
 
+def dispatch_name_key(record):
+    return f"dispatch_name_{record.get('retry_count', 0)}"
+
+
 def prepare_retry(args, record, save):
-    if record.get("retry_count", 0) >= 1:
+    infrastructure_retry = record.get("stop_state") == "infrastructure_hold"
+    if infrastructure_retry and F.active():
+        # A fresh observation time makes this a new outcome the driver can see.
+        raise Refusal({**record["error"], "observed_at": C.now_iso()}, F.INFRASTRUCTURE_HELD)
+    if not infrastructure_retry and record.get("retry_count", 0) >= 1:
         refuse("round_retry_exhausted", "this round has already been retried once",
                "The session handles the exhausted row; keep this round record and its commits.", F.TRANSIENT_FAILURE)
     ledger = record["paths"].get("ledger")
+    retry_observed = None
     if ledger and Path(ledger).exists():
         saved = C.load_ledger(ledger)
         role = worker_role(record["stage"])
@@ -477,9 +519,19 @@ def prepare_retry(args, record, save):
             raise Refusal({"code": "needs_decision", "message": questions[0]["line"],
                            "questions": questions, "ledger": str(ledger)}, "needs_decision")
         record["wait_seq"] = state["last_seq"]
+        entry = record.get(role) or {}
+        if entry.get("pane_id") and not completed_report(ledger, entry):
+            since = time.time()
+            retry_observed = C.run_herdr(["agent", "get", entry["pane_id"]], 30)
+            failure = F.observation(retry_observed)
+            if failure == F.WORKER_BLOCKED:
+                raise Refusal({"code": "worker_blocked", "message": "worker needs input or permission approval"}, failure)
+            if failure in (F.WORKER_GONE, F.TRANSIENT_FAILURE) and F.held(since, settle=True):
+                raise Refusal({"code": "infrastructure_hold", "message": "recovery observation overlaps an outage or sleep"}, F.INFRASTRUCTURE_HELD)
     record.setdefault("retries", []).append({"stage": record["stage"], "error": record.get("error"),
         "writer": dict(record["writer"]), "reviewer": dict(record["reviewer"]), "at": C.now_iso()})
-    record["retry_count"] = 1
+    if not infrastructure_retry:
+        record["retry_count"] = 1
     record["stop_state"] = None
     record.pop("exit_code", None)
     save()  # spend the single retry durably before any external action
@@ -491,7 +543,23 @@ def prepare_retry(args, record, save):
             and all(entry.get(k) for k in ("attempt_id", "pane_id", "report"))):
         record["stage"] = "wait_" + role
     if record["stage"] in ("spawn_writer", "spawn_reviewer") and ledger and Path(ledger).exists():
-        cleanup_retry(record, ledger)
+        role = worker_role(record["stage"])
+        name = record[role].get(dispatch_name_key(record))
+        # A held spawn whose response was lost may have launched its worker:
+        # respawning the same dispatch returns that entry instead of a second one.
+        live = infrastructure_retry and name and next((
+            e for e in C.load_ledger(ledger).get("created", [])
+            if e.get("name") == name and e.get("spawn_state") in ("deferred", "running")), None)
+        if live:
+            # The reused attempt keeps the budget it started with.
+            record[role].setdefault("work_started_at",
+                                    _dt.datetime.fromisoformat(live["created_at"].replace("Z", "+00:00")).timestamp())
+        else:
+            cleanup_retry(record, ledger)
+            if infrastructure_retry:
+                # The held dispatch stays recorded and the retry count is
+                # unchanged, so only a new name avoids dispatch_unknown.
+                record[role].pop(dispatch_name_key(record), None)
     if record["stage"].startswith(("wait_", "deliver_")):
         role = record["stage"].split("_", 1)[1]
         entry = record[role]
@@ -501,7 +569,7 @@ def prepare_retry(args, record, save):
             # If only the controller died, a still-working attempt can finish
             # its own commits, and a published report on its live bound agent
             # is sealed by the wait stage. Otherwise replace the failed/missing reporter.
-            observed = C.run_herdr(["agent", "get", entry["pane_id"]], 30)
+            observed = retry_observed or C.run_herdr(["agent", "get", entry["pane_id"]], 30)
             status = (((observed["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
             failure = F.observation(observed)
             sealed = completed_report(ledger, entry, observed)
@@ -521,16 +589,27 @@ def prepare_retry(args, record, save):
                            for a in R.answers(R.run_dir(ledger), saved["run_id"]))
             if sealed or sealable_report(ledger, entry, observed):
                 record["stage"] = "wait_" + role
+            elif infrastructure_retry and (
+                    # An undelivered brief on an idle worker is replaced below.
+                    failure is None and (record["stage"] == "wait_" + role or status == "working")
+                    or failure == F.WORKER_GONE and bound and P.launch_held(bound)):
+                record["stage"] = "wait_" + role
+            elif failure == F.WORKER_BLOCKED:
+                raise Refusal({"code": "worker_blocked", "message": "worker needs input or permission approval"}, failure)
             elif failure == F.TERMINAL_REFUSAL:
                 raise Refusal({"code": "retry_observation", "message": str(observed["json"])}, failure)
             elif (failure is not None or (status != "working" and not (status and answered))
-                  or record.get("error", {}).get("code") == "timeout"):
+                  or (not infrastructure_retry and record.get("error", {}).get("code") == "timeout")):
                 cleanup_retry(record, ledger)
                 record[role] = {"kind": entry["kind"], "model": None}
                 record["stage"] = "spawn_" + role
             else:
                 record["stage"] = "wait_" + role
-        record[role].pop("deadline", None)
+        # A kept attempt keeps its deadline: wait() extends it by the recorded
+        # outage or sleep, which a held timeout's closed interval now covers.
+        if not infrastructure_retry:
+            record[role].pop("deadline", None)
+            record[role].pop("work_started_at", None)
     save()
 
 
@@ -589,8 +668,7 @@ def run(args, previous, record, save, resume=False):
             save()
             kind = record[role]["kind"]
             lane = re.sub(r"[^a-z0-9_-]", "-", args.lane.lower())[:8]
-            name_key = f"dispatch_name_{record.get('retry_count', 0)}"
-            name = record[role].setdefault(name_key,
+            name = record[role].setdefault(dispatch_name_key(record),
                 f"{role[0]}-{lane}-r{record['round']}-{uuid.uuid4().hex[:12]}")
             save()  # persist the dispatch identity before entering spawn
             # Both workers write: the reviewer fixes what it finds in the lane worktree.
@@ -599,7 +677,9 @@ def run(args, previous, record, save, resume=False):
                          "--task-id", args.row, "--attempt-number", record.get("retry_count", 0) + 1)
             record[role].update({key: entry.get(key) for key in
                                  ("model", "attempt_id", "dispatch_id", "report", "status_file", "pane_id")})
-            record[role]["deadline"] = time.time() + args.timeout_ms / 1000
+            if not (entry.get("reused") and "work_started_at" in record[role]):
+                record[role]["work_started_at"] = time.time()
+            record[role]["deadline"] = record[role]["work_started_at"] + args.timeout_ms / 1000
             record["stage"] = "deliver_" + role
             save()
         elif record["stage"] in ("deliver_" + role, "wait_" + role):
@@ -641,7 +721,8 @@ def run(args, previous, record, save, resume=False):
             save()
         # The reviewer starts after the writer's last durable batch, not at zero.
         cutoff = record.get("wait_seq", record["writer"].get("last_seq", 0))
-        record[role].setdefault("deadline", time.time() + args.timeout_ms / 1000)
+        record[role].setdefault("work_started_at", record[role].get("deadline", time.time() + args.timeout_ms / 1000) - args.timeout_ms / 1000)
+        record[role].setdefault("deadline", record[role]["work_started_at"] + args.timeout_ms / 1000)
         record[role]["last_seq"] = wait(record[role], ledger, cutoff, checkpoint, record[role]["deadline"])
         save()
     if record["stage"] == "cleanup" and "open_items" not in record:
@@ -1063,10 +1144,10 @@ def drive(args, directory):
             code = message = None
             if not (args.resume or args.retry):
                 code, message = "round_incomplete", "a prior round is unfinished"
-            elif args.resume and state != "needs_decision":
-                code, message = "round_resume", "only needs_decision with a recorded answer can resume"
-            elif args.retry and state != "died":
-                code, message = "round_retry_question", "needs_decision must be answered before --resume"
+            elif args.resume and state not in ("needs_decision", "blocked"):
+                code, message = "round_resume", "only an answered needs_decision or externally resolved blocked worker can resume"
+            elif args.retry and state not in ("died", "infrastructure_hold"):
+                code, message = "round_retry_question", "use --resume for input or approval; --retry requires died or infrastructure_hold"
             if code:
                 raise Refusal({"code": code, "message": message, "next": record["error"]["next"]},
                               state, exit_code=2)
@@ -1105,8 +1186,17 @@ def drive(args, directory):
             if args.retry:
                 prepare_retry(args, record, save)
             elif args.resume:
-                resume_ready(record)
-                record[worker_role(record["stage"])].pop("deadline", None)
+                if record.get("stop_state") == "needs_decision":
+                    resume_ready(record)
+                role = worker_role(record["stage"])
+                record[role].pop("deadline", None)
+                record[role].pop("work_started_at", None)
+                if record.get("stop_state") == "blocked" and record[role].get("attempt_id"):
+                    ledger = record["paths"]["ledger"]
+                    with R.lock(R.run_dir(ledger) / "state.lock"):
+                        state, _ = R.load(R.run_dir(ledger), C.load_ledger(ledger)["run_id"])
+                        state["workers"].setdefault(record[role]["attempt_id"], {}).pop("error", None)
+                        R.commit(R.run_dir(ledger), state, [])
             save()
             run(args, previous, record, save, resume=args.resume or args.retry)
         except Refusal as exc:
@@ -1131,8 +1221,8 @@ def main(argv=None):
     parser.add_argument("--unit", default="", help="legacy/v2 decision unit; unused for Spec rows")
     parser.add_argument("--writer-kind", choices=("codex", "claude"), default="codex")
     recovery = parser.add_mutually_exclusive_group()
-    recovery.add_argument("--resume", action="store_true", help="resume needs_decision after its keyed answer was recorded")
-    recovery.add_argument("--retry", action="store_true", help="retry a died round once, preserving its number and commits")
+    recovery.add_argument("--resume", action="store_true", help="resume needs_decision after its keyed answer was recorded, or blocked after its input or approval was given")
+    recovery.add_argument("--retry", action="store_true", help="retry a died round once, or an infrastructure_hold round without spending that retry, preserving its number and commits")
     recovery.add_argument("--approach-brief", metavar="FILE",
                           help="JSON array of {item_id, quote: {file, text}} after a left_behind (exit 14)")
     parser.add_argument("--round-offset", type=int, default=0,

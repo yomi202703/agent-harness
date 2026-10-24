@@ -11,6 +11,14 @@ UI `blocked`, pane diagnostic, or `stalled_suspect` wakes you without ending
 the worker's assignment. `died` and `failed` are terminal. `failed` includes a starting entry older than
 600 seconds after `created_at` (a spawn killed mid-start); pre-lifecycle entries
 without `spawn_state` keep their original pane-observation behavior. A backend error is nonterminal.
+A gone pane, backend error or failed start whose observation gap overlaps a
+recorded outage or sleep (`harness/infrastructure/monitor.py`) is instead one
+nonterminal `infrastructure_hold` event per episode, and the attempt stays live:
+later scans recheck its report and pane. A failed start's gap is its start, up
+to that 600 s deadline. A gone verdict or failed start waits, up to 90 s, for
+the monitor's first observation after it, since a sleep is recorded only then.
+A worker still gone after recovery is `died` with `failure_event`
+`INFRASTRUCTURE_HELD`, which round.py stops as `infrastructure_hold`.
 
 Spawn omits `--report` to allocate `$RUN/<name>-<attempt uuid>/report.md`;
 `status_file` is beside it. The ledger and spawn result contain the paths and
@@ -131,10 +139,12 @@ timestamp. A new same-key question revision requires a new answer record.
 resume and the one counted `--retry` read the worker's report and status file
 first. A sealed report advances without a pane send, whether the pane is idle,
 done or gone, and so does a published one not yet sealed, which the wait stage
-seals or stops `died` when the pane is gone. Only an unfinished living attempt receives the latest recorded
+seals or stops `died` when the pane is gone, or holds as `infrastructure_hold`
+when that gap overlaps a recorded outage or sleep. Only an unfinished living attempt receives the latest recorded
 answers under their original ids; a gone attempt without a report uses the
-shared round recovery policy: `died` if the counted retry is unspent,
-`exhausted` if spent. A replacement receives the records in its brief. Direct `--answer-id`
+shared round recovery policy: `infrastructure_hold`, with no retry spent, when
+it went across a recorded outage or sleep, otherwise `died` if the counted retry
+is unspent and `exhausted` if spent. A replacement receives the records in its brief. Direct `--answer-id`
 replay also skips sending when the attempt's report is published or sealed.
 Manual `wait_any.py --close-key <key> --question-event <event>` closes only that
 revision and cannot substitute for a durable answer when resuming a round.

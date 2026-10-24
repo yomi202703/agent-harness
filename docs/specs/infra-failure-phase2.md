@@ -102,6 +102,14 @@ Do not add kept tests.
 
 Owned paths re-derived on readmission: Name every file the work touches in Scope, so ownership is derived instead of hand-written.
 
+Implemented in lane `034625-2`:
+
+- `harness/infrastructure/monitor.py` now exposes clipped union exclusions and a shared read-only API. A confirmed outage resumes at a failed wake probe while sleep stays a separate interval. `AGENT_HARNESS_INFRA_STATE_DIR` isolates the shared store for checks.
+- `skills/herdr-ops/scripts/_worker_failure.py`, `wait_any.py`, and `round.py` persist infrastructure holds separately from agent failures, preserve the normal retry on recovery, recheck existing reports and agents, and extend writer/reviewer work deadlines. Blocked workers return for external input or approval with no counted retry.
+- `skills/herdr-ops/scripts/outside_check.py` marks a settled answer (`answered`) so `round.py` never holds it as an infrastructure failure; its ChatGPT parts, `skills/chatgpt-app/scripts/client.py`, the ChatGPT resume in `round.py` and the ChatGPT sentences in `skills/herdr-ops/SKILL.md` and `harness/config/infrastructure-monitor.md` are at main's version (Scope 5, commit cb183d4b). The outside check's lost-controller resume and its widened refusal record in `round.py` are at main's version too, so every check runs in a fresh directory.
+- `harness/farm/controller.py` routes blocked and held recovery without delivering approval text. `harness/config/infrastructure-monitor.md` and `skills/herdr-ops/SKILL.md` document these entry points and states.
+- The named Acceptance passed (1,800 work seconds, zero local seconds, all 31 existing herdr guards). Disposable checks covered interval clipping and overlap, held sleep failures, live/report recovery, retry preservation, deadline extension, and controller routing; the ChatGPT checks were dropped with Scope 5. No kept tests were added.
+
 Revised on 2026-10-24 after the owner's 「1」 quoted in Scope: the ChatGPT outside-check deadline (former Scope 2, second half) and ChatGPT failure detail (former Scope 5) are removed. Acceptance had no ChatGPT part and is unchanged. Scope 5 was added later the same day from the owner's 「1A」 quoted in Scope.
 
 Owned paths narrowed by hand on the same revision, as the owner chose with 2A quoted in Scope: an earlier path is kept only when `python3 scripts/todo_v3.py owned --spec docs/specs/infra-failure-phase2.md` still derives it from the revised Scope, and no path is added while lane 034625-2 is open (section 5.4 of `docs/specs/todo-v3.md`). Dropped: `docs/specs/chatgpt-app-after-redesign.md`, `docs/specs/herdr-ops-review-roles.md`, `docs/specs/outside-check-material-size.md`, `docs/specs/outside-check-split-material.md`, `docs/specs/outside-check-split-threshold.md`, `skills/chatgpt-app/scripts/client.py`.

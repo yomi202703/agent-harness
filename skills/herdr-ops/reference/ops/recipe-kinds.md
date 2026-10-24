@@ -12,4 +12,5 @@ Sign in to that directory beforehand. Repeat `--env` for additional variables;
 the pane shell receives and confirms them before the agent starts. The ledger, trace
 and stdout record the keys only. Spawn state is `starting`, then `running` on confirmed
 start or `failed` on failure; `wait_any.py` keeps watching a starting worker and emits
-one terminal `failed` event for a failed start.
+one terminal `failed` event for a failed start, or a nonterminal `infrastructure_hold`
+event and a recheck of the pane when that start overlaps a recorded outage or sleep.
