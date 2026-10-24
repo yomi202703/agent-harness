@@ -100,7 +100,9 @@ generated brief includes those records. Manually closing a key cannot authorize
 resume, and an older answer cannot satisfy a newer question using that key.
 
 A retry preserves commits and completed writer work, and records `retry_count`
-and the previous attempt identities before any external action. A still-working
+and the previous attempt identities before any spawn, delivery or close. Only a
+read-only `herdr agent get` of an unfinished worker comes first: it stops the
+retry as `blocked` or `infrastructure_hold` without spending it. A still-working
 attempt can finish; before a replacement is spawned, cleanup closes every tab
 recorded in the round's ledger, including attempts a dead spawn published before
 returning. An unfinished living worker receives recorded answers under their original ids; a replacement
