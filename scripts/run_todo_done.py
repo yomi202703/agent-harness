@@ -269,8 +269,8 @@ def complete(path: Path, row_id: str) -> int:
                 raise todo_v3.V3Error(f"{row_id} is not open")
             if unmet_dependencies(path, rows, row["depends_on"]):
                 raise todo_v3.V3Error(f"{row_id} has unfinished dependencies")
-            # Through evaluate, so a caller that observes it (grill-run's
-            # adapter) classifies a failed or unrun acceptance as v2 does.
+            # Through evaluate, so callers classify a failed or unrun
+            # acceptance as v2 does.
             # Use the same adapter as dispatch/farm so Spec notes checks and
             # bounded acceptance cannot be bypassed by reviewer completion.
             command = shlex.join([sys.executable, str(Path(todo_v3.__file__)),

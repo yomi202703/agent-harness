@@ -240,7 +240,7 @@ esac
 PY="$(command -v python3 || command -v python)"
 [ -z "$PY" ] && { echo "GATE: error (python3/python 不在 ── leak_scan を動かせない)"; exit 2; }
 # Apply an additional read-only boundary where macOS permits it. An outer
-# deny-default sandbox (including seats replay) can forbid sandbox_apply;
+# deny-default sandbox can forbid sandbox_apply;
 # probe with no scan work so refusal cannot suppress a verdict or run it twice.
 # Inherited output descriptors stay usable. The only writable path openings
 # allowed are the three shell/loader startup devices; no code redirects to them.

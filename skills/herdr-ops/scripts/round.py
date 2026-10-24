@@ -1320,7 +1320,7 @@ def main(argv=None):
     recovery.add_argument("--rejoin-main", metavar="COMMIT",
                           help="after exit 0, merge main and fix conflicts or earlier-row acceptance in the next round")
     parser.add_argument("--round-offset", type=int, default=0,
-                        help="loop rounds before this directory's first (grill-run's controller); 0 by default")
+                        help="loop rounds before this directory's first; 0 by default")
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS, help="deadline per writer/reviewer (default 3600000)")
     parser.add_argument("--acceptance-timeout-ms", type=int, default=ACCEPTANCE_TIMEOUT_MS,
                         help="deadline for the row's acceptance (default 600000)")
