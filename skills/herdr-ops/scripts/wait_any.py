@@ -186,6 +186,8 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
                 worker["terminal"] = kind
                 continue
             else:
+                # An unheld error ends the held episode: a later death is judged on its own.
+                worker.pop("infra_held", None)
                 if worker.get("error") != failure:
                     worker["error"] = failure
                     worker["error_episode"] = worker.get("error_episode", 0) + 1
