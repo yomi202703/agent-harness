@@ -36,7 +36,7 @@
 {"id": "t-ah-20261019-200128", "spec": "docs/specs/controller.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation c1ffe1b4722e4f483f1b38b07a70e4b9a546d8ec t-ah-20261019-200128 DONE: Landed controller-2: harness/farm/controller.py drives rows from start to landing request"}
 {"id": "t-ah-20261019-223110", "spec": "docs/specs/agent-sleep-network.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 41817ff3bcb9ea328b40c808126a9463e9476cbe t-ah-20261019-223110 DONE: Landed 223110-1 at 2e6af7807e8f3ab6819e6e3a9a6fd222d7b967e4"}
 {"id": "t-ah-20261019-223525", "spec": "docs/specs/chatgpt-app-effort-record.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation a5c767b9b725864da80b1256483af1567e61bdb9 t-ah-20261019-223525 DONE: Landed effort-record-1: every ChatGPT send and reply records its verified effort in the attempt record"}
-{"id": "t-ah-20261019-224528", "spec": "docs/specs/multiple-main-sessions.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
+{"id": "t-ah-20261019-224528", "spec": "docs/specs/multiple-main-sessions.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 18e059f1e589cd4b09410d170a98d3786097c2ed t-ah-20261019-224528 DONE: Lane 224528-1 round 1 ok at 2d10e9f3: no findings, acceptance passed; owner answered 取り込み"}
 {"id": "t-ah-20261020-010451", "spec": "docs/specs/skill-doc-decision-ids.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 7df157802938dc0f7995883afd02abbbddbe883f t-ah-20261020-010451 DONE: Landed 010451-1 at 6da791277d29c932caa1335b4934c7b1688b0253"}
 {"id": "t-ah-20261020-022512", "spec": "docs/specs/cross-platform-compat.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261020-024348", "spec": "docs/specs/retired-skill-live-names.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
@@ -59,4 +59,10 @@
 {"id": "t-ah-20261020-160327", "spec": "docs/specs/farm-session-rows.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261020-160338", "spec": "docs/specs/controller-terminal-resume.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261020-160348", "spec": "docs/specs/abandon-live-lane.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
+{"id": "t-ah-20261021-142655", "spec": "docs/specs/herdr-agent-identity.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
+{"id": "t-ah-20261021-153821", "spec": "docs/specs/session-peer-identity.md", "status": "dropped", "p": 2, "depends_on": [], "reason": "Reconciliation 58cfaef42dc176ac9fa5325a4a94f43b78009633 t-ah-20261021-153821 CONSOLIDATE: Consolidated into t-ah-20261019-224528; The owner merged this row into t-ah-20261019-224528 on 2026-10-23 (「9まとめる」); its Spec is docs/specs/multiple-main-sessions.md."}
+{"id": "t-ah-20261021-154515", "spec": "docs/specs/admit-placeholder-id.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
+{"id": "t-ah-20261021-154916", "spec": "docs/specs/overlap-lanes.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
+{"id": "t-ah-20261022-134605", "spec": "docs/specs/followup-todo.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
+{"id": "t-ah-20261024-034149", "spec": "docs/specs/herdr-ops-reviewer-tests.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261001-233739", "spec": "docs/specs/t-ah-20261001-233739.md", "status": "done", "p": 3, "depends_on": [], "reason": "Reconciliation 306f3b0ee73ab5c7f46db0a8e170793acc2120ce t-ah-20261001-233739 DONE: Decision unit records that a committed record cannot be relativised; landed on the owner's word"}

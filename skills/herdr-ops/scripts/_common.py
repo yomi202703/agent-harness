@@ -367,8 +367,8 @@ def protocol(report: str) -> str:
 SCOPE_RULE = (
     "Do nothing beyond the task, its TODO row and its decision. If something outside them looks needed, "
     "report it as a question and do not do it. "
-    "Use disposable exploration for investigation; do not add permanent tests unless explicitly "
-    "delegated to implement a guard for an owner-approved guarantee. "
+    "Use disposable exploration for investigation; add a permanent test only as a guard tied to an "
+    "owner-approved guarantee or an accepted real defect, with RED/GREEN evidence in EVIDENCE.jsonl. "
 )
 REVIEW_RULE = (
     "Identify concrete defects only: give a reachable trigger and execution path, expected behavior "
@@ -385,8 +385,9 @@ REVIEW_RULE = (
 SPEC_SCOPE_RULE = (
     "Work only on the supplied Spec and its Execution notes. The controller writes TODO and decisions. "
     "Report missing ownership to the controller and continue independent work. Choose unspecified "
-    "technical details yourself. Use disposable exploration; do not add permanent tests unless "
-    "explicitly delegated to implement a guard for an owner-approved guarantee. "
+    "technical details yourself. Use disposable exploration; add a permanent test only as a guard "
+    "tied to an owner-approved guarantee or an accepted real defect, with RED/GREEN evidence in "
+    "EVIDENCE.jsonl. "
 )
 SPEC_REVIEW_RULE = REVIEW_RULE.replace("the row's owned paths", "the Spec's Owned paths").replace(
     "Separate undecided specifications as questions. Check every change against "

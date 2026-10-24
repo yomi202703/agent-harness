@@ -105,8 +105,10 @@ only, closes that pane, then spawns the fixing reviewer of the opposite family
 with `--write` there; it fixes, commits and reports only what it left unfixed.
 After it, `review_summary.py` validates the report, `outside_check.py` runs the
 read-only outside check on the reviewer's last commit (bare Opus on odd loop
-rounds, ChatGPT on even; row, authority, referenced documents and diff with
-context; the bare agent gets web search and arXiv only, no GitHub), then
+rounds, ChatGPT on even; ChatGPT gets row, authority, referenced documents
+and diff with context; bare Opus gets row, authority, changed names and a
+short diff, and reads the judged commit's tree itself with Read and Glob,
+plus web search and arXiv, no GitHub), then
 the row's acceptance runs in the worktree. Both outside check families verify
 the Spec and find bugs: Spec to code (required behaviour is present), code to
 Spec (added behaviour follows the Spec or an existing contract), and code to

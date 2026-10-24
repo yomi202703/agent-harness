@@ -23,10 +23,14 @@ authority and diff; requested files are packed whole, without truncation, as
 on main (d-ah-20261019-215321). Indivisible header/file sections may exceed the
 packing target. Every split must finish; identical final findings combine once.
 
-The bare agent runs `claude -p` in an empty directory with WebSearch and
-WebFetch limited to the arXiv API, no other tool, no subagent, no settings,
-MCP servers, CLAUDE.md discovery or slash commands; GitHub is withheld until a check enforces its
-limit on every request. Opus receives its complete prompt over stdin.
+The bare agent runs `claude -p` in a snapshot of the judged commit's tracked
+tree (`git archive`, no .git) with Read and Glob, which reach only that
+directory, and WebSearch and WebFetch limited to the arXiv API; no other tool,
+no subagent, no settings, MCP servers, CLAUDE.md discovery or slash commands;
+GitHub is withheld until a check enforces its limit on every request. Opus is
+sent only the row, authority, changed file names and a 3-line-context diff, in
+one conversation; it reads every other file itself. Opus receives its complete
+prompt over stdin.
 ChatGPT is the chatgpt-app client as configured: the send, then the fetch by
 its issued id; no model is set. The transport preflight measures the returned
 command's argv and its inherited environment, independently of material size.
@@ -76,11 +80,14 @@ FIRST_MESSAGE_TARGET_BYTES = CONVERSATION_BUDGET_BYTES // 2
 # Count the review instructions too. An indivisible header plus file may
 # exceed this target: send it alone rather than drop or cut any material.
 CHATGPT_PROMPT_TARGET_BYTES = 450_000
-OPUS_TOOLS = "WebSearch,WebFetch"
+OPUS_TOOLS = "WebSearch,WebFetch,Read,Glob"
+# Read and Glob are allowed by default inside the working directory only;
+# dontAsk refuses every path outside it (measured 2026-10-24).
 OPUS_ALLOWED = ("WebSearch", "WebFetch(domain:export.arxiv.org)")
+OPUS_DIFF_CONTEXT = 3
 # GitHub is withheld outright; every other fetch is refused by dontAsk.
-OPUS_DISALLOWED = ("Agent", "Task", "Bash", "Read", "Edit", "Write", "MultiEdit", "NotebookEdit",
-                   "Glob", "Grep", "Skill", "TodoWrite", "WebFetch(domain:github.com)",
+OPUS_DISALLOWED = ("Agent", "Task", "Bash", "Edit", "Write", "MultiEdit", "NotebookEdit",
+                   "Grep", "Skill", "TodoWrite", "WebFetch(domain:github.com)",
                    "WebFetch(domain:api.github.com)", "WebFetch(domain:raw.githubusercontent.com)",
                    "WebFetch(domain:gist.github.com)")
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["complete", "findings", "need"],
@@ -143,10 +150,10 @@ def client_for(loop_round):
     return "opus" if loop_round % 2 == 1 else "chatgpt"
 
 
-def run_process(argv, *, stdin=None, timeout, cwd=None):
+def run_process(argv, *, stdin=None, timeout, cwd=None, env=None):
     """The one process boundary: (exit code, stdout, stderr)."""
     proc = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=timeout,
-                          cwd=cwd, check=False)
+                          cwd=cwd, env=env, check=False)
     return proc.returncode, proc.stdout, proc.stderr
 
 
@@ -168,8 +175,12 @@ def show(worktree, commit, path):
         return None
 
 
-def material_sections(worktree, base, commit, row, unit):
-    """Collect initial context; keep document boundaries for whole-file packing."""
+def material_sections(worktree, base, commit, row, unit, reads=False):
+    """Collect initial context; keep document boundaries for whole-file packing.
+
+    A checker that reads the tree itself (`reads`) gets the row, authority,
+    changed names and a short-context diff only; documents are named, not sent.
+    """
     queue = show(worktree, commit, "docs/TODO.jsonl") or ""
     rows = [json.loads(line) for line in queue.splitlines() if line.strip()]
     matches = [r for r in rows if isinstance(r, dict) and r.get("id") == row]
@@ -178,11 +189,16 @@ def material_sections(worktree, base, commit, row, unit):
     decision = show(worktree, commit, authority_path)
     if len(matches) != 1 or decision is None:
         raise Incomplete("the row or its implementation authority is not readable at the judged commit")
-    diff = git(worktree, "diff", "--irreversible-delete", "--unified=20", f"{base}..{commit}")
+    context = OPUS_DIFF_CONTEXT if reads else 20
+    diff = git(worktree, "diff", "--irreversible-delete", f"--unified={context}", f"{base}..{commit}")
     changed = [p for p in git(worktree, "diff", "--name-only", "--no-renames", f"{base}..{commit}").splitlines() if p]
     deleted = set(git(worktree, "diff", "--name-only", "--no-renames", "--diff-filter=D", f"{base}..{commit}").splitlines())
     parts = ["ROW:\n" + json.dumps(matches[0], ensure_ascii=False, indent=1),
-             f"AUTHORITY ({authority_path}):\n" + decision, f"DIFF {base}..{commit}:\n" + diff]
+             f"AUTHORITY ({authority_path}):\n" + decision]
+    if reads:
+        parts.append("CHANGED FILES (read their full text at the judged commit in your working directory):\n"
+                     + "\n".join(changed))
+    parts.append(f"DIFF {base}..{commit}:\n" + diff)
     if deleted:
         parts.append("DELETED FILES (names only; judge the state after the change):\n"
                      + "\n".join(sorted(deleted)))
@@ -213,6 +229,12 @@ def material_sections(worktree, base, commit, row, unit):
         body = show(worktree, commit, path)
         if body is not None:
             documents[path] = body
+    if reads:
+        if documents:
+            parts.append("DOCUMENTS THE AUTHORITY NAMES (read them in your working directory):\n"
+                         + "\n".join(documents))
+        return "\n\n".join(parts), [], {"changed": changed, "related": [], "omitted": [],
+                                          "initial_paths": [authority_path]}
     files = [f"DOCUMENT {path} (full text at {commit}):\n{body}" for path, body in documents.items()]
     return "\n\n".join(parts), files, {"changed": changed, "related": [], "omitted": [],
                                          "initial_paths": [authority_path, *documents]}
@@ -224,7 +246,12 @@ def material(worktree, base, commit, row, unit):
     return "\n\n".join([header, *files]), summary
 
 
-def prompt(text):
+READS_NOTE = ("Your working directory is the complete tracked tree at the judged commit. Read and Glob "
+              "work only inside it: read the changed files, their callers and callees, and any Spec, "
+              "decision or document you need. Leave need empty.")
+
+
+def prompt(text, reads=False):
     return ("You are an outside check of one commit on a lane. Use the material in this conversation and only "
             "read; you cannot change anything. Perform both spec verification and bug finding against "
             "the row and authority (the Spec for v3, including Scope, Non-goals and acceptance even for "
@@ -235,8 +262,9 @@ def prompt(text):
             "Do not reject internal implementation code merely because the Spec does not name it. "
             "Each finding must cite the relevant Spec passage (or legacy authority) and code path/line, "
             "explaining the defect; include those citations in the finding sentence. "
-            "Web search and the arXiv API are available; no repository access.\n"
-            "Answer with exactly one JSON object and nothing else: "
+            + (READS_NOTE + " Web search and the arXiv API are also available.\n" if reads else
+               "Web search and the arXiv API are available; no repository access.\n")
+            + "Answer with exactly one JSON object and nothing else: "
             '{"complete": true or false, "findings": [{"severity": "blocking" or "minor", "path": "<repo path>", '
             '"line": <line >= 1>, "finding": "<one sentence>"}], "need": [] or ["<repo path>", ...]}. '
             "Request further material in need using exact repository-relative file paths (no glob, "
@@ -306,6 +334,21 @@ def opus_argv(binary):
             "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands"]
 
 
+def snapshot(worktree, commit, tree):
+    """Extract the judged commit's tracked files, without .git, into tree."""
+    partial = tree.with_name(tree.name + ".partial")
+    partial.mkdir(parents=True, exist_ok=True)
+    archive = subprocess.run(["git", "-C", str(worktree), "archive", "--format=tar", commit],
+                             capture_output=True, check=False)
+    if archive.returncode:
+        raise Incomplete(f"git archive failed: {archive.stderr.decode(errors='replace').strip()[:200]}")
+    unpack = subprocess.run(["tar", "-x", "-C", str(partial)], input=archive.stdout,
+                            capture_output=True, check=False)
+    if unpack.returncode:
+        raise Incomplete(f"tar could not extract the judged tree: {unpack.stderr.decode(errors='replace').strip()[:200]}")
+    partial.rename(tree)
+
+
 def ask_opus(text, timeout, out_dir, session):
     binary = os.environ.get("HERDR_OPS_CLAUDE_BIN") or "claude"
     command = opus_argv(binary)
@@ -314,13 +357,16 @@ def ask_opus(text, timeout, out_dir, session):
     else:
         session["id"] = str(uuid.uuid4())
         command += ["--session-id", session["id"]]
-    # A stable empty directory and persistent session are necessary for resume.
+    # A stable directory and persistent session are necessary for resume.
     # Every invocation repeats the same tool, settings and permission limits.
-    empty = Path(session["directory"]) / "opus-work"
-    empty.mkdir(exist_ok=True)
+    tree = Path(session["directory"]) / "opus-work"
+    if not tree.exists():
+        snapshot(*session["source"], tree)
     (Path(out_dir) / "session.json").write_text(json.dumps(session), encoding="utf-8")
+    # The snapshot sits inside the lane's repository; stop git from finding it.
+    env = {**os.environ, "GIT_CEILING_DIRECTORIES": str(tree.parent)}
     try:
-        code, out, err = run_process(command, stdin=prompt(text), timeout=timeout, cwd=empty)
+        code, out, err = run_process(command, stdin=prompt(text, reads=True), timeout=timeout, cwd=tree, env=env)
     except subprocess.TimeoutExpired:
         raise Incomplete(f"bare Opus gave no answer within {timeout:.0f}s") from None
     except OSError as exc:
@@ -507,9 +553,12 @@ def rally(client, args, header, files, summary, out_dir, result):
     # needs a path new to the lineage (an unavailable one is answered and
     # joins it too) or a tracked one it has not yet served again; both sets
     # only grow, so no split repeats its parent's request.
+    # Opus reads the tree itself: one conversation, never split.
+    parts = (["\n\n".join([header, *files, MATERIAL_END])] if client == "opus"
+             else chatgpt_parts(header, files))
     pending = [(header, part, None, [summary["initial_paths"][0],
                 *(path for path, section in initial if section in part)], set(), set())
-               for part in chatgpt_parts(header, files)]
+               for part in parts]
     combined, findings = [], []
     journal = {"commit": args.commit, "budget_bytes": CONVERSATION_BUDGET_BYTES,
                "conversations": []}
@@ -530,6 +579,8 @@ def rally(client, args, header, files, summary, out_dir, result):
             directory = out_dir / f"part-{len(journal['conversations']) + 1:03d}"
             directory.mkdir(exist_ok=True)
             session = {"directory": str(directory.resolve())}
+            if client == "opus":
+                session["source"] = [str(args.worktree), args.commit]
             record = {"directory": str(directory), "parent": parent, "complete": False,
                       "bytes": 0, "turns": []}
             journal["conversations"].append(record)
@@ -539,8 +590,9 @@ def rally(client, args, header, files, summary, out_dir, result):
                 turn_dir.mkdir(exist_ok=True)
                 material_path = turn_dir / "material.md"
                 material_path.write_text(text, encoding="utf-8")
-                (turn_dir / "prompt.txt").write_text(prompt(text), encoding="utf-8")
-                turn = {"material": str(material_path), "prompt_bytes": len(prompt(text).encode()),
+                sent_prompt = prompt(text, reads=client == "opus")
+                (turn_dir / "prompt.txt").write_text(sent_prompt, encoding="utf-8")
+                turn = {"material": str(material_path), "prompt_bytes": len(sent_prompt.encode()),
                         "supplied_paths": supplied_paths}
                 record["turns"].append(turn)
                 record["bytes"] += turn["prompt_bytes"]
@@ -578,7 +630,8 @@ def rally(client, args, header, files, summary, out_dir, result):
                 # The answer is not known yet; reserve this conversation's
                 # largest answer so far for it.
                 answer_bytes = max(t["response_bytes"] for t in record["turns"])
-                if record["bytes"] + len(prompt(followup).encode()) + answer_bytes <= CONVERSATION_BUDGET_BYTES:
+                if (client == "opus" or record["bytes"] + len(prompt(followup).encode()) + answer_bytes
+                        <= CONVERSATION_BUDGET_BYTES):
                     text = followup
                     supplied_paths = paths
                     save()
@@ -641,7 +694,8 @@ def main(argv=None):
     result = {"client": client, "commit": args.commit, "complete": False}
     extra = {"failure_event": F.TRANSIENT_FAILURE, "client": client, "commit": args.commit}
     try:
-        header, files, summary = material_sections(args.worktree, args.base, args.commit, args.row, args.unit)
+        header, files, summary = material_sections(args.worktree, args.base, args.commit, args.row, args.unit,
+                                                   reads=client == "opus")
         text = "\n\n".join([header, *files])
         (out_dir / "material.md").write_text(text, encoding="utf-8")
         result.update(summary, material=str(out_dir / "material.md"), material_bytes=len(text.encode()))
