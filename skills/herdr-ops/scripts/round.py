@@ -620,8 +620,8 @@ def run(args, previous, record, save, resume=False):
             # Only a counted retry can re-enter delivery after a failed send.
             # An answered needs_decision always resumes at the wait stage.
             entry = record[role]
-            options = ["--writer"] if role == "writer" else ["--reviewer", "--fixing", "--base", args.base,
-                "--branch", args.branch]
+            options = ["--writer"] if role == "writer" else ["--reviewer", "--fixing", "--base",
+                judged_base(args.worktree, args.base), "--branch", args.branch]
             if role == "reviewer" and (record["round"] > 1 or prior_findings(previous)):
                 options += ["--prior-findings", registry]
             try:
@@ -693,6 +693,21 @@ def head_of(worktree):
     return W.git(worktree, "rev-parse", "HEAD").stdout.strip()
 
 
+def judged_base(worktree, base):
+    """Where the lane last joined main, when at or after its base, else the base.
+
+    Main merged into the lane is main's change, not the lane's; integrate.py
+    and todo_v3.py judge landing the same way. Quotations keep the base.
+    """
+    joined = W.git(worktree, "merge-base", "HEAD", "refs/heads/main", check=False)
+    if joined.returncode:
+        return base
+    joined = joined.stdout.strip()
+    if W.git(worktree, "merge-base", "--is-ancestor", base, joined, check=False).returncode:
+        return base
+    return joined
+
+
 def outside_check(args, record, save):
     """R2 on the reviewer's last commit; a machinery error stops without spending a round."""
     commit = head_of(args.worktree)
@@ -705,7 +720,8 @@ def outside_check(args, record, save):
     out_dir = Path(record["paths"]["directory"]) / f"outside-{len(record.get('outside_attempts', [])) + 1}"
     record.setdefault("outside_attempts", []).append(str(out_dir))
     try:
-        result = call("outside_check.py", "--worktree", args.worktree, "--base", args.base,
+        result = call("outside_check.py", "--worktree", args.worktree, "--base",
+                      judged_base(args.worktree, args.base),
                       "--commit", commit, "--row", args.row, "--unit", args.unit or "",
                       "--round", loop_round(record), "--out-dir", out_dir,
                       "--timeout-ms", args.outside_timeout_ms)
