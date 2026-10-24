@@ -1,0 +1,114 @@
+{
+  "skill": "xlsx-router",
+  "status": "prose-remains",
+  "reviewed_sha256": "e2593a603dc9094dca2f2ad436bcc1911f1b00fb7a4bfa7d54d14180dd7cb7bd",
+  "caller_choices": [
+    "Choose whether an output-location exception applies and whether replacement has owner authorization.",
+    "Interpret the question from the manifest and sheet artifacts; use visual rendering when the meaning depends on layout.",
+    "Interpret cross-sheet relationships as heuristic, explain unsupported content and answer only what the package represents."
+  ],
+  "remaining_rules": [
+    {
+      "id": "converter",
+      "lines": [
+        8,
+        8
+      ],
+      "excerpt": "`S=~/harness/agent-harness/skills/xlsx-router`. One command converts: `$S/scripts/xlsx_artifact.sh <file.xlsx>` writes the package (manifest, one file per sheet, sidecar, media) and prints one JSON report on stdout, `sheets[].format` naming each sheet's file kind. A refusal prints ERROR and NEXT lines: do what NEXT says. The script's header is its manual; the package's notation is in `$S/docs/artifact.md`, to read when a mark is unfamiliar. What is yours:",
+      "rule": "Stable converter entrypoint, package/output schema, format routing and refusal behavior.",
+      "disposition": "already-in-code-or-interface",
+      "code_sites": [
+        {
+          "path": "skills/xlsx-router/scripts/xlsx_artifact.sh",
+          "anchor": "refuse()"
+        },
+        {
+          "path": "skills/xlsx-router/scripts/xlsx_artifact.sh",
+          "anchor": "node \"$BUNDLE\" artifact"
+        }
+      ],
+      "next": "Keep one entrypoint example and semantic limitations; move schema/capability details into executable help and report output."
+    },
+    {
+      "id": "destination",
+      "lines": [
+        12,
+        12
+      ],
+      "excerpt": "1. **Where it goes.** Omit `--out`: the script writes `data/<slug>` under the working directory and derives the slug itself, and it refuses a directory that already holds files, so replacing one is the owner's word and `--force`. Pass `--out` only for the two exceptions in `$S/docs/multi_sheet.md`; do not ask otherwise.",
+      "rule": "Default output slug, nonempty output refusal and force replacement.",
+      "disposition": "mixed-choice-and-mechanics",
+      "code_sites": [
+        {
+          "path": "skills/xlsx-router/scripts/xlsx_artifact.sh",
+          "anchor": "SLUG="
+        },
+        {
+          "path": "skills/xlsx-router/scripts/xlsx_artifact.sh",
+          "anchor": "already holds files"
+        }
+      ],
+      "next": "Keep choice of exceptional location and replacement authority; leave deterministic defaults and overwrite checks to the wrapper."
+    },
+    {
+      "id": "manifest-routing",
+      "lines": [
+        13,
+        14
+      ],
+      "excerpt": "2. **Trust the manifest.** Read `manifest.md` first. It opens with the verdict on whether the original is needed and names the missing part or feature when it is; do not re-decide it, and do not eyeball a large HTML to check it.\n3. **Per sheet, by its `format`.** `html`: read the file and answer from it. `jsonl`: grep or read a slice, guided by the column index in `<slug>.meta.json` beside it in the package; never load it whole. A PNG render (`$S/scripts/xlsx_visual.py`) only when meaning lives in a layout the annotations cannot convey; `$S/docs/p6_visual.md` says when that is, and drawings alone are not a reason.",
+      "rule": "Manifest-first read, format dispatch and bounded JSONL reads.",
+      "disposition": "needs-enforcement-review",
+      "code_sites": [
+        {
+          "path": "skills/xlsx-router/scripts/xlsx_artifact.sh",
+          "anchor": "sheets"
+        },
+        {
+          "path": "skills/xlsx-router/scripts/xlsx_read.py",
+          "anchor": "def "
+        }
+      ],
+      "next": "Provide a manifest/format-aware reader with bounded JSONL access rather than depending on a never-load-whole prose instruction; keep deciding whether layout matters."
+    },
+    {
+      "id": "all-sheets",
+      "lines": [
+        15,
+        15
+      ],
+      "excerpt": "4. **Every sheet.** Process all of them; never ask which sheet or which format. With two or more, after reading them, write `_manifest.md` beside the converter's own from `$S/templates/manifest.md`, cross-sheet relationships marked heuristic as `$S/docs/multi_sheet.md` shows.",
+      "rule": "All-sheet coverage and multi-sheet reader manifest creation.",
+      "disposition": "needs-enforcement-review",
+      "code_sites": [
+        {
+          "path": "skills/xlsx-router/scripts/xlsx_artifact.sh",
+          "anchor": "node \"$BUNDLE\" artifact"
+        }
+      ],
+      "next": "Derive all-sheet inventory mechanically and check multi-sheet reader coverage; relationships still need caller judgment."
+    },
+    {
+      "id": "hygiene-report",
+      "lines": [
+        16,
+        17
+      ],
+      "excerpt": "5. **Hygiene.** One workbook at a time; never print raw cell values into the chat (lengths, types, a first few characters).\n6. **Report.** The output directory, the manifest path, one line per sheet, the verdict, and every entry of the report's `unsupported` and `unrepresented` lists by name. When the verdict says the original is needed, say so, name the part, and answer only what the package holds.",
+      "rule": "Single-workbook operation, raw-cell output restriction and complete unsupported/unrepresented reporting.",
+      "disposition": "needs-enforcement-review",
+      "code_sites": [
+        {
+          "path": "skills/xlsx-router/scripts/xlsx_artifact.sh",
+          "anchor": "INPUT="
+        },
+        {
+          "path": "skills/xlsx-router/scripts/xlsx_artifact.sh",
+          "anchor": "if [ \"$code\" -ne 0 ]"
+        }
+      ],
+      "next": "Add an actionable error/summary boundary that retains all unsupported/unrepresented names and the original-needed verdict; review data exposure constraints before reducing the prose."
+    }
+  ],
+  "handoff": "The converter itself is a linked external checkout (XLSX_JSF_HOME). This lane must not modify it. Prefer an owned wrapper/reader boundary for requirements that the external converter does not enforce."
+}

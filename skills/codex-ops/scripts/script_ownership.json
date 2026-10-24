@@ -1,0 +1,96 @@
+{
+  "skill": "codex-ops",
+  "status": "prose-remains",
+  "reviewed_sha256": "124ac6825627562e1af66410cc8686d61ba371f73bc183a3d6829dc6f3438d5c",
+  "caller_choices": [
+    "Choose access, working directory, resume thread and output schema according to the task.",
+    "Choose process ownership when a managed run is insufficient; choose isolated read/write roots.",
+    "Judge the payload and required files against task completion; successful execution alone cannot establish task success."
+  ],
+  "remaining_rules": [
+    {
+      "id": "shared-client",
+      "lines": [
+        8,
+        15
+      ],
+      "excerpt": "Never build a codex command line by hand. Code in this repo links `scripts/client.py` as `<skill>/scripts/codex_client.py` (a relative symlink, with `requires = [\"codex-ops\"]` in registry.toml) and calls it:\n\n```python\nrun = cx.run_exec(prompt, access=cx.READ_ONLY, cwd=repo, schema=schema)\nrun.payload, run.thread_id, run.usage\n```\n\nThe client owns everything about codex: the binary and its version, model and effort, depth 0, auth, stdin, the strict schema, the argv, and how the run is judged. A caller chooses only what the run means:",
+      "rule": "Shared-client wiring and pinned runtime/argv/auth/schema behavior.",
+      "disposition": "already-in-code-or-interface",
+      "code_sites": [
+        {
+          "path": "skills/codex-ops/scripts/client.py",
+          "anchor": "def run_exec("
+        },
+        {
+          "path": "skills/codex-ops/scripts/client.py",
+          "anchor": "def exec_argv("
+        }
+      ],
+      "next": "Retain one client example; remove implementation facts and review call sites for bypasses rather than relying on the prose prohibition."
+    },
+    {
+      "id": "access-mechanics",
+      "lines": [
+        17,
+        20
+      ],
+      "excerpt": "- `access`: `READ_ONLY` to inspect with network off; `READ_ONLY_NETWORK` to investigate with live native web search and outbound network (including public GitHub/arXiv APIs), with no writable filesystem roots; `WORKSPACE_WRITE` to edit inside `cwd`; `BYPASS` only when something outside codex contains the worker. These leave reads open to the whole disk. `ISOLATED` closes them too: `isolated_profile(name, home=, writable=)` writes a permissions profile into the home the run loads, and `exec_argv(access=ISOLATED, profile=name, home=)` selects it; the caller owns the process and removes the profile after. `run_exec` refuses it.\n- `cwd`: the tree the run works in. Under a sandbox, a path outside it fails quietly, so keep inputs and outputs inside it.\n- `resume=thread_id` to continue a thread instead of starting fresh.\n- `schema` when a program reads the answer; without it, `run.payload` is text.",
+      "rule": "Access mode mechanics, isolated-profile/run_exec restrictions and sandbox path effects.",
+      "disposition": "mixed-choice-and-mechanics",
+      "code_sites": [
+        {
+          "path": "skills/codex-ops/scripts/client.py",
+          "anchor": "ACCESS ="
+        },
+        {
+          "path": "skills/codex-ops/scripts/client.py",
+          "anchor": "run_exec does not take access=ISOLATED"
+        }
+      ],
+      "next": "Keep why to choose an access mode; leave allowed values, profile restrictions and API defaults to client documentation and refusals."
+    },
+    {
+      "id": "error-format",
+      "lines": [
+        26,
+        26
+      ],
+      "excerpt": "Every refusal or failure is `CodexOpsError`; `report()` is an ERROR line and a NEXT line, so do what NEXT says. A caller's own docs name only its own choices and point here.",
+      "rule": "CodexOpsError and ERROR/NEXT recovery formatting.",
+      "disposition": "already-in-code-or-interface",
+      "code_sites": [
+        {
+          "path": "skills/codex-ops/scripts/client.py",
+          "anchor": "def report("
+        }
+      ],
+      "next": "Keep only following the runtime NEXT action; remove the duplicated exception/output contract."
+    },
+    {
+      "id": "admission-update",
+      "lines": [
+        31,
+        32
+      ],
+      "excerpt": "- `scripts/remeasure.py` - re-measures them; `--live` spends plan allowance. `--live --admit` records a full pass in `~/.local/state/codex-ops/admitted.json`, which `check_version()` accepts beside `TESTED_VERSION`.\n- `update_codex()` - upgrades a Homebrew codex when a build is pending and admits it with that suite; a herdr pane worker calls it before `tui_args()`, whose `UPDATE_ARGS` keep the TUI's own update prompt off.",
+      "rule": "Version admission, upgrade and TUI update-prompt handling.",
+      "disposition": "already-in-code-or-interface",
+      "code_sites": [
+        {
+          "path": "skills/codex-ops/scripts/client.py",
+          "anchor": "def check_version("
+        },
+        {
+          "path": "skills/codex-ops/scripts/client.py",
+          "anchor": "def update_codex("
+        },
+        {
+          "path": "skills/codex-ops/scripts/client.py",
+          "anchor": "def tui_args("
+        }
+      ],
+      "next": "Replace admission/configuration descriptions with a conditional maintenance pointer; code owns pin checks and upgrade mechanics."
+    }
+  ]
+}
