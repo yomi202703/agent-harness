@@ -513,6 +513,10 @@ def dispatch_name_key(record):
     return f"dispatch_name_{record.get('retry_count', 0)}"
 
 
+# Process and launch evidence that names one boot's processes.
+BOOT_LOCAL_KEYS = ("start_pid", "shell_pid", "launch_line", "launch_script", "agent_argv")
+
+
 def reboot_events(record, saved):
     events = P.recorded_reboots()
     if record.get("boot_id"):
@@ -559,8 +563,7 @@ def recover_reboot(record, save):
                 continue
             # Keep obsolete evidence for inspection, but remove it from every
             # active process/launch consumer, including cleanup and report checks.
-            old = {key: entry.pop(key) for key in
-                   ("start_pid", "shell_pid", "launch_line", "launch_script", "agent_argv") if key in entry}
+            old = {key: entry.pop(key) for key in BOOT_LOCAL_KEYS if key in entry}
             entry.setdefault("pre_reboot_process", old)
             entry["recovery_required"] = True
             Path(entry["report"] + ".settled.json").unlink(missing_ok=True)
@@ -589,7 +592,7 @@ def recover_reboot(record, save):
         current = record[role]
         entries = [e for e in saved["created"] if e.get("attempt_id") == current.get("attempt_id")]
         if len(entries) == 1:
-            for key in ("start_pid", "shell_pid", "launch_line", "launch_script", "agent_argv"):
+            for key in BOOT_LOCAL_KEYS:
                 current.pop(key, None)
             for key in ("pane_id", "tab_id", "agent_session", "restored_session", "boot_id"):
                 if key in entries[0]:
