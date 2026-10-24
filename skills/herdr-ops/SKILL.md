@@ -120,9 +120,8 @@ shared client carries the whole prompt by file; the preflight measures its retur
 environment, so oversized material can pass while OS transport limits still
 fail closed. An incomplete or unreadable check
 stops the round as `died`, or as `infrastructure_hold` when it overlaps a recorded
-outage or sleep and is not a settled answer. `--retry` spends the one retry
-only after `died`. It resumes in the same directory only a check whose controller
-was lost; any other check starts in a fresh directory.
+outage or sleep and is not a settled answer. `--retry` reruns the check once,
+spending the one retry only after `died`.
 Outside answers include `need`, an array of exact repository-relative file
 paths. Nonempty requests keep findings provisional; the orchestrator sends the
 full requested text at the judged commit in the same conversation (ChatGPT

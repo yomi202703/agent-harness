@@ -777,23 +777,14 @@ def head_of(worktree):
 def outside_check(args, record, save):
     """R2 on the reviewer's last commit; a machinery error stops without spending a round."""
     commit = head_of(args.worktree)
-    prior_commit = record.get("judged_commit")
     record["judged_commit"] = commit
     record["clean_before_check"] = not W.git(args.worktree, "status", "--porcelain").stdout.strip()
     save()
     previous = record.get("outside") or {}
     if previous.get("complete") and previous.get("commit") == commit:
         return
-    prior_directory = Path(record["outside_attempts"][-1]) if record.get("outside_attempts") else None
-    # A check whose controller was lost recorded no outcome for its directory.
-    lost = prior_commit == commit and record.get("outside_running") == str(prior_directory)
-    if prior_directory and lost:
-        out_dir = prior_directory
-    else:
-        out_dir = Path(record["paths"]["directory"]) / f"outside-{len(record.get('outside_attempts', [])) + 1}"
-        record.setdefault("outside_attempts", []).append(str(out_dir))
-    record["outside_running"] = str(out_dir)
-    save()
+    out_dir = Path(record["paths"]["directory"]) / f"outside-{len(record.get('outside_attempts', [])) + 1}"
+    record.setdefault("outside_attempts", []).append(str(out_dir))
     try:
         result = call("outside_check.py", "--worktree", args.worktree, "--base", args.base,
                       "--commit", commit, "--row", args.row, "--unit", args.unit or "",
@@ -802,14 +793,9 @@ def outside_check(args, record, save):
     except Refusal as exc:
         # A machinery error, never no findings: the round stops died and is not
         # spent; its one --retry resumes here on the same record.
-        record["outside"] = dict(exc.error)
+        record["outside"] = {key: exc.error.get(key) for key in ("client", "commit", "code", "message")}
         record["outside"]["complete"] = False
-        # Only the check's own envelope records an outcome for its directory;
-        # a child killed before answering leaves it running, so --retry resumes there.
-        if exc.error.get("code") in ("outside_incomplete", "outside_unreadable"):
-            record.pop("outside_running", None)
         raise
-    record.pop("outside_running", None)
     if not result.get("complete") or not isinstance(result.get("findings"), list) or result.get("commit") != commit:
         record["outside"] = {"client": result.get("client"), "commit": commit, "complete": False}
         refuse("outside_unreadable", "the outside check's result is not a complete answer on the judged commit",
