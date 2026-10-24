@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Spec-driven TODO operations (docs/specs/todo-v3.md).
 
-The controller uses admit, contract, ready, input and reconcile; workers only
+The controller uses admit, after, contract, ready, input and reconcile; workers only
 read the spec and run acceptance. Migration publishes the queue last.
 Validation checks the stored queue. --root makes copied-queue rehearsals explicit.
 """
@@ -1629,7 +1629,37 @@ def withdraw_input(root: Path, identity: str, why: str):
         return item
 
 
-def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN", acceptance=None):
+def after(root: Path, identity: str, dependency: str):
+    """Add an implementation dependency to an unfinished, unstarted row."""
+    queue = root / QUEUE
+    with queue_lock(root):
+        before = read_utf8(queue)
+        rows, _ = load(root)
+        row = next((r for r in rows if r["id"] == identity), None)
+        if row is None:
+            raise V3Error(f"no row {identity}")
+        if row["status"] in TERMINAL:
+            raise V3Error(f"{identity} is terminal; returning work needs another spec")
+        if any(c["row_id"] == identity for c in active_contracts(root)):
+            raise V3Error(f"{identity} has an open lane; cannot change its execution order")
+        published = False
+        try:
+            if dependency not in row["depends_on"]:
+                row["depends_on"].append(dependency)
+                # publish validates unknown rows, self references and cycles
+                # before issuing a receipt or writing the queue.
+                publish(root, queue, before, rows)
+                published = True
+            commit_paths(root, [QUEUE], f"Order {identity} after {dependency}")
+        except BaseException:
+            if published:
+                atomic_write(queue, before)
+            raise
+        return row
+
+
+def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN", acceptance=None,
+          after=()):
     """Register an owner-adopted spec; no review or Design prerequisite."""
     if not why.strip():
         raise V3Error("admission requires a reason")
@@ -1645,6 +1675,8 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         rows, _ = load(root)
         existing = next((r for r in rows if r["spec"] == path), None)
         if existing:
+            if after:
+                raise V3Error(f"{existing['id']} is already admitted; use after --row to add a dependency")
             # Readmission re-derives ownership for a corrected hand-off; an
             # open lane's Spec/contract pair is not extended (section 5.4).
             # A done or dropped row is terminal (section 3.7); its Spec stays.
@@ -1666,8 +1698,16 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         # Readmission only re-derives; a new row needs the owner's adoption.
         if not owner_words.strip():
             raise V3Error("a new row requires the owner's adoption words")
+        dependencies = list(dict.fromkeys(after))
+        known = {r["id"] for r in rows}
+        for dependency in dependencies:
+            if dependency not in known:
+                raise V3Error(f"unknown dependency {dependency}")
+        # All dependencies already exist in the validated graph, so none
+        # can reach this new row. Check before claiming an id or writing files.
         identity = allocate_id(rows, root=root)
         row = new_row(identity, path)
+        row["depends_on"] = dependencies
         validate_rows(root, [*rows, row], {path: prepared})
         import new_decision
         directory = root / "docs/decisions/units"
@@ -1781,7 +1821,7 @@ def staged_issues(queue: Path, view) -> list[str]:
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="mode", required=True)
-    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
+    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "after", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
                  "acceptance-missing"):
         sub = subs.add_parser(name)
         sub.add_argument("--root", type=Path, default=Path.cwd())
@@ -1792,8 +1832,10 @@ def main(argv=None):
             sub.add_argument("--spec")
         if name == "owned":
             sub.add_argument("--spec", required=True)
-        if name in {"contract", "brief", "reconcile", "acceptance-missing", "acceptance"}:
+        if name in {"contract", "brief", "reconcile", "acceptance-missing", "acceptance", "after"}:
             sub.add_argument("--row", required=True)
+        if name == "after":
+            sub.add_argument("--on", required=True, help="row that must be done first")
         if name == "contract":
             sub.add_argument("--lane", required=True)
         if name == "admit":
@@ -1803,6 +1845,8 @@ def main(argv=None):
             sub.add_argument("--why", required=True)
             sub.add_argument("--model", default="UNKNOWN")
             sub.add_argument("--acceptance")
+            sub.add_argument("--after", action="append", default=[], metavar="ROW",
+                             help="row that must be done first (repeatable; new admissions only)")
         if name == "reconcile":
             sub.add_argument("--outcome", choices=("DONE", "REMAINDER", "CONSOLIDATE", "CONTINUE"), required=True)
             sub.add_argument("--commit", required=True)
@@ -1849,8 +1893,10 @@ def main(argv=None):
             print(worker_brief(root, args.row))
         elif args.mode == "admit":
             print(json.dumps(admit(root, args.spec, owner_words=args.owner_words, why=args.why, model=args.model,
-                                   acceptance=args.acceptance)))
+                                   acceptance=args.acceptance, after=args.after)))
             trigger_controller(root)
+        elif args.mode == "after":
+            print(json.dumps(after(root, args.row, args.on)))
         elif args.mode == "reconcile":
             print(json.dumps(reconcile(root, args.row, args.outcome, args.commit, note=args.note,
                                        target=args.target, remainder_path=args.remainder_spec)))

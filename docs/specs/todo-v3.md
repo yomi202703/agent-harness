@@ -382,7 +382,7 @@ JSONL 形式は変更しない。
 
 - `status`: `open`
 - `p`: 2
-- `depends_on`: 空
+- `depends_on`: empty unless supplied by `admit --after ROW`
 - `reason`: 空
 
 #### 3.3 v2 から削除する項目
@@ -429,6 +429,17 @@ Controller は次の順序で Lane を選択する。
 パス競合だけを理由に `waiting_owner` にしない。
 
 #### 3.6 依存関係
+
+`python3 scripts/todo_v3.py admit --spec SPEC --owner-words WORDS --why REASON --after ROW`
+sets a new row's `depends_on`. Repeat `--after ROW` to name multiple
+prerequisites; repeated IDs are stored once. For an already admitted row, use
+`python3 scripts/todo_v3.py after --row ROW --on OTHER` to add a prerequisite.
+Both commands accept `--root PATH`. The `after` command uses the same validated,
+receipted queue writer as `admit` and commits the queue change. Unknown rows,
+self dependencies and dependency cycles are refused before publication.
+`after` refuses terminal rows and rows with an open lane. A dependency is
+satisfied only when its row is `done`; `ready_rows` withholds rows with any
+unfinished dependency. These commands do not remove dependencies.
 
 `depends_on` は実際の実装依存だけを表す。
 
