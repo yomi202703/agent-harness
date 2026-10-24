@@ -2,11 +2,22 @@
 
 On 2026-10-20 the owner pasted a draft spec, "Spec v3 Draft: Infrastructure Failure Awareness", and said: 「B. 分けてOK」, choosing three rows by its phases, each verified by a one-off check through a named entry point instead of kept tests. This is Phase 2. It starts after Phase 1 (row t-ah-20261019-223110, `docs/specs/agent-sleep-network.md`) has landed `harness/infrastructure/monitor.py`; both rows own that file, so they never run at once.
 
+On 2026-10-24 the owner removed the ChatGPT part from this row. The owner said 「Chatgptの話しているのよくないかもしれないね.」; asked 「「よくない」とおっしゃったのは、どちらの意味でしょうか。
+1. この lane から ChatGPT の部分を外したい（仕様を変えることになります）。
+2. 外部チェック役が ChatGPT の部分を指摘しすぎるのが気になる。
+3. それ以外。」, the owner answered 「1」. This Spec no longer requires anything of a ChatGPT outside check: neither its deadline nor its failure detail.
+
+Later on 2026-10-24 the session asked:
+「1. client.py 以外で lane がすでに直した ChatGPT の部分（外部チェックの仕組み・点検の進め方・説明文の中のもの）は、どうしますか。A. main の元の形に戻す。B. 残す（点検役から「仕様にない動き」と指摘される可能性があります）。」
+「2. 仕様の変え方はどちらにしますか。A. 動いている lane はそのままにして、仕様の「触ってよいファイルの範囲」を私が手で狭める（68から62。増えるものはありません。本来この範囲は登録の手続きで決めるものですが、lane が動いている間はその手続きが使えません）。B. lane をいったん閉じて、仕様を登録し直し、新しい lane で始め直す。」
+「3. 司令塔を止めるのは、あなたの役目です。今すぐ止めますか。それとも、lane が自然に止まって待ちの状態になるまで待ちますか。」
+The owner answered 「1A, 2A, 3止める」. 1A: the ChatGPT parts the lane already changed go back to main's original form. 2A: lane 034625-2 stays open, and Owned paths are narrowed by hand from 68 to 62, adding none. 3 is the owner's own act on the controller and asks nothing of this Spec.
+
 Finished behaviour:
 
 1. `python3 harness/infrastructure/monitor.py excluded --state-dir DIR --since ISO8601 --until ISO8601 --kind work|local` prints one JSON object with `excluded_seconds`: for `work`, the length of the union of the network outages and sleep intervals recorded in `DIR/history.jsonl` that fall inside the window, never counting an overlap twice; for `local`, 0. Example: work starts 14:00, network goes OFFLINE 14:20, sleep 14:30-14:40, network ONLINE 14:50: `excluded_seconds` is 1800.
 2. Deadlines:
-   - The Claude/Codex writer and reviewer deadline in `skills/herdr-ops/scripts/round.py` (`--timeout-ms`, default 60 minutes) and the outer deadline of a ChatGPT outside check in `skills/herdr-ops/scripts/outside_check.py` are extended by the `work` exclusion.
+   - The Claude/Codex writer and reviewer deadline in `skills/herdr-ops/scripts/round.py` (`--timeout-ms`, default 60 minutes) is extended by the `work` exclusion.
    - Local command timeouts and local herdr call timeouts keep their behaviour and are not extended by network outages.
    - An internal timeout does not spend the round's normal retry when it happened inside a recorded outage or sleep.
 3. Failure handling:
@@ -14,7 +25,7 @@ Finished behaviour:
    - After recovery, the existing worker and report state is checked again: a sealed report goes on to normal completion; a still-running agent is not started twice.
    - Overlap in time with an outage alone never confirms a cause. Without a recorded outage or sleep, the existing failure policy is unchanged.
 4. Worker states, in `skills/herdr-ops/scripts/_worker_failure.py` and `skills/herdr-ops/scripts/wait_any.py` (which must not mistake a sleep for a dead worker): herdr `blocked` with no report is not treated as a dead worker (`WORKER_GONE`), does not spend the retry, and is returned to the caller as needing input or approval. Permission approval is never automated. Report seals, `needs-decision`, and `working`/`idle`/`done` keep their behaviour.
-5. ChatGPT failure detail from `outside_check.py` to its caller, including what `skills/chatgpt-app/scripts/client.py` passes up, distinguishes: failure before send, sent but reply not settled, HTTP 429, CDP connection error, and timeout, and keeps the conversation id when one exists. The detail is not lost by stderr truncation. HTTP 429 is never treated as a network outage. A request with an issued conversation id is never resent unconditionally.
+5. ChatGPT parts the lane changed before this revision are at main's version (answer 1A): the ChatGPT parts of the outside-check mechanism (the herdr-ops outside check script), the ChatGPT parts of the inspection procedure in `skills/herdr-ops/scripts/round.py`, such as its ChatGPT resume, and the ChatGPT sentences in the explanatory text (the herdr-ops skill document and the infrastructure monitor's configuration note). The ChatGPT client script, which this Spec no longer owns, is at main's version too. Execution notes name these files. Answer 1A covers only ChatGPT parts.
 
 Do not add kept tests.
 
@@ -33,7 +44,6 @@ Do not add kept tests.
 - `docs/specs/abandon-live-lane.md`
 - `docs/specs/admit-dropped-paths.md`
 - `docs/specs/agent-sleep-network.md`
-- `docs/specs/chatgpt-app-after-redesign.md`
 - `docs/specs/chatgpt-app-effort-record.md`
 - `docs/specs/chatgpt-app-fetch-429.md`
 - `docs/specs/chatgpt-app-helper-orphans.md`
@@ -45,15 +55,11 @@ Do not add kept tests.
 - `docs/specs/controller-terminal-resume.md`
 - `docs/specs/controller.md`
 - `docs/specs/farm-session-rows.md`
-- `docs/specs/herdr-ops-review-roles.md`
 - `docs/specs/herdr-ops-whole-tree-quotes.md`
 - `docs/specs/human-input-stale.md`
 - `docs/specs/infra-failure-phase2.md`
 - `docs/specs/infra-failure-phase3.md`
 - `docs/specs/investigate-tool.md`
-- `docs/specs/outside-check-material-size.md`
-- `docs/specs/outside-check-split-material.md`
-- `docs/specs/outside-check-split-threshold.md`
 - `docs/specs/retired-skill-live-names.md`
 - `docs/specs/skill-doc-decision-ids.md`
 - `docs/specs/t-ah-20261013-124717.md`
@@ -64,7 +70,6 @@ Do not add kept tests.
 - `harness/config/infrastructure-monitor.md`
 - `harness/farm/controller.py`
 - `harness/infrastructure/monitor.py`
-- `skills/chatgpt-app/scripts/client.py`
 - `skills/herdr-ops/SKILL.md`
 - `skills/herdr-ops/reference/ops/multiwait.md`
 - `skills/herdr-ops/reference/ops/orchestra.md`
@@ -96,6 +101,12 @@ Do not add kept tests.
 ## Execution notes
 
 Owned paths re-derived on readmission: Name every file the work touches in Scope, so ownership is derived instead of hand-written.
+
+Revised on 2026-10-24 after the owner's 「1」 quoted in Scope: the ChatGPT outside-check deadline (former Scope 2, second half) and ChatGPT failure detail (former Scope 5) are removed. Acceptance had no ChatGPT part and is unchanged. Scope 5 was added later the same day from the owner's 「1A」 quoted in Scope.
+
+Owned paths narrowed by hand on the same revision, as the owner chose with 2A quoted in Scope: an earlier path is kept only when `python3 scripts/todo_v3.py owned --spec docs/specs/infra-failure-phase2.md` still derives it from the revised Scope, and no path is added while lane 034625-2 is open (section 5.4 of `docs/specs/todo-v3.md`). Dropped: `docs/specs/chatgpt-app-after-redesign.md`, `docs/specs/herdr-ops-review-roles.md`, `docs/specs/outside-check-material-size.md`, `docs/specs/outside-check-split-material.md`, `docs/specs/outside-check-split-threshold.md`, `skills/chatgpt-app/scripts/client.py`.
+
+Lane 034625-2 after this revision: the ChatGPT client script is no longer owned, so the lane returns it to main's version; `validate --lane` and landing refuse a lane change to a path outside Owned paths. The lane's other ChatGPT edits stay inside Owned paths: the ChatGPT request records, resume, deadline extension and failure detail in `skills/herdr-ops/scripts/outside_check.py`, the ChatGPT resume, the ChatGPT-only hold handling and the docstring sentence on the ChatGPT first send in `skills/herdr-ops/scripts/round.py`, and the ChatGPT sentences in `skills/herdr-ops/SKILL.md` and `harness/config/infrastructure-monitor.md`. Scope 5 names them by role, not by path, so that ownership derivation stays as above. Asked 「1. client.py 以外で lane がすでに直した ChatGPT の部分（外部チェックの仕組み・点検の進め方・説明文の中のもの）は、どうしますか。A. main の元の形に戻す。B. 残す（点検役から「仕様にない動き」と指摘される可能性があります）。」, the owner answered 「1A」 (within 「1A, 2A, 3止める」): the lane returns them to main's version, as Scope 5 states.
 
 ## Source text
 
