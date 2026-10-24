@@ -549,12 +549,26 @@ def reboot_hold(record, save, message):
     raise refusal
 
 
+def release_resting(record, save, boot):
+    """A round that had already stopped before the reboot keeps its own stop and retry."""
+    resting = record["reboot_recovery"].pop("resting")
+    record.update(stop_state=resting["stop_state"], error=resting["error"],
+                  boot_id=boot, boot_observed_at=C.now_iso())
+    record["reboot_recovery"].update(pending=False, recovered_at=C.now_iso())
+    save()
+    return False
+
+
 def recover_reboot(record, save):
-    """Read-only herdr recovery: never spawn, deliver, replay an answer or rerun a tool."""
+    """Read-only herdr recovery: never spawn, deliver, replay an answer or rerun a tool.
+
+    Returns False when the round instead continues its own normal retry."""
     recovery = record["reboot_recovery"]
     boot = recovery["events"][-1]["boot_id"]
     path = record["paths"].get("ledger")
     if not path or not Path(path).exists():
+        if recovery.get("resting"):
+            return release_resting(record, save, boot)
         reboot_hold(record, save, "reboot interrupted allocation; the round needs recovery")
     inventory = C.run_herdr(["agent", "list"], 30)
     agents = (inventory.get("json", {}).get("result") or {}).get("agents")
@@ -606,6 +620,9 @@ def recover_reboot(record, save):
     role = worker_role(record["stage"])
     if record["stage"] == "pane_close":
         role = "writer"
+    if role is None and recovery.get("resting"):
+        # No worker to rebind and no stage the reboot interrupted.
+        return release_resting(record, save, boot)
     entry = ledger_entry(path, record.get(role) or {}) if role else None
     if not entry or (not P.complete(entry) and (entry.get("recovery_required") or not entry.get("restored_session"))):
         reboot_hold(record, save, "round needs recovery: no unique restored session, or an interrupted tool stage; no work resent")
@@ -637,6 +654,7 @@ def recover_reboot(record, save):
     record.update(boot_id=boot, boot_observed_at=C.now_iso(), stop_state=None)
     record.pop("exit_code", None)
     save()
+    return True
 
 
 def prepare_retry(args, record, save):
@@ -644,8 +662,7 @@ def prepare_retry(args, record, save):
         if not record.get("reboot_recovery", {}).get("events"):
             reboot_hold(record, save, "waiting for the monitor's reboot record; no work resent")
         record["reboot_recovery"]["pending"] = True
-    if record.get("reboot_recovery", {}).get("pending"):
-        recover_reboot(record, save)
+    if record.get("reboot_recovery", {}).get("pending") and recover_reboot(record, save):
         return
     infrastructure_retry = record.get("stop_state") == "infrastructure_hold"
     if infrastructure_retry and F.active():
@@ -1350,8 +1367,15 @@ def drive(args, directory):
                                               for e in prior.get("events", [])]:
                         suppressed.update(answer["answer_id"] for answer in
                                           R.answers(R.run_dir(record["paths"]["ledger"]), saved["run_id"]))
+                    resting = prior.get("resting")
+                    if (not resting and "exit_code" in record and record.get("stop_state") in ("died", "infrastructure_hold")
+                            and record.get("error", {}).get("code") != "reboot_recovery"):
+                        # The controller had already stopped this round with its own outcome.
+                        resting = {"stop_state": record["stop_state"], "error": record["error"]}
                     record["reboot_recovery"] = {"pending": True, "events": events,
                                                  "no_replay_answer_ids": sorted(suppressed)}
+                    if resting:
+                        record["reboot_recovery"]["resting"] = resting
                     stop(record, Refusal({"code": "reboot_recovery", "message": "unfinished round crossed a recorded reboot"}, F.INFRASTRUCTURE_HELD))
                     save()
                 # Holding the lock proves the previous controller is gone. A

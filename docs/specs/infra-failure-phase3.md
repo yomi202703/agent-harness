@@ -89,6 +89,9 @@ sessions, and interrupted tool stages remain `infrastructure_hold` with
 Rechecking spends no normal retry and resends neither interrupted work nor old
 answers. Newly recorded answers retain their normal delivery path. Durable final
 report seals survive boot changes; unsealed reports require current identity.
+A round the controller had already stopped as `died` or `infrastructure_hold`
+before the reboot keeps that stop: once old process evidence is invalidated, a
+stage naming no worker returns to its own normal retry instead of holding.
 
 Acceptance: 44 existing guards pass. Disposable checks cover stale PID/launch
 rejection, unique and ambiguous session restoration, retry preservation through
