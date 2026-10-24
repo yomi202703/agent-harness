@@ -648,7 +648,7 @@ def rally(client, args, header, files, summary, out_dir, result):
                 again = {path for path, _, available in pairs if available} & moved
                 if not set(paths) - moved and not again - resent:
                     raise Incomplete("repeated request for material already sent in this check, over the "
-                                     "conversation budget: " + ", ".join(paths), {"answered": True})
+                                     "conversation budget: " + ", ".join(paths))
                 split_context = (context + "\n\nPREVIOUS PROVISIONAL ANSWERS (verify these findings):\n"
                                  + json.dumps(previous_answers, ensure_ascii=False)
                                  + "\nThis conversation continues that check. Earlier conversations received "
