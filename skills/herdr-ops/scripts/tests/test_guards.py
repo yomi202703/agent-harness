@@ -1071,3 +1071,175 @@ def test_a_corrupt_idle_marker_restarts_its_hold_and_a_spawn_timeout_names_its_a
     assert value['error']['code'] == 'timeout', value
     recorded = C.load_ledger(str(path))['created'][0]['attempt_id']
     assert value['error'].get('attempt_id') == recorded, 'the timeout envelope names the attempt cleanup.py takes'
+
+
+def farm_controller():
+    sys.path.insert(0, str(SCRIPTS.parents[2] / 'harness/farm'))
+    return importlib.import_module('controller')
+
+
+@pytest.mark.parametrize('command', [
+    'python3 scripts/todo_v3.py acceptance-missing --row PENDING',
+    'python3 scripts/todo_v3.py acceptance-missing --row wrong-id',
+    'python3 ./scripts/todo_v3.py acceptance-missing --row t-ah-20990101-000000',
+    'python3 "scripts/todo_v3.py" acceptance-missing --row anything',
+])
+def test_controller_never_starts_an_acceptance_placeholder(tmp_path, command):
+    controller = farm_controller()
+    spec = tmp_path / 'docs/specs/x.md'
+    spec.parent.mkdir(parents=True)
+    spec.write_text('# x\n\n## Scope\n\nx\n\n## Owned paths\n\n- `x`\n\n'
+                    f'## Acceptance\n\n`{command}`\n\n## Execution notes\n')
+    failure = controller.Controller(tmp_path).start_check(
+        {'id': 't-ah-20990101-000000', 'spec': 'docs/specs/x.md'})
+    assert failure and failure['reason'] == 'acceptance-missing'
+
+
+def controller_question(tmp_path, monkeypatch, recipient='session'):
+    controller = farm_controller()
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    def git(*args):
+        return subprocess.run(['git', '-C', str(repo), *args], check=True,
+                              capture_output=True, text=True).stdout.strip()
+    git('init', '-q')
+    git('config', 'user.email', 'guard@example.invalid')
+    git('config', 'user.name', 'Guard')
+    (repo / 'README.md').write_text('Use the approved mode.\n')
+    git('add', 'README.md')
+    git('commit', '-qm', 'Record quotation source')
+    base = git('rev-parse', 'HEAD')
+    entry = worker(tmp_path / 'round-1')
+    entry.update(cwd=str(repo), quotation_base=base)
+    directory = Path(entry['report']).parent.parent
+    ledger = directory / 'ledger.json'
+    saved = {'run_id': entry['run_id'], 'created': [entry]}
+    R.atomic_json(ledger, saved)
+    line = 'needs-decision: [key=outside-owned-guard] choose a mode'
+    Path(entry['report'] + '.status').write_text(line + '\n')
+    state, events = A.scan(saved, R.initial_state(entry['run_id']), 0, observe_panes=False)
+    R.commit(directory, state, events)
+    question = next(iter(state['open_questions'].values()))
+    record = dict(round=1, stage='wait_writer', stop_state='needs_decision', exit_code=12,
+                  question=question, error=dict(code='needs_decision', message=line),
+                  paths=dict(directory=str(directory), ledger=str(ledger)), writer=entry, reviewer={})
+    path = tmp_path / 'round-1.json'
+    R.atomic_json(path, record)
+    item = dict(id='guard-input', type='ESCALATION', lane='guard-1', recipient=recipient,
+                status='pending', rows=['guard-task'], decision=line, evidence=dict(exit_code=12))
+    (repo / 'docs').mkdir()
+    (repo / controller.V.INPUTS).write_text(json.dumps(item) + '\n')
+    git('add', controller.V.INPUTS)
+    git('commit', '-qm', 'Record question')
+    driver = controller.Controller(repo)
+    lane = dict(lane='guard-1', base_commit=base, worktree=str(repo))
+    monkeypatch.setattr(driver, 'registry', lambda: [lane])
+    waiting = dict(state='waiting', row='guard-task', input=item['id'], resume_kind=None,
+                   round_dir=str(tmp_path), base=base, offset=0, continued=False)
+    driver.save('guard-1', waiting)
+    detached = []
+    monkeypatch.setattr(controller, 'detach', lambda *args: detached.append(args))
+    return controller, driver, waiting, item, record, path, entry, git, detached
+
+
+def test_controller_checks_session_quotations_before_any_answer_write(monkeypatch, tmp_path):
+    controller, driver, state, item, record, path, entry, git, detached = controller_question(tmp_path, monkeypatch)
+    # This tracked HEAD text is absent from the lane base, so it cannot be quoted.
+    (driver.root / 'README.md').write_text('A later instruction.\n')
+    git('add', 'README.md')
+    git('commit', '-qm', 'Change current text')
+    before = (driver.root / controller.V.INPUTS).read_bytes()
+    head = git('rev-parse', 'HEAD')
+    for words in ('Unquoted session advice.', 'A later instruction.', ''):
+        with pytest.raises(ValueError) as expected:
+            C.bounded_answer(words, entry)
+        with pytest.raises(ValueError, match=str(expected.value)):
+            driver.answer(item['id'], words)
+        assert (driver.root / controller.V.INPUTS).read_bytes() == before
+        assert git('rev-parse', 'HEAD') == head
+        assert not (driver.directory / 'answers' / (item['id'] + '.txt')).exists()
+        assert not detached
+    driver.answer(item['id'], 'Use the approved mode.')
+    answered = controller.V.input_records(driver.root)[0]
+    assert answered['status'] == 'answered'
+    restored = json.loads((driver.directory / 'guard-1.json').read_text())
+    assert driver.actionable(restored), 'an old null resume_kind must recover after its answer'
+
+
+@pytest.mark.parametrize('envelope', ['record', 'error', 'overflow'])
+@pytest.mark.parametrize('recipient', ['session', 'owner'])
+def test_controller_answers_resume_the_same_round_and_reach_the_worker(monkeypatch, tmp_path, envelope, recipient):
+    controller, driver, state, item, record, path, entry, git, detached = controller_question(
+        tmp_path, monkeypatch, recipient)
+    monkeypatch.setattr(driver, 'escalate', lambda *args: item)
+    def stopped(argv, cwd=None):
+        error = {'error': dict(record['error'], round=record, questions=[record['question']])}
+        if envelope == 'record':
+            record['observed_at'] = 'new invocation'
+            R.atomic_json(path, record)
+        elif envelope == 'overflow':
+            detail = tmp_path / 'detail-round.json'
+            R.atomic_json(detail, error)
+            error = {'detail_path': str(detail)}
+        return subprocess.CompletedProcess(argv, 12, json.dumps(error), '')
+    monkeypatch.setattr(driver, 'call', stopped)
+    state.update(state='running', flags=['--resume'])
+    driver.drive_loop('guard-1', state)
+    assert state['resume_kind'] == 12
+    words = 'Use the approved mode.' if recipient == 'session' else 'Owner chose another mode.'
+    driver.answer(item['id'], words)
+    monkeypatch.setattr(controller.V, 'ready_rows', lambda root: [])
+    driver.pass_once()
+    assert (driver.root, 'drive', 'guard-1') in detached
+    prompts, calls = [], []
+    monkeypatch.setattr(C, 'run_herdr', lambda *args: agent(entry, 'idle'))
+    monkeypatch.setattr(deliver, 'send_prompt', lambda target, text, *args:
+                        prompts.append(text) or {'exit': 0, 'json': {'result': {}}})
+    monkeypatch.setattr(deliver, 'wait_working', lambda *args: agent(entry, 'working'))
+    def call(argv, cwd=None):
+        calls.append(list(map(str, argv)))
+        if str(argv[1]).endswith('deliver.py'):
+            code, body = invoke(deliver.main, argv[2:])
+            return subprocess.CompletedProcess(argv, code, json.dumps(body), '')
+        assert '--resume' in argv and '--retry' not in argv
+        ROUND.resume_ready(record)
+        finished = dict(record, exit_code=0, stage='complete', stop_state=None)
+        R.atomic_json(path, finished)
+        return subprocess.CompletedProcess(argv, 0, json.dumps({'result': finished}), '')
+    monkeypatch.setattr(driver, 'call', call)
+    landed = []
+    monkeypatch.setattr(driver, 'landing', lambda *args: landed.append(args))
+    driver.drive_loop('guard-1', state)
+    assert len(calls) == 2 and landed
+    expected = words if recipient == 'session' else C.OWNER_WORDS + words
+    assert len(prompts) == 1 and 'Exact answer text follows:\n' + expected in prompts[0]
+
+
+@pytest.mark.parametrize('repeated_before_answer', [False, True])
+def test_round_resume_follows_answered_key_revision_but_rejects_a_new_unanswered_one(monkeypatch, tmp_path, repeated_before_answer):
+    _, _, _, _, record, _, entry, _, _ = controller_question(tmp_path, monkeypatch)
+    directory = Path(record['paths']['directory'])
+    saved = C.load_ledger(record['paths']['ledger'])
+    # The same explicit key is repeated later in the append-only status file.
+    if repeated_before_answer:
+        with Path(entry['report'] + '.status').open('a') as stream:
+            stream.write('activity: continued diagnosis\n' + record['question']['line'] + '\n')
+    state, _ = R.load(directory, entry['run_id'])
+    state, events = A.scan(saved, state, 0, observe_panes=False)
+    R.commit(directory, state, events)
+    latest = state['open_questions'][record['question']['question_key']]
+    assert (latest['event_id'] != record['question']['event_id']) == repeated_before_answer
+    R.record_answer(directory, entry['run_id'], latest, 'Use the approved mode.')
+    ROUND.resume_ready(record)
+    with Path(entry['report'] + '.status').open('a') as stream:
+        stream.write(record['question']['line'] + ' (new revision)\n')
+    state, _ = R.load(directory, entry['run_id'])
+    state, events = A.scan(saved, state, 0, observe_panes=False)
+    R.commit(directory, state, events)
+    with pytest.raises(ROUND.Refusal):
+        ROUND.resume_ready(record)
+    # Closing a later revision manually does not give it the older answer.
+    current = state['open_questions'][record['question']['question_key']]
+    R.close_question(directory, entry['run_id'], current['question_key'], current['event_id'])
+    with pytest.raises(ROUND.Refusal):
+        ROUND.resume_ready(record)
