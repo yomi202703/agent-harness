@@ -622,14 +622,19 @@ class Controller:
         lane = item.get("lane")
         path = self.directory / f"{lane}.json" if lane else None
         state = json.loads(path.read_text()) if path and path.exists() else None
+        # Only this item can make it a question: its own exit-12 evidence, or
+        # a re-asked answer that resumes one. A later escalation on the same
+        # lane can still see the old question record.
+        current = bool(state) and state["state"] == "waiting" and state.get("input") == identity
+        question = (item.get("evidence", {}).get("exit_code") == 12
+                    or current and state.get("resume_kind") == 12)
         question_wait = False
-        if state and state["state"] == "waiting" and state.get("input") == identity:
+        if question and current:
             history = self.history(state)
             record = history[-1] if history else {}
             question_wait = (record.get("exit_code") == 12 and record.get("stop_state") == "needs_decision"
                              and bool(record.get("question")))
-        if (item["recipient"] == "session" and (question_wait or item.get("evidence", {}).get("exit_code") == 12
-                                               or state and state.get("resume_kind") == 12)):
+        if item["recipient"] == "session" and question:
             entry = next((r for r in self.registry() if r["lane"] == lane), None)
             if entry is None:
                 raise ValueError("the question's lane is not registered; cannot check its quotation base")
