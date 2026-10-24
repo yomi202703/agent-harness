@@ -973,11 +973,20 @@ def resume_ready(record):
     directory = Path(record["paths"]["directory"])
     saved = ledger_for(record)
     with R.lock(directory / "state.lock"):
-        R.load(directory, saved["run_id"])
-    answered = any(a["question_key"] == question["question_key"]
-                   and a["question_event"] == question["event_id"]
-                   and a["question_kind"] == "needs_decision"
-                   for a in R.answers(directory, saved["run_id"]))
+        state, events = R.load(directory, saved["run_id"])
+        # A worker can repeat its explicit key at another status-file offset
+        # while the round is stopped. Delivery answers that current revision.
+        # R.load closes only the exact answered revision; an older answer must
+        # never unlock a newer, still-open question with the same key.
+        latest_event = next((e["event_id"] for e in reversed(events)
+                             if e["kind"] == "needs_decision" and e["attempt_id"] == question["attempt_id"]
+                             and e["payload"].get("question_key") == question["question_key"]), question["event_id"])
+        answered = (question["question_key"] not in state["open_questions"]
+                    and any(a["question_key"] == question["question_key"]
+                            and a["question_event"] == latest_event
+                            and a["attempt_id"] == question["attempt_id"]
+                            and a["question_kind"] == "needs_decision"
+                            for a in R.answers(directory, saved["run_id"])))
     if not answered:
         raise Refusal(record["error"], "needs_decision")
 

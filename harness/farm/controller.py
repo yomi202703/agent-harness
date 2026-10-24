@@ -19,6 +19,8 @@ import time
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "scripts"))
 import todo_v3 as V
+sys.path.insert(0, str(HERE.parents[1] / "skills/herdr-ops/scripts"))
+import _common as H
 
 LANE = re.compile(r"[a-z0-9]+(?:[-.][a-z0-9]+)*\Z")
 RUNTIME = Path("_dev/farm/controller")
@@ -159,10 +161,14 @@ class Controller:
         acceptance = V.acceptance_command(self.root, row).strip()
         detail = dict(spec=row["spec"], acceptance=acceptance)
         placeholder = f"python3 scripts/todo_v3.py acceptance-missing --row {row['id']}"
-        if acceptance == placeholder:
+        # Quote characters separate tokens rather than being parsed, so text shlex
+        # cannot tokenise still reaches the checks and a nested `bash -c "..."` is seen.
+        tokens = re.findall(r'''[^\s'"`]+''', acceptance)
+        if any(Path(script).name == "todo_v3.py" and command == "acceptance-missing"
+               for script, command in zip(tokens, tokens[1:])):
             return dict(reason="acceptance-missing", detail={**detail, "placeholder": placeholder})
         scope = V.sections(V.read_spec(self.root, row["spec"]).text)["Scope"]
-        for token in re.findall(r'''[^\s'"`]+''', acceptance):
+        for token in tokens:
             # The value side of `key=value` is judged as its own token.
             token = token.split("=", 1)[-1]
             # A sum of dotted names such as c.stdout+c.stderr is an expression;
@@ -356,6 +362,16 @@ class Controller:
         return sorted(records, key=lambda r: r["round"])
 
     def waiting(self, lane, state, code, record, path, stdout):
+        # A resume refusal can return the saved question in its error envelope
+        # without rewriting the round record. It is still the same answer wait.
+        if record is None and code == 12:
+            refusal = stdout.get("error", stdout)
+            candidate = refusal.get("round")
+            if not candidate and refusal.get("code") == "needs_decision" and path and path.exists():
+                candidate = json.loads(path.read_text())
+            if (candidate and candidate.get("exit_code") == 12
+                    and candidate.get("stop_state") == "needs_decision" and candidate.get("question")):
+                record = candidate
         evidence = dict(exit_code=code, stop_state=record.get("stop_state") if record else None)
         if record:
             evidence["record"] = str(path)
@@ -519,6 +535,9 @@ class Controller:
                                     "--round-dir", state["round_dir"], "--round-offset", str(state["offset"]), *flags])
                 try:
                     stdout = json.loads(result.stdout.strip().splitlines()[-1])
+                    pointer = stdout.get("detail_path") or stdout.get("result", {}).get("detail_path")
+                    if pointer:
+                        stdout = json.loads(Path(pointer).read_text())
                 except (ValueError, IndexError):
                     stdout = dict(stdout=result.stdout, stderr=result.stderr)
             if stdout.get("error", {}).get("code") == "round_busy" or stdout.get("code") == "round_busy":
@@ -601,9 +620,34 @@ class Controller:
         item = next((i for i in V.input_records(self.root) if i.get("id") == identity), None)
         if not item or item.get("type") != "ESCALATION":
             raise ValueError("answer requires an ESCALATION item; LANDING uses the owner's existing input route")
+        lane = item.get("lane")
+        path = self.directory / f"{lane}.json" if lane else None
+        state = json.loads(path.read_text()) if path and path.exists() else None
+        # Only this item can make it a question: its own exit-12 evidence, or
+        # a re-asked answer that resumes one. A later escalation on the same
+        # lane can still see the old question record.
+        current = bool(state) and state["state"] == "waiting" and state.get("input") == identity
+        question = (item.get("evidence", {}).get("exit_code") == 12
+                    or current and state.get("resume_kind") == 12)
+        question_wait = False
+        if question and current:
+            history = self.history(state)
+            record = history[-1] if history else {}
+            question_wait = (record.get("exit_code") == 12 and record.get("stop_state") == "needs_decision"
+                             and bool(record.get("question")))
+        if item["recipient"] == "session" and question:
+            entry = next((r for r in self.registry() if r["lane"] == lane), None)
+            if entry is None:
+                raise ValueError("the question's lane is not registered; cannot check its quotation base")
+            H.bounded_answer(words, {"cwd": str(Path(entry["worktree"]).expanduser()),
+                                     "quotation_base": entry["base_commit"]})
         # Delivered verbatim later: deliver.py accepts only exact quotations or owner words.
         V.atomic_write(self.directory / "answers" / f"{identity}.txt", words)
         V.resolve_input(self.root, identity, shared(words))
+        if question_wait and state.get("resume_kind") is None:
+            # Recover lanes parked by the older error-envelope path, too.
+            state["resume_kind"] = 12
+            self.save(lane, state)
         detach(self.root)
 
     def wait(self):

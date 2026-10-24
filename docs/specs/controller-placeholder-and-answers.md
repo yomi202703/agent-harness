@@ -133,3 +133,7 @@ The item "Admit cannot write the placeholder with the right id" moved to row t-a
 
 Owned paths re-derived on readmission: the owner approved the Spec on 2026-10-23 (「3OK」)
 
+
+Implemented in lane 030831-1: start-check detects the acceptance-missing subcommand independently of the row id; session exit-12 answers reuse delivery quotation validation at the registered lane base before writes; needs_decision error/detail envelopes and old null resume kinds recover the same round. Resume matches the latest answered revision of the same attempt/key and refuses newer unanswered or manually closed revisions.
+
+Spec Acceptance passed (44 tests). The final guards against the unchanged base produced 11 expected failures and 2 passing controls; RED/GREEN logs are recorded in skills/herdr-ops/scripts/tests/EVIDENCE.jsonl. Pane boundaries were simulated; no live worker was started.
