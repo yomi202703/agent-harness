@@ -258,6 +258,10 @@ Finished:
 - Editing the decision units named in Scope. The superseding decision unit is the session's, on the owner's word.
 - Adopting GitHub merge queue, Mergify, Jujutsu, GitButler or any other outside tool, or adding pull requests as a mechanism.
 
+## Execution notes
+
+Reconciliation a673e071878b3292cf5e3949a651860c846a6a47 t-ah-20261021-154916 DONE: Overlap lanes landed on owner word 取り込み
+
 ## Source text
 
 「でもそもそも独立である必要ってあるの？重複していても作業するためにtree分けているんじゃないのか？統合の時にチョイっと修正すればいいだけでしょ？というかそういう方法とか全然存在していそうなんだけどな. github actionのCIとかは違うのか。」
