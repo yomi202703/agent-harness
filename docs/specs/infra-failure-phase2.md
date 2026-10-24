@@ -116,6 +116,8 @@ Owned paths narrowed by hand on the same revision, as the owner chose with 2A qu
 
 Lane 034625-2 after this revision: the ChatGPT client script is no longer owned, so the lane returns it to main's version; `validate --lane` and landing refuse a lane change to a path outside Owned paths. The lane's other ChatGPT edits stay inside Owned paths: the ChatGPT request records, resume, deadline extension and failure detail in `skills/herdr-ops/scripts/outside_check.py`, the ChatGPT resume, the ChatGPT-only hold handling and the docstring sentence on the ChatGPT first send in `skills/herdr-ops/scripts/round.py`, and the ChatGPT sentences in `skills/herdr-ops/SKILL.md` and `harness/config/infrastructure-monitor.md`. Scope 5 names them by role, not by path, so that ownership derivation stays as above. Asked 「1. client.py 以外で lane がすでに直した ChatGPT の部分（外部チェックの仕組み・点検の進め方・説明文の中のもの）は、どうしますか。A. main の元の形に戻す。B. 残す（点検役から「仕様にない動き」と指摘される可能性があります）。」, the owner answered 「1A」 (within 「1A, 2A, 3止める」): the lane returns them to main's version, as Scope 5 states.
 
+Reconciliation 7a2a6f86484e629aec6fe54453218a64257dde77 t-ah-20261020-034625 DONE: Owner said merge; c7 round 4 ok at 0b259dba, acceptance 31 passed
+
 ## Source text
 
 # Infrastructure failures do not spend retries (Phase 2)
