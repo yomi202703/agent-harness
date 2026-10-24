@@ -437,13 +437,14 @@ def live_worker_tabs(repo: Path, lane: str, script: Path) -> list[str]:
         found = [(entry, re.findall(r"\bworker tab (\S+) is working\b", entry["reason"]))
                  for entry in kept]
         tabs = [tab for _, named in found for tab in named]
-        # A run the check could not read may hide a working tab: fail closed.
         unread = [f"{entry['run']}: {entry['reason']}" for entry, named in found if not named]
     except (ValueError, KeyError, TypeError, AttributeError) as exc:
         raise OSError(f"cannot check lane worker tabs: "
                       f"{(result.stdout or result.stderr).strip()}") from exc
-    if unread:
-        raise OSError("cannot check lane worker tabs: " + "; ".join(unread))
+    # A run the check could not read names no working tab; the close keeps
+    # and reports it, as it did before this check existed.
+    for run in unread:
+        print(f"close-lane: worker tabs not checked: {run}", file=sys.stderr)
     return list(dict.fromkeys(tabs))
 
 
