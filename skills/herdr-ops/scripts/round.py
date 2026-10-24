@@ -1334,8 +1334,13 @@ def drive(args, directory):
                 saved = ledger_for(record)
                 events = reboot_events(record, saved)
                 if events:
-                    suppressed = set(record.get("reboot_recovery", {}).get("no_replay_answer_ids", []))
-                    if saved:
+                    prior = record.get("reboot_recovery", {})
+                    suppressed = set(prior.get("no_replay_answer_ids", []))
+                    crossing = [(e["previous_boot_id"], e["boot_id"]) for e in events]
+                    # Only answers recorded before this reboot are interrupted work;
+                    # a later drive of the same crossing keeps its first list.
+                    if saved and crossing != [(e["previous_boot_id"], e["boot_id"])
+                                              for e in prior.get("events", [])]:
                         suppressed.update(answer["answer_id"] for answer in
                                           R.answers(R.run_dir(record["paths"]["ledger"]), saved["run_id"]))
                     record["reboot_recovery"] = {"pending": True, "events": events,

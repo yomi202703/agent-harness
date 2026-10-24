@@ -418,6 +418,11 @@ class Controller:
             return item["answer"]
         return words if shared(words) == item["answer"] else item["answer"]
 
+    def asked_before_reboot(self, record):
+        ledger = json.loads(Path(record["paths"]["ledger"]).read_text())
+        return any(P.predates_reboot(worker) for worker in ledger["created"]
+                   if worker.get("attempt_id") == record["question"]["attempt_id"])
+
     def deliver(self, state, record, item):
         question = record["question"]
         ledger = Path(record["paths"]["ledger"])
@@ -493,9 +498,10 @@ class Controller:
                 return
             if state["resume_kind"] == 12:
                 record = self.history(state)[-1]
-                ledger = json.loads(Path(record["paths"]["ledger"]).read_text())
-                stale = any(P.predates_reboot(worker) for worker in ledger["created"]
-                            if worker.get("attempt_id") == record["question"]["attempt_id"])
+                stale = self.asked_before_reboot(record)
+                if stale:
+                    # Keep the answer for the recovered worker; recovery itself never delivers it.
+                    state["held_answer"] = dict(input=item["id"], question_key=record["question"]["question_key"])
                 result = None if stale else self.deliver(state, record, item)
                 if result and result.returncode:
                     # The answered item is retained, so ask again on a new
@@ -617,6 +623,15 @@ class Controller:
                 self.waiting(lane, state, result.returncode, None, path, stdout)
                 return
             code = result.returncode
+            held = state.pop("held_answer", None)
+            if (held and code == 12 and record.get("question", {}).get("question_key") == held["question_key"]
+                    and not self.asked_before_reboot(record)):
+                # The asking worker was recovered: its answer takes the normal delivery path.
+                state.update(state="waiting", input=held["input"], resume_kind=12)
+                self.save(lane, state)
+                return self.drive_loop(lane, state)
+            if held and record.get("error", {}).get("code") == "reboot_recovery":
+                state["held_answer"] = held  # recovery is still pending
             if code in (10, 11):
                 self.save(lane, state)
                 continue
