@@ -131,7 +131,10 @@ class TransportLimit(Incomplete):
 
 
 class Unreadable(Exception):
-    pass
+    def __init__(self, message, answered=True):
+        # A missing result envelope means no answer arrived, so an outage may hold it.
+        self.answered = answered
+        super().__init__(message)
 
 
 def client_for(loop_round):
@@ -378,11 +381,11 @@ def ask_opus(text, timeout, out_dir, session):
     try:
         data = json.loads(out)
     except ValueError:
-        raise Unreadable("bare Opus printed no JSON result") from None
+        raise Unreadable("bare Opus printed no JSON result", answered=False) from None
     if isinstance(data, list):
         data = next((d for d in reversed(data) if isinstance(d, dict) and d.get("type") == "result"), None)
     if not isinstance(data, dict):
-        raise Unreadable("bare Opus printed no result object")
+        raise Unreadable("bare Opus printed no result object", answered=False)
     if data.get("is_error"):
         raise Incomplete("bare Opus reported an error")
     if data.get("session_id") != session["id"]:
@@ -707,7 +710,7 @@ def main(argv=None):
         C.emit_error(VERB, "outside_incomplete", str(exc), exit_code=2, extra={**extra, **result, **exc.details})
     except Unreadable as exc:
         C.emit_error(VERB, "outside_unreadable", str(exc), exit_code=2,
-                     extra={**extra, **result, "answered": True})
+                     extra={**extra, **result, "answered": exc.answered})
     result["complete"] = True
     path = out_dir / "outside.json"
     path.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
