@@ -17,8 +17,10 @@ defect, which is how a gate becomes something people work around.
   f  every fix commit carries a test     the reproduction ships with the fix
 
 Passing all six makes a lane ready against the main it was cut from, and only
-that main (d-ah-20261006-162028). Once main has moved, the lane tree is no
-longer what would land, so --check-only reports stale-ready instead of ready.
+that main. Before reporting ready or stale-ready, --check-only trial-merges
+current main and runs earlier overlapping rows' acceptance on the candidate.
+A conflict or a failing earlier entry sends the lane back to its worker to
+merge main and fix the combined result (d-ah-20261021-154854).
 A lane whose head main already carries has nothing left to land: both modes
 say so and exit 0, as the plain merge this replaced did ("Already up to
 date"), rather than minting a token nothing will spend and landing an empty
@@ -31,8 +33,9 @@ candidate commit, adds a temporary worktree for it (never the main one) with
 there from the object database: every blob's bytes, mode and symlink target,
 with no checkout filter and no eol conversion. A tree entry it cannot write
 exactly, such as a submodule, refuses the candidate. It re-runs the contract's
-acceptance there and writes a candidate receipt naming main, the lane head and
-the candidate tree. The checkout is compared with the candidate tree on raw
+acceptance there, followed by the acceptance of rows landed after the lane's
+base_commit that changed the same files, and writes a candidate receipt naming
+main, the lane head and the candidate tree. The checkout is compared with the candidate tree on raw
 bytes after it is written and after every acceptance entry, so acceptance
 itself cannot make a run count for files that will not land. The worktree is
 then removed, even when locked, and `git worktree list` must show it gone; a
@@ -52,7 +55,8 @@ Exit codes:
   1  refused by the six checks, or the landing could not be verified
   3  stale-ready (--check-only): ready against an older main
   4  another landing holds the integration lock
-  5  the candidate conflicts, holds an entry landing cannot materialise, fails
+  5  --check-only: conflict or failing earlier-row acceptance only;
+     landing: the candidate conflicts, holds an entry landing cannot materialise, fails
      acceptance, its checkout is not exactly the candidate tree, or that
      checkout cannot be shown removed; main is unchanged
   6  landed, but closing the lane (close_lane.py, which a landing runs
@@ -314,6 +318,8 @@ def build_candidate(repo: Path, lane: str, main: str, head: str
     result = subprocess.run(
         ("git", "-C", str(repo), "merge-tree", "--write-tree", "--no-messages",
          main, head), capture_output=True, text=True)
+    if result.returncode not in (0, 1):
+        raise ValueError(f"merge-tree could not run: {result.stderr.strip()}")
     if result.returncode != 0:
         lines = result.stdout.strip().splitlines()
         detail = "; ".join(lines[1:]) or result.stderr.strip()
@@ -322,6 +328,55 @@ def build_candidate(repo: Path, lane: str, main: str, head: str
     commit = git(repo, "commit-tree", tree, "-p", main, "-p", head,
                  "-m", f"Merge lane {lane}").strip()
     return tree, commit
+
+
+def changed_paths(repo: Path, older: str, newer: str | None = None) -> set[str]:
+    """Both sides of renames, with path boundaries preserved."""
+    return set(filter(None, git(repo, "diff", "--no-renames", "--name-only",
+                                "-z", older, *([newer] if newer else [])).split("\0")))
+
+
+def earlier_acceptance(repo: Path, lane: str, main: str, changed) -> list:
+    """Entries from overlapping farm landings after lane's original base.
+
+    Integration passes candidate-vs-main paths; rejoin rounds pass the lane's
+    three-dot diff when a conflicting candidate cannot yet be built. Main
+    merged into a lane never moves its registry base or this history bound.
+    """
+    if not changed:
+        return []
+    registry = _load("registry")
+    entries = {e.lane: e for e in registry.read(registry.registry_path(repo))}
+    base = entries[lane].base_commit
+    contract = _load("contract")
+    history = git(repo, "log", "--first-parent", "--merges", "--reverse",
+                  "--format=%H %s", f"{base}..{main}")
+    selected, seen = [], set()
+    for line in history.splitlines():
+        commit, subject = line.split(" ", 1)
+        if not subject.startswith("Merge lane "):
+            continue
+        name = subject.removeprefix("Merge lane ")
+        if name == lane or name not in entries or name in seen:
+            continue
+        if not changed_paths(repo, f"{commit}^1", commit).intersection(changed):
+            continue
+        seen.add(name)
+        landed = contract.load(repo / entries[name].contract)
+        selected.extend(contract.Acceptance(f"{name}/{a.name}", list(a.command),
+                                            a.red_at_base, a.live)
+                        for a in landed.acceptance)
+    return selected
+
+
+def combine_refused(repo: Path, lane: str, detail: str, *, landing=False) -> int:
+    print(f"integrate: {lane} cannot combine with main: {detail}; main is unchanged. "
+          "The lane's worker merges current main into the lane, resolves the "
+          "conflict and makes the named earlier acceptance entries pass, then "
+          "runs the usual checks before another landing request.", file=sys.stderr)
+    if landing:
+        _trigger_controller(repo)
+    return EXIT_CANDIDATE
 
 
 # Git calls on the candidate checkout consult nothing git could have cached
@@ -786,11 +841,12 @@ def land(repo: Path, lane: str, args=None) -> int:
               + (f"; ready against an older main, revalidating on {main[:12]}"
                  if stale else ""))
 
-        built = build_candidate(repo, lane, main, head)
+        try:
+            built = build_candidate(repo, lane, main, head)
+        except ValueError as exc:
+            return refuse(lane, [str(exc)])
         if isinstance(built, str):
-            print(f"integrate: candidate refused ── {built}; main is unchanged "
-                  f"at {main[:12]}", file=sys.stderr)
-            return EXIT_CANDIDATE
+            return combine_refused(repo, lane, built, landing=True)
         tree, commit = built
         print(f"integrate: candidate {commit[:12]} (tree {tree[:12]}) = main "
               f"{main[:12]} + {lane} {head[:12]}", flush=True)
@@ -799,7 +855,12 @@ def land(repo: Path, lane: str, args=None) -> int:
         contract = _load("contract").load(
             repo / registry_mod.find(registry_mod.registry_path(repo), lane).contract)
         receipts_mod = _load("receipts")
-        results, integrity = run_acceptance(repo, commit, contract.acceptance)
+        try:
+            earlier = earlier_acceptance(repo, lane, main, changed_paths(repo, main, commit))
+        except (ValueError, OSError, KeyError) as exc:
+            return refuse(lane, [f"earlier acceptance: {exc}"])
+        acceptance = [*contract.acceptance, *earlier]
+        results, integrity = run_acceptance(repo, commit, acceptance)
         path = candidate_receipt_path(repo, lane)
         receipts_mod.write_candidate(path, receipts_mod.candidate_receipt(
             lane, main, head, tree, commit, results, integrity))
@@ -814,6 +875,11 @@ def land(repo: Path, lane: str, args=None) -> int:
             return EXIT_CANDIDATE
         failed = [r["name"] for r in results if r["exit"] != 0]
         if failed:
+            earlier_names = {a.name for a in earlier}
+            earlier_failed = [name for name in failed if name in earlier_names]
+            if earlier_failed:
+                return combine_refused(repo, lane, "earlier acceptance failed: "
+                                       + ", ".join(earlier_failed) + f"; receipt {path}", landing=True)
             print(f"integrate: candidate refused ── acceptance failed on the "
                   f"merge of main and {lane}: {', '.join(failed)}; main is "
                   f"unchanged at {main[:12]}; receipt {path}", file=sys.stderr)
@@ -821,7 +887,7 @@ def land(repo: Path, lane: str, args=None) -> int:
 
         # Re-read what was written and compare it with what is about to land,
         # so the attestation is minted from the receipt and not from memory.
-        expected = [(a.name, a.command) for a in contract.acceptance]
+        expected = [(a.name, a.command) for a in acceptance]
         problems = receipts_mod.check_candidate(
             path, expected, main_head(repo), head,
             git(repo, "rev-parse", f"{commit}^{{tree}}").strip())
@@ -892,6 +958,24 @@ def main(argv: list[str] | None = None) -> int:
     main = main_head(repo)
     if is_landed(repo, main, head):
         return already_landed(args.lane, head, main)
+    try:
+        built = build_candidate(repo, args.lane, main, head)
+    except ValueError as exc:
+        return refuse(args.lane, [str(exc)])
+    if isinstance(built, str):
+        return combine_refused(repo, args.lane, built)
+    _, commit = built
+    try:
+        earlier = earlier_acceptance(repo, args.lane, main, changed_paths(repo, main, commit))
+        if earlier:
+            results, integrity = run_acceptance(repo, commit, earlier)
+            if integrity:
+                return refuse(args.lane, integrity)
+            failed = [r["name"] for r in results if r["exit"] != 0]
+            if failed:
+                return combine_refused(repo, args.lane, "earlier acceptance failed: " + ", ".join(failed))
+    except (ValueError, OSError, KeyError) as exc:
+        return refuse(args.lane, [f"earlier acceptance: {exc}"])
     if is_stale(repo, main, head):
         base = subprocess.run(("git", "-C", str(repo), "merge-base", main, head),
                               capture_output=True, text=True).stdout.strip()

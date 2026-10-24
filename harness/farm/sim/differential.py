@@ -78,7 +78,9 @@ How the model's synthetic world is realised, exactly and not approximately:
   sequence comes back as `cannot-replay` rather than as a finding.
 
   After the last step, every lane's real `--check-only` exit is compared with
-  `model.check_only`: ready 0, stale-ready 3, refused 1. Not after a
+  `model.check_only`: ready 0, stale-ready 3, refused 1, conflict or failing
+  earlier overlapping row's acceptance 5. Earlier rows are bounded by the
+  landing lane's original base. Not after a
   `Restart`, which in the model drops receipts and dirt that stay on disk
   (see below), so the two would disagree for a reason already named.
 

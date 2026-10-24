@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Open a lane: refuse it if it collides, then anchor its contract and cut the
-worktree.
+"""Open a lane: warn on overlaps, anchor its contract and cut the worktree.
+
+Overlapping lanes run in separate trees; integration checks their combined
+result. Dirty owned main files and unreadable contracts still refuse a start.
 
 Anchoring is the whole reason this is a command rather than a note in a doc.
 The hash has to be taken and recorded at the moment the lane starts, by

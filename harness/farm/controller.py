@@ -306,6 +306,11 @@ class Controller:
                 self.save(lane, state)
             elif state["state"] == "starting":
                 self.starting(lane, state)
+            elif state["state"] == "landing":
+                with lock(self.directory / f"{lane}.lock") as free:
+                    sent_back = free and self.recheck(lane, state)
+                if sent_back:
+                    detach(self.root, "drive", lane)
             elif self.actionable(state) and self.idle(lane):
                 detach(self.root, "drive", lane)
         seen = set()
@@ -426,10 +431,12 @@ class Controller:
         (worktree / receipt).parent.mkdir(parents=True, exist_ok=True)  # run.sh does not create it
         result = self.call(["bash", "harness/verify/run.sh", "--out", receipt, "--",
                             "python3", "scripts/todo_v3.py", "acceptance", "--row", state["row"]], cwd=worktree)
+        combine_failed = False
         if result.returncode == 0:
             result = self.call(["bash", self.root / "harness/farm/integrate.sh", lane,
                                 "--repo", self.root, "--check-only"])
             passed = result.returncode in (0, 3)
+            combine_failed = result.returncode == 5
         else:
             passed = False
         if passed:
@@ -437,12 +444,36 @@ class Controller:
             self.save(lane, state)
             return
         failure = f"Controller landing preparation failed (exit {result.returncode}): {result.stdout} {result.stderr}"
+        if combine_failed:
+            self.rejoin(lane, state, failure)
+            return
+        self.withdraw_landing(state, failure)
+        self.waiting(lane, state, result.returncode, None, None,
+                     dict(code="landing-preparation", message=shared(failure)))
+
+    def withdraw_landing(self, state, failure):
         items = [i for i in V.input_records(self.root) if i.get("type") == "LANDING"
                  and i.get("status") == "pending" and state["row"] in i.get("rows", [])]
         for item in items:
             V.withdraw_input(self.root, item["id"], shared(failure))
-        self.waiting(lane, state, result.returncode, None, None,
-                     dict(code="landing-preparation", message=shared(failure)))
+
+    def rejoin(self, lane, state, failure):
+        # Save a commit, never a moving branch name, for the next round.
+        main = V.git(self.root, "rev-parse", "refs/heads/main").stdout.decode().strip()
+        self.withdraw_landing(state, failure)
+        state.update(state="running", flags=["--rejoin-main", main])
+        state.pop("input", None)
+        state.pop("resume_kind", None)
+        self.save(lane, state)
+
+    def recheck(self, lane, state):
+        """Recheck an idle landing lane; True means its driver must restart."""
+        result = self.call(["bash", self.root / "harness/farm/integrate.sh", lane,
+                            "--repo", self.root, "--check-only"])
+        if result.returncode != 5:
+            return False
+        self.rejoin(lane, state, f"Landing no longer combines with main: {result.stdout} {result.stderr}")
+        return True
 
     def drive_loop(self, lane, state):
         entry = next(r for r in self.registry() if r["lane"] == lane)

@@ -27,6 +27,7 @@ This Spec moves that work into a script. The main session and the owner remain o
   - `--retry` is accepted only on `stop_state == "died"`, once per round. It keeps the round number and record.
   - `--resume` is accepted only on `needs_decision`, after the answer is recorded with `deliver.py --resolve-key`. That flag accepts only a verbatim quotation from the row or its decision unit, or the owner's words with `--owner-answer`.
   - `--approach-brief` is accepted only after exit 14.
+  - `--rejoin-main COMMIT` is accepted only after exit 0, without `--resume`, `--retry` or `--approach-brief`. It starts another fixing-reviewer round to merge that commit, resolve conflicts and pass the earlier overlapping rows' acceptance, followed by the usual review and outside check.
   - `--round-offset` must equal the offset the directory started with.
   - Exit 0 requires one commit with a complete check, no finding, passing acceptance and no open item, so a round that exits 0 leaves no open item.
 - **Landing request.** On exit 0 for a Spec row, `round.py` appends a pending LANDING item with `recipient: "owner"` to main's `docs/human-input.jsonl`. The item's evidence holds the judged commit. `round.py` also sets the row `waiting_owner`. `_spec.landing_input` commits both files under `todo_v3.queue_lock`.
@@ -35,8 +36,8 @@ This Spec moves that work into a script. The main session and the owner remain o
   - no `--owner-input` naming an answered LANDING item for that row whose evidence holds the lane head;
   - an answer that is not an approval (`harness/farm/spec.py` `preflight`).
 
-  It then merges the candidate, re-runs acceptance on it (exit 5 on failure) and fast-forwards main. Next it reconciles with the caller's `--outcome`/`--note` and commits; `reconcile --outcome DONE` re-runs acceptance on main. Last, it calls `close_lane.py`. Exit 7 means landed but not reconciled, and a rerun with the same input completes it.
-- **Ready rows.** `todo_v3.py ready` lists open rows with done dependencies, no active lane, and Owned paths that collide with no active lane, sorted by (p, id). `open_lane.py` independently refuses a lane whose Owned paths collide with another lane ref.
+  It then builds the merge candidate, re-runs its own acceptance and that of overlapping rows landed after the lane's original `base_commit` (exit 5 on failure), and fast-forwards main. A conflict or failing earlier acceptance triggers a controller pass and sends the lane back to its worker. Next it reconciles with the caller's `--outcome`/`--note` and commits; `reconcile --outcome DONE` re-runs acceptance on main. Last, it calls `close_lane.py`. Exit 7 means landed but not reconciled, and a rerun with the same input completes it.
+- **Ready rows.** `todo_v3.py ready` lists open rows with done dependencies and no active lane, sorted by (p, id). Owned-path overlap permits concurrent work: `open_lane.py` prints warnings, while dirty owned main files, unreadable contracts and an incomplete `--independent-of` list still halt.
 - **Placeholder.** A row without an acceptance command has the Acceptance `python3 scripts/todo_v3.py acceptance-missing --row <id>`.
 - **Notices.** Claude Code re-invokes a session when a background task it started exits. Nothing else delivers a message to the main session unasked. Row t-ah-20261019-020725 (`harness/hooks/human_input_stale.py`) plans a hook that shows pending `docs/human-input.jsonl` items when the session next receives a prompt.
 
@@ -64,6 +65,7 @@ This Spec moves that work into a script. The main session and the owner remain o
 
 3. **Pass.** Each pass does two things:
    1. **Lanes.** For every controller file `_dev/farm/controller/L.json` whose state is not `closed`, it starts `drive L` detached unless that lane's driver lock is held (item 4). A lane listed in the registry as closed sets its file to `closed`.
+      Every idle lane in state `landing` is first checked with `integrate.sh --check-only`. Exit 5 withdraws its pending LANDING item and sets `state: "running"` with saved flags `--rejoin-main <current main commit>`, then starts its driver. Other check results leave that landing state unchanged.
    2. **New rows.** It applies the start check (item 8) to the first row of `todo_v3.py ready`. A row that passes is started, and then `ready` is queried again before the next row. A row that fails is escalated and the next row is taken.
 
    Starting row R as lane L happens in this order:
@@ -75,7 +77,7 @@ This Spec moves that work into a script. The main session and the owner remain o
 
    A pass that finds `state: "starting"` resumes at the first unfinished step. L is the row id's suffix plus `-1`, or the next free number. If `open_lane.py` refuses, the start is escalated to the session and the file is set to `closed`.
 
-   No cap is applied beyond Owned-path collisions. When a row's Owned paths overlap an open lane, the row is not ready and waits without an escalation. It starts on the pass that follows that lane's close.
+   No concurrency cap or Owned-path exclusivity is applied. Rows whose Owned paths overlap an open lane may start on the same pass.
 
 4. **Driver.** `drive L` takes a non-blocking flock on `_dev/farm/controller/L.lock`; if the lock is held, it exits. While holding it, the driver runs `round.py` for L in a loop. It reads each outcome from both the process exit status and `round-<N>.json`, where N is the round it expected:
    - on a normal round, the record's `round` + 1;
@@ -95,14 +97,15 @@ This Spec moves that work into a script. The main session and the owner remain o
 
    **Landing steps on exit 0:**
    1. In the lane worktree, run `harness/verify/run.sh --out _dev/farm/receipts/L/spec-acceptance.json -- python3 scripts/todo_v3.py acceptance --row R`.
-   2. Run `integrate.sh L --repo <main> --check-only`. Exit 0 and exit 3 both pass.
+   2. Run `integrate.sh L --repo <main> --check-only`. It trial-merges current main, then runs earlier overlapping rows' acceptance in a temporary candidate checkout. Those rows landed after L's original registry `base_commit` on main's first-parent history and changed a file the candidate changes against main. Exit 0 and exit 3 both pass; exit 5 means a conflict or failing earlier acceptance; checkout integrity failures exit 1.
    3. If both pass, set `state: "landing"` and `head` to the judged commit. The owner's landing word is next.
-   4. If either fails, run `todo_v3.py withdraw-input --id <LANDING id> --reason <failure>`. That sets the item `withdrawn`, keeps the row bound to the open lane, and commits under the queue lock. Then escalate to the session.
+   4. If either fails, run `todo_v3.py withdraw-input --id <LANDING id> --reason <failure>`. That sets the item `withdrawn`, keeps the row bound to the open lane, and commits under the queue lock. When the receipt passed and check-only exited 5, set `state: "running"` with saved flags `--rejoin-main <current main commit>` and run the next round without an escalation. Its fixing reviewer merges main in the same lane, resolves conflicts and makes the named earlier entries pass within the row's requirements. No work is discarded or rebased. The usual review, outside check, acceptance and landing preparation run again. Every send-back counts as another round under the existing budget and continuation route. Any other preparation failure escalates to the session as before.
 
    Every driver ends by calling `controller.py run`, so rows made ready meanwhile start without another trigger.
 
 5. **Triggers.** These calls invoke `controller.py run` detached, with a new session, stdin closed and output to a log:
    - the end of a successful `integrate.sh` landing;
+   - a landing refused for a conflict or failing earlier-row acceptance;
    - the end of `todo_v3.py admit`;
    - the end of a `close_lane.py` close that is not `--abandon`;
    - the end of `controller.py answer`;
@@ -118,7 +121,7 @@ This Spec moves that work into a script. The main session and the owner remain o
    - closes the lane;
    - calls the controller.
 
-   Reconciliation stays inside `integrate.sh`, which already completes an interrupted reconciliation on rerun (exit 7). A refused landing changes nothing; the lane stays `landing`.
+   Reconciliation stays inside `integrate.sh`, which already completes an interrupted reconciliation on rerun (exit 7). A conflict or failing earlier-row acceptance leaves main unchanged and triggers a pass that sends the lane back from `landing` to `running`, withdrawing its pending LANDING item. Other refusals leave it in `landing`.
 
    DONE records that the merge candidate and main passed the row's Acceptance. It does not prove every line of Finished behaviour.
 
@@ -160,7 +163,7 @@ This Spec moves that work into a script. The main session and the owner remain o
 ### Non-goals
 
 - No landing without the owner's word.
-- No change to `round.py` exit codes or flags.
+- No change to `round.py` exit codes or `--approach-brief`; the added `--rejoin-main` flag carries only a generated merge task.
 - No resident watcher.
 - No path added to an open lane.
 - No concurrency cap.

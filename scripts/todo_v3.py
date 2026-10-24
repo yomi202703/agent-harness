@@ -1174,10 +1174,7 @@ def ready_rows(root: Path):
     busy = {c["row_id"] for c in lanes if c["row_id"] is not None}
     return [r for r in sorted(rows, key=lambda r: (r["p"], r["id"]))
             if r["status"] == "open" and r["id"] not in busy
-            and all(by_id[d]["status"] == "done" for d in r["depends_on"])
-            # A candidate's own Spec is its notes-only grant (section 5.4), as
-            # active_contracts treats an open lane's, not contended ownership.
-            and not conflicts([p for p in specs[r["spec"]].owned_paths if p != r["spec"]], lanes)]
+            and all(by_id[d]["status"] == "done" for d in r["depends_on"])]
 
 
 def contract_for(root: Path, identity: str, lane: str, *, committed=True) -> str:
@@ -1186,7 +1183,7 @@ def contract_for(root: Path, identity: str, lane: str, *, committed=True) -> str
     rows, specs = load(root)
     row = next((r for r in rows if r["id"] == identity), None)
     if row is None or row not in ready_rows(root):
-        raise V3Error(f"{identity} is not executable (state, dependency, active lane or path conflict)")
+        raise V3Error(f"{identity} is not executable (state, dependency or active lane)")
     spec = specs[row["spec"]]
     if committed:
         result = git(root, "show", f"HEAD:{spec.path}", check=False)
@@ -1246,9 +1243,6 @@ def validate_lane(root: Path, lane: str, rows, specs):
     # The contract is the lane's ownership, as the farm grants it; a contract
     # opened before derivation may be narrower than the Spec's Owned paths, so
     # changed paths below must fall within both (sections 2.6, 5.4).
-    others = conflicts(current["owned_paths"], active, except_lane=lane)
-    if others:
-        raise V3Error(f"lane {lane}: ownership overlaps {', '.join(others)}")
     if any(c["lane"] != lane and c["row_id"] == row["id"] for c in active):
         raise V3Error(f"row {row['id']} has more than one active lane")
     base, head = entry.get("base_commit"), f"refs/heads/lane/{lane}"

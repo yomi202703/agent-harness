@@ -3,23 +3,17 @@
 
 Four checks, and every failing one comes back rather than the first:
 
-  a  the new lane's owned_paths intersect an open lane's        halt
+  a  the new lane's owned_paths intersect an open lane's        warn
   b  a file already dirty in the tree is one the new lane owns  halt
-  c  a live sibling has touched, or declares, a path the new    halt
+  c  a live sibling has touched, or declares, a path the new    warn
      lane owns
   d  an idle sibling has already touched a file the new lane    warn
      owns
 
-(a) and (b) widen refusal beyond the shape this was modelled on, where only a
-blocking, live worktree stopped an allocation and an idle sibling was a
-warning. They are deliberate: a declared path overlap and a dirty file are both
-knowable before any work starts, so refusing them costs nothing that a later
-merge conflict would not cost more. (c) and (d) keep the original shape ── the
-same material, split by whether anything is actually running there. Until
-2026-10-06 (c) halted on any live sibling, overlap or not, and one lane with an
-idle shell open in its worktree kept every other lane shut for forty minutes
-(d-ah-20261005-124535 unknown-then); a live sibling whose declared paths and
-touched files are both disjoint from the new lane now opens it in silence.
+Overlapping lanes work in separate trees. Checks (a), (c) and (d) report the
+overlap; integration checks the combined result and sends conflicts back to
+the lane's worker (d-ah-20261021-154854). Dirty owned files in the main tree
+still halt, as does an unreadable contract in (a) or (c).
 
 No I/O. Everything this decides on is passed in, so the decision is testable
 without a repository and the collection of material stays in one place
@@ -157,7 +151,7 @@ def patterns_intersect(left: str, right: str) -> bool:
     concrete paths one pattern matches and ask the scope matcher whether the
     other matches any of them, in both directions. Exact for the pattern shapes
     a contract actually carries; where it gives up it says yes, so the error
-    direction is a refusal to open a lane rather than a missed collision.
+    direction is an overlap warning rather than a missed collision.
     """
     for source, target in ((left, right), (right, left)):
         probes = _probes(source, _words(target))
@@ -208,7 +202,7 @@ def check(new: Lane, existing: list[Lane], dirty: list[str],
             continue
         for mine, theirs in _colliding(new.owned_paths, other.owned_paths):
             findings.append(Finding(
-                "a", "halt",
+                "a", "warn",
                 f"owned path {mine!r} intersects {theirs!r}, owned by open "
                 f"lane {other.lane!r}"))
 
@@ -257,7 +251,7 @@ def check(new: Lane, existing: list[Lane], dirty: list[str],
                       if scope.matches(f, new.owned_paths)]
             if shared:
                 findings.append(Finding(
-                    "c", "halt",
+                    "c", "warn",
                     f"a live process is working in {where}, which has already "
                     f"changed {', '.join(sorted(shared))}, owned by lane "
                     f"{new.lane!r}"))
@@ -266,7 +260,7 @@ def check(new: Lane, existing: list[Lane], dirty: list[str],
             if declared:
                 mine, theirs = declared[0]
                 findings.append(Finding(
-                    "c", "halt",
+                    "c", "warn",
                     f"a live process is working in {where}, whose owned path "
                     f"{theirs!r} intersects {mine!r}, owned by lane "
                     f"{new.lane!r}"))

@@ -166,8 +166,13 @@ Free text and additional fields are refused by `round.py`.
 Changes to the session's approach happen outside
 `round.py`; Spec changes need the owner. Repeated left_behind on the same item
 requires another session approach brief. An introduced or moved repeat is the caller's next round.
+After exit 0, `--rejoin-main COMMIT` starts the next fixing-reviewer round to
+merge that main commit, resolve conflicts and pass earlier overlapping rows'
+acceptance before another landing request. It cannot be combined with
+`--resume`, `--retry` or `--approach-brief`. The task comes from git and the
+landed contracts; it uses the usual review and outside check, and no new writer.
 Questions return to the caller without an answer or tab cleanup; inspect the
-record and ledger before continuing. Merging is the owner's act.
+record and ledger before continuing. Landing on main is the owner's act.
 
 ## Read next
 
