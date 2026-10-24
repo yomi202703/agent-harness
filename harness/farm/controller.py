@@ -12,7 +12,6 @@ import logging
 import os
 from pathlib import Path
 import re
-import shlex
 import subprocess
 import sys
 import time
@@ -162,12 +161,14 @@ class Controller:
         acceptance = V.acceptance_command(self.root, row).strip()
         detail = dict(spec=row["spec"], acceptance=acceptance)
         placeholder = f"python3 scripts/todo_v3.py acceptance-missing --row {row['id']}"
-        tokens = shlex.split(acceptance)
+        # Quote characters separate tokens rather than being parsed, so text shlex
+        # cannot tokenise still reaches the checks and a nested `bash -c "..."` is seen.
+        tokens = re.findall(r'''[^\s'"`]+''', acceptance)
         if any(Path(script).name == "todo_v3.py" and command == "acceptance-missing"
                for script, command in zip(tokens, tokens[1:])):
             return dict(reason="acceptance-missing", detail={**detail, "placeholder": placeholder})
         scope = V.sections(V.read_spec(self.root, row["spec"]).text)["Scope"]
-        for token in re.findall(r'''[^\s'"`]+''', acceptance):
+        for token in tokens:
             # The value side of `key=value` is judged as its own token.
             token = token.split("=", 1)[-1]
             # A sum of dotted names such as c.stdout+c.stderr is an expression;
