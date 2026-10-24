@@ -1650,7 +1650,7 @@ def after(root: Path, identity: str, dependency: str):
                 # before issuing a receipt or writing the queue.
                 publish(root, queue, before, rows)
                 published = True
-            commit_paths(root, [QUEUE], f"Order {identity} after {dependency}")
+                commit_paths(root, [QUEUE], f"Order {identity} after {dependency}")
         except BaseException:
             if published:
                 atomic_write(queue, before)
