@@ -17,6 +17,12 @@ that did not complete or cannot be read stops the round with stop_state died,
 or infrastructure_hold when it overlaps a recorded outage or sleep, and spends
 no round: --retry resumes at the outside check on the same record.
 
+After exit 0, --rejoin-main COMMIT starts another fixing-reviewer round in
+the same directory. Its generated task asks the reviewer to merge that main
+commit, resolve conflicts and pass earlier overlapping rows' acceptance.
+The rejoin requirement persists through later rounds until the commit is an
+ancestor of the judged head; its acceptance entries join the usual checks.
+
 Required: --lane --worktree --branch --base --row --round-dir.
 V3 dispatch uses the Spec brief and acceptance adapter, validates the bound
 lane, and queues a LANDING request on main after a clean completed review.
@@ -65,6 +71,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -175,7 +182,7 @@ def items_of(record):
 
 
 ITEM_KEYS = ("source", "test", "output", "same_theme_as", "label")
-UNLOCATED = ("acceptance", "worktree", "verdict")
+UNLOCATED = ("acceptance", "worktree", "verdict", "rejoin")
 
 
 def prior_findings(previous, include_closed=False):
@@ -310,6 +317,15 @@ def approach_entries(args, entries, previous, record):
 
 def task_text(args, previous, record):
     text = assignment(args) + quotation(args)
+    rejoin = latest_rejoin(previous, record)
+    if rejoin and not joined_main(args.worktree, rejoin["main"], head_of(args.worktree)):
+        text += ("\nRejoin main in this lane worktree: merge commit " + rejoin["main"]
+                 + ", resolve any conflict, make the named earlier acceptance entries pass "
+                 "within the row's requirements, and commit. Then run the usual review and checks. "
+                 "This task authorizes that merge into the lane despite the generic worker no-merge wording; "
+                 "landing on main remains the owner's act. "
+                 "Do not rebase, discard work or change another row's contract.\n"
+                 + json.dumps(rejoin, ensure_ascii=False) + "\n")
     findings = prior_findings(previous)
     if findings:
         text += "\nUnclosed previous round findings (verify on the current branch):\n" + json.dumps(findings, ensure_ascii=False) + "\n"
@@ -870,14 +886,66 @@ def failure_output(test, output):
     return "".join(selected + summary)
 
 
-def acceptance(args, record, save):
+def integration_module():
+    """Use integration's single earlier-row selector, from this installation."""
+    path = SCRIPTS.parents[2] / "harness/farm/integrate.py"
+    spec = importlib.util.spec_from_file_location("herdr_integrate", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def rejoin_conflicts(worktree, main):
+    result = W.git(worktree, "merge-tree", "--write-tree", "--name-only", "-z",
+                   main, "HEAD", check=False)
+    if result.returncode not in (0, 1):
+        raise ValueError(f"merge-tree failed: {result.stderr}")
+    # -z writes tree, conflicted paths, an empty field, then messages.
+    fields = result.stdout.split("\0")
+    paths = []
+    for field in fields[1:]:
+        if not field:
+            break
+        paths.append(field)
+    return sorted(set(paths)) if result.returncode else []
+
+
+def rejoin_acceptance(lane, worktree, main):
+    integrate = integration_module()
+    root = S.controller_root(worktree)
+    changed = integrate.changed_paths(Path(worktree), f"{main}...HEAD")
+    return [{"name": a.name, "argv": list(a.command)}
+            for a in integrate.earlier_acceptance(root, lane, main, changed)]
+
+
+def joined_main(worktree, main, head):
+    return W.git(worktree, "merge-base", "--is-ancestor", main, head, check=False).returncode == 0
+
+
+def latest_rejoin(previous, record):
+    return next((r["rejoin"] for r in reversed([*previous, record]) if r.get("rejoin")), None)
+
+
+def acceptance(args, record, save, previous=None):
     row = row_of(args)
     command = (shlex.join([sys.executable, "scripts/todo_v3.py", "acceptance", "--row", args.row])
                if "spec" in row else row.get("acceptance"))
     commit = record["judged_commit"]
+    rejoin = latest_rejoin(previous or [], record)
+    failed_rejoin = []
     try:
         code, output = (run_acceptance(command, args.worktree, args.acceptance_timeout_ms / 1000)
                         if command else (0, ""))
+        for entry in (rejoin or {}).get("acceptance", []):
+            try:
+                result = subprocess.run(entry["argv"], cwd=args.worktree, capture_output=True,
+                                        text=True, timeout=args.acceptance_timeout_ms / 1000)
+                entry_code, entry_output = result.returncode, result.stdout + result.stderr
+            except OSError as exc:
+                entry_code, entry_output = 127, str(exc)
+            output += f"\nEarlier acceptance {entry['name']} exit {entry_code}:\n{entry_output}"
+            if entry_code:
+                failed_rejoin.append(entry["name"])
     except subprocess.TimeoutExpired:
         refuse("acceptance_timeout", "acceptance did not finish before its deadline",
                "Retry this round once with --retry; it resumes at acceptance.", F.TRANSIENT_FAILURE)
@@ -886,7 +954,9 @@ def acceptance(args, record, save):
                "Keep one writer on the lane, then --retry this round once.", F.TRANSIENT_FAILURE)
     path = Path(record["paths"]["directory"]) / "acceptance.txt"
     path.write_text(output, encoding="utf-8")
-    failed = [] if code == 0 else (failing_tests(output) or [command])
+    failed = ([] if code == 0 else (failing_tests(output) or [command])) + failed_rejoin
+    if failed_rejoin and code == 0:
+        code = 1
     record["acceptance"] = {"command": command, "commit": commit, "passed": code == 0, "exit": code,
                             "output": str(path), "failed": failed}
     record["clean"] = record["clean_before_check"] and not W.git(args.worktree, "status", "--porcelain").stdout.strip()
@@ -900,6 +970,9 @@ def judge(args, previous, record):
         items.append({"source": "verdict", "finding": f"the reviewer's verdict is {record['review_verdict']} "
                       "with no finding reported unfixed"})
     items += [{"source": "outside", "finding": text} for text in record["outside"]["findings"]]
+    rejoin = latest_rejoin(previous, record)
+    if rejoin and not joined_main(args.worktree, rejoin["main"], record["judged_commit"]):
+        items.append({"source": "rejoin", "finding": f"merge main {rejoin['main']} into the lane and resolve conflicts"})
     rows = prior_findings(previous, include_closed=True)
     handed = {row["test"]: row["id"] for row in handed_items(previous, record) if row.get("test")}
     output = Path(record["acceptance"]["output"]).read_text(encoding="utf-8") if record["acceptance"].get("output") else ""
@@ -1071,7 +1144,7 @@ def history(directory):
         raise refusal
 
 
-ARG_DEFAULTS = {"approach_brief": None, "round_offset": 0,
+ARG_DEFAULTS = {"approach_brief": None, "rejoin_main": None, "round_offset": 0,
                 "acceptance_timeout_ms": ACCEPTANCE_TIMEOUT_MS, "outside_timeout_ms": OUTSIDE_TIMEOUT_MS}
 
 
@@ -1102,6 +1175,10 @@ def drive(args, directory):
                 refuse("round_identity", "--round-offset differs from the directory's loop rounds",
                        "Pass the round offset the directory was started with.")
         record = previous[-1] if previous and previous[-1]["stage"] != "complete" else None
+        if args.rejoin_main and (args.resume or args.retry or args.approach_brief
+                                 or record or not previous or previous[-1].get("exit_code") != 0):
+            refuse("round_rejoin", "--rejoin-main requires the last round to have exited 0, without recovery flags",
+                   "Finish the existing round before sending it back to rejoin main.")
         pending = escalation_of(previous[-1]) if not record and previous else None
         if pending == "orchestrator" and not args.approach_brief:
             refuse("round_left_behind_orchestrator",
@@ -1179,6 +1256,11 @@ def drive(args, directory):
                           "roots": (previous[-1].get("escalation") or {}).get("roots", []), "path": str(args.approach_brief),
                           "entries": entries}
             number_in_loop = args.round_offset + number
+            rejoin = latest_rejoin(previous, {})
+            if args.rejoin_main:
+                main = W.git(args.worktree, "rev-parse", "--verify", args.rejoin_main + "^{commit}").stdout.strip()
+                rejoin = {"main": main, "conflicts": rejoin_conflicts(args.worktree, main),
+                          "acceptance": rejoin_acceptance(args.lane, args.worktree, main)}
             record = {**identity, "round": number, "loop_round": number_in_loop,
                       # d-ah-20261013-124703: a writer works loop round 1 only.
                       "roles": LEGACY_ROLES if number_in_loop == 1 else ["reviewer"],
@@ -1186,6 +1268,7 @@ def drive(args, directory):
                       "retry_count": 0, "retries": [], "checks": None, "diffstat": None, "findings": [], "repeats": 0,
                       "left_behind": False,
                       **({"approach_change": change} if change else {}),
+                      **({"rejoin": rejoin} if rejoin else {}),
                       "writer": {"kind": args.writer_kind, "model": None},
                       "reviewer": {"kind": "claude" if args.writer_kind == "codex" else "codex", "model": None},
                       "paths": {"record": str(path), "directory": str(directory / f"round-{number}")}}
@@ -1234,6 +1317,8 @@ def main(argv=None):
     recovery.add_argument("--retry", action="store_true", help="retry a died round once, or an infrastructure_hold round without spending that retry, preserving its number and commits")
     recovery.add_argument("--approach-brief", metavar="FILE",
                           help="JSON array of {item_id, quote: {file, text}} after a left_behind (exit 14)")
+    recovery.add_argument("--rejoin-main", metavar="COMMIT",
+                          help="after exit 0, merge main and fix conflicts or earlier-row acceptance in the next round")
     parser.add_argument("--round-offset", type=int, default=0,
                         help="loop rounds before this directory's first (grill-run's controller); 0 by default")
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS, help="deadline per writer/reviewer (default 3600000)")

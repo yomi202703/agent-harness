@@ -8,7 +8,8 @@
 #   harness/farm/integrate.sh <lane> [--repo <path>] [--check-only]
 #
 # Exit codes are integrate.py's: 0 ready or landed, 1 refused, 3 stale-ready,
-# 4 another landing holds the lock, 5 the merge candidate failed, 6 landed but
+# 4 another landing holds the lock, 5 the merge candidate failed (in --check-only,
+# only a conflict or failing earlier-row acceptance), 6 landed but
 # the lane's close (which a landing runs itself) did not finish.
 # 7 means landed but reconciliation is incomplete; rerun with the same owner input.
 set -uo pipefail

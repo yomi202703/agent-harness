@@ -22,7 +22,8 @@ a line number, so the table does not drift when the original file is edited:
                                               is a token minted and main moved
                                               to that exact merge
   check_only        integrate.main            `--check-only`: refused 1, already
-                                              landed 0, stale-ready 3 when main
+                                              landed 0, conflict or earlier-row
+                                              acceptance red 5, stale-ready 3 when main
                                               is not in the head's history,
                                               ready 0
   report_stale      integrate.report_stale    after a landing, every other lane
@@ -211,6 +212,8 @@ class World:
     main: int = 0                   # commits main has taken; see the header
     main_tree: tuple[tuple[str, str], ...] = ()   # path -> writing commit
     written: tuple[tuple[str, tuple[str, ...]], ...] = ()  # head -> its paths
+    # Successful farm landings: lane, resulting main version, changed paths.
+    landings: tuple[tuple[str, int, tuple[str, ...]], ...] = ()
 
 
 # -------------------------------------------------------------------- events
@@ -432,7 +435,19 @@ def check_only(world: World, name: str) -> int:
         return 1
     if is_landed(world, lane):
         return 0
+    tree, conflict = candidate(world, lane)
+    if conflict or any(acceptance_exit(entry, tree)
+                       for _, entry in earlier_acceptance(world, lane)):
+        return 5
     return 3 if is_stale(world, lane) else 0
+
+
+def earlier_acceptance(world: World, lane: Lane) -> list[tuple[str, str]]:
+    """Farm landings after the original base that changed the same files."""
+    return [(name, entry) for name, version, paths in world.landings
+            if name != lane.name and version > lane.base
+            and set(paths).intersection(lane.touched)
+            for entry in world.lanes[name].acceptance]
 
 
 def candidate(world: World, lane: Lane) -> tuple[dict[str, str], str | None]:
@@ -545,6 +560,8 @@ def _hook_and_merge(world: World, commit: str, via: str) -> World:
                         main=world.main + 1, main_tree=tuple(sorted(tree.items())))
     if lane is not None:
         world = _put(world, replace(lane, phase="merged"))
+        if first and via == "integrate":
+            world = replace(world, landings=world.landings + ((lane.name, world.main, lane.touched),))
     return _log(world, f"merge commit={commit} lane={lane.name if lane else '-'} "
                        f"via={via} first={'yes' if first else 'no'} "
                        f"gated={'yes' if gated else 'no'} consumed={consumed} "
@@ -644,6 +661,8 @@ def _integrate(world: World, event: Integrate) -> World:
     if conflict is not None:
         return _log(world, f"{head} result=conflict reason={conflict}")
     red = [name for name in lane.acceptance if acceptance_exit(name, tree)]
+    red += [f"{name}/{entry}" for name, entry in earlier_acceptance(world, lane)
+            if acceptance_exit(entry, tree)]
     if red:
         return _log(world, f"{head} result=red failed={','.join(red)}")
     world = _log(world, f"{head} result=green")
