@@ -57,16 +57,6 @@ disableSkillShellExecution = true
 [env]
 CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "30"
 
-# SEATS_DEFAULT_RUNTIME is the standing answer to "which runtime runs a panel
-# nobody named this run". `runtimes.default()` reads it and raises rather than
-# guessing when it is unset, so losing it does not mis-route a dispatch ── it
-# refuses every one that does not pass --runtime. It was live in settings.json
-# and undeclared until 2026-09-25, which is the same shape as the compaction
-# override above: a hand-placed value in a key this table owns, waiting to be
-# popped by the next install. Declared here so it survives one, and so this
-# line is the one place to change which runtime a panel falls back to.
-SEATS_DEFAULT_RUNTIME = "codex"
-
 # The registration, not the script: harnessctl already installs statusline.py
 # as a symlink. The same bootstrap replaced this and nothing noticed. {python}
 # comes from harness/machines/. $HOME stays unresolved because that is the

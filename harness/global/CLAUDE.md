@@ -52,7 +52,7 @@ Bring a repository into shape with `~/harness/agent-harness/scripts/setup_repo.p
 
 ## Authority
 
-- During delegated work, the owner decides landing on main (merge, farm integrate, fast-forward) and irreversible acts (deleting data, force-pushing, publishing outside this machine, non-refundable spending). A recurrence (`left_behind`, decided by `review_summary.py`) is the session's: it fixes its own scoping first, continues past repeats it settled, and reports a real defect left behind in plain words without asking the owner to decide. (d-ah-20261016-180016) The session decides and reports everything else: next steps, fixes, further rounds, and workers' `needs_decision`. Reviewer labels such as "security" or "required" do not widen scope. Specific owner-only rules remain in force until superseded by a decision unit; starting a seats run requires the owner. (d-ah-20261006-150646, d-ah-20261010-130955)
+- During delegated work, the owner decides landing on main (merge, farm integrate, fast-forward) and irreversible acts (deleting data, force-pushing, publishing outside this machine, non-refundable spending). A recurrence (`left_behind`, decided by `review_summary.py`) is the session's: it fixes its own scoping first, continues past repeats it settled, and reports a real defect left behind in plain words without asking the owner to decide. (d-ah-20261016-180016) The session decides and reports everything else: next steps, fixes, further rounds, and workers' `needs_decision`. Reviewer labels such as "security" or "required" do not widen scope. Specific owner-only rules remain in force until superseded by a decision unit. (d-ah-20261006-150646, d-ah-20261010-130955)
 
 ## When the always-loaded layer is full
 
