@@ -133,7 +133,10 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
         agent = (call.get("json", {}).get("result") or {}).get("agent")
         if ledger_path and call.get("exit") == 0:
             P.remember_session(ledger_path, entry, agent)
-        if entry.get("restored_session") and not P.matches_agent(entry, agent):
+        if (entry.get("restored_session") and call.get("exit") == 0 and isinstance(agent, dict)
+                and not P.matches_agent(entry, agent)):
+            # Only another agent answering in the restored pane is a binding
+            # conflict; a transient call or an exit is judged as for any worker.
             if not worker.get("reboot_held"):
                 add(entry, "reboot-binding", "infrastructure_hold", {
                     "code": "reboot_recovery", "target": target,

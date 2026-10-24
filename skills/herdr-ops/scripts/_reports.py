@@ -30,7 +30,10 @@ def current_boot_id():
 
 def recorded_reboots():
     monitor = F.infrastructure()
-    return monitor.reboots(monitor.state_directory()) if monitor else []
+    try:
+        return monitor.reboots(monitor.state_directory()) if monitor else []
+    except (OSError, ValueError):
+        return []  # an unreadable monitor record is no reboot; boot ids still decide
 
 
 def predates_reboot(entry):

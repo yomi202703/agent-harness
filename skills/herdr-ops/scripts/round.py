@@ -527,6 +527,11 @@ def reboot_events(record, saved):
             if event["previous_boot_id"] == boot:
                 crossed.append(event)
                 boot = event["boot_id"]
+        current = P.current_boot_id()
+        if current and current != boot:
+            # The monitor is optional: a boot change it did not record is still a reboot.
+            crossed.append({"at": C.now_iso(), "previous_boot_id": boot, "boot_id": current,
+                            "source": "boot_id"})
         return crossed
     began = record.get("boot_observed_at") or (saved or {}).get("started_at")
     if not began:
