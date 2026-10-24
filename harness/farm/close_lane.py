@@ -425,6 +425,29 @@ def close_herdr_runs(repo: Path, lane: str, script: Path) -> str:
             f"{(result.stdout or result.stderr).strip()}\nRun: {shlex.join(argv)}")
 
 
+def live_worker_tabs(repo: Path, lane: str, script: Path) -> list[str]:
+    """Read the lane's working tabs without closing tabs or removing scratch."""
+    argv = [sys.executable, str(script), "lane", "--lane", lane,
+            "--repo", str(repo), "--check-only"]
+    result = subprocess.run(argv, capture_output=True, text=True)
+    try:
+        envelope = json.loads(result.stdout)
+        payload = envelope.get("result", envelope.get("error", envelope))
+        kept = payload["kept"]
+        found = [(entry, re.findall(r"\bworker tab (\S+) is working\b", entry["reason"]))
+                 for entry in kept]
+        tabs = [tab for _, named in found for tab in named]
+        unread = [f"{entry['run']}: {entry['reason']}" for entry, named in found if not named]
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise OSError(f"cannot check lane worker tabs: "
+                      f"{(result.stdout or result.stderr).strip()}") from exc
+    # A run the check could not read names no working tab; the close keeps
+    # and reports it, as it did before this check existed.
+    for run in unread:
+        print(f"close-lane: worker tabs not checked: {run}", file=sys.stderr)
+    return list(dict.fromkeys(tabs))
+
+
 def claude_project_name(worktree: Path) -> str:
     """Claude Code 2.1.301's Z0/ede: ASCII slug, 200 units, signed JS hash.
 
@@ -803,6 +826,16 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     worktree = registry_mod.worktree_path(entry)
+    if args.abandon:
+        try:
+            tabs = live_worker_tabs(repo, args.lane, herdr_cleanup_script(worktree))
+        except OSError as exc:
+            print(f"close-lane: {exc}", file=sys.stderr)
+            return 1
+        if tabs:
+            print(f"close-lane: refusing abandonment of {args.lane}: "
+                  "worker tabs are working: " + ", ".join(tabs), file=sys.stderr)
+            return 1
     present = worktree.is_dir()
     if present:
         issues = worktree_issues(worktree, args.target, args.abandon)
