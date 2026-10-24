@@ -168,7 +168,8 @@ def failure_detail(code, stderr="", stdout="", *, meta=None, phase="send",
     and deadline diagnostics are classified before presentation truncates
     anything. An unknown send is deliberately different from a proven
     pre-send refusal; `attempt`, ask.py's recorded attempt outcome, proves
-    nothing was sent when it is `safe_before_click`.
+    nothing was sent when it ended before any click (`safe_before_click`, or
+    `composer_dirty` when typed text was left in the composer).
     """
     diagnostic = stderr or ""
     if isinstance(diagnostic, bytes):
@@ -180,7 +181,7 @@ def failure_detail(code, stderr="", stdout="", *, meta=None, phase="send",
     # that recovered; those lines name no failure and are not classified.
     lower = "\n".join(line for line in diagnostic.lower().splitlines()
                       if "; read retry " not in line)
-    not_sent = not issued and (code in (2, 3, 6, 7, 8) or attempt == "safe_before_click" or any(word in lower for word in
+    not_sent = not issued and (code in (2, 3, 6, 7, 8) or attempt in ("safe_before_click", "composer_dirty") or any(word in lower for word in
         ("nothing sent", "nothing was sent", "before ask.py started", "nothing typed or sent")))
     if code == 12 or re.search(r"\bhttp[ /:]*(?:status[ :]*)?429\b|too many requests", lower):
         kind = "http_429"
