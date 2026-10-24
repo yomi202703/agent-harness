@@ -547,6 +547,9 @@ class Controller:
             if not recovered and not flags and last and last.get("exit_code") in (0, 14):
                 if last["exit_code"] == 0:
                     self.landing(lane, state, last, entry)
+                    if state["state"] == "running":
+                        flags = state["flags"]  # sent back to rejoin main
+                        continue
                 else:
                     self.waiting(lane, state, 14, last, Path(state["round_dir"]) / f"round-{last['round']}.json", {})
                 return
@@ -620,6 +623,9 @@ class Controller:
                 continue
             if code == 0:
                 self.landing(lane, state, record, entry)
+                if state["state"] == "running":
+                    flags = state["flags"]  # sent back to rejoin main
+                    continue
                 return
             self.waiting(lane, state, code, record, path, stdout)
             return
