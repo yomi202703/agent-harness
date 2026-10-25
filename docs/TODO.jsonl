@@ -43,7 +43,7 @@
 {"id": "t-ah-20261020-022512", "spec": "docs/specs/cross-platform-compat.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261020-024348", "spec": "docs/specs/retired-skill-live-names.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 7f6ad132835d8ce9caf562cd14ed52f0de17807a t-ah-20261020-024348 DONE: Landed on owner word 取り込み"}
 {"id": "t-ah-20261020-030831", "spec": "docs/specs/controller-placeholder-and-answers.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 9628e3dcd8ebb6f91b7e7efe837362760819bdb2 t-ah-20261020-030831 DONE: Owner said 取り込み; round 5 ok at a9fa0a24, acceptance 44 passed"}
-{"id": "t-ah-20261020-032005", "spec": "docs/specs/todo-drop.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
+{"id": "t-ah-20261020-032005", "spec": "docs/specs/todo-drop.md", "status": "waiting_owner", "p": 2, "depends_on": [], "reason": "LANDING: Land lane 032005-2 at 5f71f7e8f52a59b84bd0a67d89ecc1aed293c6c4"}
 {"id": "t-ah-20261020-032829", "spec": "docs/specs/chatgpt-app-fetch-429.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 4c15654fdee5e667b2e32b25e8707e381a819a72 t-ah-20261020-032829 DONE: Landed 032829-1 at 586a2cfa466e93628750c7695f0a7ddad7ceef74"}
 {"id": "t-ah-20261020-034625", "spec": "docs/specs/infra-failure-phase2.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 7a2a6f86484e629aec6fe54453218a64257dde77 t-ah-20261020-034625 DONE: Owner said merge; c7 round 4 ok at 0b259dba, acceptance 31 passed"}
 {"id": "t-ah-20261020-034711", "spec": "docs/specs/infra-failure-phase3.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
