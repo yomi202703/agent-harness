@@ -491,6 +491,22 @@ def isolated(root, report):
     return git(root, 'diff', '--binary', '--no-ext-diff', '--no-renames')
 
 
+def rescan_matches(before, after):
+    """Map before ids to after ids; ids embed lines, which a batch edit shifts."""
+    after_ids = {g['id'] for g in after}
+    matched = {f['id']: f['id'] for f in before if f['id'] in after_ids}
+    pool = {}
+    for g in sorted(after, key=lambda g: g['line'] or 0):
+        if g['id'] not in matched:
+            pool.setdefault((g['path'], g['symbol'], g['unit']), []).append(g['id'])
+    # Unmatched same-subject findings pair in line order.
+    for f in sorted(before, key=lambda f: f['line'] or 0):
+        candidates = pool.get((f['path'], f['symbol'], f['unit']))
+        if f['id'] not in matched and candidates:
+            matched[f['id']] = candidates.pop(0)
+    return matched
+
+
 def verify(args):
     path = Path(args.state).resolve()
     report = json.loads(path.read_text(encoding='utf-8'))
@@ -522,10 +538,11 @@ def verify(args):
                    'Revert only the recorded batch diff, then run verify --state ' + str(path) + ' --reverted.')
         return 2
     report['after'] = scan(root)
-    remaining = {f['id'] for f in report['after']['findings']}
+    matched = rescan_matches(report['before']['findings'], report['after']['findings'])
     report['observations'] = [
         {'id': f['id'], 'decision': f['triage']['decision'],
-         'observation': 'still reported' if f['id'] in remaining else 'no longer reported',
+         'observation': 'still reported' if f['id'] in matched else 'no longer reported',
+         'after_id': matched.get(f['id']),
          'retained_after_revert': args.reverted and f['triage']['decision'] == 'remove'}
         for f in report['before']['findings']]
     report['status'] = 'reverted' if args.reverted else 'verified'
