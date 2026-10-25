@@ -165,7 +165,7 @@ def run_command(prompt, cwd=None, model=MODEL, agent=None, bin=BIN, env=None):
     check_version(bin, env=env)
     check_permissions(bin, cwd=cwd, agent=agent, env=env)
     cmd = [bin, "run", "--format", "json", "-m", str(model)]
-    cmd += ["--agent", agent, "--dir", cwd, "--", str(prompt)]
+    cmd += ["--agent", agent, "--dir", cwd, str(prompt)]
     return cmd
 
 

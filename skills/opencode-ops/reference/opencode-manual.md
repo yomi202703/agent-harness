@@ -68,14 +68,6 @@ Options:
   for scripting, automation, or when you want a quick answer without
   launching the full TUI." (docs, https://opencode.ai/docs/cli/, fetched
   2026-10-07).
-- `--` ends option parsing and the words after it remain the message
-  (measured on 1.18.35, local, 2026-10-25, with an unknown model id so no
-  model ran): `opencode run --format json -m nonexistent/none --agent build
-  --dir <d> --` and the same without `--` both exit 1 with "You must provide
-  a message or a command", while `... -- hello` and `... -- --version` pass
-  that check and exit 1 with an `error` event from the session, so a
-  dash-led prompt is not read as a flag. The client always passes `--`
-  before the prompt.
 - Bare `opencode [project]` starts the TUI (help); the client never invokes
   it without `run`.
 
