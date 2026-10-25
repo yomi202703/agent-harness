@@ -29,3 +29,34 @@ def test_read_only_dispatch_keeps_depth_zero_and_closes_unused_tools(monkeypatch
             assert argv[argv.index('--sandbox') + 1] == 'read-only'
     with pytest.raises(client.CodexOpsError):
         client.exec_argv('inspect', access='unrecognized-access', cwd=tmp_path)
+
+
+class _Captured(Exception):
+    pass
+
+
+@pytest.mark.parametrize('resume', [None, 'guard-thread'])
+def test_a_run_starts_in_the_absolute_directory_it_names(monkeypatch, tmp_path, resume):
+    # f-ah-20261005-012844: a resume ran in the caller's directory, not the session's;
+    # f-ah-20261005-013019: a relative cwd was resolved twice, giving toolprobe/toolprobe.
+    monkeypatch.setattr(client, 'check_version', lambda *a, **kw: client.TESTED_VERSION)
+    (tmp_path / 'toolprobe').mkdir()
+    monkeypatch.chdir(tmp_path)
+    seen = {}
+
+    def runner(argv, *, cwd, env, timeout):
+        seen.update(argv=argv, cwd=cwd)
+        raise _Captured
+
+    with pytest.raises(_Captured):
+        client.run_exec('probe', access='read-only', cwd='toolprobe', resume=resume, runner=runner)
+    assert seen['cwd'] == str(tmp_path.resolve() / 'toolprobe')
+    if '-C' in seen['argv']:
+        assert seen['argv'][seen['argv'].index('-C') + 1] == str(tmp_path.resolve() / 'toolprobe')
+
+
+def test_a_refused_request_prints_the_api_message_not_its_json(tmp_path):
+    # f-ah-20261005-013020: the error event's message held the whole pretty-printed JSON error.
+    nested = '{\n  "error": {\n    "message": "Invalid schema for response_format",\n    "type": "invalid_request_error"\n  }\n}'
+    assert client._error_text(nested) == 'Invalid schema for response_format'
+    assert client._error_text({'message': nested}) == 'Invalid schema for response_format'

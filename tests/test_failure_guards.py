@@ -190,3 +190,84 @@ def test_another_tool_cannot_write_into_the_global_hooks_directory(tmp_path):
     finally:
         for path in [hooks, *hooks.iterdir()]:
             path.chmod(0o755)
+
+
+def skill_context(tmp_path, *, retired=False):
+    import skill_identity
+    home = tmp_path / 'home'
+    source = tmp_path / 'repo/skills/demo'
+    source.mkdir(parents=True)
+    (source / 'SKILL.md').write_text('---\nname: demo\n---\n')
+    roots = {'claude': home / '.claude/skills', 'codex': home / '.agents/skills'}
+    identity = skill_identity.SkillIdentity(
+        name='demo', current_source=None if retired else source,
+        previous_sources=(source,) if retired else (), enabled=None if retired else True,
+        discovery=tuple((target, root / 'demo') for target, root in roots.items()), previous_discovery=())
+    return skill_identity.SkillContext([identity], roots, home), source
+
+
+def test_a_foreign_hash_inside_a_single_quoted_string_keeps_the_next_codex_key(tmp_path):
+    # f-ah-20261007-165139: disabled = ['foreign#x'] made the matcher drop paths = ["keep-me"].
+    import skill_policy, tomllib
+    context, _ = skill_context(tmp_path)
+    merged = tomllib.loads(skill_policy.merge_codex("disabled = ['foreign#x']\npaths = [\"keep-me\"]\n", context))
+    assert merged['paths'] == ['keep-me'] and merged['disabled'] == ['foreign#x']
+
+
+def test_an_indented_codex_switch_header_is_replaced_not_duplicated(tmp_path):
+    # f-ah-20261007-165140: an indented managed [[skills.config]] gave one OFF and one ON row.
+    import skill_policy, tomllib
+    context, source = skill_context(tmp_path)
+    text = f'  [[skills.config]]\n  path = "{source}/SKILL.md"\n  enabled = false\n'
+    rows = tomllib.loads(skill_policy.merge_codex(text, context))['skills']['config']
+    assert rows == [{'path': f'{source}/SKILL.md', 'enabled': True}]
+
+
+def test_pi_keeps_exactly_one_switch_per_skill(tmp_path):
+    # f-ah-20261007-165141: both + and - entries for demo still passed as ok-policy.
+    import skill_policy
+    context, _ = skill_context(tmp_path)
+    entry = str(context.identities['demo'].discovery_dir('codex') / 'SKILL.md')
+    merged = skill_policy.merge_pi({'skills': ['+' + entry, '-' + entry, '+/foreign/SKILL.md']}, context)
+    assert merged['skills'] == ['+/foreign/SKILL.md', '+' + entry]
+
+
+def test_a_retired_skill_loses_its_pi_alias_entries(tmp_path):
+    # f-ah-20261007-165748: source-file and source-directory Pi aliases survived retirement.
+    import skill_policy
+    context, source = skill_context(tmp_path, retired=True)
+    merged = skill_policy.merge_pi({'skills': [f'+{source}/SKILL.md', f'-{source}', '+/foreign/SKILL.md']}, context)
+    assert merged['skills'] == ['+/foreign/SKILL.md']
+
+
+def test_skillctl_offers_no_install_or_audit_route_beside_harnessctl():
+    # f-ah-20261007-175018: skillctl install/audit ignored the native ON/OFF policy.
+    import skillctl
+    for command in ('install', 'audit'):
+        try:
+            skillctl.parser().parse_args([command])
+        except SystemExit as exit:
+            assert exit.code == 2
+        else:
+            raise AssertionError(f'skillctl still offers {command}')
+
+
+harnessctl_fixture = load('tests/test_harnessctl.py', 'failure_guard_harnessctl_fixture')
+
+
+class TestGlobalHooksRollback(harnessctl_fixture.HarnessctlTest):
+    def hooks_in(self, path):
+        return subprocess.run(['git', 'config', '--file', str(path), '--get-all', 'core.hooksPath'],
+                              capture_output=True, text=True).stdout.split()
+
+    def test_rollback_removes_core_hookspath_from_the_file_install_changed(self):
+        # f-ah-20261007-195812: rollback left core.hooksPath set;
+        # f-ah-20261007-200542: rollback edited a newly selected git config, not the original.
+        group, _ = self.manager.install(replace=True, retire_legacy=True, dry_run=False)
+        assert [Path(v).resolve() for v in self.hooks_in(self._gitconfig_file)] == [
+            (self.repo / 'scripts/git-hooks-global').resolve()]
+        other = self.root / 'gitconfig-later'
+        other.write_text('')
+        os.environ['GIT_CONFIG_GLOBAL'] = str(other)
+        self.manager.rollback(group)
+        assert self.hooks_in(self._gitconfig_file) == [] and other.read_text() == ''
