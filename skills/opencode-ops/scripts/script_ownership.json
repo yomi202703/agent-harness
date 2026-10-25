@@ -12,10 +12,10 @@
       "id": "client-interface",
       "lines": [
         8,
-        27
+        29
       ],
-      "excerpt": "Never build an opencode command line by hand. Code in this repo imports\n`scripts/client.py` and calls it:\n\n```python\nimport client as oc\nargv = oc.run_command(prompt, cwd=repo)\ntext = oc.run(prompt, cwd=repo)\n```\n\nThe client owns everything about opencode: the binary and its version, the\nmodel pin, the `--format json` stream, the argv, and how the run is judged.\nA caller chooses only what the run means:\n\n- `prompt`: the message. Non-empty; a harmless toy prompt for live checks.\n- `cwd`: the directory the run works in (`--dir`). Must exist; resolved\n  absolute before it goes on the argv.\n- `model`: default is the pin; pass another `provider/model` id only to fall\n  back when the free tier is throttled.\n- `agent`: e.g. `\"plan\"` for a no-edit run; default is the `build` agent.\n- `permission`: a dict inlined as `OPENCODE_PERMISSION` to restrict the run,",
-      "rule": "Shared-client use, pinned binary/model/format, cwd and input restrictions, permission serialization.",
+      "excerpt": "Never build an opencode command line by hand. Code in this repo imports\n`scripts/client.py` and calls it:\n\n```python\nimport client as oc\nargv = oc.run_command(prompt, cwd=repo)\ntext = oc.run(prompt, cwd=repo)\n```\n\nThe client owns everything about opencode: the binary and its version, the\nmodel pin, the `--format json` stream, the argv, and how the run is judged.\nA caller chooses only what the run means:\n\n- `prompt`: the message. Non-empty; a harmless toy prompt for live checks.\n- `cwd`: the directory the run works in (`--dir`). Must exist; resolved\n  absolute before it goes on the argv.\n- `model`: default is the pin; pass another `provider/model` id only to fall\n  back when the free tier is throttled.\n- `agent`: e.g. `\"plan\"` for a no-edit run; default is the `build` agent.\n- `permission`: a dict inlined as `OPENCODE_PERMISSION` to restrict the run,\n  e.g. `{\"edit\": \"deny\", \"bash\": \"deny\", \"task\": \"deny\"}`. Deny is enforced\n  even under `--auto`; the client never passes `--auto`.",
+      "rule": "Shared-client use, pinned binary/model/format, cwd and input restrictions, permission serialization, and never passing --auto.",
       "disposition": "mixed-choice-and-mechanics",
       "code_sites": [
         {
@@ -25,6 +25,10 @@
         {
           "path": "skills/opencode-ops/scripts/client.py",
           "anchor": "def permission_env("
+        },
+        {
+          "path": "skills/opencode-ops/scripts/client.py",
+          "anchor": "never passes. permission=None"
         }
       ],
       "next": "Keep choices and a minimal client example; remove fixed input constraints and argv/pin descriptions from SKILL.md."
@@ -36,7 +40,7 @@
         35
       ],
       "excerpt": "Defaults you are restricting from: the `build` agent allows everything.\n`read` is allow except `*.env` files, which are denied; `doom_loop` and\n`external_directory` (any path outside `--dir`) ask. Nothing about the\ndefaults is safe to assume twice: they are quoted from the docs in the\nmanual and re-measured when the version moves.",
-      "rule": "Permission defaults, subagent deny, unattended ask behavior and stream classification.",
+      "rule": "Quoted build-agent permission defaults (allow all, *.env read deny, doom_loop and external_directory ask) and their re-measurement on version change.",
       "disposition": "needs-enforcement-review",
       "code_sites": [
         {
@@ -96,10 +100,10 @@
       "id": "outcomes",
       "lines": [
         59,
-        67
+        68
       ],
-      "excerpt": "A caller that owns the process uses `run_command()`, checks `hole()` is\nNone, then calls `read_output()`; the common case is `run()`, which builds\nthe command and uses the same parser and classification.\n\nA returned string means the run completed with answer text, not that the\ntask did: always check the file the task had to write. Every refusal or\nfailure is `OpencodeOpsError`; `report()` is an ERROR line and a NEXT line,\nso do what NEXT says. On a non-zero exit, keep stdout and stderr and do not\nretry blindly: `hole()` names the reason (bad model, bad flag, free-tier",
-      "rule": "Low-level process parsing order and failure reporting.",
+      "excerpt": "A caller that owns the process uses `run_command()`, checks `hole()` is\nNone, then calls `read_output()`; the common case is `run()`, which builds\nthe command and uses the same parser and classification.\n\nA returned string means the run completed with answer text, not that the\ntask did: always check the file the task had to write. Every refusal or\nfailure is `OpencodeOpsError`; `report()` is an ERROR line and a NEXT line,\nso do what NEXT says. On a non-zero exit, keep stdout and stderr and do not\nretry blindly: `hole()` names the reason (bad model, bad flag, free-tier\nrefusal), and most of them do not clear on retry.",
+      "rule": "Low-level process parsing order, failure reporting and no blind retry on a non-zero exit.",
       "disposition": "mixed-choice-and-mechanics",
       "code_sites": [
         {
