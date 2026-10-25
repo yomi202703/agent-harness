@@ -3,6 +3,7 @@
 Each test is red on the failure as it happened and green once the premise holds.
 """
 import importlib.util
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -158,3 +159,34 @@ def test_a_landing_rebuilds_its_candidate_when_main_moves(tmp_path, monkeypatch)
     assert integrate.land(repo, 'guard-1') == 0 and outcomes == []
     outcomes[:] = [integrate.MAIN_MOVED] * integrate.MAIN_MOVES
     assert integrate.land(repo, 'guard-1') != 0
+
+
+def test_another_tool_cannot_write_into_the_global_hooks_directory(tmp_path):
+    # f-ah-20261005-111717, f-ah-20261005-112323: `lefthook install` in another project
+    # rewrote the pre-push in the directory global core.hooksPath named.
+    env = {**os.environ, 'GIT_CONFIG_GLOBAL': str(tmp_path / 'gitconfig'),
+           'AGENT_HARNESS_GLOBAL_HOOKS': str(tmp_path / 'hooks')}
+    run = lambda action: subprocess.run([sys.executable, ROOT / 'scripts/global_hooks.py', action],
+                                        env=env, capture_output=True, text=True)
+    assert run('install').returncode == 0
+    configured = subprocess.run(['git', 'config', '--global', '--get', 'core.hooksPath'], env=env,
+                                capture_output=True, text=True).stdout.strip()
+    hooks = Path(configured)
+    assert (hooks / 'pre-push').read_bytes() == (ROOT / 'scripts/git-hooks-global/pre-push').read_bytes()
+    for write in (lambda: (hooks / 'pre-push').write_text('call_lefthook run "pre-push"\n'),
+                  lambda: (hooks / 'pre-push').rename(hooks / 'pre-push.old'),
+                  lambda: (hooks / 'post-merge').write_text('')):
+        try:
+            write()
+        except PermissionError:
+            continue
+        raise AssertionError(f'{hooks} accepted a write from another tool')
+    assert run('check').returncode == 0
+    try:
+        (hooks).chmod(0o755)
+        (hooks / 'pre-push').chmod(0o755)
+        (hooks / 'pre-push').write_text('stub\n')
+        assert run('check').returncode == 1
+    finally:
+        for path in [hooks, *hooks.iterdir()]:
+            path.chmod(0o755)
