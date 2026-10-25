@@ -70,3 +70,8 @@ Do not add kept tests.
 ## Non-goals
 
 Changing the other start checks, the Acceptance of any row, or the state of any escalation.
+
+## Execution notes
+
+Reconciliation 180473464507f80865038c252fed403bbf6cf3ed t-ah-20261025-154856 DONE: Landed on owner word 取り込み
+
