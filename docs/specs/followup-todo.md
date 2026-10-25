@@ -202,6 +202,19 @@ Files that change: `scripts/todo_v3.py`, `harness/farm/spec.py`, `docs/specs/tod
 - `docs/failures/f-ah-20261020-184343.md`
 - `docs/failures/f-ah-20261021-153846.md`
 - `docs/failures/f-ah-20261021-162334.md`
+- `docs/failures/f-ah-20261023-121134.md`
+- `docs/failures/f-ah-20261023-122558.md`
+- `docs/failures/f-ah-20261024-135345.md`
+- `docs/failures/f-ah-20261024-162726.md`
+- `docs/failures/f-ah-20261024-192320.md`
+- `docs/failures/f-ah-20261024-193840.md`
+- `docs/failures/f-ah-20261025-175647.md`
+- `docs/failures/f-ah-20261026-020402.md`
+- `docs/failures/f-ah-20261026-033626.md`
+- `docs/failures/f-ah-20261026-033934.md`
+- `docs/failures/f-ah-20261026-034030.md`
+- `docs/failures/f-ah-20261026-040049.md`
+- `docs/failures/f-ah-20261026-040513.md`
 - `docs/human-input.jsonl`
 - `docs/specs/abandon-live-lane.md`
 - `docs/specs/admit-dropped-paths.md`
@@ -223,22 +236,33 @@ Files that change: `scripts/todo_v3.py`, `harness/farm/spec.py`, `docs/specs/tod
 - `docs/specs/herdr-agent-identity.md`
 - `docs/specs/herdr-ops-quotation-base.md`
 - `docs/specs/herdr-ops-review-roles.md`
+- `docs/specs/herdr-ops-reviewer-tests.md`
 - `docs/specs/herdr-ops-whole-tree-quotes.md`
+- `docs/specs/human-input-notify.md`
 - `docs/specs/human-input-stale.md`
 - `docs/specs/infra-failure-phase2.md`
 - `docs/specs/infra-failure-phase3.md`
 - `docs/specs/investigate-tool.md`
-- `docs/specs/multiple-main-sessions.md`
+- `docs/specs/lane-owned-not-forbidden.md`
 - `docs/specs/outside-check-material-size.md`
 - `docs/specs/overlap-lanes.md`
 - `docs/specs/owned-paths-derived.md`
 - `docs/specs/retired-skill-live-names.md`
+- `docs/specs/script-owned-chatgpt-app.md`
+- `docs/specs/script-owned-codex-ops.md`
+- `docs/specs/script-owned-deadcode.md`
+- `docs/specs/script-owned-herdr-ops.md`
+- `docs/specs/script-owned-leak-check.md`
+- `docs/specs/script-owned-opencode-ops.md`
+- `docs/specs/script-owned-work-report.md`
+- `docs/specs/script-owned-xlsx-router.md`
 - `docs/specs/session-peer-identity.md`
 - `docs/specs/skill-doc-decision-ids.md`
 - `docs/specs/spec-format-behaviour.md`
 - `docs/specs/spec-writing.md`
 - `docs/specs/start-check-git-ref.md`
 - `docs/specs/start-check-path-guess.md`
+- `docs/specs/start-check-program-body.md`
 - `docs/specs/t-ah-20261001-233739.md`
 - `docs/specs/t-ah-20261009-162134.md`
 - `docs/specs/t-ah-20261013-124717.md`
@@ -264,12 +288,18 @@ Files that change: `scripts/todo_v3.py`, `harness/farm/spec.py`, `docs/specs/tod
 - `harness/hooks/human_input_stale.py`
 - `harness/verify/receipt_run.py`
 - `scripts/check_repo_shape.py`
+- `scripts/check_superseded_citations.py`
 - `scripts/check_todo.py`
 - `scripts/new_todo.py`
 - `scripts/run_todo_done.py`
 - `scripts/todo_v3.py`
 - `skills/herdr-ops/scripts/_spec.py`
 - `skills/herdr-ops/scripts/round.py`
+- `skills/herdr-ops/scripts/tests/EVIDENCE.jsonl`
+- `skills/herdr-ops/scripts/tests/test_guards.py`
+- `skills/investigate/SKILL.md`
+- `skills/investigate/scripts/script_ownership.json`
+- `tests/test_failure_guards.py`
 
 ## Acceptance
 
@@ -280,3 +310,6 @@ The command clones HEAD into a temporary directory and works only there. In the 
 ## Execution notes
 
 On 2026-10-26 the owner said 「受け入れテスト書き換えて」. The controller adjusted Acceptance (docs/specs/todo-v3.md section 2.6): the clone now checks out its HEAD as `main`, because landing preflight refuses any other branch and the earlier clone inherited the lane branch. The owner abandoned lane 134605-1; its implementation is kept on branch `keep/134605-1` (e788c650) and can be merged into the next lane instead of being rebuilt.
+
+Owned paths re-derived on readmission: Acceptance adjusted after lane 134605-1 was abandoned; re-derive ownership before a new lane opens.
+
