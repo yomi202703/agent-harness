@@ -168,8 +168,15 @@ class Controller:
         if any(Path(script).name == "todo_v3.py" and command == "acceptance-missing"
                for script, command in zip(tokens, tokens[1:])):
             return dict(reason="acceptance-missing", detail={**detail, "placeholder": placeholder})
+        # Each word is kept with its raw text, so words outside an interpreter
+        # program yield the same tokens as before, escapes included.
+        lexer = shlex.shlex(acceptance, posix=True)
+        lexer.whitespace_split, lexer.commenters = True, ""
+        argv, start = [], 0
         try:
-            argv = shlex.split(acceptance)
+            for word in lexer:
+                argv.append((word, acceptance[start:lexer.instream.tell()]))
+                start = lexer.instream.tell()
         except ValueError:
             pass  # Keep the existing checks when shell quoting is incomplete.
         else:
@@ -180,7 +187,7 @@ class Controller:
             # It holds the options that take a value: python `-O` is a bare flag.
             interpreter = ()
             program = value = False
-            for word in argv:
+            for word, raw in argv:
                 if program:
                     program = False
                     continue
@@ -197,7 +204,7 @@ class Controller:
                 elif name in ("bash", "sh", "zsh"):
                     interpreter = ("-o", "-O", "+o", "+O")
                 # Preserve the existing path heuristics for all other argv words.
-                tokens.extend(re.findall(r'''[^\s'"`]+''', word))
+                tokens.extend(re.findall(r'''[^\s'"`]+''', raw))
         scope = V.sections(V.read_spec(self.root, row["spec"]).text)["Scope"]
         for token in tokens:
             # The value side of `key=value` is judged as its own token.
