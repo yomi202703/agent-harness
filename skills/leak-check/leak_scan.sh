@@ -9,6 +9,10 @@
 #   sh leak_scan.sh --files-from <f>    # 旧 hook 互換: path 一覧(中身は作業ツリー)
 #   sh leak_scan.sh doctor         # この repo の gate の配線を読む(hook 解決・identity・宣言ファイル・opt-out)。変更しない
 #   sh leak_scan.sh install [--copy]  # 配線する: core.hooksPath(--copy なら .git/hooks へ cp+chmod)・global denylist の初期化・doctor
+# Run scans in the target repository; its Git context and denylist apply.
+# Refusals print ERROR and NEXT as well as the existing GATE verdict.
+# Only a rerun after repair can clear a failure; unread content is not a pass.
+# The emergency hook bypass is git commit --no-verify.
 #
 # 検出(高信号・保守側=疑わしきは warn/fail に倒す):
 #   [SECRET]   API key/token・sk-/ghp_/AKIA・PEM 秘密鍵・api_key= 形       → fail(exit 1)
@@ -81,6 +85,7 @@
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 mode="${1:---auto}"
+refuse() { printf 'ERROR: %s\nNEXT: %s\n' "$1" "$2"; }
 
 # ── doctor / install ── gate の配線を読む・配線する。走査はしない。
 # 以前は reference/gitignore-allowlist.md の手順 3-4 と operating-notes.md「hook の解決」が
@@ -97,12 +102,12 @@ abs_under() { # path base ── 相対 path を base に貼る。`~/` は git �
 d_fail=0; d_warn=0
 d_ok()   { printf '  ok    %s\n' "$1"; }
 d_warn() { d_warn=$((d_warn+1)); printf '  warn  %s\n' "$1"; }
-d_bad()  { d_fail=$((d_fail+1)); printf '  FAIL  %s\n' "$1"; }
+d_bad()  { d_fail=$((d_fail+1)); printf '  FAIL  %s\n' "$1"; refuse 'leak-check wiring is incomplete' "$1"; }
 
 doctor() {
   top="$(git rev-parse --show-toplevel 2>/dev/null)"
-  [ -z "$top" ] && { echo "DOCTOR: error (git repo の外 ── 配線を読む対象がない)"; return 2; }
-  cd "$top" || return 2
+  [ -z "$top" ] && { refuse 'doctor requires a Git repository' 'run leak_scan.sh doctor from the target repository'; echo "DOCTOR: error (git repo の外 ── 配線を読む対象がない)"; return 2; }
+  cd "$top" || { refuse 'cannot enter target repository' 'restore repository access and rerun doctor'; return 2; }
   gitdir="$(git rev-parse --absolute-git-dir 2>/dev/null)"
   gitcommon="$(cd "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null && pwd)"
   linked=no; [ -n "$gitdir" ] && [ -n "$gitcommon" ] && [ "$gitdir" != "$gitcommon" ] && linked=yes
@@ -189,23 +194,25 @@ doctor() {
 
 install_gate() { # [--copy]
   copy=0
-  case "${1:-}" in --copy) copy=1 ;; "") : ;; *) echo "install: 未知の引数 $1(受けるのは --copy だけ)"; return 2 ;; esac
+  [ "$#" -le 1 ] || { refuse 'too many install arguments' 'run leak_scan.sh install [--copy]'; return 2; }
+  case "${1:-}" in --copy) copy=1 ;; "") : ;; *) refuse 'unknown install argument' 'run leak_scan.sh install [--copy]'; return 2 ;; esac
   top="$(git rev-parse --show-toplevel 2>/dev/null)"
-  [ -z "$top" ] && { echo "INSTALL: error (git repo の外 ── 先に git init)"; return 2; }
-  cd "$top" || return 2
+  [ -z "$top" ] && { refuse 'install requires a Git repository' 'enter the target repository or initialize it with git init'; echo "INSTALL: error (git repo の外 ── 先に git init)"; return 2; }
+  cd "$top" || { refuse 'cannot enter target repository' 'restore repository access and rerun install'; return 2; }
   want="$(cd "$here/hooks" && pwd -P)"
   if [ "$copy" = 1 ]; then
     # cp + chmod +x。更新が届かないので既定ではない ── 別 tool が hooksPath を持つ repo 向け。
     hooksdir="$(abs_under "$(git rev-parse --git-path hooks 2>/dev/null)" "$top")"
-    mkdir -p "$hooksdir"
+    mkdir -p "$hooksdir" || { refuse 'cannot create hooks directory' 'restore hook directory permissions and rerun install'; return 1; }
     for h in pre-commit pre-push; do
       f="$hooksdir/$h"
       if [ -f "$f" ] && ! grep -q 'leak' -- "$f" 2>/dev/null; then
         echo "install: $h は別 tool の hook が名前を取っている($(rel_home "$f"))── 上書きしない。その hook から leak-check の hooks/$h を呼ぶ"
+        refuse 'another tool owns the hook' "call leak-check hooks/$h from the existing hook and rerun doctor"
         return 1
       fi
     done
-    for h in pre-commit pre-push; do cp "$here/hooks/$h" "$hooksdir/$h" && chmod +x "$hooksdir/$h" || return 1; done
+    for h in pre-commit pre-push; do cp "$here/hooks/$h" "$hooksdir/$h" && chmod +x "$hooksdir/$h" || { refuse 'cannot install hook' 'restore hook file access and rerun install --copy'; return 1; }; done
     echo "install: hooks を $(rel_home "$hooksdir") へ cp + chmod +x(更新は届かない ── 既定は core.hooksPath)"
   else
     cur="$(git config --local --get core.hooksPath 2>/dev/null)"
@@ -216,29 +223,32 @@ install_gate() { # [--copy]
         echo "install: core.hooksPath は既に $(rel_home "$curdir") で、leak-check へ委譲する hook が在る ── 触らない"
       else
         echo "install: core.hooksPath が既に $(rel_home "$curdir")(leak-check ではない)── 上書きしない。その hook から leak-check の hooks を呼ぶか、--copy で .git/hooks へ置く"
+        refuse 'another tool owns core.hooksPath' 'call leak-check hooks from the existing hooks and rerun doctor'
         return 1
       fi
     else
-      git config core.hooksPath "$want" || return 1
+      git config core.hooksPath "$want" || { refuse 'cannot configure core.hooksPath' 'restore Git configuration access and rerun install'; return 1; }
       echo "install: git config core.hooksPath $(rel_home "$want")"
     fi
   fi
   if [ ! -f "$here/.leak-denylist" ] && [ -f "$here/.leak-denylist.example" ]; then
-    cp "$here/.leak-denylist.example" "$here/.leak-denylist" && echo "install: global denylist を .leak-denylist.example から作成 ── 語(実名・勤務先)は owner が書く"
+    cp "$here/.leak-denylist.example" "$here/.leak-denylist" || { refuse 'cannot initialize global denylist' 'restore skill directory access and rerun install'; return 1; }
+    echo "install: global denylist を .leak-denylist.example から作成 ── 語(実名・勤務先)は owner が書く"
   fi
   echo ""
   doctor
 }
 
 case "$mode" in
-  doctor) doctor; exit $? ;;
+  doctor) [ "$#" = 1 ] || { refuse 'doctor takes no arguments' 'run leak_scan.sh doctor'; exit 2; }; doctor; exit $? ;;
   install) shift; install_gate "$@"; exit $? ;;
 esac
 
 # Keep scans free of shell here-documents and filesystem record transport.
 # -B prevents bytecode writes; -I -S exclude startup hooks and user imports.
 PY="$(command -v python3 || command -v python)"
-[ -z "$PY" ] && { echo "GATE: error (python3/python 不在 ── leak_scan を動かせない)"; exit 2; }
+[ -z "$PY" ] && { refuse 'Python is unavailable' 'install python3 on PATH and rerun the scan'; echo "GATE: error (python3/python 不在 ── leak_scan を動かせない)"; exit 2; }
+[ -r "$here/leak_scan.py" ] || { refuse 'scanner implementation is unreadable' 'restore leak_scan.py beside leak_scan.sh and rerun the scan'; echo 'GATE: error (scanner implementation unavailable)'; exit 2; }
 # Apply an additional read-only boundary where macOS permits it. An outer
 # deny-default sandbox can forbid sandbox_apply;
 # probe with no scan work so refusal cannot suppress a verdict or run it twice.

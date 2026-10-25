@@ -2,8 +2,10 @@
 """ACC-1..4 evidence on macOS; fixtures are authored before sandboxed scans.
 
 Run: python3 skills/leak-check/tests/no_writes.py [--large]
-The base scanner is read directly from the admitted revision. Compare complete
-stdout, stderr and status, then repeat the candidate with file writes denied.
+The base scanner is read directly from the admitted revision. Compare stdout
+apart from the ERROR/NEXT additions required by script-owned-leak-check.md,
+and exact stderr/status. Compare the candidate's complete output with and
+without file writes denied.
 Both allow-default and deny-default outer profiles are exercised.
 The sandbox applies to every descendant; controls prove denied creation, write
 opens, truncation, rename, deletion and network access. stdout and
@@ -78,6 +80,20 @@ def repo(path):
 
 def result(p):
     return p.returncode, p.stdout, p.stderr
+
+
+def historical_result(p):
+    # Only the newly required diagnostic lines, including recursive child
+    # diagnostics prefixed with their submodule path, may differ from BASE.
+    stdout = b''.join(line for line in p.stdout.splitlines(keepends=True)
+                      if not line.startswith((b'ERROR:', b'NEXT:'))
+                      and not (line.startswith(b'    ') and
+                               (b'/ ERROR:' in line or b'/ NEXT:' in line)))
+    return p.returncode, stdout, p.stderr
+
+
+def compatible(candidate, baseline):
+    assert historical_result(candidate) == result(baseline), (result(baseline), result(candidate))
 
 
 def scan(repo, args, *, scanner=SCAN, denied=False, env=None):
@@ -171,9 +187,11 @@ def compatibility(work, baseline, evidence):
         for i, args in enumerate(modes):
             base = scan(r, args, scanner=baseline)
             assert not base.stderr, result(base)
+            candidate = scan(r, args)
+            compatible(candidate, base)
             for denied in BOUNDARIES:
                 p = scan(r, args, denied=denied)
-                assert result(p) == result(base), (label, args, denied, result(base), result(p))
+                assert result(p) == result(candidate), (label, args, denied, result(candidate), result(p))
                 evidence.record(f'compat-{label}-{i}-{denied}', p)
 
     matrix('committed')  # auto fallback; staged empty
@@ -201,9 +219,11 @@ def compatibility(work, baseline, evidence):
             modes.append(['safe.md'])
         for i, args in enumerate(modes):
             base = scan(clean, args, scanner=baseline)
+            candidate = scan(clean, args)
+            compatible(candidate, base)
             for denied in BOUNDARIES:
                 p = scan(clean, args, denied=denied)
-                assert result(p) == result(base), (args, empty, result(base), result(p))
+                assert result(p) == result(candidate), (args, empty, result(candidate), result(p))
                 evidence.record(f'compat-clean-{empty}-{i}-{denied}', p)
 
 
@@ -222,9 +242,11 @@ def submodules(work, baseline, evidence):
     records.write_bytes(git(parent, 'ls-files', '-s', '-z'))
     for i, args in enumerate([[], ['--auto'], ['--tracked'], ['--records-from', str(records)]]):
         base = scan(parent, args, scanner=baseline)
+        candidate = scan(parent, args)
+        compatible(candidate, base)
         for denied in BOUNDARIES:
             p = scan(parent, args, denied=denied)
-            assert result(p) == result(base), (args, result(base), result(p))
+            assert result(p) == result(candidate), (args, result(candidate), result(p))
             assert b'[SUBMODULE]' in p.stdout
             evidence.record(f'recurse-{i}-{denied}', p)
     # staged recursion, including a leak inside the recorded commit.
@@ -235,8 +257,10 @@ def submodules(work, baseline, evidence):
     git(parent, 'update-index', '--cacheinfo', f'160000,{leak_oid},sub')
     for denied in BOUNDARIES:
         base = scan(parent, ['--staged'], scanner=baseline)
+        candidate = scan(parent, ['--staged'])
+        compatible(candidate, base)
         p = scan(parent, ['--staged'], denied=denied)
-        assert result(p) == result(base), (result(base), result(p))
+        assert result(p) == result(candidate), (result(candidate), result(p))
         evidence.record(f'recurse-leak-{denied}', p)
     git(parent, 'update-index', '--cacheinfo', f'160000,{oid},sub')
 
