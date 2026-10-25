@@ -102,7 +102,7 @@ abs_under() { # path base ── 相対 path を base に貼る。`~/` は git �
 d_fail=0; d_warn=0
 d_ok()   { printf '  ok    %s\n' "$1"; }
 d_warn() { d_warn=$((d_warn+1)); printf '  warn  %s\n' "$1"; }
-d_bad()  { d_fail=$((d_fail+1)); printf '  FAIL  %s\n' "$1"; refuse 'leak-check wiring is incomplete' "$1"; }
+d_bad()  { d_fail=$((d_fail+1)); printf '  FAIL  %s\n' "$1"; refuse 'leak-check wiring is incomplete' "${2:-$1}"; }  # desc [move]
 
 doctor() {
   top="$(git rev-parse --show-toplevel 2>/dev/null)"
@@ -144,9 +144,11 @@ doctor() {
       "$HOME/.claude/skills/leak-check/leak_scan.sh"; do
     [ -f "$cand" ] && { scan="$cand"; break; }
   done
-  if [ -z "$scan" ]; then d_bad "scanner: hook の候補列に leak_scan.sh が無い ── hook は commit/push を止める(検査できない = 安全ではない)"
+  if [ -z "$scan" ]; then d_bad "scanner: hook の候補列に leak_scan.sh が無い ── hook は commit/push を止める(検査できない = 安全ではない)" \
+    'put leak-check leak_scan.sh beside the hooks directory or at skills/leak-check/ or ~/.claude/skills/leak-check/, then rerun doctor'
   elif grep -q -- '--records-from' "$scan" 2>/dev/null; then d_ok "scanner: $(rel_home "$scan")(--records-from 対応)"
-  else d_bad "scanner: $(rel_home "$scan") は古い(--records-from 非対応)── pre-push は push を止める"; fi
+  else d_bad "scanner: $(rel_home "$scan") は古い(--records-from 非対応)── pre-push は push を止める" \
+    "replace $(rel_home "$scan") with the current leak-check leak_scan.sh, then rerun doctor"; fi
 
   # identity ── pre-commit と同じ判定。email そのものは印字しない
   email="$(git config user.email 2>/dev/null)"; allow="$(git config --get leak-check.allowEmail 2>/dev/null)"
