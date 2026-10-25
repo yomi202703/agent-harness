@@ -58,6 +58,9 @@ NEXT = {
                   "use permission_env() for the process environment and deny task "
                   "access (unattended child permissions are not verified); "
                   "inspect `opencode debug agent <agent>` in the run directory",
+    "probe": "run `opencode debug agent <agent>` in the run directory with the run "
+             "environment; fix the agent name or project config it reports, or "
+             "re-measure the manual if its output is not the measured shape",
     "auth": "ask the owner to run `opencode auth login` once; nothing here signs in",
     "origin-refused": "the free tier refused this client origin, not the quota: "
                       "wait, retry once; if it repeats, fall back to a paid model. "
@@ -210,13 +213,13 @@ def _check_unattended_rules(rules):
     whether an unattended permission is safe.
     """
     if not isinstance(rules, list) or not rules:
-        raise OpencodeOpsError("permission", "resolved agent has no permission rule list")
+        raise OpencodeOpsError("probe", "resolved agent has no permission rule list")
     for rule in rules:
         if (not isinstance(rule, dict)
                 or any(not isinstance(rule.get(k), str) or not rule[k]
                        for k in ("permission", "pattern", "action"))
                 or rule["action"] not in {"allow", "deny", "ask"}):
-            raise OpencodeOpsError("permission", "unrecognized resolved permission rule")
+            raise OpencodeOpsError("probe", "unrecognized resolved permission rule")
     if not any(r["permission"] == r["pattern"] == "*" and r["action"] != "ask"
                for r in rules):
         raise OpencodeOpsError("permission", "unmatched tools have no explicit allow/deny fallback")
@@ -259,16 +262,16 @@ def check_permissions(bin=BIN, *, cwd, agent, env, timeout=30):
                               capture_output=True, text=True, timeout=timeout,
                               stdin=subprocess.DEVNULL, check=False)
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise OpencodeOpsError("permission", f"cannot resolve agent permissions: {exc}") from exc
+        raise OpencodeOpsError("probe", f"cannot resolve agent permissions: {exc}") from exc
     if proc.returncode != 0:
-        raise OpencodeOpsError("permission", f"permission probe exited {proc.returncode}: "
+        raise OpencodeOpsError("probe", f"permission probe exited {proc.returncode}: "
                                f"{(proc.stderr or proc.stdout).strip()[:400]}")
     try:
         resolved = json.loads(proc.stdout)
     except ValueError as exc:
-        raise OpencodeOpsError("permission", "permission probe did not return JSON") from exc
+        raise OpencodeOpsError("probe", "permission probe did not return JSON") from exc
     if not isinstance(resolved, dict) or resolved.get("name") != agent:
-        raise OpencodeOpsError("permission", f"permission probe did not resolve agent {agent!r}")
+        raise OpencodeOpsError("probe", f"permission probe did not resolve agent {agent!r}")
     _check_unattended_rules(resolved.get("permission"))
 
 
