@@ -69,6 +69,8 @@ def inventory(root: Path) -> dict:
             start, end = rule["lines"]
             if not 1 <= start <= end <= len(lines) or "\n".join(lines[start - 1:end]) != rule["excerpt"]:
                 raise ValueError(f"{name}:{rule['id']}: excerpt no longer matches")
+            if not rule["code_sites"]:
+                raise ValueError(f"{name}:{rule['id']}: no candidate code site")
             for ref in rule["code_sites"]:
                 code = (root / ref["path"]).read_text(encoding="utf-8")
                 if ref["anchor"] not in code:

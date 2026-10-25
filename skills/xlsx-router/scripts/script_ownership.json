@@ -62,11 +62,11 @@
       "code_sites": [
         {
           "path": "skills/xlsx-router/scripts/xlsx_artifact.sh",
-          "anchor": "sheets"
+          "anchor": "$OUT/manifest.md"
         },
         {
           "path": "skills/xlsx-router/scripts/xlsx_read.py",
-          "anchor": "def "
+          "anchor": "def parse_args("
         }
       ],
       "next": "Provide a manifest/format-aware reader with bounded JSONL access rather than depending on a never-load-whole prose instruction; keep deciding whether layout matters."

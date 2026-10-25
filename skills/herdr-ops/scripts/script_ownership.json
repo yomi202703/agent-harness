@@ -21,7 +21,7 @@
       "code_sites": [
         {
           "path": "skills/herdr-ops/scripts/pin_check.py",
-          "anchor": "def "
+          "anchor": "VERB = \"pin_check\""
         },
         {
           "path": "skills/herdr-ops/scripts/deny_delegation.py",
@@ -58,7 +58,7 @@
         },
         {
           "path": "skills/herdr-ops/scripts/_reports.py",
-          "anchor": "def "
+          "anchor": "def complete("
         }
       ],
       "next": "Remove the Held by code catalogue; preserve JSON stdout while adding the required ERROR/NEXT stderr contract at common error boundaries."
@@ -75,7 +75,7 @@
       "code_sites": [
         {
           "path": "skills/herdr-ops/scripts/deliver.py",
-          "anchor": "def "
+          "anchor": "def send_prompt("
         },
         {
           "path": "skills/herdr-ops/scripts/deny_herdr_commands.py",
@@ -108,11 +108,11 @@
         },
         {
           "path": "skills/herdr-ops/scripts/deliver.py",
-          "anchor": "answer_id"
+          "anchor": "\"answer_record\""
         },
         {
           "path": "skills/herdr-ops/scripts/_worker_failure.py",
-          "anchor": "NEXT"
+          "anchor": "INFRASTRUCTURE_HELD = "
         }
       ],
       "next": "Move deterministic process descriptions to executable help; remove stale v2 quotation/owner-answer descriptions while preserving current Spec behavior."
@@ -137,7 +137,7 @@
         },
         {
           "path": "skills/herdr-ops/scripts/outside_check.py",
-          "anchor": "def "
+          "anchor": "def material_sections("
         }
       ],
       "next": "Remove repeated orchestration implementation; retain decisions about the meaning of a defect."
@@ -158,7 +158,7 @@
         },
         {
           "path": "skills/herdr-ops/scripts/outside_check.py",
-          "anchor": "def "
+          "anchor": "def requested_sections("
         }
       ],
       "next": "Review overlapping recovery/material prose by paragraph before removing it; code owns transport/retry behavior."

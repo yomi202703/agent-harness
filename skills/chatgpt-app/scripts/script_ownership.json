@@ -109,15 +109,15 @@
       "code_sites": [
         {
           "path": "skills/chatgpt-app/scripts/ask.py",
-          "anchor": "1200"
+          "anchor": "DEFAULT_TIMEOUT = 1200"
         },
         {
           "path": "skills/chatgpt-app/scripts/agent.py",
-          "anchor": "deadline"
+          "anchor": "\"deadline\": started + timeout"
         },
         {
           "path": "skills/chatgpt-app/scripts/ask.py",
-          "anchor": "effort"
+          "anchor": "DEFAULT_EFFORT = "
         }
       ],
       "next": "Remove numeric defaults and timing mechanics from SKILL.md; retain choosing effort keep when meaningful."
@@ -163,11 +163,11 @@
         },
         {
           "path": "skills/chatgpt-app/scripts/ask.py",
-          "anchor": "fetch"
+          "anchor": "def fetch_conversation("
         },
         {
           "path": "skills/chatgpt-app/scripts/ask.py",
-          "anchor": "reply"
+          "anchor": "def arm_reply_guard("
         }
       ],
       "next": "Expose interface facts in executable help; keep the question/follow-up choice in SKILL.md."
@@ -188,7 +188,7 @@
         },
         {
           "path": "skills/chatgpt-app/scripts/ask.py",
-          "anchor": "9336"
+          "anchor": "MANAGED_PORTS = ("
         }
       ],
       "next": "Remove repeated managed-runtime configuration and owner-command refusal prose; retain whether to show an issued conversation."
@@ -209,7 +209,7 @@
         },
         {
           "path": "skills/chatgpt-app/scripts/ask.py",
-          "anchor": "reap"
+          "anchor": "def reap_once("
         }
       ],
       "next": "Keep repair references conditional; point code callers at client docstrings and remove lifecycle details."

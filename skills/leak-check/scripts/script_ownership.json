@@ -95,7 +95,7 @@
         },
         {
           "path": "skills/leak-check/scripts/collect.py",
-          "anchor": "rescan"
+          "anchor": "\"--rescan\""
         }
       ],
       "next": "Keep the semantic choice of outcome; remove option/value grammar and ensure every review refusal includes NEXT."
