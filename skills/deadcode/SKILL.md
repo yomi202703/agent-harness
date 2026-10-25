@@ -5,14 +5,8 @@ description: Scan a git worktree for dead-code candidates with installed Python 
 
 # deadcode
 
-Run when asked to audit unused code or scripts, before a cleanup pass, or after a change leaves suspicious dependents. Start from the repository root:
+Choose this skill for an unused-code audit, a cleanup request, or suspicious dependents left by a change. The [CLI](scripts/deadcode.py) exposes scanning, batch verification and reporting through `--help`.
 
-```sh
-python3 skills/deadcode/scripts/deadcode.py scan . --json skills/deadcode/_dev/scan.json
-```
+Judge static evidence against dynamic dispatch, framework conventions and external consumers. Confidence sets review priority; it does not establish that deletion is safe. Preserve uncertain entrypoints and decide whether a test-only contract or an unlinked reference still serves a purpose.
 
-The scanner's `--help` owns options and detection rules. Read detector statuses before findings: `not_run` is a coverage gap, never a clean result. Each finding includes a subject, detector evidence and a confidence rule. Confidence ranks review order; it is not proof that deletion is safe. The reference finder distinguishes `orphan` from `test-only`, with literal references as evidence; implicit framework wiring and external consumers remain a session judgment.
-
-Read [reference/protocol.md](reference/protocol.md) before acting on a scan. Investigate the candidate in context, select a small batch and the repository's existing verification commands, and preserve uncertain entrypoints. Read [reference/consolidation.md](reference/consolidation.md) when choosing a detector for an uncovered language or interpreting the survey's overlaps.
-
-This skill never deletes, installs a detector, or claims coverage of units no installed adapter covers. It does not establish stale CI jobs, Python unused package dependencies, or semantic reachability of arbitrary shell scripts. A scan cannot see private consumers outside the root. The trial in `_dev/trial-agent-harness.md` records evidence from this repository without applying cleanup.
+Choose a small reversible batch sharing one reason and verification scope, and the repository's existing checks that exercise its wiring. Decide which candidates to retain and explain their contracts. The [triage reference](reference/protocol.md) develops these caller choices. Choose whether an uncovered language warrants another detector using the [survey](reference/consolidation.md); semantic reachability remains a caller judgment.
