@@ -194,7 +194,6 @@ doctor() {
 
 install_gate() { # [--copy]
   copy=0
-  [ "$#" -le 1 ] || { refuse 'too many install arguments' 'run leak_scan.sh install [--copy]'; return 2; }
   case "${1:-}" in --copy) copy=1 ;; "") : ;; *) refuse 'unknown install argument' 'run leak_scan.sh install [--copy]'; return 2 ;; esac
   top="$(git rev-parse --show-toplevel 2>/dev/null)"
   [ -z "$top" ] && { refuse 'install requires a Git repository' 'enter the target repository or initialize it with git init'; echo "INSTALL: error (git repo の外 ── 先に git init)"; return 2; }
@@ -240,7 +239,7 @@ install_gate() { # [--copy]
 }
 
 case "$mode" in
-  doctor) [ "$#" = 1 ] || { refuse 'doctor takes no arguments' 'run leak_scan.sh doctor'; exit 2; }; doctor; exit $? ;;
+  doctor) doctor; exit $? ;;
   install) shift; install_gate "$@"; exit $? ;;
 esac
 

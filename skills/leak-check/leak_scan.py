@@ -88,9 +88,7 @@ if mode in ('--tracked', '--staged', '--auto'):
 elif mode in ('--records-from', '--files-from'):
     src_pref = 'object' if mode == '--records-from' else 'worktree'
     fmt = 'records' if mode == '--records-from' else 'names'
-    if len(args) != 2:
-        enum_error(f'{mode} requires one list file')
-    path = args[1]
+    path = args[1] if len(args) > 1 else '/dev/null'
     try:
         with open(path, 'rb') as stream:
             raw = stream.read()
