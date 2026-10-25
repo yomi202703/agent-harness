@@ -28,6 +28,8 @@ whole disk. ISOLATED restricts reads too: isolated_profile(name, home=,
 writable=, readable=) writes a profile in the home the run loads, selected by
 exec_argv(access=ISOLATED, profile=name, home=). The caller owns that process
 and removes its profile afterwards; run_exec() refuses ISOLATED.
+Under any sandbox, a path outside cwd fails quietly, so a caller keeps the
+run's inputs and outputs inside cwd.
 
 Every refusal and failure is a CodexOpsError whose report() is an ERROR line
 and a NEXT line. Measured facts and their dates are in
