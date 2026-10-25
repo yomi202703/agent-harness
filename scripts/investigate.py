@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compose owner-started investigation briefs, run two readers, and check citations."""
+"""Compose owner-started briefs, run investigation readers and a Spec writer, and check citations."""
 
 from __future__ import annotations
 
@@ -489,12 +489,13 @@ def run_spec(directory, root, name):
             destination.parent.mkdir(parents=True, exist_ok=True)
             # Exclusive creation also protects against a destination appearing
             # while Claude runs. Never replace an existing file.
-            with destination.open("xb") as output:
-                try:
+            output = destination.open("xb")
+            try:
+                with output:
                     output.write(content)
-                except OSError:
-                    destination.unlink()
-                    raise
+            except OSError:
+                destination.unlink()
+                raise
         status["state"] = "completed"
     except Exception as exc:
         status.update(state="failed", reason=str(exc))
