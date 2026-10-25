@@ -3,7 +3,7 @@
 
 Finding lines may append ` same_theme_as: R:I <label>`, one space apart, the
 label last; --prior-findings supplies the JSON list of existing earlier ids
-(`id` and `finding`). The label is exactly one of (d-ah-20261010-130955):
+(`id` and `finding`). The label is exactly one of (d-ah-20261010-130955, superseded by d-ah-20261010-161500, d-ah-20261013-124703, d-ah-20261013-210432, d-ah-20261019-215321, d-ah-20261016-180016):
 
 - `left_behind`: the earlier finding's defect is still there after the fix round
   meant to close it; the session changes its approach (d-ah-20261018-042134);

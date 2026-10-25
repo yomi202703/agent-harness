@@ -39,6 +39,20 @@ def doctor(root: Path) -> int:
     return completed.returncode
 
 
+def protected_copy_problems() -> list[str]:
+    """When global core.hooksPath names the read-only copy, it must match this tree."""
+    import global_hooks
+    configured = subprocess.run(["git", "config", "--global", "--get", "core.hooksPath"],
+                                capture_output=True, text=True).stdout.strip()
+    copy = global_hooks.copy_dir()
+    if not configured or Path(configured).expanduser().resolve() != copy.resolve():
+        return []
+    found = global_hooks.problems(global_hooks.SOURCE, copy)
+    for line in found:
+        print(f"FAIL global hooks: {line} (python3 scripts/global_hooks.py install)")
+    return found
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("--root", type=Path, default=ROOT, help="the tree to read (default: this repository)")
@@ -49,6 +63,8 @@ def main(argv: list[str] | None = None) -> int:
         print("NEXT: pass --root the tree whose leak gate is to be read.", file=sys.stderr)
         return 2
     code = doctor(root)
+    if code == 0 and root == ROOT and protected_copy_problems():
+        code = 1
     if code == 0:
         print("LEAK-WIRING-OK")
     elif code == 1:

@@ -450,8 +450,16 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                         if not matches:
                             error("question_not_found", "key must identify a question for this target", exit_code=2)
                         value = max(matches, key=lambda a: a["sequence"])
-                        if value["answer"] != text:
+                        if value["answer"] != text and not args.owner_answer:
                             error("answer_conflict", "recorded answer text cannot be changed on replay", exit_code=2)
+                        if value["answer"] != text:
+                            # The owner's own words supersede a wrong recorded answer:
+                            # a new record with the next sequence, never an edit of the
+                            # old one, so replays carry the owner's (f-ah-20261025-182101).
+                            replaying = False
+                            value = R.record_answer(directory, ledger["run_id"], {
+                                "question_key": value["question_key"], "event_id": value["question_event"],
+                                "attempt_id": value["attempt_id"], "kind": value["question_kind"]}, text)
             delivery.recorded(directory, value)
             text = R.answer_prompt(value)
         except R.RunIdentityMismatch as exc:

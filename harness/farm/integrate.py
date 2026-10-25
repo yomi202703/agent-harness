@@ -672,6 +672,34 @@ def run_acceptance(repo: Path, commit: str, acceptance
     return results, problems + remove_checkout(repo, scratch, tree_dir)
 
 
+def ignored_shape_entries(tree_dir: Path) -> list[str]:
+    """Create the drawn shape entries git ignores, empty, as a lane worktree has them.
+
+    A fresh checkout holds no ignored entry, so check_repo_shape.py, which
+    requires them on disk (d-ah-20261014-121625), failed on every candidate
+    while it passed in the lane (f-ah-20261020-145435). Only ignored, absent
+    entries are made; nothing tracked is touched.
+    """
+    spec = importlib.util.spec_from_file_location("farm_repo_shape", HERE.parents[1] / "scripts/check_repo_shape.py")
+    shape = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = shape  # its dataclasses look themselves up there
+    spec.loader.exec_module(shape)
+    made = []
+    for entry in shape.REQUIRED:
+        relative = entry.rstrip("/")
+        path = tree_dir / relative
+        # A trailing slash lets a directory-only pattern such as `data/` match.
+        if path.exists() or path.is_symlink() or not shape.is_ignored(tree_dir, entry):
+            continue
+        if entry.endswith("/"):
+            path.mkdir(parents=True)
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        made.append(entry)
+    return made
+
+
 def _accept(repo: Path, commit: str, acceptance, tree_dir: Path,
             results: list[dict]) -> list[str]:
     tree = git(repo, "rev-parse", f"{commit}^{{tree}}").strip()
@@ -699,6 +727,7 @@ def _accept(repo: Path, commit: str, acceptance, tree_dir: Path,
                                  untracked=True)
     if problems:
         return [f"after checkout: {p}" for p in problems]
+    ignored_shape_entries(tree_dir)
     for entry in acceptance:
         print(f"integrate: acceptance {entry.name} on the candidate: "
               f"{' '.join(entry.command)}", flush=True)
@@ -808,111 +837,154 @@ def finish_landing(repo, lane, head, args, commit=None):
     return close_landed(repo, lane)
 
 
+MAIN_MOVES = 3
+
+
 def land(repo: Path, lane: str, args=None) -> int:
     with integration_lock(repo) as holder:
         if holder is not None:
             print(f"integrate: another landing holds the integration lock "
                   f"({holder}); {lane} was not landed", file=sys.stderr)
             return EXIT_BUSY
-        issues, head = gather_issues(repo, lane)
-        if issues:
-            return refuse(lane, issues)
-        assert head is not None
-        registry_mod = _load("registry")
-        entry = registry_mod.find(registry_mod.registry_path(repo), lane)
-        contract = _load("contract").load(repo / entry.contract)
-        try:
-            spec = _load("spec")
-            if args is not None and spec.binding(repo, contract, entry) is not None:
-                if args.outcome is None:
-                    args.outcome = "DONE"
-                if args.note is None:
-                    args.note = f"Landed {lane} at {head}"
-            spec.preflight(repo, contract, entry, head, args)
-        except (ValueError, OSError) as exc:
-            return refuse(lane, [f"(h) {exc}"])
-        main = main_head(repo)
-        if is_landed(repo, main, head):
-            if _load("spec").enabled(repo):
-                return finish_landing(repo, lane, head, args)
-            return already_landed(lane, head, main)
-        stale = is_stale(repo, main, head)
-        print(f"integrate: {lane} passes every check at {head[:12]}"
-              + (f"; ready against an older main, revalidating on {main[:12]}"
-                 if stale else ""))
+        # Controller and queue commits do not take this lock, so main may move
+        # while the candidate's acceptance runs (f-ah-20261024-193840).
+        for _ in range(MAIN_MOVES):
+            result = land_once(repo, lane, args)
+            if result is not MAIN_MOVED:
+                return result
+            print(f"integrate: main moved while {lane}'s candidate was checked; "
+                  f"rebuilding it on the new main", flush=True)
+        return refuse(lane, [f"main moved {MAIN_MOVES} times during the landing"])
 
-        try:
-            built = build_candidate(repo, lane, main, head)
-        except ValueError as exc:
-            return refuse(lane, [str(exc)])
-        if isinstance(built, str):
-            return combine_refused(repo, lane, built, landing=True)
-        tree, commit = built
-        print(f"integrate: candidate {commit[:12]} (tree {tree[:12]}) = main "
-              f"{main[:12]} + {lane} {head[:12]}", flush=True)
 
-        registry_mod = _load("registry")
-        contract = _load("contract").load(
-            repo / registry_mod.find(registry_mod.registry_path(repo), lane).contract)
-        receipts_mod = _load("receipts")
-        try:
-            earlier = earlier_acceptance(repo, lane, main, changed_paths(repo, main, commit))
-        except (ValueError, OSError, KeyError) as exc:
-            return refuse(lane, [f"earlier acceptance: {exc}"])
-        acceptance = [*contract.acceptance, *earlier]
-        results, integrity = run_acceptance(repo, commit, acceptance)
-        path = candidate_receipt_path(repo, lane)
-        receipts_mod.write_candidate(path, receipts_mod.candidate_receipt(
-            lane, main, head, tree, commit, results, integrity))
-        if integrity:
-            print(f"integrate: candidate refused ── acceptance cannot be shown "
-                  f"to have run on exactly the candidate tree {tree[:12]} in a "
-                  f"checkout that is now gone:", file=sys.stderr)
-            for line in integrity:
-                print(f"  {line}", file=sys.stderr)
-            print(f"integrate: main is unchanged at {main[:12]}; receipt "
-                  f"{path}", file=sys.stderr)
-            return EXIT_CANDIDATE
-        failed = [r["name"] for r in results if r["exit"] != 0]
-        if failed:
-            earlier_names = {a.name for a in earlier}
-            earlier_failed = [name for name in failed if name in earlier_names]
-            if earlier_failed:
-                return combine_refused(repo, lane, "earlier acceptance failed: "
-                                       + ", ".join(earlier_failed) + f"; receipt {path}", landing=True)
-            print(f"integrate: candidate refused ── acceptance failed on the "
-                  f"merge of main and {lane}: {', '.join(failed)}; main is "
-                  f"unchanged at {main[:12]}; receipt {path}", file=sys.stderr)
-            return EXIT_CANDIDATE
+MAIN_MOVED = object()
 
-        # Re-read what was written and compare it with what is about to land,
-        # so the attestation is minted from the receipt and not from memory.
-        expected = [(a.name, a.command) for a in acceptance]
-        problems = receipts_mod.check_candidate(
-            path, expected, main_head(repo), head,
-            git(repo, "rev-parse", f"{commit}^{{tree}}").strip())
-        if problems:
-            return refuse(lane, [f"(g) {p}" for p in problems])
 
-        attest = _load("attest")
-        attest.mint(repo / "_dev" / "farm" / "attest", head, now=time.time())
-        # --ff-only onto the candidate commit: main becomes exactly the commit
-        # whose tree passed, and if main moved under us git refuses instead of
-        # merging something nobody ran.
-        result = subprocess.run(
-            ("git", "-C", str(repo), "merge", "--ff-only", commit))
-        if result.returncode != 0:
-            return result.returncode
-        landed = git(repo, "rev-parse", "HEAD^{tree}").strip()
-        if landed != tree:
-            print(f"integrate: main's tree {landed[:12]} is not the candidate "
-                  f"tree {tree[:12]} that passed", file=sys.stderr)
-            return EXIT_REFUSED
-        new_main = main_head(repo)
-        print(f"integrate: landed {lane} as {new_main[:12]} (tree {tree[:12]})")
-        finished = finish_landing(repo, lane, head, args, new_main)
-        report_stale(repo, lane, main_head(repo))
-        return finished
+def land_once(repo: Path, lane: str, args):
+    issues, head = gather_issues(repo, lane)
+    if issues:
+        return refuse(lane, issues)
+    assert head is not None
+    registry_mod = _load("registry")
+    entry = registry_mod.find(registry_mod.registry_path(repo), lane)
+    contract = _load("contract").load(repo / entry.contract)
+    try:
+        spec = _load("spec")
+        if args is not None and spec.binding(repo, contract, entry) is not None:
+            if args.outcome is None:
+                args.outcome = "DONE"
+            if args.note is None:
+                args.note = f"Landed {lane} at {head}"
+        spec.preflight(repo, contract, entry, head, args)
+    except (ValueError, OSError) as exc:
+        return refuse(lane, [f"(h) {exc}"])
+    main = main_head(repo)
+    if is_landed(repo, main, head):
+        if _load("spec").enabled(repo):
+            return finish_landing(repo, lane, head, args)
+        return already_landed(lane, head, main)
+    stale = is_stale(repo, main, head)
+    print(f"integrate: {lane} passes every check at {head[:12]}"
+          + (f"; ready against an older main, revalidating on {main[:12]}"
+             if stale else ""))
+
+    try:
+        built = build_candidate(repo, lane, main, head)
+    except ValueError as exc:
+        return refuse(lane, [str(exc)])
+    if isinstance(built, str):
+        return combine_refused(repo, lane, built, landing=True)
+    tree, commit = built
+    print(f"integrate: candidate {commit[:12]} (tree {tree[:12]}) = main "
+          f"{main[:12]} + {lane} {head[:12]}", flush=True)
+
+    registry_mod = _load("registry")
+    contract = _load("contract").load(
+        repo / registry_mod.find(registry_mod.registry_path(repo), lane).contract)
+    receipts_mod = _load("receipts")
+    try:
+        earlier = earlier_acceptance(repo, lane, main, changed_paths(repo, main, commit))
+    except (ValueError, OSError, KeyError) as exc:
+        return refuse(lane, [f"earlier acceptance: {exc}"])
+    acceptance = [*contract.acceptance, *earlier]
+    results, integrity = run_acceptance(repo, commit, acceptance)
+    path = candidate_receipt_path(repo, lane)
+    receipts_mod.write_candidate(path, receipts_mod.candidate_receipt(
+        lane, main, head, tree, commit, results, integrity))
+    if integrity:
+        print(f"integrate: candidate refused ── acceptance cannot be shown "
+              f"to have run on exactly the candidate tree {tree[:12]} in a "
+              f"checkout that is now gone:", file=sys.stderr)
+        for line in integrity:
+            print(f"  {line}", file=sys.stderr)
+        print(f"integrate: main is unchanged at {main[:12]}; receipt "
+              f"{path}", file=sys.stderr)
+        return EXIT_CANDIDATE
+    failed = [r["name"] for r in results if r["exit"] != 0]
+    if failed:
+        earlier_names = {a.name for a in earlier}
+        earlier_failed = [name for name in failed if name in earlier_names]
+        if earlier_failed:
+            return combine_refused(repo, lane, "earlier acceptance failed: "
+                                   + ", ".join(earlier_failed) + f"; receipt {path}", landing=True)
+        print(f"integrate: candidate refused ── acceptance failed on the "
+              f"merge of main and {lane}: {', '.join(failed)}; main is "
+              f"unchanged at {main[:12]}; receipt {path}", file=sys.stderr)
+        return EXIT_CANDIDATE
+
+    # Re-read what was written and compare it with what is about to land,
+    # so the attestation is minted from the receipt and not from memory.
+    expected = [(a.name, a.command) for a in acceptance]
+    problems = receipts_mod.check_candidate(
+        path, expected, main_head(repo), head,
+        git(repo, "rev-parse", f"{commit}^{{tree}}").strip())
+    if problems:
+        if main_head(repo) != main:
+            return MAIN_MOVED
+        return refuse(lane, [f"(g) {p}" for p in problems])
+
+    attest = _load("attest")
+    attest.mint(repo / "_dev" / "farm" / "attest", head, now=time.time())
+    # --ff-only onto the candidate commit: main becomes exactly the commit
+    # whose tree passed, and if main moved under us git refuses instead of
+    # merging something nobody ran.
+    result = subprocess.run(
+        ("git", "-C", str(repo), "merge", "--ff-only", commit))
+    if result.returncode != 0:
+        return MAIN_MOVED if main_head(repo) != main else result.returncode
+    landed = git(repo, "rev-parse", "HEAD^{tree}").strip()
+    if landed != tree:
+        print(f"integrate: main's tree {landed[:12]} is not the candidate "
+              f"tree {tree[:12]} that passed", file=sys.stderr)
+        return EXIT_REFUSED
+    new_main = main_head(repo)
+    print(f"integrate: landed {lane} as {new_main[:12]} (tree {tree[:12]})")
+    finished = after_merge(repo, lane, head, args, new_main)
+    report_stale(repo, lane, main_head(repo))
+    return finished
+
+
+def after_merge(repo: Path, lane: str, head: str, args, new_main: str) -> int:
+    """Run the post-merge steps in a fresh process, from the merged files.
+
+    The merge may have changed the farm's own modules, already loaded here
+    (f-ah-20261020-145429). The caller keeps the integration lock.
+    """
+    sys.stdout.flush()
+    return subprocess.run([sys.executable, str(HERE / "integrate.py"), *finish_argv(repo, lane, args),
+                           "--finish-landed", f"{head}:{new_main}"]).returncode
+
+
+def finish_argv(repo: Path, lane: str, args) -> list[str]:
+    """The landing's own arguments, for its post-merge process."""
+    argv = [lane, "--repo", str(repo)]
+    for flag in ("owner_input", "outcome", "note", "target", "remainder_spec"):
+        value = getattr(args, flag, None)
+        if value is not None:
+            argv += ["--" + flag.replace("_", "-"), value]
+    if getattr(args, "owner_approved", False):
+        argv.append("--owner-approved")
+    return argv
 
 
 def close_landed(repo: Path, lane: str) -> int:
@@ -942,8 +1014,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--note", help="controller's post-landing reconciliation evidence")
     parser.add_argument("--target", help="surviving row for CONSOLIDATE")
     parser.add_argument("--remainder-spec", help="derived Spec for REMAINDER or CONSOLIDATE")
+    # Internal: land() runs the post-merge steps here, under its own lock.
+    parser.add_argument("--finish-landed", metavar="LANE_HEAD:COMMIT", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     repo = Path(args.repo).resolve()
+    if args.finish_landed:
+        head, commit = args.finish_landed.split(":", 1)
+        return finish_landing(repo, args.lane, head, args, commit)
 
     if not args.check_only:
         result = land(repo, args.lane, args)

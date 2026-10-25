@@ -87,7 +87,7 @@ Acceptance on a candidate is a pure function of the candidate's paths, because
 the model has no file contents to run anything on: `acceptance_exit` is red
 for entry `<name>` on a tree holding two or more paths under `breaks-<name>/`.
 One lane adding one such path is green on its own tree and red once merged
-with another lane that added a second, which is the case d-ah-20261006-162028
+with another lane that added a second, which is the case d-ah-20261006-162028, superseded by d-ah-20261021-154854
 names: disjoint paths, dependent behaviour. The replay installs a `run`
 command that computes the same thing from the candidate checkout.
 

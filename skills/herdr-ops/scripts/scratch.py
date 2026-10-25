@@ -9,6 +9,8 @@ Two ways a run's scratch goes (d-ah-20261013-205244):
   the lane is closed, then that run's scratch is removed. spawn.py ties a run
   to a lane (`entry.lane`) and lists its ledger in the repository's git
   directory under `herdr-ops/lane-runs/<lane>.txt`, which is where this looks.
+  An unanswered question no longer keeps a closed lane's run: it is named
+  under `closed_with_lane`, and the run's records stay.
   With `--check-only`, report working worker tabs without closing or removing anything.
 - `sweep`: a run tied to no lane is removed SWEEP_AGE_S after its report was
   read, which is when cleanup.py stamped `cleaned_at` on its ledger: the
@@ -239,16 +241,22 @@ def finish(ledger_path: str, ledger: dict, result: dict) -> str | None:
     return None
 
 
-def settle(ledger_path: str, live, done: list[dict], kept: list[dict]) -> None:
+def settle(ledger_path: str, live, done: list[dict], kept: list[dict], questions: bool = True) -> None:
     """Keep the run for an open question or a live worker, else remove its scratch.
 
     `live(ledger, entry)` names a live worker, or None; anything unreadable is a
-    reason to keep the run.
+    reason to keep the run. A closing lane passes `questions=False`: nobody can
+    answer its questions once it is closed, so they are named on the entry and no
+    longer keep the scratch (f-ah-20261020-182048, f-ah-20261025-174022).
     """
     entry = {"run": str(R.run_dir(ledger_path))}
     try:
         ledger = C.load_ledger(ledger_path)
-        reason = open_question(R.run_dir(ledger_path), ledger) or live(ledger, entry)
+        question = open_question(R.run_dir(ledger_path), ledger)
+        if question and not questions:
+            entry["closed_with_lane"] = question
+            question = None
+        reason = question or live(ledger, entry)
         if reason is None:
             reason = finish(ledger_path, ledger, entry)
     except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -290,7 +298,7 @@ def close_lane_runs(repo: Path, lane: str, check_only: bool = False) -> dict:
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 kept.append({"run": run, "reason": f"unreadable: {exc}"})
             continue
-        settle(ledger_path, close, cleaned, kept)
+        settle(ledger_path, close, cleaned, kept, questions=False)
     return {"lane": lane, "repo": str(repo), "cleaned": cleaned, "kept": kept}
 
 

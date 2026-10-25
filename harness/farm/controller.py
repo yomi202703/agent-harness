@@ -28,6 +28,11 @@ RUNTIME = Path("_dev/farm/controller")
 # round.py refuses an infrastructure_hold retry while the outage is still open;
 # the driver retries it on its own after this pause, like a died round.
 INFRASTRUCTURE_PAUSE_S = 60
+# Only the owner's checkout opens lanes and starts workers. A clone or a
+# temporary copy made to rehearse admit or an Acceptance would otherwise open
+# real lanes and real herdr workers (f-ah-20261021-162334, f-ah-20261025-181913).
+HOME_ENV = "FARM_CONTROLLER_HOME"
+ANY_CHECKOUT_ENV = "FARM_CONTROLLER_ANY_CHECKOUT"
 
 
 def main_root(cwd: Path) -> Path:
@@ -47,10 +52,26 @@ def log_path(root: Path, command: str) -> Path:
     return Path(f"{log_stem(root, command)}{os.getpid()}.log")
 
 
+def home_checkout() -> Path:
+    return Path(os.environ.get(HOME_ENV) or Path.home() / "harness/agent-harness").expanduser().resolve()
+
+
+def may_start(root: Path) -> bool:
+    return os.environ.get(ANY_CHECKOUT_ENV) == "1" or Path(root).resolve() == home_checkout()
+
+
+def not_home(root: Path) -> str:
+    return (f"{root} is not the farm's checkout {home_checkout()}; no controller starts here"
+            f" (set {ANY_CHECKOUT_ENV}=1 to start one anyway)")
+
+
 def detach(root: Path, command: str = "run", *args: str):
     """Shared, non-waiting trigger; preserve the caller's environment."""
     path = root / "harness/farm/controller.py"
     if not path.is_file():  # Older repositories can still use the farm tools.
+        return
+    if not may_start(root):
+        print(f"controller: {not_home(root)}", file=sys.stderr)
         return
     # The shell execs Python, so $$ is the child's pid: its output and its own
     # log share the one file Spec item 1 names.
@@ -298,7 +319,7 @@ class Controller:
                     V.atomic_write(self.root / contract, text)
                     V.commit_paths(self.root, [contract], f"Add contract for lane {lane}")
                 opened = self.call([sys.executable, self.root / "harness/farm/open_lane.py", lane,
-                                    "--worktree", Path.home() / "harness" / f"lane-{lane}",
+                                    "--worktree", self.root.parent / f"lane-{lane}",
                                     "--contract", contract, "--repo", self.root, "--independent-of",
                                     *[r["lane"] for r in self.registry() if not r.get("closed_at")]])
                 if opened.returncode:
@@ -585,7 +606,7 @@ class Controller:
             if not recovered and not flags and last and last.get("exit_code") in (0, 14):
                 if last["exit_code"] == 0:
                     self.landing(lane, state, last, entry)
-                    if state["state"] == "running":
+                    if state["state"] == "running" and "--rejoin-main" in state.get("flags", []):
                         flags = state["flags"]  # sent back to rejoin main
                         continue
                 else:
@@ -661,7 +682,7 @@ class Controller:
                 continue
             if code == 0:
                 self.landing(lane, state, record, entry)
-                if state["state"] == "running":
+                if state["state"] == "running" and "--rejoin-main" in state.get("flags", []):
                     flags = state["flags"]  # sent back to rejoin main
                     continue
                 return
@@ -671,8 +692,9 @@ class Controller:
     def continue_lane(self, lane, state, spent):
         ledger = Path(state["round_dir"]) / f"round-{spent}" / "ledger.json"
         try:
+            # The exhausted round is over; its screens are kept under screens/.
             self.call([sys.executable, self.root / "skills/herdr-ops/scripts/cleanup.py",
-                       "--created-file", ledger])
+                       "--created-file", ledger, "--discard-unfinished"])
         except OSError as exc:
             logging.warning("lane %s exhausted round %s cleanup unavailable: %s", lane, spent, exc)
         state.update(continued=True, round_dir=str(self.root / "_dev/farm/rounds" / f"{lane}-c1"),
@@ -766,6 +788,9 @@ def main(argv=None):
         parser.error("invalid lane name")
     try:
         root = main_root(Path.cwd())
+        if args.command in ("run", "drive") and not may_start(root):
+            print(f"controller: {not_home(root)}", file=sys.stderr)
+            return 2
         controller = Controller(root)
         if args.command == "plan":
             tree = Path(V.git(Path.cwd(), "rev-parse", "--show-toplevel").stdout.decode().strip())

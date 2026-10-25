@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a round's read-only outside check on one commit (d-ah-20261010-161500 R2).
+"""Run a round's read-only outside check on one commit (d-ah-20261010-161500, superseded by d-ah-20261013-124703, d-ah-20261013-210432, d-ah-20261019-215321 R2).
 
 Required: --worktree --base --commit --row --round --out-dir.
 V3 rows supply their Spec; --unit is needed only for legacy/v2 rows.
@@ -58,6 +58,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import time
 import uuid
@@ -562,7 +563,7 @@ def rally(client, args, header, files, summary, out_dir, result):
     pending = [(header, part, None, [summary["initial_paths"][0],
                 *(path for path, section in initial if section in part)], set(), set())
                for part in parts]
-    combined, findings = [], []
+    combined, findings, sessions = [], [], []
     journal = {"commit": args.commit, "budget_bytes": CONVERSATION_BUDGET_BYTES,
                "conversations": []}
     journal_path = out_dir / "rally.json"
@@ -582,6 +583,7 @@ def rally(client, args, header, files, summary, out_dir, result):
             directory = out_dir / f"part-{len(journal['conversations']) + 1:03d}"
             directory.mkdir(exist_ok=True)
             session = {"directory": str(directory.resolve())}
+            sessions.append(session)
             if client == "opus":
                 session["source"] = [str(args.worktree), args.commit]
             record = {"directory": str(directory), "parent": parent, "complete": False,
@@ -679,6 +681,27 @@ def rally(client, args, header, files, summary, out_dir, result):
         raise
     finally:
         save()
+        if client == "opus":
+            for session in sessions:
+                forget_opus_session(session.get("id"))
+
+
+def forget_opus_session(session_id):
+    """Remove the transcript a finished Opus conversation left under ~/.claude/projects.
+
+    Resume needs it only within one rally; nothing removed it afterwards, so every
+    check kept the full material there (f-ah-20261020-160431).
+    """
+    if not session_id:
+        return
+    projects = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+    for transcript in projects.glob(f"*/{session_id}.jsonl"):
+        transcript.unlink(missing_ok=True)
+        shutil.rmtree(transcript.with_suffix(""), ignore_errors=True)
+        try:
+            transcript.parent.rmdir()
+        except OSError:
+            pass
 
 
 def main(argv=None):

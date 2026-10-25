@@ -154,6 +154,14 @@ NEW_WINDOW_ITEM_EN = "New Window"
 MODE_TRIGGER_LABEL = r"モード切り替え|Switch mode"
 MODE_CODEX = "Codex"
 MODE_CHATGPT = "ChatGPT"
+# The name the mode button shows when the app finds Chat unavailable for the
+# signed-in account (bundle message id
+# sidebarElectron.productMode.chatGptWork.unavailable; measured 2026-10-26 on
+# 26.1021.31345). Such a page has the Work composer, with no ChatGPT model
+# picker and a send button that stays disabled, and its mode menu offers only
+# ChatGPT Work and Codex, so neither a switch nor a restart brings Chat back
+# (f-ah-20261023-122153). A claim skips it rather than waiting for a picker.
+MODE_WORK_ONLY = "ChatGPT Work"
 MODE_ITEM = '[role="menu"] [role="menuitem"]'
 MODE_SETTING = "conversationDetailMode"
 CHATGPT_MODE_VALUE = "STEPS_PROSE"
@@ -437,6 +445,11 @@ def _js_state():
       const q = s => document.querySelectorAll(s).length;
       const byLabel = re => [...document.querySelectorAll('button')]
         .find(b => new RegExp(re).test(b.getAttribute('aria-label') || ''));
+      // App 26.1021 keeps a hidden composer stop button and a hidden user
+      // bubble outside every turn after an answer (2026-10-26): a stop button
+      // counts only when laid out, a user bubble only inside a turn (a turn
+      // scrolled out of view lays out none).
+      const shown = e => e.getClientRects().length > 0;
       const login = [...document.querySelectorAll('a,button')].some(e =>
         e.offsetParent !== null && /%s/i.test((e.textContent || '').trim()));
       const picker = byLabel(%s);
@@ -453,6 +466,7 @@ def _js_state():
       const mode = modes.length === 1 ? (modes[0].innerText || '').trim() : null;
       return JSON.stringify({
         app_mode: mode === %s && !picker ? 'codex'
+          : mode === %s && !picker ? 'work_only'
           : mode === %s ? 'chatgpt' : null,
         last_turn: tail ? tail.getAttribute('data-turn-key') : null,
         last_answered: !!tail && !!tail.querySelector('%s'),
@@ -461,18 +475,19 @@ def _js_state():
         temporary: !!byLabel(%s),
         picker: picker ? picker.innerText.trim() : null,
         effort: effort ? effort.getAttribute('%s') : null,
-        user_turns: q('%s'),
+        user_turns: q('%s %s'),
         assistant_turns: [...document.querySelectorAll('%s')]
           .filter(t => t.querySelector('%s')).length,
-        generating: !!byLabel(%s),
+        generating: [...document.querySelectorAll('button')].some(b => shown(b)
+          && new RegExp(%s).test(b.getAttribute('aria-label') || '')),
         streaming: q('%s'),
         policy: !!retry && new RegExp(%s, 'i').test(document.body.innerText),
       });
     })()""" % (LOGIN_TEXT, json.dumps(MODEL_BUTTON_LABEL), EFFORT_ATTR,
                json.dumps(RETRY_LABEL), TURN, json.dumps(MODE_TRIGGER_LABEL),
-               json.dumps(MODE_CODEX), json.dumps(MODE_CHATGPT),
-               ASSISTANT_BLOCK, COMPOSER,
-               json.dumps(TEMP_ON_LABEL), EFFORT_ATTR, USER_TURN, TURN,
+               json.dumps(MODE_CODEX), json.dumps(MODE_WORK_ONLY),
+               json.dumps(MODE_CHATGPT), ASSISTANT_BLOCK, COMPOSER,
+               json.dumps(TEMP_ON_LABEL), EFFORT_ATTR, TURN, USER_TURN, TURN,
                ASSISTANT_BLOCK,
                json.dumps(STOP_LABEL), STREAMING, json.dumps(POLICY_TEXT))
 
@@ -565,7 +580,7 @@ def launch(port=PORT, wait_s=40, profile=None, headless=False, home=None,
                        f"kills the app.")
     process_run(launch_command(port, profile, headless, home, foreground),
                 check=False)
-    codex = 0
+    codex = work_only = 0
     for _ in range(wait_s):
         if late():
             break
@@ -589,6 +604,11 @@ def launch(port=PORT, wait_s=40, profile=None, headless=False, home=None,
         codex = codex + 1 if state.get("app_mode") == "codex" else 0
         if codex >= 3:
             return True, f"up on CDP port {port}, in the app's Codex mode"
+        # Up with Chat unavailable: no picker will come either.
+        work_only = work_only + 1 if state.get("app_mode") == "work_only" else 0
+        if work_only >= 3:
+            return True, (f"up on CDP port {port}, showing only ChatGPT Work "
+                          f"(the app finds Chat unavailable)")
     try:
         windowed = port_alive(port) and main_target(port)
     except OSError:
@@ -1696,6 +1716,7 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
     alive = 0
     quitting = []
     reaping = False
+    work_only = set()
     while True:
         # Unpinned, only the managed instances on their own homes: never the
         # owner's app (worker_ports). Pinned, the one port named.
@@ -1743,6 +1764,10 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                     return None, _claim_from.refused, None
                 if _claim_from.signed_out:
                     signed_out = signed_out or scan
+                if _claim_from.work_only:
+                    work_only.add(scan)
+                else:
+                    work_only.discard(scan)
                 reason = _claim_from.reason or reason
             finally:
                 lifecycle.release()
@@ -1780,6 +1805,14 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                 print(f"chatgpt-app: {msg}", file=sys.stderr)
                 continue
             reason = f"{reason}; {msg}"
+        running = [port] if pinned or window else managed_ports()
+        if (grown or pinned or window) and running \
+                and set(running) <= work_only:
+            # Every running instance shows only ChatGPT Work and no other can
+            # start: waiting out the budget changes nothing (it took 900 s to
+            # fail as a "leftover page", f-ah-20261023-122153).
+            claim.wrong_mode = (min(work_only), True)
+            return None, reason, None
         pending = None if pinned or window else next(
             filter(None, map(_restart_pending, managed_ports())), None)
         if pending and not reaping:
@@ -1833,6 +1866,7 @@ def _claim_from(port, windows, window, inspection=False):
     _claim_from.reason = None
     _claim_from.refused = None
     _claim_from.signed_out = False
+    _claim_from.work_only = None
     for target in windows:
         lock = WindowLock(port, target["id"])
         if not lock.acquire():
@@ -1875,6 +1909,20 @@ def _claim_from(port, windows, window, inspection=False):
                 return None
             print(f"chatgpt-app: switched window {target['id'][:8]} on port "
                   f"{port} from Codex mode to ChatGPT mode", file=sys.stderr)
+        if state.get("app_mode") == "work_only":
+            # Chat is unavailable on this instance (MODE_WORK_ONLY): waiting
+            # does not bring a picker, so it is no leftover page to wait on.
+            lock.release()
+            _claim_from.work_only = port
+            why = (f"window {target['id'][:8]} on port {port} shows only "
+                   f"ChatGPT Work: the app finds Chat unavailable there, so "
+                   f"no send can run; nothing was sent")
+            if window:
+                claim.wrong_mode = (port, port in MANAGED_PORTS)
+                _claim_from.refused = why
+                return None
+            _claim_from.reason = why
+            continue
         if not window_live(state) and not window:
             lock.release()
             _claim_from.reason = (f"window {target['id'][:8]} is a closed "
@@ -1935,6 +1983,7 @@ def _clicked_since(port, lock, inspection=False):
 _claim_from.reason = None
 _claim_from.refused = None
 _claim_from.signed_out = False
+_claim_from.work_only = None
 claim.signed_out = None
 claim.wrong_mode = None
 claim.restart_pending = None
@@ -3983,7 +4032,7 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
     app_get does not retry, ends the fetch at once (`unsettled` False).
     So does a settled conversation continued by a registered reply that
     contradicts its saved history, with
-    `fetch_conversation.refused` set (d-ah-20261013-210432). A saved proof
+    `fetch_conversation.refused` set (d-ah-20261013-210432, superseded by d-ah-20261019-215321). A saved proof
     or reply mark that cannot be read ends it too, with
     `fetch_conversation.unread` set: nothing is contradicted, so it is not a
     refusal (findings 34:2, 38:3).
@@ -5762,7 +5811,7 @@ REPORT_RESERVE_S = 3
 REMOVED_FLAGS = {
     "--continue": "ordinary sends open a new conversation (d-ah-20261010-155932); "
                   "use `reply ID --prompt-file PATH` for a verified "
-                  "continuation (d-ah-20261013-210432)",
+                  "continuation (d-ah-20261013-210432, superseded by d-ah-20261019-215321)",
     "--temporary": "a temporary chat has no conversation id, so it can never "
                    "be issued or fetched",
     "--new": "every ordinary send is a new conversation; drop the flag "
