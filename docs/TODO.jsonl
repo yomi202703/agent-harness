@@ -70,4 +70,5 @@
 {"id": "t-ah-20261025-155003", "spec": "docs/specs/lane-owned-not-forbidden.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 52e09775ab61de9b765aae198771d7c1c1608b8b t-ah-20261025-155003 DONE: Landed on owner word 取り込み"}
 {"id": "t-ah-20261025-160258", "spec": "docs/specs/script-owned-chatgpt-app.md", "status": "open", "p": 2, "depends_on": ["t-ah-20261015-213020"], "reason": ""}
 {"id": "t-ah-20261025-160302", "spec": "docs/specs/script-owned-codex-ops.md", "status": "open", "p": 2, "depends_on": ["t-ah-20261015-213020"], "reason": ""}
+{"id": "t-ah-20261025-160306", "spec": "docs/specs/script-owned-deadcode.md", "status": "open", "p": 2, "depends_on": ["t-ah-20261015-213020"], "reason": ""}
 {"id": "t-ah-20261001-233739", "spec": "docs/specs/t-ah-20261001-233739.md", "status": "done", "p": 3, "depends_on": [], "reason": "Reconciliation 306f3b0ee73ab5c7f46db0a8e170793acc2120ce t-ah-20261001-233739 DONE: Decision unit records that a committed record cannot be relativised; landed on the owner's word"}
