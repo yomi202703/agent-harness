@@ -15,17 +15,27 @@ Do not add kept tests.
 
 ## Owned paths
 
+- `docs/failures/f-ah-20261020-165211.md`
+- `docs/failures/f-ah-20261023-122153.md`
+- `docs/failures/f-ah-20261026-014340.md`
+- `docs/failures/f-ah-20261026-022907.md`
+- `docs/human-input.jsonl`
 - `docs/specs/agent-sleep-network.md`
 - `docs/specs/chatgpt-app-after-redesign.md`
 - `docs/specs/chatgpt-app-after-reply-last.md`
 - `docs/specs/chatgpt-app-effort-record.md`
 - `docs/specs/chatgpt-app-fetch-429.md`
+- `docs/specs/chatgpt-app-helper-orphans.md`
 - `docs/specs/chatgpt-app-no-focus.md`
+- `docs/specs/chatgpt-app-replace-held-draft.md`
 - `docs/specs/chatgpt-app-reply-last-message.md`
 - `docs/specs/chatgpt-app-request-module-minors.md`
 - `docs/specs/chatgpt-app-request-module.md`
 - `docs/specs/chatgpt-app-request-volume.md`
+- `docs/specs/chatgpt-app-windows-in-aerospace.md`
 - `docs/specs/outside-check-material-size.md`
+- `docs/specs/overlap-lanes.md`
+- `docs/specs/script-owned-chatgpt-app.md`
 - `skills/chatgpt-app/SKILL.md`
 - `skills/chatgpt-app/reference/owner-view.md`
 - `skills/chatgpt-app/reference/parallel.md`
@@ -36,6 +46,7 @@ Do not add kept tests.
 - `skills/chatgpt-app/scripts/client.py`
 - `skills/chatgpt-app/scripts/outcomes.py`
 - `skills/chatgpt-app/scripts/render_check.py`
+- `skills/chatgpt-app/scripts/script_ownership.json`
 - `skills/chatgpt-app/scripts/tests/EVIDENCE.jsonl`
 - `skills/chatgpt-app/scripts/tests/test_e2e_two_cases.py`
 - `skills/chatgpt-app/scripts/tests/test_send_guards.py`
@@ -50,6 +61,8 @@ Do not add kept tests.
 Choosing which AeroSpace workspace managed windows go to; changing the owner's AeroSpace or switcher configuration.
 
 ## Execution notes
+
+Owned paths re-derived on readmission: Owner lifted the 2026-10-24 stop on ChatGPT rows
 
 ## Source text
 
