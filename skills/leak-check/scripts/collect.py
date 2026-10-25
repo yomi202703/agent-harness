@@ -291,19 +291,19 @@ def collect(args: argparse.Namespace) -> int:
                 elif code == 1:
                     append(log, dict(base, state="withheld", fingerprint=fingerprint))
                     counts[label]["withheld"] += 1
+                    withheld.append(f"{record_id} ({label}): " + " | ".join(fingerprint))
                 else:
                     errors.append(f"{label}/{record_id}: scanner exit {code}: " + " | ".join(fingerprint))
                     counts[label]["error"] += 1
 
-    # Pending actions survive an unchanged collect, and none hides another.
+    # Unanswered UNKNOWN provenance survives an unchanged collect. A withheld
+    # record is immutable and is answered by a new record, so it is reported
+    # only by the run that withheld it.
     labels = {locator(repo) for repo in repos}
     answers = {record_key(e) for e in events if e["state"] in ("reviewed", "rejected")}
     for event in current_records(read_log(log)).values():
-        if event["repo"] not in labels:
-            continue
-        if event["state"] == "withheld":
-            withheld.append(f"{event['id']} ({event['repo']}): " + " | ".join(event["fingerprint"]))
-        elif record_key(event) not in answers and unknown_provenance(event):
+        if event["repo"] in labels and event["state"] == "collected" \
+                and record_key(event) not in answers and unknown_provenance(event):
             unknown.append(event["id"])
 
     for repo in repos:
@@ -424,11 +424,6 @@ def digest(args: argparse.Namespace) -> int:
             print(f"- {event['id']}{tail}: {f['premise']}")
             print(f"  broke: {f['broke']}")
         print()
-    withheld = [e for e in current.values() if e["state"] == "withheld"]
-    for event in withheld:
-        print(f"withheld: {event['repo']}/{event['id']}: " + " | ".join(event["fingerprint"]))
-    if withheld:
-        print("NEXT: " + NEXT["withheld"])
     if any(unknown_provenance(e) for e in pending):
         print("NEXT: " + NEXT["unknown"])
     if pending:
