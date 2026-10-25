@@ -33,8 +33,9 @@ When the task needs several workers, the worker you spawn is the orchestra. Its 
 <protocol composed by deliver.py --task-file/--report; a raw --text-file brief also needs _common.py:publication() for the entry, or its report never completes>
 
 You are the orchestra. You are in a herdr pane, and the herdr-ops skill at
-<abs skill dir>/SKILL.md holds the recipe. Read it, then read the relevant
-sections under <abs skill dir>/reference/ops/ (especially orchestra.md,
+<abs skill dir>/SKILL.md holds the caller choices and each script's --help
+holds its mechanics. Read it, then read the relevant sections under
+<abs skill dir>/reference/ops/ (especially orchestra.md,
 readers-writers.md and refusals.md). Run the recipe from
 <abs skill dir>/scripts/ for every worker you need.
 Spawn each worker into a new tab with spawn.py, one ledger file at
