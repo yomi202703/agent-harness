@@ -17,7 +17,7 @@
         "deadcode.py:run_adapter",
         "deadcode.py:coverage_diagnostics"
       ],
-      "behavior": "Derive adapter/unit coverage, preserve successful zero counts, emit ERROR/NEXT for every unrun adapter and return scan exit 2 for coverage gaps."
+      "behavior": "Derive adapter/unit coverage, preserve successful zero counts, emit ERROR/NEXT for every unrun adapter; under --fail-on-findings exit 1 for findings and 2 when none are found under UNKNOWN coverage."
     },
     {
       "rule": "capabilities",

@@ -332,7 +332,9 @@ def scan(root, only=None, min_confidence=60):
         coverage[unit] = {'status': 'PARTIAL' if ran and gaps else 'RAN' if ran else 'UNKNOWN',
                           'ran': ran, 'not_run': gaps}
     counts = Counter(f['unit'] for f in findings)
-    revision = git(root, 'rev-parse', 'HEAD').strip()
+    # A worktree without commits still scans; only receipts need a revision.
+    head = run_command(['git', 'rev-parse', '--verify', '-q', 'HEAD'], root)
+    revision = head.stdout.strip() if head.returncode == 0 else None
     return {'root': str(root), 'revision': revision, 'detectors': statuses, 'findings': findings,
             'coverage': {'status': 'RAN' if all(c['status'] == 'RAN' for c in coverage.values()) else 'UNKNOWN',
                          'scope': 'configured static adapters only; semantic reachability UNKNOWN',
@@ -427,6 +429,7 @@ def baseline(args, root):
         raise Refusal('--reason is empty', 'Supply --reason explaining the shared cleanup reason and verification scope.')
     if any(not command.strip() for command in args.check):
         raise Refusal('--check is empty', 'Choose a nonempty existing verification command for each --check.')
+    revision = git(root, 'rev-parse', 'HEAD').strip()
     before = scan(root)
     triage = json.loads(Path(args.triage).read_text(encoding='utf-8'))
     known = {f['id']: f for f in before['findings']}
@@ -452,7 +455,7 @@ def baseline(args, root):
         raise Refusal('batch requires at least one caller-triaged remove decision',
                       'Choose a justified removal in --triage JSON, or retain candidates without preparing a cleanup batch.')
     commands = required_checks(root, paths, args.check)
-    report = {'root': str(root), 'revision': before['revision'], 'status': 'baseline_failed',
+    report = {'root': str(root), 'revision': revision, 'status': 'baseline_failed',
               'paths': paths, 'reason': args.reason, 'before': before, 'commands': commands,
               'baseline_checks': run_checks(root, commands)}
     write_json(path, report)
@@ -549,12 +552,13 @@ def emit_report(args):
 def main(argv=None):
     parser = Parser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest='command', required=True)
-    command = sub.add_parser('scan', help='emit static candidates and derived adapter coverage; exit 2 for coverage gaps')
+    command = sub.add_parser('scan', help='emit static candidates and derived adapter coverage; ERROR/NEXT for coverage gaps')
     command.add_argument('root', nargs='?', default='.')
     command.add_argument('--json', metavar='OUT')
     command.add_argument('--only', help='comma-separated units: ' + ','.join(sorted(UNITS)))
     command.add_argument('--min-confidence', type=int, default=60, choices=range(0, 101), metavar='0..100')
-    command.add_argument('--fail-on-findings', action='store_true')
+    command.add_argument('--fail-on-findings', action='store_true',
+                         help='exit 1 for findings; exit 2 for none under UNKNOWN coverage')
     command = sub.add_parser('baseline', help='record a clean baseline and caller triage before editing one batch',
                              description='Select individual tracked files sharing one cleanup reason. Checks are shell commands '
                              'run verbatim with a 180-second timeout each before and after editing; choose existing integration/build/typecheck commands. '
@@ -600,12 +604,13 @@ def main(argv=None):
             print(f"{f['confidence']['level']} | {f['unit']} | {f['path']}:{f['line'] or '-'} | {f['symbol'] or '-'} | {','.join(f['detectors'])} | {f['evidence'].replace(chr(10), '; ')}")
         print('\nCOUNTS: ' + json.dumps(report['counts'], sort_keys=True))
         coverage_diagnostics(report)
-        if report['coverage']['status'] == 'UNKNOWN':
-            return 2
-        if args.fail_on_findings and report['findings']:
+        if not args.fail_on_findings:
+            return 0
+        if report['findings']:
             diagnostic('static candidates remain', 'Triage the recorded evidence; choose retained candidates or prepare a verified batch with baseline.')
             return 1
-        return 0
+        # Zero findings under a coverage gap is not a clean result.
+        return 2 if report['coverage']['status'] == 'UNKNOWN' else 0
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as exc:
         diagnostic(str(exc), exc.next_move if isinstance(exc, Refusal) else
                    'Supply readable ROOT/input JSON and a writable output path; inspect the recorded error, then rerun '
