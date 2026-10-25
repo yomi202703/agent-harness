@@ -313,3 +313,19 @@ On 2026-10-26 the owner said 「受け入れテスト書き換えて」. The con
 
 Owned paths re-derived on readmission: Acceptance adjusted after lane 134605-1 was abandoned; re-derive ownership before a new lane opens.
 
+Lane 134605-2 reused the four implementation files from `keep/134605-1`
+without merging that branch or changing this Spec's requirements. Commit
+`7df05d5f` carries next-step admission, contracts, worker briefs, lane checks,
+Acceptance, reconciliation and the narrow late-next-step CONTINUE approval
+exception. Existing overlapping-lane behavior remains allowed.
+
+Validation on 2026-10-26: `python3 scripts/todo_v3.py acceptance --row
+t-ah-20261022-134605` exited 0 with `next-step: ok`; the nested failing
+next-step Acceptance is intentional in that check. Queue validation passed
+for 79 rows, and all 32 existing `tests/test_failure_guards.py` tests passed.
+Disposable clone checks also passed for lane-carried Acceptance, refusing
+readmission of a carried row, restoring queue and Specs on publication
+failure, REMAINDER chain transfer and refusing unfinished external
+dependencies. Scratch stayed in the assigned attempt directory; no permanent
+tests, queue entries or decisions were added.
+
