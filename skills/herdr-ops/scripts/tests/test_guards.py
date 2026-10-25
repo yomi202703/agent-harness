@@ -1567,3 +1567,27 @@ def test_an_exhausted_round_closes_its_tabs_before_the_lane_continues(tmp_path):
     ledger = str(tmp_path / 'rounds/lane-1/round-6/ledger.json')
     assert any(c[1].endswith('cleanup.py') and c[2:4] == ['--created-file', ledger] for c in calls), calls
     assert saved and saved[-1]['continued'] and 'inflight' not in saved[-1]
+
+
+def test_a_launch_read_blocked_for_a_moment_and_then_working_is_confirmed(monkeypatch):
+    """f-ah-20261026-030544: one blocked reading at launch stopped a worker that went on working."""
+    proc = {'pid': 81, 'argv': ['claude', 'line']}
+    monkeypatch.setattr(S, 'launched_process', lambda *a: (proc, True))
+    monkeypatch.setattr(C, 'sleep', lambda s: None)
+    agent = lambda status: {'exit': 0, 'json': {'result': {'agent': {
+        'agent': 'claude', 'agent_status': status, 'pane_id': 'p1'}}}}
+    readings = iter([agent('blocked'), agent('working')])
+    calls = []
+
+    def herdr(argv, timeout):
+        calls.append(argv[:2])
+        if argv[:2] == ['agent', 'rename']:
+            return {'exit': 0, 'json': {'result': {}}}
+        return next(readings) if argv[2] == 'p1' else agent('working')
+    monkeypatch.setattr(C, 'run_herdr', herdr)
+    seen = S.observe('p1', 'claude', 'r-1', 'line', lambda: False, bound_s=60)
+    assert seen['state'] == 'confirmed', seen
+    # A block that lasts is still a block.
+    monkeypatch.setattr(S, 'LAUNCH_BLOCKED_HOLD_S', 0.0)
+    readings = iter([agent('blocked')])
+    assert S.observe('p1', 'claude', 'r-1', 'line', lambda: False, bound_s=60)['state'] == 'blocked'
