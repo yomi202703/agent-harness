@@ -12,6 +12,7 @@ import logging
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -167,6 +168,23 @@ class Controller:
         if any(Path(script).name == "todo_v3.py" and command == "acceptance-missing"
                for script, command in zip(tokens, tokens[1:])):
             return dict(reason="acceptance-missing", detail={**detail, "placeholder": placeholder})
+        try:
+            argv = shlex.split(acceptance)
+        except ValueError:
+            pass  # Keep the existing checks when shell quoting is incomplete.
+        else:
+            tokens = []
+            interpreter = program = False
+            for word in argv:
+                if program:
+                    program = False
+                    continue
+                if word == "-c" and interpreter:
+                    program = True
+                if re.fullmatch(r"python(?:\d+(?:\.\d+)*)?|bash|sh|zsh", Path(word).name):
+                    interpreter = True
+                # Preserve the existing path heuristics for all other argv words.
+                tokens.extend(re.findall(r'''[^\s'"`]+''', word))
         scope = V.sections(V.read_spec(self.root, row["spec"]).text)["Scope"]
         for token in tokens:
             # The value side of `key=value` is judged as its own token.
