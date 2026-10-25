@@ -1183,10 +1183,14 @@ def contract_for(root: Path, identity: str, lane: str, *, committed=True) -> str
         result = git(root, "show", f"HEAD:{spec.path}", check=False)
         if result.returncode or result.stdout != spec.text.encode():
             raise V3Error("dispatch requires the committed Markdown spec")
+    owned = list(dict.fromkeys([*spec.owned_paths, spec.path]))
+    forbidden = ["contracts/**"]
+    if not farm_modules()[0].matches("registry.toml", owned):
+        forbidden.append("registry.toml")
     quote = lambda x: json.dumps(x, ensure_ascii=False)
     return (f"lane = {quote(lane)}\nrow_id = {quote(identity)}\nspec = {quote(spec.path)}\n"
-            f"owned_paths = {quote(list(dict.fromkeys([*spec.owned_paths, spec.path])))}\n"
-            "forbidden_paths = [\"contracts/**\", \"registry.toml\"]\n"
+            f"owned_paths = {quote(owned)}\n"
+            f"forbidden_paths = {quote(forbidden)}\n"
             "on_deviation = \"stop_and_report\"\n\n[[acceptance]]\n"
             "name = \"spec-acceptance\"\n"
             # Farm runs argv without a shell. The adapter resolves the spec's
