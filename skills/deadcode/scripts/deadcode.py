@@ -409,8 +409,8 @@ def run_checks(root, commands):
     return results
 
 
-def checks_passed(results):
-    return bool(results) and all(r['returncode'] == 0 for r in results)
+def failed_commands(results):
+    return [r['command'] for r in results if r['returncode'] != 0]
 
 
 def baseline(args, root):
@@ -463,14 +463,19 @@ def baseline(args, root):
     if git(root, 'rev-parse', 'HEAD').strip() != report['revision']:
         raise Refusal('baseline checks changed HEAD',
                       'Preserve the receipt, inspect the check commands and restore the original baseline before another batch.')
-    if checks_passed(report['baseline_checks']):
+    # Existing failures are recorded; only baseline-green checks verify the batch.
+    report['existing_failures'] = failed_commands(report['baseline_checks'])
+    if len(report['existing_failures']) < len(commands):
         report['status'] = 'prepared'
     write_json(path, report)
     coverage_diagnostics(before)
     if report['status'] != 'prepared':
-        diagnostic('baseline checks failed; results retained in ' + str(path),
-                   'Repair the baseline before preparing a new cleanup batch; do not edit this batch.')
+        diagnostic('no baseline check passes; results retained in ' + str(path),
+                   'Choose an existing --check that passes on this baseline and exercises the batch, '
+                   'then run baseline with a new --state; do not edit this batch.')
         return 2
+    if report['existing_failures']:
+        print('EXISTING FAILURES: ' + '; '.join(report['existing_failures']))
     print('PREPARED: ' + str(path))
     return 0
 
@@ -533,9 +538,15 @@ def verify(args):
     if isolated(root, report) != diff:
         raise Refusal('verification commands changed the batch',
                       'Inspect and preserve check-produced edits; revert only the batch and run verify --reverted.')
-    if not checks_passed(results):
-        diagnostic('verification failed; exact results and batch diff retained in ' + str(path),
-                   'Revert only the recorded batch diff, then run verify --state ' + str(path) + ' --reverted.')
+    existing = set(report.get('existing_failures', []))
+    if any(command not in existing for command in failed_commands(results)):
+        if args.reverted:
+            diagnostic('checks that passed at baseline fail on the reverted original revision; results retained in ' + str(path),
+                       'Compare revert_checks with baseline_checks in the receipt, repair the check environment without '
+                       'editing tracked files, then rerun verify --state ' + str(path) + ' --reverted.')
+        else:
+            diagnostic('verification failed; exact results and batch diff retained in ' + str(path),
+                       'Revert only the recorded batch diff, then run verify --state ' + str(path) + ' --reverted.')
         return 2
     report['after'] = scan(root)
     matched = rescan_matches(report['before']['findings'], report['after']['findings'])
@@ -579,6 +590,7 @@ def main(argv=None):
     command = sub.add_parser('baseline', help='record a clean baseline and caller triage before editing one batch',
                              description='Select individual tracked files sharing one cleanup reason. Checks are shell commands '
                              'run verbatim with a 180-second timeout each before and after editing; choose existing integration/build/typecheck commands. '
+                             'A check failing at baseline is recorded as an existing failure and does not verify the batch. '
                              'Agent-harness skill tests (where present), skillctl and render checks are appended automatically.')
     command.add_argument('root', nargs='?', default='.')
     command.add_argument('--state', required=True, help='new JSON receipt outside ROOT or in an ignored directory')

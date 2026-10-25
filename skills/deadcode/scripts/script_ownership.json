@@ -37,7 +37,7 @@
         "deadcode.py:verify",
         "deadcode.py:emit_report"
       ],
-      "behavior": "Capture a clean baseline, original scan, triage and exact checks; refuse unrelated edits; save failed diff/results and require isolated revert verification; rescan and assemble completed reports."
+      "behavior": "Capture a clean baseline, original scan, triage, exact checks and existing failures; refuse unrelated edits; save failed diff/results and require isolated revert verification; rescan and assemble completed reports."
     }
   ]
 }
