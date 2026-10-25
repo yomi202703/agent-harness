@@ -91,7 +91,9 @@ def source_matches(root, source):
         path = (root / name).resolve()
         if not path.is_relative_to(root.resolve()):
             return False
-        lines = path.read_text(encoding="utf-8").splitlines()
+        # Lines as git and grep number them: str.splitlines also breaks at
+        # U+2028, form feed and other separators (f-ah-20261025-181815).
+        lines = [line.removesuffix("\r") for line in path.read_text(encoding="utf-8").split("\n")]
         return source["line"] <= len(lines) and source["text"] in lines[source["line"] - 1]
     except (OSError, ValueError, RuntimeError):
         return False
@@ -127,8 +129,9 @@ def verify(answer, root):
 
 
 def check_owner_words(transcript, words):
-    found = set()
-    for line in Path(transcript).read_text(encoding="utf-8").splitlines():
+    found, bare_command, plain_mention = set(), False, False
+    # JSON Lines records end at "\n" only; a record may hold U+2028 (f-ah-20261025-181815).
+    for line in Path(transcript).read_text(encoding="utf-8").split("\n"):
         if not line.strip():
             continue
         entry = json.loads(line)
@@ -144,8 +147,24 @@ def check_owner_words(transcript, words):
                               r"(?:(?!<command-name>).)*?<command-args>(.*?)</command-args>",
                               message["content"], re.S)
         found.update(match[1] for match in matches)
+        # Only to explain a refusal; neither case admits anything.
+        content = message["content"]
+        if "<command-name>/investigate</command-name>" in content:
+            bare_command = bare_command or "<command-args>" not in content
+        elif "/investigate" in content:
+            plain_mention = True
     if any(word not in found for word in words):
-        raise Refused("each owner-words value must be a human /investigate command's verbatim arguments")
+        if found:
+            seen = "arguments recorded: " + "; ".join(repr(word) for word in sorted(found))
+        elif bare_command:
+            seen = "the human /investigate command here has no arguments"
+        elif plain_mention:
+            seen = ("a human message mentions /investigate but was not recorded as a command;"
+                    " /investigate must start the message, with no leading space")
+        else:
+            seen = "no human /investigate command in this transcript"
+        raise Refused("each owner-words value must be a human /investigate command's verbatim arguments"
+                      f" ({seen}); the owner types: /investigate WORDS")
 
 
 # Git's nominally reading commands also accept execution/output options. Accept

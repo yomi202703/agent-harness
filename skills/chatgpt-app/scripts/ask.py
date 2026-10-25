@@ -59,9 +59,16 @@ ISSUED_PATH = os.path.expanduser("~/.local/state/chatgpt-app/issued.jsonl")
 # (`ask.py signin --port N`). Not under CACHE_DIR: macOS may purge a cache,
 # and that would sign the home out.
 HOMES_DIR = os.path.expanduser("~/.local/state/chatgpt-app/homes")
-# The app's draft state in a home, which is wiped before every start; its
+# The app's draft state in a home, which is wiped before every start (all
+# but ACCOUNT_ATOMS); its
 # temporary copies are written as `.<name>.tmp-*` and `.<name>.bak.tmp-*`.
 DRAFT_STATE = ".codex-global-state.json"
+# The persisted atoms in DRAFT_STATE that carry the home's selected ChatGPT
+# account, kept across the wipe. Without them build 26.1021.31345 starts with
+# its account access denied ("missing-account"): no Chat mode, only ChatGPT
+# Work, until the owner opens the account settings in that window (measured
+# 2026-10-26).
+ACCOUNT_ATOMS = ("primary-aeon-selection-v1", "local-document-identity")
 # The app's device attestation sometimes meets a Cloudflare challenge, and the
 # turn then holds the challenge page instead of an answer, with this string in
 # it. The response is held for inspection; it never authorizes a resend
@@ -147,6 +154,14 @@ NEW_WINDOW_ITEM_EN = "New Window"
 MODE_TRIGGER_LABEL = r"モード切り替え|Switch mode"
 MODE_CODEX = "Codex"
 MODE_CHATGPT = "ChatGPT"
+# The name the mode button shows when the app finds Chat unavailable for the
+# signed-in account (bundle message id
+# sidebarElectron.productMode.chatGptWork.unavailable; measured 2026-10-26 on
+# 26.1021.31345). Such a page has the Work composer, with no ChatGPT model
+# picker and a send button that stays disabled, and its mode menu offers only
+# ChatGPT Work and Codex, so neither a switch nor a restart brings Chat back
+# (f-ah-20261023-122153). A claim skips it rather than waiting for a picker.
+MODE_WORK_ONLY = "ChatGPT Work"
 MODE_ITEM = '[role="menu"] [role="menuitem"]'
 MODE_SETTING = "conversationDetailMode"
 CHATGPT_MODE_VALUE = "STEPS_PROSE"
@@ -430,6 +445,11 @@ def _js_state():
       const q = s => document.querySelectorAll(s).length;
       const byLabel = re => [...document.querySelectorAll('button')]
         .find(b => new RegExp(re).test(b.getAttribute('aria-label') || ''));
+      // App 26.1021 keeps a hidden composer stop button and a hidden user
+      // bubble outside every turn after an answer (2026-10-26): a stop button
+      // counts only when laid out, a user bubble only inside a turn (a turn
+      // scrolled out of view lays out none).
+      const shown = e => e.getClientRects().length > 0;
       const login = [...document.querySelectorAll('a,button')].some(e =>
         e.offsetParent !== null && /%s/i.test((e.textContent || '').trim()));
       const picker = byLabel(%s);
@@ -446,6 +466,7 @@ def _js_state():
       const mode = modes.length === 1 ? (modes[0].innerText || '').trim() : null;
       return JSON.stringify({
         app_mode: mode === %s && !picker ? 'codex'
+          : mode === %s && !picker ? 'work_only'
           : mode === %s ? 'chatgpt' : null,
         last_turn: tail ? tail.getAttribute('data-turn-key') : null,
         last_answered: !!tail && !!tail.querySelector('%s'),
@@ -454,18 +475,19 @@ def _js_state():
         temporary: !!byLabel(%s),
         picker: picker ? picker.innerText.trim() : null,
         effort: effort ? effort.getAttribute('%s') : null,
-        user_turns: q('%s'),
+        user_turns: q('%s %s'),
         assistant_turns: [...document.querySelectorAll('%s')]
           .filter(t => t.querySelector('%s')).length,
-        generating: !!byLabel(%s),
+        generating: [...document.querySelectorAll('button')].some(b => shown(b)
+          && new RegExp(%s).test(b.getAttribute('aria-label') || '')),
         streaming: q('%s'),
         policy: !!retry && new RegExp(%s, 'i').test(document.body.innerText),
       });
     })()""" % (LOGIN_TEXT, json.dumps(MODEL_BUTTON_LABEL), EFFORT_ATTR,
                json.dumps(RETRY_LABEL), TURN, json.dumps(MODE_TRIGGER_LABEL),
-               json.dumps(MODE_CODEX), json.dumps(MODE_CHATGPT),
-               ASSISTANT_BLOCK, COMPOSER,
-               json.dumps(TEMP_ON_LABEL), EFFORT_ATTR, USER_TURN, TURN,
+               json.dumps(MODE_CODEX), json.dumps(MODE_WORK_ONLY),
+               json.dumps(MODE_CHATGPT), ASSISTANT_BLOCK, COMPOSER,
+               json.dumps(TEMP_ON_LABEL), EFFORT_ATTR, TURN, USER_TURN, TURN,
                ASSISTANT_BLOCK,
                json.dumps(STOP_LABEL), STREAMING, json.dumps(POLICY_TEXT))
 
@@ -558,7 +580,7 @@ def launch(port=PORT, wait_s=40, profile=None, headless=False, home=None,
                        f"kills the app.")
     process_run(launch_command(port, profile, headless, home, foreground),
                 check=False)
-    codex = 0
+    codex = work_only = 0
     for _ in range(wait_s):
         if late():
             break
@@ -582,6 +604,11 @@ def launch(port=PORT, wait_s=40, profile=None, headless=False, home=None,
         codex = codex + 1 if state.get("app_mode") == "codex" else 0
         if codex >= 3:
             return True, f"up on CDP port {port}, in the app's Codex mode"
+        # Up with Chat unavailable: no picker will come either.
+        work_only = work_only + 1 if state.get("app_mode") == "work_only" else 0
+        if work_only >= 3:
+            return True, (f"up on CDP port {port}, showing only ChatGPT Work "
+                          f"(the app finds Chat unavailable)")
     try:
         windowed = port_alive(port) and main_target(port)
     except OSError:
@@ -814,7 +841,8 @@ def prepare_home(port):
     its profile, so nothing is running on the home. Only the draft state is
     removed (DRAFT_STATE, its .bak and its temporary copies), so the instance
     starts with an empty new chat whatever an earlier one left there; the
-    sign-in and everything else in the home are kept. The homes and their
+    sign-in and everything else in the home are kept, and DRAFT_STATE is
+    written back holding only its ACCOUNT_ATOMS (keep_account). The homes and their
     parent are the owner's alone (0700), and a home that is a link is
     refused rather than followed, so no other directory is ever wiped.
     ChatGPT mode and the composer's plain-text mode are then written into
@@ -826,16 +854,44 @@ def prepare_home(port):
         if os.path.islink(path) or not os.path.isdir(path):
             raise OSError(f"{path} is not a directory of this script's own")
         os.chmod(path, 0o700)
+    account = keep_account(os.path.join(home, DRAFT_STATE))
     for name in os.listdir(home):
         path = os.path.join(home, name)
         if _draft_state_file(name) and not os.path.isdir(path):
             os.unlink(path)
+    if account:
+        path = os.path.join(home, DRAFT_STATE)
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump({"electron-persisted-atom-state": account}, handle)
+        except OSError as exc:
+            # Not fatal: the instance starts as a wiped home (keep_account).
+            print(f"chatgpt-app: could not keep the account in {path}: {exc}",
+                  file=sys.stderr)
     why = set_chatgpt_mode(home)
     if why:
         # Not fatal: the claim still switches the page by its mode button,
         # or refuses it by name (switch_to_chatgpt).
         print(f"chatgpt-app: {why}", file=sys.stderr)
     return home
+
+
+def keep_account(path):
+    """The ACCOUNT_ATOMS persisted in the draft state at `path`, or {}.
+
+    Anything unreadable keeps nothing: the instance then starts as a wiped
+    home did before, and the owner restores the account by opening the
+    account settings in its window.
+    """
+    try:
+        with open(path, encoding="utf-8") as handle:
+            atoms = json.load(handle).get("electron-persisted-atom-state")
+    except (OSError, ValueError, AttributeError):
+        return {}
+    if not isinstance(atoms, dict):
+        return {}
+    return {name: atoms[name] for name in ACCOUNT_ATOMS if name in atoms}
 
 
 def set_chatgpt_mode(home):
@@ -1060,8 +1116,13 @@ def desktop_settings(home):
     return {key: desktop.get(key) for key in DESKTOP_SETTINGS}
 
 
-def start_managed(port, wait_s=40, headless=True, foreground=False):
+def start_managed(port, wait_s=40, headless=False, foreground=False):
     """Start `port`'s managed instance on its own home. (ok, message).
+
+    Without --headless=new by default: the flag never hid the app's windows
+    (CODEX_ELECTRON_START_IN_BACKGROUND does), and on build 26.1021.31345 its
+    HeadlessChrome user agent leaves the account access denied, so the page
+    offers only ChatGPT Work (measured 2026-10-26).
 
     The one route that starts a managed port: growth, `up --port N` and
     `signin` all come here, under the allocation lock, with the port down
@@ -1655,6 +1716,7 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
     alive = 0
     quitting = []
     reaping = False
+    work_only = set()
     while True:
         # Unpinned, only the managed instances on their own homes: never the
         # owner's app (worker_ports). Pinned, the one port named.
@@ -1702,6 +1764,10 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                     return None, _claim_from.refused, None
                 if _claim_from.signed_out:
                     signed_out = signed_out or scan
+                if _claim_from.work_only:
+                    work_only.add(scan)
+                else:
+                    work_only.discard(scan)
                 reason = _claim_from.reason or reason
             finally:
                 lifecycle.release()
@@ -1739,6 +1805,14 @@ def claim(port=PORT, window=None, wait=DEFAULT_WAIT,
                 print(f"chatgpt-app: {msg}", file=sys.stderr)
                 continue
             reason = f"{reason}; {msg}"
+        running = [port] if pinned or window else managed_ports()
+        if (grown or pinned or window) and running \
+                and set(running) <= work_only:
+            # Every running instance shows only ChatGPT Work and no other can
+            # start: waiting out the budget changes nothing (it took 900 s to
+            # fail as a "leftover page", f-ah-20261023-122153).
+            claim.wrong_mode = (min(work_only), True)
+            return None, reason, None
         pending = None if pinned or window else next(
             filter(None, map(_restart_pending, managed_ports())), None)
         if pending and not reaping:
@@ -1792,6 +1866,7 @@ def _claim_from(port, windows, window, inspection=False):
     _claim_from.reason = None
     _claim_from.refused = None
     _claim_from.signed_out = False
+    _claim_from.work_only = None
     for target in windows:
         lock = WindowLock(port, target["id"])
         if not lock.acquire():
@@ -1834,6 +1909,20 @@ def _claim_from(port, windows, window, inspection=False):
                 return None
             print(f"chatgpt-app: switched window {target['id'][:8]} on port "
                   f"{port} from Codex mode to ChatGPT mode", file=sys.stderr)
+        if state.get("app_mode") == "work_only":
+            # Chat is unavailable on this instance (MODE_WORK_ONLY): waiting
+            # does not bring a picker, so it is no leftover page to wait on.
+            lock.release()
+            _claim_from.work_only = port
+            why = (f"window {target['id'][:8]} on port {port} shows only "
+                   f"ChatGPT Work: the app finds Chat unavailable there, so "
+                   f"no send can run; nothing was sent")
+            if window:
+                claim.wrong_mode = (port, port in MANAGED_PORTS)
+                _claim_from.refused = why
+                return None
+            _claim_from.reason = why
+            continue
         if not window_live(state) and not window:
             lock.release()
             _claim_from.reason = (f"window {target['id'][:8]} is a closed "
@@ -1894,6 +1983,7 @@ def _clicked_since(port, lock, inspection=False):
 _claim_from.reason = None
 _claim_from.refused = None
 _claim_from.signed_out = False
+_claim_from.work_only = None
 claim.signed_out = None
 claim.wrong_mode = None
 claim.restart_pending = None
@@ -3942,7 +4032,7 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
     app_get does not retry, ends the fetch at once (`unsettled` False).
     So does a settled conversation continued by a registered reply that
     contradicts its saved history, with
-    `fetch_conversation.refused` set (d-ah-20261013-210432). A saved proof
+    `fetch_conversation.refused` set (d-ah-20261013-210432, superseded by d-ah-20261019-215321). A saved proof
     or reply mark that cannot be read ends it too, with
     `fetch_conversation.unread` set: nothing is contradicted, so it is not a
     refusal (findings 34:2, 38:3).
@@ -5721,7 +5811,7 @@ REPORT_RESERVE_S = 3
 REMOVED_FLAGS = {
     "--continue": "ordinary sends open a new conversation (d-ah-20261010-155932); "
                   "use `reply ID --prompt-file PATH` for a verified "
-                  "continuation (d-ah-20261013-210432)",
+                  "continuation (d-ah-20261013-210432, superseded by d-ah-20261019-215321)",
     "--temporary": "a temporary chat has no conversation id, so it can never "
                    "be issued or fetched",
     "--new": "every ordinary send is a new conversation; drop the flag "

@@ -26,7 +26,12 @@ START_DEADLINE_S = 600  # bounds a spawn killed mid-start, including retries
 GET_TIMEOUT_S = 10
 
 
-def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=True):
+# A stop the caller is woken for keeps the worker's screen beside the run,
+# so its cause survives the tab (f-ah-20261021-194815, f-ah-20261021-201356).
+SCREEN_KINDS = ("blocked", "worker_blocked", "stalled_suspect")
+
+
+def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=True, screens=None):
     """Every worker is visited before returning; pane errors don't short-circuit."""
     state = copy.deepcopy(state)
     events = []
@@ -36,6 +41,9 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
         event = {"seq": state["last_seq"], "event_id": f"{R.attempt(entry)}:{identity}",
                  "worker": entry["name"], "attempt_id": R.attempt(entry),
                  "kind": kind, "payload": payload}
+        if screens and kind in SCREEN_KINDS and entry.get("pane_id"):
+            saved = C.save_screen(entry["pane_id"], os.path.join(screens, f"{state['last_seq']}-{R.attempt(entry)}.txt"))
+            payload["screen"] = saved if saved else None
         events.append(event)
         return event
 
@@ -261,7 +269,7 @@ def main(argv=None):
                     state, history = R.load(directory, ledger["run_id"])
                     if args.after_seq > state["last_seq"]:
                         C.emit_error(VERB, "bad_ack", "presentation cutoff exceeds the last durable seq", exit_code=2)
-                    state, events = scan(ledger, state, args.grace_ms)
+                    state, events = scan(ledger, state, args.grace_ms, screens=str(directory / "screens"))
                     R.commit(directory, state, events)
                     pending = [e for e in history + events if e["seq"] > max(state["ack_seq"], args.after_seq)]
                     active = [e["name"] for e in ledger.get("created", [])

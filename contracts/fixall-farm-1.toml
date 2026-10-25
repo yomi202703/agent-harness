@@ -1,0 +1,15 @@
+# Owner's one-time order (2026-10-25, _dev/explore/fix-all/owner-answers.md): fix every open failure record and guard it; done when e2e does not fail. Brief: _dev/explore/fix-all/task-farm.md.
+lane = "fixall-farm-1"
+owned_paths = ["scripts/todo_v3.py", "harness/farm/**", "harness/hooks/**", "scripts/check_repo_shape.py", "scripts/check.py", "docs/specs/controller.md", "docs/specs/todo-v3.md", "tests/**"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["contracts/**", "registry.toml", "docs/decisions/**", "docs/failures/**", "docs/TODO.jsonl", "docs/human-input.jsonl"]
+
+[[acceptance]]
+name = "check"
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "1800", "python3", "scripts/check.py"]
+red_at_base = "not red at base; it shows the tree still passes the repository check"
+
+[[acceptance]]
+name = "suites"
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "1800", "python3", "-m", "pytest", "-q", "tests"]
+red_at_base = "the new guards for this lane's failure records do not exist at base"

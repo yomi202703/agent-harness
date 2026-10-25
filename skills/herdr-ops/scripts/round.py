@@ -45,7 +45,7 @@ left_behind by the script. Ids are <loop round>:<index> over the open items.
 An item is followed to its root through left_behind and moved marks. Each left_behind on a root goes to the orchestrator (exit 14): the next round
 is refused until the session passes --approach-brief FILE, a JSON array of
 handed item ids and verbatim quotations from any file tracked at the lane's base
-(d-ah-20261017-022706; a split or a proposed decision change happens outside
+(d-ah-20261017-022706, superseded by d-ah-20261017-183604; a split or a proposed decision change happens outside
 this script and starts no writer). Repeated left_behind on the same root uses
 the same session approach-brief requirement. The owner decides Spec changes, undelegated
 acts and landing. An introduced or moved repeat is an ordinary open item.
@@ -322,7 +322,7 @@ def handed_items(previous, record):
 
 
 def approach_entries(args, entries, previous, record):
-    """d-ah-20261017-022706: a handed id and one sourced quotation per entry."""
+    """d-ah-20261017-022706, superseded by d-ah-20261017-183604: a handed id and one sourced quotation per entry."""
     try:
         if not isinstance(entries, list) or not entries:
             raise ValueError("the approach brief must be a non-empty JSON array")
@@ -465,7 +465,8 @@ def cleanup_retry(record, ledger):
     saved = C.load_ledger(ledger)
     retired = Path(record["paths"]["directory"]) / "retry-retired-ledger.json"
     R.atomic_json(retired, saved)
-    record["retry_cleanup"] = call("cleanup.py", "--created-file", retired)
+    # The retry replaces these workers, so their unfinished state is dropped on purpose.
+    record["retry_cleanup"] = call("cleanup.py", "--created-file", retired, "--discard-unfinished")
     with R.lock(R.run_dir(ledger) / "state.lock"):
         state, _ = R.load(R.run_dir(ledger), saved["run_id"])
         attempts = {R.attempt(entry) for entry in saved["created"]}
@@ -781,6 +782,11 @@ def run(args, previous, record, save, resume=False):
                       findings=annotate(summary["findings"], previous), closed_items=summary.get("closed_items", []),
                       rejected_closures=summary.get("rejected_closures", []))
         record["repeats"] = sum("same_theme_as" in finding for finding in record["findings"])
+        if "closed" not in record["reviewer"] and record["reviewer"].get("attempt_id"):
+            # The reviewer's report is sealed and validated; its tab does not stay
+            # open through the outside check and acceptance (f-ah-20261023-023714).
+            record["reviewer"]["closed"] = call("cleanup.py", "--created-file", ledger,
+                                                "--attempt-id", record["reviewer"]["attempt_id"])
         record["stage"] = "outside_check"
         save()
     if record["stage"] == "outside_check":

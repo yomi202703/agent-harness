@@ -1,4 +1,4 @@
-# TODO row t-ah-20261013-210903 (d-ah-20261013-210432; real-app suite per d-ah-20261013-223844): chatgpt-app continues a conversation it issued.
+# TODO row t-ah-20261013-210903 (d-ah-20261013-210432, superseded by d-ah-20261019-215321; real-app suite per d-ah-20261013-223844): chatgpt-app continues a conversation it issued.
 lane = "chatgpt-cont-1"
 owned_paths = ["skills/chatgpt-app/**"]
 on_deviation = "stop_and_report"

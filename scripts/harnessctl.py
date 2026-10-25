@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import global_hooks
 import render_harness
 from skillctl import Manager, SkillError, expand_path, lexists
 import skill_policy
@@ -837,7 +838,9 @@ class HarnessManager:
                 self._global_hooks_config(action, '--replace-all', 'core.hooksPath', str(desired)).check_returncode()
             return [f"LINK git-hooks-global -> {desired}"]
         current_path = Path(os.path.expanduser(current))
-        if current_path.is_absolute() and current_path.resolve() == desired.resolve():
+        # The read-only copy scripts/global_hooks.py installs is this dispatcher too.
+        if current_path.is_absolute() and current_path.resolve() in (
+                desired.resolve(), global_hooks.copy_dir().resolve()):
             return ["OK git-hooks-global already wired"]
         return [f"HOOKS-FOREIGN {current}"]
 
