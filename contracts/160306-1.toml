@@ -1,0 +1,11 @@
+lane = "160306-1"
+row_id = "t-ah-20261025-160306"
+spec = "docs/specs/script-owned-deadcode.md"
+owned_paths = ["docs/specs/investigate-tool.md", "docs/specs/retired-skill-live-names.md", "docs/specs/skill-doc-decision-ids.md", "docs/specs/t-ah-20261015-132553.md", "docs/specs/t-ah-20261015-213020.md", "skills/deadcode/SKILL.md", "skills/deadcode/_dev/trial-agent-harness.md", "skills/deadcode/reference/protocol.md", "skills/deadcode/scripts/deadcode.py", "skills/deadcode/scripts/script_ownership.json", "docs/specs/script-owned-deadcode.md"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261025-160306"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."
