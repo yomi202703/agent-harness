@@ -708,7 +708,10 @@ class Controller:
                 logging.exception("driver stopped")
                 # Park first: if this escalation cannot be committed either, a
                 # running lane would be respawned by the closing run without end.
+                # Dropping the input keeps an answered exhausted item from
+                # resuming it again through the legacy fallback.
                 state.update(state="waiting", resume_kind=None)
+                state.pop("input", None)
                 self.save(lane, state)
                 self.waiting(lane, state, 2, None, None, dict(code="controller-driver", message=str(exc)))
             finally:
