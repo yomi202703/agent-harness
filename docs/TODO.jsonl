@@ -66,7 +66,7 @@
 {"id": "t-ah-20261021-154515", "spec": "docs/specs/admit-placeholder-id.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261022-134605", "spec": "docs/specs/followup-todo.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261024-034149", "spec": "docs/specs/herdr-ops-reviewer-tests.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
-{"id": "t-ah-20261024-192330", "spec": "docs/specs/human-input-notify.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
+{"id": "t-ah-20261024-192330", "spec": "docs/specs/human-input-notify.md", "status": "waiting_owner", "p": 2, "depends_on": [], "reason": "LANDING: Land lane 192330-1 at cbbd5008754d391741cff987932bc1b0a0f1a6b9"}
 {"id": "t-ah-20261025-155003", "spec": "docs/specs/lane-owned-not-forbidden.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 52e09775ab61de9b765aae198771d7c1c1608b8b t-ah-20261025-155003 DONE: Landed on owner word 取り込み"}
 {"id": "t-ah-20261025-160258", "spec": "docs/specs/script-owned-chatgpt-app.md", "status": "blocked", "p": 2, "depends_on": ["t-ah-20261015-213020"], "reason": "Owner 2026-10-24: 「chatgpt系のtodoは全部停止にしてほしい」"}
 {"id": "t-ah-20261025-160302", "spec": "docs/specs/script-owned-codex-ops.md", "status": "done", "p": 2, "depends_on": ["t-ah-20261015-213020"], "reason": "Reconciliation 49898a17c9e6ecd32de4f99090684b2f189d22f9 t-ah-20261025-160302 DONE: Landed on owner word 取り込み"}
