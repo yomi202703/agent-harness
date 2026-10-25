@@ -20,16 +20,27 @@ for cand in \
 done
 # scanner 不在は「clean」ではない ── remote に届く直前の backstop を skip で通さない。
 [ -z "$SCAN" ] && {
+  echo "ERROR: push scanner is unavailable"
+  echo "NEXT: restore skills/leak-check/leak_scan.sh or install the leak-check skill, then retry push"
   echo "leak-check(push): leak_scan.sh 不在 ── push を中止(検査できない = 安全ではない)"
   echo "  skills/leak-check/leak_scan.sh を置くか、~/.claude/skills/leak-check/ を入れる"
   echo "  緊急で通す時のみ: git push --no-verify"
   exit 1
 }
 
-flist="$(mktemp)"
+flist="$(mktemp)" || {
+  echo "ERROR: cannot record the push set"
+  echo "NEXT: restore temporary directory access and retry push"
+  exit 1
+}
 # 全数経路で commit message を書き出す先。走査結果に出る名前になるので、
 # 何を読んだのか報告から分かる名前にする。
-msgdir="$(mktemp -d)"
+msgdir="$(mktemp -d)" || {
+  echo "ERROR: cannot record the pushed commit messages"
+  echo "NEXT: restore temporary directory access and retry push"
+  rm -f "$flist"
+  exit 1
+}
 # ref ごとに別名にする。固定名にすると、2つ以上の ref を1回の push で送った時に
 # 後の ref が前の ref の message を上書きし、path だけ2回列挙されて前の分が
 # 一度も走査されないまま pass する(2026-07-30 に読み取りで発見)。
@@ -243,6 +254,8 @@ done > "$flist"
 
 # 列挙が失敗したら止める ── scanner 不在と同じ扱い(検査できない = 安全ではない)。
 [ -n "$enum_err" ] && {
+  echo "ERROR: push set enumeration failed"
+  echo "NEXT: git fetch the push target so its objects are local, then retry push"
   echo "leak-check(push): push 集合の列挙に失敗 ── push を中止(検査できない = 安全ではない)"
   echo "  失敗したコマンド: $enum_err"
   echo "  remote の object が手元に無いのが典型 ── git fetch してから再 push"
@@ -255,18 +268,26 @@ done > "$flist"
 rc=0
 if grep -q -- '--records-from' "$SCAN" 2>/dev/null; then
   # pre-commit と同じく、GATE: pass の時だけ出力を捨てる。
-  scan_out="$(mktemp)"
+  scan_out="$(mktemp)" || {
+    echo "ERROR: cannot capture the scan verdict"
+    echo "NEXT: restore temporary directory access and retry push"
+    exit 1
+  }
   sh "$SCAN" --records-from "$flist" >"$scan_out" 2>&1 || rc=1
   [ "$rc" = 0 ] && [ -z "$LEAK_CHECK_VERBOSE" ] && grep -q '^GATE: pass' "$scan_out" || cat "$scan_out"
   rm -f "$scan_out"
 else
   # blob を読めない世代の scanner。作業ツリーを読む古い経路に落として通すより止める。
+  echo "ERROR: scanner does not support --records-from"
+  echo "NEXT: update $SCAN to the current leak-check skill (harnessctl install), then retry push"
   echo "leak-check(push): scanner が古い(--records-from 非対応)── push を中止"
   echo "  $SCAN を leak-check skill の現行版に更新する(harnessctl install)"
   rc=1
 fi
 if [ "$rc" != 0 ]; then
   echo ""
+  echo "ERROR: push refused by leak-check"
+  echo "NEXT: follow the output above, repair the pushed content or scanner, and retry push"
   echo "leak-check(push): push を中止 ── 上の hit を処置してから再 push"
   echo "  緊急で通す時のみ: git push --no-verify"
 fi
