@@ -1797,6 +1797,22 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         return row
 
 
+def merged_from_main(root: Path, staged: str) -> bool:
+    """A merge that takes main's queue verbatim carries main's receipts with it.
+
+    Merging main into a lane changes the lane's queue only by main's own
+    receipted writes, and no script issues a receipt for the merge itself.
+    """
+    head = git(root, "rev-parse", "-q", "--verify", "MERGE_HEAD", check=False)
+    if head.returncode:
+        return False
+    tip = head.stdout.decode().strip()
+    if git(root, "merge-base", "--is-ancestor", tip, "refs/heads/main", check=False).returncode:
+        return False
+    theirs = git(root, "show", f"{tip}:{QUEUE}", check=False)
+    return theirs.returncode == 0 and theirs.stdout == staged.encode()
+
+
 def staged_issues(queue: Path, view) -> list[str]:
     """V3 commit adapter: check index specs, receipts, migration archive and retention."""
     import check_todo
@@ -1858,7 +1874,8 @@ def staged_issues(queue: Path, view) -> list[str]:
                 if row["status"] in TERMINAL and after != row:
                     raise V3Error(f"{row['id']}: terminal row is immutable")
         if (check_todo.unordered_lines(view.head_queue) != check_todo.unordered_lines(view.staged_queue)
-                and not check_todo.has_write_receipt(queue, view.head_queue, view.staged_queue)):
+                and not check_todo.has_write_receipt(queue, view.head_queue, view.staged_queue)
+                and not merged_from_main(root, view.staged_queue)):
             raise V3Error("v3 queue changes require a controller script receipt")
     except (V3Error, OSError, UnicodeError) as error:
         return [str(error)]
