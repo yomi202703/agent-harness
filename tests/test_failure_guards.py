@@ -6,6 +6,7 @@ import importlib.util
 from pathlib import Path
 import subprocess
 import sys
+import threading
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -113,3 +114,47 @@ def test_post_merge_landing_steps_run_the_merged_code(tmp_path, capfd):
     out = capfd.readouterr().out
     assert 'merged finish' in out and "'--finish-landed', 'lanehead:newmain'" in out
     assert "'--owner-input', 'item-1'" in out and "'--owner-approved'" in out
+
+
+def test_a_queue_commit_waits_for_a_held_index_lock_and_leaves_other_staged_paths(tmp_path):
+    # f-ah-20261024-193840: a controller commit held index.lock and the other commit failed;
+    # f-ah-20261006-125558: a commit carried another writer's staged change.
+    todo = load('scripts/todo_v3.py', 'todo_index_lock_guard')
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    for argv in (['init', '-q'], ['config', 'user.email', 'g@example.invalid'], ['config', 'user.name', 'g']):
+        subprocess.run(['git', *argv], cwd=repo, check=True)
+    (repo / 'queue').write_text('a\n')
+    (repo / 'other').write_text('a\n')
+    subprocess.run(['git', 'add', '.'], cwd=repo, check=True)
+    subprocess.run(['git', 'commit', '-qm', 'base'], cwd=repo, check=True)
+    (repo / 'other').write_text('staged by another writer\n')
+    subprocess.run(['git', 'add', 'other'], cwd=repo, check=True)
+    (repo / 'queue').write_text('b\n')
+    lock = repo / '.git/index.lock'
+    lock.write_text('')
+    release = threading.Timer(1.5, lock.unlink)
+    release.start()
+    try:
+        todo.commit_paths(repo, ['queue'], 'queue write')
+    finally:
+        release.join()
+    changed = subprocess.run(['git', 'show', '--name-only', '--format=', 'HEAD'], cwd=repo,
+                             capture_output=True, text=True).stdout.split()
+    assert changed == ['queue']
+    staged = subprocess.run(['git', 'diff', '--cached', '--name-only'], cwd=repo,
+                            capture_output=True, text=True).stdout.split()
+    assert staged == ['other']
+
+
+def test_a_landing_rebuilds_its_candidate_when_main_moves(tmp_path, monkeypatch):
+    # f-ah-20261024-193840: a controller commit moved main during acceptance and
+    # integrate.sh refused "(g) candidate receipt main ... is not ..."; a rerun passed.
+    integrate = load('harness/farm/integrate.py', 'integrate_main_moved_guard')
+    repo = tmp_path / 'repo'
+    subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+    outcomes = [integrate.MAIN_MOVED, integrate.MAIN_MOVED, 0]
+    monkeypatch.setattr(integrate, 'land_once', lambda *a: outcomes.pop(0))
+    assert integrate.land(repo, 'guard-1') == 0 and outcomes == []
+    outcomes[:] = [integrate.MAIN_MOVED] * integrate.MAIN_MOVES
+    assert integrate.land(repo, 'guard-1') != 0

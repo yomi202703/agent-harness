@@ -22,6 +22,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 
 INSTALL_ROOT = Path(__file__).resolve().parents[1]
@@ -1528,6 +1529,9 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
         return item
 
 
+INDEX_LOCK_TRIES = 20
+
+
 def commit_paths(root: Path, paths: list[str], message: str):
     """Commit just these paths; the caller holds the queue lock when needed.
 
@@ -1544,7 +1548,15 @@ def commit_paths(root: Path, paths: list[str], message: str):
     if new:
         git(root, "add", "--", *new)
     try:
-        git(root, "commit", "--only", "-m", message, "--", *paths)
+        # Another writer's commit holds index.lock for a moment (f-ah-20261024-193840).
+        for attempt in range(INDEX_LOCK_TRIES):
+            result = git(root, "commit", "--only", "-m", message, "--", *paths, check=False)
+            if not result.returncode:
+                break
+            error = result.stderr.decode(errors="replace").strip() or "git failed"
+            if "index.lock" not in error or attempt == INDEX_LOCK_TRIES - 1:
+                raise V3Error(error)
+            time.sleep(0.5)
     except BaseException:
         if new:
             git(root, "rm", "-q", "--cached", "--", *new, check=False)
