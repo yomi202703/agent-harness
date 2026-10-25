@@ -331,17 +331,20 @@ def scan(root, only=None, min_confidence=60):
         gaps = [d['name'] for d in adapters if d['status'] != 'ran']
         coverage[unit] = {'status': 'PARTIAL' if ran and gaps else 'RAN' if ran else 'UNKNOWN',
                           'ran': ran, 'not_run': gaps}
+    counts = Counter(f['unit'] for f in findings)
     revision = git(root, 'rev-parse', 'HEAD').strip()
     return {'root': str(root), 'revision': revision, 'detectors': statuses, 'findings': findings,
-            'coverage': {'status': 'UNKNOWN' if any(d['status'] != 'ran' for d in statuses) else 'RAN',
+            'coverage': {'status': 'RAN' if all(c['status'] == 'RAN' for c in coverage.values()) else 'UNKNOWN',
                          'scope': 'configured static adapters only; semantic reachability UNKNOWN',
                          'units': coverage},
-            'counts': {unit: Counter(f['unit'] for f in findings)[unit] for unit in sorted(only or UNITS)}}
+            'counts': {unit: counts[unit] for unit in sorted(only or UNITS)}}
 
 
 def coverage_diagnostics(report):
+    # Only adapters for the requested units are coverage gaps.
+    gaps = {name for unit in report['coverage']['units'].values() for name in unit['not_run']}
     for d in report['detectors']:
-        if d['status'] != 'ran':
+        if d['name'] in gaps:
             diagnostic(f"{d['name']} not_run: {d['reason']}", d['next'])
 
 
