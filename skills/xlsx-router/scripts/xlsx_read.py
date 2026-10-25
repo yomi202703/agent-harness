@@ -329,6 +329,8 @@ def main(argv=None):
     incoming = None
     try:
         root = Path(args.package).resolve()
+        require(args.register or root.exists(), f"workbook or package not found: {args.package}",
+                "pass the path of an existing .xlsx file or package directory")
         if root.is_file() and not args.register:
             require(root.suffix.lower() in (".xlsx", ".xlsm"), "reader needs an artifact directory or a workbook",
                     "pass a package directory or an .xlsx/.xlsm file")
@@ -347,6 +349,8 @@ def main(argv=None):
         require(root.is_dir(), "reader needs an artifact directory or a workbook", RECONVERT)
         require(not (args.sheet and args.check_coverage), "choose a slice or a coverage check", "run the two commands separately")
         require(args.check_coverage or args.relationships is None, "relationships require a coverage check", "pass --check-coverage --relationships <file>")
+        require(args.relationships is None or args.relationships.is_file(),
+                f"relationships file not found: {args.relationships}", "pass the path of your findings file")
         if args.register:
             report = incoming
             verdict = validate(root, report)
