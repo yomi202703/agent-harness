@@ -464,7 +464,8 @@ def cleanup_retry(record, ledger):
     saved = C.load_ledger(ledger)
     retired = Path(record["paths"]["directory"]) / "retry-retired-ledger.json"
     R.atomic_json(retired, saved)
-    record["retry_cleanup"] = call("cleanup.py", "--created-file", retired)
+    # The retry replaces these workers, so their unfinished state is dropped on purpose.
+    record["retry_cleanup"] = call("cleanup.py", "--created-file", retired, "--discard-unfinished")
     with R.lock(R.run_dir(ledger) / "state.lock"):
         state, _ = R.load(R.run_dir(ledger), saved["run_id"])
         attempts = {R.attempt(entry) for entry in saved["created"]}
@@ -780,6 +781,11 @@ def run(args, previous, record, save, resume=False):
                       findings=annotate(summary["findings"], previous), closed_items=summary.get("closed_items", []),
                       rejected_closures=summary.get("rejected_closures", []))
         record["repeats"] = sum("same_theme_as" in finding for finding in record["findings"])
+        if "closed" not in record["reviewer"] and record["reviewer"].get("attempt_id"):
+            # The reviewer's report is sealed and validated; its tab does not stay
+            # open through the outside check and acceptance (f-ah-20261023-023714).
+            record["reviewer"]["closed"] = call("cleanup.py", "--created-file", ledger,
+                                                "--attempt-id", record["reviewer"]["attempt_id"])
         record["stage"] = "outside_check"
         save()
     if record["stage"] == "outside_check":

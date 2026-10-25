@@ -249,7 +249,7 @@ NEXT = {
     "question_not_found": "Run pending.py; pass --created-file and the exact question_key for the intended target.",
     "answer_record_failed": "No prompt was sent. Inspect the named record-write failure and preserve the run state.",
     "answer_not_found": "Read the durable answer records and pass their stable answer_id with --created-file.",
-    "answer_conflict": "Replay the existing answer with --answer-id; its exact text cannot be changed.",
+    "answer_conflict": "Replay the existing answer with --answer-id; its exact text cannot be changed. Only the owner's own words, passed with --owner-answer, supersede it with a new record.",
     "answer_not_quoted": "Quote a file tracked at the lane's base commit verbatim. If none answers the question, ask the owner; pass their exact words with --owner-answer.",
     "quotation_base_unpinned": "No brief was sent. Pass --quotation-base naming the registered lane base commit "
                                "(the recorded writer base outside a farm), an ancestor of the ledger-bound worktree "
@@ -306,6 +306,8 @@ NEXT = {
             "the owner, and spawn again only on their word.",
     "protocol_violation": "The worker settled without a sealed report bound to its entry: read herdr agent read "
                           "<target> --source visible; re-deliver the protocol once, or show the owner.",
+    "unfinished_worker": "Read the worker's wait_any events and its saved screen first; pass --discard-unfinished "
+                         "only to drop its unfinished work.",
     "close_failed": "Tabs still open. failure_event TERMINAL_REFUSAL: show the owner the ids, no rerun; otherwise "
                     "run cleanup.py once more, then show the owner any leftover. Never close a tab by id yourself.",
     "runs_kept": "The lane is closed but the runs named were kept: answer the open question or close the live tab, "
@@ -691,6 +693,24 @@ def run_herdr(argv: list[str], timeout_s: float) -> dict:
           exit=call["exit"], error_code=error_code(call))
     call["failure_event"] = F.normalize(call)
     return call
+
+
+def save_screen(pane_id: str, path: str, lines: int = 400) -> str | None:
+    """Keep a worker's last screen on disk; a stop with no report or status
+    line otherwise leaves no cause once its tab closes (f-ah-20261021-194815)."""
+    try:
+        call = run_herdr(["pane", "read", pane_id, "--source", "recent-unwrapped", "--lines", str(lines)], 15)
+    except HerdrCallError:
+        return None
+    text = ((call["json"].get("result") or {}).get("read") or {}).get("text") if call["exit"] == 0 else None
+    if text is None:
+        return None
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    temporary = f"{path}.tmp"
+    with open(temporary, "w", encoding="utf-8") as stream:
+        stream.write(text)
+    os.replace(temporary, path)
+    return path
 
 
 def error_code(call: dict) -> str | None:

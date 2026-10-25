@@ -43,7 +43,14 @@ ENV_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 WRAPPERS = {"sudo", "env", "command", "exec", "nohup", "time", "caffeinate"}
 
 
+# A heredoc body is text handed to a file or a program, not commands; a brief
+# line that starts with "herdr" is not a herdr call (f-ah-20261023-145551).
+# The opening line stays: commands after the delimiter still run.
+HEREDOC_BODY = re.compile(r"(<<-?[ \t]*(['\"]?)(\w+)\2[^\n]*\n).*?^[ \t]*\3[ \t]*$", re.S | re.M)
+
+
 def segments(command):
+    command = HEREDOC_BODY.sub(lambda m: m.group(1), command)
     for part in SEGMENT_SPLIT.split(command):
         part = part.strip()
         if not part:

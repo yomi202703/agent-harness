@@ -1285,3 +1285,140 @@ def test_round_resume_follows_answered_key_revision_but_rejects_a_new_unanswered
     R.close_question(directory, entry['run_id'], current['question_key'], current['event_id'])
     with pytest.raises(ROUND.Refusal):
         ROUND.resume_ready(record)
+
+
+def test_cleanup_keeps_a_live_worker_with_no_report_until_told_to_discard(monkeypatch, tmp_path):
+    """f-ah-20261021-151831, f-ah-20261021-172152, f-ah-20261023-133059, f-ah-20261024-225024:
+    a blocked or stalled worker's tab was closed before anyone read it."""
+    entry = worker(tmp_path)
+    path = tmp_path / 'ledger.json'
+    R.atomic_json(path, {'run_id': entry['run_id'], 'created': [entry]})
+    closes, reads = [], []
+    monkeypatch.setattr(cleanup, 'list_tabs', lambda *a: ({} if closes else {entry['tab_id']: {'pane_count': 1}}, None))
+    monkeypatch.setattr(cleanup, 'close_tab', lambda tab: closes.append(tab) or {'exit': 0, 'json': {'result': {'type': 'ok'}}})
+
+    def boundary(argv, timeout):
+        if argv[:2] == ['pane', 'read']:
+            reads.append(argv)
+            return {'exit': 0, 'json': {'result': {'read': {'text': 'Do you want to proceed?\n'}}}}
+        return agent(entry, 'blocked')
+    monkeypatch.setattr(C, 'run_herdr', boundary)
+    code, value = invoke(cleanup.main, ['--created-file', path])
+    assert code == 2 and not closes and value['error']['code'] == 'unfinished_worker'
+    assert 'cleaned_at' not in R.read_json(path)
+    code, value = invoke(cleanup.main, ['--created-file', path, '--discard-unfinished'])
+    assert code == 0 and closes == [entry['tab_id']] and reads
+    assert (tmp_path / 'screens' / f"discarded-{entry['attempt_id']}.txt").read_text() == 'Do you want to proceed?\n'
+    # A worker that published its report closes without the override.
+    finished = worker(tmp_path, 'finished')
+    publish(finished)
+    path = tmp_path / 'ledger-finished.json'
+    R.atomic_json(path, {'run_id': finished['run_id'], 'created': [finished]})
+    closes.clear()
+    monkeypatch.setattr(cleanup, 'list_tabs', lambda *a: ({} if closes else {finished['tab_id']: {'pane_count': 1}}, None))
+    monkeypatch.setattr(C, 'run_herdr', lambda argv, timeout: agent(finished, 'idle'))
+    code, value = invoke(cleanup.main, ['--created-file', path])
+    assert code == 0 and closes == [finished['tab_id']]
+
+
+def test_wait_any_saves_the_screen_of_a_blocked_worker(monkeypatch, tmp_path):
+    """f-ah-20261021-194815, f-ah-20261021-201356: a worker blocked with no report
+    and no status line left no cause once its tab closed."""
+    entry = worker(tmp_path)
+    ledger = {'run_id': entry['run_id'], 'created': [entry]}
+    state = {'last_seq': 0, 'workers': {}, 'open_questions': {}, 'ack_seq': 0}
+
+    def boundary(argv, timeout):
+        if argv[:2] == ['pane', 'read']:
+            return {'exit': 0, 'json': {'result': {'read': {'text': 'Allow this command? (y/n)\n'}}}}
+        return dict(agent(entry, 'blocked'), exit=1, json={'error': {'code': 'agent_blocked'}},
+                    failure_event=F.WORKER_BLOCKED)
+    monkeypatch.setattr(C, 'run_herdr', boundary)
+    monkeypatch.setattr(F, 'observation', lambda call: call.get('failure_event'))
+    state, events = A.scan(ledger, state, 1000, screens=str(tmp_path / 'screens'))
+    blocked = [e for e in events if e['kind'] in A.SCREEN_KINDS]
+    assert blocked, events
+    assert Path(blocked[0]['payload']['screen']).read_text() == 'Allow this command? (y/n)\n'
+
+
+def test_herdr_hook_reads_a_heredoc_body_as_text(tmp_path):
+    """f-ah-20261023-145551: a brief line starting with "herdr" inside a heredoc was refused as a herdr call."""
+    import deny_herdr_commands as hook
+    brief = "cat > brief.md <<'EOF'\nherdr pane split is forbidden for workers\nEOF\necho done"
+    assert hook.decide(brief) is None
+    assert hook.decide("cat > f <<EOF && herdr pane split\nbody\nEOF") is not None, 'the opening line still runs'
+    assert hook.decide("cat > f <<EOF\nbody\nEOF\nherdr server stop") is not None, 'commands after the body still run'
+
+
+def test_round_closes_the_reviewer_tab_before_the_outside_check(monkeypatch, tmp_path):
+    """f-ah-20261023-023714: a finished reviewer's tab stayed open through a 6.5-hour outside check."""
+    docs = tmp_path / 'docs'
+    (docs / 'decisions/units').mkdir(parents=True)
+    (docs / 'TODO.jsonl').write_text(json.dumps(dict(id='row', decision='unit', status='open')) + '\n')
+    (docs / 'decisions/units/unit.md').write_text('Approved assignment')
+    args = SimpleNamespace(worktree=str(tmp_path), row='row', unit='unit', round_dir=str(tmp_path))
+    record = dict(round=1, roles=['reviewer'], stage='review_summary', writer={},
+                  reviewer={'report': 'report', 'attempt_id': 'reviewer-attempt'},
+                  paths=dict(directory=str(tmp_path), ledger=str(tmp_path / 'ledger.json'),
+                             task=str(tmp_path / 'task.txt')))
+    calls = []
+    def child(script, *opts):
+        calls.append((script,) + tuple(str(o) for o in opts))
+        if script == 'review_summary.py':
+            return V.parse_report(b'verdict: ok\n', set())
+        return {}
+    monkeypatch.setattr(ROUND, 'call', child)
+    def outside(args, record, save):
+        calls.append(('outside_check',))
+        record.update(judged_commit='same', clean=True, outside=dict(complete=True, findings=[], commit='same'))
+    monkeypatch.setattr(ROUND, 'outside_check', outside)
+    monkeypatch.setattr(ROUND, 'acceptance', lambda args, record, save: record.update(
+        acceptance=dict(passed=True, commit='same', failed=[])))
+    ROUND.run(args, [], record, lambda: None, resume=True)
+    order = [c[0] for c in calls]
+    close = calls.index(('cleanup.py', '--created-file', str(tmp_path / 'ledger.json'),
+                         '--attempt-id', 'reviewer-attempt'))
+    assert close < order.index('outside_check'), calls
+
+
+def test_the_owners_words_supersede_a_wrong_recorded_answer(monkeypatch, tmp_path):
+    """f-ah-20261025-182101: a recorded answer carrying the session's gloss could not be
+    replaced, and every replay carried the wrong text."""
+    entry = worker(tmp_path / 'round-1')
+    directory = Path(entry['report']).parent.parent
+    ledger = directory / 'ledger.json'
+    saved = {'run_id': entry['run_id'], 'created': [entry]}
+    R.atomic_json(ledger, saved)
+    Path(entry['report'] + '.status').write_text('needs-decision: [key=gap] close the gap first?\n')
+    state, events = A.scan(saved, R.initial_state(entry['run_id']), 0, observe_panes=False)
+    R.commit(directory, state, events)
+    question = next(iter(state['open_questions'].values()))
+    prompts = []
+    monkeypatch.setattr(C, 'run_herdr', lambda *args: agent(entry, 'idle'))
+    monkeypatch.setattr(deliver, 'send_prompt', lambda target, text, *args:
+                        prompts.append(text) or {'exit': 0, 'json': {'result': {}}})
+    monkeypatch.setattr(deliver, 'wait_working', lambda *args: agent(entry, 'working'))
+    base = ['--target', entry['pane_id'], '--created-file', ledger, '--resolve-key', 'gap', '--owner-answer']
+    invoke(deliver.main, base + ['--text', 'close the gap (the session added this gloss)'])
+    R.close_question(directory, entry['run_id'], question['question_key'], question['event_id'])
+    code, value = invoke(deliver.main, base + ['--text', 'close the gap'])
+    assert code == 0, value
+    latest = max(R.answers(directory, entry['run_id']), key=lambda a: a['sequence'])
+    assert latest['sequence'] == 2 and latest['answer'] == C.OWNER_WORDS + 'close the gap'
+    assert 'Exact answer text follows:\n' + C.OWNER_WORDS + 'close the gap' in prompts[-1]
+
+
+def test_a_closing_lane_does_not_keep_runs_for_questions_nobody_will_answer(tmp_path):
+    """f-ah-20261020-182048, f-ah-20261025-174022: closing a lane kept its run, and
+    exited nonzero, for an open question the lane's close made moot."""
+    entry = worker(tmp_path / 'run')
+    ledger = Path(entry['report']).parent.parent / 'ledger.json'
+    R.atomic_json(ledger, {'run_id': entry['run_id'], 'created': [entry]})
+    Path(entry['report'] + '.status').write_text('needs-decision: [key=moot] measure live?\n')
+    done, kept = [], []
+    scratch.settle(str(ledger), lambda *a: None, done, kept)
+    assert kept and 'open question' in kept[0]['reason'] and not done, 'an open lane still keeps the run'
+    done, kept = [], []
+    scratch.settle(str(ledger), lambda *a: None, done, kept, questions=False)
+    assert not kept and done and 'moot' in done[0]['closed_with_lane']
+    assert Path(entry['report'] + '.status').is_file(), 'the records stay'
