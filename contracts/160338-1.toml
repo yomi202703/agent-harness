@@ -1,0 +1,11 @@
+lane = "160338-1"
+row_id = "t-ah-20261020-160338"
+spec = "docs/specs/controller-terminal-resume.md"
+owned_paths = ["docs/failures/f-ah-20261007-011922.md", "docs/failures/f-ah-20261007-015237.md", "docs/failures/f-ah-20261020-145431.md", "docs/failures/f-ah-20261020-145433.md", "docs/failures/f-ah-20261020-145434.md", "docs/failures/f-ah-20261020-151023.md", "docs/failures/f-ah-20261020-152026.md", "docs/failures/f-ah-20261020-153052.md", "docs/failures/f-ah-20261020-153352.md", "docs/human-input.jsonl", "docs/specs/admit-dropped-paths.md", "docs/specs/agent-sleep-network.md", "docs/specs/chatgpt-app-request-volume.md", "docs/specs/controller-exhausted-tabs.md", "docs/specs/controller-placeholder-and-answers.md", "docs/specs/controller-resume-exhausted.md", "docs/specs/controller.md", "docs/specs/farm-session-rows.md", "docs/specs/herdr-ops-whole-tree-quotes.md", "docs/specs/human-input-stale.md", "docs/specs/infra-failure-phase2.md", "docs/specs/infra-failure-phase3.md", "docs/specs/investigate-tool.md", "docs/specs/retired-skill-live-names.md", "docs/specs/start-check-git-ref.md", "docs/specs/start-check-path-guess.md", "docs/specs/t-ah-20261013-124717.md", "docs/specs/t-ah-20261013-210908.md", "docs/specs/t-ah-20261015-182517.md", "docs/specs/todo-drop.md", "docs/specs/todo-order.md", "harness/farm/controller.py", "scripts/todo_v3.py", "skills/herdr-ops/SKILL.md", "skills/herdr-ops/reference/ops/multiwait.md", "skills/herdr-ops/reference/ops/readers-writers.md", "skills/herdr-ops/reference/ops/recipe-writer.md", "skills/herdr-ops/reference/ops/refusals.md", "skills/herdr-ops/reference/recipes.md", "skills/herdr-ops/scripts/_common.py", "skills/herdr-ops/scripts/cleanup.py", "skills/herdr-ops/scripts/deliver.py", "skills/herdr-ops/scripts/round.py", "skills/herdr-ops/scripts/smoke_live.py", "skills/herdr-ops/scripts/tests/EVIDENCE.jsonl", "docs/specs/controller-terminal-resume.md"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261020-160338"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."
