@@ -124,3 +124,8 @@ Do not add kept tests.
 ## Acceptance
 
 `python3 -c 'import sys,json,tempfile,tomllib,subprocess as s,pathlib as p;t=p.Path(tempfile.mkdtemp())/"r";s.run(["git","clone","-q",".",str(t)],check=True);sys.path.insert(0,"scripts");sys.path.insert(0,".");import todo_v3 as V;B=chr(96);from harness.farm import scope as S;q=t.joinpath("docs/TODO.jsonl");w=lambda i,o:(t.joinpath(f"docs/specs/{i}.md").write_text("## Scope\n\nProbe.\n\n## Owned paths\n\n"+"".join(f"- {B}{x}{B}\n" for x in o)+"\n## Acceptance\n\n"+B+"python3 scripts/todo_v3.py validate"+B+"\n"),q.write_text(q.read_text()+json.dumps(dict(id=i,spec=f"docs/specs/{i}.md",status="open",p=1,depends_on=[],reason=""))+"\n"));R=[("t-ah-20990101-000001",["registry.toml","scripts/todo_v3.py"]),("t-ah-20990101-000002",["scripts/todo_v3.py"]),("t-ah-20990101-000003",["*.toml"]),("t-ah-20990101-000004",["contracts/**","scripts/todo_v3.py"])];[w(i,o) for i,o in R];C=[tomllib.loads(V.contract_for(t,i,"probe-1",committed=False)) for i,o in R];F=[c["forbidden_paths"] for c in C];assert all("contracts/**" in f for f in F),F;assert "registry.toml" not in F[0] and "registry.toml" in F[1] and "registry.toml" not in F[2],F;c=C[0];assert S.check_scope(["registry.toml"],c["owned_paths"],c["forbidden_paths"])==[],c;assert S.check_scope(["contracts/lanes.jsonl"],C[3]["owned_paths"],C[3]["forbidden_paths"])[0].endswith("touches forbidden_paths"),C[3]'`
+
+## Execution notes
+
+Reconciliation 52e09775ab61de9b765aae198771d7c1c1608b8b t-ah-20261025-155003 DONE: Landed on owner word 取り込み
+
