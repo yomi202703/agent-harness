@@ -174,13 +174,20 @@ class Controller:
             pass  # Keep the existing checks when shell quoting is incomplete.
         else:
             tokens = []
-            interpreter = program = False
+            # `interpreter` holds only while the interpreter's own options are read:
+            # a script, `-m` or any other operand ends it, so a later `-c` such as
+            # `python3 -m pytest -c x.ini` belongs to that program and stays checked.
+            interpreter = program = value = False
             for word in argv:
                 if program:
                     program = False
                     continue
-                if word == "-c" and interpreter:
-                    program = True
+                if value:
+                    value = False
+                elif interpreter:
+                    program = word == "-c"
+                    value = word in ("-W", "-X", "-o", "-O", "+o", "+O")
+                    interpreter = word.startswith(("-", "+")) and word not in ("-c", "-m")
                 if re.fullmatch(r"python(?:\d+(?:\.\d+)*)?|bash|sh|zsh", Path(word).name):
                     interpreter = True
                 # Preserve the existing path heuristics for all other argv words.
