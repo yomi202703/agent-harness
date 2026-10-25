@@ -33,10 +33,12 @@ The bundle is rebuilt if missing/stale; npm must already be installed for builds
 
 Package: manifest.md, HTML or JSONL per sheet, JSONL .meta.json companions,
 sidecar.json, media/, and validated report.json. All workbook sheets are checked.
-stdout: JSON summary with absolute outDir, manifest, readerManifest, report;
+stdout: JSON summary with absolute outDir, manifest, report, readerManifest
+(null until --check-coverage writes _manifest.md);
 sheets (name/file/format/rows/cols/recordedCells/shapes/comments), counts,
 files, warnings, unsupported/unrepresented (every name/reason), needsOriginal,
-verdict, coverage, exitCode (conversion outcome, including unrepresented gaps).
+verdict, coverage (sampled, missing, next), exitCode (conversion outcome,
+including unrepresented gaps). stderr ends with NEXT naming the unread sheets.
 No cell values are included in this summary. The unabridged converter JSON is
 saved to report.json. The manifest's verdict governs questions about gaps.
 
@@ -48,6 +50,8 @@ annotations/column index. Slice output contains source content for local use.
 After sampling every sheet: python3 xlsx_read.py <package> --check-coverage
 This writes _manifest.md; --relationships <file> adds caller heuristic findings.
 Coverage checks sampling, not exhaustive reading or semantic understanding.
+Read a range of the original for a named gap:
+  python3 xlsx_read.py <file.xlsx> --sheet <name> --range A1:H20 [--include-merges]
 
 Exit: 0 = represented; 1 = package usable but converter/gap verdict needs attention;
 2 = refusal or invalid package. Failures print ERROR and NEXT on stderr.

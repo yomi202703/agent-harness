@@ -21,11 +21,20 @@ is always placed under a heuristic heading; without text it remains unassessed.
 --register WORKBOOK is the wrapper interface: validate converter JSON from stdin,
 compare all sheet names with workbook.xml, then persist report.json. Exit 1
 preserves a usable package with coverage gaps; exit 2 is a refusal. Failures print
-ERROR and NEXT. Original workbooks must go through xlsx_artifact.sh first.
+ERROR and NEXT.
+
+An original workbook path instead reads one range of the original, for the gaps
+the package names (openpyxl, cached values):
+
+  xlsx_read.py foo.xlsx --sheet "003申込書" --range A1:V2
+  xlsx_read.py foo.xlsx --sheet "チェックシート" --range A5:H30 --include-merges --format json
+
+Without --sheet the first sheet is read; without --range its whole used range.
 """
 from __future__ import annotations
 
 import argparse
+from datetime import date
 import hashlib
 import json
 from pathlib import Path
@@ -124,9 +133,12 @@ def load_coverage(root, report):
 
 
 def summary(root, report, verdict, state):
+    missing = [s["name"] for s in report["sheets"] if s["name"] not in state["sampled"]]
+    reader_manifest = root / "_manifest.md"
     return {
         "outDir": str(root), "manifest": str(root / "manifest.md"),
-        "readerManifest": str(root / "_manifest.md"), "report": str(root / "report.json"),
+        "readerManifest": str(reader_manifest) if reader_manifest.is_file() else None,
+        "report": str(root / "report.json"),
         "sheets": report["sheets"], "counts": report["counts"],
         "files": report.get("files", []), "warnings": report.get("warnings", []),
         "exitCode": int(bool(report["exitCode"] or report["needsOriginal"])),
@@ -134,8 +146,16 @@ def summary(root, report, verdict, state):
         "unsupported": report["unsupported"], "unrepresented": report["unrepresented"],
         "coverage": {"meaning": "at least one primary-file slice per sheet; not exhaustive",
                      "sampled": state["sampled"],
-                     "missing": [s["name"] for s in report["sheets"] if s["name"] not in state["sampled"]]},
+                     "missing": missing,
+                     "next": coverage_next(root, missing)},
     }
+
+
+def coverage_next(root, missing):
+    if missing:
+        return (f"read every sheet: xlsx_read.py {root} --sheet <name> for each of "
+                + json.dumps(missing, ensure_ascii=False) + ", then --check-coverage")
+    return f"xlsx_read.py {root} --check-coverage writes _manifest.md"
 
 
 def skip_chars(stream, count):
@@ -178,35 +198,97 @@ def read_slice(path, kind, offset, limit):
         return records, offset + len(records), bool(stream.read(1))
 
 
-def write_reader_manifest(root, result, relationships):
-    # JSON string quoting avoids sheet-name Markdown table/newline ambiguity.
-    lines = ["# Workbook reader inventory", "", f"Package: {root}",
-             f"Converter manifest: {result['manifest']}", "",
-             "Coverage: each primary sheet sampled; this is not an exhaustive cell review.", "", "## Sheets", ""]
+def write_reader_manifest(root, report, result, relationships):
+    # Follows templates/manifest.md. Sheet names are JSON-quoted and pipes escaped
+    # so a name cannot break the table or start a new line.
+    cell = lambda text: json.dumps(text, ensure_ascii=False).replace("|", "\\|")
+    source = Path(report.get("source", ""))
+    lines = [f"# Workbook: {source.name}", "", f"> 元ファイル: {source}",
+             f"> シート数: {len(result['sheets'])}", f"> 生成日: {date.today().isoformat()}", "",
+             "## Sheets", "", "| シート | 規模 (行×列) | 形式 | 図形/コメント | 出力ファイル |", "|---|---|---|---|---|"]
     for sheet in result["sheets"]:
-        lines.append("- " + json.dumps(sheet, ensure_ascii=False))
+        files = f"`{sheet['file']}`"
+        if sheet["format"] == "jsonl":
+            files += f" + `{Path(sheet['file']).with_suffix('.meta.json')}`"
+        lines.append(f"| {cell(sheet['name'])} | {sheet['rows']}×{sheet['cols']} | {sheet['format']} | "
+                     f"{sheet['shapes']} / {sheet['comments']} | {cell(files)[1:-1]} |")
     lines.extend(["", "## Detected relationships (heuristic)", "",
-                  relationships or "Unassessed; no relationship claim has been supplied.",
-                  "", "## Original needed", "", result["verdict"], ""])
+                  relationships.strip() if relationships else "未評価: --relationships で所見が渡されていない（「なし」の主張ではない）。",
+                  "", "## 原本要否", "",
+                  "\n".join(l for l in result["verdict"].splitlines() if not l.startswith("## ")).strip(), "",
+                  "## Notes", "", f"- 変換側 manifest: {result['manifest']}",
+                  "- 各シートは少なくとも一度スライスを読んだ。全セルの精読や関係の理解を保証するものではない。", ""])
     (root / "_manifest.md").write_text("\n".join(lines), encoding="utf-8")
+
+
+def read_original(args):
+    require(args.offset == 0 and args.limit is None and args.section == "cells"
+            and not args.check_coverage and args.relationships is None,
+            "package options do not apply to an original workbook",
+            "pass --sheet/--range/--include-merges/--format, or read the converted package instead")
+    import openpyxl
+    from openpyxl.utils import range_boundaries, get_column_letter
+    wb = openpyxl.load_workbook(args.package, data_only=True)
+    sheet_name = args.sheet if args.sheet else wb.sheetnames[0]
+    require(sheet_name in wb.sheetnames, f"sheet {sheet_name!r} not found; the workbook has {wb.sheetnames}",
+            "pass --sheet with one of those names, exactly as spelled")
+    ws = wb[sheet_name]
+    if args.range_:
+        min_col, min_row, max_col, max_row = range_boundaries(args.range_)
+    else:
+        min_col, min_row, max_col, max_row = 1, 1, ws.max_column, ws.max_row
+    rows = [list(row) for row in ws.iter_rows(min_row=min_row, max_row=max_row,
+                                               min_col=min_col, max_col=max_col, values_only=True)]
+    merges = []
+    if args.include_merges:
+        for r in ws.merged_cells.ranges:
+            if r.max_row < min_row or r.min_row > max_row or r.max_col < min_col or r.min_col > max_col:
+                continue
+            merges.append({"range": str(r), "value": ws.cell(row=r.min_row, column=r.min_col).value,
+                           "rows": [r.min_row, r.max_row], "cols": [r.min_col, r.max_col]})
+    if args.format == "json":
+        out = {"sheet": ws.title,
+               "range": f"{get_column_letter(min_col)}{min_row}:{get_column_letter(max_col)}{max_row}",
+               "rows": rows}
+        if args.include_merges:
+            out["merges"] = merges
+        print(json.dumps(out, ensure_ascii=False, indent=2, default=str))
+    else:
+        for row in rows:
+            print("\t".join("" if v is None else str(v) for v in row))
+        if merges:
+            print("\n--- merged ranges in output ---", file=sys.stderr)
+            for m in merges:
+                print(f"  {m['range']}\tvalue={m['value']}", file=sys.stderr)
+    return 0
 
 
 def main(argv=None):
     parser = Parser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("package", help="artifact directory, not an original workbook")
+    parser.add_argument("package", help="artifact directory, or an original workbook for one range")
     parser.add_argument("--sheet", help="exact sheet name from the inventory")
     parser.add_argument("--section", choices=("cells", "metadata"), default="cells")
     parser.add_argument("--offset", type=int, default=0, help="zero-based record/character offset")
     parser.add_argument("--limit", type=int, help="default 100 records or 16384 characters")
     parser.add_argument("--check-coverage", action="store_true")
     parser.add_argument("--relationships", type=Path, help="local caller-written heuristic findings")
+    parser.add_argument("--range", dest="range_", help="original workbook only: cell range such as A1:H20")
+    parser.add_argument("--include-merges", action="store_true", help="original workbook only: merged ranges")
+    parser.add_argument("--format", choices=("tsv", "json"), default="tsv", help="original workbook only")
     parser.add_argument("--register", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--converter-exit", type=int, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     try:
         root = Path(args.package).resolve()
+        if root.is_file() and not args.register:
+            require(root.suffix.lower() in (".xlsx", ".xlsm"), "reader needs an artifact directory or a workbook",
+                    "pass a package directory or an .xlsx/.xlsm file")
+            return read_original(args)
+        require(args.range_ is None and not args.include_merges and args.format == "tsv",
+                "--range/--include-merges/--format read an original workbook",
+                "pass the original .xlsx path, or use --sheet/--offset/--limit on the package")
         incoming = json.load(sys.stdin) if args.register else None
-        require(root.is_dir(), "reader needs an artifact directory", RECONVERT)
+        require(root.is_dir(), "reader needs an artifact directory or a workbook", RECONVERT)
         require(not (args.sheet and args.check_coverage), "choose a slice or a coverage check", "run the two commands separately")
         require(args.check_coverage or args.relationships is None, "relationships require a coverage check", "pass --check-coverage --relationships <file>")
         if args.register:
@@ -256,12 +338,16 @@ def main(argv=None):
                     "sheets not yet sampled: " + json.dumps(result["coverage"]["missing"], ensure_ascii=False),
                     "run xlsx_read.py <package> --sheet <name> for each missing sheet, then --check-coverage")
             relationships = args.relationships.read_text(encoding="utf-8") if args.relationships else None
-            write_reader_manifest(root, result, relationships)
+            write_reader_manifest(root, report, result, relationships)
+            result["readerManifest"] = str(root / "_manifest.md")
         print(json.dumps(result, ensure_ascii=False, indent=2))
         if args.register and (report["exitCode"] or report["needsOriginal"]):
             print("ERROR: package has unsupported/unrepresented content or a count mismatch; names and verdict are in the report", file=sys.stderr)
-            print(f"NEXT: read {root}/manifest.md; use the original for the named gaps and answer only from represented content", file=sys.stderr)
+            print(f"NEXT: read {root}/manifest.md; read the named gaps from the original with xlsx_read.py <workbook> --sheet <name> --range <A1:B2>, "
+                  f"answer only from represented content, and {result['coverage']['next']}", file=sys.stderr)
             return 1
+        if args.register:
+            print(f"NEXT: {result['coverage']['next']}", file=sys.stderr)
         return 0
     except Refusal as exc:
         print(f"ERROR: {exc}\nNEXT: {exc.next_move}", file=sys.stderr)
