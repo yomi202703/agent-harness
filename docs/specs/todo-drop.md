@@ -104,6 +104,13 @@ Do not add kept tests.
 
 Owned paths re-derived on readmission: Owner 「仕様を直してやり直す」: the Acceptance typo is fixed and the row runs again in a new lane (2026-10-25).
 
+Implemented `drop` through the existing queue lock, receipt-backed `publish`,
+and queue-only `commit_paths`, with the same commit-failure rollback as `admit`.
+The supplied Acceptance passed. Disposable clone checks also passed for `done`,
+whitespace-only words, unknown rows, verbatim multiline owner words, and changing
+only the selected row's status and reason. Queue validation passed for 71 rows.
+No kept tests were added; the lane's queue was not changed.
+
 ## Source text
 
 # Drop one TODO row on the owner's word

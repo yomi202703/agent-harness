@@ -410,6 +410,12 @@ Agent は期限更新のために作業を中断しない。
 
 不要になった row は Controller が `dropped` とし、理由を残す。
 
+`python3 scripts/todo_v3.py drop --row ROW --owner-words WORDS` drops one
+unfinished row and records WORDS verbatim in its reason. It accepts `--root PATH`,
+uses the same validated, receipted queue writer as `admit`, and commits the queue
+change. It refuses empty or whitespace-only WORDS and rows already `done` or
+`dropped`; it changes only the selected row's status and reason.
+
 新たな優先順位を決めるための定期的な再確認処理は設けない。
 
 #### 3.5 優先順位
