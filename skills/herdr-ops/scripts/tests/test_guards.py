@@ -8,6 +8,8 @@ import io
 import importlib
 import json
 import os
+import re
+import shlex
 from pathlib import Path
 import subprocess
 import sys
@@ -1456,3 +1458,112 @@ def test_an_opus_outside_check_leaves_no_transcript_behind(monkeypatch, tmp_path
     O.rally('opus', args, 'HEADER', ['FILE a.txt'], {'initial_paths': ['row', 'a.txt']}, out, result)
     assert result['findings'] == []
     assert list((config / 'projects').glob('*/*.jsonl')) == []
+
+
+def test_a_second_run_in_one_directory_is_refused_before_any_worker_with_its_own_next(monkeypatch, tmp_path):
+    # f-ah-20261005-153841: a reviewer ledger got another run_id in the writer's run directory;
+    # f-ah-20261005-153842: the identity error carried the generic "A herdr call failed" next.
+    run = tmp_path / 'run'
+    run.mkdir()
+    R.atomic_json(run / 'run-owner.json', {'run_id': 'writer-run', 'created_file': str(run / 'ledger.json')})
+    calls = []
+
+    def boundary(argv, timeout):
+        calls.append(argv)
+        raise AssertionError(f'spawn reached herdr for a second run: {argv}')
+
+    monkeypatch.setattr(C, '_herdr_process', boundary)
+    code, value = invoke(spawn.main, ['--name', 'guard-reviewer', '--kind', 'claude', '--cwd', str(tmp_path),
+                                      '--created-file', str(run / 'reviewer-ledger.json'), '--'])
+    assert code == 2 and value['error']['code'] == 'run_identity_mismatch'
+    assert 'another run' in value['error']['next'] and 'herdr call failed' not in value['error']['next']
+    assert calls == []
+
+
+def test_rounds_on_different_lanes_get_distinct_worker_names(monkeypatch, tmp_path):
+    # f-ah-20261007-011922: parallel rounds collided on agent name w-r1 (role and round only).
+    class Spawned(Exception):
+        pass
+
+    names = []
+    def child(script, *opts):
+        if script == 'spawn.py':
+            names.append(opts[opts.index('--name') + 1])
+            raise Spawned
+        return {}
+    monkeypatch.setattr(ROUND, 'call', child)
+    docs = tmp_path / 'docs'
+    (docs / 'decisions/units').mkdir(parents=True)
+    (docs / 'TODO.jsonl').write_text(json.dumps(dict(id='row', decision='unit', status='open')) + '\n')
+    (docs / 'decisions/units/unit.md').write_text('Approved assignment')
+    for lane in ('docs-clear-1', 'docs-clear-ivy', 'docs-clear-1'):
+        args = SimpleNamespace(worktree=str(tmp_path), row='row', unit='unit', round_dir=str(tmp_path),
+                               lane=lane, timeout_ms=1000)
+        record = dict(round=1, roles=['writer'], stage='allocated', writer={'kind': 'codex'}, reviewer={},
+                      paths=dict(directory=str(tmp_path), ledger=str(tmp_path / 'ledger.json'),
+                                 task=str(tmp_path / 'task.txt')))
+        with pytest.raises(Spawned):
+            ROUND.run(args, [], record, lambda: None, resume=False)
+    assert len(set(names)) == 3, names
+
+
+def test_an_unconfirmed_first_delivery_still_answers_the_question(monkeypatch, tmp_path):
+    # f-ah-20261007-015237: deliver --resolve-key exited delivery_unconfirmed while the writer
+    # worked on the answer, and round --resume still stopped on the same open question.
+    run = tmp_path / 'run'
+    entry = worker(run)
+    ledger = run / 'ledger.json'
+    saved = {'run_id': entry['run_id'], 'created': [entry]}
+    R.atomic_json(ledger, saved)
+    Path(entry['report'] + '.status').write_text('needs-decision: [key=choice] choose a mode\n')
+    state, events = A.scan(saved, R.initial_state(entry['run_id']), 0, observe_panes=False)
+    R.commit(run, state, events)
+    monkeypatch.setattr(C, 'run_herdr', lambda argv, timeout=None: agent(entry, status='done'))
+    monkeypatch.setattr(deliver.time, 'sleep', lambda s: None, raising=False)
+    code, value = invoke(deliver.main, ['--target', entry['pane_id'], '--created-file', ledger,
+                                        '--resolve-key', 'choice', '--owner-answer', '--text', 'Use the approved mode.'])
+    answers = R.answers(run, entry['run_id'])
+    assert [a['question_key'].split(':', 1)[-1] for a in answers] == ['choice'], (code, value)
+    recovered, _ = R.load(run, entry['run_id'])
+    assert recovered['open_questions'] == {}
+    assert not scratch.open_question(run, saved)
+
+
+def test_a_deferred_launch_carries_the_multi_line_brief_by_file(monkeypatch, tmp_path):
+    # f-ah-20261009-161132: herdr refused the composed multi-line brief as the last agent argument.
+    run = tmp_path / 'run'
+    entry = dict(worker(run, 'guard-codex'), kind='codex', spawn_state='deferred')
+    ledger = run / 'ledger.json'
+    R.atomic_json(ledger, {'run_id': entry['run_id'], 'created': [entry]})
+    typed = []
+
+    class Submitted(BaseException):
+        pass
+
+    def submit(pane, script):
+        typed.append(script)
+        raise Submitted
+    monkeypatch.setattr(S, 'shell_idle', lambda pane, kind: (True, {}))
+    monkeypatch.setattr(S, 'submit', submit)
+    brief = 'Line one of the brief.\nLine two.\n'
+    with pytest.raises(Submitted):
+        deliver.main(['--target', entry['pane_id'], '--created-file', str(ledger), '--text', brief])
+    script = Path(typed[0]).read_text()
+    last = shlex.split(script.split('exec ', 1)[1])[-1]
+    assert '\n' not in last and S.argv_safe(last), last
+    named = re.search(r'`([^`]+)`', last).group(1)
+    assert Path(named).read_text() == brief
+
+
+def test_an_exhausted_round_closes_its_tabs_before_the_lane_continues(tmp_path):
+    # f-ah-20261020-145434: lane 210908-1's round 6 tab stayed open after the lane moved on.
+    controller = farm_controller()
+    farm = controller.Controller(tmp_path)
+    calls, saved = [], []
+    farm.call = lambda args, cwd=None: calls.append([str(a) for a in args])
+    farm.save = lambda lane, state: saved.append(dict(state))
+    state = {'round_dir': str(tmp_path / 'rounds/lane-1'), 'offset': 0, 'flags': [], 'inflight': 1}
+    farm.continue_lane('lane-1', state, 6)
+    ledger = str(tmp_path / 'rounds/lane-1/round-6/ledger.json')
+    assert any(c[1].endswith('cleanup.py') and c[2:4] == ['--created-file', ledger] for c in calls), calls
+    assert saved and saved[-1]['continued'] and 'inflight' not in saved[-1]
