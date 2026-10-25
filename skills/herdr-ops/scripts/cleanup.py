@@ -10,7 +10,7 @@ A run that closed cleanly gets `cleaned_at` in its ledger, which takes it off
 pending.py's list. A `close_failed` run keeps no mark and stays listed.
 `--attempt-id` closes only that attempt's tab and leaves the ledger open for
 the next spawn: round.py closes a finished writer's pane this way before its
-fixing reviewer starts (d-ah-20261010-161500 R1).
+fixing reviewer starts (d-ah-20261010-161500, superseded by d-ah-20261013-124703, d-ah-20261013-210432, d-ah-20261019-215321 R1).
 
 Closing a run under the runs root also runs scratch.py's age sweep, which
 removes the scratch of runs tied to no lane a week after their cleanup

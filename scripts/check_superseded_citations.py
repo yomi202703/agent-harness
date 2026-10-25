@@ -25,6 +25,19 @@ What is out of scope, and why each one is history rather than an oversight:
   - Contracts named by closed rows in `contracts/lanes.jsonl` record why a
     finished lane was shaped as it was. They are history, like decision units;
     contracts of open lanes and contracts absent from the registry stay live.
+  The three entries below were added by d-ah-20261026-020535.
+  - `docs/failures/` -- failure records are append-only like the ledger, and
+    each one states a premise as it stood when it broke.
+  - Records the queue scripts own and refuse to change: the v2 archive
+    `docs/TODO.done.jsonl`, the request log `docs/human-input.jsonl`, and a
+    `docs/TODO.jsonl` row whose status is terminal (`todo_v3.py` refuses any
+    edit to one, "terminal row is immutable"). The Spec a terminal row names
+    is that row's history the way a closed lane's contract is; the Spec of an
+    open row stays live.
+  - A Spec under `docs/specs/` whose SHA-256 a decision unit records: an
+    admitted Spec is immutable (d-ah-20261008-171106; d-ah-20261009-015116
+    replaced only its validator clauses), and naming a successor in it would
+    break the hash its admission names.
 
 A unit may be superseded in part: two of this repository's relations supersede
 one rejected alternative of their object and leave the rest standing. The
@@ -35,6 +48,7 @@ citing the object, which would lose why the thing exists at all.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -45,6 +59,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 RELATIONS = Path("docs/decisions/relations")
 LANES = Path("contracts/lanes.jsonl")
+QUEUE = "docs/TODO.jsonl"
+TERMINAL = {"done", "dropped"}
 
 SUBJECT_RE = re.compile(r"^- subject:\s*(\S+)\s*$", re.M)
 OBJECT_RE = re.compile(r"^- object:\s*(\S+)\s*$", re.M)
@@ -55,6 +71,7 @@ TYPE_RE = re.compile(r"^- type:\s*(\S+)\s*$", re.M)
 # a peer session superseded it hours after this check shipped, so the check
 # fired on its own source. An illustrative id is still a citation; the one
 # named here is this file's own decision, where firing would be correct.
+DIGEST_RE = re.compile(r"\b[0-9a-f]{64}\b")
 UNIT_ID_RE = re.compile(r"\b(d-[a-z]+-(\d{8})-(\d+))\b")
 
 EXCLUDED_PREFIXES = (
@@ -63,8 +80,9 @@ EXCLUDED_PREFIXES = (
     "docs/archive/",
     "docs/superpowers/",
     "_dev/",
+    "docs/failures/",
 )
-EXCLUDED_FILES: tuple[str, ...] = ()
+EXCLUDED_FILES: tuple[str, ...] = ("docs/TODO.done.jsonl", "docs/human-input.jsonl")
 
 
 @dataclass(frozen=True)
@@ -154,6 +172,37 @@ def closed_lane_contracts(root: Path) -> set[str]:
     return closed
 
 
+def terminal_rows(root: Path) -> tuple[set[int], set[str]]:
+    """Line numbers of terminal rows in the queue, and the Specs those rows name."""
+    path = root / QUEUE
+    if not path.exists():
+        return set(), set()
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError) as exc:
+        raise RuntimeError(f"cannot read {path}: {exc}") from exc
+    numbers: set[int] = set()
+    specs: set[str] = set()
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"{path}:{number}: not json: {exc}") from exc
+        if isinstance(row, dict) and row.get("status") in TERMINAL:
+            numbers.add(number)
+            if isinstance(row.get("spec"), str):
+                specs.add(row["spec"])
+    return numbers, specs
+
+
+def pinned_digests(units_dir: Path) -> set[str]:
+    """Every SHA-256 a decision unit records, such as an admitted Spec's."""
+    return {digest for path in units_dir.glob("*.md")
+            for digest in DIGEST_RE.findall(path.read_text(encoding="utf-8"))}
+
+
 def check_tree(root: Path, relations_dir: Path) -> Result:
     if not relations_dir.is_dir():
         return Result(errors=(f"no relations directory at {relations_dir}",))
@@ -164,14 +213,22 @@ def check_tree(root: Path, relations_dir: Path) -> Result:
             "can report nothing cannot report a pass",))
     violations: list[str] = []
     closed_contracts = closed_lane_contracts(root)
+    closed_rows, closed_specs = terminal_rows(root)
+    pinned = pinned_digests(relations_dir.parent / "units")
     for relative in tracked_files(root):
-        if not in_scope(relative) or relative in closed_contracts:
+        if not in_scope(relative) or relative in closed_contracts | closed_specs:
             continue
         path = root / relative
         try:
             text = path.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
             continue
+        if (relative.startswith("docs/specs/")
+                and hashlib.sha256(path.read_bytes()).hexdigest() in pinned):
+            continue
+        if relative == QUEUE:
+            text = "\n".join("" if number in closed_rows else line
+                             for number, line in enumerate(text.splitlines(), 1))
         unnamed = [
             (old, new) for old, successors in superseded_by.items()
             if old in text

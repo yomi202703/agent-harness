@@ -3985,7 +3985,7 @@ def fetch_conversation(conv, port=PORT, pinned=False, wait=DEFAULT_WAIT,
     app_get does not retry, ends the fetch at once (`unsettled` False).
     So does a settled conversation continued by a registered reply that
     contradicts its saved history, with
-    `fetch_conversation.refused` set (d-ah-20261013-210432). A saved proof
+    `fetch_conversation.refused` set (d-ah-20261013-210432, superseded by d-ah-20261019-215321). A saved proof
     or reply mark that cannot be read ends it too, with
     `fetch_conversation.unread` set: nothing is contradicted, so it is not a
     refusal (findings 34:2, 38:3).
@@ -5764,7 +5764,7 @@ REPORT_RESERVE_S = 3
 REMOVED_FLAGS = {
     "--continue": "ordinary sends open a new conversation (d-ah-20261010-155932); "
                   "use `reply ID --prompt-file PATH` for a verified "
-                  "continuation (d-ah-20261013-210432)",
+                  "continuation (d-ah-20261013-210432, superseded by d-ah-20261019-215321)",
     "--temporary": "a temporary chat has no conversation id, so it can never "
                    "be issued or fetched",
     "--new": "every ordinary send is a new conversation; drop the flag "

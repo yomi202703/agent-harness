@@ -45,7 +45,7 @@ left_behind by the script. Ids are <loop round>:<index> over the open items.
 An item is followed to its root through left_behind and moved marks. Each left_behind on a root goes to the orchestrator (exit 14): the next round
 is refused until the session passes --approach-brief FILE, a JSON array of
 handed item ids and verbatim quotations from any file tracked at the lane's base
-(d-ah-20261017-022706; a split or a proposed decision change happens outside
+(d-ah-20261017-022706, superseded by d-ah-20261017-183604; a split or a proposed decision change happens outside
 this script and starts no writer). Repeated left_behind on the same root uses
 the same session approach-brief requirement. The owner decides Spec changes, undelegated
 acts and landing. An introduced or moved repeat is an ordinary open item.
@@ -321,7 +321,7 @@ def handed_items(previous, record):
 
 
 def approach_entries(args, entries, previous, record):
-    """d-ah-20261017-022706: a handed id and one sourced quotation per entry."""
+    """d-ah-20261017-022706, superseded by d-ah-20261017-183604: a handed id and one sourced quotation per entry."""
     try:
         if not isinstance(entries, list) or not entries:
             raise ValueError("the approach brief must be a non-empty JSON array")

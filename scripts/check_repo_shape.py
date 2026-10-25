@@ -28,7 +28,7 @@ replaced "measured to hold everywhere" for presence: measured trees described
 what repositories happened to be, not the minimum they should be, and left
 `docs/` and `_dev/` optional. The source directory keeps its existing name, so
 it is the one drawn entry not checked by name. `_dev/explore/` holds disposable
-exploration and never lands (d-ah-20261014-120258), so git must ignore it and
+exploration and never lands (d-ah-20261014-120258, superseded by d-ah-20261014-133351), so git must ignore it and
 nothing may be tracked under it; it may be absent when ignored. Farm data
 requires `contracts/` and its `lanes.jsonl` registry (d-ah-20261015-132529).
 Every repository's .gitignore starts with

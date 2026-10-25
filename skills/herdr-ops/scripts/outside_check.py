@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a round's read-only outside check on one commit (d-ah-20261010-161500 R2).
+"""Run a round's read-only outside check on one commit (d-ah-20261010-161500, superseded by d-ah-20261013-124703, d-ah-20261013-210432, d-ah-20261019-215321 R2).
 
 Required: --worktree --base --commit --row --round --out-dir.
 V3 rows supply their Spec; --unit is needed only for legacy/v2 rows.

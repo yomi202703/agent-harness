@@ -527,3 +527,33 @@ def test_a_landing_whose_merge_fails_exits_nonzero(tmp_path, monkeypatch):
     monkeypatch.setattr(integrate, 'integration_lock', lambda repo: __import__('contextlib').nullcontext())
     result = integrate.land(tmp_path, 'seats-redesign-3', None)
     assert isinstance(result, int) and result != 0
+
+
+def test_a_superseded_citation_is_flagged_only_where_the_file_may_be_edited(tmp_path):
+    # f-ah-20261026-020402: the route went red on citations in failure records, the
+    # v2 archive, the request log and terminal rows, none of which may be edited.
+    citations = load('scripts/check_superseded_citations.py', 'superseded_citations_guard')
+    root = tmp_path
+    subprocess.run(['git', 'init', '-q', str(root)], check=True)
+    old, new = 'd-ah-20260101-000001', 'd-ah-20260102-000002'
+    (root / 'docs/decisions/relations').mkdir(parents=True)
+    (root / 'docs/decisions/units').mkdir(parents=True)
+    (root / 'docs/decisions/relations/r-ah-20260102-000003.md').write_text(
+        f'- subject: {new}\n- type: supersedes\n- object: {old}\n')
+    (root / 'docs/failures').mkdir()
+    (root / 'docs/failures/f-ah-20260101-000004.md').write_text(f'- premise: per {old}\n')
+    (root / 'docs/specs').mkdir()
+    for name in ('closed', 'open', 'pinned'):
+        (root / f'docs/specs/{name}.md').write_text(f'Build {old} for {name}.\n')
+    digest = __import__('hashlib').sha256((root / 'docs/specs/pinned.md').read_bytes()).hexdigest()
+    (root / 'docs/decisions/units/d-ah-20260101-000005.md').write_text(f'- choice: SHA-256 {digest}\n')
+    (root / 'docs/TODO.jsonl').write_text(
+        json.dumps({'id': 't-1', 'status': 'done', 'spec': 'docs/specs/closed.md', 'reason': old}) + '\n'
+        + json.dumps({'id': 't-2', 'status': 'open', 'spec': 'docs/specs/open.md', 'reason': old}) + '\n')
+    (root / 'docs/TODO.done.jsonl').write_text(json.dumps({'id': 't-0', 'body': old}) + '\n')
+    (root / 'docs/human-input.jsonl').write_text(json.dumps({'decision': old}) + '\n')
+    (root / 'live.py').write_text(f'# {old}\n')
+    subprocess.run(['git', '-C', str(root), 'add', '-A'], check=True)
+    result = citations.check_tree(root, root / 'docs/decisions/relations')
+    assert sorted(v.split(': ')[0] for v in result.violations) == [
+        'docs/TODO.jsonl:2', 'docs/specs/open.md:1', 'live.py:1']

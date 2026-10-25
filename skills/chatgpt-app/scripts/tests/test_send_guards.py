@@ -858,7 +858,7 @@ def test_a_page_that_stops_answering_ends_the_send_at_the_timeout(
     assert page.issued() == issued
 
 
-# --- d-ah-20261013-210432 / t-ah-20261013-210903: same-conversation reply ---
+# --- d-ah-20261013-210432, superseded by d-ah-20261019-215321 / t-ah-20261013-210903: same-conversation reply ---
 
 
 def start_conversation(world, capsys):
