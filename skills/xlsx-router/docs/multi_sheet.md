@@ -4,7 +4,9 @@
 including hidden sheets, and saves `report.json`. The bounded package reader
 routes by each sheet's format and tracks primary-file sampling. Its executable
 `--help` describes pagination, metadata access and `--check-coverage`, which
-generates `_manifest.md` from the complete inventory. The converter's
+generates `_manifest.md` from the complete inventory in the layout of
+`templates/manifest.md`. The wrapper's NEXT and the summary's `coverage.next`
+name the sheets still unread; `readerManifest` stays null until that check passes. The converter's
 `manifest.md` remains the authority for the original-needed verdict.
 
 Sampling proves that a sheet was accessed, not that its contents were understood.
@@ -17,7 +19,8 @@ two columns have the same values or are safe to join.
 Supply findings with the reader's `--relationships <file>` option after assessing
 them. The generated manifest labels those findings heuristic; human confirmation
 is needed before building joins. Without supplied findings, it says relationships
-are unassessed rather than claiming none exist.
+are unassessed rather than claiming none exist; after assessing and finding
+none, supply `なし` as the template asks.
 
 An exceptional output location is a caller choice: project conventions may make
 `data/` unsuitable, or recent outputs may warrant preservation elsewhere.
