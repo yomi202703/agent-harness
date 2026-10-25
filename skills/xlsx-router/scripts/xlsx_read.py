@@ -230,8 +230,12 @@ def read_original(args):
             and not args.check_coverage and args.relationships is None,
             "package options do not apply to an original workbook",
             "pass --sheet/--range/--include-merges/--format, or read the converted package instead")
-    import openpyxl
-    from openpyxl.utils import range_boundaries, get_column_letter
+    try:
+        import openpyxl
+        from openpyxl.utils import range_boundaries, get_column_letter
+    except ImportError:
+        raise Refusal("openpyxl is not installed; the original-range read needs it",
+                      "install openpyxl for this python3 (python3 -m pip install openpyxl), then rerun") from None
     try:
         wb = openpyxl.load_workbook(args.package, data_only=True)
     except Exception as exc:
