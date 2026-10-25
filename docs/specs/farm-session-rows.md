@@ -31,8 +31,38 @@ Do not add kept tests.
 - `docs/failures/f-ah-20261020-152026.md`
 - `docs/failures/f-ah-20261020-153052.md`
 - `docs/failures/f-ah-20261020-153352.md`
+- `docs/failures/f-ah-20261020-184343.md`
+- `docs/failures/f-ah-20261021-132723.md`
+- `docs/failures/f-ah-20261021-153846.md`
+- `docs/failures/f-ah-20261021-154639.md`
+- `docs/failures/f-ah-20261021-162334.md`
+- `docs/failures/f-ah-20261021-162335.md`
+- `docs/failures/f-ah-20261023-020450.md`
+- `docs/failures/f-ah-20261023-045002.md`
+- `docs/failures/f-ah-20261023-120305.md`
+- `docs/failures/f-ah-20261023-121134.md`
+- `docs/failures/f-ah-20261023-122558.md`
+- `docs/failures/f-ah-20261023-173251.md`
+- `docs/failures/f-ah-20261023-174107.md`
+- `docs/failures/f-ah-20261024-012014.md`
+- `docs/failures/f-ah-20261024-135345.md`
+- `docs/failures/f-ah-20261024-162726.md`
+- `docs/failures/f-ah-20261024-192320.md`
+- `docs/failures/f-ah-20261024-193840.md`
+- `docs/failures/f-ah-20261025-162745.md`
+- `docs/failures/f-ah-20261025-174833.md`
+- `docs/failures/f-ah-20261025-175647.md`
+- `docs/failures/f-ah-20261025-192933.md`
+- `docs/failures/f-ah-20261026-020402.md`
+- `docs/failures/f-ah-20261026-033626.md`
+- `docs/failures/f-ah-20261026-033934.md`
+- `docs/failures/f-ah-20261026-034030.md`
+- `docs/failures/f-ah-20261026-040049.md`
+- `docs/failures/f-ah-20261026-040513.md`
 - `docs/human-input.jsonl`
+- `docs/specs/abandon-live-lane.md`
 - `docs/specs/admit-dropped-paths.md`
+- `docs/specs/admit-placeholder-id.md`
 - `docs/specs/chatgpt-app-after-redesign.md`
 - `docs/specs/chatgpt-app-after-reply-last.md`
 - `docs/specs/chatgpt-app-reply-contradicted.md`
@@ -41,25 +71,42 @@ Do not add kept tests.
 - `docs/specs/controller-exhausted-tabs.md`
 - `docs/specs/controller-placeholder-and-answers.md`
 - `docs/specs/controller-resume-exhausted.md`
+- `docs/specs/controller-terminal-resume.md`
 - `docs/specs/controller.md`
 - `docs/specs/cross-platform-compat.md`
+- `docs/specs/farm-session-rows.md`
+- `docs/specs/followup-todo.md`
 - `docs/specs/git-gate-hookspath-override.md`
+- `docs/specs/herdr-agent-identity.md`
 - `docs/specs/herdr-ops-quotation-base.md`
 - `docs/specs/herdr-ops-review-roles.md`
+- `docs/specs/herdr-ops-reviewer-tests.md`
 - `docs/specs/herdr-ops-whole-tree-quotes.md`
+- `docs/specs/human-input-notify.md`
 - `docs/specs/human-input-stale.md`
 - `docs/specs/infra-failure-phase2.md`
 - `docs/specs/infra-failure-phase3.md`
 - `docs/specs/investigate-tool.md`
-- `docs/specs/multiple-main-sessions.md`
+- `docs/specs/lane-owned-not-forbidden.md`
 - `docs/specs/outside-check-material-size.md`
+- `docs/specs/overlap-lanes.md`
 - `docs/specs/owned-paths-derived.md`
 - `docs/specs/retired-skill-live-names.md`
+- `docs/specs/script-owned-chatgpt-app.md`
+- `docs/specs/script-owned-codex-ops.md`
+- `docs/specs/script-owned-deadcode.md`
+- `docs/specs/script-owned-herdr-ops.md`
+- `docs/specs/script-owned-leak-check.md`
+- `docs/specs/script-owned-opencode-ops.md`
+- `docs/specs/script-owned-work-report.md`
+- `docs/specs/script-owned-xlsx-router.md`
+- `docs/specs/session-peer-identity.md`
 - `docs/specs/skill-doc-decision-ids.md`
 - `docs/specs/spec-format-behaviour.md`
 - `docs/specs/spec-writing.md`
 - `docs/specs/start-check-git-ref.md`
 - `docs/specs/start-check-path-guess.md`
+- `docs/specs/start-check-program-body.md`
 - `docs/specs/t-ah-20261001-233739.md`
 - `docs/specs/t-ah-20261009-162134.md`
 - `docs/specs/t-ah-20261013-124717.md`
@@ -85,12 +132,19 @@ Do not add kept tests.
 - `harness/hooks/human_input_stale.py`
 - `harness/verify/receipt_run.py`
 - `scripts/check_repo_shape.py`
+- `scripts/check_superseded_citations.py`
 - `scripts/check_todo.py`
 - `scripts/new_todo.py`
 - `scripts/run_todo_done.py`
 - `scripts/todo_v3.py`
 - `skills/herdr-ops/scripts/_spec.py`
 - `skills/herdr-ops/scripts/round.py`
+- `skills/herdr-ops/scripts/tests/EVIDENCE.jsonl`
+- `skills/herdr-ops/scripts/tests/test_guards.py`
+- `skills/investigate/SKILL.md`
+- `skills/investigate/scripts/script_ownership.json`
+- `tests/EVIDENCE.jsonl`
+- `tests/test_failure_guards.py`
 
 ## Acceptance
 
@@ -103,6 +157,8 @@ Settling how several main sessions share agent-harness in general (row t-ah-2026
 ## Execution notes
 
 On 2026-10-26 the owner abandoned lane 160327-1, whose queue still showed this row waiting on the owner and so could not start another round. Its implementation is kept on branch `keep/160327-1` (282634e5) and can be merged into the next lane instead of being rebuilt.
+
+Owned paths re-derived on readmission: Lane 160327-1 was abandoned; re-derive ownership before a new lane opens.
 
 ## Source text
 
