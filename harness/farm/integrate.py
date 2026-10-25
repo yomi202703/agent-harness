@@ -672,6 +672,34 @@ def run_acceptance(repo: Path, commit: str, acceptance
     return results, problems + remove_checkout(repo, scratch, tree_dir)
 
 
+def ignored_shape_entries(tree_dir: Path) -> list[str]:
+    """Create the drawn shape entries git ignores, empty, as a lane worktree has them.
+
+    A fresh checkout holds no ignored entry, so check_repo_shape.py, which
+    requires them on disk (d-ah-20261014-121625), failed on every candidate
+    while it passed in the lane (f-ah-20261020-145435). Only ignored, absent
+    entries are made; nothing tracked is touched.
+    """
+    spec = importlib.util.spec_from_file_location("farm_repo_shape", HERE.parents[1] / "scripts/check_repo_shape.py")
+    shape = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = shape  # its dataclasses look themselves up there
+    spec.loader.exec_module(shape)
+    made = []
+    for entry in shape.REQUIRED:
+        relative = entry.rstrip("/")
+        path = tree_dir / relative
+        # A trailing slash lets a directory-only pattern such as `data/` match.
+        if path.exists() or path.is_symlink() or not shape.is_ignored(tree_dir, entry):
+            continue
+        if entry.endswith("/"):
+            path.mkdir(parents=True)
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        made.append(entry)
+    return made
+
+
 def _accept(repo: Path, commit: str, acceptance, tree_dir: Path,
             results: list[dict]) -> list[str]:
     tree = git(repo, "rev-parse", f"{commit}^{{tree}}").strip()
@@ -699,6 +727,7 @@ def _accept(repo: Path, commit: str, acceptance, tree_dir: Path,
                                  untracked=True)
     if problems:
         return [f"after checkout: {p}" for p in problems]
+    ignored_shape_entries(tree_dir)
     for entry in acceptance:
         print(f"integrate: acceptance {entry.name} on the candidate: "
               f"{' '.join(entry.command)}", flush=True)
@@ -910,9 +939,32 @@ def land(repo: Path, lane: str, args=None) -> int:
             return EXIT_REFUSED
         new_main = main_head(repo)
         print(f"integrate: landed {lane} as {new_main[:12]} (tree {tree[:12]})")
-        finished = finish_landing(repo, lane, head, args, new_main)
+        finished = after_merge(repo, lane, head, args, new_main)
         report_stale(repo, lane, main_head(repo))
         return finished
+
+
+def after_merge(repo: Path, lane: str, head: str, args, new_main: str) -> int:
+    """Run the post-merge steps in a fresh process, from the merged files.
+
+    The merge may have changed the farm's own modules, already loaded here
+    (f-ah-20261020-145429). The caller keeps the integration lock.
+    """
+    sys.stdout.flush()
+    return subprocess.run([sys.executable, str(HERE / "integrate.py"), *finish_argv(repo, lane, args),
+                           "--finish-landed", f"{head}:{new_main}"]).returncode
+
+
+def finish_argv(repo: Path, lane: str, args) -> list[str]:
+    """The landing's own arguments, for its post-merge process."""
+    argv = [lane, "--repo", str(repo)]
+    for flag in ("owner_input", "outcome", "note", "target", "remainder_spec"):
+        value = getattr(args, flag, None)
+        if value is not None:
+            argv += ["--" + flag.replace("_", "-"), value]
+    if getattr(args, "owner_approved", False):
+        argv.append("--owner-approved")
+    return argv
 
 
 def close_landed(repo: Path, lane: str) -> int:
@@ -942,8 +994,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--note", help="controller's post-landing reconciliation evidence")
     parser.add_argument("--target", help="surviving row for CONSOLIDATE")
     parser.add_argument("--remainder-spec", help="derived Spec for REMAINDER or CONSOLIDATE")
+    # Internal: land() runs the post-merge steps here, under its own lock.
+    parser.add_argument("--finish-landed", metavar="LANE_HEAD:COMMIT", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     repo = Path(args.repo).resolve()
+    if args.finish_landed:
+        head, commit = args.finish_landed.split(":", 1)
+        return finish_landing(repo, args.lane, head, args, commit)
 
     if not args.check_only:
         result = land(repo, args.lane, args)

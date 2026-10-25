@@ -6,6 +6,7 @@ import importlib.util
 from pathlib import Path
 import subprocess
 import sys
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -80,3 +81,35 @@ def test_investigate_reads_a_transcript_holding_unicode_line_separators(tmp_path
     transcript.write_text('\n'.join(json.dumps(r, ensure_ascii=False) for r in (other, command)) + '\n',
                           encoding='utf-8')
     investigate.check_owner_words(transcript, [words])
+
+
+def test_a_landing_candidate_has_the_ignored_shape_entries(tmp_path):
+    # f-ah-20261020-145435: check_repo_shape.py passed in the lane and failed on the fresh candidate.
+    integrate = load('harness/farm/integrate.py', 'integrate_shape_guard')
+    tree = tmp_path / 'candidate'
+    subprocess.run(['git', 'clone', '-q', '--no-hardlinks', str(ROOT), str(tree)], check=True)
+    assert not (tree / '.env').exists() and not (tree / 'data/received').exists()
+    made = integrate.ignored_shape_entries(tree)
+    assert {'.env', 'data/', 'data/raw/', 'data/received/'} <= set(made)
+    shape = subprocess.run([sys.executable, 'scripts/check_repo_shape.py', '--root', '.'], cwd=tree,
+                           capture_output=True, text=True)
+    assert 'missing' not in shape.stdout + shape.stderr, shape.stdout + shape.stderr
+    assert subprocess.run(['git', 'status', '--porcelain'], cwd=tree, capture_output=True, text=True).stdout == ''
+
+
+def test_post_merge_landing_steps_run_the_merged_code(tmp_path, capfd):
+    # f-ah-20261020-145429: finish_landing ran with todo_v3 loaded before the merge,
+    # so a function the merge added was missing.
+    farm = tmp_path / 'farm'
+    farm.mkdir()
+    integrate = load('harness/farm/integrate.py', 'integrate_after_merge_guard')
+    integrate.HERE = farm
+    # What the merge brings: a finish step the loaded process has never seen.
+    (farm / 'integrate.py').write_text(
+        'import sys\nprint("merged finish", sys.argv[1:])\nraise SystemExit(0)\n')
+    args = SimpleNamespace(owner_input='item-1', outcome='DONE', note=None, target=None,
+                           remainder_spec=None, owner_approved=True)
+    assert integrate.after_merge(tmp_path, 'guard-1', 'lanehead', args, 'newmain') == 0
+    out = capfd.readouterr().out
+    assert 'merged finish' in out and "'--finish-landed', 'lanehead:newmain'" in out
+    assert "'--owner-input', 'item-1'" in out and "'--owner-approved'" in out
