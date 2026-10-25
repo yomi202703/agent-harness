@@ -376,8 +376,8 @@ def state_path(path, root):
 
 def clean(root):
     if git(root, 'status', '--porcelain', '--untracked-files=all'):
-        raise Refusal('baseline/reverted batch requires a clean worktree, including untracked files',
-                      'Preserve unrelated work separately; for a failed batch revert only its saved diff, then retry.')
+        raise Refusal('baseline requires a clean worktree, including untracked files',
+                      'Preserve unrelated work separately, then retry baseline.')
 
 
 def required_checks(root, paths, commands):
@@ -430,12 +430,12 @@ def baseline(args, root):
     if any(not command.strip() for command in args.check):
         raise Refusal('--check is empty', 'Choose a nonempty existing verification command for each --check.')
     revision = git(root, 'rev-parse', 'HEAD').strip()
-    before = scan(root)
+    before = scan(root, min_confidence=args.min_confidence)
     triage = json.loads(Path(args.triage).read_text(encoding='utf-8'))
     known = {f['id']: f for f in before['findings']}
     if not isinstance(triage, dict) or triage.keys() - known.keys():
         raise Refusal('triage must be an object keyed by finding id from the current scan',
-                      'Rerun scan --json OUT, then key the --triage JSON object by its current finding ids.')
+                      'Rerun scan --json OUT with this --min-confidence, then key the --triage JSON object by its current finding ids.')
     removing = False
     for f in before['findings']:
         choice = triage.get(f['id'])
@@ -456,7 +456,7 @@ def baseline(args, root):
                       'Choose a justified removal in --triage JSON, or retain candidates without preparing a cleanup batch.')
     commands = required_checks(root, paths, args.check)
     report = {'root': str(root), 'revision': revision, 'status': 'baseline_failed',
-              'paths': paths, 'reason': args.reason, 'before': before, 'commands': commands,
+              'min_confidence': args.min_confidence, 'paths': paths, 'reason': args.reason, 'before': before, 'commands': commands,
               'baseline_checks': run_checks(root, commands)}
     write_json(path, report)
     clean(root)
@@ -481,19 +481,18 @@ def baseline(args, root):
 
 
 def isolated(root, report):
-    if git(root, 'rev-parse', 'HEAD').strip() != report['revision']:
-        raise Refusal('HEAD changed since baseline',
-                      'Preserve this receipt and restore the original baseline revision before verifying this batch.')
-    if git(root, 'diff', '--cached', '--name-only'):
-        raise Refusal('batch requires unstaged changes', 'Unstage this batch without discarding edits, then rerun verify.')
+    # The batch may be committed, staged or unstaged; it is measured from the baseline revision.
+    if run_command(['git', 'merge-base', '--is-ancestor', report['revision'], 'HEAD'], root).returncode:
+        raise Refusal('HEAD does not descend from the baseline revision',
+                      'Preserve this receipt and return to the baseline revision or a commit on top of it before verifying this batch.')
     if git(root, 'ls-files', '--others', '--exclude-standard', '-z'):
         raise Refusal('untracked work is outside this tracked-file batch',
                       'Preserve untracked work separately before rerunning verify; this CLI never removes it.')
-    changed = set(git(root, 'diff', '--name-only', '--no-renames', '-z').split('\0')) - {''}
+    changed = set(git(root, 'diff', '--name-only', '--no-renames', '-z', report['revision']).split('\0')) - {''}
     if changed - set(report['paths']):
         raise Refusal('changes outside selected batch: ' + ', '.join(sorted(changed - set(report['paths']))),
                       'Preserve unrelated edits separately, then rerun verify with only the selected batch changed.')
-    return git(root, 'diff', '--binary', '--no-ext-diff', '--no-renames')
+    return git(root, 'diff', '--binary', '--no-ext-diff', '--no-renames', report['revision'])
 
 
 def rescan_matches(before, after):
@@ -524,31 +523,36 @@ def verify(args):
         raise Refusal('verify --reverted is required only after a failed batch',
                       'For a failed batch revert only its saved diff and run verify --reverted; for a prepared batch omit --reverted.')
     diff = isolated(root, report)
-    if args.reverted:
-        clean(root)
-    elif not diff:
-        raise Refusal('batch has no changes to verify', 'Apply the selected reversible cleanup before running verify.')
+    if args.reverted and diff:
+        raise Refusal('reverted batch must restore the baseline revision tree',
+                      'Revert only the recorded batch diff or commit, preserving unrelated work separately, then retry.')
     if not args.reverted:
+        if not diff:
+            raise Refusal('batch has no changes to verify', 'Apply the selected reversible cleanup before running verify.')
         report['diff'] = diff
     results = run_checks(root, report['commands'])
     report['revert_checks' if args.reverted else 'verification_checks'] = results
-    report['status'] = 'verification_failed'
+    existing = set(report.get('existing_failures', []))
+    red = any(command not in existing for command in failed_commands(results))
+    if red:
+        report['status'] = 'verification_failed'
     # Save red checks even if a check itself changed files; never reset them.
     write_json(path, report)
     if isolated(root, report) != diff:
+        report['status'] = 'verification_failed'
+        write_json(path, report)
         raise Refusal('verification commands changed the batch',
                       'Inspect and preserve check-produced edits; revert only the batch and run verify --reverted.')
-    existing = set(report.get('existing_failures', []))
-    if any(command not in existing for command in failed_commands(results)):
+    if red:
         if args.reverted:
             diagnostic('checks that passed at baseline fail on the reverted original revision; results retained in ' + str(path),
                        'Compare revert_checks with baseline_checks in the receipt, repair the check environment without '
                        'editing tracked files, then rerun verify --state ' + str(path) + ' --reverted.')
         else:
             diagnostic('verification failed; exact results and batch diff retained in ' + str(path),
-                       'Revert only the recorded batch diff, then run verify --state ' + str(path) + ' --reverted.')
+                       'Revert only the recorded batch diff or commit, then run verify --state ' + str(path) + ' --reverted.')
         return 2
-    report['after'] = scan(root)
+    report['after'] = scan(root, min_confidence=report.get('min_confidence', 60))
     matched = rescan_matches(report['before']['findings'], report['after']['findings'])
     report['observations'] = [
         {'id': f['id'], 'decision': f['triage']['decision'],
@@ -557,8 +561,14 @@ def verify(args):
          'retained_after_revert': args.reverted and f['triage']['decision'] == 'remove'}
         for f in report['before']['findings']]
     report['status'] = 'reverted' if args.reverted else 'verified'
+    # A check red at baseline cannot show whether this batch added failures.
+    report['unverified_by'] = sorted(existing & set(failed_commands(results)))
     write_json(path, report)
     coverage_diagnostics(report['after'])
+    if report['unverified_by']:
+        diagnostic('checks red at baseline do not verify this batch: ' + '; '.join(report['unverified_by']),
+                   'Compare their results with baseline_checks in ' + str(path) + ' before relying on this receipt; '
+                   'repair those failures and prepare a new batch to verify through them.')
     print(report['status'].upper() + ': ' + str(path))
     return 0
 
@@ -597,6 +607,8 @@ def main(argv=None):
     command.add_argument('--path', action='append', required=True, help='tracked file in the batch; repeat as needed')
     command.add_argument('--reason', required=True, help='caller-selected shared reason and verification scope')
     command.add_argument('--check', action='append', required=True, help='existing shell verification command; repeat as needed')
+    command.add_argument('--min-confidence', type=int, default=60, choices=range(0, 101), metavar='0..100',
+                         help='same threshold as the scan the --triage ids come from; verify rescans with it')
     command.add_argument('--triage', required=True, help='JSON object keyed by scan finding id; values have decision '
                          '(keep/remove), triage class and reason. All findings in selected files need a choice. '
                          'Other candidates default to unreviewed, retained outside this batch.')
