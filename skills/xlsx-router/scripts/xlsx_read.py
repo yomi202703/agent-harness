@@ -237,7 +237,7 @@ def main(argv=None):
                 require(kind == "jsonl", "HTML carries its metadata inline", "read the HTML cells section instead")
                 path, kind = path.with_suffix(".meta.json"), "metadata"
             maximum = 200 if kind == "jsonl" else 16384
-            limit = args.limit if args.limit is not None else min(100 if kind == "jsonl" else 16384, maximum)
+            limit = args.limit if args.limit is not None else (100 if kind == "jsonl" else maximum)
             require(args.offset >= 0 and 1 <= limit <= maximum, "slice is outside reader bounds",
                     f"use --offset >= 0 and --limit 1..{maximum}; paginate with nextOffset")
             content, next_offset, more = read_slice(path, kind, args.offset, limit)
