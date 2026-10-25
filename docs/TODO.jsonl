@@ -50,7 +50,7 @@
 {"id": "t-ah-20261020-035535", "spec": "docs/specs/chatgpt-app-request-volume.md", "status": "blocked", "p": 2, "depends_on": [], "reason": "Owner 2026-10-24: 「chatgpt系のtodoは全部停止にしてほしい」"}
 {"id": "t-ah-20261020-040111", "spec": "docs/specs/admit-dropped-paths.md", "status": "waiting_owner", "p": 2, "depends_on": [], "reason": "LANDING: Land lane 040111-1 at 02d91aecb64f0acb06234c587d189e0f453a5f3d"}
 {"id": "t-ah-20261020-040442", "spec": "docs/specs/todo-order.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 55d9298792667b6f6b32af2922cc277f21232dd0 t-ah-20261020-040442 DONE: Landed on owner word 取り込み"}
-{"id": "t-ah-20261020-042700", "spec": "docs/specs/controller-exhausted-tabs.md", "status": "waiting_owner", "p": 2, "depends_on": [], "reason": "LANDING: Land lane 042700-1 at 9ec3cb982d09622db0f85a7719722a365e92ad30"}
+{"id": "t-ah-20261020-042700", "spec": "docs/specs/controller-exhausted-tabs.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 46a4d8068997d2472898f71f9d0cb02cfd4ce68d t-ah-20261020-042700 DONE: Landed on owner word 取り込み"}
 {"id": "t-ah-20261020-043104", "spec": "docs/specs/chatgpt-app-windows-in-aerospace.md", "status": "blocked", "p": 2, "depends_on": [], "reason": "Owner 2026-10-24: 「chatgpt系のtodoは全部停止にしてほしい」"}
 {"id": "t-ah-20261020-043109", "spec": "docs/specs/chatgpt-app-helper-orphans.md", "status": "blocked", "p": 2, "depends_on": [], "reason": "Owner 2026-10-24: 「chatgpt系のtodoは全部停止にしてほしい」"}
 {"id": "t-ah-20261020-120056", "spec": "docs/specs/controller-resume-exhausted.md", "status": "waiting_owner", "p": 2, "depends_on": [], "reason": "LANDING: Land lane 120056-1 at d48aa149e3debda8cb6c9f8c015d9f78ea31218e"}
