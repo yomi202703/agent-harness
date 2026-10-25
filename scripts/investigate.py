@@ -140,10 +140,10 @@ def check_owner_words(transcript, words):
                 or not isinstance(message, dict) or not isinstance(message.get("content"), str)):
             continue
         # Match one command's arguments, not a later command's tags.
-        match = re.fullmatch(r"\s*<command-name>/investigate</command-name>\s*"
-                             r"<command-args>(.*?)</command-args>\s*", message["content"], re.S)
-        if match:
-            found.add(match[1])
+        matches = re.finditer(r"<command-name>/investigate</command-name>"
+                              r"(?:(?!<command-name>).)*?<command-args>(.*?)</command-args>",
+                              message["content"], re.S)
+        found.update(match[1] for match in matches)
     if any(word not in found for word in words):
         raise Refused("each owner-words value must be a human /investigate command's verbatim arguments")
 
