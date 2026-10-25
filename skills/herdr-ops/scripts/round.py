@@ -650,6 +650,8 @@ def recover_reboot(record, save):
     record[role].pop("work_started_at", None)
     if record["stage"] != "pane_close":
         record["stage"] = "wait_" + role
+    # The restored worker replaces any stop saved before the reboot.
+    recovery.pop("resting", None)
     recovery.update(pending=False, recovered_at=C.now_iso())
     record.update(boot_id=boot, boot_observed_at=C.now_iso(), stop_state=None)
     record.pop("exit_code", None)
