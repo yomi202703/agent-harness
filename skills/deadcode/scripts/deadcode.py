@@ -463,14 +463,15 @@ def baseline(args, root):
     if git(root, 'rev-parse', 'HEAD').strip() != report['revision']:
         raise Refusal('baseline checks changed HEAD',
                       'Preserve the receipt, inspect the check commands and restore the original baseline before another batch.')
-    # Existing failures are recorded; only baseline-green checks verify the batch.
+    # Existing failures are recorded; only baseline-green checks verify the batch,
+    # and appended checks never stand in for the caller's wiring checks.
     report['existing_failures'] = failed_commands(report['baseline_checks'])
-    if len(report['existing_failures']) < len(commands):
+    if set(args.check) - set(report['existing_failures']):
         report['status'] = 'prepared'
     write_json(path, report)
     coverage_diagnostics(before)
     if report['status'] != 'prepared':
-        diagnostic('no baseline check passes; results retained in ' + str(path),
+        diagnostic('no caller --check passes on this baseline; results retained in ' + str(path),
                    'Choose an existing --check that passes on this baseline and exercises the batch, '
                    'then run baseline with a new --state; do not edit this batch.')
         return 2
@@ -601,7 +602,8 @@ def main(argv=None):
                              description='Select individual tracked files sharing one cleanup reason. Checks are shell commands '
                              'run verbatim with a 180-second timeout each before and after editing; choose existing integration/build/typecheck commands. '
                              'A check failing at baseline is recorded as an existing failure and does not verify the batch. '
-                             'Agent-harness skill tests (where present), skillctl and render checks are appended automatically.')
+                             'Agent-harness skill tests (where present), skillctl and render checks are appended automatically; '
+                             'at least one --check must pass at baseline, since appended checks do not substitute for it.')
     command.add_argument('root', nargs='?', default='.')
     command.add_argument('--state', required=True, help='new JSON receipt outside ROOT or in an ignored directory')
     command.add_argument('--path', action='append', required=True, help='tracked file in the batch; repeat as needed')
