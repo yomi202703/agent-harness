@@ -70,6 +70,19 @@ Changing what `round.py` treats as terminal.
 
 ## Execution notes
 
+Implemented in lane 160338-1. Answered terminal records and terminal startup
+refusals advance in the same round directory without recovery flags, including
+older null resume kinds. The round allocator preserves terminal records while
+allowing the next round; terminal classification is unchanged. No kept tests
+were added.
+
+The Spec Acceptance failed before the change and passed afterwards. Disposable
+checks covered terminal records/refusals, legacy escalation evidence, driver
+restart, unchanged nonterminal waits, and the real round allocator. Existing
+herdr-ops guards: 38 passed; six controller-answer cases hang on the unchanged
+baseline because their landing stub leaves the state running. Those six passed
+with that fixture corrected in a disposable copy; kept tests remain unchanged.
+
 ## Source text
 
 「これはProjectsにエラーとして報告しておいて.」「TODOにして.」

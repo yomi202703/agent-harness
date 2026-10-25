@@ -63,7 +63,8 @@ Use --resume after the caller records the question's answer with
 infrastructure_hold round without spending that retry; a failed retry is
 exhausted and the session handles it. Use --resume for a blocked worker once its
 input or approval was given outside this script. Terminal refusals permit
-neither recovery flag. Each worker has a 60-minute deadline.
+neither recovery flag; after resolving the cause, a plain call starts the next
+round in the same directory. Each worker has a 60-minute deadline.
 Completed reviews clean up only that round's ledger tabs, never the worktree.
 Nothing lands a branch.
 """
@@ -1166,15 +1167,18 @@ def drive(args, directory):
         previous = history(directory)
         identity = dict(lane=args.lane, branch=args.branch, base=args.base, unit=args.unit,
                         row=args.row, worktree=args.worktree)
+        # Terminal rounds stay recorded as stopped, but a plain invocation
+        # after the cause is resolved allocates the next round, not a recovery.
         for index, old in enumerate(previous):
             if any(old[k] != v for k, v in identity.items()):
                 refuse("round_identity", "round directory belongs to a different assignment", "Use its original assignment or a new round directory.")
-            if old["stage"] != "complete" and index != len(previous) - 1:
+            if old["stage"] != "complete" and old.get("stop_state") != "terminal" and index != len(previous) - 1:
                 refuse("round_incomplete", "a prior round is unfinished", "Inspect the round directory.")
             if loop_round(old) != (args.round_offset + old["round"] if "loop_round" in old else old["round"]):
                 refuse("round_identity", "--round-offset differs from the directory's loop rounds",
                        "Pass the round offset the directory was started with.")
-        record = previous[-1] if previous and previous[-1]["stage"] != "complete" else None
+        record = (previous[-1] if previous and previous[-1]["stage"] != "complete"
+                  and previous[-1].get("stop_state") != "terminal" else None)
         if args.rejoin_main and (args.resume or args.retry or args.approach_brief
                                  or record or not previous or previous[-1].get("exit_code") != 0):
             refuse("round_rejoin", "--rejoin-main requires the last round to have exited 0, without recovery flags",

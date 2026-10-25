@@ -90,7 +90,9 @@ overlap does not establish a cause. Writer/reviewer deadlines exclude the union 
 command and herdr call timeouts keep their limits.
 `exhausted` (the retry is spent) and `terminal` (a named cause an answer
 or retry cannot fix) return exit 2 and accept neither recovery flag; the session
-handles exhausted rows. `--timeout-ms` defaults to 3600000 per writer/reviewer;
+handles exhausted rows. After resolving a terminal cause, answer its controller
+escalation to start the next round in the same directory without a recovery flag.
+`--timeout-ms` defaults to 3600000 per writer/reviewer;
 timeout recovery does not allocate a new round.
 Exit 0 means done, 10 changes-needed, 11 blocking (failing acceptance
 included), 12 needs_decision or blocked, 14 left_behind for the session, 2 an error/refusal. Follow `detail_path` for the complete record when stdout overflows.

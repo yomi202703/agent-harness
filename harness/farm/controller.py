@@ -323,7 +323,7 @@ class Controller:
     def actionable(self, state):
         if state["state"] == "running":
             return True
-        if state["state"] != "waiting" or state.get("resume_kind") not in (12, 14, "blocked"):
+        if state["state"] != "waiting" or state.get("resume_kind") not in (12, 14, "blocked", "terminal"):
             return False
         return any(i.get("id") == state.get("input") and i.get("status") == "answered"
                    for i in V.input_records(self.root))
@@ -415,7 +415,8 @@ class Controller:
             if (candidate and candidate.get("exit_code") == 12
                     and candidate.get("stop_state") == "needs_decision" and candidate.get("question")):
                 record = candidate
-        evidence = dict(exit_code=code, stop_state=record.get("stop_state") if record else None)
+        refusal = stdout.get("error", stdout)
+        evidence = dict(exit_code=code, stop_state=record.get("stop_state") if record else refusal.get("stop_state"))
         if record:
             evidence["record"] = str(path)
         else:
@@ -435,9 +436,10 @@ class Controller:
             condition = ["left_behind", evidence["left_behind_items"]]
             resume_kind = 14
         else:
-            refusal = stdout.get("error", stdout)
             text = (record.get("error", {}).get("message") or record.get("stop_state") or "round stopped") if record else refusal.get("message", "round refused without a matching record")
             condition = ["round-stop", record.get("stop_state"), record.get("error", {}).get("code")] if record else ["refusal", refusal.get("code", refusal)]
+            if code == 2 and evidence["stop_state"] == "terminal":
+                resume_kind = "terminal"
         item = self.escalate(state["row"], lane, condition, text, evidence, recipient)
         state.update(state="waiting", input=item["id"], resume_kind=resume_kind)
         self.save(lane, state)
@@ -522,7 +524,7 @@ class Controller:
         flags = state.get("flags", [])
         if state["state"] == "waiting":
             item = next((i for i in V.input_records(self.root) if i.get("id") == state.get("input")), None)
-            if not item or item.get("status") != "answered" or state.get("resume_kind") not in (12, 14, "blocked"):
+            if not item or item.get("status") != "answered" or state.get("resume_kind") not in (12, 14, "blocked", "terminal"):
                 return
             if state["resume_kind"] == 12:
                 record = self.history(state)[-1]
@@ -543,6 +545,8 @@ class Controller:
                 # An acknowledgement only rechecks state. It never sends an
                 # answer into an agent's permission prompt or resends its brief.
                 flags = ["--resume"]
+            elif state["resume_kind"] == "terminal":
+                flags = []
             else:
                 brief = Path(self.words(item)).expanduser()
                 if not brief.is_absolute():
@@ -552,6 +556,9 @@ class Controller:
             self.save(lane, state)
         if state["state"] != "running":
             return
+        # Persisted through the invocation intent so a restarted driver also
+        # advances instead of escalating the answered terminal outcome again.
+        advance_terminal = state.get("resume_kind") == "terminal"
         while True:
             # An orphan round.py from a lost driver may still own the round;
             # wait for its outcome instead of exiting on round_busy.
@@ -568,7 +575,7 @@ class Controller:
                          and isinstance(last.get("exit_code"), int)
                          and hashlib.sha256(json.dumps(last, sort_keys=True).encode()).hexdigest() != inflight["before"])
             # Recover a driver that disappeared after round.py persisted its outcome.
-            if not recovered and not flags and last and last.get("stage") != "complete":
+            if not recovered and not advance_terminal and not flags and last and last.get("stage") != "complete":
                 if (last.get("stop_state") == "died" and last.get("retry_count", 0) == 0
                         or last.get("stop_state") == "infrastructure_hold"):
                     flags = ["--retry"]
@@ -582,7 +589,7 @@ class Controller:
                     self.waiting(lane, state, last["exit_code"], last,
                                  Path(state["round_dir"]) / f"round-{last['round']}.json", {})
                     return
-            if not recovered and not flags and last and last.get("exit_code") in (0, 14):
+            if not recovered and not advance_terminal and not flags and last and last.get("exit_code") in (0, 14):
                 if last["exit_code"] == 0:
                     self.landing(lane, state, last, entry)
                     if state["state"] == "running":
@@ -628,6 +635,8 @@ class Controller:
                 record = None
             launched, flags = flags, []
             state["flags"] = []
+            state.pop("resume_kind", None)
+            advance_terminal = False
             state.pop("inflight", None)
             refusal = stdout.get("error", stdout)
             if record is None and "--approach-brief" in launched and refusal.get("code") == "round_approach_brief":
@@ -702,7 +711,10 @@ class Controller:
         # a re-asked answer that resumes one. A later escalation on the same
         # lane can still see the old question record.
         current = bool(state) and state["state"] == "waiting" and state.get("input") == identity
-        question = (item.get("evidence", {}).get("exit_code") == 12
+        evidence = item.get("evidence", {})
+        refusal = evidence.get("refusal", {})
+        stop_state = evidence.get("stop_state") or refusal.get("error", refusal).get("stop_state")
+        question = (evidence.get("exit_code") == 12
                     or current and state.get("resume_kind") == 12)
         question_wait = False
         if question and current:
@@ -722,6 +734,11 @@ class Controller:
         if question_wait and state.get("resume_kind") is None:
             # Recover lanes parked by the older error-envelope path, too.
             state["resume_kind"] = 12
+            self.save(lane, state)
+        elif (current and state.get("resume_kind") is None
+              and evidence.get("exit_code") == 2 and stop_state == "terminal"):
+            # Terminal escalations saved before this route had a null kind.
+            state["resume_kind"] = "terminal"
             self.save(lane, state)
         detach(self.root)
 
