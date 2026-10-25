@@ -69,7 +69,7 @@
 {"id": "t-ah-20261024-192330", "spec": "docs/specs/human-input-notify.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261025-155003", "spec": "docs/specs/lane-owned-not-forbidden.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 52e09775ab61de9b765aae198771d7c1c1608b8b t-ah-20261025-155003 DONE: Landed on owner word 取り込み"}
 {"id": "t-ah-20261025-160258", "spec": "docs/specs/script-owned-chatgpt-app.md", "status": "blocked", "p": 2, "depends_on": ["t-ah-20261015-213020"], "reason": "Owner 2026-10-24: 「chatgpt系のtodoは全部停止にしてほしい」"}
-{"id": "t-ah-20261025-160302", "spec": "docs/specs/script-owned-codex-ops.md", "status": "open", "p": 2, "depends_on": ["t-ah-20261015-213020"], "reason": ""}
+{"id": "t-ah-20261025-160302", "spec": "docs/specs/script-owned-codex-ops.md", "status": "waiting_owner", "p": 2, "depends_on": ["t-ah-20261015-213020"], "reason": "LANDING: Land lane 160302-1 at b541c132984d6b87d07f6e19faa721a44094e228"}
 {"id": "t-ah-20261025-160306", "spec": "docs/specs/script-owned-deadcode.md", "status": "open", "p": 2, "depends_on": ["t-ah-20261015-213020"], "reason": ""}
 {"id": "t-ah-20261025-160311", "spec": "docs/specs/script-owned-herdr-ops.md", "status": "open", "p": 2, "depends_on": ["t-ah-20261015-213020"], "reason": ""}
 {"id": "t-ah-20261025-160315", "spec": "docs/specs/script-owned-leak-check.md", "status": "open", "p": 2, "depends_on": ["t-ah-20261015-213020"], "reason": ""}
