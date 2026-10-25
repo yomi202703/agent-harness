@@ -66,7 +66,7 @@ Do not add kept tests.
 
 ## Acceptance
 
-`python3 -c 'import sys,json,tempfile,subprocess as s,pathlib as p;t=p.Path(tempfile.mkdtemp())/"r";s.run(["git","clone","-q",".",str(t)],check=True);rows=lambda:{r["id"]:r for r in map(json.loads,(t/"docs/TODO.jsonl").read_text().splitlines()) if r.strip() if 0} or {r["id"]:r for r in (json.loads(l) for l in (t/"docs/TODO.jsonl").read_text().splitlines() if l.strip())};i=next(k for k,v in rows().items() if v["status"]=="open");d=lambda w:s.run([sys.executable,"scripts/todo_v3.py","drop","--root",str(t),"--row",i,"--owner-words",w],capture_output=True,text=True);assert d("").returncode;a=d("やめてOK");assert a.returncode==0,a;r=rows()[i];assert r["status"]=="dropped" and "やめてOK" in r["reason"],r;assert d("やめてOK").returncode;assert "drop" in p.Path("docs/specs/todo-v3.md").read_text()'`
+`python3 -c 'import sys,json,tempfile,subprocess as s,pathlib as p;t=p.Path(tempfile.mkdtemp())/"r";s.run(["git","clone","-q",".",str(t)],check=True);rows=lambda:{r["id"]:r for r in (json.loads(l) for l in (t/"docs/TODO.jsonl").read_text().splitlines() if l.strip())};i=next(k for k,v in rows().items() if v["status"]=="open");d=lambda w:s.run([sys.executable,"scripts/todo_v3.py","drop","--root",str(t),"--row",i,"--owner-words",w],capture_output=True,text=True);assert d("").returncode;a=d("やめてOK");assert a.returncode==0,a;r=rows()[i];assert r["status"]=="dropped" and "やめてOK" in r["reason"],r;assert not s.run(["git","-C",str(t),"status","--porcelain","docs/TODO.jsonl"],capture_output=True,text=True).stdout;assert d("やめてOK").returncode;assert "todo_v3.py drop" in p.Path("docs/specs/todo-v3.md").read_text()'`
 
 ## Source text
 
