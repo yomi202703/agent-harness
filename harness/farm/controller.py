@@ -177,7 +177,9 @@ class Controller:
             # `interpreter` holds only while the interpreter's own options are read:
             # a script, `-m` or any other operand ends it, so a later `-c` such as
             # `python3 -m pytest -c x.ini` belongs to that program and stays checked.
-            interpreter = program = value = False
+            # It holds the options that take a value: python `-O` is a bare flag.
+            interpreter = ()
+            program = value = False
             for word in argv:
                 if program:
                     program = False
@@ -186,10 +188,14 @@ class Controller:
                     value = False
                 elif interpreter:
                     program = word == "-c"
-                    value = word in ("-W", "-X", "-o", "-O", "+o", "+O")
-                    interpreter = word.startswith(("-", "+")) and word not in ("-c", "-m")
-                if re.fullmatch(r"python(?:\d+(?:\.\d+)*)?|bash|sh|zsh", Path(word).name):
-                    interpreter = True
+                    value = word in interpreter
+                    if not word.startswith(("-", "+")) or word in ("-c", "-m"):
+                        interpreter = ()
+                name = Path(word).name
+                if re.fullmatch(r"python(?:\d+(?:\.\d+)*)?", name):
+                    interpreter = ("-W", "-X")
+                elif name in ("bash", "sh", "zsh"):
+                    interpreter = ("-o", "-O", "+o", "+O")
                 # Preserve the existing path heuristics for all other argv words.
                 tokens.extend(re.findall(r'''[^\s'"`]+''', word))
         scope = V.sections(V.read_spec(self.root, row["spec"]).text)["Scope"]
