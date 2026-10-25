@@ -35,8 +35,12 @@ Follow these steps in order:
    `source-mismatch`, or `no-source`. A source match checks quoted text only;
    assess the claim yourself. `looked_at` is self-reported. Retain differences
    between investigators when using their material.
-5. Only after reading the completed report, write the Spec in the main
-   session. Investigators collect material and do not write the Spec. New
+5. Only after reading the completed report, run
+   `python3 /path/to/agent-harness/scripts/investigate.py write-spec --name NAME [--spec SPEC]`
+   from the investigated repository. Wait for
+   `_dev/explore/NAME/spec-status.json` to become `completed` or `failed`;
+   on failure, read its reason and report it. The main session writes no part
+   of the writer's brief or of the Spec and does not edit the Spec. New
    admission uses `python3 scripts/todo_v3.py admit --spec SPEC --investigation NAME --owner-words ADOPTION --why REASON`.
    The adoption words are separate from the investigation command. Readmitting
    an existing Spec does not require another investigation.
