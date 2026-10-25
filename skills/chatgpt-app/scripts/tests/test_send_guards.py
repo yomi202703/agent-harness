@@ -1724,3 +1724,47 @@ def test_a_reply_registers_after_a_fetch_saved_past_its_turn(
     assert saved == ["root", "u", "a", "u2", "a2"] + (
         ["u3", "a3"] if owner else [])
     assert ask.replied(conv) is True
+
+
+def test_a_window_showing_only_chatgpt_work_is_refused_without_waiting(monkeypatch):
+    """f-ah-20261023-122153, f-ah-20261023-142406: a managed instance whose
+    app finds Chat unavailable shows only ChatGPT Work and never a model
+    picker. The claim read it as a closed window's leftover page and waited
+    out its whole budget (901.4 s, 902.9 s). It is refused by name instead,
+    with nothing sent and no wait."""
+    work_only = {"app_mode": "work_only", "composer": True, "picker": None,
+                 "login": False, "policy": False, "user_turns": 0,
+                 "assistant_turns": 0, "generating": False}
+
+    class Lock:
+        def __init__(self, port, name):
+            pass
+
+        def acquire(self, block=False):
+            return True
+
+        def release(self):
+            pass
+
+    def no_wait(seconds):
+        raise AssertionError("the claim waited for a window that cannot change")
+
+    monkeypatch.setattr(ask, "WindowLock", Lock)
+    monkeypatch.setattr(ask, "worker_ports", lambda inspection=False: [WORKER])
+    monkeypatch.setattr(ask, "managed_ports", lambda alive_only=True: [WORKER])
+    monkeypatch.setattr(ask, "_takeable", lambda port, inspection=False: True)
+    monkeypatch.setattr(ask, "chat_targets", lambda port: [{"id": "E5790406" + "0" * 24}])
+    monkeypatch.setattr(ask, "_clicked_since", lambda *a, **k: False)
+    monkeypatch.setattr(ask, "connect", lambda target: object())
+    monkeypatch.setattr(ask, "read_state", lambda ws: dict(work_only))
+    monkeypatch.setattr(ask, "grow", lambda *a, **k: (None, "at the cap of 1"))
+    monkeypatch.setattr(ask, "_restart_pending", lambda port: None)
+    monkeypatch.setattr(ask, "port_alive", lambda port=None: True)
+    monkeypatch.setattr(ask, "late", lambda: False)
+    monkeypatch.setattr(ask, "pause", no_wait)
+    claimed, reason, _ = ask.claim(wait=900)
+    assert claimed is None
+    assert "ChatGPT Work" in reason and "nothing was sent" in reason
+    assert "leftover page" not in reason
+    assert ask.claim.wrong_mode == (WORKER, True)
+    assert ask.classify_ui_failure({"wrong_mode": ask.claim.wrong_mode}, "claim") == (1, "mode")

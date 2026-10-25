@@ -10,6 +10,8 @@ import sys
 import threading
 from types import SimpleNamespace
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 
@@ -271,3 +273,34 @@ class TestGlobalHooksRollback(harnessctl_fixture.HarnessctlTest):
         os.environ['GIT_CONFIG_GLOBAL'] = str(other)
         self.manager.rollback(group)
         assert self.hooks_in(self._gitconfig_file) == [] and other.read_text() == ''
+
+
+def start_check(tmp_path, acceptance):
+    controller = load('harness/farm/controller.py', 'controller_start_check_guard')
+    repo = tmp_path / 'repo'
+    if not repo.exists():
+        repo.mkdir()
+        for argv in (['init', '-q'], ['config', 'user.email', 'g@example.invalid'], ['config', 'user.name', 'g']):
+            subprocess.run(['git', *argv], cwd=repo, check=True)
+        (repo / 'README.md').write_text('x\n')
+        subprocess.run(['git', 'add', '.'], cwd=repo, check=True)
+        subprocess.run(['git', 'commit', '-qm', 'x'], cwd=repo, check=True)
+        subprocess.run(['git', 'update-ref', 'refs/remotes/origin/main', 'HEAD'], cwd=repo, check=True)
+    spec = repo / 'docs/specs/x.md'
+    spec.parent.mkdir(parents=True, exist_ok=True)
+    spec.write_text('# x\n\n## Scope\n\nx\n\n## Owned paths\n\n- `x`\n\n'
+                    f'## Acceptance\n\n`{acceptance}`\n\n## Execution notes\n')
+    return controller.Controller(repo).start_check({'id': 't-ah-20990101-000000', 'spec': 'docs/specs/x.md'})
+
+
+@pytest.mark.parametrize('acceptance', [
+    'grep -q c.stdout+c.stderr README.md',  # f-ah-20261020-145433
+    'git merge-base --is-ancestor HEAD origin/main',  # f-ah-20261020-151023
+    'python3 -c "open(\'docs/specs/zz-probe.md\', \'w\').write(\'x\')"',  # f-ah-20261021-132723
+    'python3 -c "p = \'/\'.join([\'docs\', \'zz-adm.md\'])"',  # f-ah-20261021-154639
+])
+def test_start_check_names_only_files_the_acceptance_needs_beforehand(tmp_path, acceptance):
+    # Each word is a token an Acceptance used and start_check wrongly named missing.
+    assert start_check(tmp_path, acceptance) is None, acceptance
+    missing = start_check(tmp_path, 'cat docs/absent.md')
+    assert missing and missing['detail']['missing'] == 'docs/absent.md'
