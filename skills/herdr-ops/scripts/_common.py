@@ -298,10 +298,10 @@ NEXT = {
     "launch_script_exists": "A deferred entry already has its launch script: inspect it and the pane; deliver "
                             "never overwrites it.",
     "delivery_unconfirmed": "Inspect the pane and report. A keyed answer remains recorded and can be replayed with --answer-id; use the round's persisted stop_state for recovery.",
-    "needs_decision": "Run pending.py; answer within session authority with deliver.py --resolve-key, then resume. "
-                      "Read reference/ops/mid-task-restart.md.",
+    "needs_decision": "Run pending.py; answer within session authority with deliver.py --resolve-key, then resume "
+                      "wait_report with --status-from <status_lines>. Read reference/ops/mid-task-restart.md.",
     "worker_blocked": "Resolve input or permission externally; never automate approval. Run pending.py; "
-                      "read reference/ops/mid-task-restart.md before resuming.",
+                      "read reference/ops/mid-task-restart.md, then resume wait_report with --status-from <status_lines>.",
     "died": "The pane is gone and no sealed report bound to its entry exists: run cleanup.py --created-file, tell "
             "the owner, and spawn again only on their word.",
     "protocol_violation": "The worker settled without a sealed report bound to its entry: read herdr agent read "
