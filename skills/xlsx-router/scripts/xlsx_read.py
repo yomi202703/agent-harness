@@ -19,9 +19,10 @@ writes _manifest.md only after all sheets have been sampled. Relationship text
 is always placed under a heuristic heading; without text it remains unassessed.
 
 --register WORKBOOK is the wrapper interface: validate converter JSON from stdin,
-compare all sheet names with workbook.xml, then persist report.json. Exit 1
-preserves a usable package with coverage gaps; exit 2 is a refusal. Failures print
-ERROR and NEXT.
+compare all sheet names with workbook.xml, then persist report.json. Exit 0 keeps
+a represented package (unsampled sheets are named on a NEXT line); exit 1 keeps a
+usable package whose converter exit or gap verdict (unsupported, unrepresented,
+count mismatch) needs attention; exit 2 is a refusal. Failures print ERROR and NEXT.
 
 An original workbook path instead reads one range of the original, for the gaps
 the package names (openpyxl, cached values):
