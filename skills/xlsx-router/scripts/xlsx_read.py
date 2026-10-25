@@ -45,7 +45,10 @@ from zipfile import ZipFile, BadZipFile
 
 
 PAYLOAD_LIMIT = 65536
-RECONVERT = "run xlsx_artifact.sh on the original into a new directory, then read that package"
+# NEXT lines name runnable paths: the caller's working directory is the project, not this skill.
+HERE = Path(__file__).resolve().parent
+READER = f"python3 {HERE / 'xlsx_read.py'}"
+RECONVERT = f"run {HERE / 'xlsx_artifact.sh'} on the original into a new directory, then read that package"
 
 
 class Refusal(Exception):
@@ -56,7 +59,7 @@ class Refusal(Exception):
 
 class Parser(argparse.ArgumentParser):
     def error(self, message):
-        self.exit(2, f"ERROR: {message}\nNEXT: run xlsx_read.py --help\n")
+        self.exit(2, f"ERROR: {message}\nNEXT: run {READER} --help\n")
 
 
 def require(condition, message, next_move=RECONVERT):
@@ -154,9 +157,9 @@ def summary(root, report, verdict, state):
 
 def coverage_next(root, missing):
     if missing:
-        return (f"read every sheet: xlsx_read.py {root} --sheet <name> for each of "
+        return (f"read every sheet: {READER} {root} --sheet <name> for each of "
                 + json.dumps(missing, ensure_ascii=False) + ", then --check-coverage")
-    return f"xlsx_read.py {root} --check-coverage writes _manifest.md"
+    return f"{READER} {root} --check-coverage writes _manifest.md"
 
 
 def skip_chars(stream, count):
@@ -229,13 +232,23 @@ def read_original(args):
             "pass --sheet/--range/--include-merges/--format, or read the converted package instead")
     import openpyxl
     from openpyxl.utils import range_boundaries, get_column_letter
-    wb = openpyxl.load_workbook(args.package, data_only=True)
+    try:
+        wb = openpyxl.load_workbook(args.package, data_only=True)
+    except Exception as exc:
+        raise Refusal(f"original workbook cannot be opened ({type(exc).__name__})",
+                      "check that the file is a readable, unencrypted .xlsx/.xlsm; otherwise read its converted package") from None
     sheet_name = args.sheet if args.sheet else wb.sheetnames[0]
     require(sheet_name in wb.sheetnames, f"sheet {sheet_name!r} not found; the workbook has {wb.sheetnames}",
             "pass --sheet with one of those names, exactly as spelled")
     ws = wb[sheet_name]
     if args.range_:
-        min_col, min_row, max_col, max_row = range_boundaries(args.range_)
+        try:
+            min_col, min_row, max_col, max_row = range_boundaries(args.range_)
+        except (ValueError, TypeError):
+            min_col = None
+        require(min_col is not None and None not in (min_row, max_col, max_row),
+                f"--range {args.range_!r} is not a bounded cell range",
+                "pass --range as two corners such as A1:H20, or omit it for the whole used range")
     else:
         min_col, min_row, max_col, max_row = 1, 1, ws.max_column, ws.max_row
     rows = [list(row) for row in ws.iter_rows(min_row=min_row, max_row=max_row,
@@ -278,7 +291,7 @@ def rejected_register(root, incoming, refusal):
                      ensure_ascii=False, indent=2))
     return (f"the package is unvalidated and the reader will not slice it; relay the gaps and verdict above "
             f"(full converter JSON in {kept}, verdict in {root}/manifest.md), and read named gaps from the original "
-            f"with xlsx_read.py <workbook> --sheet <name> --range <A1:B2>")
+            f"with {READER} <workbook> --sheet <name> --range <A1:B2>")
 
 
 def main(argv=None):
@@ -313,7 +326,7 @@ def main(argv=None):
             except ValueError:
                 raise Refusal(f"converter exited {args.converter_exit} without a JSON report",
                               "read the converter diagnostics above on stderr, fix their cause, "
-                              "then rerun xlsx_artifact.sh with --force or another --out") from None
+                              f"then rerun {HERE / 'xlsx_artifact.sh'} with --force or another --out") from None
         require(root.is_dir(), "reader needs an artifact directory or a workbook", RECONVERT)
         require(not (args.sheet and args.check_coverage), "choose a slice or a coverage check", "run the two commands separately")
         require(args.check_coverage or args.relationships is None, "relationships require a coverage check", "pass --check-coverage --relationships <file>")
@@ -340,7 +353,7 @@ def main(argv=None):
         result = summary(root, report, verdict, state)
         if args.sheet is not None:
             matches = [s for s in report["sheets"] if s["name"] == args.sheet]
-            require(matches, "sheet not found in inventory", "run xlsx_read.py <package> and use an exact sheet name")
+            require(matches, "sheet not found in inventory", f"run {READER} {root} and use an exact sheet name")
             sheet = matches[0]
             path = root / sheet["file"]
             kind = sheet["format"]
@@ -365,14 +378,14 @@ def main(argv=None):
         if args.check_coverage:
             require(not result["coverage"]["missing"],
                     "sheets not yet sampled: " + json.dumps(result["coverage"]["missing"], ensure_ascii=False),
-                    "run xlsx_read.py <package> --sheet <name> for each missing sheet, then --check-coverage")
+                    result["coverage"]["next"])
             relationships = args.relationships.read_text(encoding="utf-8") if args.relationships else None
             write_reader_manifest(root, report, result, relationships)
             result["readerManifest"] = str(root / "_manifest.md")
         print(json.dumps(result, ensure_ascii=False, indent=2))
         if args.register and (report["exitCode"] or report["needsOriginal"]):
             print("ERROR: package has unsupported/unrepresented content or a count mismatch; names and verdict are in the report", file=sys.stderr)
-            print(f"NEXT: read {root}/manifest.md; read the named gaps from the original with xlsx_read.py <workbook> --sheet <name> --range <A1:B2>, "
+            print(f"NEXT: read {root}/manifest.md; read the named gaps from the original with {READER} <workbook> --sheet <name> --range <A1:B2>, "
                   f"answer only from represented content, and {result['coverage']['next']}", file=sys.stderr)
             return 1
         if args.register:
@@ -385,7 +398,7 @@ def main(argv=None):
         print(f"ERROR: {exc}\nNEXT: {next_move}", file=sys.stderr)
     except (OSError, ValueError, KeyError, TypeError, BadZipFile, ET.ParseError) as exc:
         # Do not echo parse payloads: a malformed artifact can contain private data.
-        next_move = f"{RECONVERT}; run xlsx_read.py --help for reader arguments"
+        next_move = f"{RECONVERT}; run {READER} --help for reader arguments"
         if args.register and isinstance(incoming, dict):
             next_move = rejected_register(root, incoming, type(exc).__name__)
         print(f"ERROR: package or reader input is invalid ({type(exc).__name__})\nNEXT: {next_move}", file=sys.stderr)

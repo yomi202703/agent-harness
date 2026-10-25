@@ -23,7 +23,7 @@ case "$0" in */*) HERE=$(cd "${0%/*}" && pwd) ;; *) HERE=$(pwd) ;; esac
 refuse() { echo "ERROR: $1" >&2; echo "NEXT: $2" >&2; exit 2; }
 
 if [ "${1:-}" = --help ] || [ "${1:-}" = -h ]; then
-  cat <<'HELP'
+  cat <<HELP
 Usage: xlsx_artifact.sh <file.xlsx|file.xlsm> [--out <dir>] [--force]
 Convert one existing workbook; authoring/editing is not supported.
 Default destination: data/<sanitized workbook stem> in the working directory.
@@ -42,16 +42,16 @@ including unrepresented gaps). stderr ends with NEXT naming the unread sheets.
 No cell values are included in this summary. The unabridged converter JSON is
 saved to report.json. The manifest's verdict governs questions about gaps.
 
-Read inventory: python3 xlsx_read.py <package>
-Read a slice:  python3 xlsx_read.py <package> --sheet <name> [--offset N --limit N]
+Read inventory: python3 $HERE/xlsx_read.py <package>
+Read a slice:  python3 $HERE/xlsx_read.py <package> --sheet <name> [--offset N --limit N]
 JSONL access is bounded to 200 records and 65536 characters per call; HTML and
 metadata slices use at most 16384 characters. --section metadata reads JSONL
 annotations/column index. Slice output contains source content for local use.
-After sampling every sheet: python3 xlsx_read.py <package> --check-coverage
+After sampling every sheet: python3 $HERE/xlsx_read.py <package> --check-coverage
 This writes _manifest.md; --relationships <file> adds caller heuristic findings.
 Coverage checks sampling, not exhaustive reading or semantic understanding.
 Read a range of the original for a named gap:
-  python3 xlsx_read.py <file.xlsx> --sheet <name> --range A1:H20 [--include-merges]
+  python3 $HERE/xlsx_read.py <file.xlsx> --sheet <name> --range A1:H20 [--include-merges]
 
 Exit: 0 = represented; 1 = package usable but converter/gap verdict needs attention;
 2 = refusal or invalid package. Failures print ERROR and NEXT on stderr. A refused
@@ -62,7 +62,7 @@ HELP
 fi
 
 INPUT="${1:-}"
-[ -n "$INPUT" ] || refuse "no workbook given" "xlsx_artifact.sh <file.xlsx> [--out <dir>] [--force]"
+[ -n "$INPUT" ] || refuse "no workbook given" "$HERE/xlsx_artifact.sh <file.xlsx> [--out <dir>] [--force]"
 [ -f "$INPUT" ] || refuse "workbook not found: $INPUT" "pass the path of an existing .xlsx or .xlsm file"
 case "$INPUT" in
   *.xlsx|*.xlsm|*.XLSX|*.XLSM) : ;;
@@ -75,7 +75,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --out|-o) OUT="${2:-}"; [ -n "$OUT" ] || refuse "--out needs a directory" "pass --out <dir>, or omit it for data/<slug>"; shift 2 ;;
     --force) FORCE=1; shift ;;
-    *) refuse "unknown argument: $1" "xlsx_artifact.sh <file.xlsx> [--out <dir>] [--force] takes nothing else" ;;
+    *) refuse "unknown argument: $1" "$HERE/xlsx_artifact.sh <file.xlsx> [--out <dir>] [--force] takes nothing else" ;;
   esac
 done
 command -v python3 >/dev/null 2>&1 || refuse "python3 not found on PATH" "install python3; package validation and bounded reading require it"
