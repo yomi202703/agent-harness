@@ -1216,7 +1216,10 @@ def test_controller_answers_resume_the_same_round_and_reach_the_worker(monkeypat
         return subprocess.CompletedProcess(argv, 0, json.dumps({'result': finished}), '')
     monkeypatch.setattr(driver, 'call', call)
     landed = []
-    monkeypatch.setattr(driver, 'landing', lambda *args: landed.append(args))
+    def landing(lane, state, *args):
+        landed.append((lane, state, *args))
+        state.update(state='landing')
+    monkeypatch.setattr(driver, 'landing', landing)
     driver.drive_loop('guard-1', state)
     assert len(calls) == 2 and landed
     expected = words if recipient == 'session' else C.OWNER_WORDS + words
