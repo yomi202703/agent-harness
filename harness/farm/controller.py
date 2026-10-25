@@ -546,7 +546,9 @@ class Controller:
                 # answer into an agent's permission prompt or resends its brief.
                 flags = ["--resume"]
             elif state["resume_kind"] == "terminal":
-                flags = []
+                # A refused launch is replayed with its own flags; a stopped
+                # terminal round is followed by a plain next round.
+                flags = state.pop("terminal_flags", [])
             else:
                 brief = Path(self.words(item)).expanduser()
                 if not brief.is_absolute():
@@ -636,6 +638,7 @@ class Controller:
             launched, flags = flags, []
             state["flags"] = []
             state.pop("resume_kind", None)
+            state.pop("terminal_flags", None)
             advance_terminal = False
             state.pop("inflight", None)
             refusal = stdout.get("error", stdout)
@@ -651,6 +654,8 @@ class Controller:
                 self.save(lane, state)
                 return
             if record is None:
+                if launched:
+                    state["terminal_flags"] = launched
                 self.waiting(lane, state, result.returncode, None, path, stdout)
                 return
             code = result.returncode
@@ -712,8 +717,6 @@ class Controller:
         # lane can still see the old question record.
         current = bool(state) and state["state"] == "waiting" and state.get("input") == identity
         evidence = item.get("evidence", {})
-        refusal = evidence.get("refusal", {})
-        stop_state = evidence.get("stop_state") or refusal.get("error", refusal).get("stop_state")
         question = (evidence.get("exit_code") == 12
                     or current and state.get("resume_kind") == 12)
         question_wait = False
@@ -736,8 +739,10 @@ class Controller:
             state["resume_kind"] = 12
             self.save(lane, state)
         elif (current and state.get("resume_kind") is None
-              and evidence.get("exit_code") == 2 and stop_state == "terminal"):
-            # Terminal escalations saved before this route had a null kind.
+              and evidence.get("exit_code") == 2 and evidence.get("record")
+              and evidence.get("stop_state") == "terminal"):
+            # Terminal round stops saved before this route had a null kind.
+            # Their refusals stay as they were: the launch flags are lost.
             state["resume_kind"] = "terminal"
             self.save(lane, state)
         detach(self.root)
