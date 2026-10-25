@@ -1,0 +1,11 @@
+lane = "160302-1"
+row_id = "t-ah-20261025-160302"
+spec = "docs/specs/script-owned-codex-ops.md"
+owned_paths = ["docs/failures/collected.jsonl", "docs/failures/f-ah-20261005-013019.md", "docs/failures/f-ah-20261005-013020.md", "docs/failures/f-ah-20261021-160118.md", "docs/failures/f-ah-20261021-163826.md", "docs/specs/investigate-tool.md", "docs/specs/lane-owned-not-forbidden.md", "docs/specs/t-ah-20261015-182517.md", "docs/specs/t-ah-20261015-213020.md", "skills/codex-ops/SKILL.md", "skills/codex-ops/reference/codex-manual.md", "skills/codex-ops/scripts/client.py", "skills/codex-ops/scripts/remeasure.py", "skills/codex-ops/scripts/script_ownership.json", "skills/codex-ops/scripts/tests/EVIDENCE.jsonl", "skills/herdr-ops/scripts/_start.py", "skills/herdr-ops/scripts/codex_client.py", "skills/herdr-ops/scripts/flags.py", "docs/specs/script-owned-codex-ops.md"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261025-160302"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."
