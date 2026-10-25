@@ -1,105 +1,11 @@
 {
   "skill": "leak-check",
-  "status": "prose-remains",
-  "reviewed_sha256": "b85ee21d153dd95400f706c1349e35e5f719f652f4d2fd9c8d15e349ab9e3133",
+  "status": "reviewed-clear",
+  "reviewed_sha256": "2d4a5d051f8c2c68006f8b4af6dfece2a765a1d31a1ed965a6e449cae2310d9f",
   "caller_choices": [
     "Choose when and what public surface to scan, and identify private terms for the repository denylist.",
     "Collect records only on the owner's instruction and choose the named repositories.",
     "Interpret a contradicted premise, search unknown provenance, decide whether to review/reject it and what it became."
   ],
-  "remaining_rules": [
-    {
-      "id": "scan-contract",
-      "lines": [
-        8,
-        16
-      ],
-      "excerpt": "Two jobs, one scanner. `S=~/harness/agent-harness/skills/leak-check` is this skill; every command below runs from inside the repository being scanned or collected from, because the scanner reads that repository's git and its own denylist there.\n\n`$S/leak_scan.sh` is the law for everything about detection: what counts as a hit, what is read, how the scan set is counted, what is printed and the exit codes. Its header comment is the manual and `$S/tests/run_all.sh` the contract; neither is restated here or in any caller. An agent chooses only when to scan and what to scan.\n\n## Scan\n\n- `sh $S/leak_scan.sh --staged` before a commit; `--tracked` to audit a whole public surface. The `GATE:` line is the verdict and names the repair; a pass is only the post-repair run, and a run that could not read is not a pass.\n- `sh $S/leak_scan.sh doctor` reads how a repository is wired and `install` wires it; both say what they did.\n- A private word no generic pattern catches goes in a denylist the scanner reads; the header says where. `--no-verify` is the documented emergency escape and nothing else bypasses the gate.",
-      "rule": "Repository-local scan context, verdict/error behavior, hook installation and bypass rules.",
-      "disposition": "mixed-choice-and-mechanics",
-      "code_sites": [
-        {
-          "path": "skills/leak-check/leak_scan.sh",
-          "anchor": "doctor()"
-        },
-        {
-          "path": "skills/leak-check/leak_scan.py",
-          "anchor": "GATE: error"
-        },
-        {
-          "path": "skills/leak-check/hooks/pre-commit",
-          "anchor": "leak_scan"
-        }
-      ],
-      "next": "Keep scan target/privacy choices; remove duplicated mechanics and make scan failures print ERROR/NEXT in addition to the existing GATE contract."
-    },
-    {
-      "id": "collect-order",
-      "lines": [
-        20,
-        20
-      ],
-      "excerpt": "The failures role (`~/harness/agent-harness/harness/global/reference/governance-failures.md`) keeps one record per contradicted premise in each repository's `docs/failures/`. This skill is the only thing that moves them across a repository boundary, and only when the owner says so. The order is collect, digest, then one review event per record:",
-      "rule": "Collect/digest/review ordering and cross-repository authority.",
-      "disposition": "mixed-choice-and-mechanics",
-      "code_sites": [
-        {
-          "path": "skills/leak-check/scripts/collect.py",
-          "anchor": "def collect("
-        },
-        {
-          "path": "skills/leak-check/scripts/collect.py",
-          "anchor": "def review("
-        }
-      ],
-      "next": "Keep owner authorization and premise interpretation; enforce mechanical review prerequisites rather than restating the order."
-    },
-    {
-      "id": "collect-format",
-      "lines": [
-        29,
-        29
-      ],
-      "excerpt": "`collect` reads committed records only, scans the exact line it will append under the origin's own denylist, and appends events to `docs/failures/collected.jsonl` in agent-harness; it writes nothing into the repository it reads. A `withheld` event means the scanner hit the record's text, so the hub holds its id and the detector's fingerprint and never the text: the origin repository's own session answers it with a new record whose value is redacted, and the next `collect` picks that up. A record whose `source` or `decision` is `UNKNOWN` was filed without a search; the review does the search, and the answer is the `review` or `reject` event, nothing else. The report ends in a `NEXT:` line whenever any of this applies.",
-      "rule": "Committed-only scanning, withheld events, unknown-source handling and next-step output.",
-      "disposition": "already-in-code-or-interface",
-      "code_sites": [
-        {
-          "path": "skills/leak-check/scripts/collect.py",
-          "anchor": "def committed_records("
-        },
-        {
-          "path": "skills/leak-check/scripts/collect.py",
-          "anchor": "def scan("
-        },
-        {
-          "path": "skills/leak-check/scripts/collect.py",
-          "anchor": "def digest("
-        }
-      ],
-      "next": "Expose withheld/unknown actions in runtime output; remove collection/storage implementation prose."
-    },
-    {
-      "id": "review-values",
-      "lines": [
-        31,
-        31
-      ],
-      "excerpt": "`--became` names what the failure turned into: `check=` a script that is red on the failure, `policy=` a unit that added a line to the always-loaded policy, `env=` a unit that changed the environment, `open` seen and not yet scripted. A prose lesson is not an option, by the owner's ruling. `--rescan` re-runs earlier verdicts under a changed scanner or denylist.",
-      "rule": "Closed became grammar and rescan behavior.",
-      "disposition": "already-in-code-or-interface",
-      "code_sites": [
-        {
-          "path": "skills/leak-check/scripts/collect.py",
-          "anchor": "form.BECAME_RE.match"
-        },
-        {
-          "path": "skills/leak-check/scripts/collect.py",
-          "anchor": "\"--rescan\""
-        }
-      ],
-      "next": "Keep the semantic choice of outcome; remove option/value grammar and ensure every review refusal includes NEXT."
-    }
-  ],
-  "handoff": "The scan CLI is skills/leak-check/leak_scan.sh plus leak_scan.py, outside this lane's skills/*/scripts/** ownership. A per-skill lane must derive ownership for those files and affected hooks if needed; do not narrow the task to collection alone."
+  "remaining_rules": []
 }

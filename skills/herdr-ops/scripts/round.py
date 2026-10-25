@@ -30,8 +30,9 @@ lane, and queues a LANDING request on main after a clean completed review.
 --writer-kind defaults to codex; the reviewer is always the other family.
 Round numbers are allocated under a lock from contiguous round-<N>.json records.
 The open row in the worktree's docs/TODO.jsonl supplies both workers' assignment.
-Both briefs name the queue and units, and include unclosed earlier findings and
-recorded needs_decision answers. A row carrying `quote` puts its file and
+Spec rows name the Spec as the sole implementation instruction. Legacy/v2
+briefs name the queue and units. Both include unclosed earlier findings and
+recorded needs_decision answers. A legacy row carrying `quote` puts its file and
 text in both briefs, with the reviewer's duty to raise every change whose
 basis is not in it and every citation too vague to decide that
 (d-ah-20261007-111159). Caller-written task files are not accepted.
@@ -67,6 +68,13 @@ neither recovery flag; after resolving the cause, a plain call starts the next
 round in the same directory. Each worker has a 60-minute deadline.
 Completed reviews clean up only that round's ledger tabs, never the worktree.
 Nothing lands a branch.
+
+Example (reuse the round directory for subsequent rounds):
+  python3 round.py --lane LANE --worktree WORKTREE --branch BRANCH --base BASE_COMMIT --row ROW --round-dir RUN
+For parallel assignments or recovery outside a completed round, use
+spawn.py / deliver.py / wait_any.py / cleanup.py; see reference/ops/multiwait.md.
+wait_report.py is diagnostic only. On restart, inspect pending.py first and
+read reference/ops/mid-task-restart.md before choosing recovery.
 """
 from __future__ import annotations
 
@@ -236,6 +244,27 @@ def row_of(args):
     return next(row for row in rows if isinstance(row, dict) and row.get("id") == args.row)
 
 
+def main_status(worktree, identity, status):
+    """The row's status on main, which owns the queue; the lane copy otherwise.
+
+    A lane that merged main while its landing was pending holds that wait
+    in its copy after main withdrew it, so the copy alone would refuse an
+    open row.
+    """
+    shown = subprocess.run(["git", "-C", str(worktree), "show", "refs/heads/main:docs/TODO.jsonl"],
+                           capture_output=True, text=True)
+    if shown.returncode:
+        return status
+    for line in shown.stdout.splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and row.get("id") == identity:
+            return row.get("status")
+    return status
+
+
 def assignment(args):
     queue = Path(args.worktree) / "docs/TODO.jsonl"
     rows = [json.loads(line) for line in queue.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -245,7 +274,7 @@ def assignment(args):
     if len(matches) != 1:
         refuse("round_row", "row id must identify exactly one TODO row", "Pass an existing row id.")
     row = matches[0]
-    if row.get("status") != "open":
+    if main_status(args.worktree, args.row, row.get("status")) != "open":
         refuse("round_row", "row status must be open", "Work an open row.")
     if "spec" in row:
         S.V3.validate_lane(Path(args.worktree), args.lane, *S.V3.load(Path(args.worktree)))
@@ -1311,7 +1340,8 @@ def drive(args, directory):
 
 
 def main(argv=None):
-    parser = RoundParser(description=__doc__)
+    parser = RoundParser(prog="round.py", description=__doc__,
+                         formatter_class=argparse.RawDescriptionHelpFormatter)
     for flag in ("lane", "worktree", "branch", "base", "row", "round-dir"):
         parser.add_argument("--" + flag, required=True)
     parser.add_argument("--unit", default="", help="legacy/v2 decision unit; unused for Spec rows")
@@ -1350,6 +1380,8 @@ def main(argv=None):
         C.set_trace_path(str(directory / "round.json"))
         C.begin()
         record = drive(args, directory)
+        if record.get("error"):
+            C.error_diagnostic(VERB, record["error"])
         print(C.output_line({"id": "herdr-ops:round", "result": record}, VERB), end="")
         raise SystemExit(record["exit_code"])
     except R.LockBusy:

@@ -682,7 +682,8 @@ def rally(client, args, header, files, summary, out_dir, result):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = C.ArgumentParser(prog="outside_check.py", description=__doc__,
+                              formatter_class=argparse.RawDescriptionHelpFormatter)
     for flag in ("worktree", "base", "commit", "row", "out-dir"):
         parser.add_argument("--" + flag, required=True)
     parser.add_argument("--unit", default="", help="legacy/v2 only")

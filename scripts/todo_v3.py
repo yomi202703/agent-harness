@@ -1688,12 +1688,28 @@ def drop(root: Path, identity: str, owner_words: str):
         return row
 
 
+def completed_investigation(root: Path, name: str | None):
+    from investigate import run_path
+    if not name:
+        raise V3Error("a new Spec requires --investigation NAME")
+    try:
+        status = json.loads((run_path(root, name) / "status.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise V3Error(f"investigation {name!r} is unavailable: {exc}") from exc
+    if not isinstance(status, dict) or status.get("state") != "completed":
+        raise V3Error(f"investigation {name!r} must be completed")
+
+
 def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN", acceptance=None,
-          after=()):
+          after=(), investigation=None):
     """Register an owner-adopted spec; no review or Design prerequisite."""
     if not why.strip():
         raise V3Error("admission requires a reason")
     normal_path(path, spec=True)
+    # Refuse before even creating the queue lock. Recheck under the lock in
+    # case another controller changed which Specs are registered meanwhile.
+    if not any(r["spec"] == path for r in rows_from(read_utf8(root / QUEUE))):
+        completed_investigation(root, investigation)
     original = file_text(root, path)
     prepared = execution_header(original, paths=derived_owned_paths(root, ownership_text(original)),
                                 acceptance=acceptance)
@@ -1726,6 +1742,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                     raise
             return existing
         # Readmission only re-derives; a new row needs the owner's adoption.
+        completed_investigation(root, investigation)
         if not owner_words.strip():
             raise V3Error("a new row requires the owner's adoption words")
         dependencies = list(dict.fromkeys(after))
@@ -1778,6 +1795,22 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                 atomic_write(queue, before)
             raise
         return row
+
+
+def merged_from_main(root: Path, staged: str) -> bool:
+    """A merge that takes main's queue verbatim carries main's receipts with it.
+
+    Merging main into a lane changes the lane's queue only by main's own
+    receipted writes, and no script issues a receipt for the merge itself.
+    """
+    head = git(root, "rev-parse", "-q", "--verify", "MERGE_HEAD", check=False)
+    if head.returncode:
+        return False
+    tip = head.stdout.decode().strip()
+    if git(root, "merge-base", "--is-ancestor", tip, "refs/heads/main", check=False).returncode:
+        return False
+    theirs = git(root, "show", f"{tip}:{QUEUE}", check=False)
+    return theirs.returncode == 0 and theirs.stdout == staged.encode()
 
 
 def staged_issues(queue: Path, view) -> list[str]:
@@ -1841,7 +1874,8 @@ def staged_issues(queue: Path, view) -> list[str]:
                 if row["status"] in TERMINAL and after != row:
                     raise V3Error(f"{row['id']}: terminal row is immutable")
         if (check_todo.unordered_lines(view.head_queue) != check_todo.unordered_lines(view.staged_queue)
-                and not check_todo.has_write_receipt(queue, view.head_queue, view.staged_queue)):
+                and not check_todo.has_write_receipt(queue, view.head_queue, view.staged_queue)
+                and not merged_from_main(root, view.staged_queue)):
             raise V3Error("v3 queue changes require a controller script receipt")
     except (V3Error, OSError, UnicodeError) as error:
         return [str(error)]
@@ -1872,6 +1906,8 @@ def main(argv=None):
             sub.add_argument("--lane", required=True)
         if name == "admit":
             sub.add_argument("--spec", required=True)
+            sub.add_argument("--investigation", metavar="NAME",
+                             help="completed investigation required for a new Spec; readmission is unchanged")
             # Required for a new row; readmission re-derives without it.
             sub.add_argument("--owner-words", default="")
             sub.add_argument("--why", required=True)
@@ -1925,7 +1961,7 @@ def main(argv=None):
             print(worker_brief(root, args.row))
         elif args.mode == "admit":
             print(json.dumps(admit(root, args.spec, owner_words=args.owner_words, why=args.why, model=args.model,
-                                   acceptance=args.acceptance, after=args.after)))
+                                   acceptance=args.acceptance, after=args.after, investigation=args.investigation)))
             trigger_controller(root)
         elif args.mode == "after":
             print(json.dumps(after(root, args.row, args.on)))

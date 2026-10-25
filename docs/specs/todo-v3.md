@@ -43,6 +43,12 @@ tracked referrers before a lane opens. An open lane's contract is not extended;
 an ownership gap requires a corrected hand-off and a new lane
 (d-ah-20261019-012614, d-ah-20261019-030409).
 
+New Spec admission also requires `--investigation NAME`, naming a completed
+owner-started `/investigate` run at `_dev/explore/NAME/status.json`. Missing,
+dry-run, running and failed investigations are refused before writes or commits.
+Readmission of an existing Spec is unchanged. The investigate skill fixes the
+order: investigate, wait for completion, read the report, then write the Spec.
+
 `_dev/plan/**` 内の既存ファイルは変更対象としない。
 
 ## Acceptance
