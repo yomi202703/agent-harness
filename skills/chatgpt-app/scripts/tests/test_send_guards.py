@@ -1768,3 +1768,35 @@ def test_a_window_showing_only_chatgpt_work_is_refused_without_waiting(monkeypat
     assert "leftover page" not in reason
     assert ask.claim.wrong_mode == (WORKER, True)
     assert ask.classify_ui_failure({"wrong_mode": ask.claim.wrong_mode}, "claim") == (1, "mode")
+
+
+def test_a_hidden_stop_button_and_a_bubble_outside_every_turn_do_not_hold_a_send_open():
+    # f-ah-20261026-022907 (app 26.1021): after a one-word answer the page
+    # kept a stop button with no layout and a user bubble outside every turn, so
+    # the state read two user turns and generating, and the send ended exit 11.
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed; it runs the page-state JavaScript")
+    program = r"""
+      const sel = %s, none = () => null;
+      const el = (attrs, rects, extra) => Object.assign({
+        getAttribute: a => attrs[a] === undefined ? null : attrs[a],
+        getClientRects: () => ({length: rects}), offsetParent: rects ? {} : null,
+        innerText: '', textContent: '', querySelector: none}, extra || {});
+      const answer = el({}, 1);
+      const turn = el({'data-turn-key': 'turn-1'}, 1,
+        {querySelector: s => s === sel.assistant ? answer : null});
+      const inside = el({}, 1), outside = el({}, 0);
+      const stop = el({'aria-label': '停止'}, 0);
+      const table = {'button': [stop], 'a,button': [stop], [sel.turn]: [turn],
+        [sel.user]: [inside, outside], [sel.turn + ' ' + sel.user]: [inside]};
+      global.document = {querySelectorAll: s => table[s] || [],
+        querySelector: s => s === sel.composer ? el({}, 1) : null,
+        body: {innerText: ''}};
+      console.log(eval(%s));
+    """ % (json.dumps({"assistant": ask.ASSISTANT_BLOCK, "turn": ask.TURN,
+                       "user": ask.USER_TURN, "composer": ask.COMPOSER}),
+           json.dumps(ask._js_state()))
+    done = subprocess.run([node, "-e", program], check=True, capture_output=True, text=True)
+    state = json.loads(done.stdout)
+    assert (state["user_turns"], state["assistant_turns"], state["generating"]) == (1, 1, False)

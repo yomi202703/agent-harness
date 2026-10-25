@@ -438,6 +438,11 @@ def _js_state():
       const q = s => document.querySelectorAll(s).length;
       const byLabel = re => [...document.querySelectorAll('button')]
         .find(b => new RegExp(re).test(b.getAttribute('aria-label') || ''));
+      // App 26.1021 keeps a hidden composer stop button and a hidden user
+      // bubble outside every turn after an answer (2026-10-26): a stop button
+      // counts only when laid out, a user bubble only inside a turn (a turn
+      // scrolled out of view lays out none).
+      const shown = e => e.getClientRects().length > 0;
       const login = [...document.querySelectorAll('a,button')].some(e =>
         e.offsetParent !== null && /%s/i.test((e.textContent || '').trim()));
       const picker = byLabel(%s);
@@ -463,10 +468,11 @@ def _js_state():
         temporary: !!byLabel(%s),
         picker: picker ? picker.innerText.trim() : null,
         effort: effort ? effort.getAttribute('%s') : null,
-        user_turns: q('%s'),
+        user_turns: q('%s %s'),
         assistant_turns: [...document.querySelectorAll('%s')]
           .filter(t => t.querySelector('%s')).length,
-        generating: !!byLabel(%s),
+        generating: [...document.querySelectorAll('button')].some(b => shown(b)
+          && new RegExp(%s).test(b.getAttribute('aria-label') || '')),
         streaming: q('%s'),
         policy: !!retry && new RegExp(%s, 'i').test(document.body.innerText),
       });
@@ -474,7 +480,7 @@ def _js_state():
                json.dumps(RETRY_LABEL), TURN, json.dumps(MODE_TRIGGER_LABEL),
                json.dumps(MODE_CODEX), json.dumps(MODE_WORK_ONLY),
                json.dumps(MODE_CHATGPT), ASSISTANT_BLOCK, COMPOSER,
-               json.dumps(TEMP_ON_LABEL), EFFORT_ATTR, USER_TURN, TURN,
+               json.dumps(TEMP_ON_LABEL), EFFORT_ATTR, TURN, USER_TURN, TURN,
                ASSISTANT_BLOCK,
                json.dumps(STOP_LABEL), STREAMING, json.dumps(POLICY_TEXT))
 
