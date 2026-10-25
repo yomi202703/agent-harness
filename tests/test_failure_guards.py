@@ -3,6 +3,7 @@
 Each test is red on the failure as it happened and green once the premise holds.
 """
 import importlib.util
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -304,3 +305,225 @@ def test_start_check_names_only_files_the_acceptance_needs_beforehand(tmp_path, 
     assert start_check(tmp_path, acceptance) is None, acceptance
     missing = start_check(tmp_path, 'cat docs/absent.md')
     assert missing and missing['detail']['missing'] == 'docs/absent.md'
+
+
+def queue_rows(*rows):
+    return [dict(p=1, status='open', depends_on=[], spec=f'docs/specs/{r}.md', id=r) for r in rows]
+
+
+def test_a_row_overlapping_a_waiting_lane_is_still_offered(monkeypatch):
+    # f-ah-20261020-145436, f-ah-20261020-182049: ready_rows held back rows whose owned
+    # paths overlapped an open lane, even the lane waiting for them to land.
+    todo = load('scripts/todo_v3.py', 'todo_v3_ready_guard')
+    rows = queue_rows('t-ah-20261020-120056')
+    specs = {'docs/specs/t-ah-20261020-120056.md': SimpleNamespace(owned_paths=['harness/farm/**'])}
+    monkeypatch.setattr(todo, 'load', lambda root: (rows, specs))
+    monkeypatch.setattr(todo, 'active_contracts', lambda root: [
+        dict(lane='210908-1', row_id='t-ah-20261020-210908', owned_paths=['harness/farm/controller.py'])])
+    assert [r['id'] for r in todo.ready_rows(ROOT)] == ['t-ah-20261020-120056']
+
+
+def test_an_overlap_with_an_open_lane_warns_rather_than_refuses():
+    # f-ah-20261021-132722, f-ah-20261024-162726: open_lane refused a lane whose owned
+    # path (its own Spec) was owned by a parked open lane.
+    collision = load('harness/farm/collision_check.py', 'collision_guard')
+    spec = 'docs/specs/t-ah-20261014-163314.md'
+    findings = collision.check(collision.Lane('154916-1', [spec]),
+                               [collision.Lane('163314-1', [spec])], [], [])
+    assert [(f.check, f.severity) for f in findings] == [('a', 'warn')]
+
+
+def test_drop_closes_the_row_so_nothing_starts_it(monkeypatch):
+    # f-ah-20261020-153052: a row dropped by decision stayed open and ready; no command dropped it.
+    todo = load('scripts/todo_v3.py', 'todo_v3_drop_guard')
+    rows = queue_rows('t-ah-20261014-163314')
+    published = []
+    monkeypatch.setattr(todo, 'load', lambda root, queue=None: (rows, {}))
+    monkeypatch.setattr(todo, 'active_contracts', lambda root: [])
+    monkeypatch.setattr(todo, 'queue_lock', lambda root: __import__('contextlib').nullcontext())
+    monkeypatch.setattr(todo, 'read_utf8', lambda path: '')
+    monkeypatch.setattr(todo, 'publish', lambda root, queue, before, new: published.append(new))
+    monkeypatch.setattr(todo, 'commit_paths', lambda *a: None)
+    row = todo.drop(ROOT, 't-ah-20261014-163314', 'drop it')
+    assert row['status'] == 'dropped' and published
+    assert todo.ready_rows(ROOT) == []
+
+
+def test_merging_main_into_a_lane_carries_mains_queue_receipts(tmp_path):
+    # f-ah-20261024-135345: the merge commit of main into a lane was refused for lacking a receipt.
+    todo = load('scripts/todo_v3.py', 'todo_v3_merge_guard')
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    run = lambda *argv: subprocess.run(['git', *argv], cwd=repo, check=True, capture_output=True)
+    run('init', '-q', '-b', 'main')
+    run('config', 'user.email', 'g@example.invalid')
+    run('config', 'user.name', 'g')
+    (repo / 'docs').mkdir()
+    (repo / todo.QUEUE).write_text('{"id": "a"}\n')
+    run('add', '.')
+    run('-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'base')
+    run('checkout', '-qb', 'lane')
+    (repo / 'lane.txt').write_text('x\n')
+    run('add', '.')
+    run('-c', 'core.hooksPath=/dev/null', 'commit', '-qm', 'lane')
+    run('checkout', '-q', 'main')
+    (repo / todo.QUEUE).write_text('{"id": "a"}\n{"id": "b"}\n')
+    run('-c', 'core.hooksPath=/dev/null', 'commit', '-qam', 'main queue')
+    run('checkout', '-q', 'lane')
+    run('-c', 'core.hooksPath=/dev/null', 'merge', '-q', '--no-commit', '--no-ff', 'main')
+    staged = subprocess.run(['git', 'show', f':{todo.QUEUE}'], cwd=repo, capture_output=True, text=True).stdout
+    assert todo.merged_from_main(repo, staged)
+    assert not todo.merged_from_main(repo, staged + '{"id": "c"}\n')
+
+
+def test_an_outside_check_that_died_in_an_outage_is_held_not_spent(monkeypatch):
+    # f-ah-20261024-012014, f-ah-20261024-122409: bare Opus exited 1 with no message during
+    # a network outage and the round was spent as exhausted.
+    monkeypatch.syspath_prepend(str(ROOT / 'skills/herdr-ops/scripts'))
+    monkeypatch.setattr(sys, 'argv', ['round.py'])
+    rnd = load('skills/herdr-ops/scripts/round.py', 'round_outage_guard')
+    def envelope(**extra):
+        return json.dumps({'id': 'herdr-ops:outside_check', 'error': {
+            'code': 'outside_incomplete', 'message': 'bare Opus exited 1: ', 'next': 'x',
+            'failure_event': 'TRANSIENT_FAILURE', 'client': 'opus', 'commit': 'c', **extra}})
+    monkeypatch.setattr(rnd.F, 'held', lambda since, until=None, settle=False: True)
+    events = []
+    for extra in ({}, {'answered': True}):
+        monkeypatch.setattr(rnd, 'run_child', lambda script, args, out=envelope(**extra): (2, out))
+        with pytest.raises(rnd.Refusal) as caught:
+            rnd.call('outside_check.py')
+        events.append((caught.value.event, caught.value.stop_state))
+    assert events == [('INFRASTRUCTURE_HELD', 'infrastructure_hold'), ('TRANSIENT_FAILURE', 'died')]
+
+
+def investigate_line(content, **entry):
+    return json.dumps({'type': 'user', 'message': {'role': 'user', 'content': content}, **entry})
+
+
+def test_investigate_takes_owner_words_only_from_human_entries(tmp_path):
+    # f-ah-20261020-145437: <command-args> also appears in tool results and the compact summary.
+    inv = load('scripts/investigate.py', 'investigate_origin_guard')
+    command = '<command-name>/investigate</command-name><command-args>WORDS</command-args>'
+    transcript = tmp_path / 't.jsonl'
+    for entry in ({'origin': {'kind': 'tool'}}, {'origin': {'kind': 'human'}, 'isCompactSummary': True}, {}):
+        transcript.write_text(investigate_line(command, **entry) + '\n')
+        with pytest.raises(inv.Refused):
+            inv.check_owner_words(transcript, ['WORDS'])
+    transcript.write_text(investigate_line(command, origin={'kind': 'human'}) + '\n')
+    inv.check_owner_words(transcript, ['WORDS'])
+
+
+def test_rounds_judge_a_lane_from_where_it_last_joined_main(tmp_path, monkeypatch):
+    # f-ah-20261024-142626: after main was merged into a lane, base..head held main's changes.
+    monkeypatch.syspath_prepend(str(ROOT / 'skills/herdr-ops/scripts'))
+    monkeypatch.setattr(sys, 'argv', ['round.py'])
+    rnd = load('skills/herdr-ops/scripts/round.py', 'round_judged_base_guard')
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    run = lambda *a: subprocess.run(['git', '-c', 'core.hooksPath=/dev/null', *a], cwd=repo, check=True,
+                                    capture_output=True, text=True).stdout.strip()
+    run('init', '-q', '-b', 'main')
+    run('config', 'user.email', 'g@example.invalid')
+    run('config', 'user.name', 'g')
+    run('commit', '-q', '--allow-empty', '-m', 'base')
+    base = run('rev-parse', 'HEAD')
+    run('checkout', '-qb', 'lane')
+    run('commit', '-q', '--allow-empty', '-m', 'lane work')
+    run('checkout', '-q', 'main')
+    run('commit', '-q', '--allow-empty', '-m', 'main moves')
+    joined = run('rev-parse', 'HEAD')
+    run('checkout', '-q', 'lane')
+    run('merge', '-q', '--no-edit', 'main')
+    assert rnd.judged_base(str(repo), base) == joined
+    assert rnd.judged_base(str(repo), joined) == joined
+
+
+def test_each_prompt_names_requests_not_yet_shown(tmp_path):
+    # f-ah-20261024-183301: a finished round's request reached nobody until the owner asked.
+    hook = load('harness/hooks/human_input_stale.py', 'human_input_stale_guard')
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+    items = [dict(id='a', status='pending', recipient='session')]
+    v3 = SimpleNamespace(
+        git=lambda root, *argv, check=True: subprocess.run(['git', *argv], cwd=root, capture_output=True, check=check),
+        input_records=lambda root: list(items))
+    assert [i['id'] for i in hook.new_inputs(repo, v3)[0]] == ['a']
+    assert hook.new_inputs(repo, v3)[0] == []
+    items.append(dict(id='b', status='pending', recipient='session'))
+    assert [i['id'] for i in hook.new_inputs(repo, v3)[0]] == ['b']
+
+
+def test_a_pointer_into_this_repository_resolves_inside_the_checked_tree(tmp_path):
+    # f-ah-20261005-120320: in a worktree every role document read as pointed at by 0
+    # pointers, because `~/harness/agent-harness/...` resolved to the canonical checkout.
+    pointers = load('scripts/check_doc_pointers.py', 'doc_pointers_guard')
+    target = pointers.HOME_PREFIX + 'harness/global/reference/x.md'
+    assert pointers.resolve_target(target, tmp_path) == tmp_path / 'harness/global/reference/x.md'
+    assert pointers.resolve_target('~/elsewhere/y.md', tmp_path) == Path.home() / 'elsewhere/y.md'
+
+
+def test_the_shape_gate_accepts_the_settled_skill_shape(tmp_path):
+    # f-ah-20261005-121312: S1 refused a `hooks` frontmatter key and S5 refused the
+    # reference/ops/ one-section split, both settled shapes.
+    gate = load('scripts/skill_shape/shape_gate.py', 'shape_gate_guard')
+    skill = tmp_path / 'demo'
+    (skill / 'reference/ops').mkdir(parents=True)
+    (skill / 'SKILL.md').write_text('---\nname: demo\ndescription: A demo skill.\nhooks:\n  PreToolUse: []\n---\n\n'
+                                    '# demo\n\nRead [one](reference/ops/one.md).\n')
+    (skill / 'reference/ops/one.md').write_text('# one\n\nOne section.\n')
+    findings = [(f.rule, f.message) for f in gate.check_skill(skill)]
+    assert findings == [], findings
+    (skill / 'reference/ops/deep').mkdir()
+    (skill / 'reference/ops/deep/two.md').write_text('# two\n')
+    assert [f.rule for f in gate.check_skill(skill)] == ['S5']
+
+
+def test_the_leak_scan_needs_no_temporary_directory(tmp_path):
+    # f-ah-20261006-121138: under a boundary denying writes outside the scratch, the scan's
+    # bare mktemp failed and the gate exited 2 on clean and dirty fixtures alike.
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    subprocess.run(['git', 'init', '-q', str(repo)], check=True)
+    (repo / 'clean.txt').write_text('nothing private here\n')
+    (repo / 'list.txt').write_text('clean.txt\n')
+    if not Path('/usr/bin/sandbox-exec').exists():
+        pytest.skip('needs macOS sandbox-exec to deny writes')
+    deny_writes = '(version 1)(allow default)(deny file-write* (require-not (literal "/dev/null")))'
+    scan = subprocess.run(['/usr/bin/sandbox-exec', '-p', deny_writes, 'sh',
+                           str(ROOT / 'skills/leak-check/leak_scan.sh'), '--files-from', 'list.txt'],
+                          cwd=repo, capture_output=True, text=True)
+    assert scan.returncode == 0 and 'GATE: pass' in scan.stdout, scan.stdout + scan.stderr
+
+
+def test_a_landing_whose_merge_fails_exits_nonzero(tmp_path, monkeypatch):
+    # f-ah-20261006-131848: the merge failed on local changes in main's tree, integrate
+    # still exited 0, and `integrate.sh && close_lane.py` closed the lane with its work off main.
+    integrate = load('harness/farm/integrate.py', 'integrate_merge_failure_guard')
+    class Modules(SimpleNamespace):
+        # Any other farm module call is a no-op, so only the merge result decides.
+        def __getattr__(self, name):
+            if name.endswith('Error'):
+                return type(name, (Exception,), {})
+            return lambda *a, **k: None
+    modules = Modules(
+        find=lambda *a: SimpleNamespace(contract='contracts/x.toml'), registry_path=lambda repo: repo,
+        load=lambda path: SimpleNamespace(acceptance=[]), binding=lambda *a: None,
+        preflight=lambda *a: None, enabled=lambda repo: False, write_candidate=lambda *a: None,
+        candidate_receipt=lambda *a: {}, check_candidate=lambda *a: [], mint=lambda *a, **k: None)
+    monkeypatch.setattr(integrate, '_load', lambda name: modules)
+    monkeypatch.setattr(integrate, 'gather_issues', lambda repo, lane: ([], 'h' * 40))
+    monkeypatch.setattr(integrate, 'main_head', lambda repo: 'm' * 40)
+    monkeypatch.setattr(integrate, 'is_landed', lambda *a: False)
+    monkeypatch.setattr(integrate, 'is_stale', lambda *a: False)
+    monkeypatch.setattr(integrate, 'build_candidate', lambda *a: ('t' * 40, 'c' * 40))
+    monkeypatch.setattr(integrate, 'earlier_acceptance', lambda *a: [])
+    monkeypatch.setattr(integrate, 'changed_paths', lambda *a: [])
+    monkeypatch.setattr(integrate, 'run_acceptance', lambda *a: ([], []))
+    monkeypatch.setattr(integrate, 'candidate_receipt_path', lambda *a: tmp_path / 'r.json')
+    monkeypatch.setattr(integrate, 'git', lambda *a: 't' * 40)
+    monkeypatch.setattr(integrate, 'after_merge', lambda *a: pytest.fail('post-merge steps ran'), raising=False)
+    monkeypatch.setattr(integrate.subprocess, 'run', lambda argv, **k: subprocess.CompletedProcess(argv, 128))
+    monkeypatch.setattr(integrate, 'integration_lock', lambda repo: __import__('contextlib').nullcontext())
+    result = integrate.land(tmp_path, 'seats-redesign-3', None)
+    assert isinstance(result, int) and result != 0
