@@ -34,7 +34,7 @@ The bundle is rebuilt if missing/stale; npm must already be installed for builds
 Package: manifest.md, HTML or JSONL per sheet, JSONL .meta.json companions,
 sidecar.json, media/, and validated report.json. All workbook sheets are checked.
 stdout: JSON summary with absolute outDir, manifest, report, readerManifest
-(null until --check-coverage writes _manifest.md);
+(null until --check-coverage writes _manifest.md for two or more sheets);
 sheets (name/file/format/rows/cols/recordedCells/shapes/comments), counts,
 files, warnings, unsupported/unrepresented (every name/reason), needsOriginal,
 verdict, coverage (sampled, missing, next), exitCode (conversion outcome,
@@ -48,7 +48,8 @@ JSONL access is bounded to 200 records and 65536 characters per call; HTML and
 metadata slices use at most 16384 characters. --section metadata reads JSONL
 annotations/column index. Slice output contains source content for local use.
 After sampling every sheet: python3 $HERE/xlsx_read.py <package> --check-coverage
-This writes _manifest.md; --relationships <file> adds caller heuristic findings.
+With two or more sheets this writes _manifest.md; --relationships <file> adds
+caller heuristic findings.
 Coverage checks sampling, not exhaustive reading or semantic understanding.
 Read a range of the original for a named gap:
   python3 $HERE/xlsx_read.py <file.xlsx> --sheet <name> --range A1:H20 [--include-merges]

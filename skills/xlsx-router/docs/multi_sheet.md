@@ -4,7 +4,7 @@
 including hidden sheets, and saves `report.json`. The bounded package reader
 routes by each sheet's format and tracks primary-file sampling. Its executable
 `--help` describes pagination, metadata access and `--check-coverage`, which
-generates `_manifest.md` from the complete inventory in the layout of
+for two or more sheets generates `_manifest.md` from the complete inventory in the layout of
 `templates/manifest.md`. The wrapper's NEXT and the summary's `coverage.next`
 name the sheets still unread; `readerManifest` stays null until that check passes. The converter's
 `manifest.md` remains the authority for the original-needed verdict.

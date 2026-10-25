@@ -40,7 +40,7 @@
         "scripts/xlsx_read.py --register",
         "scripts/xlsx_read.py --check-coverage"
       ],
-      "result": "Registration compares the inventory with workbook.xml, including hidden sheets; every wrapper run ends with a NEXT naming unread sheets; coverage refuses missing primary-sheet samples before generating _manifest.md in the templates/manifest.md layout. Sampling is not exhaustive review."
+      "result": "Registration compares the inventory with workbook.xml, including hidden sheets; every wrapper run ends with a NEXT naming unread sheets; coverage refuses missing primary-sheet samples before generating _manifest.md for two or more sheets in the templates/manifest.md layout. Sampling is not exhaustive review."
     },
     {
       "id": "hygiene-report",

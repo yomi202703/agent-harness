@@ -15,8 +15,9 @@ Metadata slices expose the companion's merges, comments and shapes as well as
 its column index. Slice output contains source content for local interpretation;
 the default summary does not include cell values. Coverage means a primary-file
 slice was read, not that every cell or relationship was understood. --check-coverage
-writes _manifest.md only after all sheets have been sampled. Relationship text
-is always placed under a heuristic heading; without text it remains unassessed.
+refuses until all sheets have been sampled; for two or more sheets it then writes
+_manifest.md. Relationship text is always placed under a heuristic heading;
+without text it remains unassessed.
 
 --register WORKBOOK is the wrapper interface: validate converter JSON from stdin,
 compare all sheet names with workbook.xml, then persist report.json. Exit 0 keeps
@@ -153,15 +154,18 @@ def summary(root, report, verdict, state):
         "coverage": {"meaning": "at least one primary-file slice per sheet; not exhaustive",
                      "sampled": state["sampled"],
                      "missing": missing,
-                     "next": coverage_next(root, missing)},
+                     "next": coverage_next(root, missing, len(report["sheets"]) > 1)},
     }
 
 
-def coverage_next(root, missing):
+def coverage_next(root, missing, multi):
+    # The reader manifest summarises across sheets, so only a multi-sheet package needs one.
     if missing:
         return (f"read every sheet: {READER} {root} --sheet <name> for each of "
-                + json.dumps(missing, ensure_ascii=False) + ", then --check-coverage")
-    return f"{READER} {root} --check-coverage writes _manifest.md"
+                + json.dumps(missing, ensure_ascii=False) + (", then --check-coverage" if multi else ""))
+    if multi:
+        return f"{READER} {root} --check-coverage writes _manifest.md"
+    return "every sheet has been sampled; a single-sheet workbook needs no _manifest.md"
 
 
 def skip_chars(stream, count):
@@ -401,9 +405,13 @@ def main(argv=None):
             require(not result["coverage"]["missing"],
                     "sheets not yet sampled: " + json.dumps(result["coverage"]["missing"], ensure_ascii=False),
                     result["coverage"]["next"])
-            relationships = args.relationships.read_text(encoding="utf-8") if args.relationships else None
-            write_reader_manifest(root, report, result, relationships)
-            result["readerManifest"] = str(root / "_manifest.md")
+            if len(report["sheets"]) > 1:
+                relationships = args.relationships.read_text(encoding="utf-8") if args.relationships else None
+                write_reader_manifest(root, report, result, relationships)
+                result["readerManifest"] = str(root / "_manifest.md")
+            else:
+                require(args.relationships is None, "a single-sheet workbook has no cross-sheet relationships",
+                        f"run {READER} {root} --check-coverage without --relationships")
         print(json.dumps(result, ensure_ascii=False, indent=2))
         if args.register and (report["exitCode"] or report["needsOriginal"]):
             print("ERROR: package has unsupported/unrepresented content or a count mismatch; names and verdict are in the report", file=sys.stderr)
