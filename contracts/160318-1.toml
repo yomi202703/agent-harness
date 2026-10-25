@@ -1,0 +1,11 @@
+lane = "160318-1"
+row_id = "t-ah-20261025-160318"
+spec = "docs/specs/script-owned-opencode-ops.md"
+owned_paths = ["README.md", "docs/human-input.jsonl", "docs/specs/investigate-tool.md", "docs/specs/lane-owned-not-forbidden.md", "docs/specs/t-ah-20261015-213020.md", "docs/specs/todo-v3.md", "harness/global/reference/HARNESS.md", "harness/global/reference/absorbed-agency-agents.md", "registry.toml", "scripts/check_skill_lifecycle.py", "scripts/check_skill_policy.py", "scripts/harnessctl.py", "scripts/seams.py", "scripts/skill_policy.py", "scripts/skillctl.py", "scripts/todo_v3.py", "skills/codex-ops/SKILL.md", "skills/codex-ops/scripts/client.py", "skills/codex-ops/scripts/script_ownership.json", "skills/opencode-ops/SKILL.md", "skills/opencode-ops/reference/opencode-manual.md", "skills/opencode-ops/scripts/client.py", "skills/opencode-ops/scripts/script_ownership.json", "tests/test_harness_guards.py", "tests/test_harnessctl.py", "tests/test_skill_lifecycle.py", "tests/test_skillctl.py", "docs/specs/script-owned-opencode-ops.md"]
+forbidden_paths = ["contracts/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261025-160318"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."
