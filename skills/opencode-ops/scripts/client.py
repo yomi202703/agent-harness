@@ -54,13 +54,21 @@ NEXT = {
                "TESTED_VERSION, or pass the tested binary as bin",
     "binary": "install opencode or pass the path of the tested binary as bin",
     "argument": "fix the call as the ERROR line says; the client does not guess",
+    "permission": "choose explicit allow/deny rules for the named tool and paths; "
+                  "use permission_env() for the process environment and deny task "
+                  "access (unattended child permissions are not verified); "
+                  "inspect `opencode debug agent <agent>` in the run directory",
+    "probe": "run `opencode debug agent <agent>` in the run directory with the run "
+             "environment; fix the agent name or project config it reports, or "
+             "re-measure the manual if its output is not the measured shape",
     "auth": "ask the owner to run `opencode auth login` once; nothing here signs in",
     "origin-refused": "the free tier refused this client origin, not the quota: "
                       "wait, retry once; if it repeats, fall back to a paid model. "
                       "Do not re-login; this is not an auth failure",
     "usage-limit": "the free-tier allowance is spent or throttled; wait and "
                    "retry once, or fall back to a paid model",
-    "exit": "opencode exited with a failure; the reason names stdout or stderr",
+    "exit": "keep stdout and stderr and resolve the reported process/provider "
+            "failure before deciding whether to retry",
     "protocol": "keep stdout and stderr; the stream is not what the tested "
                 "opencode writes, so re-measure the manual",
     "payload": "the run completed but wrote no answer text; keep stdout "
@@ -76,13 +84,21 @@ class OpencodeOpsError(RuntimeError):
     """
 
     def __init__(self, kind, message):
-        super().__init__(f"{kind}: {message}")
         self.kind = kind
         self.message = message
         self.next = NEXT[kind]
+        super().__init__(self.report())
 
     def report(self):
-        return f"ERROR: {self}\nNEXT: {self.next}"
+        return f"ERROR: {self.kind}: {self.message}\nNEXT: {self.next}"
+
+
+def _binary_path(bin, env):
+    environment = os.environ if env is None else env
+    path = shutil.which(bin, path=environment.get("PATH", os.defpath))
+    if path is None:
+        raise OpencodeOpsError("binary", f"cannot find executable {bin!r} in the run environment")
+    return str(Path(path).resolve())
 
 
 def check_version(bin=BIN, env=None, timeout=30):
@@ -92,7 +108,7 @@ def check_version(bin=BIN, env=None, timeout=30):
     so a binary replaced under the same name is probed again. Every builder
     here calls it.
     """
-    path = shutil.which(bin) or bin
+    path = _binary_path(bin, env)
     try:
         key = (os.path.realpath(path), os.stat(path).st_mtime_ns)
     except OSError as exc:
@@ -122,12 +138,17 @@ def probe_version(path, env=None, timeout=30):
     return match.group(0)
 
 
-def run_command(prompt, cwd=None, model=MODEL, agent=None, bin=BIN):
-    """argv for `opencode run`. Checks the version.
+def run_command(prompt, cwd=None, model=MODEL, agent=None, bin=BIN, env=None):
+    """argv for `opencode run`. Checks version and resolved permissions.
 
     prompt is the message; cwd is the run's directory (--dir, absolute and
     existing); model is a `provider/model` id; agent selects an opencode
-    agent such as "plan". The stream is always `--format json`.
+    agent such as "plan" (default build). The stream is always `--format json`.
+    A process-owning caller supplies the same env to this builder and its
+    subprocess: env = permission_env(os.environ, permission). The builder
+    refuses inherited ask rules and unverified child access before dispatch.
+    Pass the completed process to read_output(proc.stdout,
+    returncode=proc.returncode, stderr=proc.stderr) to judge its outcome.
     """
     if not prompt or not str(prompt).strip():
         raise OpencodeOpsError("argument", "the prompt is empty")
@@ -138,31 +159,120 @@ def run_command(prompt, cwd=None, model=MODEL, agent=None, bin=BIN):
         raise OpencodeOpsError("argument", "the model is empty")
     if agent is not None and not str(agent).strip():
         raise OpencodeOpsError("argument", "agent is an empty name")
-    check_version(bin)
+    env = dict(os.environ if env is None else env)
+    agent = str(agent) if agent is not None else "build"
+    bin = _binary_path(bin, env)
+    check_version(bin, env=env)
+    check_permissions(bin, cwd=cwd, agent=agent, env=env)
     cmd = [bin, "run", "--format", "json", "-m", str(model)]
-    if agent:
-        cmd += ["--agent", str(agent)]
-    cmd += ["--dir", cwd, str(prompt)]
+    cmd += ["--agent", agent, "--dir", cwd, str(prompt)]
     return cmd
 
 
 def permission_env(env, permission):
-    """env with OPENCODE_PERMISSION inlined from the permission dict.
+    """Build an unattended environment; never silently accept ask rules.
 
     The key carries the same JSON as the `permission` object of opencode.json
     and lands in the resolved config (measured with `opencode debug config`
     on 2026-10-07). Deny rules in it hold even under --auto, which the client
-    never passes. permission=None returns env unchanged.
+    never passes. None preserves the inherited OPENCODE_PERMISSION map.
+    Task access defaults to deny here, rather than asking the caller to
+    remember its JSON grammar. Resolved agent/config defaults are checked
+    separately by run_command(), since they can override this map.
     """
-    if permission is None:
-        return dict(env)
+    out = dict(env)
     try:
-        inline = json.dumps(dict(permission))
+        if permission is None:
+            permission = json.loads(out.get("OPENCODE_PERMISSION", "{}"))
+        if not isinstance(permission, dict):
+            raise ValueError("expected a permission object")
+        policy = dict(permission)
+        policy.setdefault("task", "deny")
+        for tool, value in policy.items():
+            if not isinstance(tool, str) or not tool:
+                raise ValueError("permission names must be non-empty strings")
+            actions = value.items() if isinstance(value, dict) else [("*", value)]
+            for pattern, action in actions:
+                if not isinstance(pattern, str) or not isinstance(action, str) or action not in {"allow", "deny", "ask"}:
+                    raise ValueError(f"invalid permission action for {tool!r}/{pattern!r}")
+                if action == "ask":
+                    raise OpencodeOpsError("permission", f"{tool}/{pattern} is ask in an unattended run")
+        inline = json.dumps(policy)
     except (TypeError, ValueError) as exc:
         raise OpencodeOpsError("argument", f"permission is not a JSON object: {exc}") from exc
-    out = dict(env)
     out["OPENCODE_PERMISSION"] = inline
     return out
+
+
+def _check_unattended_rules(rules):
+    """Conservatively prove no ask or child access in the resolved rules.
+
+    OpenCode uses the last matching rule. Only exact and universal coverage
+    is proved here; a more elaborate shadowed ask is refused for the caller
+    to replace with explicit allow/deny. No Python glob approximation decides
+    whether an unattended permission is safe.
+    """
+    if not isinstance(rules, list) or not rules:
+        raise OpencodeOpsError("probe", "resolved agent has no permission rule list")
+    for rule in rules:
+        if (not isinstance(rule, dict)
+                or any(not isinstance(rule.get(k), str) or not rule[k]
+                       for k in ("permission", "pattern", "action"))
+                or rule["action"] not in {"allow", "deny", "ask"}):
+            raise OpencodeOpsError("probe", "unrecognized resolved permission rule")
+    if not any(r["permission"] == r["pattern"] == "*" and r["action"] != "ask"
+               for r in rules):
+        raise OpencodeOpsError("permission", "unmatched tools have no explicit allow/deny fallback")
+
+    def covered(rule, later):
+        return (later["permission"] in ("*", rule["permission"])
+                and later["pattern"] in ("*", rule["pattern"]))
+
+    for i, rule in enumerate(rules):
+        if rule["action"] == "ask" and not any(
+                later["action"] != "ask" and covered(rule, later)
+                for later in rules[i + 1:]):
+            raise OpencodeOpsError("permission", f"resolved {rule['permission']}/{rule['pattern']} "
+                                   "may ask in an unattended run")
+
+    # A task denial must cover every child, including unknown/custom names.
+    # Treat wildcard tool names conservatively as possibly matching task.
+    task_deny = False
+    for rule in reversed(rules):
+        tool = rule["permission"]
+        if tool != "task" and "*" not in tool and "?" not in tool:
+            continue
+        if rule["action"] != "deny":
+            raise OpencodeOpsError("permission", "task access may allow unverified unattended children")
+        if tool in ("task", "*") and rule["pattern"] == "*":
+            task_deny = True
+            break
+    if not task_deny:
+        raise OpencodeOpsError("permission", "task access lacks a deny rule covering every child")
+
+
+def check_permissions(bin=BIN, *, cwd, agent, env, timeout=30):
+    """Refuse unattended gaps after OpenCode resolves inherited agent rules.
+
+    This is a local debug probe, with the exact dispatch directory/environment;
+    it does not run a model. Do not cache: project and agent config can change.
+    """
+    try:
+        proc = subprocess.run([bin, "debug", "agent", agent], cwd=cwd, env=env,
+                              capture_output=True, text=True, timeout=timeout,
+                              stdin=subprocess.DEVNULL, check=False)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise OpencodeOpsError("probe", f"cannot resolve agent permissions: {exc}") from exc
+    if proc.returncode != 0:
+        raise OpencodeOpsError("probe", f"permission probe exited {proc.returncode}: "
+                               f"{(proc.stderr or proc.stdout).strip()[:400]}")
+    try:
+        resolved = json.loads(proc.stdout)
+    except ValueError as exc:
+        raise OpencodeOpsError("probe", "permission probe did not return JSON") from exc
+    if not isinstance(resolved, dict) or resolved.get("name") != agent:
+        raise OpencodeOpsError("probe", f"permission probe did not resolve agent {agent!r}")
+    _check_unattended_rules(resolved.get("permission"))
 
 
 def _subprocess_runner(argv, *, cwd, env, timeout):
@@ -179,19 +289,19 @@ def run(prompt, cwd, model=MODEL, agent=None, permission=None, timeout=TIMEOUT,
     permission is inlined as OPENCODE_PERMISSION (see permission_env).
     """
     runner = runner or _subprocess_runner
-    argv = run_command(prompt, cwd=cwd, model=model, agent=agent, bin=bin)
+    environment = permission_env(os.environ if env is None else env, permission)
+    argv = run_command(prompt, cwd=cwd, model=model, agent=agent, bin=bin,
+                       env=environment)
     directory = str(Path(cwd).resolve())
     try:
         code, out, err = runner(argv, cwd=directory,
-                                env=permission_env(env or os.environ, permission),
+                                env=environment,
                                 timeout=timeout)
     except subprocess.TimeoutExpired as exc:
         raise OpencodeOpsError("timeout", f"no exit after {timeout}s") from exc
-    outcome = _parse_outcome(code, out, err)
-    failure = _classify(outcome)
-    if failure is not None:
-        raise OpencodeOpsError(failure.kind, failure.reason)
-    return outcome.answer
+    except OSError as exc:
+        raise OpencodeOpsError("binary", f"cannot execute {bin}: {exc}") from exc
+    return read_output(out, returncode=code, stderr=err)
 
 
 # ---- reading what a run produced ------------------------------------------
@@ -314,13 +424,14 @@ def hole(returncode, stdout, stderr):
     return failure.reason if failure is not None else None
 
 
-def read_output(stdout):
+def read_output(stdout, *, returncode=0, stderr=""):
     """The answer text of a `--format json` stream: joined `text` parts.
 
-    Uses the exit-0 decision: rejects error events, malformed streams and
-    missing text instead of returning a partial answer.
+    A process-owning caller passes the exit code and stderr as well: process
+    failure cannot be hidden by valid or partial text. The default retains
+    the stream-only interface for an already checked exit-0 process.
     """
-    outcome = _parse_outcome(0, stdout, "")
+    outcome = _parse_outcome(returncode, stdout, stderr)
     failure = _classify(outcome)
     if failure is not None:
         raise OpencodeOpsError(failure.kind, failure.reason)
