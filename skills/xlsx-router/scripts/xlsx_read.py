@@ -45,6 +45,7 @@ from zipfile import ZipFile, BadZipFile
 
 
 PAYLOAD_LIMIT = 65536
+CONTENT_INDENT = 6  # result -> slice -> content -> record
 # NEXT lines name runnable paths: the caller's working directory is the project, not this skill.
 HERE = Path(__file__).resolve().parent
 READER = f"python3 {HERE / 'xlsx_read.py'}"
@@ -171,6 +172,16 @@ def skip_chars(stream, count):
     return True
 
 
+TOO_LARGE = ("one JSONL record exceeds the reader payload budget",
+             "inspect that record locally with a targeted field extraction; do not dump the sheet")
+
+
+def printed_size(record):
+    # The budget counts a record as main prints it: indent=2 at slice.content depth.
+    text = json.dumps(record, ensure_ascii=False, indent=2)
+    return len(text) + (text.count("\n") + 1) * CONTENT_INDENT + 2
+
+
 def read_slice(path, kind, offset, limit):
     with path.open(encoding="utf-8", newline="") as stream:
         if kind != "jsonl":
@@ -192,13 +203,15 @@ def read_slice(path, kind, offset, limit):
             line = stream.readline(PAYLOAD_LIMIT + 1)
             if not line:
                 break
-            require(len(line) <= PAYLOAD_LIMIT, "one JSONL record exceeds the reader payload budget",
-                    "inspect that record locally with a targeted field extraction; do not dump the sheet")
-            if size + len(line) > PAYLOAD_LIMIT:
+            require(len(line) <= PAYLOAD_LIMIT, *TOO_LARGE)
+            record = json.loads(line)
+            printed = printed_size(record)
+            require(printed <= PAYLOAD_LIMIT, *TOO_LARGE)
+            if size + printed > PAYLOAD_LIMIT:
                 stream.seek(position)
                 break
-            records.append(json.loads(line))
-            size += len(line)
+            records.append(record)
+            size += printed
         return records, offset + len(records), bool(stream.read(1))
 
 
