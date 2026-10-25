@@ -1444,6 +1444,11 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
             unmet = unfinished_dependencies(rows, [row, *chain])
             if unmet:
                 raise V3Error(f"unfinished dependencies: {unmet}")
+            # Only rows whose Acceptance runs below become done (section 3.8).
+            carried = lane_next_steps(root, rows, specs, identity)
+            late = [r["id"] for r in chain if r not in carried]
+            if late:
+                raise V3Error(f"DONE cannot finish next steps {late} its lane does not carry; land CONTINUE")
             code, detail = run_acceptance(root, row)
             if code != 0:
                 raise V3Error(f"acceptance failed: {detail}")
