@@ -139,12 +139,41 @@ sections may exceed the packing target. Every part must complete with no
 further requests; a conversation that split is recorded complete only for its
 split, since its own last answer still asked for material. `rally.json` links every turn's material, answer, requests and
 conversation id under the round's outside-check directory.
-Handed items are verified on the current branch. The fixing reviewer closes
-each as fixed, already resolved, wrong or out of scope with a one-line reason
-using `closed: R:I <disposition>: <reason>`. `review_summary.py` returns these
-as `closed_items`; `round.py` saves them and excludes closed defects from later
-briefs and finding registries, keeping history on disk. A fresh confirmation
-that the defect remains overrides a closure.
+The fixing reviewer verifies handed items on the current branch and distinguishes
+two kinds. A spec mismatch cites a Spec or existing contract passage (a decision
+unit, SKILL.md or reference file) that the code disagrees with: take it as correct
+and fix it without a test; never close it as wrong. A bug claims a failure (a
+crash, wrong result, or lost or corrupted state): write a test reproducing the
+claimed failure and run it to decide, rather than reasoning. If it fails, fix
+the bug and rerun until it passes; if it passes, close the handed item as wrong.
+There is no exception for bugs hard to test. Apply the same method to the
+reviewer's own search: fix a suspected bug only after its reproducing test
+fails; neither fix nor report one whose test passes.
+
+Write these tests under `_dev/explore/` in the lane worktree, which git ignores.
+Do not keep a test whose run showed the finding wrong. A test that failed before
+the fix caught a real defect: keep it under `_dev/explore/kept-tests/` as a
+`test_*.py` file until the lane closes. Do not delete or weaken a kept test.
+Along with the task's checks and the reproducing tests, every fixing reviewer
+runs every kept test before its verdict, when that directory holds a test:
+`python3 -m pytest -q -p no:cacheprovider _dev/explore/kept-tests`.
+A failing kept test is a finding to fix: fix it and rerun until every kept test
+passes, or report it as a finding when its fix is outside the row's requirements.
+At lane close, a kept test reaches main only as a regression guard that caught
+a real defect, with valid RED before the fix and GREEN after, its line in
+the skill's `EVIDENCE.jsonl`, and only within the Spec's Owned paths; commit
+that tracked guard on the lane branch. Any other kept test goes with the worktree
+when the lane closes and the worktree is removed.
+
+Close fixed, already resolved or out of scope items with
+`closed: R:I <disposition>: <one-line reason>`. Close a wrong bug finding with
+`closed: R:I wrong: test <path> passed: <one-line reason>`, where `<path>` starts
+with `_dev/explore/`. `review_summary.py` checks that shape only, returns the
+admitted item in `closed_items` with its path in `test`, and lists inadmissible
+closure line numbers in `rejected_closures`, leaving those items open.
+`round.py` saves the closures and excludes closed defects from later briefs
+and finding registries, keeping history on disk. A fresh confirmation that
+the defect remains overrides a closure.
 Open items are reviewer findings, outside findings, failing acceptance tests
 with their output and a dirty worktree; done (exit 0) needs one commit with a
 complete check, no finding, passing acceptance and no open item. It closes
