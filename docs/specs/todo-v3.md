@@ -625,6 +625,11 @@ Lane contract の内容は Spec から取得する。
 - Spec path
 - Row ID
 
+A lane never writes `contracts/**`, even when the Spec owns it. A path the Spec
+owns is not otherwise forbidden. Contract generation uses the farm scope glob
+rules to omit `registry.toml` from forbidden paths when an owned path matches it;
+otherwise `registry.toml` stays forbidden.
+
 同じ要求を contract に再記述しない。
 
 既存の Worktree、Terminal Multiplexer、Worker 起動方式を継続使用する。
