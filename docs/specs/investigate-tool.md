@@ -137,6 +137,34 @@ Writing the Spec from the report; changing herdr-ops; using seats; command outpu
 
 Owned paths re-derived on readmission: Re-derive after rewriting the Spec as a skill with an admit gate
 
+Implemented the owner-started skill, transcript and observation validation,
+background Claude/Codex readers, file-citation verification, separate report
+columns, and the completed-investigation gate for new admission. Git observation
+options are limited to known reading options, with external diff/textconv and
+pager execution disabled. Both readers use separate temporary clones checked
+out at the recorded commit; citations are checked there before cleanup. Answers
+are published only after both readers exit. The existing renderer was run and
+produced no content changes.
+
+The supplied Acceptance passed in a temporary clone at `7f5821b7`. A real
+non-dry-run smoke investigation also completed at that commit on 2026-10-25,
+07:12:54–07:14:16 UTC, taking 81.936 seconds including snapshot setup. Both
+Claude and Codex returned valid five-question answers, and the generated report
+was read in full. This execution used a clearly named synthetic transcript
+fixture in the worker's disposable scratch clone, not evidence of an actual
+owner invocation. Run artifacts are under this worker attempt's
+`scratch/live/r/_dev/explore/live-smoke/`.
+
+Disposable checks covered escaping paths/symlinks, malformed and duplicate
+questions, command-source rejection, writing/execution Git options, wrapped
+and multiline human commands, nonhuman/summary refusal, invalid names, all
+non-completed admission states, completed admission, and readmission without
+another investigation. Readmission retains its existing ownership re-derivation
+behaviour and creates no new row or adoption decision. Existing targeted suites
+passed (17 tests and 3 subtests); skill source/lifecycle validation, render parity,
+queue validation and whitespace checks passed. No kept tests, TODO edits,
+decision records, installation changes or landing were made.
+
 ## Source text
 
 「1裏で問題なさそうだ. 2会社？ 3seats使わない 4毎回必須 5作る」
