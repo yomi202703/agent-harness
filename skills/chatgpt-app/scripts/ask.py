@@ -59,9 +59,16 @@ ISSUED_PATH = os.path.expanduser("~/.local/state/chatgpt-app/issued.jsonl")
 # (`ask.py signin --port N`). Not under CACHE_DIR: macOS may purge a cache,
 # and that would sign the home out.
 HOMES_DIR = os.path.expanduser("~/.local/state/chatgpt-app/homes")
-# The app's draft state in a home, which is wiped before every start; its
+# The app's draft state in a home, which is wiped before every start (all
+# but ACCOUNT_ATOMS); its
 # temporary copies are written as `.<name>.tmp-*` and `.<name>.bak.tmp-*`.
 DRAFT_STATE = ".codex-global-state.json"
+# The persisted atoms in DRAFT_STATE that carry the home's selected ChatGPT
+# account, kept across the wipe. Without them build 26.1021.31345 starts with
+# its account access denied ("missing-account"): no Chat mode, only ChatGPT
+# Work, until the owner opens the account settings in that window (measured
+# 2026-10-26).
+ACCOUNT_ATOMS = ("primary-aeon-selection-v1", "local-document-identity")
 # The app's device attestation sometimes meets a Cloudflare challenge, and the
 # turn then holds the challenge page instead of an answer, with this string in
 # it. The response is held for inspection; it never authorizes a resend
@@ -814,7 +821,8 @@ def prepare_home(port):
     its profile, so nothing is running on the home. Only the draft state is
     removed (DRAFT_STATE, its .bak and its temporary copies), so the instance
     starts with an empty new chat whatever an earlier one left there; the
-    sign-in and everything else in the home are kept. The homes and their
+    sign-in and everything else in the home are kept, and DRAFT_STATE is
+    written back holding only its ACCOUNT_ATOMS (keep_account). The homes and their
     parent are the owner's alone (0700), and a home that is a link is
     refused rather than followed, so no other directory is ever wiped.
     ChatGPT mode and the composer's plain-text mode are then written into
@@ -826,16 +834,44 @@ def prepare_home(port):
         if os.path.islink(path) or not os.path.isdir(path):
             raise OSError(f"{path} is not a directory of this script's own")
         os.chmod(path, 0o700)
+    account = keep_account(os.path.join(home, DRAFT_STATE))
     for name in os.listdir(home):
         path = os.path.join(home, name)
         if _draft_state_file(name) and not os.path.isdir(path):
             os.unlink(path)
+    if account:
+        path = os.path.join(home, DRAFT_STATE)
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump({"electron-persisted-atom-state": account}, handle)
+        except OSError as exc:
+            # Not fatal: the instance starts as a wiped home (keep_account).
+            print(f"chatgpt-app: could not keep the account in {path}: {exc}",
+                  file=sys.stderr)
     why = set_chatgpt_mode(home)
     if why:
         # Not fatal: the claim still switches the page by its mode button,
         # or refuses it by name (switch_to_chatgpt).
         print(f"chatgpt-app: {why}", file=sys.stderr)
     return home
+
+
+def keep_account(path):
+    """The ACCOUNT_ATOMS persisted in the draft state at `path`, or {}.
+
+    Anything unreadable keeps nothing: the instance then starts as a wiped
+    home did before, and the owner restores the account by opening the
+    account settings in its window.
+    """
+    try:
+        with open(path, encoding="utf-8") as handle:
+            atoms = json.load(handle).get("electron-persisted-atom-state")
+    except (OSError, ValueError, AttributeError):
+        return {}
+    if not isinstance(atoms, dict):
+        return {}
+    return {name: atoms[name] for name in ACCOUNT_ATOMS if name in atoms}
 
 
 def set_chatgpt_mode(home):
@@ -1060,8 +1096,13 @@ def desktop_settings(home):
     return {key: desktop.get(key) for key in DESKTOP_SETTINGS}
 
 
-def start_managed(port, wait_s=40, headless=True, foreground=False):
+def start_managed(port, wait_s=40, headless=False, foreground=False):
     """Start `port`'s managed instance on its own home. (ok, message).
+
+    Without --headless=new by default: the flag never hid the app's windows
+    (CODEX_ELECTRON_START_IN_BACKGROUND does), and on build 26.1021.31345 its
+    HeadlessChrome user agent leaves the account access denied, so the page
+    offers only ChatGPT Work (measured 2026-10-26).
 
     The one route that starts a managed port: growth, `up --port N` and
     `signin` all come here, under the allocation lock, with the port down
