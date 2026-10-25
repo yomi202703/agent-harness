@@ -243,6 +243,27 @@ def row_of(args):
     return next(row for row in rows if isinstance(row, dict) and row.get("id") == args.row)
 
 
+def main_status(worktree, identity, status):
+    """The row's status on main, which owns the queue; the lane copy otherwise.
+
+    A lane that merged main while its landing was pending holds that wait
+    in its copy after main withdrew it, so the copy alone would refuse an
+    open row.
+    """
+    shown = subprocess.run(["git", "-C", str(worktree), "show", "refs/heads/main:docs/TODO.jsonl"],
+                           capture_output=True, text=True)
+    if shown.returncode:
+        return status
+    for line in shown.stdout.splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and row.get("id") == identity:
+            return row.get("status")
+    return status
+
+
 def assignment(args):
     queue = Path(args.worktree) / "docs/TODO.jsonl"
     rows = [json.loads(line) for line in queue.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -252,7 +273,7 @@ def assignment(args):
     if len(matches) != 1:
         refuse("round_row", "row id must identify exactly one TODO row", "Pass an existing row id.")
     row = matches[0]
-    if row.get("status") != "open":
+    if main_status(args.worktree, args.row, row.get("status")) != "open":
         refuse("round_row", "row status must be open", "Work an open row.")
     if "spec" in row:
         S.V3.validate_lane(Path(args.worktree), args.lane, *S.V3.load(Path(args.worktree)))
