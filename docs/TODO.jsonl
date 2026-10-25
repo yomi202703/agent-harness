@@ -5,6 +5,7 @@
 {"id": "t-ah-20261016-182655", "spec": "docs/specs/t-ah-20261016-182655.md", "status": "done", "p": 1, "depends_on": [], "reason": "Reconciliation 3493c8bf6e8a1f4d8f5d1c725521566c159e84f3 t-ah-20261016-182655 DONE: todo-v3-4 landed as 3493c8bf; queue migrated on main in 69ecf55c (validate passes). Section 13 I: row t-ah-20261018-000115 went from admission (cef840ef) to landing (3aed0a02) with no Design, phase split or required owner question. Two hookup defects found on that run were fixed on main: 16ad84cb, 62874315, 8bad8786."}
 {"id": "t-ah-20261017-022732", "spec": "docs/specs/t-ah-20261017-022732.md", "status": "open", "p": 1, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261021-154916", "spec": "docs/specs/overlap-lanes.md", "status": "done", "p": 1, "depends_on": [], "reason": "Reconciliation a673e071878b3292cf5e3949a651860c846a6a47 t-ah-20261021-154916 DONE: Overlap lanes landed on owner word 取り込み"}
+{"id": "t-ah-20261025-154856", "spec": "docs/specs/start-check-program-body.md", "status": "open", "p": 1, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261009-162134", "spec": "docs/specs/t-ah-20261009-162134.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 7a2714886f8015906eeeb3df7c867f53a42a0b99 t-ah-20261009-162134 DONE: deliver.py falls back as specified; round 2 reviewer ok"}
 {"id": "t-ah-20261014-133428", "spec": "docs/specs/t-ah-20261014-133428.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation a9e10215cd1830ded894d01473bf900c4c3cbac8 t-ah-20261014-133428 DONE: Landed 133428-1 at d4e54228988b30f5e0581049f4ecdd4b6d8ced72"}
 {"id": "t-ah-20261015-182507", "spec": "docs/specs/t-ah-20261015-182507.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
@@ -40,18 +41,18 @@
 {"id": "t-ah-20261019-224528", "spec": "docs/specs/multiple-main-sessions.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 18e059f1e589cd4b09410d170a98d3786097c2ed t-ah-20261019-224528 DONE: Lane 224528-1 round 1 ok at 2d10e9f3: no findings, acceptance passed; owner answered 取り込み"}
 {"id": "t-ah-20261020-010451", "spec": "docs/specs/skill-doc-decision-ids.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 7df157802938dc0f7995883afd02abbbddbe883f t-ah-20261020-010451 DONE: Landed 010451-1 at 6da791277d29c932caa1335b4934c7b1688b0253"}
 {"id": "t-ah-20261020-022512", "spec": "docs/specs/cross-platform-compat.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
-{"id": "t-ah-20261020-024348", "spec": "docs/specs/retired-skill-live-names.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
+{"id": "t-ah-20261020-024348", "spec": "docs/specs/retired-skill-live-names.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 7f6ad132835d8ce9caf562cd14ed52f0de17807a t-ah-20261020-024348 DONE: Landed on owner word 取り込み"}
 {"id": "t-ah-20261020-030831", "spec": "docs/specs/controller-placeholder-and-answers.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 9628e3dcd8ebb6f91b7e7efe837362760819bdb2 t-ah-20261020-030831 DONE: Owner said 取り込み; round 5 ok at a9fa0a24, acceptance 44 passed"}
 {"id": "t-ah-20261020-032005", "spec": "docs/specs/todo-drop.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261020-032829", "spec": "docs/specs/chatgpt-app-fetch-429.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 4c15654fdee5e667b2e32b25e8707e381a819a72 t-ah-20261020-032829 DONE: Landed 032829-1 at 586a2cfa466e93628750c7695f0a7ddad7ceef74"}
 {"id": "t-ah-20261020-034625", "spec": "docs/specs/infra-failure-phase2.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 7a2a6f86484e629aec6fe54453218a64257dde77 t-ah-20261020-034625 DONE: Owner said merge; c7 round 4 ok at 0b259dba, acceptance 31 passed"}
 {"id": "t-ah-20261020-034711", "spec": "docs/specs/infra-failure-phase3.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
-{"id": "t-ah-20261020-035535", "spec": "docs/specs/chatgpt-app-request-volume.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
+{"id": "t-ah-20261020-035535", "spec": "docs/specs/chatgpt-app-request-volume.md", "status": "blocked", "p": 2, "depends_on": [], "reason": "Owner 2026-10-24: 「chatgpt系のtodoは全部停止にしてほしい」"}
 {"id": "t-ah-20261020-040111", "spec": "docs/specs/admit-dropped-paths.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
-{"id": "t-ah-20261020-040442", "spec": "docs/specs/todo-order.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
+{"id": "t-ah-20261020-040442", "spec": "docs/specs/todo-order.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 55d9298792667b6f6b32af2922cc277f21232dd0 t-ah-20261020-040442 DONE: Landed on owner word 取り込み"}
 {"id": "t-ah-20261020-042700", "spec": "docs/specs/controller-exhausted-tabs.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
-{"id": "t-ah-20261020-043104", "spec": "docs/specs/chatgpt-app-windows-in-aerospace.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
-{"id": "t-ah-20261020-043109", "spec": "docs/specs/chatgpt-app-helper-orphans.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
+{"id": "t-ah-20261020-043104", "spec": "docs/specs/chatgpt-app-windows-in-aerospace.md", "status": "blocked", "p": 2, "depends_on": [], "reason": "Owner 2026-10-24: 「chatgpt系のtodoは全部停止にしてほしい」"}
+{"id": "t-ah-20261020-043109", "spec": "docs/specs/chatgpt-app-helper-orphans.md", "status": "blocked", "p": 2, "depends_on": [], "reason": "Owner 2026-10-24: 「chatgpt系のtodoは全部停止にしてほしい」"}
 {"id": "t-ah-20261020-120056", "spec": "docs/specs/controller-resume-exhausted.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261020-121336", "spec": "docs/specs/start-check-path-guess.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation eb4dbfd14dbe96ddfb542df8b94ee0f2ecb23618 t-ah-20261020-121336 DONE: Landed 121336-1 at f09c4a4ce2c9bf4cbf9cf6106938b07a618c736e"}
 {"id": "t-ah-20261020-130217", "spec": "docs/specs/investigate-tool.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
@@ -59,10 +60,12 @@
 {"id": "t-ah-20261020-151422", "spec": "docs/specs/start-check-git-ref.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 590f2e8a5ebc1dd053275523b47c56affa97d055 t-ah-20261020-151422 DONE: Landed 151422-1 at b2a42a1ad64d431be44e7110f10faa03e7a459e7"}
 {"id": "t-ah-20261020-160327", "spec": "docs/specs/farm-session-rows.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261020-160338", "spec": "docs/specs/controller-terminal-resume.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
-{"id": "t-ah-20261020-160348", "spec": "docs/specs/abandon-live-lane.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
+{"id": "t-ah-20261020-160348", "spec": "docs/specs/abandon-live-lane.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation ea967ac3d355b0af56f71b5feb14b0209f681af1 t-ah-20261020-160348 DONE: Landed on owner word 取り込み"}
 {"id": "t-ah-20261021-142655", "spec": "docs/specs/herdr-agent-identity.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261021-153821", "spec": "docs/specs/session-peer-identity.md", "status": "dropped", "p": 2, "depends_on": [], "reason": "Reconciliation 58cfaef42dc176ac9fa5325a4a94f43b78009633 t-ah-20261021-153821 CONSOLIDATE: Consolidated into t-ah-20261019-224528; The owner merged this row into t-ah-20261019-224528 on 2026-10-23 (「9まとめる」); its Spec is docs/specs/multiple-main-sessions.md."}
 {"id": "t-ah-20261021-154515", "spec": "docs/specs/admit-placeholder-id.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261022-134605", "spec": "docs/specs/followup-todo.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261024-034149", "spec": "docs/specs/herdr-ops-reviewer-tests.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
+{"id": "t-ah-20261024-192330", "spec": "docs/specs/human-input-notify.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
+{"id": "t-ah-20261025-155003", "spec": "docs/specs/lane-owned-not-forbidden.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261001-233739", "spec": "docs/specs/t-ah-20261001-233739.md", "status": "done", "p": 3, "depends_on": [], "reason": "Reconciliation 306f3b0ee73ab5c7f46db0a8e170793acc2120ce t-ah-20261001-233739 DONE: Decision unit records that a committed record cannot be relativised; landed on the owner's word"}

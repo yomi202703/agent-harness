@@ -101,6 +101,10 @@ Do not add kept tests.
 
 `python3 -c 'import subprocess as s,sys;f=["harness/config/settings.toml","harness/global/CLAUDE.md","harness/generated/AGENTS.md","scripts/run_todo_done.py","skills/herdr-ops/scripts/round.py","skills/leak-check/leak_scan.sh"];o=s.run(["git","grep","-n","-i","-E","seats|grill-run|grill_run","--"]+f,capture_output=True,text=True).stdout;print(o);sys.exit(1 if o else s.run([sys.executable,"scripts/render_harness.py","--check"]).returncode)'`
 
+## Execution notes
+
+Reconciliation 7f6ad132835d8ce9caf562cd14ed52f0de17807a t-ah-20261020-024348 DONE: Landed on owner word 取り込み
+
 ## Source text
 
 # Remove the remaining live mentions of retired seats and grill-run
