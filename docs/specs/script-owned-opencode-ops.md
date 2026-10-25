@@ -82,6 +82,8 @@ environment/binary consistency and output classifications. Actual OpenCode
 dispatched. Skill lifecycle validation and syntax/diff checks passed. No
 permanent tests, TODO updates or decision units were added.
 
+Reconciliation 984eff67e7f3f93ac1e575260d0f2383a9b8973b t-ah-20261025-160318 DONE: Landed on owner word 取り込み
+
 ## Source text
 
 Child of t-ah-20261015-213020, split by the owner's answer 「仕様を分ける」 (2026-10-25) to escalation e8a675acb7fffce00df5. Parent Source text (excerpt): Apply the chatgpt-app and codex-ops principle to every skill outside the grill family (owner 2026-10-05 「同じ方針を当てはめましょう grill系以外の全てのskillで」; d-ah-20261003-092159, d-ah-20261003-101812): whatever a script can detect, enforce or refuse leaves SKILL.md for code; a failure prints an ERROR line and a NEXT line naming the move; SKILL.md keeps only the choices the calling agent alone makes, in English. ... each skill then gets its own lane row from that inventory.
