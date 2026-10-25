@@ -42,7 +42,7 @@ failure turned into, never a prose lesson (owner, 2026-10-05). `digest` prints
 the review's worklist: unreviewed records by repository with their premises,
 the `open` shapes, and the records whose `source` or `decision` is UNKNOWN.
 Review requires a current collected verdict displayed by digest and refuses a
-second answer for the same record revision. Digest receipts are local state in
+second answer for the same record revision unless the earlier answer is `open`. Digest receipts are local state in
 the hub's Git directory (or .leak-check/ for a standalone --hub directory).
 """
 
@@ -364,9 +364,11 @@ def review(args: argparse.Namespace, state: str) -> int:
             return refuse("a rejection requires a reason of at least 20 characters",
                           "explain why this is not a failure in --reason and retry reject")
         event["reason"] = args.reason.strip()
-    if any(record_key(e) == record_key(collected) and e["state"] in ("reviewed", "rejected") for e in events):
-        return refuse(f"{args.id} already has a review answer for this revision",
-                      "run digest for pending records; collect a new immutable origin record if the premise changed")
+    # `open` is the hub's queue, so only an open answer may be answered again.
+    prior = [e for e in events if record_key(e) == record_key(collected) and e["state"] in ("reviewed", "rejected")]
+    if prior and prior[-1].get("became") != "open":
+        return refuse(f"{args.id} already has a final review answer for this revision",
+                      "run digest for pending and open records; collect a new immutable origin record if the premise changed")
     receipt = digest_receipt(hub)
     tokens = json.loads(receipt.read_text(encoding="utf-8")) if receipt.is_file() else []
     if digest_token(collected) not in tokens:
@@ -386,12 +388,14 @@ def digest(args: argparse.Namespace) -> int:
                 if e["state"] in ("reviewed", "rejected") and record_key(e) in collected}
     became: Counter = Counter()
     open_ids: list[str] = []
-    for event in answered.values():
+    open_records: list[dict] = []
+    for key, event in answered.items():
         if event["state"] == "reviewed":
             kind = event["became"].split("=", 1)[0]
             became[kind] += 1
             if kind == "open":
                 open_ids.append(event["id"])
+                open_records.append(collected[key])
         else:
             became["rejected"] += 1
     pending = [e for k, e in collected.items() if k not in answered]
@@ -430,7 +434,7 @@ def digest(args: argparse.Namespace) -> int:
         print("NEXT: interpret each pending premise and record its outcome with review or reject")
     receipt = digest_receipt(hub)
     receipt.parent.mkdir(parents=True, exist_ok=True)
-    receipt.write_text(json.dumps([digest_token(e) for e in pending]) + "\n", encoding="utf-8")
+    receipt.write_text(json.dumps([digest_token(e) for e in pending + open_records]) + "\n", encoding="utf-8")
     return 0
 
 
