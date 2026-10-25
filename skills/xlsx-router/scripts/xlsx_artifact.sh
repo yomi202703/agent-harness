@@ -54,7 +54,9 @@ Read a range of the original for a named gap:
   python3 xlsx_read.py <file.xlsx> --sheet <name> --range A1:H20 [--include-merges]
 
 Exit: 0 = represented; 1 = package usable but converter/gap verdict needs attention;
-2 = refusal or invalid package. Failures print ERROR and NEXT on stderr.
+2 = refusal or invalid package. Failures print ERROR and NEXT on stderr. A refused
+registration still prints the gap names and verdict on stdout and keeps the
+converter JSON in converter-report.rejected.json.
 HELP
   exit 0
 fi
@@ -106,7 +108,7 @@ fi
 # Invalidate only our generated reader records before an authorized replacement:
 # a failed conversion must not leave a previous successful report readable.
 if [ -d "$OUT" ]; then
-  rm -f "$OUT/report.json" "$OUT/.reader-coverage.json" "$OUT/_manifest.md" \
+  rm -f "$OUT/report.json" "$OUT/converter-report.rejected.json" "$OUT/.reader-coverage.json" "$OUT/_manifest.md" \
     || refuse "could not invalidate previous reader records" "choose a writable output directory"
 fi
 # Capture only the converter's summary, never sheet contents. Validate its

@@ -30,6 +30,7 @@ the package names (openpyxl, cached values):
   xlsx_read.py foo.xlsx --sheet "チェックシート" --range A5:H30 --include-merges --format json
 
 Without --sheet the first sheet is read; without --range its whole used range.
+Output past 65536 characters is refused; pass a narrower --range.
 """
 from __future__ import annotations
 
@@ -246,21 +247,38 @@ def read_original(args):
                 continue
             merges.append({"range": str(r), "value": ws.cell(row=r.min_row, column=r.min_col).value,
                            "rows": [r.min_row, r.max_row], "cols": [r.min_col, r.max_col]})
+    span = f"{get_column_letter(min_col)}{min_row}:{get_column_letter(max_col)}{max_row}"
     if args.format == "json":
-        out = {"sheet": ws.title,
-               "range": f"{get_column_letter(min_col)}{min_row}:{get_column_letter(max_col)}{max_row}",
-               "rows": rows}
+        out = {"sheet": ws.title, "range": span, "rows": rows}
         if args.include_merges:
             out["merges"] = merges
-        print(json.dumps(out, ensure_ascii=False, indent=2, default=str))
+        text, notes = json.dumps(out, ensure_ascii=False, indent=2, default=str), ""
     else:
-        for row in rows:
-            print("\t".join("" if v is None else str(v) for v in row))
-        if merges:
-            print("\n--- merged ranges in output ---", file=sys.stderr)
-            for m in merges:
-                print(f"  {m['range']}\tvalue={m['value']}", file=sys.stderr)
+        text = "\n".join("\t".join("" if v is None else str(v) for v in row) for row in rows)
+        notes = "".join(f"  {m['range']}\tvalue={m['value']}\n" for m in merges)
+    require(len(text) + len(notes) <= PAYLOAD_LIMIT,
+            f"range {span} exceeds the {PAYLOAD_LIMIT}-character read budget",
+            "pass a narrower --range covering the gap the package names")
+    print(text)
+    if notes:
+        print("\n--- merged ranges in output ---\n" + notes, end="", file=sys.stderr)
     return 0
+
+
+def rejected_register(root, incoming, refusal):
+    """Keep the converter's gap names and verdict when registration is refused."""
+    gaps = {key: [g for g in incoming.get(key, []) if isinstance(g, dict)] if isinstance(incoming.get(key), list) else None
+            for key in ("unsupported", "unrepresented")}
+    kept = root / "converter-report.rejected.json"
+    if not root.is_dir():
+        return RECONVERT
+    kept.write_text(json.dumps(incoming, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({"outDir": str(root), "manifest": str(root / "manifest.md"), "rejectedReport": str(kept),
+                      "refusal": str(refusal), "needsOriginal": incoming.get("needsOriginal"), **gaps},
+                     ensure_ascii=False, indent=2))
+    return (f"the package is unvalidated and the reader will not slice it; relay the gaps and verdict above "
+            f"(full converter JSON in {kept}, verdict in {root}/manifest.md), and read named gaps from the original "
+            f"with xlsx_read.py <workbook> --sheet <name> --range <A1:B2>")
 
 
 def main(argv=None):
@@ -278,6 +296,7 @@ def main(argv=None):
     parser.add_argument("--register", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--converter-exit", type=int, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
+    incoming = None
     try:
         root = Path(args.package).resolve()
         if root.is_file() and not args.register:
@@ -287,7 +306,14 @@ def main(argv=None):
         require(args.range_ is None and not args.include_merges and args.format == "tsv",
                 "--range/--include-merges/--format read an original workbook",
                 "pass the original .xlsx path, or use --sheet/--offset/--limit on the package")
-        incoming = json.load(sys.stdin) if args.register else None
+        if args.register:
+            raw = sys.stdin.read()
+            try:
+                incoming = json.loads(raw)
+            except ValueError:
+                raise Refusal(f"converter exited {args.converter_exit} without a JSON report",
+                              "read the converter diagnostics above on stderr, fix their cause, "
+                              "then rerun xlsx_artifact.sh with --force or another --out") from None
         require(root.is_dir(), "reader needs an artifact directory or a workbook", RECONVERT)
         require(not (args.sheet and args.check_coverage), "choose a slice or a coverage check", "run the two commands separately")
         require(args.check_coverage or args.relationships is None, "relationships require a coverage check", "pass --check-coverage --relationships <file>")
@@ -300,7 +326,10 @@ def main(argv=None):
             with ZipFile(args.register) as archive:
                 tree = ET.fromstring(archive.read("xl/workbook.xml"))
             expected = [s.attrib["name"] for s in tree.findall("{*}sheets/{*}sheet")]
-            require(expected == [s["name"] for s in report["sheets"]], "converter inventory does not cover every workbook sheet")
+            emitted = [s["name"] for s in report["sheets"]]
+            require(expected == emitted, "converter inventory differs from workbook.xml: missing "
+                    + json.dumps([n for n in expected if n not in emitted], ensure_ascii=False) + ", unexpected "
+                    + json.dumps([n for n in emitted if n not in expected], ensure_ascii=False))
             report["outDir"] = str(root)
             report["source"] = str(args.register.resolve())
             (root / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -350,10 +379,16 @@ def main(argv=None):
             print(f"NEXT: {result['coverage']['next']}", file=sys.stderr)
         return 0
     except Refusal as exc:
-        print(f"ERROR: {exc}\nNEXT: {exc.next_move}", file=sys.stderr)
+        next_move = exc.next_move
+        if args.register and isinstance(incoming, dict):
+            next_move = rejected_register(root, incoming, exc)
+        print(f"ERROR: {exc}\nNEXT: {next_move}", file=sys.stderr)
     except (OSError, ValueError, KeyError, TypeError, BadZipFile, ET.ParseError) as exc:
         # Do not echo parse payloads: a malformed artifact can contain private data.
-        print(f"ERROR: package or reader input is invalid ({type(exc).__name__})\nNEXT: {RECONVERT}; run xlsx_read.py --help for reader arguments", file=sys.stderr)
+        next_move = f"{RECONVERT}; run xlsx_read.py --help for reader arguments"
+        if args.register and isinstance(incoming, dict):
+            next_move = rejected_register(root, incoming, type(exc).__name__)
+        print(f"ERROR: package or reader input is invalid ({type(exc).__name__})\nNEXT: {next_move}", file=sys.stderr)
     return 2
 
 
