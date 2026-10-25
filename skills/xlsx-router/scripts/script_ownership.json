@@ -1,12 +1,12 @@
 {
   "skill": "xlsx-router",
   "status": "reviewed-clear",
-  "reviewed_sha256": "59988ff4dc51c3571abd5ed96c99a0b60bdbd435d80f0aea2070289a785e6e0b",
+  "reviewed_sha256": "6396767fffc716889efc108ef5a1cb44d92c1f455d81692c39209c4092e74b64",
   "caller_choices": [
     "Choose an exceptional output location based on project conventions or preservation of recent outputs; obtain owner authority for replacement.",
     "Judge whether the question's meaning requires visual layout beyond annotations.",
     "Choose enough slices to interpret the question and assess cross-sheet relationships as heuristic, requiring human confirmation before joins.",
-    "Protect workbook content in chat, relay every named gap and the original-needed verdict, and answer only from represented content."
+    "Protect workbook content in chat, report the output directory, manifest path, one line per sheet, every named gap and the original-needed verdict, and answer only from represented content."
   ],
   "remaining_rules": [],
   "handoff": "The external XLSX_JSF_HOME converter is unchanged. The ad-hoc original-workbook range read is kept in xlsx_read.py for named gaps. Reader coverage records sampling rather than exhaustive semantic review; chat wording and heuristic relationships remain caller-owned.",
