@@ -102,6 +102,8 @@ Settling how several main sessions share agent-harness in general (row t-ah-2026
 
 ## Execution notes
 
+On 2026-10-26 the owner abandoned lane 160327-1, whose queue still showed this row waiting on the owner and so could not start another round. Its implementation is kept on branch `keep/160327-1` (282634e5) and can be merged into the next lane instead of being rebuilt.
+
 ## Source text
 
 「これはProjectsにエラーとして報告しておいて.」「TODOにして.」
