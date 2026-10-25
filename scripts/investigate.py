@@ -336,6 +336,14 @@ def report(results):
     return "\n".join(lines)
 
 
+def snapshot(root, commit, clone):
+    subprocess.run(["git", "clone", "--quiet", "--no-local", "--no-checkout", str(root), str(clone)],
+                   capture_output=True, check=True, timeout=120)
+    subprocess.run(["git", "checkout", "--quiet", "--detach", commit],
+                   cwd=clone, capture_output=True, check=True, timeout=120)
+    return clone
+
+
 def run(directory, root):
     status = read_json(directory / "status.json")
     if status.get("state") != "running":
@@ -350,11 +358,7 @@ def run(directory, root):
         with tempfile.TemporaryDirectory(prefix="snapshots-", dir=directory) as temporary:
             clones = {}
             for side in ("claude", "codex"):
-                clones[side] = Path(temporary) / side
-                subprocess.run(["git", "clone", "--quiet", "--no-local", "--no-checkout", str(root), str(clones[side])],
-                               capture_output=True, check=True, timeout=120)
-                subprocess.run(["git", "checkout", "--quiet", "--detach", status["commit"]],
-                               cwd=clones[side], capture_output=True, check=True, timeout=120)
+                clones[side] = snapshot(root, status["commit"], Path(temporary) / side)
             with ThreadPoolExecutor(max_workers=2) as pool:
                 futures = {side: pool.submit(fn, text, clones[side])
                            for side, fn in (("claude", claude_answer), ("codex", codex_answer))}
@@ -446,11 +450,7 @@ def run_spec(directory, root, name):
     start = time.monotonic()
     try:
         with tempfile.TemporaryDirectory(prefix="spec-snapshot-", dir=directory) as temporary:
-            clone = Path(temporary) / "writer"
-            subprocess.run(["git", "clone", "--quiet", "--no-local", "--no-checkout", str(root), str(clone)],
-                           capture_output=True, check=True, timeout=120)
-            subprocess.run(["git", "checkout", "--quiet", "--detach", status["commit"]],
-                           cwd=clone, capture_output=True, check=True, timeout=120)
+            clone = snapshot(root, status["commit"], Path(temporary) / "writer")
             prepared = f"docs/specs/{name}.md"
             file = clone / prepared
             # A tracked symlink in the snapshot must not redirect preparation.
