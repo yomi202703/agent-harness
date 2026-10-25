@@ -1422,3 +1422,37 @@ def test_a_closing_lane_does_not_keep_runs_for_questions_nobody_will_answer(tmp_
     scratch.settle(str(ledger), lambda *a: None, done, kept, questions=False)
     assert not kept and done and 'moot' in done[0]['closed_with_lane']
     assert Path(entry['report'] + '.status').is_file(), 'the records stay'
+
+
+def test_an_opus_outside_check_leaves_no_transcript_behind(monkeypatch, tmp_path):
+    # f-ah-20261020-160431: every Opus outside check kept its full material as a
+    # session transcript under ~/.claude/projects, and nothing removed it.
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    for argv in (['init', '-q'], ['config', 'user.email', 'g@example.invalid'], ['config', 'user.name', 'g']):
+        subprocess.run(['git', *argv], cwd=repo, check=True)
+    (repo / 'a.txt').write_text('a\n')
+    subprocess.run(['git', 'add', '.'], cwd=repo, check=True)
+    subprocess.run(['git', 'commit', '-qm', 'a'], cwd=repo, check=True)
+    commit = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=repo, capture_output=True, text=True).stdout.strip()
+    config = tmp_path / 'claude-config'
+    fake = tmp_path / 'claude'
+    fake.write_text(
+        '#!/usr/bin/env python3\nimport json, os, sys\nfrom pathlib import Path\n'
+        'argv = sys.argv\nflag = "--resume" if "--resume" in argv else "--session-id"\n'
+        'sid = argv[argv.index(flag) + 1]\n'
+        'folder = Path(os.environ["CLAUDE_CONFIG_DIR"]) / "projects" / os.getcwd().replace("/", "-")\n'
+        'folder.mkdir(parents=True, exist_ok=True)\n'
+        '(folder / (sid + ".jsonl")).write_text("material\\n")\n'
+        'print(json.dumps({"type": "result", "session_id": sid, "structured_output":'
+        ' {"complete": True, "findings": [], "need": []}}))\n')
+    fake.chmod(0o755)
+    monkeypatch.setenv('HERDR_OPS_CLAUDE_BIN', str(fake))
+    monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(config))
+    out = tmp_path / 'out'
+    out.mkdir()
+    args = SimpleNamespace(commit=commit, worktree=str(repo), timeout_ms=60000)
+    result = {}
+    O.rally('opus', args, 'HEADER', ['FILE a.txt'], {'initial_paths': ['row', 'a.txt']}, out, result)
+    assert result['findings'] == []
+    assert list((config / 'projects').glob('*/*.jsonl')) == []
