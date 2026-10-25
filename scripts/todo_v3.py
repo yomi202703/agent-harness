@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Spec-driven TODO operations (docs/specs/todo-v3.md).
 
-The controller uses admit, after, contract, ready, input and reconcile; workers only
+The controller uses admit, after, drop, contract, ready, input and reconcile; workers only
 read the spec and run acceptance. Migration publishes the queue last.
 Validation checks the stored queue. --root makes copied-queue rehearsals explicit.
 """
@@ -1658,6 +1658,32 @@ def after(root: Path, identity: str, dependency: str):
         return row
 
 
+def drop(root: Path, identity: str, owner_words: str):
+    """Drop one unfinished row on the owner's word and commit the queue."""
+    if not owner_words.strip():
+        raise V3Error("dropping a row requires the owner's words")
+    queue = root / QUEUE
+    with queue_lock(root):
+        before = read_utf8(queue)
+        rows, _ = load(root)
+        row = next((r for r in rows if r["id"] == identity), None)
+        if row is None:
+            raise V3Error(f"no row {identity}")
+        if row["status"] in TERMINAL:
+            raise V3Error(f"{identity} is terminal; returning work needs another spec")
+        row.update(status="dropped", reason=f"Owner approved dropping this row: {owner_words}")
+        published = False
+        try:
+            publish(root, queue, before, rows)
+            published = True
+            commit_paths(root, [QUEUE], f"Drop {identity} on the owner's word")
+        except BaseException:
+            if published:
+                atomic_write(queue, before)
+            raise
+        return row
+
+
 def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN", acceptance=None,
           after=()):
     """Register an owner-adopted spec; no review or Design prerequisite."""
@@ -1821,7 +1847,7 @@ def staged_issues(queue: Path, view) -> list[str]:
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="mode", required=True)
-    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "after", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
+    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "after", "drop", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
                  "acceptance-missing"):
         sub = subs.add_parser(name)
         sub.add_argument("--root", type=Path, default=Path.cwd())
@@ -1832,8 +1858,10 @@ def main(argv=None):
             sub.add_argument("--spec")
         if name == "owned":
             sub.add_argument("--spec", required=True)
-        if name in {"contract", "brief", "reconcile", "acceptance-missing", "acceptance", "after"}:
+        if name in {"contract", "brief", "reconcile", "acceptance-missing", "acceptance", "after", "drop"}:
             sub.add_argument("--row", required=True)
+        if name == "drop":
+            sub.add_argument("--owner-words", required=True)
         if name == "after":
             sub.add_argument("--on", required=True, help="row that must be done first")
         if name == "contract":
@@ -1897,6 +1925,8 @@ def main(argv=None):
             trigger_controller(root)
         elif args.mode == "after":
             print(json.dumps(after(root, args.row, args.on)))
+        elif args.mode == "drop":
+            print(json.dumps(drop(root, args.row, args.owner_words), ensure_ascii=False))
         elif args.mode == "reconcile":
             print(json.dumps(reconcile(root, args.row, args.outcome, args.commit, note=args.note,
                                        target=args.target, remainder_path=args.remainder_spec)))
