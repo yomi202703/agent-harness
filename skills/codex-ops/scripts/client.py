@@ -20,6 +20,17 @@ schema, the argv, how the stream is read and what counts as a failure.
     find_thread(), queue_argv() find a pane worker's thread and queue to it
     update_codex()              bring a Homebrew codex up to date and admit it
 
+Access modes (the allowed values are in ACCESS): READ_ONLY disables network;
+READ_ONLY_NETWORK permits outbound network and live native web search with
+no writable filesystem roots; WORKSPACE_WRITE permits edits inside cwd;
+BYPASS relies on containment outside Codex. All four leave reads open to the
+whole disk. ISOLATED restricts reads too: isolated_profile(name, home=,
+writable=, readable=) writes a profile in the home the run loads, selected by
+exec_argv(access=ISOLATED, profile=name, home=). The caller owns that process
+and removes its profile afterwards; run_exec() refuses ISOLATED.
+Under any sandbox, a path outside cwd fails quietly, so a caller keeps the
+run's inputs and outputs inside cwd.
+
 Every refusal and failure is a CodexOpsError whose report() is an ERROR line
 and a NEXT line. Measured facts and their dates are in
 ../reference/codex-manual.md; scripts/remeasure.py re-measures them.
