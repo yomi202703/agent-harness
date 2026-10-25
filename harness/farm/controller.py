@@ -669,6 +669,12 @@ class Controller:
             return
 
     def continue_lane(self, lane, state, spent):
+        ledger = Path(state["round_dir"]) / f"round-{spent}" / "ledger.json"
+        try:
+            self.call([sys.executable, self.root / "skills/herdr-ops/scripts/cleanup.py",
+                       "--created-file", ledger])
+        except OSError as exc:
+            logging.warning("lane %s exhausted round %s cleanup unavailable: %s", lane, spent, exc)
         state.update(continued=True, round_dir=str(self.root / "_dev/farm/rounds" / f"{lane}-c1"),
                      offset=state["offset"] + spent, flags=[])
         state.pop("inflight", None)
