@@ -459,7 +459,7 @@ class Controller:
         args = [sys.executable, self.root / "skills/herdr-ops/scripts/deliver.py", "--target",
                 worker["name"], "--created-file", ledger, "--attempt-id", question["attempt_id"],
                 "--resolve-key", question["question_key"], "--text", self.words(item)]
-        if item["recipient"] == "owner":
+        if item["recipient"] == "owner" or (self.directory / "answers" / f"{item['id']}.owner").exists():
             args.append("--owner-answer")
         return self.call(args)
 
@@ -691,7 +691,7 @@ class Controller:
             finally:
                 detach(self.root)
 
-    def answer(self, identity, words):
+    def answer(self, identity, words, owner=False):
         item = next((i for i in V.input_records(self.root) if i.get("id") == identity), None)
         if not item or item.get("type") != "ESCALATION":
             raise ValueError("answer requires an ESCALATION item; LANDING uses the owner's existing input route")
@@ -710,7 +710,9 @@ class Controller:
             record = history[-1] if history else {}
             question_wait = (record.get("exit_code") == 12 and record.get("stop_state") == "needs_decision"
                              and bool(record.get("question")))
-        if item["recipient"] == "session" and question:
+        # The owner's own words answer any question, marked as the owner's;
+        # only the session's own text is held to a quotation.
+        if item["recipient"] == "session" and question and not owner:
             entry = next((r for r in self.registry() if r["lane"] == lane), None)
             if entry is None:
                 raise ValueError("the question's lane is not registered; cannot check its quotation base")
@@ -718,6 +720,8 @@ class Controller:
                                      "quotation_base": entry["base_commit"]})
         # Delivered verbatim later: deliver.py accepts only exact quotations or owner words.
         V.atomic_write(self.directory / "answers" / f"{identity}.txt", words)
+        if owner:
+            V.atomic_write(self.directory / "answers" / f"{identity}.owner", "")
         V.resolve_input(self.root, identity, shared(words))
         if question_wait and state.get("resume_kind") is None:
             # Recover lanes parked by the older error-envelope path, too.
@@ -748,7 +752,9 @@ def main(argv=None):
     sub.add_parser("drive").add_argument("lane")
     answer = sub.add_parser("answer")
     answer.add_argument("--id", required=True)
-    answer.add_argument("--text", required=True)
+    words = answer.add_mutually_exclusive_group(required=True)
+    words.add_argument("--text")
+    words.add_argument("--owner-words", help="the owner's own words, verbatim; sent marked as the owner's")
     args = parser.parse_args(argv)
     if args.command == "drive" and not LANE.fullmatch(args.lane):
         parser.error("invalid lane name")
@@ -763,7 +769,8 @@ def main(argv=None):
                             level=logging.INFO,
                             format="%(asctime)s %(levelname)s %(message)s")
         if args.command == "answer":
-            controller.answer(args.id, args.text)
+            controller.answer(args.id, args.owner_words if args.text is None else args.text,
+                              owner=args.text is None)
         elif args.command == "drive":
             controller.drive(args.lane)
         else:

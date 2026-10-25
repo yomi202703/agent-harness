@@ -47,7 +47,7 @@ This Spec moves that work into a script. The main session and the owner remain o
    - `run`
    - `drive L`
    - `plan`
-   - `answer --id ID --text W`
+   - `answer --id ID --text W` (or `--owner-words W`)
    - `wait`
 
    Paths are resolved from the main worktree (`git rev-parse --git-common-dir`, then its parent). Controller files live in `_dev/farm/controller/`, which is untracked. Logs go to `_dev/farm/controller/log/<command>-<UTC timestamp>-<pid>.log`.
@@ -145,8 +145,8 @@ This Spec moves that work into a script. The main session and the owner remain o
 
 9. **Exit-12 routing.** A question whose `[key=…]` starts with `outside-owned` (kind A, a file outside Owned paths) goes to the session. Every other question goes to the owner, a missing key included (owner word 「私が質問を受け入れる」). The worker brief `todo_v3.py` composes for `round.py` tells a worker to key a request for a file outside Owned paths `[key=outside-owned-<slug>]`.
 
-10. **Answers and resume.** `controller.py answer --id ID --text W` records W on an ESCALATION item with `resolve-input` semantics, then calls `run`. It refuses LANDING items. On the next pass, the lane's driver resumes:
-    - **Exit 12:** W is delivered with `deliver.py --resolve-key <question_key>`, adding `--owner-answer` when the item's recipient is the owner. Then the round runs with `--resume`. `deliver.py` refuses any other text, so an answer cannot widen the lane: the controller never edits a contract. A file outside Owned paths that a worker then edits is refused by `integrate.sh`'s path gate.
+10. **Answers and resume.** `controller.py answer --id ID --text W` records W on an ESCALATION item with `resolve-input` semantics, then calls `run`. On a session item, W given with `--text` must be a verbatim quotation from a file tracked at the lane base; W given with `--owner-words` is the owner's own words on a decision the owner made, copied verbatim, and is not held to a quotation. It refuses LANDING items. On the next pass, the lane's driver resumes:
+    - **Exit 12:** W is delivered with `deliver.py --resolve-key <question_key>`, adding `--owner-answer` when the item's recipient is the owner or W was given with `--owner-words`. Then the round runs with `--resume`. `deliver.py` refuses any other text, so an answer cannot widen the lane: the controller never edits a contract. A file outside Owned paths that a worker then edits is refused by `integrate.sh`'s path gate.
     - **Exit 14:** W must name an approach-brief file, and the next round runs with `--approach-brief W`.
     - **Start-check stop, refused open, second exhausted, terminal, or environment stop:** nothing resumes. The session fixes the Spec or the lane, and the next trigger picks the row up.
 
