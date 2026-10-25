@@ -98,20 +98,26 @@ def preflight(repo, contract, entry, head, args):
     branch = V3.git(Path(repo), "symbolic-ref", "--short", "HEAD").stdout.decode().strip()
     if branch != "main":
         raise ValueError("v3 landing and reconciliation must run on main")
-    if args is None or not args.owner_approved or not args.owner_input:
+    late_continue = (args is not None and args.outcome == "CONTINUE"
+                     and V3.late_next_steps(Path(repo), row["id"], contract.owned_paths))
+    if not late_continue and (args is None or not args.owner_approved or not args.owner_input):
         raise ValueError("v3 landing needs --owner-approved and --owner-input for the owner's answered LANDING request")
-    item = next((i for i in V3.input_records(Path(repo)) if i.get("id") == args.owner_input), None)
-    if (not item or item.get("type") != "LANDING" or item.get("recipient") != "owner"
-            or item.get("status") != "answered" or not item.get("answer", "").strip()
-            or row["id"] not in item.get("rows", []) or head not in item.get("evidence", [])):
-        raise ValueError("owner input must be an answered LANDING request for this row and lane head")
-    if not approves(item["answer"], contract.lane):
-        raise ValueError("owner's LANDING answer does not explicitly approve landing; "
-                         "an affirmative answer such as 'approve', 'OK' or '取り込む' is required")
+    if not late_continue:
+        item = next((i for i in V3.input_records(Path(repo)) if i.get("id") == args.owner_input), None)
+        if (not item or item.get("type") != "LANDING" or item.get("recipient") != "owner"
+                or item.get("status") != "answered" or not item.get("answer", "").strip()
+                or row["id"] not in item.get("rows", []) or head not in item.get("evidence", [])):
+            raise ValueError("owner input must be an answered LANDING request for this row and lane head")
+        if not approves(item["answer"], contract.lane):
+            raise ValueError("owner's LANDING answer does not explicitly approve landing; "
+                             "an affirmative answer such as 'approve', 'OK' or '取り込む' is required")
     if not args.outcome or not args.note or not args.note.strip():
         raise ValueError("v3 landing needs a controller --outcome and --note to reconcile after landing")
     if args.outcome == "DONE":
         # Known before the merge, so refuse rather than land an unrecordable DONE.
+        issues = V3.next_step_issues(Path(repo), row["id"], contract.owned_paths)
+        if issues:
+            raise ValueError(f"DONE cannot finish next steps {[r['id'] for r in issues]}; land CONTINUE")
         rows, _ = V3.load(Path(repo))
         unmet = [d for d in row["depends_on"] if next(r for r in rows if r["id"] == d)["status"] != "done"]
         if unmet:
@@ -160,6 +166,12 @@ def finish(repo, contract, entry, commit, args):
     # keeps a failed reconcile from leaving the row waiting on nothing.
     V3.close_landing_inputs(Path(repo), row["id"], commit)
     paths = [V3.QUEUE, row["spec"]]
+    # Relinked Specs belong to this reconciliation too. Looking for its note
+    # also recovers them on a retry after the queue was already published.
+    marker = f"Reconciliation {commit} {row['id']} {args.outcome}:"
+    _, specs = V3.load(Path(repo))
+    paths.extend(s.path for s in specs.values() if s.path != row["spec"]
+                 and marker in V3.sections(s.text).get("Execution notes", ""))
     if (Path(repo) / V3.INPUTS).exists():
         paths.append(V3.INPUTS)
     if args.remainder_spec:
