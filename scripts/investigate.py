@@ -91,7 +91,9 @@ def source_matches(root, source):
         path = (root / name).resolve()
         if not path.is_relative_to(root.resolve()):
             return False
-        lines = path.read_text(encoding="utf-8").splitlines()
+        # Lines as git and grep number them: str.splitlines also breaks at
+        # U+2028, form feed and other separators (f-ah-20261025-181815).
+        lines = [line.removesuffix("\r") for line in path.read_text(encoding="utf-8").split("\n")]
         return source["line"] <= len(lines) and source["text"] in lines[source["line"] - 1]
     except (OSError, ValueError, RuntimeError):
         return False
@@ -128,7 +130,8 @@ def verify(answer, root):
 
 def check_owner_words(transcript, words):
     found = set()
-    for line in Path(transcript).read_text(encoding="utf-8").splitlines():
+    # JSON Lines records end at "\n" only; a record may hold U+2028 (f-ah-20261025-181815).
+    for line in Path(transcript).read_text(encoding="utf-8").split("\n"):
         if not line.strip():
             continue
         entry = json.loads(line)

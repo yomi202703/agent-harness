@@ -1,0 +1,105 @@
+{
+  "skill": "investigate",
+  "status": "prose-remains",
+  "reviewed_sha256": "a3268bc764a424b5f37195f7b03945f833fdbad17987c11522ca31d857e6621a",
+  "caller_choices": [
+    "Decide what to observe: supply observations only, with no suspected cause, search range, extra question or instruction.",
+    "Read the completed report in full, assess each claim beyond its quotation match, and keep differences between investigators.",
+    "Write the Spec in the main session after the report, and obtain the owner's separate adoption words."
+  ],
+  "remaining_rules": [
+    {
+      "id": "owner-only-start",
+      "lines": [
+        8,
+        11
+      ],
+      "excerpt": "Only the owner starts this workflow by typing `/investigate WORDS`. Never start\nan investigation on the session's own judgement, paraphrase the owner's words,\nor manufacture transcript evidence. The tool checks the command arguments in\nthe current session's transcript; only human-origin user commands count.",
+      "rule": "Only a human-origin /investigate command's verbatim arguments may be passed as owner words.",
+      "disposition": "already-in-code-or-interface",
+      "code_sites": [
+        {
+          "path": "scripts/investigate.py",
+          "anchor": "def check_owner_words"
+        },
+        {
+          "path": "scripts/investigate.py",
+          "anchor": "origin.get(\"kind\") != \"human\""
+        }
+      ],
+      "next": "Keep the one sentence telling the agent not to start an investigation itself; the transcript check is the tool's."
+    },
+    {
+      "id": "observation-shape",
+      "lines": [
+        15,
+        20
+      ],
+      "excerpt": "1. Prepare a disposable observations JSON list. Each item is exactly\n   `{\"path\":\"repository-relative file\",\"line\":1,\"text\":\"literal text on that line\"}`\n   or `{\"argv\":[\"git\",\"log\",\"-1\",\"--format=%s\"],\"expect_contains\":\"literal output\"}`.\n   Commands must be read-only: `git log/show/grep/blame/ls-files/rev-parse`,\n   `grep`, `ls`, or `wc`. Supply observations only, with no suspected cause,\n   search range, extra question or instruction. An empty list is allowed.",
+      "rule": "Observations are path/line/text or read-only argv items; other commands are refused.",
+      "disposition": "already-in-code-or-interface",
+      "code_sites": [
+        {
+          "path": "scripts/investigate.py",
+          "anchor": "def observations"
+        },
+        {
+          "path": "scripts/investigate.py",
+          "anchor": "GIT_COMMANDS = {"
+        }
+      ],
+      "next": "Point to the tool's refusal for the item shape and allowed commands; keep only 'observations, not hypotheses' as the caller's choice."
+    },
+    {
+      "id": "run-name",
+      "lines": [
+        23,
+        23
+      ],
+      "excerpt": "   Use a fresh single-component NAME and the current session transcript PATH.",
+      "rule": "NAME is one path component inside the repository.",
+      "disposition": "already-in-code-or-interface",
+      "code_sites": [
+        {
+          "path": "scripts/investigate.py",
+          "anchor": "def component"
+        }
+      ],
+      "next": "Drop the prose once the tool's refusal names the rule."
+    },
+    {
+      "id": "completed-before-spec",
+      "lines": [
+        26,
+        32
+      ],
+      "excerpt": "   from actual evidence. `--dry-run` checks composition but runs no readers\n   and cannot satisfy admission.\n3. Wait for `_dev/explore/NAME/status.json` to become `completed` or `failed`.\n   The tool starts fresh background Claude and Codex readers on separate\n   clones of the same commit. Codex dispatch follows the codex-ops skill.\n   Do not write the Spec while the run is pending. On failure, read the named\n   side's error and report it; a failed run does not satisfy the order.",
+      "rule": "A dry run or a pending or failed run cannot satisfy admission.",
+      "disposition": "already-in-code-or-interface",
+      "code_sites": [
+        {
+          "path": "scripts/todo_v3.py",
+          "anchor": "must be completed"
+        }
+      ],
+      "next": "Keep the wait as the caller's step; admission already refuses an incomplete investigation."
+    },
+    {
+      "id": "admission-command",
+      "lines": [
+        38,
+        42
+      ],
+      "excerpt": "5. Only after reading the completed report, write the Spec in the main\n   session. Investigators collect material and do not write the Spec. New\n   admission uses `python3 scripts/todo_v3.py admit --spec SPEC --investigation NAME --owner-words ADOPTION --why REASON`.\n   The adoption words are separate from the investigation command. Readmitting\n   an existing Spec does not require another investigation.",
+      "rule": "A new Spec is admitted only with --investigation NAME of a completed run.",
+      "disposition": "already-in-code-or-interface",
+      "code_sites": [
+        {
+          "path": "scripts/todo_v3.py",
+          "anchor": "a new Spec requires --investigation NAME"
+        }
+      ],
+      "next": "Keep the command line; the requirement is enforced by admit."
+    }
+  ]
+}

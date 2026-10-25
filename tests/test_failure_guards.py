@@ -49,3 +49,34 @@ def test_a_clone_never_starts_a_controller(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv('FARM_CONTROLLER_HOME', str(clone))
     controller.trigger(clone)
     assert len(started) == 1
+
+
+def test_quoted_owner_words_are_not_a_numeric_claim():
+    # f-ah-20261024-192320: a unit quoting the owner's 「1回だけ」 verbatim could not be committed.
+    gate = load('harness/metrics/gate_metrics.py', 'gate_metrics_quote_guard')
+    assert gate.find_unqualified_claims('- owner_words: 「1回だけ試して」\n') == []
+    assert gate.find_unqualified_claims('- owner_words: 『3件まで』\n') == []
+    assert gate.find_unqualified_claims('The check ran 1回 and found 3件.\n'), 'unquoted claims are still flagged'
+
+
+def test_the_repository_check_reads_the_skill_inventory():
+    # f-ah-20261025-175120: investigate landed with no inventory record and the route never noticed.
+    check = load('scripts/check.py', 'check_route_inventory_guard')
+    assert [sys.executable, 'skills/herdr-ops/scripts/non_grill_inventory.py'] in check.route_commands()
+    inventory = subprocess.run([sys.executable, str(ROOT / 'skills/herdr-ops/scripts/non_grill_inventory.py')],
+                               capture_output=True, text=True)
+    assert inventory.returncode == 0, inventory.stderr
+
+
+def test_investigate_reads_a_transcript_holding_unicode_line_separators(tmp_path):
+    # f-ah-20261025-181815: a transcript record containing U+2028 was split mid-record and refused.
+    import json
+    investigate = load('scripts/investigate.py', 'investigate_separator_guard')
+    words = 'fix the ledger'
+    command = {'type': 'user', 'origin': {'kind': 'human'}, 'message': {'role': 'user', 'content':
+               f'<command-name>/investigate</command-name>\n<command-args>{words}</command-args>'}}
+    other = {'type': 'assistant', 'message': {'role': 'assistant', 'content': 'a b c\x0cd\x1ce'}}
+    transcript = tmp_path / 'session.jsonl'
+    transcript.write_text('\n'.join(json.dumps(r, ensure_ascii=False) for r in (other, command)) + '\n',
+                          encoding='utf-8')
+    investigate.check_owner_words(transcript, [words])
