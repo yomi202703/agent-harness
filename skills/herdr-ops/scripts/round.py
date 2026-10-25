@@ -30,8 +30,9 @@ lane, and queues a LANDING request on main after a clean completed review.
 --writer-kind defaults to codex; the reviewer is always the other family.
 Round numbers are allocated under a lock from contiguous round-<N>.json records.
 The open row in the worktree's docs/TODO.jsonl supplies both workers' assignment.
-Both briefs name the queue and units, and include unclosed earlier findings and
-recorded needs_decision answers. A row carrying `quote` puts its file and
+Spec rows name the Spec as the sole implementation instruction. Legacy/v2
+briefs name the queue and units. Both include unclosed earlier findings and
+recorded needs_decision answers. A legacy row carrying `quote` puts its file and
 text in both briefs, with the reviewer's duty to raise every change whose
 basis is not in it and every citation too vague to decide that
 (d-ah-20261007-111159). Caller-written task files are not accepted.
@@ -66,6 +67,13 @@ input or approval was given outside this script. Terminal refusals permit
 neither recovery flag. Each worker has a 60-minute deadline.
 Completed reviews clean up only that round's ledger tabs, never the worktree.
 Nothing lands a branch.
+
+Example (reuse the round directory for subsequent rounds):
+  python3 round.py --lane LANE --worktree WORKTREE --branch BRANCH --base BASE_COMMIT --row ROW --round-dir RUN
+For parallel assignments or recovery outside a completed round, use
+spawn.py / deliver.py / wait_any.py / cleanup.py; see reference/ops/multiwait.md.
+wait_report.py is diagnostic only. On restart, inspect pending.py first and
+read reference/ops/mid-task-restart.md before choosing recovery.
 """
 from __future__ import annotations
 
@@ -1307,7 +1315,8 @@ def drive(args, directory):
 
 
 def main(argv=None):
-    parser = RoundParser(description=__doc__)
+    parser = RoundParser(prog="round.py", description=__doc__,
+                         formatter_class=argparse.RawDescriptionHelpFormatter)
     for flag in ("lane", "worktree", "branch", "base", "row", "round-dir"):
         parser.add_argument("--" + flag, required=True)
     parser.add_argument("--unit", default="", help="legacy/v2 decision unit; unused for Spec rows")
@@ -1346,6 +1355,8 @@ def main(argv=None):
         C.set_trace_path(str(directory / "round.json"))
         C.begin()
         record = drive(args, directory)
+        if record.get("error"):
+            C.error_diagnostic(VERB, record["error"])
         print(C.output_line({"id": "herdr-ops:round", "result": record}, VERB), end="")
         raise SystemExit(record["exit_code"])
     except R.LockBusy:

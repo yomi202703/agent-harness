@@ -36,6 +36,48 @@ import pending
 ROUND = importlib.import_module('round')
 
 
+@pytest.mark.parametrize('script', [
+    'spawn.py', 'deliver.py', 'pin_check.py', 'review_summary.py', 'outside_check.py', 'round.py',
+])
+def test_script_owned_usage_failures_keep_json_and_name_the_move(script):
+    """script-owned-herdr-ops.md: moved rules keep JSON and ERROR/NEXT diagnostics."""
+    proc = subprocess.run([sys.executable, str(SCRIPTS / script), '--unknown-option'],
+                          capture_output=True, text=True)
+    assert proc.returncode == 2
+    value = json.loads(proc.stdout)
+    assert value['error']['code'] in ('usage', 'round_usage')
+    assert '--help' in value['error']['next']
+    lines = proc.stderr.splitlines()
+    assert len(lines) == 2 and lines[0].startswith('ERROR: ') and lines[1].startswith('NEXT: ')
+    assert lines[1] == 'NEXT: ' + value['error']['next']
+
+
+def test_script_owned_refusals_and_hooks_keep_the_answer_boundary(tmp_path):
+    """The no-send-keys rule and actionable failure channels survive prose removal."""
+    report = tmp_path / 'malformed.md'
+    report.write_text('No verdict here.\n')
+    proc = subprocess.run([sys.executable, str(SCRIPTS / 'review_summary.py'), '--report', str(report)],
+                          capture_output=True, text=True)
+    assert proc.returncode == 1 and json.loads(proc.stdout)['error']['code'] == 'review_malformed'
+    assert proc.stderr.startswith('ERROR: ') and '\nNEXT: ' in proc.stderr
+    import deny_herdr_commands as hook
+    for command in ('herdr agent send-keys worker Enter', 'herdr pane send-keys pane Enter'):
+        assert hook.decide(command), 'raw key answers must be refused'
+    assert hook.decide('herdr agent send-keys --help') is None
+    assert hook.decide('herdr agent prompt worker "answer"') is None
+    for script, payload in (
+        ('deny_delegation.py', {'tool_name': 'Agent'}),
+        ('deny_herdr_commands.py', {'tool_input': {'command': 'herdr agent send-keys worker Enter'}}),
+    ):
+        proc = subprocess.run([sys.executable, str(SCRIPTS / script)], input=json.dumps(payload),
+                              capture_output=True, text=True, check=True)
+        result = json.loads(proc.stdout)['hookSpecificOutput']
+        assert result['permissionDecision'] == 'deny'
+        assert result['permissionDecisionReason'].startswith('ERROR: ')
+        assert '\nNEXT: ' in result['permissionDecisionReason']
+        assert proc.stderr == result['permissionDecisionReason'] + '\n'
+
+
 @pytest.fixture(autouse=True)
 def isolated(monkeypatch, tmp_path):
     monkeypatch.setenv('HERDR_ENV', '1')

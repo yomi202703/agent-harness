@@ -12,13 +12,16 @@ owner and dies with the session, which is what herdr workers exist to avoid
 import json
 import sys
 
+import _common as C
+
 try:
     tool = json.load(sys.stdin).get("tool_name", "this tool")
 except (ValueError, AttributeError):
     tool = "this tool"
-reason = (f"{tool} is refused while herdr-ops is in use: delegate through herdr-ops "
-          "(spawn.py, deliver.py, wait_report.py) so the work runs in a pane the owner can see "
-          "and that outlives this session.")
+reason = C.error_diagnostic("deny_delegation", {
+    "code": "delegation_refused", "message": f"{tool} is refused while herdr-ops is in use",
+    "next": "Delegate through spawn.py / deliver.py / wait_any.py so work runs in a visible, resumable pane.",
+})
 json.dump({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                   "permissionDecisionReason": reason}}, sys.stdout)
 sys.stdout.write("\n")
