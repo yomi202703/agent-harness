@@ -113,7 +113,7 @@ def validate(root, report):
             if verdict or line.strip() == "## 原本について":
                 verdict.append(line.rstrip())
     expected = "この問いに触れるなら原本が要る" if report["needsOriginal"] else "原本を開く必要はない"
-    require(expected in verdict, "manifest and report verdicts disagree")
+    require(any(expected in line for line in verdict), "manifest and report verdicts disagree")
     return "\n".join(verdict).strip()
 
 
