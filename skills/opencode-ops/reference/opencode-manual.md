@@ -68,6 +68,14 @@ Options:
   for scripting, automation, or when you want a quick answer without
   launching the full TUI." (docs, https://opencode.ai/docs/cli/, fetched
   2026-10-07).
+- `--` ends option parsing and the words after it remain the message
+  (measured on 1.18.35, local, 2026-10-25, with an unknown model id so no
+  model ran): `opencode run --format json -m nonexistent/none --agent build
+  --dir <d> --` and the same without `--` both exit 1 with "You must provide
+  a message or a command", while `... -- hello` and `... -- --version` pass
+  that check and exit 1 with an `error` event from the session, so a
+  dash-led prompt is not read as a flag. The client always passes `--`
+  before the prompt.
 - Bare `opencode [project]` starts the TUI (help); the client never invokes
   it without `run`.
 
@@ -164,6 +172,23 @@ OPENCODE_PERMISSION='{"edit":"deny","bash":"deny"}' opencode debug config
   default) (docs, https://opencode.ai/docs/agents/). Measured: a
   `--agent plan` run of a toy prompt succeeded on the pinned model
   (2026-10-07).
+- Rule order: "Rules are evaluated by pattern match, with the last matching
+  rule winning", and "Agent permissions are merged with the global config,
+  and agent rules take precedence" (docs, https://opencode.ai/docs/permissions/,
+  fetched 2026-10-25).
+- The resolved rules of one agent, after config, agent defaults and
+  `OPENCODE_PERMISSION` merge, are printed locally without a model by
+  `opencode debug agent <agent>` run in the dispatch directory. Measured on
+  1.18.35 (local, 2026-10-25): exit 0, stdout one JSON object whose `name` is
+  the agent and whose `permission` is an ordered list of objects with string
+  `permission`, `pattern` and `action` keys. Inline rules land after the
+  built-in defaults and keep their given order, e.g.
+  `OPENCODE_PERMISSION='{"edit":{"*":"ask","a.txt":"allow"},"task":"deny"}'`
+  ends `... edit/*/ask, edit/a.txt/allow, task/*/deny, ...`. The built-in
+  `build` defaults include `ask` rules (`doom_loop`/`*`, `read`/`*.env`,
+  `read`/`*.env.*`), so the client refused a map holding only the default
+  task denial (`ERROR: permission: resolved doom_loop/* may ask ...`) and
+  accepted one adding `"*":"allow"` and `read` denials for both patterns.
 
 ## 7. How a failed run shows itself
 

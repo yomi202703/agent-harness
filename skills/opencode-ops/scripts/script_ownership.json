@@ -1,10 +1,10 @@
 {
   "skill": "opencode-ops",
   "status": "reviewed-clear",
-  "reviewed_sha256": "2e97045fd3fbfbc60bb780aaf50c7e9dcd9a7b826914539416fd5708995d513d",
+  "reviewed_sha256": "78322b3322ae7b4b626caa79af8c8df060a9a08c878b93deef8d1f7b9a5a0b21",
   "caller_choices": [
     "Choose the task prompt and working directory, a harmless live-check prompt, the agent and any model fallback.",
-    "Choose tool/path access and whether task delegation is appropriate; the client refuses unverified unattended child access.",
+    "Choose tool/path access; the client denies task access by default and refuses unverified unattended child access.",
     "Choose client-owned or caller-owned process lifecycle.",
     "Judge task postconditions and decide what response a reported failure warrants."
   ],

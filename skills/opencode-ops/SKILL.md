@@ -9,8 +9,8 @@ Choose the prompt and working directory for the task. Use a harmless toy
 prompt for a live check. Choose an agent appropriate to the work and decide
 whether a model fallback is warranted when the free tier is throttled.
 
-Choose which tools and external paths the task needs, and whether delegation
-to child agents is appropriate. Express the intended access in `permission`.
+Choose which tools and external paths the task needs. Express the intended
+access in `permission`.
 
 ```python
 import client as oc
