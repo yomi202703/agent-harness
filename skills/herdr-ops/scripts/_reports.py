@@ -209,6 +209,10 @@ def exited(entry, observed):
     """
     if predates_reboot(entry) or not observed or F.observation(observed) != F.WORKER_GONE:
         return False
+    result = (observed.get("json") or {}).get("result")
+    agent = result.get("agent") if isinstance(result, dict) else None
+    if entry.get("restored_session") and isinstance(agent, dict) and not matches_agent(entry, agent):
+        return False  # a restored pane may now hold another agent, dead or not
     return not entry.get("launch_line") or launch_held(entry) is False
 
 
