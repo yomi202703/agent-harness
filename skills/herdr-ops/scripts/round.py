@@ -64,8 +64,8 @@ Use --resume after the caller records the question's answer with
 infrastructure_hold round without spending that retry; a failed retry is
 exhausted and the session handles it. Use --resume for a blocked worker once its
 input or approval was given outside this script. Terminal refusals permit
-neither recovery flag; after resolving the cause, a plain call starts the next
-round in the same directory. Each worker has a 60-minute deadline.
+neither recovery flag; after resolving the cause, a plain call closes the stopped
+round's tabs and starts the next round in the same directory. Each worker has a 60-minute deadline.
 Completed reviews clean up only that round's ledger tabs, never the worktree.
 Nothing lands a branch.
 
@@ -1280,6 +1280,11 @@ def drive(args, directory):
         else:
             if args.resume or args.retry:
                 refuse("round_resume", "there is no unfinished round to recover", "Omit recovery flags to start a new round.")
+            stopped = previous[-1]["paths"].get("ledger") if previous and previous[-1].get("stop_state") == "terminal" else None
+            if stopped and Path(stopped).exists():
+                # A terminal stop leaves its tabs open; close them, keeping
+                # their screens, so the next round has the lane's only writer.
+                call("cleanup.py", "--created-file", stopped, "--discard-unfinished")
             number = len(previous) + 1
             path = directory / f"round-{number}.json"
             change = None
