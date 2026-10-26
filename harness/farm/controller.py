@@ -601,7 +601,7 @@ class Controller:
                          and isinstance(last.get("exit_code"), int)
                          and hashlib.sha256(json.dumps(last, sort_keys=True).encode()).hexdigest() != inflight["before"])
             if (advance_terminal and not recovered and last and last.get("stop_state") == "terminal"
-                    and last.get("escalation")):
+                    and (last.get("escalation") or last.get("left_behind") is True and "open_items" not in last)):
                 # A left_behind judged before the terminal stop still needs
                 # an approach brief; round.py refuses a plain next round.
                 self.waiting(lane, state, 14, last, Path(state["round_dir"]) / f"round-{last['round']}.json", {})
