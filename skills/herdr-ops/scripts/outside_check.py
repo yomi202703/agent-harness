@@ -7,7 +7,8 @@ Both verify the Spec and find bugs, with no earlier context. Opus reads a
 tracked-tree snapshot through Read and Glob and has WebSearch and WebFetch;
 GitHub WebFetch domains and every other tool, including Bash, are refused.
 Codex has native live web search/fetch and receives repository material in
-messages, never through a shell. It runs in an empty conversation directory.
+messages, never through a shell. It runs in an empty directory inside its
+conversation directory, whose empty .git marker stops AGENTS.md discovery.
 
 Codex's first message holds the row, authority, named documents and a diff
 with 20 lines of context. Its need rally supplies whole files or glob matches
@@ -355,6 +356,10 @@ def reject_shell(run):
 def ask_codex(text, timeout, out_dir, session):
     tree = Path(session["directory"]) / "codex-work"
     tree.mkdir(exist_ok=True)
+    # The conversation directory sits inside the lane's repository, and Codex
+    # loads every AGENTS.md from the nearest .git down to its cwd; an empty
+    # marker there stops that walk (measured on 0.164.0, 2026-10-26).
+    (tree.parent / ".git").mkdir(exist_ok=True)
     run = None
     try:
         run = cx.run_exec(prompt(text), access=cx.WEB_NO_SHELL, cwd=tree,
