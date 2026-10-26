@@ -35,7 +35,14 @@ Follow these steps in order:
    `source-mismatch`, or `no-source`. A source match checks quoted text only;
    assess the claim yourself. `looked_at` is self-reported. Retain differences
    between investigators when using their material.
-5. Only after reading the completed report, run
+5. When the report's `Questions for the owner` section holds any question,
+   show that section to the owner as it stands, with no question, summary,
+   suggested answer or opinion added, and wait. The owner answers by typing
+   `/investigate ANSWERS`. That command answers NAME's questions and does not
+   start a new investigation. Then run
+   `python3 /path/to/agent-harness/scripts/investigate.py answer --name NAME --owner-words ANSWERS --transcript PATH`
+   with ANSWERS verbatim. When the section holds no question, skip this step.
+6. Only after reading the completed report, run
    `python3 /path/to/agent-harness/scripts/investigate.py write-spec --name NAME [--spec SPEC]`
    from the investigated repository. Wait for
    `_dev/explore/NAME/spec-status.json` to become `completed` or `failed`;
