@@ -7,7 +7,7 @@ spawns a writer on the row; every round then spawns a fixing reviewer as a
 writer in the lane worktree, only after the previous pane is closed, handed
 the previous round's open items. No round after the first spawns a writer.
 The read-only outside check (outside_check.py: bare Opus in odd loop rounds,
-ChatGPT in even ones) then judges the reviewer's last commit, and the row's
+a shell-less Codex in even ones) then judges the reviewer's last commit, and the row's
 acceptance runs on that same commit. A round's open items are the outside
 findings, each failing acceptance test with its output, and every finding the
 reviewer reported unfixed; they go to the next round's reviewer. Done (exit 0)
@@ -1054,12 +1054,7 @@ def round_verdict(record):
 
 
 def stop(record, exc):
-    transport_next = exc.error.get("next") if exc.error.get("transport") == "chatgpt-argv" else None
     exc.stop_state, exc.error, exc.exit_code = F.persist_stop(record, exc.error, exc.event)
-    if transport_next:
-        # A retry cannot repair this shared-client transport. Keep its remedy
-        # visible on the round envelope as well as the outside-check error.
-        exc.error["next"] = transport_next
 
 
 def ledger_for(record):

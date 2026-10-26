@@ -1,11 +1,12 @@
 {
   "skill": "investigate",
   "status": "prose-remains",
-  "reviewed_sha256": "a3268bc764a424b5f37195f7b03945f833fdbad17987c11522ca31d857e6621a",
+  "reviewed_sha256": "964d2d9248cbc76a58d8c1cd2ebb789486f86f43d887f38d87e315ce8bd1e23a",
   "caller_choices": [
     "Decide what to observe: supply observations only, with no suspected cause, search range, extra question or instruction.",
-    "Read the completed report in full, assess each claim beyond its quotation match, and keep differences between investigators.",
-    "Write the Spec in the main session after the report, and obtain the owner's separate adoption words."
+    "Read the completed report in full and assess each claim beyond its quotation match.",
+    "Show the report's Questions for the owner section unchanged, wait for /investigate ANSWERS without starting another investigation, and pass the owner's answer verbatim to answer.",
+    "Run write-spec after reading the completed report, wait for its final status, report a failure reason, and obtain the owner's separate adoption words; write no part of the writer's brief or Spec and do not edit the Spec."
   ],
   "remaining_rules": [
     {
@@ -71,26 +72,51 @@
       "id": "completed-before-spec",
       "lines": [
         26,
-        32
+        31
       ],
-      "excerpt": "   from actual evidence. `--dry-run` checks composition but runs no readers\n   and cannot satisfy admission.\n3. Wait for `_dev/explore/NAME/status.json` to become `completed` or `failed`.\n   The tool starts fresh background Claude and Codex readers on separate\n   clones of the same commit. Codex dispatch follows the codex-ops skill.\n   Do not write the Spec while the run is pending. On failure, read the named\n   side's error and report it; a failed run does not satisfy the order.",
+      "excerpt": "   from actual evidence. `--dry-run` checks composition but runs no readers\n   and cannot satisfy admission.\n3. Wait for `_dev/explore/NAME/status.json` to become `completed` or `failed`.\n   The tool starts one fresh background Opus reader on a clone of the commit.\n   Do not write the Spec while the run is pending. On failure, read the named\n   reader's error and report it; a failed run does not satisfy the order.",
       "rule": "A dry run or a pending or failed run cannot satisfy admission.",
       "disposition": "already-in-code-or-interface",
       "code_sites": [
         {
           "path": "scripts/todo_v3.py",
           "anchor": "must be completed"
+        },
+        {
+          "path": "scripts/investigate.py",
+          "anchor": "a Spec writer requires a completed investigation and report.md"
         }
       ],
-      "next": "Keep the wait as the caller's step; admission already refuses an incomplete investigation."
+      "next": "Keep the waits as the caller's steps; write-spec and admission refuse an incomplete investigation."
+    },
+    {
+      "id": "owner-answers-before-spec",
+      "lines": [
+        36,
+        42
+      ],
+      "excerpt": "5. When the report's `Questions for the owner` section holds any question,\n   show that section to the owner as it stands, with no question, summary,\n   suggested answer or opinion added, and wait. The owner answers by typing\n   `/investigate ANSWERS`. That command answers NAME's questions and does not\n   start a new investigation. Then run\n   `python3 /path/to/agent-harness/scripts/investigate.py answer --name NAME --owner-words ANSWERS --transcript PATH`\n   with ANSWERS verbatim. When the section holds no question, skip this step.",
+      "rule": "Questions for the owner require transcript-checked owner answers before write-spec can start.",
+      "disposition": "already-in-code-or-interface",
+      "code_sites": [
+        {
+          "path": "scripts/investigate.py",
+          "anchor": "def answer"
+        },
+        {
+          "path": "scripts/investigate.py",
+          "anchor": "answer the questions for the owner before starting a Spec writer"
+        }
+      ],
+      "next": "Keep showing questions unchanged and passing answers verbatim as caller choices; answer and write-spec enforce the order."
     },
     {
       "id": "admission-command",
       "lines": [
-        38,
-        42
+        43,
+        51
       ],
-      "excerpt": "5. Only after reading the completed report, write the Spec in the main\n   session. Investigators collect material and do not write the Spec. New\n   admission uses `python3 scripts/todo_v3.py admit --spec SPEC --investigation NAME --owner-words ADOPTION --why REASON`.\n   The adoption words are separate from the investigation command. Readmitting\n   an existing Spec does not require another investigation.",
+      "excerpt": "6. Only after reading the completed report, run\n   `python3 /path/to/agent-harness/scripts/investigate.py write-spec --name NAME [--spec SPEC]`\n   from the investigated repository. Wait for\n   `_dev/explore/NAME/spec-status.json` to become `completed` or `failed`;\n   on failure, read its reason and report it. The main session writes no part\n   of the writer's brief or of the Spec and does not edit the Spec. New\n   admission uses `python3 scripts/todo_v3.py admit --spec SPEC --investigation NAME --owner-words ADOPTION --why REASON`.\n   The adoption words are separate from the investigation command. Readmitting\n   an existing Spec does not require another investigation.",
       "rule": "A new Spec is admitted only with --investigation NAME of a completed run.",
       "disposition": "already-in-code-or-interface",
       "code_sites": [

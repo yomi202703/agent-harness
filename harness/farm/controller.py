@@ -16,6 +16,7 @@ import shlex
 import subprocess
 import sys
 import time
+import uuid
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "scripts"))
@@ -29,7 +30,7 @@ RUNTIME = Path("_dev/farm/controller")
 # the driver retries it on its own after this pause, like a died round.
 INFRASTRUCTURE_PAUSE_S = 60
 # Waits whose answer resumes the lane; any other kind stays parked.
-RESUMABLE = (12, 14, "blocked", "terminal")
+RESUMABLE = (12, 14, "blocked", "exhausted", "terminal")
 # Only the owner's checkout opens lanes and starts workers. A clone or a
 # temporary copy made to rehearse admit or an Acceptance would otherwise open
 # real lanes and real herdr workers (f-ah-20261021-162334, f-ah-20261025-181913).
@@ -117,6 +118,30 @@ def shared(value):
     return value
 
 
+def session_matches(item):
+    """Unassigned legacy records remain visible to every caller."""
+    return not item.get("session") or item["session"] == os.environ.get("CLAUDE_CODE_SESSION_ID")
+
+
+@contextmanager
+def request_environment(request):
+    """Run a queued pass and its detached children as the triggering session."""
+    previous = {name: os.environ.get(name) for name in request}
+    try:
+        for name, value in request.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+        yield
+    finally:
+        for name, value in previous.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+
+
 class Controller:
     def __init__(self, root: Path):
         self.root = root
@@ -137,11 +162,14 @@ class Controller:
     def save(self, lane, state):
         V.atomic_write(self.directory / f"{lane}.json", json.dumps(state, indent=2) + "\n")
 
+    def queue_row(self, identity):
+        return next((r for r in V.rows_from(V.read_utf8(self.root / V.QUEUE))
+                     if r["id"] == identity), {}) if identity else {}
+
     def spec_blob(self, row):
         if not row:
             return ""
-        path = next((r["spec"] for r in V.rows_from(V.read_utf8(self.root / V.QUEUE))
-                     if r["id"] == row), "")
+        path = self.queue_row(row).get("spec", "")
         result = V.git(self.root, "rev-parse", f"HEAD:{path}", check=False)
         return result.stdout.decode().strip() if result.returncode == 0 else ""
 
@@ -149,6 +177,7 @@ class Controller:
         rows = [row] if row else []
         blob = self.spec_blob(row)
         with V.queue_lock(self.root):
+            source = self.queue_row(row)
             records = V.input_records(self.root)
             known = {i.get("id"): i for i in records}
             # Only an unresolved condition is reused; once its item is
@@ -161,24 +190,24 @@ class Controller:
                 if item is None or item.get("status") == "pending":
                     break
                 occurrence += 1
+            previous = (self.root / V.INPUTS).read_bytes() if (self.root / V.INPUTS).exists() else None
             if item is None:
                 item = dict(id=identity, type="ESCALATION", recipient=recipient, status="pending",
                             rows=rows, lane=lane, decision=shared(decision), evidence=shared(evidence))
                 records.append(item)
-                previous = (self.root / V.INPUTS).read_bytes() if (self.root / V.INPUTS).exists() else None
-                V.atomic_write(self.root / V.INPUTS, "".join(json.dumps(i, ensure_ascii=False) + "\n"
-                                                            for i in records))
-                try:
-                    V.commit_paths(self.root, [V.INPUTS], f"Record controller escalation {identity}")
-                except BaseException:
-                    # An uncommitted item must not be reused later as recorded.
-                    if previous is None:
-                        (self.root / V.INPUTS).unlink(missing_ok=True)
-                    else:
-                        V.atomic_write(self.root / V.INPUTS, previous)
-                    raise
-            else:
+            if source.get("session"):
+                item["session"] = source["session"]
+            V.atomic_write(self.root / V.INPUTS, "".join(json.dumps(i, ensure_ascii=False) + "\n"
+                                                        for i in records))
+            try:
                 V.commit_paths(self.root, [V.INPUTS], f"Record controller escalation {identity}")
+            except BaseException:
+                # An uncommitted item must not be reused later as recorded.
+                if previous is None:
+                    (self.root / V.INPUTS).unlink(missing_ok=True)
+                else:
+                    V.atomic_write(self.root / V.INPUTS, previous)
+                raise
         return item
 
     def start_check(self, row):
@@ -188,9 +217,9 @@ class Controller:
         # Quote characters separate tokens rather than being parsed, so text shlex
         # cannot tokenise still reaches the checks and a nested `bash -c "..."` is seen.
         tokens = re.findall(r'''[^\s'"`]+''', acceptance)
-        if any(Path(script).name == "todo_v3.py" and command == "acceptance-missing"
-               for script, command in zip(tokens, tokens[1:])):
-            return dict(reason="acceptance-missing", detail={**detail, "placeholder": placeholder})
+        # A Python -c program is code, not a command: it may quote the
+        # placeholder as a string (f-ah-20261027-021848).
+        commands = tokens
         # Each word is kept with its raw text, so words outside an interpreter
         # program yield the same tokens as before, escapes included.
         lexer = shlex.shlex(acceptance, posix=True)
@@ -209,10 +238,13 @@ class Controller:
             # `python3 -m pytest -c x.ini` belongs to that program and stays checked.
             # It holds the options that take a value: python `-O` is a bare flag.
             interpreter = ()
-            program = value = False
+            program = value = python = False
+            commands = []
             for word, raw in argv:
                 if program:
                     program = False
+                    if not python:
+                        commands.extend(re.findall(r'''[^\s'"`]+''', raw))
                     continue
                 if value:
                     value = False
@@ -223,11 +255,15 @@ class Controller:
                         interpreter = ()
                 name = Path(word).name
                 if re.fullmatch(r"python(?:\d+(?:\.\d+)*)?", name):
-                    interpreter = ("-W", "-X")
+                    interpreter, python = ("-W", "-X"), True
                 elif name in ("bash", "sh", "zsh"):
-                    interpreter = ("-o", "-O", "+o", "+O")
+                    interpreter, python = ("-o", "-O", "+o", "+O"), False
                 # Preserve the existing path heuristics for all other argv words.
                 tokens.extend(re.findall(r'''[^\s'"`]+''', raw))
+                commands.extend(re.findall(r'''[^\s'"`]+''', raw))
+        if any(Path(script).name == "todo_v3.py" and command == "acceptance-missing"
+               for script, command in zip(commands, commands[1:])):
+            return dict(reason="acceptance-missing", detail={**detail, "placeholder": placeholder})
         scope = V.sections(V.read_spec(self.root, row["spec"]).text)["Scope"]
         for token in tokens:
             # The value side of `key=value` is judged as its own token.
@@ -286,6 +322,8 @@ class Controller:
         used = self.used_lanes() | view.used_lanes()
         start, escalate = [], []
         for row in V.ready_rows(view.root):
+            if not session_matches(row):
+                continue
             failure = view.start_check(row)
             if failure:
                 escalate.append(dict(row=row["id"], **failure))
@@ -343,12 +381,21 @@ class Controller:
             self.save(lane, state)
             self.escalate(row, lane, ["start-refused", str(exc)], str(exc), {"refusal": str(exc)})
 
+    def resume_kind(self, state, item):
+        kind = state.get("resume_kind")
+        # Existing exhausted escalations were parked with no resume kind.
+        evidence = item.get("evidence", {})
+        if kind is None and evidence.get("exit_code") == 2 and evidence.get("stop_state") == "exhausted":
+            return "exhausted"
+        return kind
+
     def actionable(self, state):
         if state["state"] == "running":
             return True
-        if state["state"] != "waiting" or state.get("resume_kind") not in RESUMABLE:
+        if state["state"] != "waiting":
             return False
         return any(i.get("id") == state.get("input") and i.get("status") == "answered"
+                   and self.resume_kind(state, i) in RESUMABLE
                    for i in V.input_records(self.root))
 
     def idle(self, lane):
@@ -366,7 +413,8 @@ class Controller:
                 state["state"] = "closed"
                 self.save(lane, state)
             elif state["state"] == "starting":
-                self.starting(lane, state)
+                if session_matches(self.queue_row(state["row"])):
+                    self.starting(lane, state)
             elif state["state"] == "landing":
                 with lock(self.directory / f"{lane}.lock") as free:
                     sent_back = free and self.recheck(lane, state)
@@ -376,7 +424,8 @@ class Controller:
                 detach(self.root, "drive", lane)
         seen = set()
         while True:
-            row = next((r for r in V.ready_rows(self.root) if r["id"] not in seen), None)
+            row = next((r for r in V.ready_rows(self.root)
+                        if r["id"] not in seen and session_matches(r)), None)
             if row is None:
                 break
             seen.add(row["id"])
@@ -393,26 +442,32 @@ class Controller:
 
     def run(self):
         common = Path(V.git(self.root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.decode().strip())
-        flag = common / "farm-controller.rerun"
-        flag.touch()
+        requests = common / "farm-controller.requests"
+        # A shared flag loses the caller when a different session owns the
+        # lock. Publish each request before trying the lock, and retain the
+        # session and herdr context for the pass that eventually consumes it.
+        V.atomic_write(requests / f"{uuid.uuid4().hex}.json", json.dumps({
+            name: os.environ.get(name) for name in ("CLAUDE_CODE_SESSION_ID", "HERDR_ENV")}))
         failure = None
         while True:
             with lock(common / "farm-controller.lock") as free:
                 if not free:
                     break
-                flag.unlink(missing_ok=True)
-                try:
-                    if os.environ.get("HERDR_ENV") != "1":
-                        self.escalate("", "", "not-in-herdr", "HERDR_ENV=1 is missing",
-                                      dict(code="not_in_herdr", recovery="run controller.py run from a herdr pane"))
-                    else:
-                        self.pass_once()
-                except Exception as exc:
-                    # A failed pass must still reach the rerun check below,
-                    # or a trigger that found the lock held is lost.
-                    logging.exception("controller pass failed")
-                    failure = exc
-            if not flag.exists():
+                for path in sorted(requests.glob("*.json")):
+                    request = json.loads(path.read_text())
+                    path.unlink()
+                    try:
+                        with request_environment(request):
+                            if os.environ.get("HERDR_ENV") != "1":
+                                self.escalate("", "", "not-in-herdr", "HERDR_ENV=1 is missing",
+                                              dict(code="not_in_herdr", recovery="run controller.py run from a herdr pane"))
+                            else:
+                                self.pass_once()
+                    except Exception as exc:
+                        # A failed pass must still serve other queued callers.
+                        logging.exception("controller pass failed")
+                        failure = exc
+            if not any(requests.glob("*.json")):
                 break
         if failure is not None:
             raise ValueError(f"controller pass failed: {failure}") from failure
@@ -458,6 +513,8 @@ class Controller:
             condition = ["left_behind", evidence["left_behind_items"]]
             resume_kind = 14
         else:
+            if record and code == 2 and record.get("stop_state") == "exhausted":
+                resume_kind = "exhausted"
             refusal = stdout.get("error", stdout)
             text = (record.get("error", {}).get("message") or record.get("stop_state") or "round stopped") if record else refusal.get("message", "round refused without a matching record")
             condition = ["round-stop", record.get("stop_state"), record.get("error", {}).get("code")] if record else ["refusal", refusal.get("code", refusal)]
@@ -549,9 +606,10 @@ class Controller:
         flags = state.get("flags", [])
         if state["state"] == "waiting":
             item = next((i for i in V.input_records(self.root) if i.get("id") == state.get("input")), None)
-            if not item or item.get("status") != "answered" or state.get("resume_kind") not in RESUMABLE:
+            kind = self.resume_kind(state, item) if item else None
+            if not item or item.get("status") != "answered" or kind not in RESUMABLE:
                 return
-            if state["resume_kind"] == 12:
+            if kind == 12:
                 record = self.history(state)[-1]
                 result = self.deliver(state, record, item)
                 if result.returncode:
@@ -566,11 +624,14 @@ class Controller:
                     self.save(lane, state)
                     return
                 flags = ["--resume"]
-            elif state["resume_kind"] == "blocked":
+            elif kind == "blocked":
                 # An acknowledgement only rechecks state. It never sends an
                 # answer into an agent's permission prompt or resends its brief.
                 flags = ["--resume"]
-            elif state["resume_kind"] == "terminal":
+            elif kind == "exhausted":
+                self.continue_lane(lane, state, self.history(state)[-1]["round"])
+                flags = []
+            elif kind == "terminal":
                 # A stopped terminal round is followed by a plain next round.
                 # A LANDING its cleanup stop left pending holds the row out of
                 # open, where round.py refuses that round; the next round
@@ -721,9 +782,17 @@ class Controller:
                        "--created-file", ledger, "--discard-unfinished"])
         except OSError as exc:
             logging.warning("lane %s exhausted round %s cleanup unavailable: %s", lane, spent, exc)
-        state.update(continued=True, round_dir=str(self.root / "_dev/farm/rounds" / f"{lane}-c1"),
+        current = re.fullmatch(re.escape(lane) + r"-c(\d+)", Path(state["round_dir"]).name)
+        number = int(current[1]) + 1 if current else 1
+        directory = self.root / "_dev/farm/rounds" / f"{lane}-c{number}"
+        while directory.exists():
+            number += 1
+            directory = directory.with_name(f"{lane}-c{number}")
+        state.update(state="running", continued=True, round_dir=str(directory),
                      offset=state["offset"] + spent, flags=[])
         state.pop("inflight", None)
+        state.pop("input", None)
+        state.pop("resume_kind", None)
         self.save(lane, state)
 
     def drive(self, lane):
@@ -737,16 +806,25 @@ class Controller:
                 logging.exception("driver stopped")
                 # Park first: if this escalation cannot be committed either, a
                 # running lane would be respawned by the closing run without end.
+                # Dropping the input keeps an answered exhausted item from
+                # resuming it again through the legacy fallback.
                 state.update(state="waiting", resume_kind=None)
+                state.pop("input", None)
                 self.save(lane, state)
                 self.waiting(lane, state, 2, None, None, dict(code="controller-driver", message=str(exc)))
             finally:
                 detach(self.root)
 
-    def answer(self, identity, words, owner=False):
+    def answer_item(self, identity):
         item = next((i for i in V.input_records(self.root) if i.get("id") == identity), None)
         if not item or item.get("type") != "ESCALATION":
             raise ValueError("answer requires an ESCALATION item; LANDING uses the owner's existing input route")
+        if not session_matches(item):
+            raise ValueError(f"escalation {identity} belongs to another session ({item['session']})")
+        return item
+
+    def answer(self, identity, words, owner=False):
+        item = self.answer_item(identity)
         lane = item.get("lane")
         path = self.directory / f"{lane}.json" if lane else None
         state = json.loads(path.read_text()) if path and path.exists() else None
@@ -791,7 +869,7 @@ class Controller:
     def wait(self):
         def pending():
             return [i for i in V.input_records(self.root) if i.get("status") == "pending"
-                    and i.get("type") in ("ESCALATION", "LANDING")]
+                    and i.get("type") in ("ESCALATION", "LANDING") and session_matches(i)]
         seen = {i["id"] for i in pending()}
         V.atomic_write(self.directory / "wait-seen.txt", json.dumps(sorted(seen)) + "\n")
         while True:
@@ -827,6 +905,9 @@ def main(argv=None):
             tree = Path(V.git(Path.cwd(), "rev-parse", "--show-toplevel").stdout.decode().strip())
             print(json.dumps(controller.plan(tree), ensure_ascii=False))
             return 0
+        if args.command == "answer":
+            # Reject a foreign item before even creating a command log.
+            controller.answer_item(args.id)
         logging.basicConfig(filename=os.environ.pop("FARM_CONTROLLER_LOG", None) or log_path(root, args.command),
                             level=logging.INFO,
                             format="%(asctime)s %(levelname)s %(message)s")

@@ -490,6 +490,8 @@ def test_cleanup_closes_a_died_workers_idle_shell_and_refuses_an_occupied_pane(m
 
 def test_a_launch_herdr_never_registered_is_tracked_sealed_and_closed_by_its_process(monkeypatch, tmp_path):
     """G5/G6/G7: herdr not naming a launched worker leaves its launched process as its identity."""
+    # These synthetic process observations have no machine outage or sleep.
+    monkeypatch.setattr(F, "infrastructure", lambda: None)
     entry = dict(worker(tmp_path, 'unregistered'), shell_pid=4242, launch_line='launch-line', start_pid=777,
                  launch_state='launched_unregistered')
     path = tmp_path / 'ledger-unregistered.json'
@@ -1007,6 +1009,8 @@ def test_delivery_without_the_ledger_of_a_spawned_report_is_refused_and_multiwai
 
 def test_a_published_unregistered_launch_ends_both_waits_and_a_corrupt_ledger_is_one_envelope(monkeypatch, tmp_path):
     """G5/G7: a launch herdr never shows, once published, still ends a wait; every refusal is one JSON envelope."""
+    # These synthetic process observations have no machine outage or sleep.
+    monkeypatch.setattr(F, "infrastructure", lambda: None)
     entry = dict(worker(tmp_path, 'unregistered'), shell_pid=4242, launch_line='launch-line', start_pid=777,
                  launch_state='launched_unregistered')
     ledger = tmp_path / 'ledger-unregistered.json'
@@ -1591,3 +1595,94 @@ def test_a_launch_read_blocked_for_a_moment_and_then_working_is_confirmed(monkey
     monkeypatch.setattr(S, 'LAUNCH_BLOCKED_HOLD_S', 0.0)
     readings = iter([agent('blocked')])
     assert S.observe('p1', 'claude', 'r-1', 'line', lambda: False, bound_s=60)['state'] == 'blocked'
+
+
+def test_even_outside_check_resumes_without_shell_and_supplies_whole_material(monkeypatch, tmp_path):
+    """inv-outside-codex4: even checks use one shell-free thread and commit material."""
+    assert [O.client_for(n) for n in (1, 2, 3, 4)] == ['opus', 'codex', 'opus', 'codex']
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+
+    def git(*args):
+        return subprocess.check_output(['git', *args], cwd=repo, text=True).strip()
+
+    git('init', '-q')
+    (repo / 'docs/specs').mkdir(parents=True)
+    (repo / 'docs/specs/check.md').write_text('# Check\nSPEC-MARK\n')
+    (repo / 'docs/TODO.jsonl').write_text(json.dumps({'id': 'row', 'spec': 'docs/specs/check.md'}) + '\n')
+    (repo / 'z').mkdir()
+    (repo / 'z/n.txt').write_text('GLOB-BODY\n')
+    (repo / 'r').mkdir()
+    body = 'COMPLETE-FILE\n' + 'x' * 10000 + '\nFILE-END\n'
+    (repo / 'r/w.txt').write_text(body)
+    (repo / 'a').write_text('before\n')
+    git('add', '.')
+    git('-c', 'user.name=Guard', '-c', 'user.email=guard@users.noreply.github.com', 'commit', '-qm', 'fixture')
+    base = git('rev-parse', 'HEAD')
+    (repo / 'a').write_text('after\n')
+    git('add', '.')
+    git('-c', 'user.name=Guard', '-c', 'user.email=guard@users.noreply.github.com', 'commit', '-qm', 'change')
+    commit = git('rev-parse', 'HEAD')
+    # A live checkout edit must not replace the requested commit's text.
+    (repo / 'r/w.txt').write_text('WRONG-WORKTREE\n')
+    out = tmp_path / 'outside'
+    out.mkdir()
+    calls = []
+
+    def runner(argv, *, cwd, env, timeout):
+        calls.append(argv)
+        assert Path(cwd).name == 'codex-work' and not list(Path(cwd).iterdir())
+        reply = {'complete': len(calls) > 1, 'findings': [],
+                 'need': [] if len(calls) > 1 else ['z/*.txt', 'r/w.txt']}
+        Path(argv[argv.index('-o') + 1]).write_text(json.dumps(reply))
+        stream = [{'type': 'thread.started', 'thread_id': 'guard-thread'},
+                  {'type': 'turn.completed', 'usage': {}}]
+        return 0, '\n'.join(json.dumps(event) for event in stream), ''
+
+    monkeypatch.setattr(O.cx, 'check_version', lambda *a: None)
+    monkeypatch.setattr(O.cx, '_subprocess_runner', runner)
+    args = SimpleNamespace(worktree=repo, base=base, commit=commit, row='row', unit='', timeout_ms=10000)
+    header, files, summary = O.material_sections(repo, base, commit, 'row', '')
+    result = {}
+    O.rally('codex', args, header, files, summary, out, result)
+    assert len(calls) == 2 and calls[1][1:4] == ['exec', 'resume', 'guard-thread']
+    for argv in calls:
+        for required in (O.cx.NO_SHELL_ARGS, O.cx.READ_ONLY_NETWORK_ARGS):
+            assert any(argv[i:i + len(required)] == list(required) for i in range(len(argv)))
+    assert 'SPEC-MARK' in calls[0][-1] and 'COMPLETE-FILE' not in calls[0][-1]
+    assert body in calls[1][-1] and 'WRONG-WORKTREE' not in calls[1][-1]
+    assert 'z/n.txt' in calls[1][-1] and 'GLOB-BODY' not in calls[1][-1]
+    assert result['findings'] == []
+    with pytest.raises(O.Incomplete, match='repeated request'):
+        O.requested_sections(repo, commit, ['z/*.txt'], {'z/*.txt'})
+    unmatched = O.requested_sections(repo, commit, ['z/no?.txt'], set())
+    assert 'No tracked paths match.' in unmatched[0][1] and unmatched[0][2] is False
+
+
+@pytest.mark.parametrize('event_type,failed', [('item.started', False), ('item.completed', False),
+                                              ('item.completed', True)])
+def test_codex_outside_check_rejects_command_items_even_on_failed_turns(monkeypatch, tmp_path, event_type, failed):
+    """inv-outside-codex4: any command_execution item makes the check incomplete."""
+    item = {'type': 'command_execution', 'command': 'ls', 'id': 'forbidden-command'}
+    run = O.cx.Run(stdout=json.dumps({'type': event_type, 'item': item}),
+                   thread_id='guard-thread', payload={'complete': True, 'findings': [], 'need': []})
+
+    def execute(*args, **kwargs):
+        if failed:
+            raise O.cx.CodexOpsError('exit', 'fixture failure', run)
+        return run
+
+    monkeypatch.setattr(O.cx, 'run_exec', execute)
+    with pytest.raises(O.Incomplete, match='command_execution.*forbidden-command'):
+        O.ask_codex('fixture', 10, tmp_path, {'directory': str(tmp_path)})
+    assert (tmp_path / 'stdout.txt').read_text() == run.stdout
+
+
+def test_codex_conversation_fits_the_files_it_ran_out_on():
+    # f-ah-20261027-023044: lanes 034711-2 and 160338-1 ended outside_incomplete; the
+    # 100 KB budget sized for ChatGPT's paste could not hold round.py beside the first message.
+    root = Path(__file__).resolve().parents[4]
+    files = ['skills/herdr-ops/scripts/round.py', 'harness/farm/controller.py',
+             'skills/herdr-ops/scripts/_worker_failure.py', 'skills/herdr-ops/scripts/_run_state.py']
+    material = sum((root / f).stat().st_size for f in files)
+    assert O.FIRST_MESSAGE_TARGET_BYTES + material <= O.CONVERSATION_BUDGET_BYTES

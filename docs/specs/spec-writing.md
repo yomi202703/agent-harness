@@ -21,6 +21,15 @@ one executable command that checks the outcome. Non-goals is included only
 when a particular exclusion needs stating. New specs omit Agent discretion;
 existing specs containing either optional section remain valid.
 
+When the work must be done by an existing row's lane as its next step, the
+Spec's writer adds `## Next step of` at hand-off, with exactly that row's id
+in backticks. Keep the later work in its own Spec with its own Acceptance
+and owner words. `admit` records the dependency with the row; linking an
+already admitted row by readmission needs no new owner words. An unknown,
+done or dropped earlier row is refused. A running lane is not extended;
+a late next step is carried by its following CONTINUE lane, as described in
+`docs/specs/todo-v3.md` section 3.8.
+
 The harness-wide behaviour rule in `docs/specs/todo-v3.md` applies to every
 spec. Implementation choices stay within the behaviour led to by the spec or
 an existing contract.

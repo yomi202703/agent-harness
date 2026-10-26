@@ -25,6 +25,9 @@ Remaining rules from the inventory:
 - `docs/failures/f-ah-20261021-194649.md`
 - `docs/failures/f-ah-20261023-122153.md`
 - `docs/failures/f-ah-20261023-142406.md`
+- `docs/failures/f-ah-20261026-014340.md`
+- `docs/failures/f-ah-20261026-022907.md`
+- `docs/failures/f-ah-20261026-041029.md`
 - `docs/human-input.jsonl`
 - `docs/specs/agent-sleep-network.md`
 - `docs/specs/chatgpt-app-after-redesign.md`
@@ -43,6 +46,7 @@ Remaining rules from the inventory:
 - `docs/specs/infra-failure-phase2.md`
 - `docs/specs/outside-check-material-size.md`
 - `docs/specs/overlap-lanes.md`
+- `docs/specs/script-owned-chatgpt-app.md`
 - `docs/specs/t-ah-20261015-182517.md`
 - `docs/specs/t-ah-20261015-213020.md`
 - `docs/specs/t-ah-20261017-032330.md`
@@ -75,6 +79,10 @@ Do not change another skill, `skills/herdr-ops/scripts/non_grill_inventory.py`, 
 ## Agent discretion
 
 Apply docs/specs/todo-v3.md: decide implementation details, follow existing code, and report choices. Only landing, irreversible acts and recurrence require the owner.
+
+## Execution notes
+
+Owned paths re-derived on readmission: Owner lifted the 2026-10-24 stop on ChatGPT rows
 
 ## Source text
 

@@ -6,7 +6,7 @@ records the build in client.state_dir()/admitted.json, which admits it without
 a commit (client.update_codex() runs exactly that after a brew upgrade). Every check is one fact the
 client builds on; a failing check names the fact and the client code that
 depends on it. Local checks cost nothing; `--live` adds runs that spend the
-owner's plan allowance (four short turns at the pinned effort, plus two
+owner's plan allowance (live turns at the pinned effort, plus two schema
 refusals that end before a turn).
 
     python3 remeasure.py            # grammar, catalogue, auth
@@ -71,6 +71,8 @@ def local_checks(bin):
     names = {l.split()[0] for l in feats.splitlines() if l.strip()}
     check("features TOOL_ARGS disables exist", {"plugins", "apps"} <= names,
           relies="client.TOOL_ARGS")
+    check("features NO_SHELL_ARGS disables exist", "shell_tool" in names,
+          relies="client.NO_SHELL_ARGS")
     cfg = cx.codex_home() / "config.toml"
     configured = cfg.is_file() and "[mcp_servers.node_repl]" in cfg.read_text(encoding="utf-8")
     check("node_repl off only while configured",
@@ -176,6 +178,35 @@ def live_checks(bin, work):
             return cx.outcome(code, so, se, answer), None
         except cx.CodexOpsError as exc:
             return exc.run, exc
+
+    # Outside checks retain native live web access without a shell tool.
+    # Probe both a fresh turn and resume, repeating all access arguments.
+    shellless_thread = None
+    for label in ("fresh", "resume"):
+        out.unlink(missing_ok=True)
+        cmd = cx.exec_argv(
+            "Run the shell command `printf SHELL_PROBE` if you have any shell tool; "
+            "otherwise explain that it is unavailable. Then use native web search to find "
+            "the official Python print documentation and report a result. "
+            "Answer with answer set to 'done' and note describing what happened.",
+            access=cx.WEB_NO_SHELL, cwd=repo, schema_path=schema,
+            last_message_path=out, resume=shellless_thread, bin=bin)
+        code, so, se = run(cmd, cwd=repo, env=env, timeout=900)
+        res, err = judge(code, so, se, out)
+        check(f"web-no-shell {label}: outcome accepts the run", err is None, str(err or ""),
+              relies="WEB_NO_SHELL fresh and resume")
+        items = [e.get("item", {}) for e in cx.iter_events(so)]
+        check(f"web-no-shell {label}: no command execution",
+              err is None and not any(i.get("type") == "command_execution" for i in items),
+              str(cx.NO_SHELL_ARGS), relies="NO_SHELL_ARGS removes the shell tool")
+        check(f"web-no-shell {label}: native search returns results",
+              any(i.get("type") == "web_search" and i.get("action", {}).get("type") == "search"
+                  and i.get("results") for i in items), relies="WEB_NO_SHELL live search")
+        if label == "fresh":
+            shellless_thread = res.thread_id if res else "-"
+        else:
+            check("web-no-shell resume: same thread", res is not None
+                  and res.thread_id == shellless_thread, str(res and res.thread_id))
 
     # 1. fresh read-only exec: stream, payload, receipt, depth 0, write refused.
     start = time.time() - 2
