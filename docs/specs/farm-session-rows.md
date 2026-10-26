@@ -186,6 +186,8 @@ base `f835c465`: the first expected a `died` event and the second expected
 `stalled_suspect`, but both observed no event. They remain outside this row's
 session-routing and admission-hold scope.
 
+Reconciliation a5cb53370e18feaa3589be1fcc712f7d0ef13914 t-ah-20261020-160327 DONE: Landed 160327-3 at 5c268909ec915d7373bcd717617c9a86334ebc7d
+
 ## Source text
 
 「これはProjectsにエラーとして報告しておいて.」「TODOにして.」
