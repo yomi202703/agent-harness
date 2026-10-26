@@ -159,7 +159,7 @@ This Spec moves that work into a script. The main session and the owner remain o
     - **Exit 12:** W is delivered with `deliver.py --resolve-key <question_key>`, adding `--owner-answer` when the item's recipient is the owner or W was given with `--owner-words`. Then the round runs with `--resume`. `deliver.py` refuses any other text, so an answer cannot widen the lane: the controller never edits a contract. A file outside Owned paths that a worker then edits is refused by `integrate.sh`'s path gate.
     - **Exit 14:** W must name an approach-brief file, and the next round runs with `--approach-brief W`.
     - **A later `exhausted`:** any answer continues the lane in the next free `L-cN` directory, keeping its branch, worktree and commits, and adds the rounds spent there to `offset`.
-    - **Recorded terminal stop:** once the session has fixed the cause, the next round runs in the same round directory with no recovery flag. `round.py` first closes the stopped round's tabs, keeping their screens.
+    - **Recorded terminal stop:** once the session has fixed the cause, the next round runs in the same round directory with no recovery flag. `round.py` first closes the stopped round's tabs, keeping their screens. A refusal before that next round is recorded, such as a failed tab cleanup, resumes the same way on its answer.
     - **Start-check stop, refused open, refusal with no record, or environment stop:** nothing resumes. The session fixes the Spec or the lane, and the next trigger picks the row up.
 
 11. **Plan.** `controller.py plan` takes no lock, writes nothing, and prints one JSON object with these keys:
