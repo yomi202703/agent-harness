@@ -1,11 +1,11 @@
 {
   "skill": "investigate",
   "status": "prose-remains",
-  "reviewed_sha256": "a3268bc764a424b5f37195f7b03945f833fdbad17987c11522ca31d857e6621a",
+  "reviewed_sha256": "1993a8731ad8fe8d14dad96165955ba2101d7cb961e3e3e9d113b6e1a2e53f08",
   "caller_choices": [
     "Decide what to observe: supply observations only, with no suspected cause, search range, extra question or instruction.",
     "Read the completed report in full, assess each claim beyond its quotation match, and keep differences between investigators.",
-    "Write the Spec in the main session after the report, and obtain the owner's separate adoption words."
+    "Run write-spec after reading the completed report, wait for its final status, report a failure reason, and obtain the owner's separate adoption words; write no part of the writer's brief or Spec and do not edit the Spec."
   ],
   "remaining_rules": [
     {
@@ -80,17 +80,21 @@
         {
           "path": "scripts/todo_v3.py",
           "anchor": "must be completed"
+        },
+        {
+          "path": "scripts/investigate.py",
+          "anchor": "a Spec writer requires a completed investigation and report.md"
         }
       ],
-      "next": "Keep the wait as the caller's step; admission already refuses an incomplete investigation."
+      "next": "Keep the waits as the caller's steps; write-spec and admission refuse an incomplete investigation."
     },
     {
       "id": "admission-command",
       "lines": [
         38,
-        42
+        46
       ],
-      "excerpt": "5. Only after reading the completed report, write the Spec in the main\n   session. Investigators collect material and do not write the Spec. New\n   admission uses `python3 scripts/todo_v3.py admit --spec SPEC --investigation NAME --owner-words ADOPTION --why REASON`.\n   The adoption words are separate from the investigation command. Readmitting\n   an existing Spec does not require another investigation.",
+      "excerpt": "5. Only after reading the completed report, run\n   `python3 /path/to/agent-harness/scripts/investigate.py write-spec --name NAME [--spec SPEC]`\n   from the investigated repository. Wait for\n   `_dev/explore/NAME/spec-status.json` to become `completed` or `failed`;\n   on failure, read its reason and report it. The main session writes no part\n   of the writer's brief or of the Spec and does not edit the Spec. New\n   admission uses `python3 scripts/todo_v3.py admit --spec SPEC --investigation NAME --owner-words ADOPTION --why REASON`.\n   The adoption words are separate from the investigation command. Readmitting\n   an existing Spec does not require another investigation.",
       "rule": "A new Spec is admitted only with --investigation NAME of a completed run.",
       "disposition": "already-in-code-or-interface",
       "code_sites": [
