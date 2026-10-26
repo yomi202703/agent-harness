@@ -98,7 +98,7 @@ pre-reboot pane.
 Delivery to a restored worker sends a prompt only while its pane still holds the
 restored session; another agent there is refused as `reboot_recovery`.
 
-Acceptance: 44 existing guards passed; after rejoining main 819f2498, 69 pass. Disposable checks cover stale PID/launch
+Acceptance: 44 existing guards passed; after rejoining main 819f2498, 69 pass, and still 69 after rejoining db21135f. Disposable checks cover stale PID/launch
 rejection, unique and ambiguous session restoration, retry preservation through
 the round driver, interrupted tool holds, report finality, answer replay, and
 controller recovery handoff. No kept tests were added. The controller's landing
