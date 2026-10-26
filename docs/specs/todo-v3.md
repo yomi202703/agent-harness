@@ -385,8 +385,13 @@ JSONL 形式は変更しない。
 | `p` | 優先度。1が最高、3が最低 |
 | `depends_on` | 実装上、本当に完了を待つ必要がある row ID の配列 |
 | `reason` | 停止・破棄などの理由。不要な場合は空文字 |
+| `session` | Optional nonempty string: the admitting `CLAUDE_CODE_SESSION_ID` |
+| `hold` | Optional boolean: `true` withholds the row from `ready_rows` |
 
-以上の6フィールドを v3 の完全な row schema とする。
+The first six fields are required; `session` and `hold` are optional.
+`admit` records `session` when `CLAUDE_CODE_SESSION_ID` is set. Rows without
+`session` retain their existing dispatch behaviour. A controller pass starts
+an assigned row only when its `session` matches the caller's environment.
 
 新しい通常 row の初期値は次のとおり。
 
@@ -445,6 +450,14 @@ Controller は次の順序で Lane を選択する。
 パス競合だけを理由に `waiting_owner` にしない。
 
 #### 3.6 依存関係
+
+`python3 scripts/todo_v3.py admit --spec SPEC --owner-words WORDS --why REASON --hold`
+admits a new row with `hold: true` and does not trigger the controller.
+`ready_rows` excludes held rows. Use
+`python3 scripts/todo_v3.py release --row ROW` to remove the hold through the
+validated, receipted queue writer, commit the change and trigger the controller.
+Both commands accept `--root PATH`. `--hold` applies only to new admissions;
+`release` refuses terminal rows and preserves all other row fields.
 
 `python3 scripts/todo_v3.py admit --spec SPEC --owner-words WORDS --why REASON --after ROW`
 sets a new row's `depends_on`. Repeat `--after ROW` to name multiple
@@ -523,8 +536,10 @@ open lane or carried by one. An earlier TODO not yet admitted takes the later
 work from the writer of its Spec; this mechanism refuses that case.
 
 An open row is R's next step when its dependency and Spec section both name
-R. `direct_next_steps` lists them by id; `next_steps` carries those rows and
-then their own next steps through the whole chain. The dependency prevents
+R. `direct_next_steps` lists them by id, leaving out a held row and a row
+whose `session` differs from R's; `next_steps` carries those rows and
+then their own next steps through the whole chain. A row left out waits for R
+to finish and then starts on its own. The dependency prevents
 independent dispatch while R is unfinished. The generated contract includes
 every carried Spec and its Owned paths, and requires committed Specs. The
 worker brief reproduces each Spec and tells the worker to implement it in the

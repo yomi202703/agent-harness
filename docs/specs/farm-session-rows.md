@@ -162,6 +162,30 @@ On 2026-10-26 the owner abandoned lane 160327-2 so that the next lane starts fro
 
 Owned paths re-derived on readmission: Lane 160327-1 was abandoned; re-derive ownership before a new lane opens.
 
+On 2026-10-26 lane 160327-3 carried forward the session and admission-hold
+implementation from `keep/160327-2`, adapting it to the current next-step queue
+logic. Concurrent `run` requests now retain the triggering session and herdr
+environment in atomic request files; the lock holder serves each request under
+that context and restores its own environment after success or failure.
+Disposable real-process checks reproduced the lost session-A request on the
+preserved implementation and passed five handoffs with the new implementation,
+including a failed holder pass and an absent session identity. The specified
+Acceptance passed. Disposable checks also verified wait filtering, unchanged
+files after foreign answers with either answer option, both escalation
+recipients, plan filtering and saved-start recovery. Existing failure guards
+passed (32 cases). No kept tests were added.
+
+The focused controller/admission guards passed (13 cases). Moving the row
+lookup into the saved-start branch also preserved the existing isolated resume
+fixtures. The full herdr guard file finished with 62 passes and two failures:
+`test_a_launch_herdr_never_registered_is_tracked_sealed_and_closed_by_its_process`
+and
+`test_a_published_unregistered_launch_ends_both_waits_and_a_corrupt_ledger_is_one_envelope`.
+Both failures were reproduced in a disposable clone at the lane's unchanged
+base `f835c465`: the first expected a `died` event and the second expected
+`stalled_suspect`, but both observed no event. They remain outside this row's
+session-routing and admission-hold scope.
+
 ## Source text
 
 「これはProjectsにエラーとして報告しておいて.」「TODOにして.」
