@@ -386,7 +386,6 @@ class Controller:
 
     def pass_once(self):
         registry = {r["lane"]: r for r in self.registry()}
-        rows = {r["id"]: r for r in V.rows_from(V.read_utf8(self.root / V.QUEUE))}
         for lane, state in self.files():
             if state["state"] == "closed":
                 continue
@@ -394,7 +393,9 @@ class Controller:
                 state["state"] = "closed"
                 self.save(lane, state)
             elif state["state"] == "starting":
-                if session_matches(rows.get(state["row"], {})):
+                row = next((r for r in V.rows_from(V.read_utf8(self.root / V.QUEUE))
+                            if r["id"] == state["row"]), {})
+                if session_matches(row):
                     self.starting(lane, state)
             elif state["state"] == "landing":
                 with lock(self.directory / f"{lane}.lock") as free:
