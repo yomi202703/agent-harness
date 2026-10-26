@@ -557,3 +557,19 @@ def test_a_superseded_citation_is_flagged_only_where_the_file_may_be_edited(tmp_
     result = citations.check_tree(root, root / 'docs/decisions/relations')
     assert sorted(v.split(': ')[0] for v in result.violations) == [
         'docs/TODO.jsonl:2', 'docs/specs/open.md:1', 'live.py:1']
+
+
+def test_a_lane_may_file_a_new_failure_record(monkeypatch):
+    # f-ah-20261026-190134 and f-ah-20261020-153352: the contract owned only existing
+    # failure records, so a worker obeying the global rule to file one had to stop and ask.
+    todo = load('scripts/todo_v3.py', 'todo_v3_failure_owned_guard')
+    rows = queue_rows('t-ah-20261026-184406')
+    spec = SimpleNamespace(path='docs/specs/t-ah-20261026-184406.md', owned_paths=['scripts/x.py'])
+    monkeypatch.setattr(todo, 'load', lambda root: (rows, {spec.path: spec}))
+    monkeypatch.setattr(todo, 'ready_rows', lambda root: rows)
+    monkeypatch.setattr(todo, 'next_steps', lambda rows, specs, identity: [])
+    import tomllib
+    contract = tomllib.loads(todo.contract_for(ROOT, 't-ah-20261026-184406', '184406-1', committed=False))
+    matcher = todo.farm_modules()[0]
+    assert matcher.matches('docs/failures/f-ah-20261026-190134.md', contract['owned_paths'])
+    assert not matcher.matches('docs/failures/collected.jsonl', contract['owned_paths'])

@@ -30,6 +30,7 @@ QUEUE = "docs/TODO.jsonl"
 ARCHIVE = "docs/archive/TODO.v2.jsonl"
 CONSOLIDATED_SPEC = "docs/specs/todo-reconciliation-v02.md"
 INPUTS = "docs/human-input.jsonl"
+FAILURE_RECORDS = "docs/failures/f-*.md"
 FIELDS = {"id", "spec", "status", "p", "depends_on", "reason"}
 OPTIONAL_FIELDS = {"session", "hold"}
 STATUSES = {"open", "waiting_owner", "blocked", "done", "dropped"}
@@ -1216,6 +1217,10 @@ def contract_for(root: Path, identity: str, lane: str, *, committed=True) -> str
                 raise V3Error(f"dispatch requires the committed Markdown spec: {item.path}")
     owned = list(dict.fromkeys(p for item in [spec, *carried]
                               for p in [*item.owned_paths, item.path]))
+    # Every worker is told to file a contradicted premise in the same turn; a
+    # new record must be within its lane (f-ah-20261026-190134).
+    if not farm_modules()[0].matches(FAILURE_RECORDS, owned):
+        owned.append(FAILURE_RECORDS)
     forbidden = ["contracts/**"]
     if not farm_modules()[0].matches("registry.toml", owned):
         forbidden.append("registry.toml")
