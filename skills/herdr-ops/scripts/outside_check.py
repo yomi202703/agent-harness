@@ -52,7 +52,9 @@ import codex_client as cx
 
 VERB = "outside_check"
 DEFAULT_TIMEOUT_MS = 30 * 60 * 1000
-CONVERSATION_BUDGET_BYTES = 100_000
+# Sized for Codex, not ChatGPT's paste: gpt-6.1-sol holds about 475000 tokens
+# (codex-manual.md), and 1 MB of text stays near half of that (owner, 2026-10-27).
+CONVERSATION_BUDGET_BYTES = 1_000_000
 # A first message packs to half the budget, leaving the rest of the
 # conversation for its answers and further material.
 FIRST_MESSAGE_TARGET_BYTES = CONVERSATION_BUDGET_BYTES // 2
