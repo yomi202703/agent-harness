@@ -330,7 +330,8 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         if len(entries) != 1:
             error("question_not_found", "target/report must identify one ledger attempt", exit_code=2)
         selected = entries[0]
-        if P.predates_reboot(selected):
+        # A durable seal survives the boot change; its delivery sends nothing below.
+        if P.predates_reboot(selected) and not P.complete(selected):
             error("reboot_recovery", "the worker predates a reboot; recover its round before delivery; nothing sent",
                   event=F.INFRASTRUCTURE_HELD, exit_code=2)
         args.attempt_id = R.attempt(selected)
