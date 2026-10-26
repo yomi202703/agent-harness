@@ -572,6 +572,10 @@ class Controller:
                 flags = ["--resume"]
             elif state["resume_kind"] == "terminal":
                 # A stopped terminal round is followed by a plain next round.
+                # A LANDING its cleanup stop left pending holds the row out of
+                # open, where round.py refuses that round; the next round
+                # judges and requests landing again.
+                self.withdraw_landing(state, f"Terminal stop answered in {item['id']}; the next round judges again.")
                 flags = []
             else:
                 brief = Path(self.words(item)).expanduser()

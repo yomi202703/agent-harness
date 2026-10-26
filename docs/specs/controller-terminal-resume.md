@@ -72,7 +72,8 @@ Changing what `round.py` treats as terminal.
 
 Implemented in lane 160338-1. Answered terminal records advance to the next
 round in the same round directory without recovery flags, including older null
-resume kinds. Startup refusals without a round record, start-refused
+resume kinds. A LANDING request left pending by a terminal stop
+in the round's final cleanup is withdrawn first, so the row is open again. Startup refusals without a round record, start-refused
 escalations and other null-kind stops stay as they were. The round allocator preserves terminal records while
 allowing the next round; terminal classification is unchanged. No kept tests
 were added.
