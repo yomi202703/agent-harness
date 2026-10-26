@@ -1,10 +1,11 @@
 {
   "skill": "investigate",
   "status": "prose-remains",
-  "reviewed_sha256": "1993a8731ad8fe8d14dad96165955ba2101d7cb961e3e3e9d113b6e1a2e53f08",
+  "reviewed_sha256": "168b63cf310b23ec10de4692dadd16afe156bd0bea2478f32289254738144a86",
   "caller_choices": [
     "Decide what to observe: supply observations only, with no suspected cause, search range, extra question or instruction.",
     "Read the completed report in full, assess each claim beyond its quotation match, and keep differences between investigators.",
+    "Show the report's Questions for the owner section unchanged, wait for /investigate ANSWERS without starting another investigation, and pass the owner's answer verbatim to answer.",
     "Run write-spec after reading the completed report, wait for its final status, report a failure reason, and obtain the owner's separate adoption words; write no part of the writer's brief or Spec and do not edit the Spec."
   ],
   "remaining_rules": [
@@ -89,12 +90,33 @@
       "next": "Keep the waits as the caller's steps; write-spec and admission refuse an incomplete investigation."
     },
     {
-      "id": "admission-command",
+      "id": "owner-answers-before-spec",
       "lines": [
         38,
-        46
+        44
       ],
-      "excerpt": "5. Only after reading the completed report, run\n   `python3 /path/to/agent-harness/scripts/investigate.py write-spec --name NAME [--spec SPEC]`\n   from the investigated repository. Wait for\n   `_dev/explore/NAME/spec-status.json` to become `completed` or `failed`;\n   on failure, read its reason and report it. The main session writes no part\n   of the writer's brief or of the Spec and does not edit the Spec. New\n   admission uses `python3 scripts/todo_v3.py admit --spec SPEC --investigation NAME --owner-words ADOPTION --why REASON`.\n   The adoption words are separate from the investigation command. Readmitting\n   an existing Spec does not require another investigation.",
+      "excerpt": "5. When the report's `Questions for the owner` section holds any question,\n   show that section to the owner as it stands, with no question, summary,\n   suggested answer or opinion added, and wait. The owner answers by typing\n   `/investigate ANSWERS`. That command answers NAME's questions and does not\n   start a new investigation. Then run\n   `python3 /path/to/agent-harness/scripts/investigate.py answer --name NAME --owner-words ANSWERS --transcript PATH`\n   with ANSWERS verbatim. When the section holds no question, skip this step.",
+      "rule": "Questions for the owner require transcript-checked owner answers before write-spec can start.",
+      "disposition": "already-in-code-or-interface",
+      "code_sites": [
+        {
+          "path": "scripts/investigate.py",
+          "anchor": "def answer"
+        },
+        {
+          "path": "scripts/investigate.py",
+          "anchor": "answer the questions for the owner before starting a Spec writer"
+        }
+      ],
+      "next": "Keep showing questions unchanged and passing answers verbatim as caller choices; answer and write-spec enforce the order."
+    },
+    {
+      "id": "admission-command",
+      "lines": [
+        45,
+        53
+      ],
+      "excerpt": "6. Only after reading the completed report, run\n   `python3 /path/to/agent-harness/scripts/investigate.py write-spec --name NAME [--spec SPEC]`\n   from the investigated repository. Wait for\n   `_dev/explore/NAME/spec-status.json` to become `completed` or `failed`;\n   on failure, read its reason and report it. The main session writes no part\n   of the writer's brief or of the Spec and does not edit the Spec. New\n   admission uses `python3 scripts/todo_v3.py admit --spec SPEC --investigation NAME --owner-words ADOPTION --why REASON`.\n   The adoption words are separate from the investigation command. Readmitting\n   an existing Spec does not require another investigation.",
       "rule": "A new Spec is admitted only with --investigation NAME of a completed run.",
       "disposition": "already-in-code-or-interface",
       "code_sites": [
