@@ -648,8 +648,13 @@ def recover_reboot(record, save):
             state, _ = R.snapshot(R.run_dir(path), saved["run_id"])
         # A worker that ended its turn on an unanswered question was not interrupted:
         # its wait stage reports the question again and the answer takes its normal path.
-        asking = any(q["attempt_id"] == entry["attempt_id"] and q["kind"] == "needs_decision"
-                     for q in state["open_questions"].values())
+        # A question written before any post-reboot scan is still unread; peek
+        # with a copied cursor so the wait stage ingests it as usual.
+        cursor = state["workers"].get(entry["attempt_id"], {}).get("cursor", {"epoch": 0, "offset": 0})
+        unread = R.status_lines(entry.get("status_file") or C.status_path(entry["report"]), {"cursor": dict(cursor)})
+        asking = (any(q["attempt_id"] == entry["attempt_id"] and q["kind"] == "needs_decision"
+                      for q in state["open_questions"].values())
+                  or any(C.status_kind(line) == "needs-decision" for _, line in unread))
         if len(matches) != 1 or (matches[0].get("agent_status") != "working"
                                  and not P.prepared(entry) and not asking):
             reboot_hold(record, save, "restored worker is unfinished and needs recovery; no brief or interrupted work resent")

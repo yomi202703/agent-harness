@@ -88,6 +88,7 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
                     "code": "reboot_recovery", "target": entry.get("pane_id"),
                     **F.fields(F.INFRASTRUCTURE_HELD)})
                 worker["reboot_held"] = True
+            ingest()  # the cursor has advanced; a held worker's questions stay durable
             continue
         # Pre-lifecycle ledgers observed panes even when started was false.
         lifecycle = entry.get("spawn_state", "running")
