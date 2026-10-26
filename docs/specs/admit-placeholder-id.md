@@ -91,3 +91,19 @@ Finished:
 
 Owned paths re-derived on readmission: the owner approved the Spec on 2026-10-23 (「3OK」)
 
+- `admit` supplies a missing Acceptance and binds placeholder invocations to the
+  new row id under the queue lock, before final validation, hashing and commit.
+  Other commands and archived Source text are preserved.
+- The supplied Acceptance exits 1 before its assertions because new admission
+  now requires `investigation` (`docs/specs/investigate-tool.md`). With only a
+  disposable completed-investigation fixture and that argument added to its
+  admission calls, the unchanged assertions reproduced the wrong-id defect on
+  base `1087e8e7` and passed on implementation `8f982394`.
+- Disposable checks passed for 11 admissions, including command precedence,
+  quoted and fenced placeholders, missing/empty Acceptance, headerless replies,
+  hold/dependency metadata and Python code quoting the placeholder. They also
+  verified committed Spec bytes and decision hashes, idempotent readmission,
+  commit-failure rollback and preservation of the investigation gate. Six
+  relevant existing failure guards and the v3 queue validator passed. No
+  permanent tests were added.
+

@@ -1917,6 +1917,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     if not any(r["spec"] == path for r in rows_from(read_utf8(root / QUEUE))):
         completed_investigation(root, investigation)
     original = file_text(root, path)
+    # The default is prepared in memory; only the allocated id is published.
     prepared = execution_header(original, paths=derived_owned_paths(root, ownership_text(original)),
                                 acceptance=acceptance or "python3 scripts/todo_v3.py acceptance-missing --row PENDING")
     spec = read_spec(root, path, {path: prepared})
