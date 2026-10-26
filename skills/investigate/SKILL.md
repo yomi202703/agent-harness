@@ -26,15 +26,13 @@ Follow these steps in order:
    from actual evidence. `--dry-run` checks composition but runs no readers
    and cannot satisfy admission.
 3. Wait for `_dev/explore/NAME/status.json` to become `completed` or `failed`.
-   The tool starts fresh background Claude and Codex readers on separate
-   clones of the same commit. Codex dispatch follows the codex-ops skill.
+   The tool starts one fresh background Opus reader on a clone of the commit.
    Do not write the Spec while the run is pending. On failure, read the named
-   side's error and report it; a failed run does not satisfy the order.
-4. Read `_dev/explore/NAME/report.md` in full. It shows both answers for each
+   reader's error and report it; a failed run does not satisfy the order.
+4. Read `_dev/explore/NAME/report.md` in full. It shows the answer for each
    of the five fixed questions, with each claim marked `source-match`,
    `source-mismatch`, or `no-source`. A source match checks quoted text only;
-   assess the claim yourself. `looked_at` is self-reported. Retain differences
-   between investigators when using their material.
+   assess the claim yourself. `looked_at` is self-reported.
 5. When the report's `Questions for the owner` section holds any question,
    show that section to the owner as it stands, with no question, summary,
    suggested answer or opinion added, and wait. The owner answers by typing

@@ -12,7 +12,8 @@
 - `cleanup.py` closes tabs and never touches a worktree. `worktrees.py list` shows every `deleg/*` branch with its worktree, `merged` and `ahead`; `worktrees.py close --branch <b>` removes one only once it is merged, or with `--discard` when the owner dropped it, and refuses a dirty worktree. Farm lanes close with `~/harness/agent-harness/harness/farm/close_lane.py --repo <repository>`.
 
 The fixing reviewer searches changed sites and the paths they reach thoroughly,
-fixes within scope, and looks elsewhere only by choice. Both outside check
-families verify the Spec and find bugs in three directions: Spec to code,
-code to Spec, and code to existing behaviour. Findings cite both the relevant
+fixes within scope, and looks elsewhere only by choice. Outside checks use bare
+Opus on odd loop rounds and a shell-less Codex on even rounds. Both families
+verify the Spec and find bugs in three directions: Spec to code, code to Spec,
+and code to existing behaviour. Findings cite both the relevant
 Spec passage and code; internal code need not be named by the Spec.
