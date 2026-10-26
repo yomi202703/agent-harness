@@ -22,8 +22,9 @@ schema, the argv, how the stream is read and what counts as a failure.
 
 Access modes (the allowed values are in ACCESS): READ_ONLY disables network;
 READ_ONLY_NETWORK permits outbound network and live native web search with
-no writable filesystem roots; WORKSPACE_WRITE permits edits inside cwd;
-BYPASS relies on containment outside Codex. All four leave reads open to the
+no writable filesystem roots; WEB_NO_SHELL adds removal of the shell command
+tool to that policy. WORKSPACE_WRITE permits edits inside cwd;
+BYPASS relies on containment outside Codex. These modes leave reads open to the
 whole disk. ISOLATED restricts reads too: isolated_profile(name, home=,
 writable=, readable=) writes a profile in the home the run loads, selected by
 exec_argv(access=ISOLATED, profile=name, home=). The caller owns that process
@@ -63,6 +64,7 @@ COMPACT_PERCENT = 90
 
 READ_ONLY = "read-only"
 READ_ONLY_NETWORK = "read-only-network"
+WEB_NO_SHELL = "web-no-shell"
 WORKSPACE_WRITE = "workspace-write"
 BYPASS = "bypass"
 # ISOLATED is not a --sandbox level. The legacy levels leave reads open to
@@ -78,7 +80,7 @@ BYPASS = "bypass"
 # `codex exec -p` on the same day: the three read probes denied, the cwd
 # readable and writable, writes outside and DNS denied.
 ISOLATED = "isolated"
-ACCESS = (READ_ONLY, READ_ONLY_NETWORK, WORKSPACE_WRITE, BYPASS, ISOLATED)
+ACCESS = (READ_ONLY, READ_ONLY_NETWORK, WEB_NO_SHELL, WORKSPACE_WRITE, BYPASS, ISOLATED)
 # A named permissions policy separates filesystem and network access
 # without selecting a legacy sandbox level (measured on 0.161.0;
 # see the manual §6). Pin the whole policy, including temp roots, so the
@@ -90,6 +92,8 @@ READ_ONLY_NETWORK_ARGS = (
           '":slash_tmp"="read",":tmpdir"="read"},network={enabled=true}}}',
     "-c", 'web_search="live"',
 )
+# Removes the command tool, including unified exec (remeasure.py --live).
+NO_SHELL_ARGS = ("--disable", "shell_tool")
 BYPASS_FLAG = "--dangerously-bypass-approvals-and-sandbox"
 PROFILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 # What every isolated profile reads besides the caller's paths. Without the
@@ -455,7 +459,8 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
 
     READ_ONLY_NETWORK selects the client's named read-only filesystem policy
     with outbound network and live native search; no legacy sandbox flag may
-    override that policy. It works on fresh and resumed turns.
+    override that policy. WEB_NO_SHELL adds NO_SHELL_ARGS to remove the shell
+    command tool. Both work on fresh and resumed turns.
     """
     if access not in ACCESS:
         raise CodexOpsError("argument", f"access must be one of {ACCESS}, got {access!r}")
@@ -481,8 +486,10 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
         cmd += ["resume", str(resume)]
     if access == BYPASS:
         cmd.append(BYPASS_FLAG)
-    elif access == READ_ONLY_NETWORK:
+    elif access in (READ_ONLY_NETWORK, WEB_NO_SHELL):
         cmd += list(READ_ONLY_NETWORK_ARGS)
+        if access == WEB_NO_SHELL:
+            cmd += list(NO_SHELL_ARGS)
     elif access == ISOLATED:
         cmd += ["-p", profile]
     elif resume:
