@@ -6,7 +6,7 @@ records the build in client.state_dir()/admitted.json, which admits it without
 a commit (client.update_codex() runs exactly that after a brew upgrade). Every check is one fact the
 client builds on; a failing check names the fact and the client code that
 depends on it. Local checks cost nothing; `--live` adds runs that spend the
-owner's plan allowance (four short turns at the pinned effort, plus two
+owner's plan allowance (live turns at the pinned effort, plus two schema
 refusals that end before a turn).
 
     python3 remeasure.py            # grammar, catalogue, auth

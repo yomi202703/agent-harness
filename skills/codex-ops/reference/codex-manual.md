@@ -134,6 +134,25 @@ The original probes and full streams for this measurement are under
 `/tmp/validator-net-1-measure/` (`sandbox-*`, `live-*`, `resume-*`,
 `remeasure.txt`, `remeasure-network.txt`).
 
+### Shell-less live web checks (2026-10-26, 0.164.0)
+
+`WEB_NO_SHELL` combines `READ_ONLY_NETWORK_ARGS` with
+`NO_SHELL_ARGS = ("--disable", "shell_tool")`. The installed build lists
+`shell_tool` as a stable feature. Disabling it removes the shell command tool,
+including unified exec; it does not disable native live web search. Other
+access modes keep their existing argv and command tools.
+
+Measured with `remeasure.py --live --json` on codex-cli 0.164.0: a fresh turn
+asked to run `printf SHELL_PROBE` if a shell tool existed completed with a
+schema answer and no `command_execution` item. Native search for the official
+Python print documentation returned results. A resumed turn repeated both
+probes with the same arguments and completed in the same thread, again with
+search results and no command item. All seven `web-no-shell` checks passed.
+The suite repeats these checks on fresh and resumed turns and checks that the
+feature name still exists; a failed turn never proves the absence of a shell.
+The later existing `allOf` schema-refusal probe timed out after 300 seconds;
+this diagnostic was not a full release-suite pass or a build admission.
+
 ## 7. Auth and what loads
 
 - `codex login status`: "Logged in using ChatGPT". No API key is stored (local).

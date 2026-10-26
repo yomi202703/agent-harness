@@ -365,6 +365,8 @@ def ask_codex(text, timeout, out_dir, session):
         if exc.kind == "payload" and exc.message.startswith("answer is not JSON:"):
             raise Unreadable(f"Codex {exc.kind}: {exc.message}") from None
         raise Incomplete(f"Codex {exc.kind}: {exc.message}") from None
+    except OSError as exc:
+        raise Incomplete(f"Codex could not start: {exc}") from None
     finally:
         if run is not None:
             (Path(out_dir) / "stdout.txt").write_text(run.stdout, encoding="utf-8")

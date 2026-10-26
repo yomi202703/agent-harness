@@ -75,6 +75,10 @@ Recording or checking who wrote a Spec in `scripts/todo_v3.py admit`. Giving the
 
 ## Execution notes
 
+2026-10-26, `inv-outside-codex4`: removed the comparison between investigators
+from the fixed writer instructions. The Acceptance uses a single-column
+Claude report fixture and passed through `inv-ask-owner.md`.
+
 Implemented `write-spec` with a tool-composed brief, a background Claude writer
 on the recorded commit, an empty prepared file and single-file Edit permission.
 Publication requires a non-error result, exactly the prepared file in Git status

@@ -135,6 +135,12 @@ Writing the Spec from the report; changing herdr-ops; using seats; command outpu
 
 ## Execution notes
 
+2026-10-26, `inv-outside-codex4`: replaced the paired investigators with one
+fresh background Opus reader using Read, Glob, WebSearch and WebFetch. The
+report now has one Claude column and one self-reported looked_at section.
+Its updated Acceptance passed through `inv-ask-owner.md`; a disposable valid/invalid
+answer run also confirmed completed/failed status and `claude` failure naming.
+
 Owned paths re-derived on readmission: Re-derive after rewriting the Spec as a skill with an admit gate
 
 Implemented the owner-started skill, transcript and observation validation,
