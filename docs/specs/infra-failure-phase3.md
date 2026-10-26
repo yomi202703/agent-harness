@@ -95,6 +95,8 @@ stage naming no worker returns to its own normal retry instead of holding.
 A `died` stop whose worker has no unique restored session likewise returns to
 its own retry, which replaces that worker without observing or closing its
 pre-reboot pane.
+Delivery to a restored worker sends a prompt only while its pane still holds the
+restored session; another agent there is refused as `reboot_recovery`.
 
 Acceptance: 44 existing guards passed; after rejoining main 819f2498, 69 pass. Disposable checks cover stale PID/launch
 rejection, unique and ambiguous session restoration, retry preservation through
