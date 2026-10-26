@@ -58,7 +58,7 @@
 {"id": "t-ah-20261020-130217", "spec": "docs/specs/investigate-tool.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 5237c5bf0d5b9e5b02e0f724925c9d6eae403697 t-ah-20261020-130217 DONE: Landed on owner word 取り込み"}
 {"id": "t-ah-20261020-150938", "spec": "docs/specs/chatgpt-app-replace-held-draft.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation c859fba99bf09b9b42fa4df9138f599f344041c8 t-ah-20261020-150938 DONE: Landed 150938-3 at cc7bc02a051720cc0defe2bddbec38bbc2c83a96"}
 {"id": "t-ah-20261020-151422", "spec": "docs/specs/start-check-git-ref.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation 590f2e8a5ebc1dd053275523b47c56affa97d055 t-ah-20261020-151422 DONE: Landed 151422-1 at b2a42a1ad64d431be44e7110f10faa03e7a459e7"}
-{"id": "t-ah-20261020-160327", "spec": "docs/specs/farm-session-rows.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
+{"id": "t-ah-20261020-160327", "spec": "docs/specs/farm-session-rows.md", "status": "waiting_owner", "p": 2, "depends_on": [], "reason": "LANDING: Land lane 160327-3 at 5c268909ec915d7373bcd717617c9a86334ebc7d"}
 {"id": "t-ah-20261020-160338", "spec": "docs/specs/controller-terminal-resume.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
 {"id": "t-ah-20261020-160348", "spec": "docs/specs/abandon-live-lane.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation ea967ac3d355b0af56f71b5feb14b0209f681af1 t-ah-20261020-160348 DONE: Landed on owner word 取り込み"}
 {"id": "t-ah-20261021-142655", "spec": "docs/specs/herdr-agent-identity.md", "status": "open", "p": 2, "depends_on": [], "reason": ""}
