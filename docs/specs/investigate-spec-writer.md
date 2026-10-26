@@ -81,10 +81,9 @@ Publication requires a non-error result, exactly the prepared file in Git status
 and nonempty content; destination creation is exclusive. Step 5 and its reviewed
 ownership record now use the writer command.
 
-Validation: the specified Acceptance passed. Its disposable fixture uses
-`GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=leak-check.allowEmail GIT_CONFIG_VALUE_0=true`
-so the machine's commit hook accepts the Acceptance's dummy `x@x` identity; no
-persistent Git configuration changed. The inventory, harness rendering check,
+Validation: the Acceptance's fixture commit originally used the dummy `x@x`
+identity, which the machine's leak-check commit hook rejects; on the owner's
+approval it now uses `x@users.noreply.github.com`, which the hook accepts. The inventory, harness rendering check,
 skill lifecycle check and three existing investigation/inventory guards passed.
 Disposable checks also passed for malformed headings, invalid names, a prepared
 path present in the recorded commit, an escaping symlink, last-heading splitting,
