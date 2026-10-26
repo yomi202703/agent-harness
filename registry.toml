@@ -45,3 +45,8 @@ enabled = false
 [skills.deadcode]
 source = "skills/deadcode"
 enabled = true
+
+[skills.investigate]
+source = "skills/investigate"
+enabled = true
+requires = ["codex-ops"]

@@ -7,7 +7,7 @@ spawns a writer on the row; every round then spawns a fixing reviewer as a
 writer in the lane worktree, only after the previous pane is closed, handed
 the previous round's open items. No round after the first spawns a writer.
 The read-only outside check (outside_check.py: bare Opus in odd loop rounds,
-ChatGPT in even ones) then judges the reviewer's last commit, and the row's
+a shell-less Codex in even ones) then judges the reviewer's last commit, and the row's
 acceptance runs on that same commit. A round's open items are the outside
 findings, each failing acceptance test with its output, and every finding the
 reviewer reported unfixed; they go to the next round's reviewer. Done (exit 0)
@@ -30,8 +30,9 @@ lane, and queues a LANDING request on main after a clean completed review.
 --writer-kind defaults to codex; the reviewer is always the other family.
 Round numbers are allocated under a lock from contiguous round-<N>.json records.
 The open row in the worktree's docs/TODO.jsonl supplies both workers' assignment.
-Both briefs name the queue and units, and include unclosed earlier findings and
-recorded needs_decision answers. A row carrying `quote` puts its file and
+Spec rows name the Spec as the sole implementation instruction. Legacy/v2
+briefs name the queue and units. Both include unclosed earlier findings and
+recorded needs_decision answers. A legacy row carrying `quote` puts its file and
 text in both briefs, with the reviewer's duty to raise every change whose
 basis is not in it and every citation too vague to decide that
 (d-ah-20261007-111159). Caller-written task files are not accepted.
@@ -44,7 +45,7 @@ left_behind by the script. Ids are <loop round>:<index> over the open items.
 An item is followed to its root through left_behind and moved marks. Each left_behind on a root goes to the orchestrator (exit 14): the next round
 is refused until the session passes --approach-brief FILE, a JSON array of
 handed item ids and verbatim quotations from any file tracked at the lane's base
-(d-ah-20261017-022706; a split or a proposed decision change happens outside
+(d-ah-20261017-022706, superseded by d-ah-20261017-183604; a split or a proposed decision change happens outside
 this script and starts no writer). Repeated left_behind on the same root uses
 the same session approach-brief requirement. The owner decides Spec changes, undelegated
 acts and landing. An introduced or moved repeat is an ordinary open item.
@@ -66,6 +67,13 @@ input or approval was given outside this script. Terminal refusals permit
 neither recovery flag. Each worker has a 60-minute deadline.
 Completed reviews clean up only that round's ledger tabs, never the worktree.
 Nothing lands a branch.
+
+Example (reuse the round directory for subsequent rounds):
+  python3 round.py --lane LANE --worktree WORKTREE --branch BRANCH --base BASE_COMMIT --row ROW --round-dir RUN
+For parallel assignments or recovery outside a completed round, use
+spawn.py / deliver.py / wait_any.py / cleanup.py; see reference/ops/multiwait.md.
+wait_report.py is diagnostic only. On restart, inspect pending.py first and
+read reference/ops/mid-task-restart.md before choosing recovery.
 """
 from __future__ import annotations
 
@@ -235,6 +243,27 @@ def row_of(args):
     return next(row for row in rows if isinstance(row, dict) and row.get("id") == args.row)
 
 
+def main_status(worktree, identity, status):
+    """The row's status on main, which owns the queue; the lane copy otherwise.
+
+    A lane that merged main while its landing was pending holds that wait
+    in its copy after main withdrew it, so the copy alone would refuse an
+    open row.
+    """
+    shown = subprocess.run(["git", "-C", str(worktree), "show", "refs/heads/main:docs/TODO.jsonl"],
+                           capture_output=True, text=True)
+    if shown.returncode:
+        return status
+    for line in shown.stdout.splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict) and row.get("id") == identity:
+            return row.get("status")
+    return status
+
+
 def assignment(args):
     queue = Path(args.worktree) / "docs/TODO.jsonl"
     rows = [json.loads(line) for line in queue.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -244,7 +273,7 @@ def assignment(args):
     if len(matches) != 1:
         refuse("round_row", "row id must identify exactly one TODO row", "Pass an existing row id.")
     row = matches[0]
-    if row.get("status") != "open":
+    if main_status(args.worktree, args.row, row.get("status")) != "open":
         refuse("round_row", "row status must be open", "Work an open row.")
     if "spec" in row:
         S.V3.validate_lane(Path(args.worktree), args.lane, *S.V3.load(Path(args.worktree)))
@@ -292,7 +321,7 @@ def handed_items(previous, record):
 
 
 def approach_entries(args, entries, previous, record):
-    """d-ah-20261017-022706: a handed id and one sourced quotation per entry."""
+    """d-ah-20261017-022706, superseded by d-ah-20261017-183604: a handed id and one sourced quotation per entry."""
     try:
         if not isinstance(entries, list) or not entries:
             raise ValueError("the approach brief must be a non-empty JSON array")
@@ -435,7 +464,8 @@ def cleanup_retry(record, ledger):
     saved = C.load_ledger(ledger)
     retired = Path(record["paths"]["directory"]) / "retry-retired-ledger.json"
     R.atomic_json(retired, saved)
-    record["retry_cleanup"] = call("cleanup.py", "--created-file", retired)
+    # The retry replaces these workers, so their unfinished state is dropped on purpose.
+    record["retry_cleanup"] = call("cleanup.py", "--created-file", retired, "--discard-unfinished")
     with R.lock(R.run_dir(ledger) / "state.lock"):
         state, _ = R.load(R.run_dir(ledger), saved["run_id"])
         attempts = {R.attempt(entry) for entry in saved["created"]}
@@ -751,6 +781,11 @@ def run(args, previous, record, save, resume=False):
                       findings=annotate(summary["findings"], previous), closed_items=summary.get("closed_items", []),
                       rejected_closures=summary.get("rejected_closures", []))
         record["repeats"] = sum("same_theme_as" in finding for finding in record["findings"])
+        if "closed" not in record["reviewer"] and record["reviewer"].get("attempt_id"):
+            # The reviewer's report is sealed and validated; its tab does not stay
+            # open through the outside check and acceptance (f-ah-20261023-023714).
+            record["reviewer"]["closed"] = call("cleanup.py", "--created-file", ledger,
+                                                "--attempt-id", record["reviewer"]["attempt_id"])
         record["stage"] = "outside_check"
         save()
     if record["stage"] == "outside_check":
@@ -1012,12 +1047,7 @@ def round_verdict(record):
 
 
 def stop(record, exc):
-    transport_next = exc.error.get("next") if exc.error.get("transport") == "chatgpt-argv" else None
     exc.stop_state, exc.error, exc.exit_code = F.persist_stop(record, exc.error, exc.event)
-    if transport_next:
-        # A retry cannot repair this shared-client transport. Keep its remedy
-        # visible on the round envelope as well as the outside-check error.
-        exc.error["next"] = transport_next
 
 
 def ledger_for(record):
@@ -1307,7 +1337,8 @@ def drive(args, directory):
 
 
 def main(argv=None):
-    parser = RoundParser(description=__doc__)
+    parser = RoundParser(prog="round.py", description=__doc__,
+                         formatter_class=argparse.RawDescriptionHelpFormatter)
     for flag in ("lane", "worktree", "branch", "base", "row", "round-dir"):
         parser.add_argument("--" + flag, required=True)
     parser.add_argument("--unit", default="", help="legacy/v2 decision unit; unused for Spec rows")
@@ -1346,6 +1377,8 @@ def main(argv=None):
         C.set_trace_path(str(directory / "round.json"))
         C.begin()
         record = drive(args, directory)
+        if record.get("error"):
+            C.error_diagnostic(VERB, record["error"])
         print(C.output_line({"id": "herdr-ops:round", "result": record}, VERB), end="")
         raise SystemExit(record["exit_code"])
     except R.LockBusy:

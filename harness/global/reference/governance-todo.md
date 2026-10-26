@@ -11,7 +11,7 @@ enter the queue. Lower `p` comes first; ties rank by `id`, oldest first
 meaning. Every queue script writes rows sorted by `(p, id)`, restoring that
 order on its next write; validation never refuses an unsorted file. In v2, the run
 ranks a row by the lowest priority of itself and the rows waiting on it, without
-rewriting `p` (d-ah-20261007-021526).
+rewriting `p` (d-ah-20261007-021526, superseded by d-ah-20261013-122756, d-ah-20261016-171129, d-ah-20261019-003909).
 
 `scripts/check_todo.py PATH` validates data without executing its command. Its
 `TODO-SHAPE legacy`, `TODO-SHAPE v2` or `TODO-SHAPE v3` line identifies
@@ -44,7 +44,7 @@ with four statuses: `open`, `waiting_owner`, `blocked`, `done`. The waiting and
 blocked statuses carry a non-empty `reason`. `acceptance` is optional and keeps
 the former command restrictions. New rows carry `owned_paths`; one initial row
 admits a unit, and further rows carry `origin` naming the row or seat they came
-from (d-ah-20261007-022107). No red-first rule applies.
+from (d-ah-20261007-022107, superseded by d-ah-20261007-111159). No red-first rule applies.
 
 `scripts/new_todo.py add` reads a row without an id from stdin, allocates its id
 and writes it as `open` unless a waiting/blocked status was supplied.
@@ -55,13 +55,13 @@ optional `acceptance`, refuses unfinished dependencies, and sets `status: done`
 only after reviewer ok and a passing or absent check. Its default audit and
 `--exit-on-satisfied` remain read-only; a passing command alone is not completion.
 The writer and staged guard refuse changing a done row to another status: a
-returning defect takes a new row (d-ah-20261007-021526).
+returning defect takes a new row (d-ah-20261007-021526, superseded by d-ah-20261013-122756, d-ah-20261016-171129, d-ah-20261019-003909).
 For a legacy queue, every audit command still runs from the installation's
 repository root, as before adoption, including audits of other repositories.
 Only v2 commands use the queue's repository root when its file is under
 `docs/`; a v2 file elsewhere uses the installation root.
 The later `run.py` owns these operations during a run. A worker reports; only
-the reviewer declares completion (d-ah-20261007-021526).
+the reviewer declares completion (d-ah-20261007-021526, superseded by d-ah-20261013-122756, d-ah-20261016-171129, d-ah-20261019-003909).
 
 When run against staged changes, the shared validator freezes existing `id`,
 `decision`, `body`, `p`, `owned_paths`, `acceptance` and provenance `origin`,
@@ -75,7 +75,7 @@ state edit through a later update; a receipt for different HEAD queue contents
 or proposed lines does not authorise the commit. This is a cooperative guard for agents who
 can already write `.git`, not an authentication boundary against that access.
 The unit review receipts, derivability and superseded-unit checks of
-d-ah-20261006-210203 landing 2 (queue semantics replaced by d-ah-20261007-021526)
+d-ah-20261006-210203 landing 2 (queue semantics replaced by d-ah-20261007-021526, superseded by d-ah-20261013-122756, d-ah-20261016-171129, d-ah-20261019-003909)
 are separate admission/dispatch/integration responsibilities; this phase does
 not change them.
 
@@ -104,7 +104,7 @@ the list cannot grow afterwards. A changed task takes a new id. For legacy
 queues only, priority edits and deletion remain allowed and the finish command
 is called `done`. A repository without its own `scripts/new_todo.py` wanting
 these rules is the retrigger of d-ah-20261006-210203 (replaced by
-d-ah-20261007-021526), not a reason to copy the script.
+d-ah-20261007-021526, superseded by d-ah-20261013-122756, d-ah-20261016-171129, d-ah-20261019-003909), not a reason to copy the script.
 
 ## the "won't do" lookup
 

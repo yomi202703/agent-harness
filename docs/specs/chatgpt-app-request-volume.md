@@ -18,21 +18,44 @@ Do not add kept tests.
 
 ## Owned paths
 
+- `docs/failures/f-ah-20261020-165211.md`
+- `docs/failures/f-ah-20261021-194649.md`
+- `docs/failures/f-ah-20261023-012151.md`
+- `docs/failures/f-ah-20261023-020448.md`
+- `docs/failures/f-ah-20261023-020450.md`
+- `docs/failures/f-ah-20261023-035125.md`
+- `docs/failures/f-ah-20261023-122153.md`
+- `docs/failures/f-ah-20261023-142406.md`
+- `docs/failures/f-ah-20261023-145302.md`
+- `docs/failures/f-ah-20261024-142626.md`
+- `docs/failures/f-ah-20261026-014340.md`
+- `docs/failures/f-ah-20261026-022907.md`
+- `docs/failures/f-ah-20261026-041029.md`
+- `docs/human-input.jsonl`
 - `docs/specs/agent-sleep-network.md`
 - `docs/specs/chatgpt-app-after-redesign.md`
 - `docs/specs/chatgpt-app-after-reply-last.md`
 - `docs/specs/chatgpt-app-effort-record.md`
 - `docs/specs/chatgpt-app-fetch-429.md`
+- `docs/specs/chatgpt-app-helper-orphans.md`
 - `docs/specs/chatgpt-app-no-focus.md`
+- `docs/specs/chatgpt-app-replace-held-draft.md`
 - `docs/specs/chatgpt-app-reply-contradicted.md`
 - `docs/specs/chatgpt-app-reply-last-message.md`
 - `docs/specs/chatgpt-app-request-module-minors.md`
 - `docs/specs/chatgpt-app-request-module.md`
+- `docs/specs/chatgpt-app-request-volume.md`
+- `docs/specs/chatgpt-app-windows-in-aerospace.md`
+- `docs/specs/herdr-agent-identity.md`
 - `docs/specs/herdr-ops-review-roles.md`
+- `docs/specs/herdr-ops-reviewer-tests.md`
 - `docs/specs/infra-failure-phase2.md`
 - `docs/specs/outside-check-material-size.md`
 - `docs/specs/outside-check-split-material.md`
 - `docs/specs/outside-check-split-threshold.md`
+- `docs/specs/overlap-lanes.md`
+- `docs/specs/script-owned-chatgpt-app.md`
+- `docs/specs/script-owned-herdr-ops.md`
 - `docs/specs/t-ah-20261013-210908.md`
 - `skills/chatgpt-app/SKILL.md`
 - `skills/chatgpt-app/reference/owner-view.md`
@@ -43,18 +66,24 @@ Do not add kept tests.
 - `skills/chatgpt-app/scripts/client.py`
 - `skills/chatgpt-app/scripts/outcomes.py`
 - `skills/chatgpt-app/scripts/render_check.py`
+- `skills/chatgpt-app/scripts/script_ownership.json`
 - `skills/chatgpt-app/scripts/tests/EVIDENCE.jsonl`
 - `skills/chatgpt-app/scripts/tests/test_e2e_two_cases.py`
 - `skills/chatgpt-app/scripts/tests/test_send_guards.py`
-- `skills/herdr-ops/SKILL.md`
+- `skills/herdr-ops/reference/ops/hot-path.md`
 - `skills/herdr-ops/scripts/outside_check.py`
 - `skills/herdr-ops/scripts/round.py`
 - `skills/herdr-ops/scripts/tests/EVIDENCE.jsonl`
 - `skills/herdr-ops/scripts/tests/test_guards.py`
+- `tests/test_failure_guards.py`
 
 ## Acceptance
 
 `env -u CHATGPT_APP_E2E python3 -m pytest -q -p no:cacheprovider skills/chatgpt-app/scripts/tests`
+
+## Execution notes
+
+Owned paths re-derived on readmission: Owner lifted the 2026-10-24 stop on ChatGPT rows
 
 ## Source text
 

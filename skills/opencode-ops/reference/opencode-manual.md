@@ -164,6 +164,23 @@ OPENCODE_PERMISSION='{"edit":"deny","bash":"deny"}' opencode debug config
   default) (docs, https://opencode.ai/docs/agents/). Measured: a
   `--agent plan` run of a toy prompt succeeded on the pinned model
   (2026-10-07).
+- Rule order: "Rules are evaluated by pattern match, with the last matching
+  rule winning", and "Agent permissions are merged with the global config,
+  and agent rules take precedence" (docs, https://opencode.ai/docs/permissions/,
+  fetched 2026-10-25).
+- The resolved rules of one agent, after config, agent defaults and
+  `OPENCODE_PERMISSION` merge, are printed locally without a model by
+  `opencode debug agent <agent>` run in the dispatch directory. Measured on
+  1.18.35 (local, 2026-10-25): exit 0, stdout one JSON object whose `name` is
+  the agent and whose `permission` is an ordered list of objects with string
+  `permission`, `pattern` and `action` keys. Inline rules land after the
+  built-in defaults and keep their given order, e.g.
+  `OPENCODE_PERMISSION='{"edit":{"*":"ask","a.txt":"allow"},"task":"deny"}'`
+  ends `... edit/*/ask, edit/a.txt/allow, task/*/deny, ...`. The built-in
+  `build` defaults include `ask` rules (`doom_loop`/`*`, `read`/`*.env`,
+  `read`/`*.env.*`), so the client refused a map holding only the default
+  task denial (`ERROR: permission: resolved doom_loop/* may ask ...`) and
+  accepted one adding `"*":"allow"` and `read` denials for both patterns.
 
 ## 7. How a failed run shows itself
 

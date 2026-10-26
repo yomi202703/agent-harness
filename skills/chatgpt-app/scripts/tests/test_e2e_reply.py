@@ -1,5 +1,5 @@
 """The real ChatGPT desktop app continues an issued conversation as sent
-(`reply ID --prompt-file`, d-ah-20261013-210432; t-ah-20261013-210903).
+(`reply ID --prompt-file`, d-ah-20261013-210432, superseded by d-ah-20261019-215321; t-ah-20261013-210903).
 
 Opt-in: runs only with CHATGPT_APP_E2E=1, through test_e2e_two_cases.py's
 helpers and on the same terms (a real conversation on the owner's account,

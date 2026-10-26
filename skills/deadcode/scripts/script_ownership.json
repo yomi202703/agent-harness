@@ -1,76 +1,43 @@
 {
   "skill": "deadcode",
-  "status": "prose-remains",
-  "reviewed_sha256": "67c815bc124e2398d24ec575b6eb237f3f7667439de17a69c5fadb2a024acf0b",
+  "status": "reviewed-clear",
+  "reviewed_sha256": "4bfcc9a4737bcae437c53c4c1ca8724cbc9e3a575941a7ab638c4ff0832386a3",
   "caller_choices": [
-    "Choose candidates in response to a cleanup request; interpret static evidence in the context of dynamic/framework/external callers.",
-    "Choose a small reversible batch and existing verification commands; retain uncertain entrypoints.",
-    "Choose whether another language needs a detector; coverage and confidence do not prove deletion safe."
+    "Choose audit scope and interpret static evidence against dynamic, framework, external and test-only contracts; preserve uncertain entrypoints.",
+    "Choose a small reversible batch sharing one reason and verification scope, meaningful existing checks, and per-candidate triage and retained reasons.",
+    "Choose whether another language warrants a detector and whether remaining callers warrant another batch under repository authority."
   ],
-  "remaining_rules": [
+  "remaining_rules": [],
+  "handoff": "SKILL.md and reference/protocol.md reviewed together. Remaining prose is caller triage, batch/check selection, interpretation and source lineage. The controller owns TODO, decisions and landing.",
+  "enforcement": [
     {
-      "id": "coverage",
-      "lines": [
-        14,
-        14
-      ],
-      "excerpt": "The scanner's `--help` owns options and detection rules. Read detector statuses before findings: `not_run` is a coverage gap, never a clean result. Each finding includes a subject, detector evidence and a confidence rule. Confidence ranks review order; it is not proof that deletion is safe. The reference finder distinguishes `orphan` from `test-only`, with literal references as evidence; implicit framework wiring and external consumers remain a session judgment.",
-      "rule": "Detector status, confidence fields and orphan/test-only evidence semantics.",
-      "disposition": "mixed-choice-and-mechanics",
+      "rule": "coverage",
       "code_sites": [
-        {
-          "path": "skills/deadcode/scripts/deadcode.py",
-          "anchor": "def run_adapter("
-        },
-        {
-          "path": "skills/deadcode/scripts/deadcode.py",
-          "anchor": "def finding("
-        },
-        {
-          "path": "skills/deadcode/scripts/deadcode.py",
-          "anchor": "'test-only'"
-        }
+        "deadcode.py:scan",
+        "deadcode.py:run_adapter",
+        "deadcode.py:coverage_diagnostics"
       ],
-      "next": "Keep uncertainty/triage choices; derive coverage status in the emitted report and give unrun adapters actionable ERROR/NEXT diagnostics."
+      "behavior": "Derive adapter/unit coverage, preserve successful zero counts, emit ERROR/NEXT for every unrun adapter; under --fail-on-findings exit 1 for findings and 2 when none are found under UNKNOWN coverage."
     },
     {
-      "id": "capabilities",
-      "lines": [
-        18,
-        18
-      ],
-      "excerpt": "This skill never deletes, installs a detector, or claims coverage of units no installed adapter covers. It does not establish stale CI jobs, Python unused package dependencies, or semantic reachability of arbitrary shell scripts. A scan cannot see private consumers outside the root. The trial in `_dev/trial-agent-harness.md` records evidence from this repository without applying cleanup.",
-      "rule": "Read-only scan, no detector installation and supported/unsupported detection units.",
-      "disposition": "already-in-code-or-interface",
+      "rule": "capabilities",
       "code_sites": [
-        {
-          "path": "skills/deadcode/scripts/deadcode.py",
-          "anchor": "TOOLS ="
-        },
-        {
-          "path": "skills/deadcode/scripts/deadcode.py",
-          "anchor": "def scan("
-        }
+        "deadcode.py:module help",
+        "deadcode.py:ADAPTER_UNITS",
+        "deadcode.py:main"
       ],
-      "next": "Remove repeated capability facts from SKILL.md; use executable help for limits and keep semantic reachability judgments with the caller."
+      "behavior": "Executable help owns supported units and limits; no install, candidate edit or deletion operation is exposed."
     },
     {
-      "id": "protocol",
-      "lines": [
-        16,
-        16
-      ],
-      "excerpt": "Read [reference/protocol.md](reference/protocol.md) before acting on a scan. Investigate the candidate in context, select a small batch and the repository's existing verification commands, and preserve uncertain entrypoints. Read [reference/consolidation.md](reference/consolidation.md) when choosing a detector for an uncovered language or interpreting the survey's overlaps.",
-      "rule": "Conditional protocol routing contains machine-checkable baseline/verification/report rules alongside human triage.",
-      "disposition": "needs-enforcement-review",
+      "rule": "protocol",
       "code_sites": [
-        {
-          "path": "skills/deadcode/scripts/deadcode.py",
-          "anchor": "def main("
-        }
+        "deadcode.py:baseline",
+        "deadcode.py:required_checks",
+        "deadcode.py:isolated",
+        "deadcode.py:verify",
+        "deadcode.py:emit_report"
       ],
-      "next": "Review the linked protocol as well as SKILL.md; add code for checkable cleanup/report steps instead of hiding prose rules behind the link."
+      "behavior": "Capture a clean baseline, original scan, triage, exact checks and existing failures; refuse unrelated edits; save failed diff/results and require isolated revert verification; rescan and assemble completed reports."
     }
-  ],
-  "handoff": "The linked reference/protocol.md also carries workflow rules. If its rewrite is necessary, the controller must derive ownership for it in the per-skill lane; it is outside this lane's Owned paths."
+  ]
 }

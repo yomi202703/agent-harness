@@ -1,126 +1,13 @@
 {
   "skill": "opencode-ops",
-  "status": "prose-remains",
-  "reviewed_sha256": "f25ed5228c3adbc50d20c16da192d9a232aeb659dc81dcf89dcc7e9eb5295aca",
+  "status": "reviewed-clear",
+  "reviewed_sha256": "78322b3322ae7b4b626caa79af8c8df060a9a08c878b93deef8d1f7b9a5a0b21",
   "caller_choices": [
-    "Choose prompt, working directory, model fallback, agent and a permission policy that matches the task.",
-    "Decide which external paths the run needs and whether child task access is appropriate.",
-    "Inspect the answer and required files to judge task completion; decide what to do about a genuine provider failure."
+    "Choose the task prompt and working directory, a harmless live-check prompt, the agent and any model fallback.",
+    "Choose tool/path access; the client denies task access by default and refuses unverified unattended child access.",
+    "Choose client-owned or caller-owned process lifecycle.",
+    "Judge task postconditions and decide what response a reported failure warrants."
   ],
-  "remaining_rules": [
-    {
-      "id": "client-interface",
-      "lines": [
-        8,
-        29
-      ],
-      "excerpt": "Never build an opencode command line by hand. Code in this repo imports\n`scripts/client.py` and calls it:\n\n```python\nimport client as oc\nargv = oc.run_command(prompt, cwd=repo)\ntext = oc.run(prompt, cwd=repo)\n```\n\nThe client owns everything about opencode: the binary and its version, the\nmodel pin, the `--format json` stream, the argv, and how the run is judged.\nA caller chooses only what the run means:\n\n- `prompt`: the message. Non-empty; a harmless toy prompt for live checks.\n- `cwd`: the directory the run works in (`--dir`). Must exist; resolved\n  absolute before it goes on the argv.\n- `model`: default is the pin; pass another `provider/model` id only to fall\n  back when the free tier is throttled.\n- `agent`: e.g. `\"plan\"` for a no-edit run; default is the `build` agent.\n- `permission`: a dict inlined as `OPENCODE_PERMISSION` to restrict the run,\n  e.g. `{\"edit\": \"deny\", \"bash\": \"deny\", \"task\": \"deny\"}`. Deny is enforced\n  even under `--auto`; the client never passes `--auto`.",
-      "rule": "Shared-client use, pinned binary/model/format, cwd and input restrictions, permission serialization, and never passing --auto.",
-      "disposition": "mixed-choice-and-mechanics",
-      "code_sites": [
-        {
-          "path": "skills/opencode-ops/scripts/client.py",
-          "anchor": "def run_command("
-        },
-        {
-          "path": "skills/opencode-ops/scripts/client.py",
-          "anchor": "def permission_env("
-        },
-        {
-          "path": "skills/opencode-ops/scripts/client.py",
-          "anchor": "never passes. permission=None"
-        }
-      ],
-      "next": "Keep choices and a minimal client example; remove fixed input constraints and argv/pin descriptions from SKILL.md."
-    },
-    {
-      "id": "permission-defaults",
-      "lines": [
-        31,
-        35
-      ],
-      "excerpt": "Defaults you are restricting from: the `build` agent allows everything.\n`read` is allow except `*.env` files, which are denied; `doom_loop` and\n`external_directory` (any path outside `--dir`) ask. Nothing about the\ndefaults is safe to assume twice: they are quoted from the docs in the\nmanual and re-measured when the version moves.",
-      "rule": "Quoted build-agent permission defaults (allow all, *.env read deny, doom_loop and external_directory ask) and their re-measurement on version change.",
-      "disposition": "needs-enforcement-review",
-      "code_sites": [
-        {
-          "path": "skills/opencode-ops/scripts/client.py",
-          "anchor": "def permission_env("
-        },
-        {
-          "path": "skills/opencode-ops/scripts/client.py",
-          "anchor": "def _parse_outcome("
-        }
-      ],
-      "next": "Verify unattended permission enforcement, including nested ask rules and inherited defaults; permission_env currently only serializes the map. Keep path/tool policy judgments with callers."
-    },
-    {
-      "id": "stream-failures",
-      "lines": [
-        37,
-        46
-      ],
-      "excerpt": "A failure looks like this: exit 1 with a `{\"type\":\"error\"}` event on stdout\ncarrying the provider's message (bad model id), or exit 1 with usage text\nand no JSON at all (bad flag). Exit 0 with no `text` part is a failure too.\n`hole()` names the reason; `run()` raises it as an `OpencodeOpsError` kind.\nBoth use one parsed decision: any error event fails even with exit 0 and\npartial text; otherwise a non-zero exit keeps its code and stderr. Only\nexit 0 with a malformed stream is `protocol`. The exact measured\nclient-origin refusal is `origin-refused`; other process/provider failures\nare `exit`. Quota messages are UNKNOWN on 1.18.35 (2026-10-07), so\n`usage-limit` recognition stays inactive until a message is measured.",
-      "rule": "Exit/error/malformed-stream/payload classification and inactive unmeasured quota detection.",
-      "disposition": "already-in-code-or-interface",
-      "code_sites": [
-        {
-          "path": "skills/opencode-ops/scripts/client.py",
-          "anchor": "QUOTA_MESSAGES ="
-        },
-        {
-          "path": "skills/opencode-ops/scripts/client.py",
-          "anchor": "def _classify("
-        }
-      ],
-      "next": "Rely on the parsed outcome and error report; remove measured exit examples and classification table prose."
-    },
-    {
-      "id": "subagents",
-      "lines": [
-        48,
-        57
-      ],
-      "excerpt": "Subagents run through the `task` tool (`general` has full tool access;\n`explore`/`scout` are read-only). Stop them with `\"task\": \"deny\"` in the\npermission map (object form `{\"task\": {\"*\": \"deny\"}}` also measured).\n\nUnattended runs must leave nothing at `ask`: there is nobody to answer the\ndialog. In a non-interactive `run`, an `ask` is auto-rejected, not queued\n(measured: an outside-`--dir` read fails with \"The user rejected permission\nto use this specific tool call.\" and the run exits 0 without stalling), so\npre-allow every path the run may touch, e.g. `external_directory` for its\ninput/output directories, and deny the rest.",
-      "rule": "Task deny and unattended no-ask constraints.",
-      "disposition": "needs-enforcement-review",
-      "code_sites": [
-        {
-          "path": "skills/opencode-ops/scripts/client.py",
-          "anchor": "def permission_env("
-        },
-        {
-          "path": "skills/opencode-ops/scripts/client.py",
-          "anchor": "def run("
-        }
-      ],
-      "next": "Implement or refuse checkable unattended permission gaps; do not rely on the caller remembering JSON deny grammar."
-    },
-    {
-      "id": "outcomes",
-      "lines": [
-        59,
-        68
-      ],
-      "excerpt": "A caller that owns the process uses `run_command()`, checks `hole()` is\nNone, then calls `read_output()`; the common case is `run()`, which builds\nthe command and uses the same parser and classification.\n\nA returned string means the run completed with answer text, not that the\ntask did: always check the file the task had to write. Every refusal or\nfailure is `OpencodeOpsError`; `report()` is an ERROR line and a NEXT line,\nso do what NEXT says. On a non-zero exit, keep stdout and stderr and do not\nretry blindly: `hole()` names the reason (bad model, bad flag, free-tier\nrefusal), and most of them do not clear on retry.",
-      "rule": "Low-level process parsing order, failure reporting and no blind retry on a non-zero exit.",
-      "disposition": "mixed-choice-and-mechanics",
-      "code_sites": [
-        {
-          "path": "skills/opencode-ops/scripts/client.py",
-          "anchor": "def run("
-        },
-        {
-          "path": "skills/opencode-ops/scripts/client.py",
-          "anchor": "def hole("
-        },
-        {
-          "path": "skills/opencode-ops/scripts/client.py",
-          "anchor": "def report("
-        }
-      ],
-      "next": "Keep process-ownership choice and task postcondition judgment; script owns output parsing and actionable error formatting."
-    }
-  ],
+  "remaining_rules": [],
   "handoff": "Present but enabled=false in registry.toml. The Spec includes it, so inventory and the per-skill lane must include it."
 }

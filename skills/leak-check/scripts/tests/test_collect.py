@@ -162,6 +162,7 @@ def test_review_reject_and_digest(fleet):
     assert bad.returncode == 1 and "became" in bad.stderr
     missing = run(hub, "review", "f-ah-20261004-000002", "--became", "open")
     assert missing.returncode == 1 and "no collected event" in missing.stderr
+    assert run(hub, "digest").returncode == 0
     ok = run(hub, "review", "f-ah-20261004-000001", "--became", "check=scripts/check_x.py")
     assert ok.returncode == 0, ok.stderr
     short = run(hub, "reject", "f-ah-20261004-000003", "--reason", "nope")
@@ -209,6 +210,7 @@ def test_the_appended_line_passes_the_hubs_own_scanner(fleet, tmp_path):
     (hub2 / "historical.jsonl").write_text(historical)
     assert scan_file(hub2 / "historical.jsonl", cwd=clean).returncode == 1
     # Review events inherit the folded name, and --repo accepts the path form.
+    assert run(hub2, "digest", env=home_env).returncode == 0
     ok = run(hub2, "review", "f-ah-20261004-000001", "--became", "open", "--repo", str(clean), env=home_env)
     assert ok.returncode == 0, ok.stderr
     assert events(hub2)[-1]["repo"] == "~/clean"

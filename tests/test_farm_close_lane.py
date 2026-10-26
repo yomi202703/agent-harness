@@ -449,3 +449,21 @@ class CloseLaneClaudeProjectTest(LaneFixture):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AbandonLiveTabsTest(LaneFixture):
+    """f-ah-20261020-153702: an abandon on the session's word killed a worker
+    tab that was still working and six lane commits went with it."""
+
+    def test_abandon_refuses_while_a_worker_tab_is_working(self) -> None:
+        self.unlanded_commits()
+        envelope = {"result": {"kept": [{"run": "r2", "reason": "worker tab wBH:tR is working"}]}}
+        done = subprocess.CompletedProcess([], 0, stdout=json.dumps(envelope), stderr="")
+        with patch.object(self.mod.subprocess, "run", return_value=done):
+            self.assertEqual(self.mod.live_worker_tabs(self.repo, "demo", SCRIPT), ["wBH:tR"])
+        stderr = io.StringIO()
+        with patch.object(self.mod, "live_worker_tabs", return_value=["wBH:tR"]), redirect_stderr(stderr):
+            self.assertEqual(self.run_close("--abandon"), 1)
+        self.assertIn("worker tabs are working: wBH:tR", stderr.getvalue())
+        self.assertTrue(self.worktree.is_dir())
+        self.assertNotIn("closed_at", self.rows()[0])

@@ -34,7 +34,14 @@ def git_text(*args):
     return os.fsdecode(r.stdout).strip() if r.returncode == 0 else ''
 
 
+def failure(reason, move):
+    print(f'ERROR: {reason}')
+    print(f'NEXT: {move}')
+
+
 def enum_error(reason):
+    failure('scan target enumeration failed',
+            'run leak_scan.sh doctor in the target repository, repair the input or Git error, and rerun the scan')
     print(f'GATE: error (走査対象の列挙に失敗 ── {reason})')
     print('  空の列挙を「対象なし」と読むと検査せずに pass になる。repo 外での実行か git の故障を疑う')
     sys.exit(2)
@@ -95,6 +102,7 @@ else:
 expect_n = os.environ.get('LEAK_SCAN_EXPECT_N') or expect_n
 if not raw:
     if expect_n and expect_n != '0':
+        failure('scan target counts disagree', 'repair target enumeration and rerun the same scan; zero hits are not clearance')
         print(f'[SCAN-SET] 列挙 0 件 / 第二経路 {expect_n} 件 ── 照合 NG')
         print(f'GATE: error (走査集合の照合が合わない ── 列挙 0 件に対し第二経路が {expect_n} 件。列挙側の故障で、hit 0 件は clean の意味ではない)')
         sys.exit(2)
@@ -125,6 +133,7 @@ for name, path, label in (('.leak-denylist', deny_repo_path, 'repo denylist'),
                           ('.leak-denyexempt', deny_exempt_path, 'denyexempt')):
     if path and git('-C', top, 'ls-files', '--error-unmatch', name).returncode == 0:
         detail = '.leak-denylist は語そのものが PII' if name == '.leak-denylist' else '語そのものが PII'
+        failure(f'{name} is tracked', f'git rm --cached {name}, add {name} to .gitignore, and rerun the scan')
         print(f'GATE: error ({label} が tracked ── {detail})')
         print(f'  git rm --cached {name} && echo {name} >> .gitignore')
         sys.exit(2)
@@ -198,6 +207,7 @@ if expect_n != '':
     except ValueError:
         _expect = None
     if _expect is not None and _expect != len(records):
+        failure('scan target counts disagree', 'repair target enumeration and rerun the same scan; zero hits are not clearance')
         print(f'[SCAN-SET] 列挙 {len(records)} 件 / 第二経路 {_expect} 件 ── 照合 NG')
         print(f'GATE: error (走査集合の照合が合わない ── 列挙 {len(records)} 件に対し第二経路が {_expect} 件。'
               '列挙側の故障で、hit 0 件は clean の意味ではない)')
@@ -448,12 +458,14 @@ def deny_hits(line):
             yield scope, tlen
 
 if bad_patterns:
+    failure('invalid denylist pattern', 'repair the reported denylist regular expression and rerun the scan')
     print('GATE: error (denylist の pattern が不正 ── 張ったつもりの網が無効になる)')
     for b in bad_patterns:
         print('  ' + b)
     sys.exit(2)
 
 if bad_exempt:
+    failure('invalid deny exemption', 'replace the reported exemption with a literal global term and rerun the scan')
     print('GATE: error (.leak-denyexempt の項目が不正 ── 検出器を無効化しかねない)')
     for b in bad_exempt:
         print('  ' + b)
@@ -490,6 +502,7 @@ def load_allowhome(path):
 
 allow_homes, bad_allow = load_allowhome(allow_repo_path)
 if bad_allow:
+    failure('invalid home declaration', 'repair .leak-allowhome using the reported constraints and rerun the scan')
     print('GATE: error (.leak-allowhome の項目が不正 ── 検出器を無効化しかねない)')
     for entry, why in bad_allow:
         print(f'  {entry}  ── {why}')
@@ -1039,6 +1052,7 @@ def load_dataok(path):
 dataok, bad_dataok = load_dataok(dataok_path)
 dataok_seen = set()   # 走査集合に現れた csv/tsv path(NFC)。stale 判定の分母
 if bad_dataok:
+    failure('invalid data acknowledgement', 'repair .leak-dataok using the reported constraints and rerun the scan')
     print('GATE: error (.leak-dataok の項目が不正 ── 検出器を無効化しかねない)')
     for entry, why in bad_dataok:
         print(f'  {entry}  ── {why}')
@@ -1570,6 +1584,8 @@ if operational_errors:
     for error in operational_errors:
         print('  ' + error)
 if hard:
+    failure(f'private content detected ({hard} hits)',
+            'redact or replace the reported values, keep real data out of Git, and rerun the same scan before committing')
     print(f'GATE: fail (巻き込み危険 {hard} 件 ── 上を redact / placeholder / .gitignore で処置してから commit)')
     if hits['DATAFILE'] or hits['DATAFILE_TEXT']:
         print('  ※ DATAFILE(warn)も併せて確認')
@@ -1580,9 +1596,13 @@ if hard:
 # 列挙はあるのに1件も読めず、かつ理由が方針上のスキップ(binary/submodule)でない ── 全盲の走行。
 # 元の quotePath 欠陥はまさにこの形(全 path が disk に無い)で GATE: pass を出していた。
 if operational_errors:
+    failure('scan could not read all required content',
+            'repair the reported OPERATIONAL-ERROR paths or objects and rerun the same scan')
     print('GATE: error (内容取得不能 ── 上の [OPERATIONAL-ERROR] を見る)')
     sys.exit(2)
 if n_scanned == 0 and n_unread > 0:
+    failure('no enumerated content could be read',
+            'repair the reported UNSCANNED paths or objects and rerun the same scan')
     print(f'GATE: error (列挙 {n_enumerated} 件のうち1件も中身を読めていない ── 検査できていない = 安全ではない)')
     print('  上の [UNSCANNED] を見る。列挙側(git の path 出力)か読み取り側の故障で、0 件 hit は clean の意味ではない')
     sys.exit(2)
