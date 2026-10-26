@@ -1251,7 +1251,11 @@ def worker_brief(root: Path, identity: str) -> str:
 
 
 def direct_next_steps(rows, specs, identity):
-    return sorted((r for r in rows if r["status"] == "open"
+    # A held row, or one another session admitted, is not carried: it waits
+    # for its parent to finish and then starts on its own.
+    session = next((r.get("session") for r in rows if r["id"] == identity), None)
+    return sorted((r for r in rows if r["status"] == "open" and not r.get("hold")
+                   and r.get("session", session) == session
                    and identity in r["depends_on"]
                    and next_step_of(specs[r["spec"]].text) == identity), key=lambda r: r["id"])
 

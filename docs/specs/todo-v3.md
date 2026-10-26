@@ -536,8 +536,10 @@ open lane or carried by one. An earlier TODO not yet admitted takes the later
 work from the writer of its Spec; this mechanism refuses that case.
 
 An open row is R's next step when its dependency and Spec section both name
-R. `direct_next_steps` lists them by id; `next_steps` carries those rows and
-then their own next steps through the whole chain. The dependency prevents
+R. `direct_next_steps` lists them by id, leaving out a held row and a row
+whose `session` differs from R's; `next_steps` carries those rows and
+then their own next steps through the whole chain. A row left out waits for R
+to finish and then starts on its own. The dependency prevents
 independent dispatch while R is unfinished. The generated contract includes
 every carried Spec and its Owned paths, and requires committed Specs. The
 worker brief reproduces each Spec and tells the worker to implement it in the
