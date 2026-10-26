@@ -1,13 +1,234 @@
 {
   "skill": "herdr-ops",
-  "status": "reviewed-clear",
-  "reviewed_sha256": "dcf83db1d53d0b4a57c5699460d236adbe916abef554bf34f26591b92be7a739",
+  "status": "prose-remains",
+  "reviewed_sha256": "d1b11b5a97a52470d9a1d1aa2f66fc9d809d7122f48afbc1a8ea5cd9d91f957e",
   "caller_choices": [
-    "Choose whether visible, resumable delegation fits the task; delegate inspection, implementation, retries and tests while retaining session judgment and reporting.",
-    "Choose assignments, scope, reader/writer role, worker family and a bare worker, full round or orchestra.",
-    "Answer within session authority and resolve input or approval externally; reserve Spec changes, undelegated acts, landing and irreversible acts for the owner.",
-    "Judge concrete defects against the Spec or an existing contract, verify handed items on the current branch, and decide closure, semantic repeats and the next fix approach.",
-    "Handle exhausted rows and repeated findings within session authority; choose meaningful next work and explain validated evidence for an owner landing proposal."
+    "Choose worker assignments, writer/reviewer family, scope and whether a bare worker or a full round suits the task.",
+    "Answer worker questions within session authority; resolve approval/input externally and reserve landing/irreversible acts for the owner.",
+    "Judge findings and fix approach; assess whether a reported defect remains before treating it as a recurrence.",
+    "Choose meaningful next work from the validated result."
   ],
-  "remaining_rules": []
+  "remaining_rules": [
+    {
+      "id": "controller-boundary",
+      "lines": [
+        18,
+        18
+      ],
+      "excerpt": "The owner talks to you; workers you start on herdr do the work. You discuss, brief, review and report — no file reads, retries or test output in this context. Scripts pin herdr 0.9.0 / protocol 22 and refuse other versions.",
+      "rule": "Controller no-file-read policy and herdr/protocol pin.",
+      "disposition": "mixed-choice-and-mechanics",
+      "code_sites": [
+        {
+          "path": "skills/herdr-ops/scripts/pin_check.py",
+          "anchor": "VERB = \"pin_check\""
+        },
+        {
+          "path": "skills/herdr-ops/scripts/deny_delegation.py",
+          "anchor": "permissionDecision"
+        },
+        {
+          "path": "skills/herdr-ops/scripts/deny_herdr_commands.py",
+          "anchor": "def decide("
+        }
+      ],
+      "next": "Keep controller task judgment; inspect actual hooks before removing enforceable restrictions and rely on pin_check for the pin."
+    },
+    {
+      "id": "held-by-code",
+      "lines": [
+        22,
+        26
+      ],
+      "excerpt": "- `spawn.py --env KEY=VALUE` is repeatable, confirms exports before agent start, refuses credential and `HERDR_*` keys, and records keys only in the ledger, trace and stdout.\n\n- Session hooks: `deny_delegation.py` refuses `Agent`, `Task` and `Workflow`. `deny_herdr_commands.py` refuses server-wide calls, splits, workspace creation/closure, machine dispatch and any herdr group or leaf without arguments. Its header lists the denied calls; `--help` passes. Use `pending.py` to list your workers.\n- Scripts print one JSON line, capped at 1024 bytes (overflow at `detail_path`); validated `review_summary.py` envelopes retain all findings within 4096 bytes. An error carries `code`, `message` and `next`: do what `next` says.\n- `HERDR_ENV=1` is required; `pin_check.py` refuses versions off the pin. `cleanup.py` closes only its ledger's tabs. Scratch goes by script, records stay (`scratch.py`): a run spawned into a farm lane is cleaned when `close_lane.py` closes the lane, which a landing by `integrate.sh` does itself; any other run a week after its cleanup, by the sweep `cleanup.py` runs. `deliver.py` and `wait_report.py` stop on `blocked`; `wait_any.py` batches it. Completion is the report file (tmp-then-rename) alone, never `--wait`, `agent wait` or `agent read`.",
+      "rule": "Environment exports, forbidden tool/command hooks, output caps, required environment, cleanup ownership, scratch and report completion.",
+      "disposition": "already-in-code-or-interface",
+      "code_sites": [
+        {
+          "path": "skills/herdr-ops/scripts/spawn.py",
+          "anchor": "def parse_environment("
+        },
+        {
+          "path": "skills/herdr-ops/scripts/_common.py",
+          "anchor": "def emit_error("
+        },
+        {
+          "path": "skills/herdr-ops/scripts/_common.py",
+          "anchor": "def require_herdr_env("
+        },
+        {
+          "path": "skills/herdr-ops/scripts/_reports.py",
+          "anchor": "def complete("
+        }
+      ],
+      "next": "Remove the Held by code catalogue; preserve JSON stdout while adding the required ERROR/NEXT stderr contract at common error boundaries."
+    },
+    {
+      "id": "answer-report-boundary",
+      "lines": [
+        30,
+        32
+      ],
+      "excerpt": "- `needs_decision` is your turn within the authority tiers of the global layer: answer it yourself and report; `blocked` returns input or permission approval to you, which you resolve externally and never by approving a permission prompt automatically; the owner decides Spec changes, undelegated acts and landing. Repeated left_behind findings and exhausted rows are the session's to handle. Never answer with `send-keys`.\n- Merging is the owner's act. Report branch, worktree, verdict, checks, diffstat and findings; worktrees survive tab cleanup.\n- A worker's shell is outside the hook; the brief `deliver.py` composes carries the same list to it.",
+      "rule": "Never answer through send-keys; named report fields and worker-shell restrictions alongside authority judgment.",
+      "disposition": "needs-enforcement-review",
+      "code_sites": [
+        {
+          "path": "skills/herdr-ops/scripts/deliver.py",
+          "anchor": "def send_prompt("
+        },
+        {
+          "path": "skills/herdr-ops/scripts/deny_herdr_commands.py",
+          "anchor": "def decide("
+        },
+        {
+          "path": "skills/herdr-ops/scripts/review_summary.py",
+          "anchor": "def parse_report("
+        }
+      ],
+      "next": "Keep session authority choices; verify the no-send-keys boundary and generated brief/report checks in code before reducing these instructions."
+    },
+    {
+      "id": "rounds-answers",
+      "lines": [
+        42,
+        99
+      ],
+      "excerpt": "One invocation runs one round; writer kind defaults to codex\n(`--writer-kind claude` reverses the pair). Loop round 1 spawns a writer, closes\nits pane, then a fixing reviewer; every later round spawns only the fixing\nreviewer, as a writer in the lane worktree, handed the previous round's open\nitems. Use the same round directory for revision rounds;\na caller that moves rounds across directories passes `--round-offset` (rounds\nalready spent) so the loop round stays counted.\nThe row must be open in the worktree's `docs/TODO.jsonl`; both briefs name that\nqueue and its decision-unit directory. There is no caller-written task file.\n`deliver.py --resolve-key` accepts only a verbatim quotation from the worker's\nTODO row or its named decision unit (located by ledger `cwd` and `task_id`).\nIf those records do not answer the question, ask the owner and pass their exact\nwords with `--owner-answer`; the durable answer marks them as the owner's.\nBefore any keyed answer is sent, `deliver.py --resolve-key` durably saves its\nquestion revision, monotonic per-question sequence, stable answer id and exact\ntext in `answer-<id>.json`. The highest sequence is the latest accepted answer;\nrepeating its text reuses its id, even when revisions share a timestamp.\nThat record answers the question even if no send or receipt ever happens.\nIf recording fails, nothing is sent. Every send and replay carries the same id\nand text and tells the worker to acknowledge an applied id without applying it\ntwice. Receipts are evidence only; their failure never reopens a question.\nRecorded answers reach the next generated brief. `--answer-id <id>` replays an\nexisting record. Recovery reads the worker's final report and status file first.\nA finished worker advances without any pane send, even if its pane is gone.\nOnly an unfinished living worker receives a replay of the latest answers; a\ngone worker with no report is, outside a recorded outage or sleep, `died`\nbefore the counted retry and `exhausted` when that retry is spent; a replacement receives the records\nin its brief.\nRecovery follows the persisted `stop_state` in the round record.\n`needs_decision` returns exit 12 and accepts `--resume` after the recorded\nquestion revision has a durable answer. A herdr `blocked` worker also returns\nexit 12, with stop state `blocked`; resolve its input or approval externally,\nthen `--resume` rechecks it without sending permission approval or spending a\nretry. Resume uses completion evidence first, then replays only if work is\nunfinished.\nWorker observations share one normalizer and one recovery policy: a vanished\nledger-bound worker is never a terminal bad target, including during brief\ndelivery to a replacement. The round record saves the normalized `failure_event`\nwith its stop state; the policy uses the persisted retry count.\nRecoverable delivery failures outside a recorded outage or sleep use that shared\npolicy: `died` if the retry is unspent, `exhausted` if spent, both exit 2. Only `died` permits the one counted\n`--retry` on the same record and round number. A controller lost without an\noutcome follows that retry path too. Retry preserves commits and completed\nwriter work, and closes every tab in the round's ledger before a replacement\nspawn. Failures overlapping recorded network outages or sleep return exit 2 with\n`infrastructure_hold`; after recovery `--retry` rechecks the existing report and\nworker without spending the normal retry. A live attempt is preserved. Temporal\noverlap does not establish a cause. Writer/reviewer deadlines exclude the union of those recorded intervals; local\ncommand and herdr call timeouts keep their limits.\n`exhausted` (the retry is spent) and `terminal` (a named cause an answer\nor retry cannot fix) return exit 2 and accept neither recovery flag; the session\nhandles exhausted rows. `--timeout-ms` defaults to 3600000 per writer/reviewer;\ntimeout recovery does not allocate a new round.\nExit 0 means done, 10 changes-needed, 11 blocking (failing acceptance\nincluded), 12 needs_decision or blocked, 14 left_behind for the session, 2 an error/refusal. Follow `detail_path` for the complete record when stdout overflows.\nFor bare workers, parallel assignments or recovery outside a completed round,\nuse spawn/deliver/wait/cleanup directly; read `reference/ops/multiwait.md` for\nbatches, re-arm, ack and keyed answers. `wait_report.py` is diagnostic only.",
+      "rule": "Round assignment, durable answers/replay, retry budget, infrastructure holds, deadlines, exit codes and wait_report.py as diagnostic only.",
+      "disposition": "already-in-code-or-interface",
+      "code_sites": [
+        {
+          "path": "skills/herdr-ops/scripts/round.py",
+          "anchor": "def drive("
+        },
+        {
+          "path": "skills/herdr-ops/scripts/round.py",
+          "anchor": "def resume_ready("
+        },
+        {
+          "path": "skills/herdr-ops/scripts/deliver.py",
+          "anchor": "\"answer_record\""
+        },
+        {
+          "path": "skills/herdr-ops/scripts/_worker_failure.py",
+          "anchor": "INFRASTRUCTURE_HELD = "
+        },
+        {
+          "path": "skills/herdr-ops/scripts/wait_report.py",
+          "anchor": "VERB = \"wait_report\""
+        }
+      ],
+      "next": "Move deterministic process descriptions to executable help; remove stale v2 quotation/owner-answer descriptions while preserving current Spec behavior."
+    },
+    {
+      "id": "readers-writers",
+      "lines": [
+        103,
+        121
+      ],
+      "excerpt": "`round.py` spawns a writer with `--write` on the supplied lane in loop round 1\nonly, closes that pane, then spawns the fixing reviewer of the opposite family\nwith `--write` there; it fixes, commits and reports only what it left unfixed.\nAfter it, `review_summary.py` validates the report, `outside_check.py` runs the\nread-only outside check on the reviewer's last commit (bare Opus on odd loop\nrounds, ChatGPT on even; ChatGPT gets row, authority, referenced documents\nand diff with context; bare Opus gets row, authority, changed names and a\nshort diff, and reads the judged commit's tree itself with Read and Glob,\nplus web search and arXiv, no GitHub), then\nthe row's acceptance runs in the worktree. Both outside check families verify\nthe Spec and find bugs: Spec to code (required behaviour is present), code to\nSpec (added behaviour follows the Spec or an existing contract), and code to\nexisting behaviour (working paths remain working). Each finding cites the Spec\nand the code. Internal code is not rejected merely because the Spec does not\nname it. The fixing reviewer searches changed sites and the paths they reach\nthoroughly, fixes within scope, and looks elsewhere only by choice. ChatGPT's\nshared client carries the whole prompt by file; the preflight measures its returned argv and inherited\nenvironment, so oversized material can pass while OS transport limits still\nfail closed. An incomplete or unreadable check",
+      "rule": "Writer/reviewer sequencing and outside-check family/material routing.",
+      "disposition": "already-in-code-or-interface",
+      "code_sites": [
+        {
+          "path": "skills/herdr-ops/scripts/round.py",
+          "anchor": "def roles("
+        },
+        {
+          "path": "skills/herdr-ops/scripts/round.py",
+          "anchor": "def outside_check("
+        },
+        {
+          "path": "skills/herdr-ops/scripts/outside_check.py",
+          "anchor": "def material_sections("
+        }
+      ],
+      "next": "Remove repeated orchestration implementation; retain decisions about the meaning of a defect."
+    },
+    {
+      "id": "material-recovery",
+      "lines": [
+        122,
+        124
+      ],
+      "excerpt": "stops the round as `died`, or as `infrastructure_hold` when it overlaps a recorded\noutage or sleep and is not a settled answer. `--retry` reruns the check once,\nspending the one retry only after `died`.",
+      "rule": "Recovery and outside-material protocol details.",
+      "disposition": "needs-enforcement-review",
+      "code_sites": [
+        {
+          "path": "skills/herdr-ops/scripts/round.py",
+          "anchor": "def prepare_retry("
+        },
+        {
+          "path": "skills/herdr-ops/scripts/outside_check.py",
+          "anchor": "def requested_sections("
+        }
+      ],
+      "next": "Review overlapping recovery/material prose by paragraph before removing it; code owns transport/retry behavior."
+    },
+    {
+      "id": "outside-material",
+      "lines": [
+        125,
+        141
+      ],
+      "excerpt": "Outside answers include `need`, an array of exact repository-relative file\npaths. Nonempty requests keep findings provisional; the orchestrator sends the\nfull requested text at the judged commit in the same conversation (ChatGPT\nreply, Opus resume with the same read-only limits); a path that is not tracked\ntext there is answered as unavailable. A request for a path that conversation\nalready received stops the check; a path another conversation received is\nserved again, and an over-budget request splits unless every path in it was\nalready sent or answered in the conversations it continues and every tracked one\namong them was already served again by a split, which stops the check. As each part on main, every conversation has the\nwhole `--timeout-ms`, spent across its turns. The 100,000-byte\nconversation budget counts UTF-8 prompts and responses; a first message packs to\nhalf of it; larger initial or requested material goes into separate\nconversations with shared context and whole files, never truncated. Indivisible\nsections may exceed the packing target. Every part must complete with no\nfurther requests; a conversation that split is recorded complete only for its\nsplit, since its own last answer still asked for material. `rally.json` links every turn's material, answer, requests and\nconversation id under the round's outside-check directory.",
+      "rule": "Requested file material, complete text, budget splitting and rally bookkeeping.",
+      "disposition": "already-in-code-or-interface",
+      "code_sites": [
+        {
+          "path": "skills/herdr-ops/scripts/outside_check.py",
+          "anchor": "rally.json"
+        }
+      ],
+      "next": "Use outside_check.py for the request/budget protocol and remove the duplicated material transport narrative."
+    },
+    {
+      "id": "closures-repeats",
+      "lines": [
+        142,
+        175
+      ],
+      "excerpt": "Handed items are verified on the current branch. The fixing reviewer closes\neach as fixed, already resolved, wrong or out of scope with a one-line reason\nusing `closed: R:I <disposition>: <reason>`. `review_summary.py` returns these\nas `closed_items`; `round.py` saves them and excludes closed defects from later\nbriefs and finding registries, keeping history on disk. A fresh confirmation\nthat the defect remains overrides a closure.\nOpen items are reviewer findings, outside findings, failing acceptance tests\nwith their output and a dirty worktree; done (exit 0) needs one commit with a\ncomplete check, no finding, passing acceptance and no open item. It closes\nonly that round's tabs. The worktree survives. Read its validated result, never\nrun `git diff` on a writer branch or read raw test output. Choose another round\nfor `changes-needed` or `blocking`. The reviewer marks follow-ons of earlier\nfindings with `same_theme_as: R:I <label>`, the label left_behind (the earlier\ndefect is still there), introduced (a new defect the fix created) or moved (the\nearlier defect at another site); an unlabelled mark is refused. The record keeps\nid and label beside exact path/line `prior` links and counts marked findings in\n`repeats`. Use left_behind only after confirming the defect is still there.\nEvery left_behind on an item exits 14, including a second or later occurrence:\nthe next round is refused until the orchestrator passes a\nnew reviewer brief as `--approach-brief FILE`: a non-empty JSON array of\n`{\"item_id\":\"R:I\",\"quote\":{\"file\":\"docs/decisions/units/UNIT.md\",\"text\":\"verbatim passage\"}}`.\nEach id must be handed to this reviewer, and each quotation must occur in the\nnamed file, either `docs/TODO.jsonl` (that row only) or its decision unit.\nFree text and additional fields are refused by `round.py`.\nChanges to the session's approach happen outside\n`round.py`; Spec changes need the owner. Repeated left_behind on the same item\nrequires another session approach brief. An introduced or moved repeat is the caller's next round.\nAfter exit 0, `--rejoin-main COMMIT` starts the next fixing-reviewer round to\nmerge that main commit, resolve conflicts and pass earlier overlapping rows'\nacceptance before another landing request. It cannot be combined with\n`--resume`, `--retry` or `--approach-brief`. The task comes from git and the\nlanded contracts; it uses the usual review and outside check, and no new writer.\nQuestions return to the caller without an answer or tab cleanup; inspect the\nrecord and ledger before continuing. Landing on main is the owner's act.",
+      "rule": "Closure/repeat labels, report validation, exit 14/approach-brief admission, clean acceptance, and --rejoin-main admission and its refusal with --resume, --retry or --approach-brief.",
+      "disposition": "mixed-choice-and-mechanics",
+      "code_sites": [
+        {
+          "path": "skills/herdr-ops/scripts/review_summary.py",
+          "anchor": "def parse_report("
+        },
+        {
+          "path": "skills/herdr-ops/scripts/round.py",
+          "anchor": "def approach_entries("
+        },
+        {
+          "path": "skills/herdr-ops/scripts/round.py",
+          "anchor": "def acceptance("
+        },
+        {
+          "path": "skills/herdr-ops/scripts/round.py",
+          "anchor": "if args.rejoin_main and (args.resume or args.retry or args.approach_brief"
+        }
+      ],
+      "next": "Keep the judgment whether a defect holds and what approach to take; leave syntax, labels and recovery flag refusal to the scripts."
+    },
+    {
+      "id": "read-next",
+      "lines": [
+        181,
+        190
+      ],
+      "excerpt": "- Before a writer: `reference/ops/readers-writers.md`, then `reference/ops/recipe-writer.md`.\n- Before `--kind codex` or `claude`, or a `--model`/`--effort` question: `reference/ops/recipe-kinds.md`.\n- For a writer brief: `reference/recipes.md` (a1); add `deliver.py --writer`.\n- For more on an error: `reference/ops/refusals.md`, then `reference/recipes.md` (b).\n- On `needs_decision`/`worker_blocked`, or after a restart or compaction: `reference/ops/mid-task-restart.md`; run `pending.py` first.\n- For other flags or hot-path reasons: `reference/ops/hot-path.md`.\n- Before an orchestra: `reference/ops/orchestra.md`, `reference/recipes.md` (a2).\n- After pin mismatch, upgrade or script change: `reference/recipes.md` (c); `reference/ops/read-next-full.md` for `smoke_live.py`.\n- On a stuck pane: `reference/model.md` §5, then `reference/contract-0.9.0.md`.\n- When unsure a call is yours: `reference/ops/judgment.md`.",
+      "rule": "Long conditional reference routing table substitutes prose manuals for runtime guidance.",
+      "disposition": "needs-enforcement-review",
+      "code_sites": [
+        {
+          "path": "skills/herdr-ops/scripts/_common.py",
+          "anchor": "NEXT_DEFAULT"
+        }
+      ],
+      "next": "Retain only pointers requiring caller judgment; put detectable error-specific reading instructions in runtime NEXT messages."
+    }
+  ]
 }
