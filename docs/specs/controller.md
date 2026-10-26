@@ -96,7 +96,8 @@ This Spec moves that work into a script. The main session and the owner remain o
    - **2 with `exhausted`, first time:**
      1. Set `continued: true`, with `round_dir` `<main>/_dev/farm/rounds/L-c1` and `offset` equal to the rounds spent.
      2. Run the next round there.
-   - **A second `exhausted`, any `terminal`, or a refusal with no record:** escalate to the session with the refusal JSON from stdout as evidence, and stop the driver.
+   - **A second `exhausted`:** escalate to the session with `resume_kind` `exhausted`, set `state: "waiting"`, and stop.
+   - **Any `terminal`, or a refusal with no record:** escalate to the session with the refusal JSON from stdout as evidence, and stop the driver.
    - **`round_busy`:** another driver or an orphan `round.py` holds the round. The driver exits without escalating.
    - **12:** escalate the question (item 6), set `state: "waiting"` with the item id, and stop.
    - **14:** escalate to the session with `left_behind_items`, set `state: "waiting"`, and stop.
@@ -157,7 +158,8 @@ This Spec moves that work into a script. The main session and the owner remain o
 10. **Answers and resume.** `controller.py answer --id ID --text W` records W on an ESCALATION item with `resolve-input` semantics, then calls `run`. On a session item, W given with `--text` must be a verbatim quotation from a file tracked at the lane base; W given with `--owner-words` is the owner's own words on a decision the owner made, copied verbatim, and is not held to a quotation. It refuses LANDING items and refuses an item assigned to another session before writing an answer or changing queue or lane state. Items without `session` remain answerable by any caller. On the next pass, the lane's driver resumes:
     - **Exit 12:** W is delivered with `deliver.py --resolve-key <question_key>`, adding `--owner-answer` when the item's recipient is the owner or W was given with `--owner-words`. Then the round runs with `--resume`. `deliver.py` refuses any other text, so an answer cannot widen the lane: the controller never edits a contract. A file outside Owned paths that a worker then edits is refused by `integrate.sh`'s path gate.
     - **Exit 14:** W must name an approach-brief file, and the next round runs with `--approach-brief W`.
-    - **Start-check stop, refused open, second exhausted, terminal, or environment stop:** nothing resumes. The session fixes the Spec or the lane, and the next trigger picks the row up.
+    - **A later `exhausted`:** any answer continues the lane in the next free `L-cN` directory, keeping its branch, worktree and commits, and adds the rounds spent there to `offset`.
+    - **Start-check stop, refused open, terminal, or environment stop:** nothing resumes. The session fixes the Spec or the lane, and the next trigger picks the row up.
 
 11. **Plan.** `controller.py plan` takes no lock, writes nothing, and prints one JSON object with these keys:
     - `start`: the ready rows belonging to the caller (or without `session`) that the start check passes, in ready order, each `{"row", "lane"}`. Lane names are distinct, match `[a-z0-9]+([-.][a-z0-9]+)*`, and name no existing registry lane.
