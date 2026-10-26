@@ -1632,6 +1632,21 @@ def execution_header(text: str, *, paths: list[str], acceptance=None) -> str:
     return "".join(f"## {h}\n\n{values[h]}\n\n" for h in HEADINGS) + "## Source text\n\n" + text
 
 
+def bind_acceptance_placeholder(text: str, identity: str) -> str:
+    """Bind only the placeholder invocation, never a program quoting it."""
+    command = command_line(sections(text)["Acceptance"])
+    argv = shlex.split(command)
+    if len(argv) != 5 or argv[:4] != ["python3", "scripts/todo_v3.py", "acceptance-missing", "--row"]:
+        return text
+    replacement = f"python3 scripts/todo_v3.py acceptance-missing --row {identity}"
+    headers = header_positions(text)
+    for index, (name, start, body) in enumerate(headers):
+        if name == "Acceptance":
+            end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
+            return text[:body] + text[body:end].replace(command, replacement) + text[end:]
+    return text
+
+
 def register_input(root: Path, identities: list[str], kind: str, decision: str,
                    recommendation: str, evidence: list[str]):
     if kind not in INPUT_TYPES:
@@ -1903,7 +1918,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         completed_investigation(root, investigation)
     original = file_text(root, path)
     prepared = execution_header(original, paths=derived_owned_paths(root, ownership_text(original)),
-                                acceptance=acceptance)
+                                acceptance=acceptance or "python3 scripts/todo_v3.py acceptance-missing --row PENDING")
     spec = read_spec(root, path, {path: prepared})
     validate_owned_paths(root, spec.owned_paths, ownership_scope(prepared))
     queue = root / QUEUE
@@ -1966,6 +1981,8 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         # All dependencies already exist in the validated graph, so none
         # can reach this new row. Check before claiming an id or writing files.
         identity = allocate_id(rows, root=root)
+        prepared = bind_acceptance_placeholder(prepared, identity)
+        spec = read_spec(root, path, {path: prepared})
         row = new_row(identity, path)
         row["depends_on"] = dependencies
         if session := os.environ.get("CLAUDE_CODE_SESSION_ID"):
