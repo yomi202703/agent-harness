@@ -158,6 +158,8 @@ Settling how several main sessions share agent-harness in general (row t-ah-2026
 
 On 2026-10-26 the owner abandoned lane 160327-1, whose queue still showed this row waiting on the owner and so could not start another round. Its implementation is kept on branch `keep/160327-1` (282634e5) and can be merged into the next lane instead of being rebuilt.
 
+On 2026-10-26 the owner abandoned lane 160327-2 so that the next lane starts from a main carrying the corrected Acceptance (cae675bb). Its implementation is kept on branch `keep/160327-2` (34fddef5) and can be merged into the next lane instead of being rebuilt. Its last outside check (loop round 5) reported: when session A admits or releases a row while session B's `run` holds the lock, the rerun pass runs under B's session id and skips A's row (harness/farm/controller.py `run` and `pass_once`).
+
 Owned paths re-derived on readmission: Lane 160327-1 was abandoned; re-derive ownership before a new lane opens.
 
 ## Source text
