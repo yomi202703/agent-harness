@@ -674,25 +674,32 @@ def outcome(code, stdout, stderr, last_message_path=None, *, structured=True):
     if events is None:
         raise CodexOpsError("protocol", "a stdout line is not JSON", run)
     failure, pending, completed = "", "", False
+    reports = {}  # the whole failing event, whose code may hold what message omits
     for event in events:
         kind = event.get("type")
         if kind == EVENT_THREAD and isinstance(event.get("thread_id"), str):
             run.thread_id = event["thread_id"]
         elif kind == EVENT_TURN_FAILED:
             failure = _error_text(event.get("error")) or kind
+            reports["failure"] = json.dumps(event)
         elif kind == EVENT_ERROR:
             pending = _error_text(event.get("message") or event.get("error")) or kind
+            reports["pending"] = json.dumps(event)
         elif kind == EVENT_TURN_COMPLETED:
             pending, completed = "", True
+            reports.pop("pending", None)
             if isinstance(event.get("usage"), dict):
                 run.usage.append(event["usage"])
     err_tail = " | ".join([l for l in run.stderr.splitlines()
                            if l.strip() and STDIN_NOTICE not in l][-3:])[:400]
     text = failure or pending or (err_tail if code else "")
-    seen = run.stdout + run.stderr
+    # Only codex's own failure reports are read: items quote whatever the task
+    # read, so a phrase there says nothing about the run (f-ah-20261026-132650).
+    # 0.164.0 reports a missing sign-in as a 401, not "Not logged in" (measured 2026-10-27).
+    seen = "\n".join([*reports.values(), run.stderr])
     if "hit your usage limit" in seen:
         raise CodexOpsError("usage-limit", text or "plan allowance spent", run)
-    if "Not logged in" in seen:
+    if "Not logged in" in seen or "401 Unauthorized" in seen:
         raise CodexOpsError("auth", "codex is not signed in", run)
     if "invalid_json_schema" in seen:
         raise CodexOpsError("schema-refused", text[:400], run)
