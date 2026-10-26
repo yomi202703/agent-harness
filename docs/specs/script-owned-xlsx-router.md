@@ -37,6 +37,10 @@ Do not change another skill, `skills/herdr-ops/scripts/non_grill_inventory.py`, 
 
 Apply docs/specs/todo-v3.md: decide implementation details, follow existing code, and report choices. Only landing, irreversible acts and recurrence require the owner.
 
+## Execution notes
+
+Reconciliation ae34a699a3cd8187313d5a292efe762a1d86a562 t-ah-20261025-160326 DONE: Landed 160326-1 at 45388fb80a8ad9e9df3707c4fd7e58c8661485a6
+
 ## Source text
 
 Child of t-ah-20261015-213020, split by the owner's answer 「仕様を分ける」 (2026-10-25) to escalation e8a675acb7fffce00df5. Parent Source text (excerpt): Apply the chatgpt-app and codex-ops principle to every skill outside the grill family (owner 2026-10-05 「同じ方針を当てはめましょう grill系以外の全てのskillで」; d-ah-20261003-092159, d-ah-20261003-101812): whatever a script can detect, enforce or refuse leaves SKILL.md for code; a failure prints an ERROR line and a NEXT line naming the move; SKILL.md keeps only the choices the calling agent alone makes, in English. ... each skill then gets its own lane row from that inventory.

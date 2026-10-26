@@ -1,91 +1,69 @@
 #!/usr/bin/env python3
-"""Run a round's read-only outside check on one commit (d-ah-20261010-161500 R2).
+"""Run a round's outside check on one judged commit.
 
 Required: --worktree --base --commit --row --round --out-dir.
-V3 rows supply their Spec; --unit is needed only for legacy/v2 rows.
-The client is fixed by the loop round: odd rounds a bare Opus, even rounds
-ChatGPT (round 1 Opus, round 2 ChatGPT, then alternating). Neither has
-earlier context. The first message holds the row, implementation authority,
-referenced documents and diff with surrounding context. Answers name further
-repository paths in `need`; their complete text comes from the judged commit,
-in the same conversation. Opus resumes its session with identical read-only
-limits; ChatGPT replies to its issued conversation id. Findings become final
-only after an answer has complete=true and need=[]. A request for a path the
-same conversation received stops as incomplete, as does an over-budget request
-whose every tracked file the conversations it continues received and a split
-already served again. Every prompt, answer, request and session id is saved.
-Each conversation, like each part on main, has the whole --timeout-ms.
+Odd loop rounds use bare Opus; even loop rounds use a shell-less Codex.
+Both verify the Spec and find bugs, with no earlier context. Opus reads a
+tracked-tree snapshot through Read and Glob and has WebSearch and WebFetch;
+GitHub WebFetch domains and every other tool, including Bash, are refused.
+Codex has native live web search/fetch and receives repository material in
+messages, never through a shell. It runs in an empty directory inside its
+conversation directory, whose empty .git marker stops AGENTS.md discovery.
 
-The conversation budget counts UTF-8 prompt and response bytes. A first
-message packs to half of its 100,000 bytes, leaving room for answers and
-further material; past that, material starts separate conversations, each repeating the shared row,
-authority and diff; requested files are packed whole, without truncation, as
-on main (d-ah-20261019-215321). Indivisible header/file sections may exceed the
-packing target. Every split must finish; identical final findings combine once.
+Codex's first message holds the row, authority, named documents and a diff
+with 20 lines of context. Its need rally supplies whole files or glob matches
+(names only) from the judged commit, resuming the same thread each turn.
+First messages pack to FIRST_MESSAGE_TARGET_BYTES. The conversation budget
+counts UTF-8 prompt and answer bytes; whole material exceeding it splits into
+fresh conversations that repeat shared context. Every split must finish;
+identical final findings combine once. Repeated material requests stop the
+check. Each conversation gets the whole --timeout-ms.
 
-The bare agent runs `claude -p` in a snapshot of the judged commit's tracked
-tree (`git archive`, no .git) with Read and Glob, which reach only that
-directory, and WebSearch and WebFetch limited to the arXiv API; no other tool,
-no subagent, no settings, MCP servers, CLAUDE.md discovery or slash commands;
-GitHub is withheld until a check enforces its limit on every request. Opus is
-sent only the row, authority, changed file names and a 3-line-context diff, in
-one conversation; it reads every other file itself. Opus receives its complete
-prompt over stdin.
-ChatGPT is the chatgpt-app client as configured: the send, then the fetch by
-its issued id; no model is set. The transport preflight measures the returned
-command's argv and its inherited environment, independently of material size.
-The shared client carries the prompt in a file. An argv-prompt client fails
-closed at the OS limit with byte counts; a prompt-file client passes the same
-preflight for oversized material. Its argv and environment remain subject to
-OS limits; material is never truncated.
+Opus gets the row, authority, named documents and a short-context diff over
+stdin, reads the rest itself, and resumes with identical tool limits. Its
+snapshot has no .git; settings, MCP servers, instruction discovery, slash
+commands and delegation are disabled.
 
-The answer must be the JSON object of SCHEMA with `complete` true. A client
-that fails, times out or answers `complete` false without further requests is
-`outside_incomplete`; an answer that cannot be parsed into that shape is `outside_unreadable`.
-Both are machinery errors that stop the loop and are never read as no
-findings (R6). Findings come back in review_summary's finding shape.
+Any command_execution item in a Codex turn fails closed as outside_incomplete.
+Client errors and unfinished answers are outside_incomplete; unreadable JSON
+or invalid answer shapes are outside_unreadable. These machinery errors stop
+the loop and never mean no findings. needs_of and findings_of validate every
+answer. Prompts, answers, requests and session ids are saved.
 
-Test seams: HERDR_OPS_CLAUDE_BIN names the claude binary and
-HERDR_OPS_CHATGPT_ASK the ask.py the client runs; run_process is the one
-process boundary.
+Test seams: HERDR_OPS_CLAUDE_BIN selects the claude binary; run_process is
+Opus's process boundary and codex_client.run_exec is Codex's shared client.
 """
 from __future__ import annotations
 
 import argparse
-import errno
-import importlib.util
+import fnmatch
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import time
 import uuid
 
 import _common as C
 import _worker_failure as F
+import codex_client as cx
 
 VERB = "outside_check"
-SCRIPTS = Path(__file__).resolve().parent
-CHATGPT_CLIENT = SCRIPTS.parents[1] / "chatgpt-app/scripts/client.py"
 DEFAULT_TIMEOUT_MS = 30 * 60 * 1000
-CONVERSATION_BUDGET_BYTES = 100_000
+# Sized for Codex, not ChatGPT's paste: gpt-6.1-sol holds about 475000 tokens
+# (codex-manual.md), and 1 MB of text stays near half of that (owner, 2026-10-27).
+CONVERSATION_BUDGET_BYTES = 1_000_000
 # A first message packs to half the budget, leaving the rest of the
 # conversation for its answers and further material.
 FIRST_MESSAGE_TARGET_BYTES = CONVERSATION_BUDGET_BYTES // 2
-# A prompt target for the app's insertion/check stage, independent of
-# argv/CDP transport limits. The owner chose 450,000 bytes (d-ah-20261019-170502):
-# every recorded send of 595,459 characters or more got no saved conversation
-# id, and every settled one was at most 463,793 characters.
-# Count the review instructions too. An indivisible header plus file may
-# exceed this target: send it alone rather than drop or cut any material.
-CHATGPT_PROMPT_TARGET_BYTES = 450_000
 OPUS_TOOLS = "WebSearch,WebFetch,Read,Glob"
 # Read and Glob are allowed by default inside the working directory only;
 # dontAsk refuses every path outside it (measured 2026-10-24).
-OPUS_ALLOWED = ("WebSearch", "WebFetch(domain:export.arxiv.org)")
+OPUS_ALLOWED = ("WebSearch", "WebFetch")
 OPUS_DIFF_CONTEXT = 3
-# GitHub is withheld outright; every other fetch is refused by dontAsk.
+# GitHub fetch domains remain withheld; other web fetches are allowed.
 OPUS_DISALLOWED = ("Agent", "Task", "Bash", "Edit", "Write", "MultiEdit", "NotebookEdit",
                    "Grep", "Skill", "TodoWrite", "WebFetch(domain:github.com)",
                    "WebFetch(domain:api.github.com)", "WebFetch(domain:raw.githubusercontent.com)",
@@ -106,30 +84,6 @@ class Incomplete(Exception):
         super().__init__(message)
 
 
-CHATGPT_TRANSPORT_NEXT = ("The chatgpt-app prompt-file route is required when the prompt is in argv. "
-                          "Keep this check incomplete without spending a round. "
-                          "If --prompt-file is already in use, inspect the argv and inherited environment "
-                          "byte counts and reduce oversized options or environment entries before retrying.")
-
-
-class TransportLimit(Incomplete):
-    """The returned argv or inherited environment exceeds OS capacity; never cap material."""
-
-    def __init__(self, text, message, command):
-        limit = os.sysconf("SC_ARG_MAX")
-        argv_bytes = sum(len(os.fsencode(arg)) + 1 for arg in command)
-        environment_bytes = sum(len(os.fsencode(key)) + len(os.fsencode(value)) + 2
-                                for key, value in os.environ.items())
-        self.details = {"transport": "chatgpt-argv", "material_bytes": len(text.encode()),
-                        "prompt_bytes": len(message.encode()), "argv_bytes": argv_bytes,
-                        "environment_bytes": environment_bytes, "argv_limit_bytes": limit,
-                        "next": CHATGPT_TRANSPORT_NEXT}
-        super().__init__(f"chatgpt-app argv transport limit: material {len(text.encode())} bytes, "
-                         f"prompt {len(message.encode())} bytes; argv {argv_bytes} bytes + "
-                         f"environment {environment_bytes} bytes; OS SC_ARG_MAX {limit} bytes. "
-                         "The returned command and inherited environment cannot be delivered within OS transport limits.")
-
-
 class Unreadable(Exception):
     def __init__(self, message, answered=True):
         # A missing result envelope means no answer arrived, so an outage may hold it.
@@ -138,19 +92,8 @@ class Unreadable(Exception):
 
 
 def client_for(loop_round):
-    """R2's fixed order: round 1 bare Opus, round 2 ChatGPT, then alternating.
-
-    HERDR_OPS_OUTSIDE=opus holds every round on bare Opus while the ChatGPT
-    send is broken (d-ah-20261016-165641); any other value is refused.
-    """
-    forced = os.environ.get("HERDR_OPS_OUTSIDE")
-    if (Path.home() / ".local/state/chatgpt-app/off").exists():
-        return "opus"  # the owner's temporary stop of ChatGPT in every session
-    if forced is not None:
-        if forced != "opus":
-            raise Incomplete(f"HERDR_OPS_OUTSIDE must be opus, not {forced!r}")
-        return "opus"
-    return "opus" if loop_round % 2 == 1 else "chatgpt"
+    """The loop round alone fixes the client."""
+    return "opus" if loop_round % 2 == 1 else "codex"
 
 
 def run_process(argv, *, stdin=None, timeout, cwd=None, env=None):
@@ -265,13 +208,15 @@ def prompt(text, reads=False):
             "Do not reject internal implementation code merely because the Spec does not name it. "
             "Each finding must cite the relevant Spec passage (or legacy authority) and code path/line, "
             "explaining the defect; include those citations in the finding sentence. "
-            + (READS_NOTE + " Web search and the arXiv API are also available.\n" if reads else
-               "Web search and the arXiv API are available; no repository access.\n")
+            + (READS_NOTE + " Web search and web fetch are also available.\n" if reads else
+               "There is no repository access and no shell. Native live web search and web fetch "
+               "are available.\n")
             + "Answer with exactly one JSON object and nothing else: "
             '{"complete": true or false, "findings": [{"severity": "blocking" or "minor", "path": "<repo path>", '
             '"line": <line >= 1>, "finding": "<one sentence>"}], "need": [] or ["<repo path>", ...]}. '
-            "Request further material in need using exact repository-relative file paths (no glob, "
-            "line ranges or prose). For definitions, callers or design passages, name the containing "
+            "Request further material in need using exact repository-relative file paths or glob patterns "
+            "(containing *, ? or [; no line ranges or prose). Glob responses contain matching tracked "
+            "names only. For definitions, callers or design passages, name the containing "
             "files; their full text at the judged commit will be supplied. Set complete false while "
             "need is nonempty. Findings are provisional until need is empty. Never request a file "
             "already supplied in full. Set complete true only after reading all supplied material "
@@ -291,22 +236,22 @@ def part_note(index, count):
 
 
 def part_end(index, count):
-    """Close a split part so the app's trim never reaches a file's own text."""
+    """Close a split part without changing any file's text."""
     return f"END OF PART {index} OF {count}."
 
 
 MATERIAL_END = "END OF MATERIAL."
 
 
-def chatgpt_parts(header, files, target=None):
+def material_parts(header, files, target=None):
     """Pack whole files in collection order, repeating the shared header.
 
     A material whose whole prompt fits is sent as one message, byte for byte,
-    closed by an end line so the app's trim never reaches the last file's text.
+    closed by an end line that preserves the last file's text.
     Oversized indivisible sections still go whole, alone; the client's failure
     remains an incomplete check.
     """
-    target = target if target is not None else min(FIRST_MESSAGE_TARGET_BYTES, CHATGPT_PROMPT_TARGET_BYTES)
+    target = target if target is not None else FIRST_MESSAGE_TARGET_BYTES
     whole = "\n\n".join([header, *files, MATERIAL_END])
     if len(prompt(whole).encode("utf-8")) <= target:
         return [whole]
@@ -400,93 +345,45 @@ def ask_opus(text, timeout, out_dir, session):
         raise Unreadable("bare Opus result carries no JSON object") from None
 
 
-def load_chatgpt():
-    spec = importlib.util.spec_from_file_location("herdr_ops_chatgpt_client", CHATGPT_CLIENT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def reject_shell(run):
+    """A command item, including a failed/started one, invalidates this check."""
+    if run is not None:
+        for event in cx.iter_events(run.stdout):
+            item = event.get("item")
+            if isinstance(item, dict) and item.get("type") == "command_execution":
+                raise Incomplete("Codex used a forbidden command_execution item: "
+                                 + json.dumps(item, ensure_ascii=False))
 
 
-# chatgpt-app's exit for an issued id whose answer was not yet proven settled
-# (scripts/outcomes.py): fetch that id later and never resend.
-CHATGPT_ISSUED_UNSETTLED = 11
-CHATGPT_FETCH_PAUSE_S = 60
-# Most seconds of the send's subprocess kept past ask.py's own --timeout: its clock
-# starts after the interpreter does and keeps a FINISH_S tail for its attempt
-# record, so it must report its own expiry (and any id it printed) first.
-CHATGPT_SEND_GRACE_S = 60
-
-
-def ask_chatgpt(text, timeout, out_dir, session):
-    client = load_chatgpt()
-    deadline = time.monotonic() + timeout
-    ask = os.environ.get("HERDR_OPS_CHATGPT_ASK") or None
-    message = prompt(text)
-    # A short deadline still sends, keeping half of it as the grace.
-    send_timeout = timeout - min(CHATGPT_SEND_GRACE_S, timeout / 2)
-    if send_timeout < 1:
-        raise Incomplete(f"chatgpt-app gave no answer within {timeout:.0f}s")
+def ask_codex(text, timeout, out_dir, session):
+    tree = Path(session["directory"]) / "codex-work"
+    tree.mkdir(exist_ok=True)
+    # The conversation directory sits inside the lane's repository, and Codex
+    # loads every AGENTS.md from the nearest .git down to its cwd; an empty
+    # marker there stops that walk (measured on 0.164.0, 2026-10-26).
+    (tree.parent / ".git").mkdir(exist_ok=True)
+    run = None
     try:
-        meta = Path(out_dir) / "chatgpt-meta.json"
-        command = (client.reply_command(session["id"], message, meta, send_timeout, ask=ask)
-                   if session.get("id") else client.send_command(message, meta, send_timeout, ask=ask))
+        run = cx.run_exec(prompt(text), access=cx.WEB_NO_SHELL, cwd=tree,
+                          schema=SCHEMA, resume=session.get("id"), timeout=timeout)
+    except cx.CodexOpsError as exc:
+        run = exc.run
+        reject_shell(run)
+        if exc.kind == "payload" and exc.message.startswith("answer is not JSON:"):
+            raise Unreadable(f"Codex {exc.kind}: {exc.message}") from None
+        raise Incomplete(f"Codex {exc.kind}: {exc.message}") from None
     except OSError as exc:
-        # A prompt-file client prepares the file before returning argv. A
-        # refused write is a machinery error just like a refused process start.
-        raise Incomplete(f"chatgpt-app could not prepare its send: {exc}") from None
-    transport = TransportLimit(text, message, command)
-    counts = transport.details
-    # Use the OS's own aggregate limit, not a chosen material cap. The kernel
-    # also accounts for pointer/alignment overhead and may have a smaller
-    # per-argument limit; E2BIG below catches those cases without truncating.
-    if counts["argv_limit_bytes"] > 0 and counts["argv_bytes"] + counts["environment_bytes"] > counts["argv_limit_bytes"]:
-        raise transport
-    try:
-        # Every subprocess spends only what is left of the check's deadline;
-        # ask.py's own --timeout ends its grace before it.
-        code, out, err = run_process(command, timeout=timeout)
-        (Path(out_dir) / "send-stdout.txt").write_text(out, encoding="utf-8")
-        (Path(out_dir) / "send-stderr.txt").write_text(err, encoding="utf-8")
-        conversation = client.conversation_id(out)
-        if session.get("id") and conversation and conversation != session["id"]:
-            raise Incomplete("chatgpt-app reply changed the conversation id")
-        if conversation:
-            session["id"] = conversation
-            (Path(out_dir) / "session.json").write_text(json.dumps(session), encoding="utf-8")
-        if code and not (code == CHATGPT_ISSUED_UNSETTLED and conversation):
-            raise Incomplete("chatgpt-app send: " + client.exit_hole(code, err))
-        if not conversation:
-            raise Incomplete("chatgpt-app send printed no conversation id")
-        # An issued answer may still be streaming or the read may be rate
-        # limited; fetch the same id until the check's own deadline. A
-        # continued conversation already holds earlier answers, so only an
-        # answer to this turn's message counts.
-        session["sends"] = session.get("sends", 0) + 1
-        while True:
-            left = deadline - time.monotonic()
-            if left <= 0:
-                raise subprocess.TimeoutExpired("chatgpt-app fetch", timeout)
-            code, out, err = run_process(client.fetch_command(conversation, ask=ask), timeout=left)
-            turns = (client.read_fetch(out) or {}).get("turns") or [] if not code else []
-            answered = (len(turns) == session["sends"] and isinstance(turns[-1], dict)
-                        and (turns[-1].get("assistant") or "").strip())
-            if answered or time.monotonic() + CHATGPT_FETCH_PAUSE_S >= deadline:
-                break
-            time.sleep(CHATGPT_FETCH_PAUSE_S)
-    except subprocess.TimeoutExpired:
-        raise Incomplete(f"chatgpt-app gave no answer within {timeout:.0f}s") from None
-    except OSError as exc:
-        if exc.errno == errno.E2BIG:
-            raise transport from None
-        raise Incomplete(f"chatgpt-app could not start: {exc}") from None
-    (Path(out_dir) / "fetch-stdout.txt").write_text(out, encoding="utf-8")
-    (Path(out_dir) / "fetch-stderr.txt").write_text(err, encoding="utf-8")
-    if code:
-        raise Incomplete("chatgpt-app fetch: " + client.exit_hole(code, err))
-    if not answered:
-        raise Incomplete(f"chatgpt-app conversation has no answer to message {session['sends']}")
-    reply = turns[-1]["assistant"]
-    return reply, client.parse_reply(reply)
+        raise Incomplete(f"Codex could not start: {exc}") from None
+    finally:
+        if run is not None:
+            (Path(out_dir) / "stdout.txt").write_text(run.stdout, encoding="utf-8")
+            (Path(out_dir) / "stderr.txt").write_text(run.stderr, encoding="utf-8")
+    reject_shell(run)
+    if not run.thread_id or (session.get("id") and run.thread_id != session["id"]):
+        raise Incomplete("Codex did not confirm the same thread id")
+    session["id"] = run.thread_id
+    (Path(out_dir) / "session.json").write_text(json.dumps(session), encoding="utf-8")
+    return json.dumps(run.payload, ensure_ascii=False), run.payload
 
 
 def findings_of(answer):
@@ -522,21 +419,28 @@ def needs_of(answer):
 
 
 def requested_sections(worktree, commit, requests, sent):
-    """Resolve exact paths only against the judged tree, never the working copy.
+    """Resolve exact paths or glob patterns against the judged tree, never the working copy.
 
     `sent` is what this conversation itself already received. A path that is
     not tracked text at the commit is answered as unavailable, and that answer
-    counts as sent, so asking again is a repeat. Each entry is
-    (path, section, whether it is a tracked text file).
+    counts as sent, so asking again is a repeat. Glob answers contain names
+    only and count as unavailable for split progression. Each entry is
+    (path or pattern, section, whether it is a tracked text file).
     """
     pairs = []
     # -z keeps non-ASCII paths unquoted whatever core.quotePath says.
-    tracked = set(git(worktree, "ls-tree", "-r", "-z", "--name-only", commit).split("\0"))
+    tracked = set(git(worktree, "ls-tree", "-r", "-z", "--name-only", commit).split("\0")) - {""}
     for request in requests:
-        path = Path(request).as_posix()
+        pattern = any(char in request for char in "*?[")
+        path = request if pattern else Path(request).as_posix()
         if path in sent:
             raise Incomplete(f"repeated request for material already sent: {path}", {"answered": True})
         if path in (p for p, _, _ in pairs):
+            continue
+        if pattern:
+            matches = sorted(name for name in tracked if fnmatch.fnmatchcase(name, path))
+            body = "\n".join(matches) if matches else "No tracked paths match."
+            pairs.append((path, f"GLOB {path} (names only at {commit}):\n{body}", False))
             continue
         inside = not Path(path).is_absolute() and ".." not in Path(path).parts and path in tracked
         body = show(worktree, commit, path) if inside else None
@@ -558,11 +462,11 @@ def rally(client, args, header, files, summary, out_dir, result):
     # only grow, so no split repeats its parent's request.
     # Opus reads the tree itself: one conversation, never split.
     parts = (["\n\n".join([header, *files, MATERIAL_END])] if client == "opus"
-             else chatgpt_parts(header, files))
+             else material_parts(header, files))
     pending = [(header, part, None, [summary["initial_paths"][0],
                 *(path for path, section in initial if section in part)], set(), set())
                for part in parts]
-    combined, findings = [], []
+    combined, findings, sessions = [], [], []
     journal = {"commit": args.commit, "budget_bytes": CONVERSATION_BUDGET_BYTES,
                "conversations": []}
     journal_path = out_dir / "rally.json"
@@ -582,6 +486,7 @@ def rally(client, args, header, files, summary, out_dir, result):
             directory = out_dir / f"part-{len(journal['conversations']) + 1:03d}"
             directory.mkdir(exist_ok=True)
             session = {"directory": str(directory.resolve())}
+            sessions.append(session)
             if client == "opus":
                 session["source"] = [str(args.worktree), args.commit]
             record = {"directory": str(directory), "parent": parent, "complete": False,
@@ -604,7 +509,7 @@ def rally(client, args, header, files, summary, out_dir, result):
                 if timeout <= 0:
                     raise Incomplete(f"an outside conversation gave no final answer within {args.timeout_ms / 1000:.0f}s")
                 raw, answer = (ask_opus(text, timeout, turn_dir, session) if client == "opus"
-                               else ask_chatgpt(text, timeout, turn_dir, session))
+                               else ask_codex(text, timeout, turn_dir, session))
                 sent.update(supplied_paths)
                 answer_path = turn_dir / "answer.txt"
                 answer_path.write_text(raw, encoding="utf-8")
@@ -627,7 +532,7 @@ def rally(client, args, header, files, summary, out_dir, result):
                 pairs = requested_sections(args.worktree, args.commit, requests, sent)
                 paths, sections = [p for p, _, _ in pairs], [section for _, section, _ in pairs]
                 turn["resolved_paths"] = paths
-                # The end line keeps the app's trim off the last file's text.
+                # Keep the end marker separate from the last file's text.
                 followup = ("FURTHER MATERIAL (same judged commit):\n\n" + "\n\n".join(sections)
                             + "\n\nEND OF FURTHER MATERIAL.")
                 # The answer is not known yet; reserve this conversation's
@@ -654,7 +559,7 @@ def rally(client, args, header, files, summary, out_dir, result):
                                  + "\nThis conversation continues that check. Earlier conversations received "
                                  + ", ".join(sorted(moved)) + "; this one holds only the text below, so "
                                  "request one of those only when this check needs its text.")
-                pieces = chatgpt_parts(split_context, sections)
+                pieces = material_parts(split_context, sections)
                 record["split"] = {"reason": "conversation_budget", "parts": len(pieces), "paths": paths,
                                    "complete": False}
                 for piece in pieces:
@@ -679,10 +584,32 @@ def rally(client, args, header, files, summary, out_dir, result):
         raise
     finally:
         save()
+        if client == "opus":
+            for session in sessions:
+                forget_opus_session(session.get("id"))
+
+
+def forget_opus_session(session_id):
+    """Remove the transcript a finished Opus conversation left under ~/.claude/projects.
+
+    Resume needs it only within one rally; nothing removed it afterwards, so every
+    check kept the full material there (f-ah-20261020-160431).
+    """
+    if not session_id:
+        return
+    projects = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+    for transcript in projects.glob(f"*/{session_id}.jsonl"):
+        transcript.unlink(missing_ok=True)
+        shutil.rmtree(transcript.with_suffix(""), ignore_errors=True)
+        try:
+            transcript.parent.rmdir()
+        except OSError:
+            pass
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = C.ArgumentParser(prog="outside_check.py", description=__doc__,
+                              formatter_class=argparse.RawDescriptionHelpFormatter)
     for flag in ("worktree", "base", "commit", "row", "out-dir"):
         parser.add_argument("--" + flag, required=True)
     parser.add_argument("--unit", default="", help="legacy/v2 only")
@@ -703,9 +630,6 @@ def main(argv=None):
         (out_dir / "material.md").write_text(text, encoding="utf-8")
         result.update(summary, material=str(out_dir / "material.md"), material_bytes=len(text.encode()))
         rally(client, args, header, files, summary, out_dir, result)
-    except TransportLimit as exc:
-        C.emit_error(VERB, "outside_incomplete", str(exc), exit_code=2,
-                     extra={**extra, **result, **exc.details})
     except Incomplete as exc:
         C.emit_error(VERB, "outside_incomplete", str(exc), exit_code=2, extra={**extra, **result, **exc.details})
     except Unreadable as exc:

@@ -27,6 +27,10 @@ def route_commands() -> list[list[str]]:
         [sys.executable, "scripts/render_harness.py", "--check"],
         [sys.executable, "scripts/skillctl.py", "validate", "--all"],
         [sys.executable, "scripts/check_skill_lifecycle.py"],
+        # Added 2026-10-25 from f-ah-20261025-175120: the investigate skill
+        # landed without its inventory record and nothing on the route read
+        # the inventory, so every later script-owned landing failed on main.
+        [sys.executable, "skills/herdr-ops/scripts/non_grill_inventory.py"],
         [sys.executable, "scripts/check_decision_records.py"],
         [sys.executable, "scripts/check_always_loaded.py", "harness/global/CLAUDE.md"],
         # Added 2026-10-05 with the fourth governance role (d-ah-20261005-013713):

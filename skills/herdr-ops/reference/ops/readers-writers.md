@@ -38,7 +38,8 @@ that tracked guard on the lane branch. Any other kept test goes with the worktre
 when the lane closes and the worktree is removed.
 
 The fixing reviewer searches changed sites and the paths they reach thoroughly,
-fixes within scope, and looks elsewhere only by choice. Both outside check
-families verify the Spec and find bugs in three directions: Spec to code,
-code to Spec, and code to existing behaviour. Findings cite both the relevant
+fixes within scope, and looks elsewhere only by choice. Outside checks use bare
+Opus on odd loop rounds and a shell-less Codex on even rounds. Both families
+verify the Spec and find bugs in three directions: Spec to code, code to Spec,
+and code to existing behaviour. Findings cite both the relevant
 Spec passage and code; internal code need not be named by the Spec.

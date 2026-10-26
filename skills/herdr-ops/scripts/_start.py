@@ -41,6 +41,9 @@ IDLE_INTERVAL_S = 0.25
 # How long a launch is watched for its process: not a first-turn deadline.
 LAUNCH_OBSERVE_S = float(os.environ.get("HERDR_OPS_LAUNCH_OBSERVE_S") or 60)
 LAUNCH_POLL_S = 1.0
+# herdr can read a starting agent as blocked for a moment and then working
+# (f-ah-20261026-030544); only a block that lasts this long stops a launch.
+LAUNCH_BLOCKED_HOLD_S = 15.0
 RECOGNISED = ("working", "idle", "done")
 UNREGISTERED_CODES = {"agent_not_found", "agent_name_not_found", "agent_not_running"}
 THREAD_DEADLINE_S = float(os.environ.get("HERDR_OPS_CODEX_THREAD_DEADLINE_S") or 180)
@@ -240,13 +243,19 @@ def identify(pane_id: str, kind: str, name: str, line: str, proc: dict, end: flo
              unless_reported, unless_held) -> dict:
     """herdr's view of the launched process `proc`, then the rename (`observe`)."""
     agent: dict = {}
+    blocked_since = None
     while True:
         observed = C.run_herdr(["agent", "get", pane_id], 30)
         agent = ((observed["json"].get("result") or {}).get("agent") or {}) if observed["exit"] == 0 else {}
         status = agent.get("agent_status")
         event = F.observation(observed)
         if event == F.WORKER_BLOCKED:
-            return {"state": "blocked", "call": observed, "start_pid": proc["pid"]}
+            blocked_since = time.monotonic() if blocked_since is None else blocked_since
+            if time.monotonic() - blocked_since >= LAUNCH_BLOCKED_HOLD_S or time.monotonic() >= end:
+                return {"state": "blocked", "call": observed, "start_pid": proc["pid"]}
+            C.sleep(LAUNCH_POLL_S)
+            continue
+        blocked_since = None
         if event == F.WORKER_GONE and C.error_code(observed) not in UNREGISTERED_CODES:
             # The pane or its process went away; an agent herdr has not named
             # yet is not gone.

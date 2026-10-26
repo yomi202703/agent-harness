@@ -147,8 +147,10 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
     lifecycle = lifecycle if lifecycle is not None else {}
     raw = list(sys.argv[1:] if argv is None else argv)
     own, agent_args = split_agent_args(raw)
-    parser = argparse.ArgumentParser(prog="spawn.py", description=(__doc__ or "").splitlines()[0])
-    parser.add_argument("--env", action="append", default=[], metavar="KEY=VALUE")
+    parser = C.ArgumentParser(prog="spawn.py", description=__doc__,
+                              formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--env", action="append", default=[], metavar="KEY=VALUE",
+                        help="repeatable; confirm exports before start, refuse credential/HERDR_* keys, record keys only")
     parser.add_argument("--kind", default="claude")
     parser.add_argument("--model", default=None)
     parser.add_argument("--effort", default=None)

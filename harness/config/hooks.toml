@@ -1,6 +1,6 @@
 version = 1
 
-# Surface stale owner requests on main at startup and each owner turn.
+# Surface new requests once per checkout and stale requests on each owner turn.
 [[hooks]]
 id = "human-input-stale"
 script = "harness/hooks/human_input_stale.py"

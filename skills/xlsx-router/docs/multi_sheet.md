@@ -1,41 +1,27 @@
-# Multi-sheet handling
+# Multi-sheet interpretation
 
-When a workbook has 2+ sheets, process every sheet independently. Never ask "which sheet". Never present a menu.
+`xlsx_artifact.sh` checks its converter inventory against every workbook sheet,
+including hidden sheets, and saves `report.json`. The bounded package reader
+routes by each sheet's format and tracks primary-file sampling. Its executable
+`--help` describes pagination, metadata access and `--check-coverage`, which
+for two or more sheets generates `_manifest.md` from the complete inventory in the layout of
+`templates/manifest.md`. The wrapper's NEXT and the summary's `coverage.next`
+name the sheets still unread; `readerManifest` stays null until that check passes. The converter's
+`manifest.md` remains the authority for the original-needed verdict.
 
-## Pipeline
+Sampling proves that a sheet was accessed, not that its contents were understood.
+Choose further slices and metadata based on the question. When comparing sheets,
+consider shared column names (trimmed and case-insensitive), repeated ID patterns,
+and a small unique master set that contains another sheet's values. A JSONL
+companion's column index gives first/last row and count; it does not prove that
+two columns have the same values or are safe to join.
 
-1. `xlsx_artifact.sh` writes the manifest, the per-sheet output, the sidecar and the media in one call. Act on each sheet's `format` (`html` / `jsonl`) from the JSON on stdout - just execute each.
-2. Create output directory at `<project>/data/<workbook_slug>/`.
-   - `workbook_slug` = filename (no extension) sanitized: spaces/brackets/slashes → `_`, collapse runs, trim to 64 chars. Pass it as `--out`.
-3. Sheet output names come from the converter, one per sheet, plus `<slug>.meta.json` for a `jsonl` sheet. Do not rename them: the manifest and the stdout JSON both cite them.
-4. Always write `_manifest.md` at the workbook folder root (see `manifest.md` template). It sits beside the converter's own `manifest.md` and summarises across sheets; it does not replace it.
-5. Report to user:
-   - Output directory path
-   - Manifest path
-   - One-line summary per sheet
-   - The converter's 原本要否 verdict, and any `unsupported` / `unrepresented` entry by name
+Supply findings with the reader's `--relationships <file>` option after assessing
+them. The generated manifest labels those findings heuristic; human confirmation
+is needed before building joins. Without supplied findings, it says relationships
+are unassessed rather than claiming none exist; after assessing and finding
+none, supply `なし` as the template asks.
 
-## Do not ask the user for output destination
-
-Unless:
-- `data/` doesn't make sense for the current project (check CLAUDE.md / conventions)
-- Workbook folder already exists with recent outputs → ask whether to overwrite
-
-## Reporting to user
-
-When done, in chat, tell the user:
-- Absolute path to `_manifest.md` (the entry point)
-- Absolute path to the output directory
-- One-line summary per sheet (path, output file name, row count)
-
-## Cross-sheet relationship detection (heuristic)
-
-While processing, run these cheap checks:
-
-- Shared column names (case-insensitive, trimmed): FK candidate
-- Shared ID patterns (same regex across sheets): potential join key even if column names differ
-- Reference-master pattern: one sheet has small unique set of values for a column; another sheet's values are a subset → master/detail candidate
-
-For a `jsonl` sheet, the `<slug>.meta.json` column index gives each column's first row, last row and value count without reading the records, which is enough for the first two checks.
-
-Record findings in `_manifest.md` under `Detected relationships (heuristic)`. Label every finding as heuristic: user must confirm before building JOINs. If nothing is found, write `なし` in that section. Do not omit the section.
+An exceptional output location is a caller choice: project conventions may make
+`data/` unsuitable, or recent outputs may warrant preservation elsewhere.
+Replacing existing outputs requires the owner's authority.

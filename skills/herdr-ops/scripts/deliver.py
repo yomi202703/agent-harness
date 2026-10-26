@@ -1,5 +1,23 @@
 #!/usr/bin/env python3
-"""Submit a prompt and confirm delivery, including fresh report/status evidence."""
+"""Submit a prompt and confirm delivery, including fresh report/status evidence.
+
+--task-file composes the worker protocol, publication command and role brief.
+--writer requires an isolated assigned worktree; --reviewer adds the report
+format, with --fixing for a reviewer that fixes and commits within scope.
+For a Spec row the supplied Spec is the implementation instruction; legacy
+row/unit instructions remain supported. For parallel assignments use
+reference/ops/multiwait.md (wait_any batches, re-arm and acknowledgement).
+
+--resolve-key records the question revision, per-question sequence, stable
+answer id and exact text before sending. Recording failure sends nothing;
+repeating accepted text reuses its id. --answer-id replays that record without
+changing it. Receipts are evidence, not authority to reopen an answer. Recorded
+answers reach replacement briefs. Quotation validation uses tracked files at
+the attempt's pinned base; --owner-answer attributes the owner's exact words.
+The caller decides authority, never by approving permission with key presses.
+Codex delivery uses its thread; other agents receive agent prompt, never
+send-keys. Recovery reads sealed reports before replaying unfinished work.
+"""
 from __future__ import annotations
 
 import argparse
@@ -240,7 +258,8 @@ def main(argv: list[str] | None = None) -> None:
 def deliver(argv: list[str] | None = None, delivery=None) -> None:
     delivery = delivery or Delivery()
     error = delivery.error
-    parser = argparse.ArgumentParser(prog="deliver.py", description=(__doc__ or "").splitlines()[0])
+    parser = C.ArgumentParser(prog="deliver.py", description=__doc__,
+                              formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--target", required=True)
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--text")
@@ -431,8 +450,16 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                         if not matches:
                             error("question_not_found", "key must identify a question for this target", exit_code=2)
                         value = max(matches, key=lambda a: a["sequence"])
-                        if value["answer"] != text:
+                        if value["answer"] != text and not args.owner_answer:
                             error("answer_conflict", "recorded answer text cannot be changed on replay", exit_code=2)
+                        if value["answer"] != text:
+                            # The owner's own words supersede a wrong recorded answer:
+                            # a new record with the next sequence, never an edit of the
+                            # old one, so replays carry the owner's (f-ah-20261025-182101).
+                            replaying = False
+                            value = R.record_answer(directory, ledger["run_id"], {
+                                "question_key": value["question_key"], "event_id": value["question_event"],
+                                "attempt_id": value["attempt_id"], "kind": value["question_kind"]}, text)
             delivery.recorded(directory, value)
             text = R.answer_prompt(value)
         except R.RunIdentityMismatch as exc:

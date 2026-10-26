@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse hook on Bash: refuse the herdr commands SKILL.md's Never list names.
+"""PreToolUse hook on Bash: refuse unsafe herdr calls and raw key answers.
 
 Declared in SKILL.md's frontmatter beside deny_delegation.py, so it is on for
 the session once herdr-ops is in use. It reads the Bash command from the hook
@@ -15,6 +15,7 @@ herdr (or $HERDR_BIN_PATH) as one of these:
     is run "to see what it does". `--help` / `-h` is the way to learn a leaf
     and is allowed.
   - the socket method `command.invoke`, by name, however it is reached.
+  - agent/pane send-keys: deliver.py owns answers; approvals stay external.
 
 The scripts themselves call herdr through subprocess, not through Bash, so the
 hook never touches them. The brief still carries the same rules for workers,
@@ -27,19 +28,29 @@ import re
 import shlex
 import sys
 
+import _common as C
+
 HERDR_NAMES = {"herdr", "$HERDR_BIN_PATH", "${HERDR_BIN_PATH}", '"$HERDR_BIN_PATH"'}
 FORBIDDEN = {
     ("server", "stop"), ("server", "reload-config"), ("server", "update-agent-manifests"),
     ("update", None), ("integration", "install"), ("integration", "uninstall"),
     ("machine", "add"), ("machine", "remove"), ("pane", "split"),
     ("workspace", "create"), ("workspace", "close"),
+    ("agent", "send-keys"), ("pane", "send-keys"),
 }
 SEGMENT_SPLIT = re.compile(r"\|\||&&|[;|&\n]")
 ENV_ASSIGN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 WRAPPERS = {"sudo", "env", "command", "exec", "nohup", "time", "caffeinate"}
 
 
+# A heredoc body is text handed to a file or a program, not commands; a brief
+# line that starts with "herdr" is not a herdr call (f-ah-20261023-145551).
+# The opening line stays: commands after the delimiter still run.
+HEREDOC_BODY = re.compile(r"(<<-?[ \t]*(['\"]?)(\w+)\2[^\n]*\n).*?^[ \t]*\3[ \t]*$", re.S | re.M)
+
+
 def segments(command):
+    command = HEREDOC_BODY.sub(lambda m: m.group(1), command)
     for part in SEGMENT_SPLIT.split(command):
         part = part.strip()
         if not part:
@@ -73,6 +84,8 @@ def refusal(argv):
     group = words[0] if words else None
     leaf = words[1] if len(words) > 1 else None
     if (group, None) in FORBIDDEN or (group, leaf) in FORBIDDEN:
+        if leaf == "send-keys":
+            return f"herdr {group} send-keys bypasses report-based answers and external approval"
         return f"herdr {group}{' ' + leaf if leaf else ''} acts on the whole server"
     rest = argv[1:] if group else argv
     if group is None:
@@ -106,9 +119,11 @@ def main():
     why = decide(command)
     if why is None:
         return 0
-    reason = (f"refused by herdr-ops: {why}. The Never list in herdr-ops' SKILL.md holds these; "
-              "learn a leaf with --help, go through spawn.py / deliver.py / wait_report.py / cleanup.py, "
-              "and leave server-wide actions to the owner.")
+    reason = C.error_diagnostic("deny_herdr_commands", {
+        "code": "command_refused", "message": why,
+        "next": "Use spawn.py / deliver.py / wait_any.py / cleanup.py; learn commands with --help. "
+                "Resolve approvals externally and leave server-wide actions to the owner.",
+    })
     json.dump({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                       "permissionDecisionReason": reason}}, sys.stdout)
     sys.stdout.write("\n")

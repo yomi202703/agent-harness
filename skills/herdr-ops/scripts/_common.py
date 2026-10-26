@@ -3,7 +3,8 @@
 Every CLI script prints exactly one JSON object on stdout in herdr's own shape:
 `{"id": "herdr-ops:<verb>", "result": {...}}` on exit 0, or
 `{"id": "herdr-ops:<verb>", "error": {"code": ..., "message": ..., "next": ...}}`
-on exit 1. Exit 2 is usage. `next` is the move for that code, from NEXT below.
+on failure. Errors also print ERROR/NEXT lines on stderr. Exit 2 is usage.
+`next` is the move for that code, from NEXT below.
 Validated review summaries retain all fields within 4096 bytes; other output
 is capped at 1024 bytes with overflow saved to a detail file. The orchestrator
 reads what to do from the envelope and not from a table in a reference file
@@ -14,6 +15,7 @@ from __future__ import annotations
 import _worker_failure as F
 
 import atexit
+import argparse
 from contextlib import contextmanager
 import time
 import datetime as _dt
@@ -247,20 +249,20 @@ NEXT = {
     "question_not_found": "Run pending.py; pass --created-file and the exact question_key for the intended target.",
     "answer_record_failed": "No prompt was sent. Inspect the named record-write failure and preserve the run state.",
     "answer_not_found": "Read the durable answer records and pass their stable answer_id with --created-file.",
-    "answer_conflict": "Replay the existing answer with --answer-id; its exact text cannot be changed.",
+    "answer_conflict": "Replay the existing answer with --answer-id; its exact text cannot be changed. Only the owner's own words, passed with --owner-answer, supersede it with a new record.",
     "answer_not_quoted": "Quote a file tracked at the lane's base commit verbatim. If none answers the question, ask the owner; pass their exact words with --owner-answer.",
     "quotation_base_unpinned": "No brief was sent. Pass --quotation-base naming the registered lane base commit "
                                "(the recorded writer base outside a farm), an ancestor of the ledger-bound worktree "
                                "HEAD and the same base on every delivery of this attempt.",
     "not_in_herdr": "Run this from inside a herdr pane (HERDR_ENV=1); nothing here works outside one.",
-    "pin_mismatch": "Stop; do not touch the pin. Re-measure the new build per reference/recipes.md (c) with smoke_live.py, "
-                    "then move the pin in one commit.",
+    "pin_mismatch": "Stop; re-measure per reference/recipes.md (c) and reference/ops/read-next-full.md "
+                    "with smoke_live.py before changing the pin.",
     "server_down": "Tell the owner the herdr server is not running; do not start, stop or reload it yourself.",
     "socket_error": "Check HERDR_SOCKET_PATH in this pane and rerun pin_check.py; if it still fails, show the owner.",
     "occupied": "Run cleanup.py --created-file --attempt-id <its attempt_id>; a close_failed TERMINAL_REFUSAL there "
                 "goes to the owner with the tab id. Then spawn once more under another --name.",
-    "timeout": "spawn: cleanup.py --created-file --attempt-id <attempt_id>, then spawn with the next "
-               "--attempt-number. wait_report: herdr agent explain <target>; only a sealed report completes it.",
+    "timeout": "spawn: cleanup.py --created-file --attempt-id <attempt_id>, then the next --attempt-number. "
+               "wait_report: herdr agent explain <target>; read reference/model.md section 5 for a stuck pane.",
     "error": "A herdr call failed; read the message. A writer's worktree is kept and named. When a pane exists, show "
              "the owner herdr agent explain <target>; do not retry blindly.",
     "git_failed": "Run the git command named in the message from the repository root and read its stderr; fix the "
@@ -284,11 +286,11 @@ NEXT = {
     "worktree_without_write": "Add --write, or drop --worktree: a reader runs in your cwd.",
     "review_malformed": "Ask the reviewer to rewrite the report in the required shape within 1500 bytes; do not read its raw body.",
     "report_not_absolute": "Pass --report as an absolute path.",
-    "blocked": "The owner's turn: show them herdr agent explain <target> and herdr agent read <target> --source "
-               "visible; never answer the dialog with send-keys.",
+    "blocked": "Resolve input or permission externally; never automate approval. Inspect with pending.py; "
+               "read reference/ops/mid-task-restart.md before resuming.",
     "agent_not_ready": "The worker has not reached interactive_ready; wait a few seconds and deliver once more.",
-    "agent_prompt_stalled": "One re-prompt already went; do not send a third. Show the owner herdr agent read "
-                            "<target> --source visible.",
+    "agent_prompt_stalled": "One re-prompt already went; do not send a third. Read reference/model.md section 5 "
+                            "and reference/contract-0.9.0.md; inspect herdr agent read <target> --source visible.",
     "launched_unregistered": "The worker runs this launch but herdr has not named it: wait on its report by "
                              "pane id; rerunning deliver only observes it again, never relaunches.",
     "launch_unconfirmed": "The launch was submitted and is never re-sent: wait on its report, inspect the pane "
@@ -296,14 +298,16 @@ NEXT = {
     "launch_script_exists": "A deferred entry already has its launch script: inspect it and the pane; deliver "
                             "never overwrites it.",
     "delivery_unconfirmed": "Inspect the pane and report. A keyed answer remains recorded and can be replayed with --answer-id; use the round's persisted stop_state for recovery.",
-    "needs_decision": "The owner's turn: show them the line, send their answer in the worker's pane, then resume "
-                      "wait_report with --status-from <status_lines>.",
-    "worker_blocked": "The owner's turn: show them the line; never answer it yourself. Once they have answered in the "
-                      "pane, resume wait_report with --status-from <status_lines>.",
+    "needs_decision": "Run pending.py; answer within session authority with deliver.py --resolve-key, then resume "
+                      "wait_report with --status-from <status_lines>. Read reference/ops/mid-task-restart.md.",
+    "worker_blocked": "Resolve input or permission externally; never automate approval. Run pending.py; "
+                      "read reference/ops/mid-task-restart.md, then resume wait_report with --status-from <status_lines>.",
     "died": "The pane is gone and no sealed report bound to its entry exists: run cleanup.py --created-file, tell "
             "the owner, and spawn again only on their word.",
     "protocol_violation": "The worker settled without a sealed report bound to its entry: read herdr agent read "
                           "<target> --source visible; re-deliver the protocol once, or show the owner.",
+    "unfinished_worker": "Read the worker's wait_any events and its saved screen first; pass --discard-unfinished "
+                         "only to drop its unfinished work.",
     "close_failed": "Tabs still open. failure_event TERMINAL_REFUSAL: show the owner the ids, no rerun; otherwise "
                     "run cleanup.py once more, then show the owner any leftover. Never close a tab by id yourself.",
     "runs_kept": "The lane is closed but the runs named were kept: answer the open question or close the live tab, "
@@ -333,8 +337,12 @@ NEXT_DEFAULT = "Read the message; reference/ops/refusals.md has the table of cod
 STDOUT_CAP = 1024
 PROTOCOL_TEMPLATE = (
     "Write your report to {report} by writing {report}.tmp in the same directory and publishing it as the next line says; "
-    "the report is completed only after the controller observes your final response; do not run `herdr server stop`, `herdr update`, "
-    "any herdr leaf with no arguments, or `herdr machine`, or `herdr --machine`; "
+    "the report is completed only after the controller observes your final response; "
+    "do not run `herdr server stop`, `herdr server reload-config`, `herdr server update-agent-manifests`, "
+    "`herdr update`, `herdr integration install`, `herdr integration uninstall`, `herdr machine`, "
+    "`herdr --machine`, `herdr pane split`, `herdr workspace create`, `herdr workspace close`, "
+    "any herdr group or leaf with no arguments, `herdr agent send-keys` or `herdr pane send-keys`, "
+    "or the socket method `command.invoke`; learn a command with `--help`. "
     "close nothing you did not create. If you need a decision from me, append one line "
     "`needs-decision: <question>` to {report}.status and end your turn; if you cannot continue, "
     "append `blocked: <why>` there. I answer in this pane. "
@@ -599,8 +607,31 @@ def emit_result(verb: str, obj: dict) -> NoReturn:
     sys.exit(0)
 
 
+def error_diagnostic(verb: str, error: dict) -> str:
+    """Keep machine stdout intact and put the complete move on two stderr lines.
+
+    Worker messages and exceptions can contain newlines; they must not forge
+    additional diagnostics. Return the same text for hook permission reasons.
+    """
+    message = " ".join(str(error.get("message", "")).splitlines())
+    move = " ".join(str(error.get("next") or NEXT_DEFAULT).splitlines())
+    diagnostic = f"ERROR: herdr-ops:{verb}: {error['code']}: {message}\nNEXT: {move}"
+    print(diagnostic, file=sys.stderr, flush=True)
+    return diagnostic
+
+
+class ArgumentParser(argparse.ArgumentParser):
+    """Usage errors share the JSON and ERROR/NEXT failure contract."""
+
+    def error(self, message):
+        verb = Path(self.prog).stem
+        emit_error(verb, "usage", message, exit_code=2,
+                   extra={"next": f"Run {self.prog} --help for arguments and process guidance."})
+
+
 def emit_error(verb: str, code: str, message: str, exit_code: int = 1, extra: dict | None = None) -> NoReturn:
     error = {"code": code, "message": message, "next": NEXT.get(code, NEXT_DEFAULT), **(extra or {})}
+    error_diagnostic(verb, error)
     line = output_line({"id": f"herdr-ops:{verb}", "error": error}, verb)
     sys.stdout.write(line)
     sys.stdout.flush()
@@ -684,6 +715,24 @@ def run_herdr(argv: list[str], timeout_s: float) -> dict:
           exit=call["exit"], error_code=error_code(call))
     call["failure_event"] = F.normalize(call)
     return call
+
+
+def save_screen(pane_id: str, path: str, lines: int = 400) -> str | None:
+    """Keep a worker's last screen on disk; a stop with no report or status
+    line otherwise leaves no cause once its tab closes (f-ah-20261021-194815)."""
+    try:
+        call = run_herdr(["pane", "read", pane_id, "--source", "recent-unwrapped", "--lines", str(lines)], 15)
+    except HerdrCallError:
+        return None
+    text = ((call["json"].get("result") or {}).get("read") or {}).get("text") if call["exit"] == 0 else None
+    if text is None:
+        return None
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    temporary = f"{path}.tmp"
+    with open(temporary, "w", encoding="utf-8") as stream:
+        stream.write(text)
+    os.replace(temporary, path)
+    return path
 
 
 def error_code(call: dict) -> str | None:

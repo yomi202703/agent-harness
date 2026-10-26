@@ -16,7 +16,7 @@ Registration may appear as a current row before a user turn renders. `send_regis
 
 ## Drafts, mode and reasoning picker
 
-The app stores its new-chat draft in CODEX_HOME's `.codex-global-state.json`, shared across processes regardless of Chromium profile. Build 26.1007.30912 restored the same draft in separately started instances. Each managed home is isolated and its draft state is removed before a fresh start.
+The app stores its new-chat draft in CODEX_HOME's `.codex-global-state.json`, shared across processes regardless of Chromium profile. Build 26.1007.30912 restored the same draft in separately started instances. Each managed home is isolated and its draft state is removed before a fresh start, except the two persisted atoms that carry the selected ChatGPT account (`ACCOUNT_ATOMS` in `ask.py`). Build 26.1021.31345 keeps that selection in the same file; without it a fresh start reports its account access as `missing-account` and offers only ChatGPT Work (measured 2026-10-26).
 
 The app has ChatGPT and Codex modes. A Codex page can have a composer but no ChatGPT model picker. `[desktop] conversationDetailMode = "STEPS_PROSE"` selects ChatGPT mode at startup. A visible sidebar mode trigger matching `モード切り替え|Switch mode` opens the menu through `pointerdown`; the ChatGPT menu item switches it. Hidden copies of another mode's trigger are ignored. These interactions were measured on 2026-10-13, build 26.1007.30912.
 

@@ -22,6 +22,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 
 INSTALL_ROOT = Path(__file__).resolve().parents[1]
@@ -29,7 +30,9 @@ QUEUE = "docs/TODO.jsonl"
 ARCHIVE = "docs/archive/TODO.v2.jsonl"
 CONSOLIDATED_SPEC = "docs/specs/todo-reconciliation-v02.md"
 INPUTS = "docs/human-input.jsonl"
+FAILURE_RECORDS = "docs/failures/f-*.md"
 FIELDS = {"id", "spec", "status", "p", "depends_on", "reason"}
+OPTIONAL_FIELDS = {"session", "hold"}
 STATUSES = {"open", "waiting_owner", "blocked", "done", "dropped"}
 TERMINAL = {"done", "dropped"}
 INPUT_TYPES = {"LANDING", "IRREVERSIBLE", "RECURRENCE"}
@@ -624,6 +627,25 @@ class Spec:
     command: list[str]
 
 
+def next_step_of(text: str) -> str | None:
+    body = sections(text).get("Next step of")
+    if body is None:
+        return None
+    if not re.fullmatch(r"`t-ah-\d{8}-\d{6}`", body):
+        raise V3Error("## Next step of needs exactly one row id in backticks")
+    return body[1:-1]
+
+
+def check_next_step(parent, rows, identity=None):
+    if parent is None:
+        return
+    if not any(r["id"] == parent for r in rows):
+        raise V3Error(f"unknown next-step row {parent}; an earlier TODO not yet admitted "
+                      "takes the later work from the writer of its Spec")
+    if parent == identity:
+        raise V3Error(f"{identity}: a Spec cannot be its own next step")
+
+
 def read_spec(root: Path, path: str, texts: dict[str, str] | None = None) -> Spec:
     normal_path(path, spec=True)
     if not (root / path).resolve().is_relative_to(root.resolve()):
@@ -633,6 +655,7 @@ def read_spec(root: Path, path: str, texts: dict[str, str] | None = None) -> Spe
     except (OSError, UnicodeError) as error:
         raise V3Error(f"{path}: cannot read spec: {error}") from error
     parts = sections(text)
+    next_step_of(text)
     for heading in HEADINGS:
         if not parts.get(heading, "").strip():
             raise V3Error(f"{path}: missing or empty ## {heading}")
@@ -643,9 +666,10 @@ def read_spec(root: Path, path: str, texts: dict[str, str] | None = None) -> Spe
 def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
     seen, specs = {}, {}
     for row in rows:
-        if set(row) != FIELDS:
-            raise V3Error(f"{row.get('id', '?')}: expected exactly six v3 fields; "
-                          f"missing={sorted(FIELDS - set(row))}, extra={sorted(set(row) - FIELDS)}")
+        if not FIELDS <= set(row) or set(row) - FIELDS - OPTIONAL_FIELDS:
+            raise V3Error(f"{row.get('id', '?')}: expected six required v3 fields and optional session/hold; "
+                          f"missing={sorted(FIELDS - set(row))}, "
+                          f"extra={sorted(set(row) - FIELDS - OPTIONAL_FIELDS)}")
         identity = row["id"]
         match = ID_RE.fullmatch(identity) if isinstance(identity, str) else None
         try:
@@ -657,6 +681,10 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
         if identity in seen:
             raise V3Error(f"duplicate row id {identity}")
         seen[identity] = row
+        if "session" in row and (not isinstance(row["session"], str) or not row["session"].strip()):
+            raise V3Error(f"{identity}: session must be a nonempty string")
+        if "hold" in row and type(row["hold"]) is not bool:
+            raise V3Error(f"{identity}: hold must be a boolean")
         if not isinstance(row["status"], str) or row["status"] not in STATUSES:
             raise V3Error(f"{identity}: invalid status")
         if type(row["p"]) is not int or row["p"] not in (1, 2, 3):
@@ -677,6 +705,8 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
         if path in specs:
             raise V3Error(f"multiple rows point to {path}")
         specs[path] = read_spec(root, path, texts)
+    for row in rows:
+        check_next_step(next_step_of(specs[row["spec"]].text), rows, row["id"])
     visiting, visited = set(), set()
 
     def visit(identity):
@@ -1165,9 +1195,9 @@ def ready_rows(root: Path):
     rows, specs = load(root)
     by_id = {r["id"]: r for r in rows}
     lanes = active_contracts(root)
-    busy = {c["row_id"] for c in lanes if c["row_id"] is not None}
+    busy = held_rows(rows, specs, lanes)
     return [r for r in sorted(rows, key=lambda r: (r["p"], r["id"]))
-            if r["status"] == "open" and r["id"] not in busy
+            if r["status"] == "open" and not r.get("hold") and r["id"] not in busy
             and all(by_id[d]["status"] == "done" for d in r["depends_on"])]
 
 
@@ -1179,11 +1209,18 @@ def contract_for(root: Path, identity: str, lane: str, *, committed=True) -> str
     if row is None or row not in ready_rows(root):
         raise V3Error(f"{identity} is not executable (state, dependency or active lane)")
     spec = specs[row["spec"]]
+    carried = [specs[r["spec"]] for r in next_steps(rows, specs, identity)]
     if committed:
-        result = git(root, "show", f"HEAD:{spec.path}", check=False)
-        if result.returncode or result.stdout != spec.text.encode():
-            raise V3Error("dispatch requires the committed Markdown spec")
-    owned = list(dict.fromkeys([*spec.owned_paths, spec.path]))
+        for item in [spec, *carried]:
+            result = git(root, "show", f"HEAD:{item.path}", check=False)
+            if result.returncode or result.stdout != item.text.encode():
+                raise V3Error(f"dispatch requires the committed Markdown spec: {item.path}")
+    owned = list(dict.fromkeys(p for item in [spec, *carried]
+                              for p in [*item.owned_paths, item.path]))
+    # Every worker is told to file a contradicted premise in the same turn; a
+    # new record must be within its lane (f-ah-20261026-190134).
+    if not farm_modules()[0].matches(FAILURE_RECORDS, owned):
+        owned.append(FAILURE_RECORDS)
     forbidden = ["contracts/**"]
     if not farm_modules()[0].matches("registry.toml", owned):
         forbidden.append("registry.toml")
@@ -1205,13 +1242,84 @@ def worker_brief(root: Path, identity: str) -> str:
     if row is None:
         raise V3Error(f"no row {identity}")
     spec = specs[row["spec"]]
-    return (f"Implement row {identity}. Its sole implementation instruction is {spec.path}, reproduced below.\n"
+    brief = (f"Implement row {identity}. Its implementation instruction is {spec.path}, reproduced below.\n"
             "Read relevant code, decide unspecified technical details, implement, run Acceptance, and report "
             "results with concise Execution notes. Do not create Design, Phase, review-plan or questionnaire "
             "deliverables. Only the owner decides landing, irreversible acts and recurrence. "
             "Report a need for a file outside Owned paths with needs-decision: "
             "[key=outside-owned-<slug>] <question>, and continue independent work. "
             "The controller writes TODO and decisions; acceptance success does not authorize landing.\n\n" + spec.text)
+    for child in next_steps(rows, specs, identity):
+        brief += (f"\n\nImplement next-step row {child['id']} in this same lane after its earlier row. "
+                  f"Its Spec is {child['spec']}, reproduced below.\n\n" + specs[child["spec"]].text)
+    return brief
+
+
+def direct_next_steps(rows, specs, identity):
+    # A held row, or one another session admitted, is not carried: it waits
+    # for its parent to finish and then starts on its own.
+    session = next((r.get("session") for r in rows if r["id"] == identity), None)
+    return sorted((r for r in rows if r["status"] == "open" and not r.get("hold")
+                   and r.get("session", session) == session
+                   and identity in r["depends_on"]
+                   and next_step_of(specs[r["spec"]].text) == identity), key=lambda r: r["id"])
+
+
+def next_steps(rows, specs, identity):
+    """Breadth first, with each parent's direct steps ordered by row id."""
+    result, pending, seen = [], [identity], {identity}
+    for parent in pending:
+        for row in direct_next_steps(rows, specs, parent):
+            if row["id"] not in seen:
+                seen.add(row["id"])
+                result.append(row)
+                pending.append(row["id"])
+    return result
+
+
+def carried_rows(rows, specs, identity, owned_paths):
+    return [r for r in next_steps(rows, specs, identity) if r["spec"] in owned_paths]
+
+
+def held_rows(rows, specs, lanes):
+    """Rows an open lane implements: its own row and the next steps it carries."""
+    held = {c["row_id"] for c in lanes if c["row_id"] is not None}
+    for lane in lanes:
+        held.update(r["id"] for r in carried_rows(rows, specs, lane["row_id"],
+                                                  lane.get("contract", {}).get("owned_paths", [])))
+    return held
+
+
+def lane_next_steps(root: Path, rows, specs, identity):
+    """The next steps the row's open lane carries, or the whole chain without one.
+
+    A late next step on main is not the running lane's work, so its
+    Acceptance is not that lane's either (section 3.8)."""
+    lane = next((c for c in active_contracts(root) if c["row_id"] == identity), None)
+    if lane is None:
+        return next_steps(rows, specs, identity)
+    return carried_rows(rows, specs, identity, lane["contract"].get("owned_paths", []))
+
+
+def late_next_steps(root: Path, identity: str, owned_paths):
+    return [r for r in sorted(next_steps(*load(root), identity), key=lambda r: r["id"])
+            if r["spec"] not in owned_paths]
+
+
+def unfinished_dependencies(rows, chain):
+    by_id = {r["id"]: r for r in rows}
+    inside = {r["id"] for r in chain}
+    return [(r["id"], dep) for r in chain for dep in r["depends_on"]
+            if dep not in inside and by_id[dep]["status"] != "done"]
+
+
+def next_step_issues(root: Path, identity: str, owned_paths):
+    rows, specs = load(root)
+    chain = next_steps(rows, specs, identity)
+    blocked = {r for r, dep in unfinished_dependencies(rows, [
+        next(r for r in rows if r["id"] == identity), *chain])}
+    return [r for r in sorted(chain, key=lambda r: r["id"])
+            if r["spec"] not in owned_paths or r["id"] in blocked]
 
 
 def without_notes(text: str) -> str:
@@ -1238,6 +1346,9 @@ def validate_lane(root: Path, lane: str, rows, specs):
     if row is None:
         raise V3Error(f"lane {lane} has no bound row and spec")
     spec = specs[row["spec"]]
+    carried = [specs[r["spec"]] for r in carried_rows(rows, specs, row["id"],
+                                                     current["contract"]["owned_paths"])]
+    lane_specs = [spec, *carried]
     # The contract is the lane's ownership, as the farm grants it; a contract
     # opened before derivation may be narrower than the Spec's Owned paths, so
     # changed paths below must fall within both (sections 2.6, 5.4).
@@ -1257,7 +1368,7 @@ def validate_lane(root: Path, lane: str, rows, specs):
     paths = git(root, "diff", "--no-renames", "--name-only", "-z", f"{base}..{head}").stdout
     scope = farm_modules()[0]
     for name in [p.decode() for p in paths.split(b"\0") if p]:
-        if name == spec.path:
+        if name in {item.path for item in lane_specs}:
             old = git(root, "show", f"{base}:{name}", check=False)
             new = git(root, "show", f"{head}:{name}", check=False)
             if not old.returncode and not new.returncode and without_notes(old.stdout.decode()) == without_notes(new.stdout.decode()):
@@ -1267,7 +1378,7 @@ def validate_lane(root: Path, lane: str, rows, specs):
                                    current["contract"].get("forbidden_paths", []))
         if issues:
             raise V3Error("; ".join(issues))
-        issues = scope.check_scope([name], spec.owned_paths,
+        issues = scope.check_scope([name], [p for item in lane_specs for p in item.owned_paths],
                                    current["contract"].get("forbidden_paths", []))
         if issues:
             raise V3Error("; ".join(issues))
@@ -1299,14 +1410,21 @@ def notes_only_issue(root: Path, spec: Spec) -> str | None:
 
 
 def run_acceptance(root: Path, row: dict, *, timeout=600):
-    command = acceptance_command(root, row)
+    rows, specs = load(root)
     # The existing runner owns process-group deadlines and child cleanup.
     import run_todo_done
-    try:
-        completed = run_todo_done.run_in_group(command, cwd=root, timeout=timeout)
-    except subprocess.TimeoutExpired:
-        return 124, f"acceptance exceeded {timeout}s"
-    return completed.returncode, (completed.stdout + completed.stderr).strip()
+    details = []
+    for item in [row, *lane_next_steps(root, rows, specs, row["id"])]:
+        try:
+            completed = run_todo_done.run_in_group(acceptance_command(root, item), cwd=root, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return 124, f"{item['id']}: acceptance exceeded {timeout}s"
+        detail = (completed.stdout + completed.stderr).strip()
+        if completed.returncode:
+            return completed.returncode, f"{item['id']}: acceptance failed\n{detail}"
+        if detail:
+            details.append(f"{item['id']}: {detail}")
+    return 0, "\n".join(details)
 
 
 def landed(root: Path, commit: str) -> str:
@@ -1335,14 +1453,24 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
             return row  # only the published queue is completion evidence
         if row["status"] in TERMINAL:
             raise V3Error(f"{identity} is terminal")
+        chain = next_steps(rows, specs, identity)
+        direct = direct_next_steps(rows, specs, identity)
         if outcome == "DONE":
-            unmet = [d for d in row["depends_on"] if next(r for r in rows if r["id"] == d)["status"] != "done"]
+            unmet = unfinished_dependencies(rows, [row, *chain])
             if unmet:
                 raise V3Error(f"unfinished dependencies: {unmet}")
+            # Only rows whose Acceptance runs below become done (section 3.8).
+            carried = lane_next_steps(root, rows, specs, identity)
+            late = [r["id"] for r in chain if r not in carried]
+            if late:
+                raise V3Error(f"DONE cannot finish next steps {late} its lane does not carry; land CONTINUE")
             code, detail = run_acceptance(root, row)
             if code != 0:
                 raise V3Error(f"acceptance failed: {detail}")
             row.update(status="done", reason=f"{marker} {note}")
+            for child in chain:
+                child.update(status="done", reason=(f"Reconciliation {revision} {child['id']} DONE: "
+                             f"Next step of {identity}; {note}"))
         elif outcome == "CONTINUE":
             row.update(status="open", reason=f"{marker} {note}")
         elif outcome == "REMAINDER":
@@ -1366,30 +1494,57 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
             if survivor is None or survivor is row or survivor["status"] in TERMINAL:
                 raise V3Error("CONSOLIDATE needs another unfinished surviving row")
             row.update(status="dropped", reason=f"{marker} Consolidated into {target}; {note}")
+        texts = {}
         if outcome in {"REMAINDER", "CONSOLIDATE"}:
             for other in rows:
                 if other["id"] != identity and other["status"] not in TERMINAL:
                     other["depends_on"] = list(dict.fromkeys(
                         target if dep == identity else dep for dep in other["depends_on"]
                         if not (other["id"] == target and dep == identity)))
+            survivor_step = next((r for r in chain if r["id"] == target), None)
+            if survivor_step is not None:
+                previous = next_step_of(specs[survivor_step["spec"]].text)
+                survivor_step["depends_on"] = [d for d in survivor_step["depends_on"] if d != previous]
+            moved = [*direct]
+            if survivor_step is not None and survivor_step not in moved:
+                moved.append(survivor_step)
+            for child in moved:
+                old = specs[child["spec"]]
+                parent = None if child["id"] == target else target
+                text = replace_next_step(old.text, parent)
+                texts[old.path] = add_note(text, f"{marker} Next step of {identity} "
+                                          f"moved to {target}; {note}")
         # Notes are progress, not another ledger or a rewritten requirement.
         spec = specs[row["spec"]]
         entry = f"{marker} {note}" + (f" Target: {target}." if target else "")
         text = spec.text if entry in spec.text else add_note(spec.text, entry)
-        validate_rows(root, rows, {spec.path: text})
+        texts[spec.path] = text
+        validate_rows(root, rows, texts)
         if read_utf8(queue) != before:
             raise V3Error("queue changed during reconciliation")
         # The spec note and the queue change land together: if publish refuses,
         # restore the spec so no note survives without its queue change.
-        spec_path = root / spec.path
-        original = spec_path.read_bytes()
-        atomic_write(spec_path, text)
+        originals = {name: (root / name).read_bytes() for name in texts}
         try:
+            for name, value in texts.items():
+                atomic_write(root / name, value)
             publish(root, queue, before, rows)
         except BaseException:
-            atomic_write(spec_path, original)
+            for name, value in originals.items():
+                atomic_write(root / name, value)
+            atomic_write(queue, before)
             raise
         return row
+
+
+def replace_next_step(text: str, parent: str | None) -> str:
+    headers = header_positions(text)
+    for index, (name, start, body) in enumerate(headers):
+        if name == "Next step of":
+            end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
+            replacement = f"## Next step of\n\n`{parent}`\n\n" if parent else ""
+            return text[:start] + replacement + text[end:]
+    raise V3Error("cannot move a Spec without ## Next step of")
 
 
 def add_note(text: str, note: str) -> str:
@@ -1528,6 +1683,9 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
         return item
 
 
+INDEX_LOCK_TRIES = 20
+
+
 def commit_paths(root: Path, paths: list[str], message: str):
     """Commit just these paths; the caller holds the queue lock when needed.
 
@@ -1544,7 +1702,15 @@ def commit_paths(root: Path, paths: list[str], message: str):
     if new:
         git(root, "add", "--", *new)
     try:
-        git(root, "commit", "--only", "-m", message, "--", *paths)
+        # Another writer's commit holds index.lock for a moment (f-ah-20261024-193840).
+        for attempt in range(INDEX_LOCK_TRIES):
+            result = git(root, "commit", "--only", "-m", message, "--", *paths, check=False)
+            if not result.returncode:
+                break
+            error = result.stderr.decode(errors="replace").strip() or "git failed"
+            if "index.lock" not in error or attempt == INDEX_LOCK_TRIES - 1:
+                raise V3Error(error)
+            time.sleep(0.5)
     except BaseException:
         if new:
             git(root, "rm", "-q", "--cached", "--", *new, check=False)
@@ -1633,6 +1799,31 @@ def withdraw_input(root: Path, identity: str, why: str):
         return item
 
 
+def release(root: Path, identity: str):
+    """Clear an admission hold through the validated, receipted queue writer."""
+    queue = root / QUEUE
+    with queue_lock(root):
+        before = read_utf8(queue)
+        rows, _ = load(root)
+        row = next((r for r in rows if r["id"] == identity), None)
+        if row is None:
+            raise V3Error(f"no row {identity}")
+        if row["status"] in TERMINAL:
+            raise V3Error(f"{identity} is terminal; returning work needs another spec")
+        if "hold" in row:
+            row.pop("hold")
+            published = False
+            try:
+                publish(root, queue, before, rows)
+                published = True
+                commit_paths(root, [QUEUE], f"Release admission hold for {identity}")
+            except BaseException:
+                if published:
+                    atomic_write(queue, before)
+                raise
+        return row
+
+
 def after(root: Path, identity: str, dependency: str):
     """Add an implementation dependency to an unfinished, unstarted row."""
     queue = root / QUEUE
@@ -1688,12 +1879,28 @@ def drop(root: Path, identity: str, owner_words: str):
         return row
 
 
+def completed_investigation(root: Path, name: str | None):
+    from investigate import run_path
+    if not name:
+        raise V3Error("a new Spec requires --investigation NAME")
+    try:
+        status = json.loads((run_path(root, name) / "status.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise V3Error(f"investigation {name!r} is unavailable: {exc}") from exc
+    if not isinstance(status, dict) or status.get("state") != "completed":
+        raise V3Error(f"investigation {name!r} must be completed")
+
+
 def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN", acceptance=None,
-          after=()):
+          after=(), investigation=None, hold=False):
     """Register an owner-adopted spec; no review or Design prerequisite."""
     if not why.strip():
         raise V3Error("admission requires a reason")
     normal_path(path, spec=True)
+    # Refuse before even creating the queue lock. Recheck under the lock in
+    # case another controller changed which Specs are registered meanwhile.
+    if not any(r["spec"] == path for r in rows_from(read_utf8(root / QUEUE))):
+        completed_investigation(root, investigation)
     original = file_text(root, path)
     prepared = execution_header(original, paths=derived_owned_paths(root, ownership_text(original)),
                                 acceptance=acceptance)
@@ -1702,33 +1909,56 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     queue = root / QUEUE
     with queue_lock(root):
         before = read_utf8(queue)
-        rows, _ = load(root)
+        rows, specs = load(root)
         existing = next((r for r in rows if r["spec"] == path), None)
+        parent = next_step_of(prepared)
+        check_next_step(parent, rows, existing["id"] if existing else None)
+        if parent and next(r for r in rows if r["id"] == parent)["status"] in TERMINAL:
+            raise V3Error(f"next-step row {parent} is done or dropped")
         if existing:
+            if hold:
+                raise V3Error(f"{existing['id']} is already admitted; --hold is for new admissions only")
             if after:
                 raise V3Error(f"{existing['id']} is already admitted; use after --row to add a dependency")
             # Readmission re-derives ownership for a corrected hand-off; an
             # open lane's Spec/contract pair is not extended (section 5.4).
             # A done or dropped row is terminal (section 3.7); its Spec stays.
-            if prepared != original and existing["status"] in TERMINAL:
+            if (parent or prepared != original) and existing["status"] in TERMINAL:
                 raise V3Error(f"{existing['id']} is terminal; returning work needs another spec")
-            if prepared != original and any(c["row_id"] == existing["id"] for c in active_contracts(root)):
-                raise V3Error(f"{existing['id']} has an open lane; close it before re-deriving ownership")
-            if prepared != original:
+            if (parent or prepared != original) and existing["id"] in held_rows(
+                    rows, specs, active_contracts(root)):
+                raise V3Error(f"{existing['id']} has an open lane or is carried by one; close it before readmission")
+            committed = git(root, "show", f"HEAD:{path}", check=False)
+            previous_parent = (next_step_of(committed.stdout.decode())
+                               if not committed.returncode else None)
+            linking = parent is not None and (parent not in existing["depends_on"]
+                                              or parent != previous_parent)
+            if prepared != original or linking:
                 # Section 2.6: the reason for the re-derivation is recorded.
-                note = "Owned paths re-derived on readmission: " + " ".join(why.split())
-                atomic_write(root / path, add_note(prepared, note))
+                note = (f"Linked as Next step of {parent} on readmission: " if linking
+                        else "Owned paths re-derived on readmission: ") + " ".join(why.split())
+                text = add_note(prepared, note)
+                if linking and parent not in existing["depends_on"]:
+                    existing["depends_on"].append(parent)
+                validate_rows(root, rows, {path: text})
                 try:
+                    atomic_write(root / path, text)
+                    if linking:
+                        publish(root, queue, before, rows)
                     # Dispatch reads the committed Spec (section 4.1 step 5).
-                    commit_paths(root, [path], f"Re-derive Owned paths for {existing['id']}")
+                    commit_paths(root, [QUEUE, path] if linking else [path],
+                                 f"Readmit {existing['id']}: {why}")
                 except BaseException:
                     atomic_write(root / path, original)
+                    if linking:
+                        atomic_write(queue, before)
                     raise
             return existing
         # Readmission only re-derives; a new row needs the owner's adoption.
+        completed_investigation(root, investigation)
         if not owner_words.strip():
             raise V3Error("a new row requires the owner's adoption words")
-        dependencies = list(dict.fromkeys(after))
+        dependencies = list(dict.fromkeys([*after, *([parent] if parent else [])]))
         known = {r["id"] for r in rows}
         for dependency in dependencies:
             if dependency not in known:
@@ -1738,6 +1968,10 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         identity = allocate_id(rows, root=root)
         row = new_row(identity, path)
         row["depends_on"] = dependencies
+        if session := os.environ.get("CLAUDE_CODE_SESSION_ID"):
+            row["session"] = session
+        if hold:
+            row["hold"] = True
         validate_rows(root, [*rows, row], {path: prepared})
         import new_decision
         directory = root / "docs/decisions/units"
@@ -1778,6 +2012,22 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                 atomic_write(queue, before)
             raise
         return row
+
+
+def merged_from_main(root: Path, staged: str) -> bool:
+    """A merge that takes main's queue verbatim carries main's receipts with it.
+
+    Merging main into a lane changes the lane's queue only by main's own
+    receipted writes, and no script issues a receipt for the merge itself.
+    """
+    head = git(root, "rev-parse", "-q", "--verify", "MERGE_HEAD", check=False)
+    if head.returncode:
+        return False
+    tip = head.stdout.decode().strip()
+    if git(root, "merge-base", "--is-ancestor", tip, "refs/heads/main", check=False).returncode:
+        return False
+    theirs = git(root, "show", f"{tip}:{QUEUE}", check=False)
+    return theirs.returncode == 0 and theirs.stdout == staged.encode()
 
 
 def staged_issues(queue: Path, view) -> list[str]:
@@ -1841,7 +2091,8 @@ def staged_issues(queue: Path, view) -> list[str]:
                 if row["status"] in TERMINAL and after != row:
                     raise V3Error(f"{row['id']}: terminal row is immutable")
         if (check_todo.unordered_lines(view.head_queue) != check_todo.unordered_lines(view.staged_queue)
-                and not check_todo.has_write_receipt(queue, view.head_queue, view.staged_queue)):
+                and not check_todo.has_write_receipt(queue, view.head_queue, view.staged_queue)
+                and not merged_from_main(root, view.staged_queue)):
             raise V3Error("v3 queue changes require a controller script receipt")
     except (V3Error, OSError, UnicodeError) as error:
         return [str(error)]
@@ -1851,7 +2102,7 @@ def staged_issues(queue: Path, view) -> list[str]:
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="mode", required=True)
-    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "after", "drop", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
+    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "release", "after", "drop", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
                  "acceptance-missing"):
         sub = subs.add_parser(name)
         sub.add_argument("--root", type=Path, default=Path.cwd())
@@ -1862,7 +2113,7 @@ def main(argv=None):
             sub.add_argument("--spec")
         if name == "owned":
             sub.add_argument("--spec", required=True)
-        if name in {"contract", "brief", "reconcile", "acceptance-missing", "acceptance", "after", "drop"}:
+        if name in {"contract", "brief", "reconcile", "acceptance-missing", "acceptance", "after", "drop", "release"}:
             sub.add_argument("--row", required=True)
         if name == "drop":
             sub.add_argument("--owner-words", required=True)
@@ -1872,6 +2123,9 @@ def main(argv=None):
             sub.add_argument("--lane", required=True)
         if name == "admit":
             sub.add_argument("--spec", required=True)
+            sub.add_argument("--investigation", metavar="NAME",
+                             help="completed investigation required for a new Spec; readmission is unchanged")
+            sub.add_argument("--hold", action="store_true", help="admit without starting; release --row clears it")
             # Required for a new row; readmission re-derives without it.
             sub.add_argument("--owner-words", default="")
             sub.add_argument("--why", required=True)
@@ -1903,6 +2157,11 @@ def main(argv=None):
         if args.mode == "validate":
             if args.spec:
                 spec = read_spec(root, args.spec)
+                parent = next_step_of(spec.text)
+                if parent:
+                    rows, _ = load(root)
+                    row = next((r for r in rows if r["spec"] == args.spec), None)
+                    check_next_step(parent, rows, row["id"] if row else None)
                 validate_owned_paths(root, spec.owned_paths, ownership_scope(spec.text))
                 print(f"SPEC-OK {args.spec}")
             else:
@@ -1925,7 +2184,11 @@ def main(argv=None):
             print(worker_brief(root, args.row))
         elif args.mode == "admit":
             print(json.dumps(admit(root, args.spec, owner_words=args.owner_words, why=args.why, model=args.model,
-                                   acceptance=args.acceptance, after=args.after)))
+                                   acceptance=args.acceptance, after=args.after, investigation=args.investigation, hold=args.hold)))
+            if not args.hold:
+                trigger_controller(root)
+        elif args.mode == "release":
+            print(json.dumps(release(root, args.row)))
             trigger_controller(root)
         elif args.mode == "after":
             print(json.dumps(after(root, args.row, args.on)))
@@ -1949,9 +2212,10 @@ def main(argv=None):
             row = next((r for r in rows if r["id"] == args.row), None)
             if row is None:
                 raise V3Error(f"no row {args.row}")
-            issue = notes_only_issue(root, specs[row["spec"]])
-            if issue:
-                raise V3Error(issue)
+            for item in [row, *lane_next_steps(root, rows, specs, row["id"])]:
+                issue = notes_only_issue(root, specs[item["spec"]])
+                if issue:
+                    raise V3Error(f"{item['id']}: {issue}")
             code, detail = run_acceptance(root, row)
             if detail:
                 print(detail)

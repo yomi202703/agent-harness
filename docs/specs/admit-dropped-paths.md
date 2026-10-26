@@ -12,39 +12,90 @@ Do not add kept tests.
 
 ## Owned paths
 
+- `docs/failures/f-ah-20261020-145429.md`
+- `docs/failures/f-ah-20261020-145431.md`
+- `docs/failures/f-ah-20261020-145432.md`
+- `docs/failures/f-ah-20261020-152026.md`
+- `docs/failures/f-ah-20261020-153052.md`
+- `docs/failures/f-ah-20261021-135301.md`
+- `docs/failures/f-ah-20261021-153846.md`
+- `docs/failures/f-ah-20261021-162334.md`
+- `docs/failures/f-ah-20261023-121134.md`
+- `docs/failures/f-ah-20261023-122558.md`
+- `docs/failures/f-ah-20261024-135345.md`
+- `docs/failures/f-ah-20261024-162726.md`
+- `docs/failures/f-ah-20261024-192320.md`
+- `docs/failures/f-ah-20261025-175647.md`
+- `docs/failures/f-ah-20261026-033626.md`
+- `docs/failures/f-ah-20261026-033934.md`
+- `docs/failures/f-ah-20261026-034030.md`
+- `docs/failures/f-ah-20261026-040049.md`
 - `docs/human-input.jsonl`
+- `docs/specs/abandon-live-lane.md`
+- `docs/specs/admit-dropped-paths.md`
+- `docs/specs/admit-placeholder-id.md`
 - `docs/specs/chatgpt-app-request-volume.md`
+- `docs/specs/controller-exhausted-tabs.md`
 - `docs/specs/controller-placeholder-and-answers.md`
+- `docs/specs/controller-resume-exhausted.md`
+- `docs/specs/controller-terminal-resume.md`
 - `docs/specs/controller.md`
 - `docs/specs/cross-platform-compat.md`
+- `docs/specs/farm-session-rows.md`
+- `docs/specs/followup-todo.md`
+- `docs/specs/herdr-agent-identity.md`
+- `docs/specs/herdr-ops-reviewer-tests.md`
+- `docs/specs/human-input-notify.md`
 - `docs/specs/human-input-stale.md`
 - `docs/specs/infra-failure-phase2.md`
 - `docs/specs/infra-failure-phase3.md`
-- `docs/specs/multiple-main-sessions.md`
+- `docs/specs/investigate-tool.md`
+- `docs/specs/lane-owned-not-forbidden.md`
+- `docs/specs/overlap-lanes.md`
 - `docs/specs/owned-paths-derived.md`
 - `docs/specs/retired-skill-live-names.md`
+- `docs/specs/script-owned-chatgpt-app.md`
+- `docs/specs/script-owned-herdr-ops.md`
+- `docs/specs/script-owned-opencode-ops.md`
+- `docs/specs/session-peer-identity.md`
 - `docs/specs/skill-doc-decision-ids.md`
 - `docs/specs/spec-format-behaviour.md`
 - `docs/specs/spec-writing.md`
+- `docs/specs/start-check-git-ref.md`
+- `docs/specs/start-check-path-guess.md`
+- `docs/specs/start-check-program-body.md`
+- `docs/specs/t-ah-20261014-133428.md`
 - `docs/specs/t-ah-20261016-182655.md`
 - `docs/specs/todo-drop.md`
+- `docs/specs/todo-order.md`
 - `docs/specs/todo-v3-blocked-wording.md`
 - `docs/specs/todo-v3.md`
 - `harness/farm/controller.py`
 - `harness/farm/sim/differential.py`
 - `harness/farm/spec.py`
 - `harness/hooks/human_input_stale.py`
+- `harness/verify/receipt_run.py`
 - `scripts/check_repo_shape.py`
+- `scripts/check_superseded_citations.py`
 - `scripts/check_todo.py`
 - `scripts/new_todo.py`
 - `scripts/run_todo_done.py`
 - `scripts/todo_v3.py`
 - `skills/herdr-ops/scripts/_spec.py`
 - `skills/herdr-ops/scripts/round.py`
+- `skills/herdr-ops/scripts/tests/EVIDENCE.jsonl`
+- `skills/herdr-ops/scripts/tests/test_guards.py`
+- `skills/investigate/SKILL.md`
+- `skills/investigate/scripts/script_ownership.json`
+- `tests/test_failure_guards.py`
 
 ## Acceptance
 
-`python3 -c 'import sys,tempfile,subprocess as s,pathlib as p;t=p.Path(tempfile.mkdtemp())/"r";s.run(["git","clone","-q",".",str(t)],check=True);q=chr(96);(t/"docs/specs/zz-probe.md").write_text("# z\n\n## Scope\n\nChange "+q+"scripts/check.py"+q+".\n\n## Owned paths\n\n- "+q+"scripts/check.py"+q+"\n- "+q+"scripts/render_harness.py"+q+"\n\n## Acceptance\n\n"+q+"python3 scripts/check.py"+q+"\n");r=s.run([sys.executable,"scripts/todo_v3.py","admit","--root",str(t),"--spec","docs/specs/zz-probe.md","--owner-words","x","--why","x"],cwd=t,capture_output=True,text=True);assert r.returncode and "render_harness.py" in r.stdout+r.stderr,r;assert s.run(["git","-C",str(t),"status","--porcelain","docs/TODO.jsonl"],capture_output=True,text=True).stdout==""'`
+`python3 -c 'import sys,json,tempfile,subprocess as s,pathlib as p;t=p.Path(tempfile.mkdtemp())/"r";s.run(["git","clone","-q",".",str(t)],check=True);q=chr(96);(t/"docs/specs/zz-probe.md").write_text("# z\n\n## Scope\n\nChange "+q+"scripts/check.py"+q+".\n\n## Owned paths\n\n- "+q+"scripts/check.py"+q+"\n- "+q+"scripts/render_harness.py"+q+"\n\n## Acceptance\n\n"+q+"python3 scripts/check.py"+q+"\n");g=t/"_dev/explore/zz-inv";g.mkdir(parents=True);(g/"status.json").write_text(json.dumps({"state":"completed"}));(g/"report.md").write_text("x\n");X=["--investigation","zz-inv"] if "--investigation" in s.run([sys.executable,"scripts/todo_v3.py","admit","-h"],cwd=t,capture_output=True,text=True).stdout else [];r=s.run([sys.executable,"scripts/todo_v3.py","admit","--root",str(t),"--spec","docs/specs/zz-probe.md","--owner-words","x","--why","x",*X],cwd=t,capture_output=True,text=True);assert r.returncode and "render_harness.py" in r.stdout+r.stderr,r;assert s.run(["git","-C",str(t),"status","--porcelain","docs/TODO.jsonl"],capture_output=True,text=True).stdout==""'`
+
+## Execution notes
+
+Owned paths re-derived on readmission: The Acceptance probe called admit without --investigation, which main now requires for a new Spec, so it failed on the landing candidate of lane 040111-1 before reaching the behaviour it checks. That lane's work is kept on branch keep/040111-1 at 02d91aec (net of a commit and its revert).
 
 ## Source text
 
