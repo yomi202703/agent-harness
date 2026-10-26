@@ -105,3 +105,6 @@ Owned paths re-derived on readmission: the owner approved the Spec on 2026-10-23
   permanent tests were added.
 
 Acceptance adjusted under docs/specs/todo-v3.md section 2.6 on the owner's word 「書き換えてOK」 (2026-10-27): main requires --investigation for a new Spec, so each probe admit now passes a completed disposable investigation, zz-inv.
+
+Reconciliation 5b72d42aadcf1cbefd4177b27471f2964a0a32ca t-ah-20261021-154515 DONE: Landed 154515-1 at d2548a63eafa2359e9353bac027831fad29cd7b9
+
