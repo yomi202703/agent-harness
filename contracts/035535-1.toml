@@ -1,0 +1,11 @@
+lane = "035535-1"
+row_id = "t-ah-20261020-035535"
+spec = "docs/specs/chatgpt-app-request-volume.md"
+owned_paths = ["docs/specs/agent-sleep-network.md", "docs/specs/chatgpt-app-after-redesign.md", "docs/specs/chatgpt-app-after-reply-last.md", "docs/specs/chatgpt-app-effort-record.md", "docs/specs/chatgpt-app-fetch-429.md", "docs/specs/chatgpt-app-no-focus.md", "docs/specs/chatgpt-app-reply-contradicted.md", "docs/specs/chatgpt-app-reply-last-message.md", "docs/specs/chatgpt-app-request-module-minors.md", "docs/specs/chatgpt-app-request-module.md", "docs/specs/herdr-ops-review-roles.md", "docs/specs/infra-failure-phase2.md", "docs/specs/outside-check-material-size.md", "docs/specs/outside-check-split-material.md", "docs/specs/outside-check-split-threshold.md", "docs/specs/t-ah-20261013-210908.md", "skills/chatgpt-app/SKILL.md", "skills/chatgpt-app/reference/owner-view.md", "skills/chatgpt-app/reference/ui-contract.md", "skills/chatgpt-app/scripts/agent.py", "skills/chatgpt-app/scripts/ask.py", "skills/chatgpt-app/scripts/cdp.py", "skills/chatgpt-app/scripts/client.py", "skills/chatgpt-app/scripts/outcomes.py", "skills/chatgpt-app/scripts/render_check.py", "skills/chatgpt-app/scripts/tests/EVIDENCE.jsonl", "skills/chatgpt-app/scripts/tests/test_e2e_two_cases.py", "skills/chatgpt-app/scripts/tests/test_send_guards.py", "skills/herdr-ops/SKILL.md", "skills/herdr-ops/scripts/outside_check.py", "skills/herdr-ops/scripts/round.py", "skills/herdr-ops/scripts/tests/EVIDENCE.jsonl", "skills/herdr-ops/scripts/tests/test_guards.py", "docs/specs/chatgpt-app-request-volume.md"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261020-035535"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."

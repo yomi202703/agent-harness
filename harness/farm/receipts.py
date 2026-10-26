@@ -60,7 +60,7 @@ def check_receipts(receipt_dir: Path, expected: list[tuple[str, list[str]]],
 #
 # A lane receipt certifies the lane tree, and the lane tree is not what lands
 # once main has moved since the lane was cut: what lands is the merge of main
-# and the lane head (d-ah-20261006-162028). So landing writes one more receipt,
+# and the lane head (d-ah-20261006-162028, superseded by d-ah-20261021-154854). So landing writes one more receipt,
 # for that merge, naming all three things it depends on. A candidate receipt
 # whose main is not the main being landed on authorises nothing, which is what
 # makes a ready taken against an older main stale rather than ready.

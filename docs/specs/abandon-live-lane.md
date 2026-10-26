@@ -77,6 +77,8 @@ Changing how a lane closes when no worker tab is working.
 
 ## Execution notes
 
+Reconciliation ea967ac3d355b0af56f71b5feb14b0209f681af1 t-ah-20261020-160348 DONE: Landed on owner word 取り込み
+
 ## Source text
 
 「これはProjectsにエラーとして報告しておいて.」「TODOにして.」

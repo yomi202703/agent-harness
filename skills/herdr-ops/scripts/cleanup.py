@@ -10,11 +10,16 @@ A run that closed cleanly gets `cleaned_at` in its ledger, which takes it off
 pending.py's list. A `close_failed` run keeps no mark and stays listed.
 `--attempt-id` closes only that attempt's tab and leaves the ledger open for
 the next spawn: round.py closes a finished writer's pane this way before its
-fixing reviewer starts (d-ah-20261010-161500 R1).
+fixing reviewer starts (d-ah-20261010-161500, superseded by d-ah-20261013-124703, d-ah-20261013-210432, d-ah-20261019-215321 R1).
 
 Closing a run under the runs root also runs scratch.py's age sweep, which
 removes the scratch of runs tied to no lane a week after their cleanup
 (d-ah-20261013-205244); the result counts it under `sweep`.
+
+A worker that is still alive and has published no report is not closed: its
+unfinished state would be lost before anyone read it (f-ah-20261021-151831,
+f-ah-20261024-225024). `--discard-unfinished` closes it anyway after saving
+its last screen under the run's `screens/`.
 
 Worktrees are never touched: a writer's branch has to outlive its tab until the
 owner merges it. The result lists each writer's branch so the delegating agent
@@ -102,6 +107,15 @@ def owned_tab(entry, tab):
             and info.get("foreground_process_group_id") == shell)
 
 
+def unfinished(entry) -> bool:
+    """A live worker of this entry with no published report."""
+    if not entry.get("report") or not entry.get("pane_id") or P.prepared(entry):
+        return False
+    observed = C.run_herdr(["agent", "get", entry["pane_id"]], LIST_TIMEOUT_S)
+    agent = (observed.get("json", {}).get("result") or {}).get("agent") or {}
+    return observed.get("exit") == 0 and agent.get("agent_status") not in F.DEAD_STATUSES
+
+
 def close_tab(tab_id: str) -> dict:
     return C.run_herdr(["tab", "close", tab_id], CLOSE_TIMEOUT_S)
 
@@ -149,6 +163,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--created-file", required=True)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--attempt-id", help="close only this attempt's tab; the ledger stays open")
+    parser.add_argument("--discard-unfinished", action="store_true",
+                        help="also close live workers with no published report, after saving their screens")
     args = parser.parse_args(argv)
     C.set_trace_path(args.created_file)
     C.require_herdr_env()
@@ -170,6 +186,7 @@ def main(argv: list[str] | None = None) -> None:
     close_errors: list[str] = []
     failures = []
     detached = []
+    kept_unfinished: list[str] = []
     seen: set[str] = set()
     entries = [e for e in ledger.get("created", []) if not args.attempt_id or R.attempt(e) == args.attempt_id]
     if args.attempt_id and len(entries) != 1:
@@ -193,6 +210,12 @@ def main(argv: list[str] | None = None) -> None:
             close_errors.append(f"{tab_id}: ownership unconfirmed")
             failures.append(F.TRANSIENT_FAILURE if owned is None else F.TERMINAL_REFUSAL)
             continue
+        if owned is True and unfinished(entry):
+            if not args.discard_unfinished:
+                kept_unfinished.append(tab_id)
+                continue
+            C.save_screen(entry["pane_id"], os.path.join(os.path.dirname(os.path.abspath(args.created_file)),
+                                                         "screens", f"discarded-{R.attempt(entry)}.txt"))
         if args.dry_run:
             closed.append(tab_id)
             continue
@@ -215,6 +238,11 @@ def main(argv: list[str] | None = None) -> None:
     result = {"closed": closed, "already_gone": already_gone, "refused_self": refused_self, "leftover": leftover,
               "reboot_detached": detached,
               **review(ledger)}
+    if kept_unfinished:
+        C.emit_error(VERB, "unfinished_worker",
+                     f"live workers with no published report were left open: {kept_unfinished} result={result}",
+                     extra=F.fields(F.TERMINAL_REFUSAL),
+                     exit_code=2)
     if close_errors or leftover:
         C.emit_error(VERB, "close_failed", f"errors={close_errors} leftover={leftover} result={result}",
                      extra=F.fields(F.combine(failures)))

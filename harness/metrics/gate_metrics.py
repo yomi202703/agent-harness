@@ -26,6 +26,10 @@ EXCLUDE = (
     re.compile(r"https?://\S+"),                            # url
     re.compile(r"\bv?\d+\.\d+\.\d+\b"),                     # version
     re.compile(r"\bn\s*=\s*\d+\b"),                         # the n itself
+    # Someone's exact words, quoted, are not this text's claim; records must
+    # quote the owner verbatim (f-ah-20261024-192320).
+    re.compile(r"「[^」]*」"),
+    re.compile(r"『[^』]*』"),
 )
 
 FREEZE = re.compile(r"(?:\d{4}-\d{2}-\d{2}|凍結|frozen)")

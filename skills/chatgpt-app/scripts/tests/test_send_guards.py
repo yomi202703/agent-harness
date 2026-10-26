@@ -858,7 +858,7 @@ def test_a_page_that_stops_answering_ends_the_send_at_the_timeout(
     assert page.issued() == issued
 
 
-# --- d-ah-20261013-210432 / t-ah-20261013-210903: same-conversation reply ---
+# --- d-ah-20261013-210432, superseded by d-ah-20261019-215321 / t-ah-20261013-210903: same-conversation reply ---
 
 
 def start_conversation(world, capsys):
@@ -1724,3 +1724,79 @@ def test_a_reply_registers_after_a_fetch_saved_past_its_turn(
     assert saved == ["root", "u", "a", "u2", "a2"] + (
         ["u3", "a3"] if owner else [])
     assert ask.replied(conv) is True
+
+
+def test_a_window_showing_only_chatgpt_work_is_refused_without_waiting(monkeypatch):
+    """f-ah-20261023-122153, f-ah-20261023-142406: a managed instance whose
+    app finds Chat unavailable shows only ChatGPT Work and never a model
+    picker. The claim read it as a closed window's leftover page and waited
+    out its whole budget (901.4 s, 902.9 s). It is refused by name instead,
+    with nothing sent and no wait."""
+    work_only = {"app_mode": "work_only", "composer": True, "picker": None,
+                 "login": False, "policy": False, "user_turns": 0,
+                 "assistant_turns": 0, "generating": False}
+
+    class Lock:
+        def __init__(self, port, name):
+            pass
+
+        def acquire(self, block=False):
+            return True
+
+        def release(self):
+            pass
+
+    def no_wait(seconds):
+        raise AssertionError("the claim waited for a window that cannot change")
+
+    monkeypatch.setattr(ask, "WindowLock", Lock)
+    monkeypatch.setattr(ask, "worker_ports", lambda inspection=False: [WORKER])
+    monkeypatch.setattr(ask, "managed_ports", lambda alive_only=True: [WORKER])
+    monkeypatch.setattr(ask, "_takeable", lambda port, inspection=False: True)
+    monkeypatch.setattr(ask, "chat_targets", lambda port: [{"id": "E5790406" + "0" * 24}])
+    monkeypatch.setattr(ask, "_clicked_since", lambda *a, **k: False)
+    monkeypatch.setattr(ask, "connect", lambda target: object())
+    monkeypatch.setattr(ask, "read_state", lambda ws: dict(work_only))
+    monkeypatch.setattr(ask, "grow", lambda *a, **k: (None, "at the cap of 1"))
+    monkeypatch.setattr(ask, "_restart_pending", lambda port: None)
+    monkeypatch.setattr(ask, "port_alive", lambda port=None: True)
+    monkeypatch.setattr(ask, "late", lambda: False)
+    monkeypatch.setattr(ask, "pause", no_wait)
+    claimed, reason, _ = ask.claim(wait=900)
+    assert claimed is None
+    assert "ChatGPT Work" in reason and "nothing was sent" in reason
+    assert "leftover page" not in reason
+    assert ask.claim.wrong_mode == (WORKER, True)
+    assert ask.classify_ui_failure({"wrong_mode": ask.claim.wrong_mode}, "claim") == (1, "mode")
+
+
+def test_a_hidden_stop_button_and_a_bubble_outside_every_turn_do_not_hold_a_send_open():
+    # f-ah-20261026-022907 (app 26.1021): after a one-word answer the page
+    # kept a stop button with no layout and a user bubble outside every turn, so
+    # the state read two user turns and generating, and the send ended exit 11.
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed; it runs the page-state JavaScript")
+    program = r"""
+      const sel = %s, none = () => null;
+      const el = (attrs, rects, extra) => Object.assign({
+        getAttribute: a => attrs[a] === undefined ? null : attrs[a],
+        getClientRects: () => ({length: rects}), offsetParent: rects ? {} : null,
+        innerText: '', textContent: '', querySelector: none}, extra || {});
+      const answer = el({}, 1);
+      const turn = el({'data-turn-key': 'turn-1'}, 1,
+        {querySelector: s => s === sel.assistant ? answer : null});
+      const inside = el({}, 1), outside = el({}, 0);
+      const stop = el({'aria-label': '停止'}, 0);
+      const table = {'button': [stop], 'a,button': [stop], [sel.turn]: [turn],
+        [sel.user]: [inside, outside], [sel.turn + ' ' + sel.user]: [inside]};
+      global.document = {querySelectorAll: s => table[s] || [],
+        querySelector: s => s === sel.composer ? el({}, 1) : null,
+        body: {innerText: ''}};
+      console.log(eval(%s));
+    """ % (json.dumps({"assistant": ask.ASSISTANT_BLOCK, "turn": ask.TURN,
+                       "user": ask.USER_TURN, "composer": ask.COMPOSER}),
+           json.dumps(ask._js_state()))
+    done = subprocess.run([node, "-e", program], check=True, capture_output=True, text=True)
+    state = json.loads(done.stdout)
+    assert (state["user_turns"], state["assistant_turns"], state["generating"]) == (1, 1, False)

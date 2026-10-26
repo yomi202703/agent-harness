@@ -71,6 +71,10 @@ Do not add kept tests.
 
 `python3 -c 'import sys,json,tempfile,subprocess as s,pathlib as p;t=p.Path(tempfile.mkdtemp())/"r";s.run(["git","clone","-q",".",str(t)],check=True);L=lambda:[json.loads(l) for l in (t/"docs/TODO.jsonl").read_text().splitlines() if l.strip()];o=[r["id"] for r in L() if r["status"]=="open"][:2];a,b=o;A=lambda r,n:s.run([sys.executable,"scripts/todo_v3.py","after","--root",str(t),"--row",r,"--on",n],capture_output=True,text=True);assert A(a,a).returncode;x=A(a,b);assert x.returncode==0,x;assert b in next(r for r in L() if r["id"]==a)["depends_on"];assert A(b,a).returncode;sys.path.insert(0,"scripts");import todo_v3 as V;assert a not in [r["id"] for r in V.ready_rows(t)];assert "--after" in s.run([sys.executable,"scripts/todo_v3.py","admit","--help"],capture_output=True,text=True).stdout'`
 
+## Execution notes
+
+Reconciliation 55d9298792667b6f6b32af2922cc277f21232dd0 t-ah-20261020-040442 DONE: Landed on owner word 取り込み
+
 ## Source text
 
 # Set the order of TODO rows

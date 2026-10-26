@@ -113,7 +113,7 @@ every replay and subsequent brief retains the attribution. `--owner-answer`
 asserts that the supplied words came from the owner; it does not authenticate
 their authorship. It requires `--resolve-key`, which refuses `--task-file`.
 `answer_not_quoted` sends nothing and records no answer. Ask the owner when a
-source quotation cannot answer the question (d-ah-20261017-022706).
+source quotation cannot answer the question (d-ah-20261017-022706, superseded by d-ah-20261017-183604).
 
 Delivery validates the key and durably writes `answer-<id>.json` before any
 pane send. The record holds the exact question revision, stable answer id and

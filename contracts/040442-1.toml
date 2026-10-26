@@ -1,0 +1,11 @@
+lane = "040442-1"
+row_id = "t-ah-20261020-040442"
+spec = "docs/specs/todo-order.md"
+owned_paths = ["docs/human-input.jsonl", "docs/specs/admit-dropped-paths.md", "docs/specs/chatgpt-app-after-redesign.md", "docs/specs/chatgpt-app-after-reply-last.md", "docs/specs/chatgpt-app-reply-contradicted.md", "docs/specs/chatgpt-app-reply-last-message.md", "docs/specs/chatgpt-app-uncertain-after-click.md", "docs/specs/controller-placeholder-and-answers.md", "docs/specs/controller.md", "docs/specs/cross-platform-compat.md", "docs/specs/git-gate-hookspath-override.md", "docs/specs/herdr-ops-quotation-base.md", "docs/specs/herdr-ops-review-roles.md", "docs/specs/herdr-ops-whole-tree-quotes.md", "docs/specs/human-input-stale.md", "docs/specs/multiple-main-sessions.md", "docs/specs/outside-check-material-size.md", "docs/specs/owned-paths-derived.md", "docs/specs/retired-skill-live-names.md", "docs/specs/skill-doc-decision-ids.md", "docs/specs/spec-format-behaviour.md", "docs/specs/spec-writing.md", "docs/specs/t-ah-20261001-233739.md", "docs/specs/t-ah-20261009-162134.md", "docs/specs/t-ah-20261013-124717.md", "docs/specs/t-ah-20261013-210908.md", "docs/specs/t-ah-20261014-133428.md", "docs/specs/t-ah-20261014-163314.md", "docs/specs/t-ah-20261015-132553.md", "docs/specs/t-ah-20261015-182507.md", "docs/specs/t-ah-20261015-182517.md", "docs/specs/t-ah-20261015-213020.md", "docs/specs/t-ah-20261016-122804.md", "docs/specs/t-ah-20261016-182655.md", "docs/specs/t-ah-20261017-022732.md", "docs/specs/t-ah-20261017-032330.md", "docs/specs/todo-drop.md", "docs/specs/todo-v3-after-landing.md", "docs/specs/todo-v3-blocked-wording.md", "docs/specs/todo-v3.md", "harness/farm/controller.py", "harness/farm/sim/differential.py", "harness/farm/spec.py", "harness/hooks/human_input_stale.py", "scripts/check_repo_shape.py", "scripts/check_todo.py", "scripts/new_todo.py", "scripts/run_todo_done.py", "scripts/todo_v3.py", "skills/herdr-ops/scripts/_spec.py", "skills/herdr-ops/scripts/round.py", "docs/specs/todo-order.md"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261020-040442"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."

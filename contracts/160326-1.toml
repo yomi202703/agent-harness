@@ -1,0 +1,11 @@
+lane = "160326-1"
+row_id = "t-ah-20261025-160326"
+spec = "docs/specs/script-owned-xlsx-router.md"
+owned_paths = ["docs/specs/t-ah-20261015-213020.md", "skills/xlsx-router/SKILL.md", "skills/xlsx-router/docs/artifact.md", "skills/xlsx-router/docs/multi_sheet.md", "skills/xlsx-router/scripts/script_ownership.json", "skills/xlsx-router/scripts/xlsx_artifact.sh", "skills/xlsx-router/scripts/xlsx_read.py", "skills/xlsx-router/scripts/xlsx_to_html.py", "docs/specs/script-owned-xlsx-router.md"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261025-160326"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."

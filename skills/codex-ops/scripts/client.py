@@ -20,6 +20,18 @@ schema, the argv, how the stream is read and what counts as a failure.
     find_thread(), queue_argv() find a pane worker's thread and queue to it
     update_codex()              bring a Homebrew codex up to date and admit it
 
+Access modes (the allowed values are in ACCESS): READ_ONLY disables network;
+READ_ONLY_NETWORK permits outbound network and live native web search with
+no writable filesystem roots; WEB_NO_SHELL adds removal of the shell command
+tool to that policy. WORKSPACE_WRITE permits edits inside cwd;
+BYPASS relies on containment outside Codex. These modes leave reads open to the
+whole disk. ISOLATED restricts reads too: isolated_profile(name, home=,
+writable=, readable=) writes a profile in the home the run loads, selected by
+exec_argv(access=ISOLATED, profile=name, home=). The caller owns that process
+and removes its profile afterwards; run_exec() refuses ISOLATED.
+Under any sandbox, a path outside cwd fails quietly, so a caller keeps the
+run's inputs and outputs inside cwd.
+
 Every refusal and failure is a CodexOpsError whose report() is an ERROR line
 and a NEXT line. Measured facts and their dates are in
 ../reference/codex-manual.md; scripts/remeasure.py re-measures them.
@@ -52,6 +64,7 @@ COMPACT_PERCENT = 90
 
 READ_ONLY = "read-only"
 READ_ONLY_NETWORK = "read-only-network"
+WEB_NO_SHELL = "web-no-shell"
 WORKSPACE_WRITE = "workspace-write"
 BYPASS = "bypass"
 # ISOLATED is not a --sandbox level. The legacy levels leave reads open to
@@ -67,7 +80,7 @@ BYPASS = "bypass"
 # `codex exec -p` on the same day: the three read probes denied, the cwd
 # readable and writable, writes outside and DNS denied.
 ISOLATED = "isolated"
-ACCESS = (READ_ONLY, READ_ONLY_NETWORK, WORKSPACE_WRITE, BYPASS, ISOLATED)
+ACCESS = (READ_ONLY, READ_ONLY_NETWORK, WEB_NO_SHELL, WORKSPACE_WRITE, BYPASS, ISOLATED)
 # A named permissions policy separates filesystem and network access
 # without selecting a legacy sandbox level (measured on 0.161.0;
 # see the manual §6). Pin the whole policy, including temp roots, so the
@@ -79,6 +92,8 @@ READ_ONLY_NETWORK_ARGS = (
           '":slash_tmp"="read",":tmpdir"="read"},network={enabled=true}}}',
     "-c", 'web_search="live"',
 )
+# Removes the command tool, including unified exec (remeasure.py --live).
+NO_SHELL_ARGS = ("--disable", "shell_tool")
 BYPASS_FLAG = "--dangerously-bypass-approvals-and-sandbox"
 PROFILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 # What every isolated profile reads besides the caller's paths. Without the
@@ -444,7 +459,8 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
 
     READ_ONLY_NETWORK selects the client's named read-only filesystem policy
     with outbound network and live native search; no legacy sandbox flag may
-    override that policy. It works on fresh and resumed turns.
+    override that policy. WEB_NO_SHELL adds NO_SHELL_ARGS to remove the shell
+    command tool. Both work on fresh and resumed turns.
     """
     if access not in ACCESS:
         raise CodexOpsError("argument", f"access must be one of {ACCESS}, got {access!r}")
@@ -470,8 +486,10 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
         cmd += ["resume", str(resume)]
     if access == BYPASS:
         cmd.append(BYPASS_FLAG)
-    elif access == READ_ONLY_NETWORK:
+    elif access in (READ_ONLY_NETWORK, WEB_NO_SHELL):
         cmd += list(READ_ONLY_NETWORK_ARGS)
+        if access == WEB_NO_SHELL:
+            cmd += list(NO_SHELL_ARGS)
     elif access == ISOLATED:
         cmd += ["-p", profile]
     elif resume:
@@ -656,25 +674,32 @@ def outcome(code, stdout, stderr, last_message_path=None, *, structured=True):
     if events is None:
         raise CodexOpsError("protocol", "a stdout line is not JSON", run)
     failure, pending, completed = "", "", False
+    reports = {}  # the whole failing event, whose code may hold what message omits
     for event in events:
         kind = event.get("type")
         if kind == EVENT_THREAD and isinstance(event.get("thread_id"), str):
             run.thread_id = event["thread_id"]
         elif kind == EVENT_TURN_FAILED:
             failure = _error_text(event.get("error")) or kind
+            reports["failure"] = json.dumps(event)
         elif kind == EVENT_ERROR:
             pending = _error_text(event.get("message") or event.get("error")) or kind
+            reports["pending"] = json.dumps(event)
         elif kind == EVENT_TURN_COMPLETED:
             pending, completed = "", True
+            reports.pop("pending", None)
             if isinstance(event.get("usage"), dict):
                 run.usage.append(event["usage"])
     err_tail = " | ".join([l for l in run.stderr.splitlines()
                            if l.strip() and STDIN_NOTICE not in l][-3:])[:400]
     text = failure or pending or (err_tail if code else "")
-    seen = run.stdout + run.stderr
+    # Only codex's own failure reports are read: items quote whatever the task
+    # read, so a phrase there says nothing about the run (f-ah-20261026-132650).
+    # 0.164.0 reports a missing sign-in as a 401, not "Not logged in" (measured 2026-10-27).
+    seen = "\n".join([*reports.values(), run.stderr])
     if "hit your usage limit" in seen:
         raise CodexOpsError("usage-limit", text or "plan allowance spent", run)
-    if "Not logged in" in seen:
+    if "Not logged in" in seen or "401 Unauthorized" in seen:
         raise CodexOpsError("auth", "codex is not signed in", run)
     if "invalid_json_schema" in seen:
         raise CodexOpsError("schema-refused", text[:400], run)

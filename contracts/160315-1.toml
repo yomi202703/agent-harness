@@ -1,0 +1,11 @@
+lane = "160315-1"
+row_id = "t-ah-20261025-160315"
+spec = "docs/specs/script-owned-leak-check.md"
+owned_paths = ["WINDOWS.md", "docs/failures/collected.jsonl", "docs/failures/f-ah-20261005-015947.md", "docs/failures/f-ah-20261005-111717.md", "docs/failures/f-ah-20261005-112323.md", "docs/failures/f-ah-20261006-121138.md", "docs/human-input.jsonl", "docs/specs/leak-scan-no-writes.json", "docs/specs/retired-skill-live-names.md", "docs/specs/t-ah-20261015-182517.md", "docs/specs/t-ah-20261015-213020.md", "harness/global/reference/governance-failures.md", "scripts/check_leak_wiring.py", "scripts/git-hooks-global/pre-commit", "scripts/git-hooks/pre-commit", "scripts/rika/rika.py", "skills/leak-check/SKILL.md", "skills/leak-check/hooks/pre-commit", "skills/leak-check/hooks/pre-push", "skills/leak-check/leak_scan.py", "skills/leak-check/leak_scan.sh", "skills/leak-check/reference/gitignore-allowlist.md", "skills/leak-check/reference/operating-notes.md", "skills/leak-check/scripts/collect.py", "skills/leak-check/scripts/script_ownership.json", "skills/leak-check/scripts/tests/test_collect.py", "skills/leak-check/tests/EVIDENCE.jsonl", "skills/leak-check/tests/no_writes.py", "skills/leak-check/tests/test_guards.py", "docs/specs/script-owned-leak-check.md"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261025-160315"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."

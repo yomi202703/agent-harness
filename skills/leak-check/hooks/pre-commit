@@ -31,7 +31,8 @@ case "$commit_email" in
   *@example.com|*@example.net|*@example.org) : ;;
   *)
     if [ "$allow_email" != "true" ] && [ "$allow_email" != "$commit_email" ]; then
-      echo "leak-check: commit を中止 ── author に個人 email が焼かれる: $commit_email"
+      echo "ERROR: commit author uses a personal email address (value withheld)"
+      echo "NEXT: set user.email to a noreply address, or explicitly allow the correct business identity with git config leak-check.allowEmail true; retry commit"
       echo "  この repo だけ直す: git config user.email '<handle>@users.noreply.github.com'"
       echo "  実 email が正しい repo(業務用など)ならこの repo で一度だけ:"
       echo "    git config leak-check.allowEmail true"
@@ -49,6 +50,8 @@ done
 # scanner 不在は「clean」ではない ── 走れなかった gate を pass に潰さず commit を止める。
 # (以前は skip して exit 0 だったため、scanner を見失った瞬間に無検査の commit が通った。)
 [ -z "$SCAN" ] && {
+  echo "ERROR: commit scanner is unavailable"
+  echo "NEXT: restore skills/leak-check/leak_scan.sh or install the leak-check skill, then retry commit"
   echo "leak-check: leak_scan.sh 不在 ── commit を中止(検査できない = 安全ではない)"
   echo "  skills/leak-check/leak_scan.sh を置くか、~/.claude/skills/leak-check/ を入れる"
   echo "  緊急で通す時のみ: git commit --no-verify"
@@ -59,12 +62,18 @@ done
 # 毎 commit 同じ十数行で、読まれなくなった頃に本物の warn が埋もれる。warn / fail / error は
 # 全文を出す。黙るのは scanner が走って pass と言った時だけで、scanner 不在は上で止まる。
 # pass でも全文を見たい時(走査件数の確認・試験)は LEAK_CHECK_VERBOSE=1。
-scan_out="$(mktemp)"
+scan_out="$(mktemp)" || {
+  echo "ERROR: cannot capture the scan verdict"
+  echo "NEXT: restore temporary directory access and retry commit"
+  exit 1
+}
 sh "$SCAN" --staged >"$scan_out" 2>&1; scan_rc=$?
 [ "$scan_rc" = 0 ] && [ -z "$LEAK_CHECK_VERBOSE" ] && grep -q '^GATE: pass' "$scan_out" || cat "$scan_out"
 rm -f "$scan_out"
 [ "$scan_rc" = 0 ] || {
   echo ""
+  echo "ERROR: commit refused by leak-check"
+  echo "NEXT: follow the scanner's repair instructions and rerun the staged scan before retrying commit"
   echo "leak-check: commit を中止 ── 上の hit を処置してから再 commit"
   echo '  redact/placeholder 化・~ へ相対化・実データは .gitignore・既知 FP は行末 `leak-ok`'
   echo "  緊急で通す時のみ: git commit --no-verify"

@@ -52,7 +52,7 @@ appearing verbatim there (only the handed row is searched in the queue).
 `round.py` refuses free text, unknown ids, other files, added fields and
 paraphrases before allocating or dispatching the next round. The saved entries
 are checked again when composing a brief. If no quotation answers the item,
-ask the owner (d-ah-20261017-022706).
+ask the owner (d-ah-20261017-022706, superseded by d-ah-20261017-183604).
 
 ## Manual cases: parallel workers and recovery
 

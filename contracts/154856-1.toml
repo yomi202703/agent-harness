@@ -1,0 +1,11 @@
+lane = "154856-1"
+row_id = "t-ah-20261025-154856"
+spec = "docs/specs/start-check-program-body.md"
+owned_paths = ["docs/failures/f-ah-20261020-145431.md", "docs/failures/f-ah-20261020-145433.md", "docs/failures/f-ah-20261020-145434.md", "docs/failures/f-ah-20261020-151023.md", "docs/failures/f-ah-20261020-152026.md", "docs/failures/f-ah-20261020-153052.md", "docs/failures/f-ah-20261021-132723.md", "docs/failures/f-ah-20261021-153846.md", "docs/failures/f-ah-20261021-154639.md", "docs/failures/f-ah-20261021-162335.md", "docs/failures/f-ah-20261023-020450.md", "docs/failures/f-ah-20261023-045002.md", "docs/failures/f-ah-20261023-120305.md", "docs/failures/f-ah-20261023-122558.md", "docs/failures/f-ah-20261023-173251.md", "docs/failures/f-ah-20261023-174107.md", "docs/failures/f-ah-20261024-012014.md", "docs/failures/f-ah-20261024-162726.md", "docs/human-input.jsonl", "docs/specs/abandon-live-lane.md", "docs/specs/admit-dropped-paths.md", "docs/specs/admit-placeholder-id.md", "docs/specs/controller-exhausted-tabs.md", "docs/specs/controller-placeholder-and-answers.md", "docs/specs/controller-resume-exhausted.md", "docs/specs/controller-terminal-resume.md", "docs/specs/controller.md", "docs/specs/farm-session-rows.md", "docs/specs/followup-todo.md", "docs/specs/herdr-agent-identity.md", "docs/specs/herdr-ops-reviewer-tests.md", "docs/specs/infra-failure-phase2.md", "docs/specs/infra-failure-phase3.md", "docs/specs/investigate-tool.md", "docs/specs/overlap-lanes.md", "docs/specs/retired-skill-live-names.md", "docs/specs/start-check-git-ref.md", "docs/specs/start-check-path-guess.md", "docs/specs/todo-drop.md", "docs/specs/todo-order.md", "harness/farm/controller.py", "scripts/todo_v3.py", "skills/herdr-ops/scripts/tests/EVIDENCE.jsonl", "docs/specs/start-check-program-body.md"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261025-154856"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."

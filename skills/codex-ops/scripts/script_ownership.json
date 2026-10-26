@@ -1,0 +1,11 @@
+{
+  "skill": "codex-ops",
+  "status": "reviewed-clear",
+  "reviewed_sha256": "b12030af0175b91310a18f7bab60cfe5b6fab236214f4d7097a2675ef785905a",
+  "caller_choices": [
+    "Choose access, working directory, resume thread and output schema according to the task.",
+    "Choose process ownership when a managed run is insufficient; choose isolated read/write roots.",
+    "Judge the payload and required files against task completion; successful execution alone cannot establish task success."
+  ],
+  "remaining_rules": []
+}

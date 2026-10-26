@@ -1,0 +1,55 @@
+{
+  "skill": "xlsx-router",
+  "status": "reviewed-clear",
+  "reviewed_sha256": "6396767fffc716889efc108ef5a1cb44d92c1f455d81692c39209c4092e74b64",
+  "caller_choices": [
+    "Choose an exceptional output location based on project conventions or preservation of recent outputs; obtain owner authority for replacement.",
+    "Judge whether the question's meaning requires visual layout beyond annotations.",
+    "Choose enough slices to interpret the question and assess cross-sheet relationships as heuristic, requiring human confirmation before joins.",
+    "Protect workbook content in chat, report the output directory, manifest path, one line per sheet, every named gap and the original-needed verdict, and answer only from represented content."
+  ],
+  "remaining_rules": [],
+  "handoff": "The external XLSX_JSF_HOME converter is unchanged. The ad-hoc original-workbook range read is kept in xlsx_read.py for named gaps. Reader coverage records sampling rather than exhaustive semantic review; chat wording and heuristic relationships remain caller-owned.",
+  "enforcement": [
+    {
+      "id": "converter",
+      "code_sites": [
+        "scripts/xlsx_artifact.sh --help",
+        "scripts/xlsx_read.py validate()"
+      ],
+      "result": "Executable help and validated report.json/summary expose the package interface; the wrapper accepts one workbook."
+    },
+    {
+      "id": "destination",
+      "code_sites": [
+        "scripts/xlsx_artifact.sh OUT/FORCE checks"
+      ],
+      "result": "The wrapper derives the default slug and refuses nonempty output without --force."
+    },
+    {
+      "id": "manifest-routing",
+      "code_sites": [
+        "scripts/xlsx_read.py validate()",
+        "scripts/xlsx_read.py read_slice()"
+      ],
+      "result": "The reader opens the manifest verdict before dispatching by report format; JSONL access streams bounded records, HTML and metadata use bounded character slices."
+    },
+    {
+      "id": "all-sheets",
+      "code_sites": [
+        "scripts/xlsx_read.py --register",
+        "scripts/xlsx_read.py --check-coverage"
+      ],
+      "result": "Registration compares the inventory with workbook.xml, including hidden sheets; every wrapper run ends with a NEXT naming unread sheets; coverage refuses missing primary-sheet samples before generating _manifest.md for two or more sheets in the templates/manifest.md layout. Sampling is not exhaustive review."
+    },
+    {
+      "id": "hygiene-report",
+      "code_sites": [
+        "scripts/xlsx_artifact.sh argument parsing",
+        "scripts/xlsx_read.py summary()",
+        "scripts/xlsx_read.py Refusal"
+      ],
+      "result": "Single-workbook input, summaries without cell values, every unsupported/unrepresented entry and manifest verdict retained, and ERROR/NEXT on refusals or conversion gaps. Source slices are explicit; final chat disclosure remains a caller choice."
+    }
+  ]
+}

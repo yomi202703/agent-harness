@@ -12,9 +12,11 @@ import logging
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import time
+import uuid
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "scripts"))
@@ -28,6 +30,11 @@ RUNTIME = Path("_dev/farm/controller")
 # round.py refuses an infrastructure_hold retry while the outage is still open;
 # the driver retries it on its own after this pause, like a died round.
 INFRASTRUCTURE_PAUSE_S = 60
+# Only the owner's checkout opens lanes and starts workers. A clone or a
+# temporary copy made to rehearse admit or an Acceptance would otherwise open
+# real lanes and real herdr workers (f-ah-20261021-162334, f-ah-20261025-181913).
+HOME_ENV = "FARM_CONTROLLER_HOME"
+ANY_CHECKOUT_ENV = "FARM_CONTROLLER_ANY_CHECKOUT"
 
 
 def main_root(cwd: Path) -> Path:
@@ -47,10 +54,26 @@ def log_path(root: Path, command: str) -> Path:
     return Path(f"{log_stem(root, command)}{os.getpid()}.log")
 
 
+def home_checkout() -> Path:
+    return Path(os.environ.get(HOME_ENV) or Path.home() / "harness/agent-harness").expanduser().resolve()
+
+
+def may_start(root: Path) -> bool:
+    return os.environ.get(ANY_CHECKOUT_ENV) == "1" or Path(root).resolve() == home_checkout()
+
+
+def not_home(root: Path) -> str:
+    return (f"{root} is not the farm's checkout {home_checkout()}; no controller starts here"
+            f" (set {ANY_CHECKOUT_ENV}=1 to start one anyway)")
+
+
 def detach(root: Path, command: str = "run", *args: str):
     """Shared, non-waiting trigger; preserve the caller's environment."""
     path = root / "harness/farm/controller.py"
     if not path.is_file():  # Older repositories can still use the farm tools.
+        return
+    if not may_start(root):
+        print(f"controller: {not_home(root)}", file=sys.stderr)
         return
     # The shell execs Python, so $$ is the child's pid: its output and its own
     # log share the one file Spec item 1 names.
@@ -94,6 +117,30 @@ def shared(value):
     return value
 
 
+def session_matches(item):
+    """Unassigned legacy records remain visible to every caller."""
+    return not item.get("session") or item["session"] == os.environ.get("CLAUDE_CODE_SESSION_ID")
+
+
+@contextmanager
+def request_environment(request):
+    """Run a queued pass and its detached children as the triggering session."""
+    previous = {name: os.environ.get(name) for name in request}
+    try:
+        for name, value in request.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+        yield
+    finally:
+        for name, value in previous.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+
+
 class Controller:
     def __init__(self, root: Path):
         self.root = root
@@ -114,11 +161,14 @@ class Controller:
     def save(self, lane, state):
         V.atomic_write(self.directory / f"{lane}.json", json.dumps(state, indent=2) + "\n")
 
+    def queue_row(self, identity):
+        return next((r for r in V.rows_from(V.read_utf8(self.root / V.QUEUE))
+                     if r["id"] == identity), {}) if identity else {}
+
     def spec_blob(self, row):
         if not row:
             return ""
-        path = next((r["spec"] for r in V.rows_from(V.read_utf8(self.root / V.QUEUE))
-                     if r["id"] == row), "")
+        path = self.queue_row(row).get("spec", "")
         result = V.git(self.root, "rev-parse", f"HEAD:{path}", check=False)
         return result.stdout.decode().strip() if result.returncode == 0 else ""
 
@@ -126,6 +176,7 @@ class Controller:
         rows = [row] if row else []
         blob = self.spec_blob(row)
         with V.queue_lock(self.root):
+            source = self.queue_row(row)
             records = V.input_records(self.root)
             known = {i.get("id"): i for i in records}
             # Only an unresolved condition is reused; once its item is
@@ -138,24 +189,24 @@ class Controller:
                 if item is None or item.get("status") == "pending":
                     break
                 occurrence += 1
+            previous = (self.root / V.INPUTS).read_bytes() if (self.root / V.INPUTS).exists() else None
             if item is None:
                 item = dict(id=identity, type="ESCALATION", recipient=recipient, status="pending",
                             rows=rows, lane=lane, decision=shared(decision), evidence=shared(evidence))
                 records.append(item)
-                previous = (self.root / V.INPUTS).read_bytes() if (self.root / V.INPUTS).exists() else None
-                V.atomic_write(self.root / V.INPUTS, "".join(json.dumps(i, ensure_ascii=False) + "\n"
-                                                            for i in records))
-                try:
-                    V.commit_paths(self.root, [V.INPUTS], f"Record controller escalation {identity}")
-                except BaseException:
-                    # An uncommitted item must not be reused later as recorded.
-                    if previous is None:
-                        (self.root / V.INPUTS).unlink(missing_ok=True)
-                    else:
-                        V.atomic_write(self.root / V.INPUTS, previous)
-                    raise
-            else:
+            if source.get("session"):
+                item["session"] = source["session"]
+            V.atomic_write(self.root / V.INPUTS, "".join(json.dumps(i, ensure_ascii=False) + "\n"
+                                                        for i in records))
+            try:
                 V.commit_paths(self.root, [V.INPUTS], f"Record controller escalation {identity}")
+            except BaseException:
+                # An uncommitted item must not be reused later as recorded.
+                if previous is None:
+                    (self.root / V.INPUTS).unlink(missing_ok=True)
+                else:
+                    V.atomic_write(self.root / V.INPUTS, previous)
+                raise
         return item
 
     def start_check(self, row):
@@ -165,8 +216,52 @@ class Controller:
         # Quote characters separate tokens rather than being parsed, so text shlex
         # cannot tokenise still reaches the checks and a nested `bash -c "..."` is seen.
         tokens = re.findall(r'''[^\s'"`]+''', acceptance)
+        # A Python -c program is code, not a command: it may quote the
+        # placeholder as a string (f-ah-20261027-021848).
+        commands = tokens
+        # Each word is kept with its raw text, so words outside an interpreter
+        # program yield the same tokens as before, escapes included.
+        lexer = shlex.shlex(acceptance, posix=True)
+        lexer.whitespace_split, lexer.commenters = True, ""
+        argv, start = [], 0
+        try:
+            for word in lexer:
+                argv.append((word, acceptance[start:lexer.instream.tell()]))
+                start = lexer.instream.tell()
+        except ValueError:
+            pass  # Keep the existing checks when shell quoting is incomplete.
+        else:
+            tokens = []
+            # `interpreter` holds only while the interpreter's own options are read:
+            # a script, `-m` or any other operand ends it, so a later `-c` such as
+            # `python3 -m pytest -c x.ini` belongs to that program and stays checked.
+            # It holds the options that take a value: python `-O` is a bare flag.
+            interpreter = ()
+            program = value = python = False
+            commands = []
+            for word, raw in argv:
+                if program:
+                    program = False
+                    if not python:
+                        commands.extend(re.findall(r'''[^\s'"`]+''', raw))
+                    continue
+                if value:
+                    value = False
+                elif interpreter:
+                    program = word == "-c"
+                    value = word in interpreter
+                    if not word.startswith(("-", "+")) or word in ("-c", "-m"):
+                        interpreter = ()
+                name = Path(word).name
+                if re.fullmatch(r"python(?:\d+(?:\.\d+)*)?", name):
+                    interpreter, python = ("-W", "-X"), True
+                elif name in ("bash", "sh", "zsh"):
+                    interpreter, python = ("-o", "-O", "+o", "+O"), False
+                # Preserve the existing path heuristics for all other argv words.
+                tokens.extend(re.findall(r'''[^\s'"`]+''', raw))
+                commands.extend(re.findall(r'''[^\s'"`]+''', raw))
         if any(Path(script).name == "todo_v3.py" and command == "acceptance-missing"
-               for script, command in zip(tokens, tokens[1:])):
+               for script, command in zip(commands, commands[1:])):
             return dict(reason="acceptance-missing", detail={**detail, "placeholder": placeholder})
         scope = V.sections(V.read_spec(self.root, row["spec"]).text)["Scope"]
         for token in tokens:
@@ -226,6 +321,8 @@ class Controller:
         used = self.used_lanes() | view.used_lanes()
         start, escalate = [], []
         for row in V.ready_rows(view.root):
+            if not session_matches(row):
+                continue
             failure = view.start_check(row)
             if failure:
                 escalate.append(dict(row=row["id"], **failure))
@@ -261,7 +358,7 @@ class Controller:
                     V.atomic_write(self.root / contract, text)
                     V.commit_paths(self.root, [contract], f"Add contract for lane {lane}")
                 opened = self.call([sys.executable, self.root / "harness/farm/open_lane.py", lane,
-                                    "--worktree", Path.home() / "harness" / f"lane-{lane}",
+                                    "--worktree", self.root.parent / f"lane-{lane}",
                                     "--contract", contract, "--repo", self.root, "--independent-of",
                                     *[r["lane"] for r in self.registry() if not r.get("closed_at")]])
                 if opened.returncode:
@@ -306,7 +403,8 @@ class Controller:
                 state["state"] = "closed"
                 self.save(lane, state)
             elif state["state"] == "starting":
-                self.starting(lane, state)
+                if session_matches(self.queue_row(state["row"])):
+                    self.starting(lane, state)
             elif state["state"] == "landing":
                 with lock(self.directory / f"{lane}.lock") as free:
                     sent_back = free and self.recheck(lane, state)
@@ -316,7 +414,8 @@ class Controller:
                 detach(self.root, "drive", lane)
         seen = set()
         while True:
-            row = next((r for r in V.ready_rows(self.root) if r["id"] not in seen), None)
+            row = next((r for r in V.ready_rows(self.root)
+                        if r["id"] not in seen and session_matches(r)), None)
             if row is None:
                 break
             seen.add(row["id"])
@@ -333,26 +432,32 @@ class Controller:
 
     def run(self):
         common = Path(V.git(self.root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.decode().strip())
-        flag = common / "farm-controller.rerun"
-        flag.touch()
+        requests = common / "farm-controller.requests"
+        # A shared flag loses the caller when a different session owns the
+        # lock. Publish each request before trying the lock, and retain the
+        # session and herdr context for the pass that eventually consumes it.
+        V.atomic_write(requests / f"{uuid.uuid4().hex}.json", json.dumps({
+            name: os.environ.get(name) for name in ("CLAUDE_CODE_SESSION_ID", "HERDR_ENV")}))
         failure = None
         while True:
             with lock(common / "farm-controller.lock") as free:
                 if not free:
                     break
-                flag.unlink(missing_ok=True)
-                try:
-                    if os.environ.get("HERDR_ENV") != "1":
-                        self.escalate("", "", "not-in-herdr", "HERDR_ENV=1 is missing",
-                                      dict(code="not_in_herdr", recovery="run controller.py run from a herdr pane"))
-                    else:
-                        self.pass_once()
-                except Exception as exc:
-                    # A failed pass must still reach the rerun check below,
-                    # or a trigger that found the lock held is lost.
-                    logging.exception("controller pass failed")
-                    failure = exc
-            if not flag.exists():
+                for path in sorted(requests.glob("*.json")):
+                    request = json.loads(path.read_text())
+                    path.unlink()
+                    try:
+                        with request_environment(request):
+                            if os.environ.get("HERDR_ENV") != "1":
+                                self.escalate("", "", "not-in-herdr", "HERDR_ENV=1 is missing",
+                                              dict(code="not_in_herdr", recovery="run controller.py run from a herdr pane"))
+                            else:
+                                self.pass_once()
+                    except Exception as exc:
+                        # A failed pass must still serve other queued callers.
+                        logging.exception("controller pass failed")
+                        failure = exc
+            if not any(requests.glob("*.json")):
                 break
         if failure is not None:
             raise ValueError(f"controller pass failed: {failure}") from failure
@@ -431,7 +536,7 @@ class Controller:
         args = [sys.executable, self.root / "skills/herdr-ops/scripts/deliver.py", "--target",
                 worker["name"], "--created-file", ledger, "--attempt-id", question["attempt_id"],
                 "--resolve-key", question["question_key"], "--text", self.words(item)]
-        if item["recipient"] == "owner":
+        if item["recipient"] == "owner" or (self.directory / "answers" / f"{item['id']}.owner").exists():
             args.append("--owner-answer")
         return self.call(args)
 
@@ -563,7 +668,7 @@ class Controller:
             if not recovered and not flags and last and last.get("exit_code") in (0, 14):
                 if last["exit_code"] == 0:
                     self.landing(lane, state, last, entry)
-                    if state["state"] == "running" and state.get("flags"):
+                    if state["state"] == "running" and "--rejoin-main" in state.get("flags", []):
                         flags = state["flags"]  # sent back to rejoin main
                         continue
                 else:
@@ -651,7 +756,7 @@ class Controller:
                 continue
             if code == 0:
                 self.landing(lane, state, record, entry)
-                if state["state"] == "running" and state.get("flags"):
+                if state["state"] == "running" and "--rejoin-main" in state.get("flags", []):
                     flags = state["flags"]  # sent back to rejoin main
                     continue
                 return
@@ -659,6 +764,13 @@ class Controller:
             return
 
     def continue_lane(self, lane, state, spent):
+        ledger = Path(state["round_dir"]) / f"round-{spent}" / "ledger.json"
+        try:
+            # The exhausted round is over; its screens are kept under screens/.
+            self.call([sys.executable, self.root / "skills/herdr-ops/scripts/cleanup.py",
+                       "--created-file", ledger, "--discard-unfinished"])
+        except OSError as exc:
+            logging.warning("lane %s exhausted round %s cleanup unavailable: %s", lane, spent, exc)
         state.update(continued=True, round_dir=str(self.root / "_dev/farm/rounds" / f"{lane}-c1"),
                      offset=state["offset"] + spent, flags=[])
         state.pop("inflight", None)
@@ -681,10 +793,16 @@ class Controller:
             finally:
                 detach(self.root)
 
-    def answer(self, identity, words):
+    def answer_item(self, identity):
         item = next((i for i in V.input_records(self.root) if i.get("id") == identity), None)
         if not item or item.get("type") != "ESCALATION":
             raise ValueError("answer requires an ESCALATION item; LANDING uses the owner's existing input route")
+        if not session_matches(item):
+            raise ValueError(f"escalation {identity} belongs to another session ({item['session']})")
+        return item
+
+    def answer(self, identity, words, owner=False):
+        item = self.answer_item(identity)
         lane = item.get("lane")
         path = self.directory / f"{lane}.json" if lane else None
         state = json.loads(path.read_text()) if path and path.exists() else None
@@ -700,7 +818,9 @@ class Controller:
             record = history[-1] if history else {}
             question_wait = (record.get("exit_code") == 12 and record.get("stop_state") == "needs_decision"
                              and bool(record.get("question")))
-        if item["recipient"] == "session" and question:
+        # The owner's own words answer any question, marked as the owner's;
+        # only the session's own text is held to a quotation.
+        if item["recipient"] == "session" and question and not owner:
             entry = next((r for r in self.registry() if r["lane"] == lane), None)
             if entry is None:
                 raise ValueError("the question's lane is not registered; cannot check its quotation base")
@@ -708,6 +828,8 @@ class Controller:
                                      "quotation_base": entry["base_commit"]})
         # Delivered verbatim later: deliver.py accepts only exact quotations or owner words.
         V.atomic_write(self.directory / "answers" / f"{identity}.txt", words)
+        if owner:
+            V.atomic_write(self.directory / "answers" / f"{identity}.owner", "")
         V.resolve_input(self.root, identity, shared(words))
         if question_wait and state.get("resume_kind") is None:
             # Recover lanes parked by the older error-envelope path, too.
@@ -718,7 +840,7 @@ class Controller:
     def wait(self):
         def pending():
             return [i for i in V.input_records(self.root) if i.get("status") == "pending"
-                    and i.get("type") in ("ESCALATION", "LANDING")]
+                    and i.get("type") in ("ESCALATION", "LANDING") and session_matches(i)]
         seen = {i["id"] for i in pending()}
         V.atomic_write(self.directory / "wait-seen.txt", json.dumps(sorted(seen)) + "\n")
         while True:
@@ -738,22 +860,31 @@ def main(argv=None):
     sub.add_parser("drive").add_argument("lane")
     answer = sub.add_parser("answer")
     answer.add_argument("--id", required=True)
-    answer.add_argument("--text", required=True)
+    words = answer.add_mutually_exclusive_group(required=True)
+    words.add_argument("--text")
+    words.add_argument("--owner-words", help="the owner's own words, verbatim; sent marked as the owner's")
     args = parser.parse_args(argv)
     if args.command == "drive" and not LANE.fullmatch(args.lane):
         parser.error("invalid lane name")
     try:
         root = main_root(Path.cwd())
+        if args.command in ("run", "drive") and not may_start(root):
+            print(f"controller: {not_home(root)}", file=sys.stderr)
+            return 2
         controller = Controller(root)
         if args.command == "plan":
             tree = Path(V.git(Path.cwd(), "rev-parse", "--show-toplevel").stdout.decode().strip())
             print(json.dumps(controller.plan(tree), ensure_ascii=False))
             return 0
+        if args.command == "answer":
+            # Reject a foreign item before even creating a command log.
+            controller.answer_item(args.id)
         logging.basicConfig(filename=os.environ.pop("FARM_CONTROLLER_LOG", None) or log_path(root, args.command),
                             level=logging.INFO,
                             format="%(asctime)s %(levelname)s %(message)s")
         if args.command == "answer":
-            controller.answer(args.id, args.text)
+            controller.answer(args.id, args.owner_words if args.text is None else args.text,
+                              owner=args.text is None)
         elif args.command == "drive":
             controller.drive(args.lane)
         else:

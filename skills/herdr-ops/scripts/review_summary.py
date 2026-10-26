@@ -3,22 +3,25 @@
 
 Finding lines may append ` same_theme_as: R:I <label>`, one space apart, the
 label last; --prior-findings supplies the JSON list of existing earlier ids
-(`id` and `finding`). The label is exactly one of (d-ah-20261010-130955):
+(`id` and `finding`). The label is exactly one of (d-ah-20261010-130955, superseded by d-ah-20261010-161500, d-ah-20261013-124703, d-ah-20261013-210432, d-ah-20261019-215321, d-ah-20261016-180016):
 
 - `left_behind`: the earlier finding's defect is still there after the fix round
   meant to close it; the session changes its approach (d-ah-20261018-042134);
 - `introduced`: a new defect the fix created;
 - `moved`: the earlier defect, now at another site.
 
-Unknown ids, a mark without a label and any other label are refused as
-malformed. Findings in the envelope are objects with `finding` and, when
+Unknown ids, a mark without a label and any other label do not establish a
+repeat; the finding remains. Findings in the envelope are objects with `finding` and, when
 marked, `same_theme_as` and `label`; the finding text excludes the suffix. The
 envelope's `left_behind` is true when any finding is labelled left_behind.
 `closed: R:I <disposition>: <reason>` retires a verified handed item; the
 disposition is fixed, already resolved, wrong or out of scope
 (d-ah-20261016-190818). A closure and a left_behind finding on the same root
 in one report are refused (d-ah-20261017-183604).
-The 1500-byte bound and verdict semantics do not change.
+Only the 1500-byte bound and a verdict are required. Checks and diffstat are
+retained when supplied; other prose is ignored and counted. Unlocated findings
+are located at report:1, and invalid closures are listed by line number in
+rejected_closures. This tolerance is the existing report contract.
 """
 from __future__ import annotations
 
@@ -164,7 +167,8 @@ def parse_report(body: bytes, prior_ids=(), prior_findings=()) -> dict:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = C.ArgumentParser(prog="review_summary.py", description=__doc__,
+                              formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--report", required=True)
     parser.add_argument("--prior-findings", help="JSON list of earlier findings with id and finding fields")
     args = parser.parse_args(argv)

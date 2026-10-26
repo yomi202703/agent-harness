@@ -5,7 +5,7 @@ Read this when a mark in a sheet file is unfamiliar, or when a question is about
 ## Per sheet
 
 - `html`: the `.html` is the artifact. Headers, merged-label groups (`rowspan` / `colspan`) and transposed layouts reconstruct straight from it. Each cell carries `data-ref`.
-- `jsonl`: the sheet was past 20000 value cells. One JSON record per line (`ref`, `v`, `f` as the formula text, `iso`, `nfkc`, `cf`); `<slug>.meta.json` beside it carries the sheet name, the merges, the shape annotations, the comments, the used range, the value-cell count, a per-column index (first row, last row, count) and `hasUnevaluatedCf`. Grep or read a slice; never load the whole file.
+- `jsonl`: the sheet was past 20000 value cells. One JSON record per line (`ref`, `v`, `f` as the formula text, `iso`, `nfkc`, `cf`); `<slug>.meta.json` beside it carries the sheet name, the merges, the shape annotations, the comments, the used range, the value-cell count, a per-column index (first row, last row, count) and `hasUnevaluatedCf`. The package reader streams bounded slices.
 
 ## Marks on cells
 
@@ -25,7 +25,7 @@ Known gaps, all named in the manifest when present: pivot tables and autofilter 
 
 ## The other scripts
 
-- `xlsx_read.py`: ad-hoc range read with merges, for a question about one range of the original.
+- `xlsx_read.py <package>`: inventory, original-needed verdict and all named gaps, without cell values. `--sheet <name>` routes from the validated converter report to bounded HTML/JSONL slices; `--section metadata` reads JSONL merges, annotations, comments and column index in character slices. `nextOffset` and `more` drive pagination. `--check-coverage` refuses until each primary sheet has been sampled, then, for two or more sheets, generates `_manifest.md`; this does not certify exhaustive reading. `--relationships <file>` adds caller findings under an explicitly heuristic heading. See executable `--help` for bounds and examples. Given an original workbook instead, `xlsx_read.py <file.xlsx> --sheet <name> --range A1:H20 [--include-merges] [--format json]` reads one range of it with merges, for a gap the package names.
 - `xlsx_materialize.py` then `xlsx_verify.py`: huge sheet to SQLite, for when SQL beats grep. Not part of the artifact. The verifier's verdict is the permission to answer from the SQLite; it refuses a short one.
 - `xlsx_visual.py`: sheet to PNG through LibreOffice and poppler; `p6_visual.md` says when that is warranted, which is rarely.
-- `xlsx_to_html.py`, `xlsx_drawings.py`, `xlsx_comments.py`, `xlsx_primitives.py`: a secondary Python converter kept for the two paths above. It drops any shape without text, so it under-places drawings; it is not the entry point and refuses to be answered from when a sheet is not 100% faithful.
+- `xlsx_to_html.py`, `xlsx_drawings.py`, `xlsx_comments.py`, `xlsx_primitives.py`: a secondary Python converter; `xlsx_materialize.py` builds on its primitives and drawing extraction. It drops any shape without text, so it under-places drawings; it is not the entry point and refuses to be answered from when a sheet is not 100% faithful.

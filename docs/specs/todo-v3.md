@@ -43,6 +43,12 @@ tracked referrers before a lane opens. An open lane's contract is not extended;
 an ownership gap requires a corrected hand-off and a new lane
 (d-ah-20261019-012614, d-ah-20261019-030409).
 
+New Spec admission also requires `--investigation NAME`, naming a completed
+owner-started `/investigate` run at `_dev/explore/NAME/status.json`. Missing,
+dry-run, running and failed investigations are refused before writes or commits.
+Readmission of an existing Spec is unchanged. The investigate skill fixes the
+order: investigate, wait for completion, read the report, then write the Spec.
+
 `_dev/plan/**` 内の既存ファイルは変更対象としない。
 
 ## Acceptance
@@ -224,6 +230,10 @@ An executable Spec requires these three nonempty headings. The existing
 | `## Owned paths` | Mechanically derived files that may change; with `--spec`, each glob must match a tracked file unless Scope names it as a file to create |
 | `## Acceptance` | One command that checks completion |
 
+The optional hand-off section `## Next step of` contains exactly one existing
+TODO row id in backticks. `scripts/todo_v3.py validate` checks its syntax,
+that the row exists, and that it is not the Spec's own row (section 3.8).
+
 `## Non-goals` is optional, for exclusions that need stating. New Specs omit
 `## Agent discretion`; existing Specs containing either section remain valid,
 and validation requires neither. Specs state the behaviour of the finished
@@ -375,14 +385,19 @@ JSONL 形式は変更しない。
 | `p` | 優先度。1が最高、3が最低 |
 | `depends_on` | 実装上、本当に完了を待つ必要がある row ID の配列 |
 | `reason` | 停止・破棄などの理由。不要な場合は空文字 |
+| `session` | Optional nonempty string: the admitting `CLAUDE_CODE_SESSION_ID` |
+| `hold` | Optional boolean: `true` withholds the row from `ready_rows` |
 
-以上の6フィールドを v3 の完全な row schema とする。
+The first six fields are required; `session` and `hold` are optional.
+`admit` records `session` when `CLAUDE_CODE_SESSION_ID` is set. Rows without
+`session` retain their existing dispatch behaviour. A controller pass starts
+an assigned row only when its `session` matches the caller's environment.
 
 新しい通常 row の初期値は次のとおり。
 
 - `status`: `open`
 - `p`: 2
-- `depends_on`: 空
+- `depends_on`: empty unless supplied by `admit --after ROW`
 - `reason`: 空
 
 #### 3.3 v2 から削除する項目
@@ -410,6 +425,12 @@ Agent は期限更新のために作業を中断しない。
 
 不要になった row は Controller が `dropped` とし、理由を残す。
 
+`python3 scripts/todo_v3.py drop --row ROW --owner-words WORDS` drops one
+unfinished row and records WORDS verbatim in its reason. It accepts `--root PATH`,
+uses the same validated, receipted queue writer as `admit`, and commits the queue
+change. It refuses empty or whitespace-only WORDS and rows already `done` or
+`dropped`; it changes only the selected row's status and reason.
+
 新たな優先順位を決めるための定期的な再確認処理は設けない。
 
 #### 3.5 優先順位
@@ -430,26 +451,37 @@ Controller は次の順序で Lane を選択する。
 
 #### 3.6 依存関係
 
-`depends_on` は実際の実装依存だけを表す。
+`python3 scripts/todo_v3.py admit --spec SPEC --owner-words WORDS --why REASON --hold`
+admits a new row with `hold: true` and does not trigger the controller.
+`ready_rows` excludes held rows. Use
+`python3 scripts/todo_v3.py release --row ROW` to remove the hold through the
+validated, receipted queue writer, commit the change and trigger the controller.
+Both commands accept `--root PATH`. `--hold` applies only to new admissions;
+`release` refuses terminal rows and preserves all other row fields.
 
-許可される例は、別の row が追加する API、データ構造、実装結果を前提とする場合である。
+`python3 scripts/todo_v3.py admit --spec SPEC --owner-words WORDS --why REASON --after ROW`
+sets a new row's `depends_on`. Repeat `--after ROW` to name multiple
+prerequisites; repeated IDs are stored once. For an already admitted row, use
+`python3 scripts/todo_v3.py after --row ROW --on OTHER` to add a prerequisite.
+Both commands accept `--root PATH`. The `after` command uses the same validated,
+receipted queue writer as `admit` and commits the queue change. Unknown rows,
+self dependencies and dependency cycles are refused before publication.
+`after` refuses terminal rows and rows with an open lane. A dependency is
+satisfied only when its row is `done`; `ready_rows` withholds rows with any
+unfinished dependency. These commands do not remove dependencies.
 
-以下は禁止する。
+`depends_on` records an implementation dependency, an order the owner chose
+even when the later row needs nothing the earlier row builds, or a next-step
+link (section 3.8). An implementation dependency may require an API, data
+structure or other result another row builds. Do not use it for Design or
+Review completion, answers to questions, deadline updates, phases of one Spec,
+or file conflicts alone. A prerequisite is satisfied only when it is `done`.
 
-- Design 完了待ち。
-- Review 完了待ち。
-- 質問への回答待ち。
-- 期限更新待ち。
-- 同じ Spec 内の Phase 間依存。
-- 単なるファイル競合を表す依存。
-
-依存先が `done` になれば実行できる。
-
-依存先が `dropped` の場合、Controller が依存関係を再評価する。
-
-代替実装が可能なら依存を解除する。
-
-依存関係の変更に Owner の承認は不要とする。
+For a `dropped` dependency, the Controller does not re-evaluate or remove the
+dependency by itself: it has the judge decide what happens to the waiting row,
+including a next step of the dropped row; the judge and its cancel or update
+answers are defined and built by admit-no-start.
+Until that judge exists, a waiting row whose dependency is `dropped` keeps waiting, as it does today.
 
 #### 3.7 Status
 
@@ -489,17 +521,60 @@ Acceptance 成功だけでは `done` にしない。
 
 #### 3.8 Row と Spec の対応
 
-**1 Spec = 1 Row。**
+**1 Spec = 1 Row.** A lane implements one row R and that row's next steps,
+each with its own Spec, Acceptance and owner words. Do not split one Spec into
+phase rows. A row has at most one implementing lane at a time. A large Spec
+can continue through several lanes using `CONTINUE`; only independent
+remaining work takes a new Spec and row through `REMAINDER`.
 
-1つの Spec を Phase 1、Phase 2、Phase 3 の TODO に分割しない。
+The later Spec's writer adds `## Next step of` at hand-off, naming R in
+backticks. `admit` records R in its `depends_on` and commits the queue and
+Spec together. Readmission to link an existing row needs no new owner words;
+it records R and `--why` in Execution notes. Admission refuses an unknown,
+done or dropped R, self-links, a terminal later row, and a later row with an
+open lane or carried by one. An earlier TODO not yet admitted takes the later
+work from the writer of its Spec; this mechanism refuses that case.
 
-1つの row に対して同時に実行できる Farm Lane は1つとする。
+An open row is R's next step when its dependency and Spec section both name
+R. `direct_next_steps` lists them by id, leaving out a held row and a row
+whose `session` differs from R's; `next_steps` carries those rows and
+then their own next steps through the whole chain. A row left out waits for R
+to finish and then starts on its own. The dependency prevents
+independent dispatch while R is unfinished. The generated contract includes
+every carried Spec and its Owned paths, and requires committed Specs. The
+worker brief reproduces each Spec and tells the worker to implement it in the
+same lane. Acceptance runs R then the chain its open lane carries, or the
+whole chain without one, stopping at the first failure and naming its row. Each carried Spec is notes-only, just like R's Spec;
+implementation changes must fit both the combined Owned paths and contract.
 
-大きな Spec は、同じ row のまま複数回の実装・統合に分けて進められる。
+No running lane's contract is extended. If a next step arrives after the
+lane opened, `late_next_steps` identifies it by its missing Spec in that
+lane's ownership. `next_step_issues` also identifies next steps waiting on
+unfinished rows outside the chain. Preflight refuses DONE with such issues,
+names the affected rows and requires CONTINUE. The following lane of R has
+a fresh contract carrying the chain. This can repeat without a limit.
 
-その場合は Reconciliation の `CONTINUE` を使用する。
+A CONTINUE landing with late next steps needs no owner approval or answered
+LANDING request: pass `--outcome CONTINUE` and `--note`. It still runs on main
+and satisfies all other landing checks, before and after the merge. `finish`
+withdraws the pending LANDING requests as after any landing. Every other
+landing still needs owner approval, including DONE and a CONTINUE whose lane
+carries the whole chain.
 
-独立した残作業が発生した場合だけ `REMAINDER` により新しい Spec と row を作成する。
+DONE refuses unfinished dependencies outside R and the chain. Success sets
+R and every carried row done in the same queue write; each carried row's
+reason is `Reconciliation COMMIT F DONE: Next step of R; NOTE`. CONTINUE leaves
+the chain unchanged. REMAINDER and CONSOLIDATE move R's direct next steps to
+the surviving row S, updating both dependencies and `## Next step of`, with
+an Execution note. If S is itself a direct next step, its section and
+dependency on R are removed, making it an ordinary row. Queue and Spec writes
+are restored together on failure, and `finish` commits the relinked Specs.
+
+A next step of a row dropped without a survivor is, like any other dependant,
+given to the judge (section 3.6). A judge answering update for such a next step
+removes its `## Next step of` from the revised Spec, because `admit` refuses
+a hand-off naming a dropped row. The revised Spec is admitted as an ordinary
+row. The controller does not discover links or notify running workers.
 
 #### 3.9 Row を追加できる主体
 
@@ -613,6 +688,11 @@ Lane contract の内容は Spec から取得する。
 - Acceptance
 - Spec path
 - Row ID
+
+A lane never writes `contracts/**`, even when the Spec owns it. A path the Spec
+owns is not otherwise forbidden. Contract generation uses the farm scope glob
+rules to omit `registry.toml` from forbidden paths when an owned path matches it;
+otherwise `registry.toml` stays forbidden.
 
 同じ要求を contract に再記述しない。
 
@@ -1377,9 +1457,11 @@ check evidence. Technical answers stay with the controller; in-flight repeated
 findings do not become Owner recurrence requests. The existing input command
 continues to admit only LANDING, IRREVERSIBLE and RECURRENCE.
 
-For v3 landing, integrate requires `--owner-approved`, an answered
-`--owner-input` LANDING item naming the lane head, and the controller's
-`--outcome` and `--note`. It runs on main, reconciles after the merge, commits
+For v3 landing, integrate requires `--owner-approved` and an answered
+`--owner-input` LANDING item naming the lane head, except for a CONTINUE with
+late next steps missing from the lane's ownership (section 3.8), which needs
+no owner approval. Every landing requires the controller's `--outcome` and
+`--note`. It runs on main, reconciles after the merge, commits
 the queue/Spec outcome before closing, and returns exit 7 if reconciliation
 cannot be recorded. Reinvoking with the same inputs retries the recorded
 candidate rather than merging again. `--target` selects an existing

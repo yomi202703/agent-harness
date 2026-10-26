@@ -47,26 +47,33 @@ This Spec moves that work into a script. The main session and the owner remain o
    - `run`
    - `drive L`
    - `plan`
-   - `answer --id ID --text W`
+   - `answer --id ID --text W` (or `--owner-words W`)
    - `wait`
 
    Paths are resolved from the main worktree (`git rev-parse --git-common-dir`, then its parent). Controller files live in `_dev/farm/controller/`, which is untracked. Logs go to `_dev/farm/controller/log/<command>-<UTC timestamp>-<pid>.log`.
 
 2. **One `run` at a time, no lost call.** `run` works in this order:
-   1. It writes `<git-common-dir>/farm-controller.rerun`.
+   1. It atomically writes a uniquely named JSON request under
+      `<git-common-dir>/farm-controller.requests/`, recording the caller's
+      `CLAUDE_CODE_SESSION_ID` and `HERDR_ENV` (including absent values).
    2. It tries a non-blocking flock on `<git-common-dir>/farm-controller.lock`. If the lock is held, it exits 0.
    3. The holder repeats these steps:
-      1. Delete the rerun file.
-      2. Run one pass (item 3).
+      1. Read the queued requests, removing each just before its pass.
+      2. Run one pass (item 3) per request under that request's session and
+         herdr environment. Detached children inherit that context. Restore
+         the holder's environment after each pass, including a failed pass.
       3. Release the lock.
-      4. If the rerun file exists, try the lock again and continue on success. Otherwise exit.
+      4. If requests remain, try the lock again and continue on success. Otherwise exit.
 
-   A caller writes the flag before it tries the lock, and the holder checks the flag only after releasing the lock. So a call that finds the lock held is always seen, either by the holder's last check or by a later holder.
+   A caller publishes its request before it tries the lock, and the holder
+   checks for requests after releasing the lock. A call that finds the lock
+   held is served by the holder or a later holder with its original session.
+   A failed pass does not discard other callers' requests.
 
 3. **Pass.** Each pass does two things:
    1. **Lanes.** For every controller file `_dev/farm/controller/L.json` whose state is not `closed`, it starts `drive L` detached unless that lane's driver lock is held (item 4). A lane listed in the registry as closed sets its file to `closed`.
       Every idle lane in state `landing` is first checked with `integrate.sh --check-only`. Exit 5 withdraws its pending LANDING item and sets `state: "running"` with saved flags `--rejoin-main <current main commit>`, then starts its driver. Other check results leave that landing state unchanged.
-   2. **New rows.** It applies the start check (item 8) to the first row of `todo_v3.py ready`. A row that passes is started, and then `ready` is queried again before the next row. A row that fails is escalated and the next row is taken.
+   2. **New rows.** It applies the start check (item 8) to the first row of `todo_v3.py ready` whose `session` matches the caller's `CLAUDE_CODE_SESSION_ID`, or which has no `session`. A row that passes is started, and then `ready` is queried again before the next row. A row that fails is escalated and the next row is taken. A saved `starting` row assigned to another session is also left alone. `admit --hold` records an admission hold, so `ready` excludes the row until `python3 scripts/todo_v3.py release --row ROW` clears it through the scripted queue writer.
 
    Starting row R as lane L happens in this order:
    1. Write `L.json` with `state: "starting"` and `row`.
@@ -106,7 +113,8 @@ This Spec moves that work into a script. The main session and the owner remain o
 5. **Triggers.** These calls invoke `controller.py run` detached, with a new session, stdin closed and output to a log:
    - the end of a successful `integrate.sh` landing;
    - a landing refused for a conflict or failing earlier-row acceptance;
-   - the end of `todo_v3.py admit`;
+   - the end of `todo_v3.py admit`, unless `--hold` was supplied;
+   - the end of `todo_v3.py release --row ROW`;
    - the end of a `close_lane.py` close that is not `--abandon`;
    - the end of `controller.py answer`;
    - the end of every driver.
@@ -128,6 +136,7 @@ This Spec moves that work into a script. The main session and the owner remain o
 7. **Escalations.** Each escalation is one item appended to main's `docs/human-input.jsonl` under `todo_v3.queue_lock` and committed by path in the same lock. Its fields are:
    - `type: "ESCALATION"`;
    - `recipient`: `"owner"` or `"session"`;
+   - `session`: the row's admitting `CLAUDE_CODE_SESSION_ID`, when the row carries it, for either recipient;
    - `status: "pending"`;
    - `rows` and `lane`, either of which may be empty for an environment failure;
    - `decision`: the exact question or the stop reason;
@@ -135,7 +144,7 @@ This Spec moves that work into a script. The main session and the owner remain o
 
    The item's id is a hash of the rows, the lane, the condition (question key and text, missing path, or refusal code) and the Spec blob. The same unresolved condition is never appended twice; a changed condition gets a new item. `todo_v3.py inputs` lists ESCALATION items for both recipients.
 
-   Notice: `controller.py wait` records the ids of the pending ESCALATION and LANDING items in main's `docs/human-input.jsonl`, then checks the file every 30 seconds. When a pending item appears whose id was not recorded, it prints those items as JSONL and exits 0. The main session keeps one `controller.py wait` running as a background task and starts it again after each exit, so a new item reaches it without a prompt. This works only while the session is open. Otherwise t-ah-20261019-020725's hook shows pending items at the next prompt.
+   Notice: `controller.py wait` records the ids of the pending ESCALATION and LANDING items in main's `docs/human-input.jsonl` whose `session` matches the caller's `CLAUDE_CODE_SESSION_ID`, or which carry none, then checks the file every 30 seconds. When a matching pending item appears whose id was not recorded, it prints those items as JSONL and exits 0. The main session keeps one `controller.py wait` running as a background task and starts it again after each exit, so a new item reaches it without a prompt. This works only while the session is open. Otherwise t-ah-20261019-020725's hook shows pending items at the next prompt.
 
 8. **Start check** (d-ah-20261019-030823). A row is escalated to the session instead of started in either case:
    - Its Acceptance equals the placeholder.
@@ -145,13 +154,13 @@ This Spec moves that work into a script. The main session and the owner remain o
 
 9. **Exit-12 routing.** A question whose `[key=…]` starts with `outside-owned` (kind A, a file outside Owned paths) goes to the session. Every other question goes to the owner, a missing key included (owner word 「私が質問を受け入れる」). The worker brief `todo_v3.py` composes for `round.py` tells a worker to key a request for a file outside Owned paths `[key=outside-owned-<slug>]`.
 
-10. **Answers and resume.** `controller.py answer --id ID --text W` records W on an ESCALATION item with `resolve-input` semantics, then calls `run`. It refuses LANDING items. On the next pass, the lane's driver resumes:
-    - **Exit 12:** W is delivered with `deliver.py --resolve-key <question_key>`, adding `--owner-answer` when the item's recipient is the owner. Then the round runs with `--resume`. `deliver.py` refuses any other text, so an answer cannot widen the lane: the controller never edits a contract. A file outside Owned paths that a worker then edits is refused by `integrate.sh`'s path gate.
+10. **Answers and resume.** `controller.py answer --id ID --text W` records W on an ESCALATION item with `resolve-input` semantics, then calls `run`. On a session item, W given with `--text` must be a verbatim quotation from a file tracked at the lane base; W given with `--owner-words` is the owner's own words on a decision the owner made, copied verbatim, and is not held to a quotation. It refuses LANDING items and refuses an item assigned to another session before writing an answer or changing queue or lane state. Items without `session` remain answerable by any caller. On the next pass, the lane's driver resumes:
+    - **Exit 12:** W is delivered with `deliver.py --resolve-key <question_key>`, adding `--owner-answer` when the item's recipient is the owner or W was given with `--owner-words`. Then the round runs with `--resume`. `deliver.py` refuses any other text, so an answer cannot widen the lane: the controller never edits a contract. A file outside Owned paths that a worker then edits is refused by `integrate.sh`'s path gate.
     - **Exit 14:** W must name an approach-brief file, and the next round runs with `--approach-brief W`.
     - **Start-check stop, refused open, second exhausted, terminal, or environment stop:** nothing resumes. The session fixes the Spec or the lane, and the next trigger picks the row up.
 
 11. **Plan.** `controller.py plan` takes no lock, writes nothing, and prints one JSON object with these keys:
-    - `start`: the ready rows the start check passes, in ready order, each `{"row", "lane"}`. Lane names are distinct, match `[a-z0-9]+([-.][a-z0-9]+)*`, and name no existing registry lane.
+    - `start`: the ready rows belonging to the caller (or without `session`) that the start check passes, in ready order, each `{"row", "lane"}`. Lane names are distinct, match `[a-z0-9]+([-.][a-z0-9]+)*`, and name no existing registry lane.
     - `escalate`: each ready row it stops, `{"row", "reason", "detail"}`, where reason is `acceptance-missing` or `missing-path`.
     - `lanes`: each controller file's lane and state.
     - `unmanaged`: open registry lanes without a controller file.

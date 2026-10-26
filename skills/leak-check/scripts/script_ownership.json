@@ -1,0 +1,11 @@
+{
+  "skill": "leak-check",
+  "status": "reviewed-clear",
+  "reviewed_sha256": "2d4a5d051f8c2c68006f8b4af6dfece2a765a1d31a1ed965a6e449cae2310d9f",
+  "caller_choices": [
+    "Choose when and what public surface to scan, and identify private terms for the repository denylist.",
+    "Collect records only on the owner's instruction and choose the named repositories.",
+    "Interpret a contradicted premise, search unknown provenance, decide whether to review/reject it and what it became."
+  ],
+  "remaining_rules": []
+}

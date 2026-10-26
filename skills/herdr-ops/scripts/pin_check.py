@@ -23,7 +23,8 @@ SOCKET_TIMEOUT_S = 5
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="pin_check.py", description=(__doc__ or "").splitlines()[0])
+    parser = C.ArgumentParser(prog="pin_check.py", description=__doc__,
+                              formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--expect-version", default="0.9.0")
     parser.add_argument("--expect-protocol", type=int, default=22)
     parser.add_argument("--expect-generation", type=int, default=1)

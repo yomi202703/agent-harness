@@ -9,6 +9,9 @@ Two ways a run's scratch goes (d-ah-20261013-205244):
   the lane is closed, then that run's scratch is removed. spawn.py ties a run
   to a lane (`entry.lane`) and lists its ledger in the repository's git
   directory under `herdr-ops/lane-runs/<lane>.txt`, which is where this looks.
+  An unanswered question no longer keeps a closed lane's run: it is named
+  under `closed_with_lane`, and the run's records stay.
+  With `--check-only`, report working worker tabs without closing or removing anything.
 - `sweep`: a run tied to no lane is removed SWEEP_AGE_S after its report was
   read, which is when cleanup.py stamped `cleaned_at` on its ledger: the
   delegating agent closes a run's tabs once it has read the reports.
@@ -238,16 +241,22 @@ def finish(ledger_path: str, ledger: dict, result: dict) -> str | None:
     return None
 
 
-def settle(ledger_path: str, live, done: list[dict], kept: list[dict]) -> None:
+def settle(ledger_path: str, live, done: list[dict], kept: list[dict], questions: bool = True) -> None:
     """Keep the run for an open question or a live worker, else remove its scratch.
 
     `live(ledger, entry)` names a live worker, or None; anything unreadable is a
-    reason to keep the run.
+    reason to keep the run. A closing lane passes `questions=False`: nobody can
+    answer its questions once it is closed, so they are named on the entry and no
+    longer keep the scratch (f-ah-20261020-182048, f-ah-20261025-174022).
     """
     entry = {"run": str(R.run_dir(ledger_path))}
     try:
         ledger = C.load_ledger(ledger_path)
-        reason = open_question(R.run_dir(ledger_path), ledger) or live(ledger, entry)
+        question = open_question(R.run_dir(ledger_path), ledger)
+        if question and not questions:
+            entry["closed_with_lane"] = question
+            question = None
+        reason = question or live(ledger, entry)
         if reason is None:
             reason = finish(ledger_path, ledger, entry)
     except (OSError, ValueError, KeyError, TypeError) as exc:
@@ -255,7 +264,7 @@ def settle(ledger_path: str, live, done: list[dict], kept: list[dict]) -> None:
     (kept if reason else done).append({**entry, **({"reason": reason} if reason else {})})
 
 
-def close_lane_runs(repo: Path, lane: str) -> dict:
+def close_lane_runs(repo: Path, lane: str, check_only: bool = False) -> dict:
     tabs = Tabs()
     cleaned: list[dict] = []
     kept: list[dict] = []
@@ -267,14 +276,29 @@ def close_lane_runs(repo: Path, lane: str) -> dict:
     for ledger_path in lane_ledgers(repo, lane):
         try:
             ledger = C.load_ledger(ledger_path)
-        except (OSError, ValueError):
+        except (OSError, ValueError) as exc:
+            if check_only:
+                kept.append({"run": str(R.run_dir(ledger_path)), "reason": f"unreadable: {exc}"})
+                continue
             ledger = {}
         # A ledger gone, or listed for another repository's lane of that name,
         # is not this lane's; an unreadable one is kept and named by settle.
         if ledger is None or ledger and not any(
                 t.get("name") == lane and t.get("repo") == str(repo) for t in lanes_of(ledger)):
             continue
-        settle(ledger_path, close, cleaned, kept)
+        if check_only:
+            # Do not settle the run: questions must not hide working tabs,
+            # and neither an idle sibling nor its scratch may be removed.
+            run = str(R.run_dir(ledger_path))
+            try:
+                listed = tabs.of(ledger.get("workspace"))
+                kept.extend({"run": run, "reason": f"worker tab {tab_id} is working"}
+                            for tab_id in run_tabs(ledger)
+                            if listed.get(tab_id, {}).get("agent_status") == "working")
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                kept.append({"run": run, "reason": f"unreadable: {exc}"})
+            continue
+        settle(ledger_path, close, cleaned, kept, questions=False)
     return {"lane": lane, "repo": str(repo), "cleaned": cleaned, "kept": kept}
 
 
@@ -320,17 +344,28 @@ def main(argv: list[str] | None = None) -> None:
     lane = sub.add_parser("lane", help="close a closed lane's runs: their worker tabs, then their scratch")
     lane.add_argument("--lane", required=True)
     lane.add_argument("--repo", required=True)
+    lane.add_argument("--check-only", action="store_true",
+                      help="report working worker tabs without closing tabs or removing scratch")
     sub.add_parser("sweep", help=f"remove runs tied to no lane {SWEEP_AGE_S // 86400} days after cleanup")
     args = parser.parse_args(argv)
     if args.mode == "sweep":
         C.require_herdr_env()
         result = sweep(C.runs_root())
     else:
+        if args.check_only:
+            # Even tab-list tracing must leave the inspected runs untouched.
+            os.environ.pop("HERDR_OPS_TRACE", None)
+            C.set_trace_path()
         try:
             repo = W.main_root(Path(args.repo).resolve())
         except W.WorktreeError as exc:
             C.emit_error(VERB, "git_failed", str(exc), exit_code=2)
-        result = close_lane_runs(repo, args.lane)
+        result = close_lane_runs(repo, args.lane, check_only=args.check_only)
+        if args.check_only:
+            # The bounded emitters can write overflow details and truncate
+            # tab lists. This read-only check must return every working tab.
+            print(json.dumps({"id": f"herdr-ops:{VERB}", "result": result}, ensure_ascii=False))
+            raise SystemExit(1 if result["kept"] else 0)
     if args.mode == "lane" and result["kept"]:
         C.emit_error(VERB, "runs_kept", json.dumps(result["kept"], ensure_ascii=False), extra=result)
     C.emit_result(VERB, result)

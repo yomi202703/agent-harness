@@ -41,6 +41,9 @@ What `collect` does, and the reasons that are not obvious from the code:
 failure turned into, never a prose lesson (owner, 2026-10-05). `digest` prints
 the review's worklist: unreviewed records by repository with their premises,
 the `open` shapes, and the records whose `source` or `decision` is UNKNOWN.
+Review requires a current collected verdict displayed by digest and refuses a
+second answer for the same record revision unless the earlier answer is `open`. Digest receipts are local state in
+the hub's Git directory (or .leak-check/ for a standalone --hub directory).
 """
 
 from __future__ import annotations
@@ -73,10 +76,22 @@ NEXT = {
     "scanner-error": "run `sh {scanner} doctor` in the repository named; the scanner could not read "
                      "or could not enumerate, and a blind pass is not a pass",
     "unknown": "the review starts with these: a record whose source or decision is UNKNOWN was "
-               "filed without a search, and the review does the search",
+               "filed without a search; search its provenance, then record the answer with review or reject",
     "invalid": "the record fails the form in its own repository; run "
                "`python3 scripts/check_failure_records.py --root <repo>` there",
 }
+
+
+def refuse(message: str, move: str) -> int:
+    print(f"ERROR: {message}", file=sys.stderr)
+    print(f"NEXT: {move}", file=sys.stderr)
+    return 1
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> None:
+        refuse(message, "run collect.py --help or collect.py <command> --help, correct the arguments, and retry")
+        raise SystemExit(2)
 
 
 def git(root: Path, *args: str) -> subprocess.CompletedProcess:
@@ -199,6 +214,37 @@ def latest_verdicts(events: list[dict]) -> dict[tuple[str, str, str], dict]:
     return out
 
 
+def current_records(events: list[dict]) -> dict[tuple[str, str], dict]:
+    """Latest verdict per origin/id; a newer withheld verdict supersedes clearance."""
+    return {(e["repo"], e["id"]): e for e in events if e["state"] in ("collected", "withheld")}
+
+
+def record_key(event: dict) -> tuple[str, str, str]:
+    return event["repo"], event["id"], event["sha256"]
+
+
+def digest_token(event: dict) -> str:
+    return hashlib.sha256(json.dumps(event, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def digest_receipt(hub: Path) -> Path:
+    # A standalone hub nested inside another checkout must not write that
+    # checkout's Git state merely because Git discovers its ancestor.
+    top = git(hub, "rev-parse", "--show-toplevel")
+    local = hub / ".leak-check"
+    if top.returncode == 0 and Path(top.stdout.strip()).resolve() == hub:
+        done = git(hub, "rev-parse", "--absolute-git-dir")
+        if done.returncode:
+            raise OSError("cannot resolve hub Git directory")
+        local = Path(done.stdout.strip())
+    return local / "leak-check-digest.json"
+
+
+def unknown_provenance(event: dict) -> bool:
+    fields = event["fields"]
+    return fields["source"].startswith(form.UNKNOWN) or fields["decision"] == form.UNKNOWN
+
+
 def collect(args: argparse.Namespace) -> int:
     hub = Path(args.hub).expanduser().resolve()
     scanner = Path(args.scanner).expanduser().resolve()
@@ -242,15 +288,23 @@ def collect(args: argparse.Namespace) -> int:
                 if code == 0:
                     append(log, event)
                     counts[label]["collected"] += 1
-                    if fields["source"].startswith(form.UNKNOWN) or fields["decision"] == form.UNKNOWN:
-                        unknown.append(record_id)
                 elif code == 1:
                     append(log, dict(base, state="withheld", fingerprint=fingerprint))
                     counts[label]["withheld"] += 1
-                    withheld.append(f"{record_id} ({repo.name}): " + " | ".join(fingerprint))
+                    withheld.append(f"{record_id} ({label}): " + " | ".join(fingerprint))
                 else:
                     errors.append(f"{label}/{record_id}: scanner exit {code}: " + " | ".join(fingerprint))
                     counts[label]["error"] += 1
+
+    # Unanswered UNKNOWN provenance survives an unchanged collect. A withheld
+    # record is immutable and is answered by a new record, so it is reported
+    # only by the run that withheld it.
+    labels = {locator(repo) for repo in repos}
+    answers = {record_key(e) for e in events if e["state"] in ("reviewed", "rejected")}
+    for event in current_records(read_log(log)).values():
+        if event["repo"] in labels and event["state"] == "collected" \
+                and record_key(event) not in answers and unknown_provenance(event):
+            unknown.append(event["id"])
 
     for repo in repos:
         label = locator(repo)
@@ -258,32 +312,31 @@ def collect(args: argparse.Namespace) -> int:
         summary = ", ".join(f"{state} {n}" for state, n in sorted(tally.items())) or "nothing committed"
         print(f"{label}: {summary}")
     for line in withheld:
-        print(f"withheld: {line}")
+        print(f"ERROR: withheld: {line}")
     for line in invalid:
-        print(f"invalid: {line}")
+        print(f"ERROR: invalid: {line}")
     for line in errors:
         print(f"ERROR: {line}")
     if unknown:
         print("unknown source or decision: " + ", ".join(unknown))
     if errors:
         print("NEXT: " + NEXT["scanner-error"].format(scanner=scanner))
-        return 2
     if withheld:
         print("NEXT: " + NEXT["withheld"])
-    elif invalid:
+    if invalid:
         print("NEXT: " + NEXT["invalid"])
-    elif unknown:
+    if unknown:
         print("NEXT: " + NEXT["unknown"])
-    return 1 if withheld or invalid else 0
+    return 2 if errors else 1 if withheld or invalid else 0
 
 
 def _find_collected(events: list[dict], record_id: str, repo: str | None) -> dict | None:
-    hits = [e for e in events if e["state"] == "collected" and e["id"] == record_id
+    hits = [e for e in current_records(events).values() if e["state"] == "collected" and e["id"] == record_id
             and (repo is None or e["repo"] == repo)]
     if not hits:
         return None
     if len({e["repo"] for e in hits}) > 1:
-        raise SystemExit(f"{record_id} was collected from more than one repository; pass --repo")
+        raise ValueError(f"{record_id} was collected from more than one repository; pass --repo")
     return hits[-1]
 
 
@@ -292,25 +345,35 @@ def review(args: argparse.Namespace, state: str) -> int:
     log = hub / LOG_REL
     events = read_log(log)
     wanted = locator(Path(args.repo).expanduser().resolve()) if args.repo else None
-    collected = _find_collected(events, args.id, wanted)
+    try:
+        collected = _find_collected(events, args.id, wanted)
+    except ValueError as exc:
+        return refuse(str(exc), "pass --repo <origin-repository> to select the record and retry")
     if collected is None:
-        print(f"ERROR: {args.id} has no collected event in {log}", file=sys.stderr)
-        print("NEXT: collect it first; a review event answers a collected one", file=sys.stderr)
-        return 1
+        return refuse(f"{args.id} has no collected event with current clearance in {log}",
+                      "collect it first; resolve any withheld verdict in its origin, then run digest")
     event = dict(repo=collected["repo"], id=args.id, state=state, at=now(),
                  sha256=collected["sha256"], scanner=collected["scanner"], denylist=collected["denylist"])
     if state == "reviewed":
-        if not form.BECAME_RE.match(args.became):
-            print(f"ERROR: became {args.became!r} is not check=<path>, policy=<unit>, env=<unit> or open",
-                  file=sys.stderr)
-            return 1
+        if not form.BECAME_RE.fullmatch(args.became):
+            return refuse("became is not check=<path>, policy=<unit>, env=<unit> or open",
+                          "choose the failure's outcome using review --help and retry --became")
         event["became"] = args.became
     else:
         if len(args.reason.strip()) < 20:
-            print("ERROR: a rejection carries its reason in at least 20 characters; it is the whole "
-                  "record of why this is not a failure", file=sys.stderr)
-            return 1
+            return refuse("a rejection requires a reason of at least 20 characters",
+                          "explain why this is not a failure in --reason and retry reject")
         event["reason"] = args.reason.strip()
+    # `open` is the hub's queue, so only an open answer may be answered again.
+    prior = [e for e in events if record_key(e) == record_key(collected) and e["state"] in ("reviewed", "rejected")]
+    if prior and prior[-1].get("became") != "open":
+        return refuse(f"{args.id} already has a final review answer for this revision",
+                      "run digest for pending and open records; collect a new immutable origin record if the premise changed")
+    receipt = digest_receipt(hub)
+    tokens = json.loads(receipt.read_text(encoding="utf-8")) if receipt.is_file() else []
+    if digest_token(collected) not in tokens:
+        return refuse(f"{args.id} has not appeared in a digest under its current verdict",
+                      "run collect.py --hub <hub> digest, interpret the premise and search UNKNOWN provenance, then retry")
     append(log, event)
     print(f"{state}: {args.id}")
     return 0
@@ -319,23 +382,22 @@ def review(args: argparse.Namespace, state: str) -> int:
 def digest(args: argparse.Namespace) -> int:
     hub = Path(args.hub).expanduser().resolve()
     events = read_log(hub / LOG_REL)
-    collected: dict[tuple[str, str], dict] = {}
-    answered: set[tuple[str, str]] = set()
+    current = current_records(events)
+    collected = {record_key(e): e for e in current.values() if e["state"] == "collected"}
+    answered = {record_key(e): e for e in events
+                if e["state"] in ("reviewed", "rejected") and record_key(e) in collected}
     became: Counter = Counter()
     open_ids: list[str] = []
-    for event in events:
-        key = (event["repo"], event["id"])
-        if event["state"] == "collected":
-            collected[key] = event
-        elif event["state"] in ("reviewed", "rejected"):
-            answered.add(key)
-            if event["state"] == "reviewed":
-                kind = event["became"].split("=", 1)[0]
-                became[kind] += 1
-                if kind == "open":
-                    open_ids.append(event["id"])
-            else:
-                became["rejected"] += 1
+    open_records: list[dict] = []
+    for key, event in answered.items():
+        if event["state"] == "reviewed":
+            kind = event["became"].split("=", 1)[0]
+            became[kind] += 1
+            if kind == "open":
+                open_ids.append(event["id"])
+                open_records.append(collected[key])
+        else:
+            became["rejected"] += 1
     pending = [e for k, e in collected.items() if k not in answered]
     print("# Failures digest\n")
     print(f"collected {len(collected)}, answered {len(answered)}, pending {len(pending)}, open {len(open_ids)}\n")
@@ -366,6 +428,13 @@ def digest(args: argparse.Namespace) -> int:
             print(f"- {event['id']}{tail}: {f['premise']}")
             print(f"  broke: {f['broke']}")
         print()
+    if any(unknown_provenance(e) for e in pending):
+        print("NEXT: " + NEXT["unknown"])
+    if pending:
+        print("NEXT: interpret each pending premise and record its outcome with review or reject")
+    receipt = digest_receipt(hub)
+    receipt.parent.mkdir(parents=True, exist_ok=True)
+    receipt.write_text(json.dumps([digest_token(e) for e in pending + open_records]) + "\n", encoding="utf-8")
     return 0
 
 
@@ -390,7 +459,7 @@ def gate(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Collect, review and digest failure records.")
+    parser = Parser(description="Collect, digest, then review or reject each current record revision once.")
     parser.add_argument("--hub", default=str(HUB_DEFAULT), help="the agent-harness checkout holding the log")
     sub = parser.add_subparsers(dest="command", required=True)
     c = sub.add_parser("collect", help="copy committed records from the fleet through the scanner")
@@ -399,27 +468,34 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--rescan", action="store_true", help="re-run verdicts reached under another scanner or denylist")
     r = sub.add_parser("review", help="record what a collected failure became")
     r.add_argument("id")
-    r.add_argument("--became", required=True, help="check=<path> | policy=<unit> | env=<unit> | open")
-    r.add_argument("--repo", default=None)
+    r.add_argument("--became", required=True,
+                   help="check=<path> (guard red on the failure), policy=<unit> (always-loaded policy change), "
+                        "env=<unit> (environment change), or open (unresolved)")
+    r.add_argument("--repo", default=None, help="origin repository, required when the id is ambiguous")
     j = sub.add_parser("reject", help="record that a collected record is not a failure")
     j.add_argument("id")
-    j.add_argument("--reason", required=True)
-    j.add_argument("--repo", default=None)
+    j.add_argument("--reason", required=True, help="why this is not a failure, at least 20 characters")
+    j.add_argument("--repo", default=None, help="origin repository, required when the id is ambiguous")
     sub.add_parser("digest", help="the review's worklist, as markdown")
     g = sub.add_parser("gate", help="whether the fleet holds enough committed records for phase 1 to end")
     g.add_argument("--repos", required=True)
     g.add_argument("--min-records", type=int, default=10)
     g.add_argument("--min-repos", type=int, default=3)
     args = parser.parse_args(argv)
-    if args.command == "gate":
-        return gate(args)
-    if args.command == "collect":
-        return collect(args)
-    if args.command == "review":
-        return review(args, "reviewed")
-    if args.command == "reject":
-        return review(args, "rejected")
-    return digest(args)
+    try:
+        if args.command == "gate":
+            return gate(args)
+        if args.command == "collect":
+            return collect(args)
+        if args.command == "review":
+            return review(args, "reviewed")
+        if args.command == "reject":
+            return review(args, "rejected")
+        return digest(args)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        refuse(f"cannot complete {args.command}: {type(exc).__name__}",
+               "check the hub log, scanner and repository access, repair the input, then run digest and retry")
+        return 2
 
 
 if __name__ == "__main__":

@@ -1,0 +1,13 @@
+{
+  "skill": "herdr-ops",
+  "status": "reviewed-clear",
+  "reviewed_sha256": "f30b8c46dff12052f8ae642d5034e4c3158c665920f552ec0ab923d8a5a5b09f",
+  "caller_choices": [
+    "Choose whether visible, resumable delegation fits the task; delegate inspection, implementation, retries and tests while retaining session judgment and reporting.",
+    "Choose assignments, scope, reader/writer role, worker family and a bare worker, full round or orchestra.",
+    "Answer within session authority and resolve input or approval externally; reserve Spec changes, undelegated acts, landing and irreversible acts for the owner.",
+    "Judge concrete defects against the Spec or an existing contract, verify handed items on the current branch, and decide closure, semantic repeats and the next fix approach.",
+    "Handle exhausted rows and repeated findings within session authority; choose meaningful next work and explain validated evidence for an owner landing proposal."
+  ],
+  "remaining_rules": []
+}
