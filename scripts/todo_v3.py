@@ -31,6 +31,7 @@ ARCHIVE = "docs/archive/TODO.v2.jsonl"
 CONSOLIDATED_SPEC = "docs/specs/todo-reconciliation-v02.md"
 INPUTS = "docs/human-input.jsonl"
 FIELDS = {"id", "spec", "status", "p", "depends_on", "reason"}
+OPTIONAL_FIELDS = {"session", "hold"}
 STATUSES = {"open", "waiting_owner", "blocked", "done", "dropped"}
 TERMINAL = {"done", "dropped"}
 INPUT_TYPES = {"LANDING", "IRREVERSIBLE", "RECURRENCE"}
@@ -664,9 +665,10 @@ def read_spec(root: Path, path: str, texts: dict[str, str] | None = None) -> Spe
 def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
     seen, specs = {}, {}
     for row in rows:
-        if set(row) != FIELDS:
-            raise V3Error(f"{row.get('id', '?')}: expected exactly six v3 fields; "
-                          f"missing={sorted(FIELDS - set(row))}, extra={sorted(set(row) - FIELDS)}")
+        if not FIELDS <= set(row) or set(row) - FIELDS - OPTIONAL_FIELDS:
+            raise V3Error(f"{row.get('id', '?')}: expected six required v3 fields and optional session/hold; "
+                          f"missing={sorted(FIELDS - set(row))}, "
+                          f"extra={sorted(set(row) - FIELDS - OPTIONAL_FIELDS)}")
         identity = row["id"]
         match = ID_RE.fullmatch(identity) if isinstance(identity, str) else None
         try:
@@ -678,6 +680,10 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
         if identity in seen:
             raise V3Error(f"duplicate row id {identity}")
         seen[identity] = row
+        if "session" in row and (not isinstance(row["session"], str) or not row["session"].strip()):
+            raise V3Error(f"{identity}: session must be a nonempty string")
+        if "hold" in row and type(row["hold"]) is not bool:
+            raise V3Error(f"{identity}: hold must be a boolean")
         if not isinstance(row["status"], str) or row["status"] not in STATUSES:
             raise V3Error(f"{identity}: invalid status")
         if type(row["p"]) is not int or row["p"] not in (1, 2, 3):
@@ -1190,7 +1196,7 @@ def ready_rows(root: Path):
     lanes = active_contracts(root)
     busy = held_rows(rows, specs, lanes)
     return [r for r in sorted(rows, key=lambda r: (r["p"], r["id"]))
-            if r["status"] == "open" and r["id"] not in busy
+            if r["status"] == "open" and not r.get("hold") and r["id"] not in busy
             and all(by_id[d]["status"] == "done" for d in r["depends_on"])]
 
 
@@ -1784,6 +1790,31 @@ def withdraw_input(root: Path, identity: str, why: str):
         return item
 
 
+def release(root: Path, identity: str):
+    """Clear an admission hold through the validated, receipted queue writer."""
+    queue = root / QUEUE
+    with queue_lock(root):
+        before = read_utf8(queue)
+        rows, _ = load(root)
+        row = next((r for r in rows if r["id"] == identity), None)
+        if row is None:
+            raise V3Error(f"no row {identity}")
+        if row["status"] in TERMINAL:
+            raise V3Error(f"{identity} is terminal; returning work needs another spec")
+        if "hold" in row:
+            row.pop("hold")
+            published = False
+            try:
+                publish(root, queue, before, rows)
+                published = True
+                commit_paths(root, [QUEUE], f"Release admission hold for {identity}")
+            except BaseException:
+                if published:
+                    atomic_write(queue, before)
+                raise
+        return row
+
+
 def after(root: Path, identity: str, dependency: str):
     """Add an implementation dependency to an unfinished, unstarted row."""
     queue = root / QUEUE
@@ -1852,7 +1883,7 @@ def completed_investigation(root: Path, name: str | None):
 
 
 def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN", acceptance=None,
-          after=(), investigation=None):
+          after=(), investigation=None, hold=False):
     """Register an owner-adopted spec; no review or Design prerequisite."""
     if not why.strip():
         raise V3Error("admission requires a reason")
@@ -1876,6 +1907,8 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         if parent and next(r for r in rows if r["id"] == parent)["status"] in TERMINAL:
             raise V3Error(f"next-step row {parent} is done or dropped")
         if existing:
+            if hold:
+                raise V3Error(f"{existing['id']} is already admitted; --hold is for new admissions only")
             if after:
                 raise V3Error(f"{existing['id']} is already admitted; use after --row to add a dependency")
             # Readmission re-derives ownership for a corrected hand-off; an
@@ -1926,6 +1959,10 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         identity = allocate_id(rows, root=root)
         row = new_row(identity, path)
         row["depends_on"] = dependencies
+        if session := os.environ.get("CLAUDE_CODE_SESSION_ID"):
+            row["session"] = session
+        if hold:
+            row["hold"] = True
         validate_rows(root, [*rows, row], {path: prepared})
         import new_decision
         directory = root / "docs/decisions/units"
@@ -2056,7 +2093,7 @@ def staged_issues(queue: Path, view) -> list[str]:
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="mode", required=True)
-    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "after", "drop", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
+    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "release", "after", "drop", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
                  "acceptance-missing"):
         sub = subs.add_parser(name)
         sub.add_argument("--root", type=Path, default=Path.cwd())
@@ -2067,7 +2104,7 @@ def main(argv=None):
             sub.add_argument("--spec")
         if name == "owned":
             sub.add_argument("--spec", required=True)
-        if name in {"contract", "brief", "reconcile", "acceptance-missing", "acceptance", "after", "drop"}:
+        if name in {"contract", "brief", "reconcile", "acceptance-missing", "acceptance", "after", "drop", "release"}:
             sub.add_argument("--row", required=True)
         if name == "drop":
             sub.add_argument("--owner-words", required=True)
@@ -2079,6 +2116,7 @@ def main(argv=None):
             sub.add_argument("--spec", required=True)
             sub.add_argument("--investigation", metavar="NAME",
                              help="completed investigation required for a new Spec; readmission is unchanged")
+            sub.add_argument("--hold", action="store_true", help="admit without starting; release --row clears it")
             # Required for a new row; readmission re-derives without it.
             sub.add_argument("--owner-words", default="")
             sub.add_argument("--why", required=True)
@@ -2137,7 +2175,11 @@ def main(argv=None):
             print(worker_brief(root, args.row))
         elif args.mode == "admit":
             print(json.dumps(admit(root, args.spec, owner_words=args.owner_words, why=args.why, model=args.model,
-                                   acceptance=args.acceptance, after=args.after, investigation=args.investigation)))
+                                   acceptance=args.acceptance, after=args.after, investigation=args.investigation, hold=args.hold)))
+            if not args.hold:
+                trigger_controller(root)
+        elif args.mode == "release":
+            print(json.dumps(release(root, args.row)))
             trigger_controller(root)
         elif args.mode == "after":
             print(json.dumps(after(root, args.row, args.on)))

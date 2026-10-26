@@ -16,6 +16,7 @@ import shlex
 import subprocess
 import sys
 import time
+import uuid
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "scripts"))
@@ -115,6 +116,30 @@ def shared(value):
     return value
 
 
+def session_matches(item):
+    """Unassigned legacy records remain visible to every caller."""
+    return not item.get("session") or item["session"] == os.environ.get("CLAUDE_CODE_SESSION_ID")
+
+
+@contextmanager
+def request_environment(request):
+    """Run a queued pass and its detached children as the triggering session."""
+    previous = {name: os.environ.get(name) for name in request}
+    try:
+        for name, value in request.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+        yield
+    finally:
+        for name, value in previous.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+
+
 class Controller:
     def __init__(self, root: Path):
         self.root = root
@@ -147,6 +172,8 @@ class Controller:
         rows = [row] if row else []
         blob = self.spec_blob(row)
         with V.queue_lock(self.root):
+            source = next((r for r in V.rows_from(V.read_utf8(self.root / V.QUEUE))
+                           if r["id"] == row), {}) if row else {}
             records = V.input_records(self.root)
             known = {i.get("id"): i for i in records}
             # Only an unresolved condition is reused; once its item is
@@ -159,24 +186,24 @@ class Controller:
                 if item is None or item.get("status") == "pending":
                     break
                 occurrence += 1
+            previous = (self.root / V.INPUTS).read_bytes() if (self.root / V.INPUTS).exists() else None
             if item is None:
                 item = dict(id=identity, type="ESCALATION", recipient=recipient, status="pending",
                             rows=rows, lane=lane, decision=shared(decision), evidence=shared(evidence))
                 records.append(item)
-                previous = (self.root / V.INPUTS).read_bytes() if (self.root / V.INPUTS).exists() else None
-                V.atomic_write(self.root / V.INPUTS, "".join(json.dumps(i, ensure_ascii=False) + "\n"
-                                                            for i in records))
-                try:
-                    V.commit_paths(self.root, [V.INPUTS], f"Record controller escalation {identity}")
-                except BaseException:
-                    # An uncommitted item must not be reused later as recorded.
-                    if previous is None:
-                        (self.root / V.INPUTS).unlink(missing_ok=True)
-                    else:
-                        V.atomic_write(self.root / V.INPUTS, previous)
-                    raise
-            else:
+            if source.get("session"):
+                item["session"] = source["session"]
+            V.atomic_write(self.root / V.INPUTS, "".join(json.dumps(i, ensure_ascii=False) + "\n"
+                                                        for i in records))
+            try:
                 V.commit_paths(self.root, [V.INPUTS], f"Record controller escalation {identity}")
+            except BaseException:
+                # An uncommitted item must not be reused later as recorded.
+                if previous is None:
+                    (self.root / V.INPUTS).unlink(missing_ok=True)
+                else:
+                    V.atomic_write(self.root / V.INPUTS, previous)
+                raise
         return item
 
     def start_check(self, row):
@@ -284,6 +311,8 @@ class Controller:
         used = self.used_lanes() | view.used_lanes()
         start, escalate = [], []
         for row in V.ready_rows(view.root):
+            if not session_matches(row):
+                continue
             failure = view.start_check(row)
             if failure:
                 escalate.append(dict(row=row["id"], **failure))
@@ -357,6 +386,7 @@ class Controller:
 
     def pass_once(self):
         registry = {r["lane"]: r for r in self.registry()}
+        rows = {r["id"]: r for r in V.rows_from(V.read_utf8(self.root / V.QUEUE))}
         for lane, state in self.files():
             if state["state"] == "closed":
                 continue
@@ -364,7 +394,8 @@ class Controller:
                 state["state"] = "closed"
                 self.save(lane, state)
             elif state["state"] == "starting":
-                self.starting(lane, state)
+                if session_matches(rows.get(state["row"], {})):
+                    self.starting(lane, state)
             elif state["state"] == "landing":
                 with lock(self.directory / f"{lane}.lock") as free:
                     sent_back = free and self.recheck(lane, state)
@@ -374,7 +405,8 @@ class Controller:
                 detach(self.root, "drive", lane)
         seen = set()
         while True:
-            row = next((r for r in V.ready_rows(self.root) if r["id"] not in seen), None)
+            row = next((r for r in V.ready_rows(self.root)
+                        if r["id"] not in seen and session_matches(r)), None)
             if row is None:
                 break
             seen.add(row["id"])
@@ -391,26 +423,32 @@ class Controller:
 
     def run(self):
         common = Path(V.git(self.root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.decode().strip())
-        flag = common / "farm-controller.rerun"
-        flag.touch()
+        requests = common / "farm-controller.requests"
+        # A shared flag loses the caller when a different session owns the
+        # lock. Publish each request before trying the lock, and retain the
+        # session and herdr context for the pass that eventually consumes it.
+        V.atomic_write(requests / f"{uuid.uuid4().hex}.json", json.dumps({
+            name: os.environ.get(name) for name in ("CLAUDE_CODE_SESSION_ID", "HERDR_ENV")}))
         failure = None
         while True:
             with lock(common / "farm-controller.lock") as free:
                 if not free:
                     break
-                flag.unlink(missing_ok=True)
-                try:
-                    if os.environ.get("HERDR_ENV") != "1":
-                        self.escalate("", "", "not-in-herdr", "HERDR_ENV=1 is missing",
-                                      dict(code="not_in_herdr", recovery="run controller.py run from a herdr pane"))
-                    else:
-                        self.pass_once()
-                except Exception as exc:
-                    # A failed pass must still reach the rerun check below,
-                    # or a trigger that found the lock held is lost.
-                    logging.exception("controller pass failed")
-                    failure = exc
-            if not flag.exists():
+                for path in sorted(requests.glob("*.json")):
+                    request = json.loads(path.read_text())
+                    path.unlink()
+                    try:
+                        with request_environment(request):
+                            if os.environ.get("HERDR_ENV") != "1":
+                                self.escalate("", "", "not-in-herdr", "HERDR_ENV=1 is missing",
+                                              dict(code="not_in_herdr", recovery="run controller.py run from a herdr pane"))
+                            else:
+                                self.pass_once()
+                    except Exception as exc:
+                        # A failed pass must still serve other queued callers.
+                        logging.exception("controller pass failed")
+                        failure = exc
+            if not any(requests.glob("*.json")):
                 break
         if failure is not None:
             raise ValueError(f"controller pass failed: {failure}") from failure
@@ -719,10 +757,16 @@ class Controller:
             finally:
                 detach(self.root)
 
-    def answer(self, identity, words, owner=False):
+    def answer_item(self, identity):
         item = next((i for i in V.input_records(self.root) if i.get("id") == identity), None)
         if not item or item.get("type") != "ESCALATION":
             raise ValueError("answer requires an ESCALATION item; LANDING uses the owner's existing input route")
+        if not session_matches(item):
+            raise ValueError(f"escalation {identity} belongs to another session ({item['session']})")
+        return item
+
+    def answer(self, identity, words, owner=False):
+        item = self.answer_item(identity)
         lane = item.get("lane")
         path = self.directory / f"{lane}.json" if lane else None
         state = json.loads(path.read_text()) if path and path.exists() else None
@@ -760,7 +804,7 @@ class Controller:
     def wait(self):
         def pending():
             return [i for i in V.input_records(self.root) if i.get("status") == "pending"
-                    and i.get("type") in ("ESCALATION", "LANDING")]
+                    and i.get("type") in ("ESCALATION", "LANDING") and session_matches(i)]
         seen = {i["id"] for i in pending()}
         V.atomic_write(self.directory / "wait-seen.txt", json.dumps(sorted(seen)) + "\n")
         while True:
@@ -796,6 +840,9 @@ def main(argv=None):
             tree = Path(V.git(Path.cwd(), "rev-parse", "--show-toplevel").stdout.decode().strip())
             print(json.dumps(controller.plan(tree), ensure_ascii=False))
             return 0
+        if args.command == "answer":
+            # Reject a foreign item before even creating a command log.
+            controller.answer_item(args.id)
         logging.basicConfig(filename=os.environ.pop("FARM_CONTROLLER_LOG", None) or log_path(root, args.command),
                             level=logging.INFO,
                             format="%(asctime)s %(levelname)s %(message)s")

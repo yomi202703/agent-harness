@@ -385,8 +385,13 @@ JSONL 形式は変更しない。
 | `p` | 優先度。1が最高、3が最低 |
 | `depends_on` | 実装上、本当に完了を待つ必要がある row ID の配列 |
 | `reason` | 停止・破棄などの理由。不要な場合は空文字 |
+| `session` | Optional nonempty string: the admitting `CLAUDE_CODE_SESSION_ID` |
+| `hold` | Optional boolean: `true` withholds the row from `ready_rows` |
 
-以上の6フィールドを v3 の完全な row schema とする。
+The first six fields are required; `session` and `hold` are optional.
+`admit` records `session` when `CLAUDE_CODE_SESSION_ID` is set. Rows without
+`session` retain their existing dispatch behaviour. A controller pass starts
+an assigned row only when its `session` matches the caller's environment.
 
 新しい通常 row の初期値は次のとおり。
 
@@ -445,6 +450,14 @@ Controller は次の順序で Lane を選択する。
 パス競合だけを理由に `waiting_owner` にしない。
 
 #### 3.6 依存関係
+
+`python3 scripts/todo_v3.py admit --spec SPEC --owner-words WORDS --why REASON --hold`
+admits a new row with `hold: true` and does not trigger the controller.
+`ready_rows` excludes held rows. Use
+`python3 scripts/todo_v3.py release --row ROW` to remove the hold through the
+validated, receipted queue writer, commit the change and trigger the controller.
+Both commands accept `--root PATH`. `--hold` applies only to new admissions;
+`release` refuses terminal rows and preserves all other row fields.
 
 `python3 scripts/todo_v3.py admit --spec SPEC --owner-words WORDS --why REASON --after ROW`
 sets a new row's `depends_on`. Repeat `--after ROW` to name multiple
