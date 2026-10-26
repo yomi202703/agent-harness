@@ -176,7 +176,7 @@ def main(argv: list[str] | None = None) -> None:
         C.emit_error(VERB, "attempt_not_found", "--attempt-id must name one ledger attempt", exit_code=2)
     for entry in entries:
         tab_id = str(entry.get("tab_id"))
-        if entry.get("reboot_detached") and P.complete(entry):
+        if entry.get("reboot_detached") and (P.complete(entry) or entry.get("recovery_required")):
             detached.append(tab_id)
             continue
         if tab_id in seen:

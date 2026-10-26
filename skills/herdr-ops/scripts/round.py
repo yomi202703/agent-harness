@@ -454,6 +454,12 @@ def ledger_entry(ledger, entry):
     return matches[0] if len(matches) == 1 else None
 
 
+def stale_pane(ledger, entry):
+    """A pane id recorded before a reboot may now name another worker."""
+    bound = ledger_entry(ledger, entry)
+    return bool(bound) and P.predates_reboot(bound)
+
+
 def completed_report(ledger, entry, observed=None):
     bound = ledger_entry(ledger, entry)
     return bool(bound) and P.complete(bound, observed)
@@ -620,11 +626,21 @@ def recover_reboot(record, save):
     role = worker_role(record["stage"])
     if record["stage"] == "pane_close":
         role = "writer"
-    if role is None and recovery.get("resting"):
-        # No worker to rebind and no stage the reboot interrupted.
-        return release_resting(record, save, boot)
     entry = ledger_entry(path, record.get(role) or {}) if role else None
-    if not entry or (not P.complete(entry) and (entry.get("recovery_required") or not entry.get("restored_session"))):
+    unrestored = not entry or (not P.complete(entry) and (entry.get("recovery_required") or not entry.get("restored_session")))
+    resting = recovery.get("resting")
+    if resting and (role is None or unrestored and resting["stop_state"] == "died"):
+        # No worker to rebind, or one the controller had already given up on
+        # before the reboot: the round's own retry replaces it. Its pre-reboot
+        # tabs may now belong to other workers, so cleanup leaves them open.
+        with R.lock(R.run_dir(path) / "ledger.lock"):
+            saved = C.load_ledger(path)
+            for stale in saved["created"]:
+                if stale.get("recovery_required"):
+                    stale["reboot_detached"] = True
+            C.write_ledger(path, saved)
+        return release_resting(record, save, boot)
+    if unrestored:
         reboot_hold(record, save, "round needs recovery: no unique restored session, or an interrupted tool stage; no work resent")
     if not P.complete(entry):
         matches = [agent for agent in agents if P.matches_agent(entry, agent)]
@@ -690,7 +706,7 @@ def prepare_retry(args, record, save):
                            "questions": questions, "ledger": str(ledger)}, "needs_decision")
         record["wait_seq"] = state["last_seq"]
         entry = record.get(role) or {}
-        if entry.get("pane_id") and not completed_report(ledger, entry):
+        if entry.get("pane_id") and not stale_pane(ledger, entry) and not completed_report(ledger, entry):
             since = time.time()
             retry_observed = C.run_herdr(["agent", "get", entry["pane_id"]], 30)
             failure = F.observation(retry_observed)
@@ -735,6 +751,10 @@ def prepare_retry(args, record, save):
         entry = record[role]
         if completed_report(ledger, entry):
             record["stage"] = "wait_" + role
+        elif stale_pane(ledger, entry):
+            cleanup_retry(record, ledger)
+            record[role] = {"kind": entry["kind"], "model": None}
+            record["stage"] = "spawn_" + role
         else:
             # If only the controller died, a still-working attempt can finish
             # its own commits, and a published report on its live bound agent
