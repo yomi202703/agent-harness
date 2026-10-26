@@ -96,12 +96,12 @@ A `died` stop whose worker has no unique restored session likewise returns to
 its own retry, which replaces that worker without observing or closing its
 pre-reboot pane.
 
-Acceptance: 44 existing guards pass. Disposable checks cover stale PID/launch
+Acceptance: 44 existing guards passed; after rejoining main 819f2498, 69 pass. Disposable checks cover stale PID/launch
 rejection, unique and ambiguous session restoration, retry preservation through
 the round driver, interrupted tool holds, report finality, answer replay, and
 controller recovery handoff. No kept tests were added. The controller's landing
-continuation also requires explicit next-action flags, avoiding the loop exposed
-by its existing acceptance guard. No live machine reboot was performed.
+continuation is main's: it continues only when sent back with `--rejoin-main`.
+No live machine reboot was performed.
 
 ## Source text
 
