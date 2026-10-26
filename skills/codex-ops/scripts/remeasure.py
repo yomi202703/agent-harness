@@ -343,8 +343,6 @@ def live_checks(bin, work):
           and not children(res.thread_id if res else "-", start), relies="READ_ONLY_NETWORK boundary")
 
 
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Admission suite for a codex release")
     ap.add_argument("--live", action="store_true", help="also run checks that spend plan allowance")
