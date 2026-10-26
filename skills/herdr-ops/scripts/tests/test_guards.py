@@ -42,6 +42,8 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setenv('HERDR_WORKSPACE_ID', 'guard-workspace')
     monkeypatch.setenv('HERDR_OPS_TRACE', str(tmp_path / 'trace.jsonl'))
     monkeypatch.setenv('HERDR_OPS_RUNS_ROOT', str(tmp_path / 'runs'))
+    # The machine's live infrastructure monitor must not decide a guard's verdict.
+    monkeypatch.setenv('AGENT_HARNESS_INFRA_STATE_DIR', str(tmp_path / 'infrastructure'))
 
 
 def invoke(main, args):
