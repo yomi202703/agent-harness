@@ -17,7 +17,8 @@ that did not complete or cannot be read stops the round with stop_state died,
 or infrastructure_hold when it overlaps a recorded outage or sleep, and spends
 no round: --retry resumes at the outside check on the same record.
 
-After exit 0, --rejoin-main COMMIT starts another fixing-reviewer round in
+After exit 0, or a terminal stop after its LANDING request,
+--rejoin-main COMMIT starts another fixing-reviewer round in
 the same directory. Its generated task asks the reviewer to merge that main
 commit, resolve conflicts and pass earlier overlapping rows' acceptance.
 The rejoin requirement persists through later rounds until the commit is an
@@ -1215,9 +1216,13 @@ def drive(args, directory):
                        "Pass the round offset the directory was started with.")
         record = (previous[-1] if previous and previous[-1]["stage"] != "complete"
                   and previous[-1].get("stop_state") != "terminal" else None)
+        # A round judged ok whose final cleanup stopped terminal had already
+        # requested landing, so it can be sent back to rejoin main like exit 0.
         if args.rejoin_main and (args.resume or args.retry or args.approach_brief
-                                 or record or not previous or previous[-1].get("exit_code") != 0):
-            refuse("round_rejoin", "--rejoin-main requires the last round to have exited 0, without recovery flags",
+                                 or record or not previous or previous[-1].get("exit_code") != 0
+                                 and not (previous[-1].get("stop_state") == "terminal"
+                                          and previous[-1].get("human_input"))):
+            refuse("round_rejoin", "--rejoin-main requires the last round to have exited 0 or requested landing, without recovery flags",
                    "Finish the existing round before sending it back to rejoin main.")
         pending = escalation_of(previous[-1]) if not record and previous else None
         if pending == "orchestrator" and not args.approach_brief:

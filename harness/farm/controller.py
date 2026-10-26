@@ -643,9 +643,12 @@ class Controller:
                     # The owner already answered that LANDING, which cannot
                     # be withdrawn; the lane goes on to its landing instead.
                     self.landing(lane, state, last, entry)
-                    return
-                self.withdraw_landing(state, f"Terminal stop answered in {item['id']}; the next round judges again.")
-                flags = []
+                    if state["state"] != "running":
+                        return
+                    flags = state["flags"]  # sent back to rejoin main
+                else:
+                    self.withdraw_landing(state, f"Terminal stop answered in {item['id']}; the next round judges again.")
+                    flags = []
             else:
                 brief = Path(self.words(item)).expanduser()
                 if not brief.is_absolute():
