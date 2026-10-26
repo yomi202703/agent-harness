@@ -28,6 +28,8 @@ RUNTIME = Path("_dev/farm/controller")
 # round.py refuses an infrastructure_hold retry while the outage is still open;
 # the driver retries it on its own after this pause, like a died round.
 INFRASTRUCTURE_PAUSE_S = 60
+# Waits whose answer resumes the lane; any other kind stays parked.
+RESUMABLE = (12, 14, "blocked", "terminal")
 # Only the owner's checkout opens lanes and starts workers. A clone or a
 # temporary copy made to rehearse admit or an Acceptance would otherwise open
 # real lanes and real herdr workers (f-ah-20261021-162334, f-ah-20261025-181913).
@@ -344,7 +346,7 @@ class Controller:
     def actionable(self, state):
         if state["state"] == "running":
             return True
-        if state["state"] != "waiting" or state.get("resume_kind") not in (12, 14, "blocked", "terminal"):
+        if state["state"] != "waiting" or state.get("resume_kind") not in RESUMABLE:
             return False
         return any(i.get("id") == state.get("input") and i.get("status") == "answered"
                    for i in V.input_records(self.root))
@@ -547,7 +549,7 @@ class Controller:
         flags = state.get("flags", [])
         if state["state"] == "waiting":
             item = next((i for i in V.input_records(self.root) if i.get("id") == state.get("input")), None)
-            if not item or item.get("status") != "answered" or state.get("resume_kind") not in (12, 14, "blocked", "terminal"):
+            if not item or item.get("status") != "answered" or state.get("resume_kind") not in RESUMABLE:
                 return
             if state["resume_kind"] == 12:
                 record = self.history(state)[-1]
