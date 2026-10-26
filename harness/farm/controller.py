@@ -600,6 +600,12 @@ class Controller:
             recovered = (inflight and last and last["round"] == inflight["number"]
                          and isinstance(last.get("exit_code"), int)
                          and hashlib.sha256(json.dumps(last, sort_keys=True).encode()).hexdigest() != inflight["before"])
+            if (advance_terminal and not recovered and last and last.get("stop_state") == "terminal"
+                    and last.get("escalation")):
+                # A left_behind judged before the terminal stop still needs
+                # an approach brief; round.py refuses a plain next round.
+                self.waiting(lane, state, 14, last, Path(state["round_dir"]) / f"round-{last['round']}.json", {})
+                return
             # Recover a driver that disappeared after round.py persisted its outcome.
             if not recovered and not advance_terminal and not flags and last and last.get("stage") != "complete":
                 if (last.get("stop_state") == "died" and last.get("retry_count", 0) == 0
