@@ -490,6 +490,8 @@ def test_cleanup_closes_a_died_workers_idle_shell_and_refuses_an_occupied_pane(m
 
 def test_a_launch_herdr_never_registered_is_tracked_sealed_and_closed_by_its_process(monkeypatch, tmp_path):
     """G5/G6/G7: herdr not naming a launched worker leaves its launched process as its identity."""
+    # These synthetic process observations have no machine outage or sleep.
+    monkeypatch.setattr(F, "infrastructure", lambda: None)
     entry = dict(worker(tmp_path, 'unregistered'), shell_pid=4242, launch_line='launch-line', start_pid=777,
                  launch_state='launched_unregistered')
     path = tmp_path / 'ledger-unregistered.json'
@@ -1007,6 +1009,8 @@ def test_delivery_without_the_ledger_of_a_spawned_report_is_refused_and_multiwai
 
 def test_a_published_unregistered_launch_ends_both_waits_and_a_corrupt_ledger_is_one_envelope(monkeypatch, tmp_path):
     """G5/G7: a launch herdr never shows, once published, still ends a wait; every refusal is one JSON envelope."""
+    # These synthetic process observations have no machine outage or sleep.
+    monkeypatch.setattr(F, "infrastructure", lambda: None)
     entry = dict(worker(tmp_path, 'unregistered'), shell_pid=4242, launch_line='launch-line', start_pid=777,
                  launch_state='launched_unregistered')
     ledger = tmp_path / 'ledger-unregistered.json'
