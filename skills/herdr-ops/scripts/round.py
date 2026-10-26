@@ -317,7 +317,13 @@ def handed_items(previous, record):
     rows = prior_findings(previous)  # includes history injected by a controller
     if not rows:
         return []
-    prefix = f"{loop_round(record) - 1}:"
+    handing = loop_round(record) - 1
+    # A round that stopped terminal before its review has no items of its own;
+    # the round before it still hands over its open items.
+    for old in reversed(previous):
+        if loop_round(old) == handing and old.get("stop_state") == "terminal" and not items_of(old):
+            handing -= 1
+    prefix = f"{handing}:"
     return [row for row in rows if row["id"].startswith(prefix)]
 
 
