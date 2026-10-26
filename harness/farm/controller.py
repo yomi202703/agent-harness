@@ -215,9 +215,9 @@ class Controller:
         # Quote characters separate tokens rather than being parsed, so text shlex
         # cannot tokenise still reaches the checks and a nested `bash -c "..."` is seen.
         tokens = re.findall(r'''[^\s'"`]+''', acceptance)
-        if any(Path(script).name == "todo_v3.py" and command == "acceptance-missing"
-               for script, command in zip(tokens, tokens[1:])):
-            return dict(reason="acceptance-missing", detail={**detail, "placeholder": placeholder})
+        # A Python -c program is code, not a command: it may quote the
+        # placeholder as a string (f-ah-20261027-021848).
+        commands = tokens
         # Each word is kept with its raw text, so words outside an interpreter
         # program yield the same tokens as before, escapes included.
         lexer = shlex.shlex(acceptance, posix=True)
@@ -236,10 +236,13 @@ class Controller:
             # `python3 -m pytest -c x.ini` belongs to that program and stays checked.
             # It holds the options that take a value: python `-O` is a bare flag.
             interpreter = ()
-            program = value = False
+            program = value = python = False
+            commands = []
             for word, raw in argv:
                 if program:
                     program = False
+                    if not python:
+                        commands.extend(re.findall(r'''[^\s'"`]+''', raw))
                     continue
                 if value:
                     value = False
@@ -250,11 +253,15 @@ class Controller:
                         interpreter = ()
                 name = Path(word).name
                 if re.fullmatch(r"python(?:\d+(?:\.\d+)*)?", name):
-                    interpreter = ("-W", "-X")
+                    interpreter, python = ("-W", "-X"), True
                 elif name in ("bash", "sh", "zsh"):
-                    interpreter = ("-o", "-O", "+o", "+O")
+                    interpreter, python = ("-o", "-O", "+o", "+O"), False
                 # Preserve the existing path heuristics for all other argv words.
                 tokens.extend(re.findall(r'''[^\s'"`]+''', raw))
+                commands.extend(re.findall(r'''[^\s'"`]+''', raw))
+        if any(Path(script).name == "todo_v3.py" and command == "acceptance-missing"
+               for script, command in zip(commands, commands[1:])):
+            return dict(reason="acceptance-missing", detail={**detail, "placeholder": placeholder})
         scope = V.sections(V.read_spec(self.root, row["spec"]).text)["Scope"]
         for token in tokens:
             # The value side of `key=value` is judged as its own token.

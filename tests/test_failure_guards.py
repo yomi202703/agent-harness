@@ -573,3 +573,17 @@ def test_a_lane_may_file_a_new_failure_record(monkeypatch):
     matcher = todo.farm_modules()[0]
     assert matcher.matches('docs/failures/f-ah-20261026-190134.md', contract['owned_paths'])
     assert not matcher.matches('docs/failures/collected.jsonl', contract['owned_paths'])
+
+
+@pytest.mark.parametrize('acceptance, placeholder', [
+    ("python3 -c 'm=\"python3 scripts/todo_v3.py acceptance-missing --row \";print(m)'", False),
+    ('python3 scripts/todo_v3.py acceptance-missing --row t-ah-20261021-154515', True),
+    ('bash -c "python3 scripts/todo_v3.py acceptance-missing --row t-ah-20261021-154515"', True),
+])
+def test_a_python_program_quoting_the_placeholder_is_not_a_placeholder(monkeypatch, acceptance, placeholder):
+    # f-ah-20261027-021848: row 154515's probe quotes the placeholder and was escalated.
+    controller = load('harness/farm/controller.py', 'controller_placeholder_guard')
+    row = dict(id='t-ah-20261021-154515', spec='docs/specs/admit-placeholder-id.md')
+    monkeypatch.setattr(controller.V, 'acceptance_command', lambda root, r: acceptance)
+    result = controller.Controller(ROOT).start_check(row)
+    assert (result is not None and result['reason'] == 'acceptance-missing') == placeholder
