@@ -91,5 +91,20 @@ Finished:
 
 Owned paths re-derived on readmission: the owner approved the Spec on 2026-10-23 (「3OK」)
 
+- `admit` supplies a missing Acceptance and binds placeholder invocations to the
+  new row id under the queue lock, before final validation, hashing and commit.
+  Other commands and archived Source text are preserved.
+- The adjusted Acceptance, with its completed-investigation fixture, passes on
+  the lane; its assertions reproduced the wrong-id defect on base `1087e8e7`.
+- Disposable checks passed for 11 admissions, including command precedence,
+  quoted and fenced placeholders, missing/empty Acceptance, headerless replies,
+  hold/dependency metadata and Python code quoting the placeholder. They also
+  verified committed Spec bytes and decision hashes, idempotent readmission,
+  commit-failure rollback and preservation of the investigation gate. Six
+  relevant existing failure guards and the v3 queue validator passed. No
+  permanent tests were added.
 
 Acceptance adjusted under docs/specs/todo-v3.md section 2.6 on the owner's word 「書き換えてOK」 (2026-10-27): main requires --investigation for a new Spec, so each probe admit now passes a completed disposable investigation, zz-inv.
+
+Reconciliation 5b72d42aadcf1cbefd4177b27471f2964a0a32ca t-ah-20261021-154515 DONE: Landed 154515-1 at d2548a63eafa2359e9353bac027831fad29cd7b9
+

@@ -380,12 +380,21 @@ class Controller:
             self.save(lane, state)
             self.escalate(row, lane, ["start-refused", str(exc)], str(exc), {"refusal": str(exc)})
 
+    def resume_kind(self, state, item):
+        kind = state.get("resume_kind")
+        # Existing exhausted escalations were parked with no resume kind.
+        evidence = item.get("evidence", {})
+        if kind is None and evidence.get("exit_code") == 2 and evidence.get("stop_state") == "exhausted":
+            return "exhausted"
+        return kind
+
     def actionable(self, state):
         if state["state"] == "running":
             return True
-        if state["state"] != "waiting" or state.get("resume_kind") not in (12, 14, "blocked", "reboot"):
+        if state["state"] != "waiting":
             return False
         return any(i.get("id") == state.get("input") and i.get("status") == "answered"
+                   and self.resume_kind(state, i) in (12, 14, "blocked", "reboot", "exhausted")
                    for i in V.input_records(self.root))
 
     def idle(self, lane):
@@ -507,6 +516,8 @@ class Controller:
             condition = ["reboot-recovery", record["round"]]
             resume_kind = "reboot"
         else:
+            if record and code == 2 and record.get("stop_state") == "exhausted":
+                resume_kind = "exhausted"
             refusal = stdout.get("error", stdout)
             text = (record.get("error", {}).get("message") or record.get("stop_state") or "round stopped") if record else refusal.get("message", "round refused without a matching record")
             condition = ["round-stop", record.get("stop_state"), record.get("error", {}).get("code")] if record else ["refusal", refusal.get("code", refusal)]
@@ -599,9 +610,10 @@ class Controller:
         flags = state.get("flags", [])
         if state["state"] == "waiting":
             item = next((i for i in V.input_records(self.root) if i.get("id") == state.get("input")), None)
-            if not item or item.get("status") != "answered" or state.get("resume_kind") not in (12, 14, "blocked", "reboot"):
+            kind = self.resume_kind(state, item) if item else None
+            if not item or item.get("status") != "answered" or kind not in (12, 14, "blocked", "reboot", "exhausted"):
                 return
-            if state["resume_kind"] == 12:
+            if kind == 12:
                 record = self.history(state)[-1]
                 stale = self.asked_before_reboot(record)
                 if stale:
@@ -620,12 +632,15 @@ class Controller:
                     self.save(lane, state)
                     return
                 flags = ["--retry"] if stale else ["--resume"]
-            elif state["resume_kind"] == "reboot":
+            elif kind == "reboot":
                 flags = ["--retry"]  # identity recheck only; never deliver the acknowledgement
-            elif state["resume_kind"] == "blocked":
+            elif kind == "blocked":
                 # An acknowledgement only rechecks state. It never sends an
                 # answer into an agent's permission prompt or resends its brief.
                 flags = ["--resume"]
+            elif kind == "exhausted":
+                self.continue_lane(lane, state, self.history(state)[-1]["round"])
+                flags = []
             else:
                 brief = Path(self.words(item)).expanduser()
                 if not brief.is_absolute():
@@ -771,9 +786,17 @@ class Controller:
                        "--created-file", ledger, "--discard-unfinished"])
         except OSError as exc:
             logging.warning("lane %s exhausted round %s cleanup unavailable: %s", lane, spent, exc)
-        state.update(continued=True, round_dir=str(self.root / "_dev/farm/rounds" / f"{lane}-c1"),
+        current = re.fullmatch(re.escape(lane) + r"-c(\d+)", Path(state["round_dir"]).name)
+        number = int(current[1]) + 1 if current else 1
+        directory = self.root / "_dev/farm/rounds" / f"{lane}-c{number}"
+        while directory.exists():
+            number += 1
+            directory = directory.with_name(f"{lane}-c{number}")
+        state.update(state="running", continued=True, round_dir=str(directory),
                      offset=state["offset"] + spent, flags=[])
         state.pop("inflight", None)
+        state.pop("input", None)
+        state.pop("resume_kind", None)
         self.save(lane, state)
 
     def drive(self, lane):
@@ -787,7 +810,10 @@ class Controller:
                 logging.exception("driver stopped")
                 # Park first: if this escalation cannot be committed either, a
                 # running lane would be respawned by the closing run without end.
+                # Dropping the input keeps an answered exhausted item from
+                # resuming it again through the legacy fallback.
                 state.update(state="waiting", resume_kind=None)
+                state.pop("input", None)
                 self.save(lane, state)
                 self.waiting(lane, state, 2, None, None, dict(code="controller-driver", message=str(exc)))
             finally:
