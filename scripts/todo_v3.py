@@ -764,7 +764,7 @@ def migration_spec(row: dict, *, source=None, command=None) -> str:
     if not command:
         # Old optional checks have no completion evidence to preserve. An
         # explicit failing check prevents a structural migration inventing it.
-        command = f"python3 scripts/todo_v3.py acceptance-missing --row {row['id']}"
+        command = placeholder(row["id"])
     return (f"# Migrated work {row['id']}\n\n"
             f"## Scope\n\n{MIGRATED_SCOPE}\n\n"
             "## Owned paths\n\n" + "".join(f"- `{path}`\n" for path in paths) +
@@ -1632,13 +1632,18 @@ def execution_header(text: str, *, paths: list[str], acceptance=None) -> str:
     return "".join(f"## {h}\n\n{values[h]}\n\n" for h in HEADINGS) + "## Source text\n\n" + text
 
 
+def placeholder(identity: str) -> str:
+    """The failing Acceptance a row carries until it has a real check."""
+    return f"python3 scripts/todo_v3.py acceptance-missing --row {identity}"
+
+
 def bind_acceptance_placeholder(text: str, identity: str) -> str:
     """Bind only the placeholder invocation, never a program quoting it."""
     command = command_line(sections(text)["Acceptance"])
     argv = shlex.split(command)
-    if len(argv) != 5 or argv[:4] != ["python3", "scripts/todo_v3.py", "acceptance-missing", "--row"]:
+    if len(argv) != 5 or argv[:4] != shlex.split(placeholder(identity))[:4]:
         return text
-    replacement = f"python3 scripts/todo_v3.py acceptance-missing --row {identity}"
+    replacement = placeholder(identity)
     headers = header_positions(text)
     for index, (name, start, body) in enumerate(headers):
         if name == "Acceptance":
@@ -1919,7 +1924,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     original = file_text(root, path)
     # The default is prepared in memory; only the allocated id is published.
     prepared = execution_header(original, paths=derived_owned_paths(root, ownership_text(original)),
-                                acceptance=acceptance or "python3 scripts/todo_v3.py acceptance-missing --row PENDING")
+                                acceptance=acceptance or placeholder("PENDING"))
     spec = read_spec(root, path, {path: prepared})
     validate_owned_paths(root, spec.owned_paths, ownership_scope(prepared))
     queue = root / QUEUE
