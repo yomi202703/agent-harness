@@ -160,11 +160,14 @@ class Controller:
     def save(self, lane, state):
         V.atomic_write(self.directory / f"{lane}.json", json.dumps(state, indent=2) + "\n")
 
+    def queue_row(self, identity):
+        return next((r for r in V.rows_from(V.read_utf8(self.root / V.QUEUE))
+                     if r["id"] == identity), {}) if identity else {}
+
     def spec_blob(self, row):
         if not row:
             return ""
-        path = next((r["spec"] for r in V.rows_from(V.read_utf8(self.root / V.QUEUE))
-                     if r["id"] == row), "")
+        path = self.queue_row(row).get("spec", "")
         result = V.git(self.root, "rev-parse", f"HEAD:{path}", check=False)
         return result.stdout.decode().strip() if result.returncode == 0 else ""
 
@@ -172,8 +175,7 @@ class Controller:
         rows = [row] if row else []
         blob = self.spec_blob(row)
         with V.queue_lock(self.root):
-            source = next((r for r in V.rows_from(V.read_utf8(self.root / V.QUEUE))
-                           if r["id"] == row), {}) if row else {}
+            source = self.queue_row(row)
             records = V.input_records(self.root)
             known = {i.get("id"): i for i in records}
             # Only an unresolved condition is reused; once its item is
@@ -393,9 +395,7 @@ class Controller:
                 state["state"] = "closed"
                 self.save(lane, state)
             elif state["state"] == "starting":
-                row = next((r for r in V.rows_from(V.read_utf8(self.root / V.QUEUE))
-                            if r["id"] == state["row"]), {})
-                if session_matches(row):
+                if session_matches(self.queue_row(state["row"])):
                     self.starting(lane, state)
             elif state["state"] == "landing":
                 with lock(self.directory / f"{lane}.lock") as free:
