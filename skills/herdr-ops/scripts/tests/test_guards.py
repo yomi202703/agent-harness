@@ -1676,3 +1676,13 @@ def test_codex_outside_check_rejects_command_items_even_on_failed_turns(monkeypa
     with pytest.raises(O.Incomplete, match='command_execution.*forbidden-command'):
         O.ask_codex('fixture', 10, tmp_path, {'directory': str(tmp_path)})
     assert (tmp_path / 'stdout.txt').read_text() == run.stdout
+
+
+def test_codex_conversation_fits_the_files_it_ran_out_on():
+    # f-ah-20261027-023044: lanes 034711-2 and 160338-1 ended outside_incomplete; the
+    # 100 KB budget sized for ChatGPT's paste could not hold round.py beside the first message.
+    root = Path(__file__).resolve().parents[4]
+    files = ['skills/herdr-ops/scripts/round.py', 'harness/farm/controller.py',
+             'skills/herdr-ops/scripts/_worker_failure.py', 'skills/herdr-ops/scripts/_run_state.py']
+    material = sum((root / f).stat().st_size for f in files)
+    assert O.FIRST_MESSAGE_TARGET_BYTES + material <= O.CONVERSATION_BUDGET_BYTES
