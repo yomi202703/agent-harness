@@ -669,6 +669,10 @@ def recover_reboot(record, save):
                 if stale.get("recovery_required"):
                     stale["reboot_detached"] = True
             C.write_ledger(path, saved)
+        if resting["stop_state"] == "died":
+            # The shutdown itself may have killed that worker: its replacement
+            # spends no normal retry (Scope item 5).
+            recovery["unspent_retry"] = True
         return release_resting(record, save, boot)
     if unrestored:
         reboot_hold(record, save, "round needs recovery: no unique restored session, or an interrupted tool stage; no work resent")
@@ -751,8 +755,9 @@ def prepare_retry(args, record, save):
                 raise Refusal({"code": "infrastructure_hold", "message": "recovery observation overlaps an outage or sleep"}, F.INFRASTRUCTURE_HELD)
     record.setdefault("retries", []).append({"stage": record["stage"], "error": record.get("error"),
         "writer": dict(record["writer"]), "reviewer": dict(record["reviewer"]), "at": C.now_iso()})
-    if not infrastructure_retry:
+    if not infrastructure_retry and not record.get("reboot_recovery", {}).get("unspent_retry"):
         record["retry_count"] = 1
+    record.get("reboot_recovery", {}).pop("unspent_retry", None)
     record["stop_state"] = None
     record.pop("exit_code", None)
     save()  # spend the single retry durably before any external action
