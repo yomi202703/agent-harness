@@ -1925,9 +1925,12 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     paths = derived_owned_paths(root, ownership_text(original))
     # Inspect the original bullets, including annotated ones, before replacing
     # them. Refuse before the queue lock or any admission writes are created.
-    bullets = re.findall(r"(?m)^\s*[-*]\s+`[^`]+`", sections(original).get("Owned paths", ""))
-    if bullets:
-        dropped = sorted(set(owned_globs("\n".join(bullets))) - {literal_glob(p) for p in paths})
+    # A listed spelling such as ./name still names its file; the old list is
+    # replaced anyway, so it is compared, not validated as a glob.
+    listed = re.findall(r"(?m)^\s*[-*]\s+`([^`]+)`", sections(original).get("Owned paths", ""))
+    if listed:
+        dropped = sorted({PurePosixPath(name).as_posix() for name in listed}
+                         - {*paths, *map(literal_glob, paths)})
         if dropped:
             raise V3Error("Owned paths missing from the derived list: " + ", ".join(dropped)
                           + "; name each path in Scope")
