@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Supported agent boundary: detached sends and bounded inspection."""
 import argparse
+import ast
 import json
 import os
 from pathlib import Path
@@ -75,18 +76,42 @@ class VerificationParser(argparse.ArgumentParser):
         self.exit(2, f"ERROR: {message}\nNEXT: run agent.py verify --help\n")
 
 
+def unregistered_tests(tests):
+    """Kept test functions that no EVIDENCE.jsonl guard line registers."""
+    registered = set()
+    with open(tests / "EVIDENCE.jsonl", encoding="utf-8") as handle:
+        for line in handle:
+            guard = json.loads(line).get("guard") if line.strip() else None
+            if guard:
+                registered.add(guard.split("[")[0])
+    root = tests.parents[2]
+    found = []
+    for path in sorted(tests.glob("test_*.py")):
+        for node in ast.parse(path.read_text(encoding="utf-8")).body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test"):
+                node_id = f"skills/{path.relative_to(root).as_posix()}::{node.name}"
+                if node_id not in registered:
+                    found.append(node_id)
+    return found
+
+
 def verify(argv):
     """Select retained repair checks; real conversations require explicit opt-in.
 
     The repairer classifies the behavior changed. 'other' covers documentation,
     CLI help and maintenance outside prompt loading/insertion/send/proof paths.
     A prompt-path repair cannot pass this command on skipped real-app checks.
+    Every kept test needs its guard line in tests/EVIDENCE.jsonl: a permanent
+    test is added only with separate owner authorization, so an unregistered
+    test refuses before any check runs.
     Pytest streams its existing e2e conversation receipts to the caller.
     """
     parser = VerificationParser(
         prog="agent.py verify",
         description="Run existing guards with real-app tests disabled, then require "
-                    "both existing real-app suites for prompt-path repairs.")
+                    "both existing real-app suites for prompt-path repairs. Refuses "
+                    "tests without a scripts/tests/EVIDENCE.jsonl guard line: a "
+                    "permanent test needs separate owner authorization.")
     parser.add_argument("--area", required=True,
                         choices=("prompt-loading", "insertion", "sending", "verification", "other"),
                         help="behavior changed; verification means stored-prompt/completion proof; "
@@ -103,6 +128,13 @@ def verify(argv):
               "when ready to create real test conversations", file=sys.stderr)
         return 2
     tests = HERE / "tests"
+    unregistered = unregistered_tests(tests)
+    if unregistered:
+        print(f"ERROR: tests without an EVIDENCE.jsonl guard line: {', '.join(unregistered)}; "
+              "no checks or conversations started", file=sys.stderr)
+        print("NEXT: move each to _dev/explore/, or keep it only with separate owner "
+              "authorization and its line in scripts/tests/EVIDENCE.jsonl", file=sys.stderr)
+        return 2
     env = dict(os.environ)
     env.pop("CHATGPT_APP_E2E", None)
     checks = [("retained guards", [str(tests)], env)]
