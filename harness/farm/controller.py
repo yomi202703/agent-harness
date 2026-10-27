@@ -733,7 +733,7 @@ class Controller:
             launched, flags = flags, []
             state["flags"] = []
             state.pop("resume_kind", None)
-            advancing, advance_terminal = advance_terminal, False
+            advance_terminal = False
             state.pop("inflight", None)
             refusal = stdout.get("error", stdout)
             if record is None and "--approach-brief" in launched and refusal.get("code") == "round_approach_brief":
@@ -749,10 +749,11 @@ class Controller:
                 return
             if record is None:
                 self.waiting(lane, state, result.returncode, None, path, stdout)
-                if advancing:
+                if last and last.get("stop_state") == "terminal":
                     # The stopped terminal round is still the last record, so
-                    # a refusal before the next one (a failed tab cleanup)
-                    # resumes the same way once answered.
+                    # a refusal before the next one (a failed tab cleanup),
+                    # plain or with an approach brief, resumes the same way
+                    # once answered.
                     state["resume_kind"] = "terminal"
                     self.save(lane, state)
                 return
