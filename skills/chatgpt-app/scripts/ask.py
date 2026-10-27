@@ -687,7 +687,7 @@ def install_http_gate(ws, url):
 # The page's side of admission, shared by both installers below: ask the
 # newest live controller's binding and wait out its answer.
 GATE_CORE_JS = r"""(() => {
-  const gate = {bindings: [], pending: new Map(), requests: new Map(),
+  const gate = {bindings: [], pending: new Map(), requests: new Map(), held: 0,
     answer(call, value) { this.pending.get(call)?.(value); }};
   gate.control = async (message, request = null) => {
     let controlled = false;
@@ -725,6 +725,19 @@ GATE_CORE_JS = r"""(() => {
       if (result.error) throw Error(result.error);
       if (!result.wait) return result;
       await new Promise(resolve => setTimeout(resolve, Math.min(result.wait, 1) * 1000));
+    }
+  };
+  // A fetch held on the wire goes first: a later push waits behind it, so a
+  // permit taken before it is sent would wait for its own request's headers.
+  gate.admit = async (token, request) => {
+    for (;;) {
+      while (gate.held) {
+        if (request.cancelled) throw new DOMException('Aborted', 'AbortError');
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      const result = await gate.control({event: 'admit', token}, request);
+      if (result.uncontrolled || !gate.held) return result;
+      await gate.control({event: 'cancel', token});
     }
   };
   gate.retryAfter = raw => {
@@ -773,7 +786,7 @@ GATE_CORE_JS = r"""(() => {
         const operation = (async () => {
           let admitted = false, headers = false;
           try {
-            if ((await gate.control({event: 'admit', token}, request)).uncontrolled) {
+            if ((await gate.admit(token, request)).uncontrolled) {
               request.native = direct(id, options, ...rest);
               return await request.native;
             }
@@ -934,6 +947,7 @@ GATE_WIRE_JS = r"""(() => {
       }
       transmit(host, item);
       host.queue.shift();
+      if (request) gate.held--;
       if (admitted)
         gate.control({event: 'started', token: request.token, method: request.method}).catch(() => {});
     }
@@ -948,6 +962,7 @@ GATE_WIRE_JS = r"""(() => {
       catch (error) { host.next = next; throw error; }
     }
     host.queue.push({message, rest, decoded, request});
+    if (request) gate.held++;
     if (host.queue.length === 1) drain(host);
   };
   const post = window.postMessage;
