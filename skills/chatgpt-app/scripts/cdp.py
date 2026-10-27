@@ -179,7 +179,10 @@ class RequestBridge:
         self.gate = RequestGate()
         self.reported_at = -60
         self.rate_limited_until = 0
-        reply = self.ws.cmd("Runtime.addBinding", {"name": self.name})
+        # Only with Runtime enabled does a new document get the binding too.
+        reply = self.ws.cmd("Runtime.enable")
+        if "error" not in reply:
+            reply = self.ws.cmd("Runtime.addBinding", {"name": self.name})
         if "error" in reply:
             self.ws.drop()
             raise CDPError("cannot install the ChatGPT HTTP admission binding")

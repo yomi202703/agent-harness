@@ -90,7 +90,7 @@ Reconciliation 8bd83e9d9489031d9968a8e6b71908138178b232 t-ah-20261020-035535 CON
 Implementation and validation (2026-10-27):
 
 - The native HTTP service used by conversation reads and UI send streams now shares one machine-wide admission state across ports and processes. The executable cap is 60 starts per rolling minute with one-second spacing. A permit remains exclusive through response headers; HTTP 429 publishes Retry-After (numeric or HTTP-date), or a 60-second fallback, before another permit is issued. Waiting callers receive remaining-time diagnostics. A fetch waiting on another process's 429 also exits 12 with a concrete retry wait.
-- After a full document navigation the hook reinstalls once the new document's app chunk loads; the app's requests before then pass no proxy, so each navigation `ask.py` starts first takes one shared admission (cooldown, spacing, cap, off file) and is logged as `NAVIGATE`. A dedicated CDP binding connection pumps admission and header events while the command waits synchronously. The owner-off check remains before app access and runs again at each admission. Readiness and read-only status probes leave the native service alone; autonomous app bootstrap before installation is outside this client gate.
+- A dedicated CDP binding connection pumps admission and header events while the command waits synchronously. The owner-off check remains before app access and runs again at each admission. Readiness and read-only status probes leave the native service alone; the app's own launch traffic precedes the first connection.
 - Native automatic 401 retries are disabled to prevent an unaccounted second dispatch. Application-level retries pass admission normally. Native authentication failures can therefore surface as 401 instead of being hidden by the service's automatic retry.
 
 Measured native HTTP dispatches from the client's own log, with one short send, one short reply and a fetch of the resulting two-turn conversation (`effort=none`, every command exit 0):
@@ -110,6 +110,22 @@ Disposable checks passed for six-process admission, serialization through header
 Real-app verification: the existing `test_e2e_two_cases.py` and `test_e2e_reply.py` passed together (3 passed in 580.07 seconds), with a disposable helper keeping the sidebar visible and pytest's `--basetemp` pointing into worker scratch. Receipts: every-shape send `6ae088d4-3470-83ee-81d2-8c1ff89b79b4`; 6,844-character send `6ae0893f-14dc-83e8-a6d1-7d4f11a1208c`; three-turn reply rally `6ae089b9-66b8-83e8-bd9b-4da05b7d42c1`, including a 5,878-character reply. All prompts were fetched and compared exactly.
 
 An initial live run incorrectly relocated the runtime lifecycle locks by setting TMPDIR. It stopped with exit 11 after issuing `6ae087a0-158c-83e8-b128-41182afdea21`; that id was preserved and subsequently fetched as one settled turn. The corrected run preserved the normal runtime lock directory and used pytest's `--basetemp` for its artifacts. The environment premise was filed as `docs/failures/f-ah-20261027-204143.md` after answer `ad7926424d62482599d5e2dc873abfdc` authorized `docs/failures/f-*.md`.
+
+Round 7 (2026-10-28), replacing the per-navigation `NAVIGATE` admission:
+
+- Every new document that `ask.py`'s connection sees (a navigation or reload) gets the gate before the app's own scripts run. The registered script watches the Cap'n Web `MessagePort` the app hands the host in its `connect-app-host` message and admits each `httpFetch.fetch` call individually, reporting status and Retry-After from the call's answer. Pushes take import ids in send order, so a held fetch holds later pushes; pulls, releases and answers naming no held import pass. The first fetch also wraps the loaded service; later requests wait in that wrapper without holding other RPC.
+- Two premises of the previous rounds did not hold on build 26.1021.313 (measured on port 9336): `Page.addScriptToEvaluateOnNewDocument` ran nothing until `Page.enable`, and a `Runtime.addBinding` binding was absent from a reloaded document unless its connection had enabled Runtime. Both are now enabled, so the new-document hook runs and the bootstrap requests are counted in the log.
+- With bootstrap gated at one start per second, a clean chat took 47 s after `reset_chat` (it took about 6 s before). Navigation readiness now waits up to 90 s, still bounded by the command deadline.
+
+Measured after round 7 from the gate log (`effort=none`; each count is the unique tokens of all starts during the command, including the app's background traffic):
+
+| Operation | Starts | First-to-last start | Shortest start interval | Result |
+| --- | ---: | ---: | ---: | --- |
+| Send, with a gated `reset_chat` navigation | 78 | 108.1 s | 1.001 s | registered after the click; id not proven (exit 5 at the 300 s `--timeout`) |
+| Reply, with a gated `open_conversation` navigation | 78 | 82.3 s | 1.002 s | exit 0 in `6ae086d3-0e84-83e8-a634-bf6e75b4b8ab` |
+| Fetch of that conversation | 6 | 5.0 s | 1.005 s | exit 0 |
+
+The send counts now include its navigation's bootstrap, which earlier rounds left ungated and uncounted. The send's conversation was created and answered. Its id could not be read because that instance's sidebar had no conversation rows, the id-discovery precondition the earlier measurement satisfied with a helper. An earlier send on 9336 (no navigation) also answered without a proven id; it was stopped by hand. Acceptance: `env -u CHATGPT_APP_E2E python3 -m pytest -q -p no:cacheprovider skills/chatgpt-app/scripts/tests` passed (102 passed, 3 skipped). The real-app e2e tests were not rerun this round.
 
 ## Source text
 
