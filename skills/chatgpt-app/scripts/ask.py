@@ -904,9 +904,7 @@ GATE_WIRE_JS = r"""(() => {
     if (!fetch || gate.direct) return null;
     gate.wrap(ARGS.urls);
     const options = Array.isArray(args) && args[1] && typeof args[1] === 'object' ? args[1] : {};
-    // The native auth retry would make an unaccounted second HTTP request.
-    if (Array.isArray(args)) args[1] = {...options, retry: 'never'};
-    return {id, token: crypto.randomUUID(), method: options.method || 'GET'};
+    return {id, token: crypto.randomUUID(), method: options.method || 'GET', args, options};
   };
   // Only pushes take ids implicitly; a pull, release or answer names its ids.
   // One that names no held import passes, so the host can still answer the
@@ -942,7 +940,12 @@ GATE_WIRE_JS = r"""(() => {
           // sees its request fail without any HTTP dispatch.
           item.decoded[1][2] = ['__chatgptHttpGateRefused'];
         }
-        if (admitted) host.pending.set(request.id, request);
+        if (admitted) {
+          host.pending.set(request.id, request);
+          // The native auth retry would make an unaccounted second HTTP
+          // request; an uncontrolled one keeps the app's own options.
+          if (Array.isArray(request.args)) request.args[1] = {...request.options, retry: 'never'};
+        }
         if (typeof item.message === 'string') item.message = JSON.stringify(item.decoded);
       }
       transmit(host, item);
