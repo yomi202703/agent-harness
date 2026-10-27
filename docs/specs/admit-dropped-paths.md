@@ -109,6 +109,10 @@ readmission, absent/empty/subset/complete lists, annotated bullets, escaped
 filenames and opaque Source text. The existing failure guards pass (36 tests),
 and the TODO validator passes. No kept tests, TODO edits or decisions were added.
 
+Review fix ada8172d: listed paths are compared by spelling (./name names its
+file) rather than validated as globs, so a listed ./ spelling of a derived
+file no longer fails with a normalization error.
+
 ## Source text
 
 # Admit refuses hand-written owned paths that Scope does not name
