@@ -17,8 +17,7 @@ that did not complete or cannot be read stops the round with stop_state died,
 or infrastructure_hold when it overlaps a recorded outage or sleep, and spends
 no round: --retry resumes at the outside check on the same record.
 
-After exit 0, or a terminal stop after its LANDING request,
---rejoin-main COMMIT starts another fixing-reviewer round in
+After exit 0, --rejoin-main COMMIT starts another fixing-reviewer round in
 the same directory. Its generated task asks the reviewer to merge that main
 commit, resolve conflicts and pass earlier overlapping rows' acceptance.
 The rejoin requirement persists through later rounds until the commit is an
@@ -245,14 +244,14 @@ def row_of(args):
     return next(row for row in rows if isinstance(row, dict) and row.get("id") == args.row)
 
 
-def main_status(worktree, identity, status):
+def main_status(worktree, identity, status, stopped=()):
     """The row's status on main, which owns the queue; the lane copy otherwise.
 
     A lane that merged main while its landing was pending holds that wait
     in its copy after main withdrew it, so the copy alone would refuse an
-    open row. An answered LANDING cannot be withdrawn, so a lane sent back
-    to rejoin main after the owner's answer keeps that wait until it lands;
-    with no other pending owner input it no longer holds the row out of open.
+    open row. An answered LANDING cannot be withdrawn, so one requested by
+    a round of this directory that then stopped terminal (in `stopped`) no
+    longer holds the row out of open when no other owner input is pending.
     """
     def lines(name):
         shown = subprocess.run(["git", "-C", str(worktree), "show", f"refs/heads/main:{name}"],
@@ -274,9 +273,24 @@ def main_status(worktree, identity, status):
         inputs = [i for i in lines("docs/human-input.jsonl")[1] if identity in i.get("rows", [])
                   and i.get("type") in ("LANDING", "IRREVERSIBLE", "RECURRENCE")]
         if (not any(i.get("status") == "pending" for i in inputs)
-                and any(i.get("type") == "LANDING" and i.get("status") == "answered" for i in inputs)):
+                and any(i.get("type") == "LANDING" and i.get("status") == "answered"
+                        and i.get("id") in stopped for i in inputs)):
             return "open"
     return status
+
+
+def landing_stops(round_dir):
+    """LANDING ids requested by rounds in round_dir that then stopped terminal."""
+    ids = set()
+    for path in Path(round_dir).expanduser().glob("round-*.json"):
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(record, dict) and record.get("stop_state") == "terminal":
+            ids.add((record.get("human_input") or {}).get("id"))
+    ids.discard(None)
+    return ids
 
 
 def assignment(args):
@@ -288,7 +302,7 @@ def assignment(args):
     if len(matches) != 1:
         refuse("round_row", "row id must identify exactly one TODO row", "Pass an existing row id.")
     row = matches[0]
-    if main_status(args.worktree, args.row, row.get("status")) != "open":
+    if main_status(args.worktree, args.row, row.get("status"), landing_stops(args.round_dir)) != "open":
         refuse("round_row", "row status must be open", "Work an open row.")
     if "spec" in row:
         S.V3.validate_lane(Path(args.worktree), args.lane, *S.V3.load(Path(args.worktree)))
@@ -1229,13 +1243,9 @@ def drive(args, directory):
                        "Pass the round offset the directory was started with.")
         record = (previous[-1] if previous and previous[-1]["stage"] != "complete"
                   and previous[-1].get("stop_state") != "terminal" else None)
-        # A round judged ok whose final cleanup stopped terminal had already
-        # requested landing, so it can be sent back to rejoin main like exit 0.
         if args.rejoin_main and (args.resume or args.retry or args.approach_brief
-                                 or record or not previous or previous[-1].get("exit_code") != 0
-                                 and not (previous[-1].get("stop_state") == "terminal"
-                                          and previous[-1].get("human_input"))):
-            refuse("round_rejoin", "--rejoin-main requires the last round to have exited 0 or requested landing, without recovery flags",
+                                 or record or not previous or previous[-1].get("exit_code") != 0):
+            refuse("round_rejoin", "--rejoin-main requires the last round to have exited 0, without recovery flags",
                    "Finish the existing round before sending it back to rejoin main.")
         pending = escalation_of(previous[-1]) if not record and previous else None
         if pending == "orchestrator" and not args.approach_brief:

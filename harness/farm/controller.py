@@ -636,19 +636,8 @@ class Controller:
                 # A LANDING its cleanup stop left pending holds the row out of
                 # open, where round.py refuses that round; the next round
                 # judges and requests landing again.
-                last = self.history(state)[-1]
-                requested = (last.get("human_input") or {}).get("id")
-                if any(i.get("id") == requested and i.get("status") == "answered"
-                       for i in V.input_records(self.root)):
-                    # The owner already answered that LANDING, which cannot
-                    # be withdrawn; the lane goes on to its landing instead.
-                    self.landing(lane, state, last, entry)
-                    if state["state"] != "running":
-                        return
-                    flags = state["flags"]  # sent back to rejoin main
-                else:
-                    self.withdraw_landing(state, f"Terminal stop answered in {item['id']}; the next round judges again.")
-                    flags = []
+                self.withdraw_landing(state, f"Terminal stop answered in {item['id']}; the next round judges again.")
+                flags = []
             else:
                 brief = Path(self.words(item)).expanduser()
                 if not brief.is_absolute():
