@@ -48,14 +48,16 @@ REQUEST_STATE_DIR = os.path.expanduser("~/.local/state/chatgpt-app")
 REQUESTS_PER_MINUTE = 60
 REQUEST_INTERVAL_S = 60 / REQUESTS_PER_MINUTE
 RATE_LIMIT_FALLBACK_S = 60
+# The app's own stream gives up on headers after 60 s (initialOpenTimeoutMs).
+ACTIVE_LEASE_S = 60
 
 
 class RequestGate:
     """Serialize admission through response headers, across CLI processes.
 
     A 429 is committed before another permit is issued. A lost process's
-    outstanding request gets a conservative cooldown, since its headers are
-    unknown. The separate lock inode survives atomic state replacement.
+    outstanding request, or one unreported past its lease, gets a
+    conservative cooldown, since its headers are unknown. The separate lock inode survives atomic state replacement.
     No prompt, URL, credential or response body enters the state or log.
     """
 
@@ -80,12 +82,19 @@ class RequestGate:
             now = time.time()
             active = state["active"]
             if active:
+                # A navigation destroys a page mid-request without reporting
+                # headers or cancel, while its CLI lives on.
+                lost = now - active.get("since", now) >= ACTIVE_LEASE_S
                 try:
                     os.kill(active["pid"], 0)
                 except ProcessLookupError:
+                    lost = True
+                if lost:
                     state["active"] = active = None
-                    state["blocked_until"] = max(state["blocked_until"],
-                                                 now + RATE_LIMIT_FALLBACK_S)
+                    if now + RATE_LIMIT_FALLBACK_S > state["blocked_until"]:
+                        # Unknown headers, not a 429: fetch must not exit 12.
+                        state["blocked_until"] = now + RATE_LIMIT_FALLBACK_S
+                        state["cooldown_status"] = None
             event, token = message["event"], message["token"]
             result = {"wait": 0}
             record = None
@@ -103,7 +112,7 @@ class RequestGate:
                               "status": state.get("cooldown_status")}
                 else:
                     starts.append(now)
-                    state["active"] = {"pid": os.getpid(), "token": token}
+                    state["active"] = {"pid": os.getpid(), "token": token, "since": now}
             elif event == "headers":
                 if message.get("status") == 429:
                     delay = message.get("retry_after")
