@@ -31,6 +31,7 @@ REASONS = {
     "mode": "report the managed instance's mode failure for repair",
     "render": "inspect the reported rendering differences against reference/ui-contract.md",
     "show": "retry show after the viewer is free",
+    "off_switch": "do not use ChatGPT; the owner removes that file to resume",
     "owner_only": "ask the owner to perform this specific action through the direct CLI",
     "not_started": "nothing was sent: the deadline passed before ask.py started; launch it again",
     "composer_read": "earlier composer text was unreadable and left untouched; inspect the managed composer before retrying",

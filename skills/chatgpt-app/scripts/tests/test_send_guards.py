@@ -632,7 +632,9 @@ def test_a_fetch_polls_and_reports_an_unsettled_reply_never_9_never_a_reply(
         assert out["settled"] is True and out["turns"][0]["assistant"] == "2"
         return
     assert captured.out == "", "an unsettled reply is never printed"
-    assert "unsettled" in captured.err and "ERROR" not in captured.err
+    # t-ah-20261025-160258: nonzero outcomes include ERROR and actionable NEXT,
+    # while an unsettled snapshot still prints nothing and remains exit 11.
+    assert "unsettled" in captured.err and "ERROR: issued response not proven settled" in captured.err
     next_line = captured.err.splitlines()[-1]
     assert next_line.startswith("NEXT: ") and f"ask.py fetch {conv}" in next_line
     assert world.now[0] - start >= 300 - ask.FETCH_EVERY_S, "polled to its timeout"

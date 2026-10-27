@@ -86,6 +86,36 @@ Owned paths re-derived on readmission: Owner lifted the 2026-10-24 stop on ChatG
 
 Reconciliation 8bd83e9d9489031d9968a8e6b71908138178b232 t-ah-20261025-160258 CONTINUE: Owner 2026-10-27 「再開してOK」 lifts the hold 「chatgpt系のtodoは全部停止にしてほしい」 recorded in 8bd83e9d; the off file is gone
 
+Lane `160258-1`, attempt `41dfd864deeb49b2ac6b1de40024c361`: reviewed all
+ten inventory groups against the runtime. SKILL.md now retains caller choices,
+a minimal launcher example and conditional repair/API references. Launcher and
+direct CLI help expose invocation sequencing, durable supervisor behavior,
+input/options, fetch schema and managed/owner interfaces; client docstrings
+describe the fetch contract. Existing runtime outcome formatting now includes
+an ERROR summary before the final NEXT for every nonzero direct outcome,
+including unsettled fetches; the existing fetch guard and its evidence were
+updated for that adopted diagnostic requirement.
+
+`agent.py verify --area AREA [--real-app]` selects retained checks. The repairer
+classifies the changed behavior: prompt loading, insertion, sending or
+stored-prompt/completion verification requires both existing real-app suites;
+documentation/help and other maintenance selects guards only. Missing/invalid
+areas and missing explicit live opt-in refuse with ERROR/NEXT before running
+checks. Guard subprocesses clear CHATGPT_APP_E2E even when inherited. Live checks
+stream the existing conversation-id receipts and stop on failure; no new
+permanent tests were added.
+
+Acceptance passed (`reviewed-clear`, `verbatim: []`). The verification entrypoint
+passed with 102 guards and three opt-in real-app tests skipped. Disposable probes
+covered check selection, refusals, inherited opt-in removal, subprocess failure,
+private invocation/log permissions, detached launch, one supervisor child and
+durable inspection. The updated unsettled-fetch guard was RED against baseline
+ask.py and GREEN with the new diagnostics. Skill validation and diff whitespace
+checks passed. No real conversations were created during this inventory; prompt
+loading/insertion/click/proof logic was not changed. The inventory fingerprint
+was recomputed after reviewing the final caller-only prose. TODO, decisions,
+other skills and landing remain with the controller/owner.
+
 ## Source text
 
 Child of t-ah-20261015-213020, split by the owner's answer 「仕様を分ける」 (2026-10-25) to escalation e8a675acb7fffce00df5. Parent Source text (excerpt): Apply the chatgpt-app and codex-ops principle to every skill outside the grill family (owner 2026-10-05 「同じ方針を当てはめましょう grill系以外の全てのskillで」; d-ah-20261003-092159, d-ah-20261003-101812): whatever a script can detect, enforce or refuse leaves SKILL.md for code; a failure prints an ERROR line and a NEXT line naming the move; SKILL.md keeps only the choices the calling agent alone makes, in English. ... each skill then gets its own lane row from that inventory.
