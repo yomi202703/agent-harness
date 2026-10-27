@@ -646,8 +646,17 @@ def install_http_gate(ws, url):
                        json.dumps(bridge.name) + ")") is True:
             ws._http_bridge = bridge
             return
-    urls = [u for u in ws.script_urls()
-            if re.search(r"/assets/app-(?:shared|initial)-[A-Za-z0-9_-]+\.js$", u)]
+    # A window still loading (new-window connects as its target appears)
+    # has not parsed the app chunk yet; the page cannot list it itself.
+    deadline = time.monotonic() + 30
+    while True:
+        urls = [u for u in ws.script_urls()
+                if re.search(r"/assets/app-(?:shared|initial)-[A-Za-z0-9_-]+\.js$", u)]
+        if urls or time.monotonic() >= deadline:
+            break
+        pause(0.5)
+    if not urls:
+        raise CDPError("the app chunk holding the native HTTP service never loaded")
     bridge = cdp.RequestBridge(url)
     expression = r"""(async () => {
       const ARGS = %s;
