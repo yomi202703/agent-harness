@@ -691,12 +691,18 @@ def install_http_gate(ws, url):
           answer(call, value) { this.pending.get(call)?.(value); }};
         globalThis.__chatgptHttpGate = gate;
         gate.control = async (message, request = null) => {
+          let controlled = false;
           for (;;) {
             if (request?.cancelled) throw new DOMException('Aborted', 'AbortError');
             const name = gate.bindings.at(-1);
             // No ask.py process controls this page: the request is the app's
             // or the owner's own, such as a follow-up typed in the viewer.
-            if (!name) return {uncontrolled: true};
+            // One queued under a live controller is that process's, and fails.
+            if (!name) {
+              if (controlled && message.event === 'admit')
+                throw Error('the ChatGPT HTTP gate lost its controller before admission');
+              return {uncontrolled: true};
+            }
             const call = crypto.randomUUID();
             const result = await new Promise(resolve => {
               const timer = setTimeout(() => resolve(null), 2000);
@@ -708,10 +714,11 @@ def install_http_gate(ws, url):
             if (result === null) {
               // A slow pump still beats; only a controller gone silent is dropped.
               const beat = globalThis.__chatgptGateBeats?.[name];
-              if (!(Date.now() - beat < ARGS.stale_ms))
-                gate.bindings = gate.bindings.filter(n => n !== name);
+              if (Date.now() - beat < ARGS.stale_ms) controlled = true;
+              else gate.bindings = gate.bindings.filter(n => n !== name);
               continue;
             }
+            controlled = true;
             if (result.error) throw Error(result.error);
             if (!result.wait) return result;
             await new Promise(resolve => setTimeout(resolve, Math.min(result.wait, 1) * 1000));
