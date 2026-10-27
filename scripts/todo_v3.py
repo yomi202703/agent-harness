@@ -1919,11 +1919,42 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     normal_path(path, spec=True)
     # Refuse before even creating the queue lock. Recheck under the lock in
     # case another controller changed which Specs are registered meanwhile.
-    if not any(r["spec"] == path for r in rows_from(read_utf8(root / QUEUE))):
+    registered = next((r for r in rows_from(read_utf8(root / QUEUE)) if r["spec"] == path), None)
+    if not registered:
         completed_investigation(root, investigation)
     original = file_text(root, path)
+    try:
+        paths, underived = derived_owned_paths(root, ownership_text(original)), None
+    except V3Error as error:
+        paths, underived = [], error
+    # Inspect the original bullets, including annotated ones, before replacing
+    # them. Refuse before the queue lock or any admission writes are created.
+    # A listed spelling such as ./name still names its file; the old list is
+    # replaced anyway, so it is compared, not validated as a glob.
+    def listed(text):
+        bullets = re.findall(r"(?m)^\s*[-*]\s+`([^`]+)`", sections(text).get("Owned paths", ""))
+        return {PurePosixPath(name).as_posix() for name in bullets}
+    # Readmission may narrow the list the last admission wrote, or a migrated
+    # one (sections 2.3, 2.6); any other bullet, committed by hand included,
+    # must be named in Scope.
+    derived_before = set()
+    if registered:
+        last = git(root, "log", "-1", "--format=%H", "-F", f"--grep=Admit {path} as ",
+                   f"--grep=Readmit {registered['id']}: ", "HEAD", "--", path, check=False)
+        commit = last.stdout.decode().strip() if not last.returncode else ""
+        committed = git(root, "show", f"{commit or 'HEAD'}:{path}", check=False)
+        before = committed.stdout.decode() if not committed.returncode else ""
+        if commit or sections(before).get("Scope") == MIGRATED_SCOPE:
+            derived_before = listed(before)
+    if hand_written := listed(original) - derived_before:
+        dropped = sorted(hand_written - {*paths, *map(literal_glob, paths)})
+        if dropped:
+            raise V3Error("Owned paths missing from the derived list: " + ", ".join(dropped)
+                          + "; name each path in Scope")
+    if underived:
+        raise underived
     # The default is prepared in memory; only the allocated id is published.
-    prepared = execution_header(original, paths=derived_owned_paths(root, ownership_text(original)),
+    prepared = execution_header(original, paths=paths,
                                 acceptance=acceptance or placeholder("PENDING"))
     spec = read_spec(root, path, {path: prepared})
     validate_owned_paths(root, spec.owned_paths, ownership_scope(prepared))
