@@ -64,7 +64,8 @@ Use --resume after the caller records the question's answer with
 infrastructure_hold round without spending that retry; a failed retry is
 exhausted and the session handles it. Use --resume for a blocked worker once its
 input or approval was given outside this script. Terminal refusals permit
-neither recovery flag. Each worker has a 60-minute deadline.
+neither recovery flag; after resolving the cause, a plain call closes the stopped
+round's tabs and starts the next round in the same directory. Each worker has a 60-minute deadline.
 Completed reviews clean up only that round's ledger tabs, never the worktree.
 Nothing lands a branch.
 
@@ -243,25 +244,53 @@ def row_of(args):
     return next(row for row in rows if isinstance(row, dict) and row.get("id") == args.row)
 
 
-def main_status(worktree, identity, status):
+def main_status(worktree, identity, status, stopped=()):
     """The row's status on main, which owns the queue; the lane copy otherwise.
 
     A lane that merged main while its landing was pending holds that wait
     in its copy after main withdrew it, so the copy alone would refuse an
-    open row.
+    open row. An answered LANDING cannot be withdrawn, so one requested by
+    a round of this directory that then stopped terminal (in `stopped`) no
+    longer holds the row out of open when no other owner input is pending.
     """
-    shown = subprocess.run(["git", "-C", str(worktree), "show", "refs/heads/main:docs/TODO.jsonl"],
-                           capture_output=True, text=True)
-    if shown.returncode:
+    def lines(name):
+        shown = subprocess.run(["git", "-C", str(worktree), "show", f"refs/heads/main:{name}"],
+                               capture_output=True, text=True)
+        rows = []
+        for line in shown.stdout.splitlines() if not shown.returncode else []:
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(row, dict):
+                rows.append(row)
+        return shown.returncode, rows
+    missing, rows = lines("docs/TODO.jsonl")
+    if missing:
         return status
-    for line in shown.stdout.splitlines():
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(row, dict) and row.get("id") == identity:
-            return row.get("status")
+    status = next((row.get("status") for row in rows if row.get("id") == identity), status)
+    if status == "waiting_owner":
+        inputs = [i for i in lines("docs/human-input.jsonl")[1] if identity in i.get("rows", [])
+                  and i.get("type") in ("LANDING", "IRREVERSIBLE", "RECURRENCE")]
+        if (not any(i.get("status") == "pending" for i in inputs)
+                and any(i.get("type") == "LANDING" and i.get("status") == "answered"
+                        and i.get("id") in stopped for i in inputs)):
+            return "open"
     return status
+
+
+def landing_stops(round_dir):
+    """LANDING ids requested by rounds in round_dir that then stopped terminal."""
+    ids = set()
+    for path in Path(round_dir).expanduser().glob("round-*.json") if round_dir else []:
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(record, dict) and record.get("stop_state") == "terminal":
+            ids.add((record.get("human_input") or {}).get("id"))
+    ids.discard(None)
+    return ids
 
 
 def assignment(args):
@@ -273,7 +302,7 @@ def assignment(args):
     if len(matches) != 1:
         refuse("round_row", "row id must identify exactly one TODO row", "Pass an existing row id.")
     row = matches[0]
-    if main_status(args.worktree, args.row, row.get("status")) != "open":
+    if main_status(args.worktree, args.row, row.get("status"), landing_stops(getattr(args, "round_dir", None))) != "open":
         refuse("round_row", "row status must be open", "Work an open row.")
     if "spec" in row:
         S.V3.validate_lane(Path(args.worktree), args.lane, *S.V3.load(Path(args.worktree)))
@@ -316,7 +345,13 @@ def handed_items(previous, record):
     rows = prior_findings(previous)  # includes history injected by a controller
     if not rows:
         return []
-    prefix = f"{loop_round(record) - 1}:"
+    handing = loop_round(record) - 1
+    # A round that stopped terminal before its review has no items of its own;
+    # the round before it still hands over its open items.
+    for old in reversed(previous):
+        if loop_round(old) == handing and old.get("stop_state") == "terminal" and not items_of(old):
+            handing -= 1
+    prefix = f"{handing}:"
     return [row for row in rows if row["id"].startswith(prefix)]
 
 
@@ -1388,15 +1423,18 @@ def drive(args, directory):
         previous = history(directory)
         identity = dict(lane=args.lane, branch=args.branch, base=args.base, unit=args.unit,
                         row=args.row, worktree=args.worktree)
+        # Terminal rounds stay recorded as stopped, but a plain invocation
+        # after the cause is resolved allocates the next round, not a recovery.
         for index, old in enumerate(previous):
             if any(old[k] != v for k, v in identity.items()):
                 refuse("round_identity", "round directory belongs to a different assignment", "Use its original assignment or a new round directory.")
-            if old["stage"] != "complete" and index != len(previous) - 1:
+            if old["stage"] != "complete" and old.get("stop_state") != "terminal" and index != len(previous) - 1:
                 refuse("round_incomplete", "a prior round is unfinished", "Inspect the round directory.")
             if loop_round(old) != (args.round_offset + old["round"] if "loop_round" in old else old["round"]):
                 refuse("round_identity", "--round-offset differs from the directory's loop rounds",
                        "Pass the round offset the directory was started with.")
-        record = previous[-1] if previous and previous[-1]["stage"] != "complete" else None
+        record = (previous[-1] if previous and previous[-1]["stage"] != "complete"
+                  and previous[-1].get("stop_state") != "terminal" else None)
         if args.rejoin_main and (args.resume or args.retry or args.approach_brief
                                  or record or not previous or previous[-1].get("exit_code") != 0):
             refuse("round_rejoin", "--rejoin-main requires the last round to have exited 0, without recovery flags",
@@ -1485,6 +1523,11 @@ def drive(args, directory):
         else:
             if args.resume or args.retry:
                 refuse("round_resume", "there is no unfinished round to recover", "Omit recovery flags to start a new round.")
+            stopped = previous[-1]["paths"].get("ledger") if previous and previous[-1].get("stop_state") == "terminal" else None
+            if stopped and Path(stopped).exists():
+                # A terminal stop leaves its tabs open; close them, keeping
+                # their screens, so the next round has the lane's only writer.
+                call("cleanup.py", "--created-file", stopped, "--discard-unfinished")
             number = len(previous) + 1
             path = directory / f"round-{number}.json"
             change = None

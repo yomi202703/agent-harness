@@ -30,6 +30,8 @@ RUNTIME = Path("_dev/farm/controller")
 # round.py refuses an infrastructure_hold retry while the outage is still open;
 # the driver retries it on its own after this pause, like a died round.
 INFRASTRUCTURE_PAUSE_S = 60
+# Waits whose answer resumes the lane; any other kind stays parked.
+RESUMABLE = (12, 14, "blocked", "reboot", "exhausted", "terminal")
 # Only the owner's checkout opens lanes and starts workers. A clone or a
 # temporary copy made to rehearse admit or an Acceptance would otherwise open
 # real lanes and real herdr workers (f-ah-20261021-162334, f-ah-20261025-181913).
@@ -394,7 +396,7 @@ class Controller:
         if state["state"] != "waiting":
             return False
         return any(i.get("id") == state.get("input") and i.get("status") == "answered"
-                   and self.resume_kind(state, i) in (12, 14, "blocked", "reboot", "exhausted")
+                   and self.resume_kind(state, i) in RESUMABLE
                    for i in V.input_records(self.root))
 
     def idle(self, lane):
@@ -521,6 +523,10 @@ class Controller:
             refusal = stdout.get("error", stdout)
             text = (record.get("error", {}).get("message") or record.get("stop_state") or "round stopped") if record else refusal.get("message", "round refused without a matching record")
             condition = ["round-stop", record.get("stop_state"), record.get("error", {}).get("code")] if record else ["refusal", refusal.get("code", refusal)]
+            # Only a recorded terminal round resumes; a startup refusal has
+            # no round to follow and stays parked.
+            if record and code == 2 and record.get("stop_state") == "terminal":
+                resume_kind = "terminal"
         item = self.escalate(state["row"], lane, condition, text, evidence, recipient)
         state.update(state="waiting", input=item["id"], resume_kind=resume_kind)
         self.save(lane, state)
@@ -611,7 +617,7 @@ class Controller:
         if state["state"] == "waiting":
             item = next((i for i in V.input_records(self.root) if i.get("id") == state.get("input")), None)
             kind = self.resume_kind(state, item) if item else None
-            if not item or item.get("status") != "answered" or kind not in (12, 14, "blocked", "reboot", "exhausted"):
+            if not item or item.get("status") != "answered" or kind not in RESUMABLE:
                 return
             if kind == 12:
                 record = self.history(state)[-1]
@@ -641,6 +647,13 @@ class Controller:
             elif kind == "exhausted":
                 self.continue_lane(lane, state, self.history(state)[-1]["round"])
                 flags = []
+            elif kind == "terminal":
+                # A stopped terminal round is followed by a plain next round.
+                # A LANDING its cleanup stop left pending holds the row out of
+                # open, where round.py refuses that round; the next round
+                # judges and requests landing again.
+                self.withdraw_landing(state, f"Terminal stop answered in {item['id']}; the next round judges again.")
+                flags = []
             else:
                 brief = Path(self.words(item)).expanduser()
                 if not brief.is_absolute():
@@ -650,6 +663,9 @@ class Controller:
             self.save(lane, state)
         if state["state"] != "running":
             return
+        # Persisted through the invocation intent so a restarted driver also
+        # advances instead of escalating the answered terminal outcome again.
+        advance_terminal = state.get("resume_kind") == "terminal"
         while True:
             # An orphan round.py from a lost driver may still own the round;
             # wait for its outcome instead of exiting on round_busy.
@@ -665,8 +681,14 @@ class Controller:
             recovered = (inflight and last and last["round"] == inflight["number"]
                          and isinstance(last.get("exit_code"), int)
                          and hashlib.sha256(json.dumps(last, sort_keys=True).encode()).hexdigest() != inflight["before"])
+            if (advance_terminal and not recovered and last and last.get("stop_state") == "terminal"
+                    and (last.get("escalation") or last.get("left_behind") is True and "open_items" not in last)):
+                # A left_behind judged before the terminal stop still needs
+                # an approach brief; round.py refuses a plain next round.
+                self.waiting(lane, state, 14, last, Path(state["round_dir"]) / f"round-{last['round']}.json", {})
+                return
             # Recover a driver that disappeared after round.py persisted its outcome.
-            if not recovered and not flags and last and last.get("stage") != "complete":
+            if not recovered and not advance_terminal and not flags and last and last.get("stage") != "complete":
                 if (last.get("stop_state") == "died" and last.get("retry_count", 0) == 0
                         or last.get("stop_state") == "infrastructure_hold"):
                     flags = ["--retry"]
@@ -680,7 +702,7 @@ class Controller:
                     self.waiting(lane, state, last["exit_code"], last,
                                  Path(state["round_dir"]) / f"round-{last['round']}.json", {})
                     return
-            if not recovered and not flags and last and last.get("exit_code") in (0, 14):
+            if not recovered and not advance_terminal and not flags and last and last.get("exit_code") in (0, 14):
                 if last["exit_code"] == 0:
                     self.landing(lane, state, last, entry)
                     if state["state"] == "running" and "--rejoin-main" in state.get("flags", []):
@@ -726,6 +748,8 @@ class Controller:
                 record = None
             launched, flags = flags, []
             state["flags"] = []
+            state.pop("resume_kind", None)
+            advance_terminal = False
             state.pop("inflight", None)
             refusal = stdout.get("error", stdout)
             if record is None and "--approach-brief" in launched and refusal.get("code") == "round_approach_brief":
@@ -741,6 +765,13 @@ class Controller:
                 return
             if record is None:
                 self.waiting(lane, state, result.returncode, None, path, stdout)
+                if last and last.get("stop_state") == "terminal":
+                    # The stopped terminal round is still the last record, so
+                    # a refusal before the next one (a failed tab cleanup),
+                    # plain or with an approach brief, resumes the same way
+                    # once answered.
+                    state["resume_kind"] = "terminal"
+                    self.save(lane, state)
                 return
             code = result.returncode
             held = state.pop("held_answer", None)
@@ -836,7 +867,8 @@ class Controller:
         # a re-asked answer that resumes one. A later escalation on the same
         # lane can still see the old question record.
         current = bool(state) and state["state"] == "waiting" and state.get("input") == identity
-        question = (item.get("evidence", {}).get("exit_code") == 12
+        evidence = item.get("evidence", {})
+        question = (evidence.get("exit_code") == 12
                     or current and state.get("resume_kind") == 12)
         question_wait = False
         if question and current:
@@ -860,6 +892,12 @@ class Controller:
         if question_wait and state.get("resume_kind") is None:
             # Recover lanes parked by the older error-envelope path, too.
             state["resume_kind"] = 12
+            self.save(lane, state)
+        elif (current and state.get("resume_kind") is None
+              and evidence.get("exit_code") == 2 and evidence.get("record")
+              and evidence.get("stop_state") == "terminal"):
+            # Terminal round stops saved before this route had a null kind.
+            state["resume_kind"] = "terminal"
             self.save(lane, state)
         detach(self.root)
 

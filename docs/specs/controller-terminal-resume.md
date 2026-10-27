@@ -70,6 +70,19 @@ Changing what `round.py` treats as terminal.
 
 ## Execution notes
 
+Implemented in lane 160338-1. Answered terminal records advance to the next
+round in the same round directory without recovery flags, including older null
+resume kinds. A LANDING request left pending by a terminal stop
+in the round's final cleanup is withdrawn first, so the row is open again. When the owner already answered that LANDING, which cannot be withdrawn, the next round still runs: `round.py` no longer counts a LANDING requested by a terminal-stopped round of the same directory as holding the row out of open when no other owner input is pending. A refusal before that next round is recorded, such as a failed tab cleanup, stays resumable as terminal. Startup refusals without a round record, start-refused
+escalations and other null-kind stops stay as they were. The round allocator preserves terminal records while
+allowing the next round; terminal classification is unchanged. No kept tests
+were added.
+
+The Spec Acceptance failed before the change and passed afterwards. Disposable
+checks covered terminal records/refusals, legacy escalation evidence, driver
+restart, unchanged nonterminal waits, and the real round allocator. Existing
+herdr-ops guards: 69 passed; kept tests remain unchanged.
+
 ## Source text
 
 「これはProjectsにエラーとして報告しておいて.」「TODOにして.」
