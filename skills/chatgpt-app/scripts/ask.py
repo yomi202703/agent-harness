@@ -782,7 +782,8 @@ def install_http_gate(ws, url):
     })()""" % json.dumps({"urls": urls, "binding": bridge.name,
                          "stale_ms": GATE_STALE_MS})
     # A full navigation replaces the renderer, not the binding or its pump.
-    # Reinstall before the new document's application scripts execute.
+    # The new document reinstalls once its app chunk has loaded; requests the
+    # app makes before then are covered by admit_navigation(), not the proxy.
     registered = ws.cmd("Page.addScriptToEvaluateOnNewDocument", {"source": expression})
     if "error" in registered:
         bridge.ws.drop()
@@ -796,6 +797,31 @@ def install_http_gate(ws, url):
     if url in _http_bridges:
         _retired_bridges.append(_http_bridges[url])
     _http_bridges[url] = bridge
+
+
+def admit_navigation(ws):
+    """Take one shared admission for a navigation this process starts.
+
+    The new document's bootstrap requests precede its reinstalled gate, so
+    the navigation waits out the shared cooldown and spacing and is logged as
+    one start. False when the owner stopped ChatGPT use or the deadline passed.
+    """
+    if getattr(ws, "_http_bridge", None) is None:
+        return True
+    gate, token = cdp.RequestGate(), os.urandom(16).hex()
+    while True:
+        result = gate.exchange({"event": "admit", "token": token})
+        if result.get("error"):
+            print("chatgpt-app: " + result["error"], file=sys.stderr)
+            return False
+        if not result["wait"]:
+            break
+        if late():
+            return False
+        pause(min(result["wait"], 1))
+    gate.exchange({"event": "started", "token": token, "method": "NAVIGATE"})
+    gate.exchange({"event": "cancel", "token": token})
+    return True
 
 
 def matching_windows(windows, selector):
@@ -2267,6 +2293,8 @@ def reset_chat(ws, wait_s=15):
     keeps using the same ws. The owner's windows are never passed here: a
     navigation takes the thread the owner is reading off their screen.
     """
+    if not admit_navigation(ws):
+        return False
     ws.cmd("Page.navigate", {"url": MAIN_URL})
     for _ in range(wait_s * 2):
         if late():
@@ -2400,6 +2428,8 @@ def open_conversation(ws, conv, wait_s=20, refresh=False):
     # Reads refresh even a matching route, which can still hold stale turns.
     # The marker must disappear before turns count as loaded, so an early
     # poll after Page.navigate cannot accept the previous document's DOM.
+    if not admit_navigation(ws):
+        return False
     ws.evaluate("globalThis.__chatgptAppPreviousDocument = true")
     ws.cmd("Page.navigate", {"url": CONVERSATION_URL + conv})
     failed = r"""new RegExp(%s).test(document.body.innerText)""" % json.dumps(
