@@ -118,6 +118,10 @@ Spec are checked, so readmission still narrows a migrated `**` list or an
 earlier derived list (todo-v3.md 2.3, 2.6); uncommitted hand-added bullets
 are still refused.
 
+Review fix a70c7ab3: when Scope derives no files, the derivation error is
+deferred until listed bullets are compared, so hand-written paths are still
+named with the instruction to name each in Scope.
+
 ## Source text
 
 # Admit refuses hand-written owned paths that Scope does not name
