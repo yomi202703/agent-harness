@@ -1919,7 +1919,8 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     normal_path(path, spec=True)
     # Refuse before even creating the queue lock. Recheck under the lock in
     # case another controller changed which Specs are registered meanwhile.
-    if not any(r["spec"] == path for r in rows_from(read_utf8(root / QUEUE))):
+    registered = any(r["spec"] == path for r in rows_from(read_utf8(root / QUEUE)))
+    if not registered:
         completed_investigation(root, investigation)
     original = file_text(root, path)
     paths = derived_owned_paths(root, ownership_text(original))
@@ -1927,10 +1928,16 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     # them. Refuse before the queue lock or any admission writes are created.
     # A listed spelling such as ./name still names its file; the old list is
     # replaced anyway, so it is compared, not validated as a glob.
-    listed = re.findall(r"(?m)^\s*[-*]\s+`([^`]+)`", sections(original).get("Owned paths", ""))
-    if listed:
-        dropped = sorted({PurePosixPath(name).as_posix() for name in listed}
-                         - {*paths, *map(literal_glob, paths)})
+    def listed(text):
+        bullets = re.findall(r"(?m)^\s*[-*]\s+`([^`]+)`", sections(text).get("Owned paths", ""))
+        return {PurePosixPath(name).as_posix() for name in bullets}
+    # Readmission may narrow the committed list (section 2.3); only bullets
+    # added by hand since that commit must be named in Scope.
+    committed = git(root, "show", f"HEAD:{path}", check=False) if registered else None
+    derived_before = (listed(committed.stdout.decode())
+                      if committed and not committed.returncode else set())
+    if hand_written := listed(original) - derived_before:
+        dropped = sorted(hand_written - {*paths, *map(literal_glob, paths)})
         if dropped:
             raise V3Error("Owned paths missing from the derived list: " + ", ".join(dropped)
                           + "; name each path in Scope")
