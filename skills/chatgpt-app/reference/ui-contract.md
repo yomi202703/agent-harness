@@ -67,3 +67,11 @@ Once registered, completion checks only that sent exchange in a stable graph/str
 `render-check` verifies the rendered answer's graph message identity before comparing structured text, code, lists and links with the Markdown source. Candidate markers from the build's bundle include `data-chatgpt-selection-message-id` and `data-chatgpt-search-message-ids`; those answer markers were not yet verified live in the earlier investigation. A mismatch can be an app difference or an unsupported reader feature and must not be described as established app corruption without inspection.
 
 Only direct `new-window` maintenance uses native menu interaction, through System Events against the identified app process without explicitly raising it, and puts the previous frontmost process/AeroSpace room back afterwards. Managed allocation uses CDP, growth and waiting instead. Only deliberate `signin` and `show` raise a window and take keyboard focus. The AppleScript Chromium dictionary was not wired in the measured app. Cleanup of crash helpers rechecks process start identity, full command and profile before signaling; the unavoidable macOS interval between identity read and signal remains an accepted limit, not a promise of pidfd-style identity signaling.
+
+Managed shutdown also captures direct `bare-modifier-monitor` children before
+quitting and during its wait for process exit. These helpers have no profile
+argument and become launchd's children after the app exits, so cleanup uses their
+captured pid and microsecond start time and rechecks the executable before
+signaling. Existing orphans and other instances' monitors are never selected;
+the viewer is excluded from this collection. The same macOS read-to-signal
+interval applies.

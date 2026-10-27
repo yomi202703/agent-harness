@@ -1480,8 +1480,8 @@ class _BSDInfo(ctypes.Structure):
                 ("start_tvusec", ctypes.c_uint64)]
 
 
-def _start_time(pid):
-    """(seconds, microseconds) the process `pid` started at, or None.
+def _process_info(pid):
+    """The kernel's BSD process identity and parent for `pid`, or None.
 
     From proc_pidinfo(PROC_PIDTBSDINFO): pbi_start_tvsec and
     pbi_start_tvusec, the finest start time macOS gives an unprivileged
@@ -1499,7 +1499,64 @@ def _start_time(pid):
                                ctypes.sizeof(info))
     if got != ctypes.sizeof(info) or info.pid != pid:
         return None
+    return info
+
+
+def _start_time(pid):
+    """(seconds, microseconds) the process `pid` started at, or None."""
+    info = _process_info(pid)
+    if info is None:
+        return None
     return int(info.start_tvsec), int(info.start_tvusec)
+
+
+def _is_modifier_monitor(command):
+    return command.split(" --", 1)[0] == (
+        f"{APP}/Contents/Resources/native/bare-modifier-monitor")
+
+
+def _modifier_monitors(pid, since):
+    """{pid: start time} of this app's direct modifier-monitor children.
+
+    Capture ownership while the parent still exists: these helpers have no
+    profile argument and become children of launchd when the app exits.
+    Never infer ownership from their age or from being orphans.
+    """
+    if _start_time(pid) != since:
+        return {}
+    monitors = {}
+    for hp, (_, command) in _processes().items():
+        if not _is_modifier_monitor(command):
+            continue
+        info = _process_info(hp)
+        if info is None or info.ppid != pid:
+            continue
+        start = int(info.start_tvsec), int(info.start_tvusec)
+        if start >= since:
+            monitors[hp] = start
+    return monitors if _start_time(pid) == since else {}
+
+
+def _signal_if_modifier_monitor(pid, start):
+    """TERM only the captured child, with the same identity checks as Crashpad.
+
+    Its parent may now be launchd. Start identity must still match the child
+    captured before quitting, and its executable must still be the monitor.
+    The final read-to-signal interval has the same documented macOS limit as
+    _signal_if_helper.
+    """
+    if _start_time(pid) != start:
+        return False
+    command = _command(pid)
+    if command is None or not _is_modifier_monitor(command):
+        return False
+    if _start_time(pid) != start:
+        return False
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError:
+        return False
+    return True
 
 
 def _is_crash_helper(command, port):
@@ -1586,6 +1643,8 @@ def _signal_if_helper(pid, port, since):
 def stop_instance(port, wipe=False, wait_s=15):
     """Quit one managed instance; with `wipe`, delete its profile too.
 
+    Its modifier-monitor children are captured by pid and start time before
+    quitting, then signalled only while that identity and executable match.
     Its crash helpers, which outlive it (finding 4:5), are listed while it
     still runs and stopped once it is down: only pids listed then, each
     signalled only by a step that finds it, at that moment, a crash helper
@@ -1611,19 +1670,27 @@ def stop_instance(port, wipe=False, wait_s=15):
 
 
 def _quit_with_helpers(port, wipe=False, wait_s=15):
-    """Quit the instance on `port` and stop its own crash helpers, as
+    """Quit the instance on `port` and stop its own helpers, as
     stop_instance describes, without its guard: `down` quits the viewer
     through this too. Returns the pid signalled, or None.
 
-    The helpers are matched by this port's own profile (_is_crash_helper),
-    so the owner's app's and every other profile's are left alone."""
+    Crash helpers are matched by this port's own profile (_is_crash_helper).
+    Managed workers' modifier monitors are captured as direct children before
+    quitting and rechecked by identity, even after reparenting to launchd.
+    Other instances' helpers and existing orphans are left alone."""
     pid = instance_pid(port)
     since = _start_time(pid) if pid else None
     helpers = instance_helpers(port, pid) if since else []
+    # Only managed workers: the viewer and the owner's app never contribute
+    # modifier monitors to cleanup, even when down explicitly names a viewer.
+    track_monitors = bool(since and port in MANAGED_PORTS and is_managed(port))
+    monitors = _modifier_monitors(pid, since) if track_monitors else {}
     if pid:
         process_run(["kill", "-TERM", str(pid)], check=False)
     for _ in range(wait_s * 2):
-        if not port_alive(port):
+        if track_monitors and _start_time(pid) == since:
+            monitors.update(_modifier_monitors(pid, since))
+        if not port_alive(port) and (not track_monitors or _start_time(pid) != since):
             break
         pause(0.5)
     if helpers and not port_alive(port):
@@ -1631,6 +1698,9 @@ def _quit_with_helpers(port, wipe=False, wait_s=15):
             # A helper can exit on its own before its step; that is the
             # outcome wanted, so nothing is printed.
             _signal_if_helper(hp, port, since)
+    if monitors and not port_alive(port):
+        for hp, start in monitors.items():
+            _signal_if_modifier_monitor(hp, start)
     if wipe:
         shutil.rmtree(managed_profile(port), ignore_errors=True)
     return pid
