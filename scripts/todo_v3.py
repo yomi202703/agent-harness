@@ -764,7 +764,7 @@ def migration_spec(row: dict, *, source=None, command=None) -> str:
     if not command:
         # Old optional checks have no completion evidence to preserve. An
         # explicit failing check prevents a structural migration inventing it.
-        command = f"python3 scripts/todo_v3.py acceptance-missing --row {row['id']}"
+        command = placeholder(row["id"])
     return (f"# Migrated work {row['id']}\n\n"
             f"## Scope\n\n{MIGRATED_SCOPE}\n\n"
             "## Owned paths\n\n" + "".join(f"- `{path}`\n" for path in paths) +
@@ -1632,6 +1632,26 @@ def execution_header(text: str, *, paths: list[str], acceptance=None) -> str:
     return "".join(f"## {h}\n\n{values[h]}\n\n" for h in HEADINGS) + "## Source text\n\n" + text
 
 
+def placeholder(identity: str) -> str:
+    """The failing Acceptance a row carries until it has a real check."""
+    return f"python3 scripts/todo_v3.py acceptance-missing --row {identity}"
+
+
+def bind_acceptance_placeholder(text: str, identity: str) -> str:
+    """Bind only the placeholder invocation, never a program quoting it."""
+    command = command_line(sections(text)["Acceptance"])
+    argv = shlex.split(command)
+    if len(argv) != 5 or argv[:4] != shlex.split(placeholder(identity))[:4]:
+        return text
+    replacement = placeholder(identity)
+    headers = header_positions(text)
+    for index, (name, start, body) in enumerate(headers):
+        if name == "Acceptance":
+            end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
+            return text[:body] + text[body:end].replace(command, replacement) + text[end:]
+    return text
+
+
 def register_input(root: Path, identities: list[str], kind: str, decision: str,
                    recommendation: str, evidence: list[str]):
     if kind not in INPUT_TYPES:
@@ -1902,8 +1922,9 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     if not any(r["spec"] == path for r in rows_from(read_utf8(root / QUEUE))):
         completed_investigation(root, investigation)
     original = file_text(root, path)
+    # The default is prepared in memory; only the allocated id is published.
     prepared = execution_header(original, paths=derived_owned_paths(root, ownership_text(original)),
-                                acceptance=acceptance)
+                                acceptance=acceptance or placeholder("PENDING"))
     spec = read_spec(root, path, {path: prepared})
     validate_owned_paths(root, spec.owned_paths, ownership_scope(prepared))
     queue = root / QUEUE
@@ -1966,6 +1987,8 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         # All dependencies already exist in the validated graph, so none
         # can reach this new row. Check before claiming an id or writing files.
         identity = allocate_id(rows, root=root)
+        prepared = bind_acceptance_placeholder(prepared, identity)
+        spec = read_spec(root, path, {path: prepared})
         row = new_row(identity, path)
         row["depends_on"] = dependencies
         if session := os.environ.get("CLAUDE_CODE_SESSION_ID"):

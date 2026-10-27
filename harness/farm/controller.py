@@ -23,6 +23,7 @@ sys.path.insert(0, str(HERE.parents[1] / "scripts"))
 import todo_v3 as V
 sys.path.insert(0, str(HERE.parents[1] / "skills/herdr-ops/scripts"))
 import _common as H
+import _reports as P
 
 LANE = re.compile(r"[a-z0-9]+(?:[-.][a-z0-9]+)*\Z")
 RUNTIME = Path("_dev/farm/controller")
@@ -30,7 +31,7 @@ RUNTIME = Path("_dev/farm/controller")
 # the driver retries it on its own after this pause, like a died round.
 INFRASTRUCTURE_PAUSE_S = 60
 # Waits whose answer resumes the lane; any other kind stays parked.
-RESUMABLE = (12, 14, "blocked", "exhausted", "terminal")
+RESUMABLE = (12, 14, "blocked", "reboot", "exhausted", "terminal")
 # Only the owner's checkout opens lanes and starts workers. A clone or a
 # temporary copy made to rehearse admit or an Acceptance would otherwise open
 # real lanes and real herdr workers (f-ah-20261021-162334, f-ah-20261025-181913).
@@ -512,6 +513,10 @@ class Controller:
             evidence["left_behind_items"] = record.get("left_behind_items", [])
             condition = ["left_behind", evidence["left_behind_items"]]
             resume_kind = 14
+        elif record and record.get("error", {}).get("code") == "reboot_recovery":
+            text = record["error"]["message"] + "; " + record["error"]["next"]
+            condition = ["reboot-recovery", record["round"]]
+            resume_kind = "reboot"
         else:
             if record and code == 2 and record.get("stop_state") == "exhausted":
                 resume_kind = "exhausted"
@@ -534,6 +539,11 @@ class Controller:
         except OSError:
             return item["answer"]
         return words if shared(words) == item["answer"] else item["answer"]
+
+    def asked_before_reboot(self, record):
+        ledger = json.loads(Path(record["paths"]["ledger"]).read_text())
+        return any(P.predates_reboot(worker) for worker in ledger["created"]
+                   if worker.get("attempt_id") == record["question"]["attempt_id"])
 
     def deliver(self, state, record, item):
         question = record["question"]
@@ -611,8 +621,12 @@ class Controller:
                 return
             if kind == 12:
                 record = self.history(state)[-1]
-                result = self.deliver(state, record, item)
-                if result.returncode:
+                stale = self.asked_before_reboot(record)
+                if stale:
+                    # Keep the answer for the recovered worker; recovery itself never delivers it.
+                    state["held_answer"] = dict(input=item["id"], question_key=record["question"]["question_key"])
+                result = None if stale else self.deliver(state, record, item)
+                if result and result.returncode:
                     # The answered item is retained, so ask again on a new
                     # item that resumes the same question when answered.
                     refused = self.escalate(
@@ -623,7 +637,9 @@ class Controller:
                     state.update(input=refused["id"], resume_kind=12)
                     self.save(lane, state)
                     return
-                flags = ["--resume"]
+                flags = ["--retry"] if stale else ["--resume"]
+            elif kind == "reboot":
+                flags = ["--retry"]  # identity recheck only; never deliver the acknowledgement
             elif kind == "blocked":
                 # An acknowledgement only rechecks state. It never sends an
                 # answer into an agent's permission prompt or resends its brief.
@@ -758,11 +774,23 @@ class Controller:
                     self.save(lane, state)
                 return
             code = result.returncode
+            held = state.pop("held_answer", None)
+            if (held and code == 12 and record.get("question", {}).get("question_key") == held["question_key"]
+                    and not self.asked_before_reboot(record)):
+                # The asking worker was recovered: its answer takes the normal delivery path.
+                state.update(state="waiting", input=held["input"], resume_kind=12)
+                self.save(lane, state)
+                return self.drive_loop(lane, state)
+            if held and record.get("error", {}).get("code") == "reboot_recovery":
+                state["held_answer"] = held  # recovery is still pending
             if code in (10, 11):
                 self.save(lane, state)
                 continue
             if code == 2 and (record.get("stop_state") == "died" and record.get("retry_count", 0) == 0
                               or record.get("stop_state") == "infrastructure_hold"):
+                if record.get("error", {}).get("code") == "reboot_recovery":
+                    self.waiting(lane, state, code, record, path, stdout)
+                    return
                 if record["stop_state"] == "infrastructure_hold":
                     time.sleep(INFRASTRUCTURE_PAUSE_S)
                 flags = ["--retry"]

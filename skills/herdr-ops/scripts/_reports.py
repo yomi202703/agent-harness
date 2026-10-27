@@ -7,7 +7,9 @@ A durable seal permits recovery even after the pane has gone away.
 from __future__ import annotations
 
 import hashlib
+import functools
 import os
+import subprocess
 import time
 from pathlib import Path
 
@@ -15,6 +17,76 @@ import _run_state as R
 import _worker_failure as F
 
 FINAL_SETTLE_S = 3.0
+
+
+@functools.cache
+def current_boot_id():
+    monitor = F.infrastructure()
+    try:
+        return monitor.boot_identifier() if monitor else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def recorded_reboots():
+    monitor = F.infrastructure()
+    try:
+        return monitor.reboots(monitor.state_directory()) if monitor else []
+    except (OSError, ValueError):
+        return []  # an unreadable monitor record is no reboot; boot ids still decide
+
+
+def predates_reboot(entry):
+    """Process and pane evidence is local to one boot, including old ledgers."""
+    if entry.get("recovery_required"):
+        return True
+    boot = entry.get("boot_id")
+    current = current_boot_id() if boot else None
+    if boot and current and boot != current:
+        return True
+    monitor = F.infrastructure()
+    for event in recorded_reboots():
+        if boot:
+            if boot == event["previous_boot_id"]:
+                return True
+        elif entry.get("created_at") and monitor.timestamp(entry["created_at"]) <= monitor.timestamp(event["at"]):
+            return True
+    return False
+
+
+def session_identity(agent):
+    """Only herdr's explicit agent session id, never a pane, title or path."""
+    if not isinstance(agent, dict):
+        return None
+    session = agent.get("agent_session")
+    kind = agent.get("agent")
+    if (isinstance(session, dict) and session.get("kind") == "id"
+            and session.get("agent") == kind and session.get("source") == f"herdr:{kind}"
+            and isinstance(session.get("value"), str) and session["value"].strip()):
+        return {key: session[key] for key in ("agent", "kind", "source", "value")}
+    return None
+
+
+def saved_session(entry):
+    # The Codex thread was found from this attempt's unique bootstrap brief.
+    # It remains usable when herdr did not yet expose agent_session before boot.
+    return entry.get("agent_session") or (
+        {"agent": "codex", "kind": "id", "source": "herdr:codex", "value": entry["codex_thread"]}
+        if entry.get("kind") == "codex" and entry.get("codex_thread") else None)
+
+
+def remember_session(ledger_path, entry, agent):
+    session = session_identity(agent)
+    if not session or entry.get("agent_session") or not matches_agent(entry, agent):
+        return
+    import _common as C
+    with R.lock(R.run_dir(ledger_path) / "ledger.lock"):
+        ledger = C.load_ledger(ledger_path)
+        matches = [e for e in ledger["created"] if e.get("attempt_id") == entry.get("attempt_id")]
+        if len(matches) == 1 and not matches[0].get("agent_session") and not predates_reboot(matches[0]):
+            matches[0]["agent_session"] = session
+            C.write_ledger(ledger_path, ledger)
+            entry["agent_session"] = session
 
 
 def identity(entry):
@@ -79,9 +151,13 @@ def prepared(entry):
 
 def binding(entry, agent):
     """Whether `agent` is this entry's worker; None when process-info did not answer."""
+    if predates_reboot(entry):
+        return False
     if (not isinstance(agent, dict) or agent.get("pane_id") != entry.get("pane_id")
             or agent.get("tab_id") != entry.get("tab_id") or agent.get("agent") != entry.get("kind")):
         return False
+    if entry.get("restored_session"):
+        return session_identity(agent) == entry["restored_session"]
     if entry.get("launch_line"):
         # A fast first response can precede registration/rename. The exact
         # bootstrap argv still identifies its dispatch, even under a generic name.
@@ -105,6 +181,8 @@ def launch_held(entry):
     None when process-info did not answer or the entry was not launched. herdr
     answering that the pane or tab is gone is an answer: nothing holds it there.
     """
+    if predates_reboot(entry):
+        return False
     if not entry.get("launch_line") or not entry.get("pane_id"):
         return None
     import _common as C
@@ -129,8 +207,12 @@ def exited(entry, observed):
     with no launch line is one herdr registered, so its gone verdict is the
     exit itself. Reads only; complete() writes the seal.
     """
-    if not observed or F.observation(observed) != F.WORKER_GONE:
+    if predates_reboot(entry) or not observed or F.observation(observed) != F.WORKER_GONE:
         return False
+    result = (observed.get("json") or {}).get("result")
+    agent = result.get("agent") if isinstance(result, dict) else None
+    if entry.get("restored_session") and isinstance(agent, dict) and not matches_agent(entry, agent):
+        return False  # a restored pane may now hold another agent, dead or not
     return not entry.get("launch_line") or launch_held(entry) is False
 
 
@@ -147,6 +229,8 @@ def complete(entry, observed=None):
         pass  # an unreadable seal is rewritten below from what is observed now
     except OSError:
         return False
+    if predates_reboot(entry):
+        return False  # only an already durable final seal survives without rebinding
     if not observed:
         return False
     if F.observation(observed) == F.WORKER_GONE:

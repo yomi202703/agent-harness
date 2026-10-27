@@ -16,7 +16,11 @@ marked, `same_theme_as` and `label`; the finding text excludes the suffix. The
 envelope's `left_behind` is true when any finding is labelled left_behind.
 `closed: R:I <disposition>: <reason>` retires a verified handed item; the
 disposition is fixed, already resolved, wrong or out of scope
-(d-ah-20261016-190818). A closure and a left_behind finding on the same root
+(d-ah-20261016-190818). A wrong closure requires
+`closed: R:I wrong: test <path> passed: <reason>`, with a path starting
+`_dev/explore/`; the admitted item also carries that path in `test`.
+Only the shape is checked, not the file or its execution.
+A closure and a left_behind finding on the same root
 in one report are refused (d-ah-20261017-183604).
 Only the 1500-byte bound and a verdict are required. Checks and diffstat are
 retained when supplied; other prose is ignored and counted. Unlocated findings
@@ -37,6 +41,7 @@ VERB = "review_summary"
 MAX_BYTES = 1500
 LABELS = ("left_behind", "introduced", "moved")
 CLOSURE = re.compile(r"(?:- )?closed: ([1-9][0-9]*:[1-9][0-9]*) (fixed|already resolved|wrong|out of scope): (\S.*)")
+WRONG_TEST = re.compile(r"test (_dev/explore/\S+) passed: (\S.*)")
 
 
 EXPECT = {
@@ -110,7 +115,9 @@ def parse_report(body: bytes, prior_ids=(), prior_findings=()) -> dict:
     with no <path>:<line> is located at report:1 rather than dropped. A
     same_theme_as mark that does not name a prior id with a label is removed
     from the finding. Explicit closure lines name a prior id, disposition and
-    one-line reason; a `closed:` line that does not is listed by line number
+    one-line reason. A wrong closure must name a passing test under
+    `_dev/explore/`, returned in its `test` field; a `closed:` line that
+    does not meet its shape is listed by line number
     in `rejected_closures`, so a lost closure is visible. Other lines (notes,
     a fixed list, wrapped text) are counted in `ignored` and never echoed.
     """
@@ -130,8 +137,15 @@ def parse_report(body: bytes, prior_ids=(), prior_findings=()) -> dict:
         line = line.strip()
         if re.match(r"(?:- )?closed:", line):
             closure = CLOSURE.fullmatch(line)
+            test = None
+            if closure and closure[2] == "wrong":
+                test = WRONG_TEST.fullmatch(closure[3])
+                if not test:
+                    closure = None
             if closure and closure[1] in prior_ids:
                 closed[closure[1]] = {"id": closure[1], "disposition": closure[2], "reason": closure[3]}
+                if test:
+                    closed[closure[1]]["test"] = test[1]
                 closure_lines[closure[1]] = number
             else:
                 rejected.append(number)

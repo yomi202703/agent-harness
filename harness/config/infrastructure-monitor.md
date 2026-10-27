@@ -10,7 +10,9 @@ The default persistent store is `~/.local/state/agent-harness/infrastructure`,
 shared across worktrees and harness restarts. `--state-dir DIR` isolates a store.
 `status` reads `state.json` without probing; it returns `UNKNOWN` after 300
 seconds without an observation. A missing store also returns `UNKNOWN` with
-null `checked_at` and `boot_id`.
+null `checked_at` and `boot_id`. `status` also prints `reboots`: the reboot
+events in `history.jsonl`, oldest first, each with its `at` time and its
+`previous_boot_id` and `boot_id`.
 
 Three failed probes confirm an outage beginning at the first failure. One
 successful probe closes it. One or two failures followed by success create no
@@ -67,6 +69,11 @@ timeouts. A failure overlapping a recorded interval is held as
 report and worker without spending the normal retry; the farm controller runs
 that retry itself once the outage closes. It preserves an existing
 live attempt and its deadline. Overlap does not establish a cause.
+A round that crossed a reboot is held as `infrastructure_hold` with code
+`reboot_recovery`. The farm controller does not retry it on its own: it parks
+the lane for an acknowledgement, after `herdr --resume`, and then runs
+`--retry`. That retry only rechecks worker identity, and a reboot spends no
+normal retry.
 A herdr `blocked` worker returns exit 12 with stop state `blocked`; resolve input
 or approval externally and use `--resume`. No permission is approved automatically.
 

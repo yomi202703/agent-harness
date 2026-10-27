@@ -62,6 +62,8 @@ Stopping helper processes left by the owner's own app; removing the monitors tha
 
 Owned paths re-derived on readmission: Owner lifted the 2026-10-24 stop on ChatGPT rows
 
+Reconciliation 8bd83e9d9489031d9968a8e6b71908138178b232 t-ah-20261020-043109 CONTINUE: Owner 2026-10-27 「再開してOK」 lifts the hold 「chatgpt系のtodoは全部停止にしてほしい」 recorded in 8bd83e9d; the off file is gone
+
 ## Source text
 
 「この2つ（窓が AeroSpace の外に出る件と、補助プロセスがたまる件）を TODO にします」

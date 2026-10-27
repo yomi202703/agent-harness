@@ -74,6 +74,43 @@ Do not add kept tests.
 
 Owned paths re-derived on readmission: Name every file the work touches in Scope, so ownership is derived instead of hand-written.
 
+Implemented in `harness/infrastructure/monitor.py`, `harness/farm/controller.py`,
+`skills/herdr-ops/scripts/_reports.py`, `skills/herdr-ops/scripts/round.py`,
+`skills/herdr-ops/scripts/spawn.py`, `skills/herdr-ops/scripts/wait_any.py`,
+`skills/herdr-ops/scripts/deliver.py`, and `skills/herdr-ops/scripts/cleanup.py`.
+This file, `docs/specs/infra-failure-phase3.md`, records execution only.
+
+Status exposes chronological reboot records. Workers record their boot and a
+verified herdr session id (or the existing bootstrap-bound Codex thread).
+Recovery invalidates old process evidence and updates ledger/round bindings only
+for a unique restored session. Missing or ambiguous identities, unfinished idle
+sessions, and interrupted tool stages remain `infrastructure_hold` with
+`reboot_recovery`; the controller parks them for a recovery acknowledgement.
+Rechecking spends no normal retry and resends neither interrupted work nor old
+answers. Newly recorded answers retain their normal delivery path. Durable final
+report seals survive boot changes; unsealed reports require current identity.
+A round the controller had already stopped as `died` or `infrastructure_hold`
+before the reboot keeps that stop: once old process evidence is invalidated, a
+stage naming no worker returns to its own normal retry instead of holding.
+A `died` stop whose worker has no unique restored session likewise returns to
+its own retry, which replaces that worker without observing or closing its
+pre-reboot pane and, since the shutdown may have killed it, without spending
+the normal retry.
+That replacement takes a new dispatch name: the pre-reboot dispatch keeps its own.
+A restored worker that later exits is replaced by its retry: cleanup closes its
+tab on the pane's own idle shell, and a present agent binds only by session.
+Delivery to a restored worker sends a prompt only while its pane still holds the
+restored session; another agent there is refused as `reboot_recovery`.
+
+Acceptance: 44 existing guards passed; after rejoining main 819f2498, 69 pass, and still 69 after rejoining db21135f and fc7e1a23. Disposable checks cover stale PID/launch
+rejection, unique and ambiguous session restoration, retry preservation through
+the round driver, interrupted tool holds, report finality, answer replay, and
+controller recovery handoff. No kept tests were added. The controller's landing
+continuation is main's: it continues only when sent back with `--rejoin-main`.
+No live machine reboot was performed.
+
+Reconciliation 1a6de45150883f179d8428a95432416238cef84a t-ah-20261020-034711 DONE: Landed 034711-2 at e8e737d5129391fabd36045817a77ec3c81e39bc
+
 ## Source text
 
 # Rounds survive a Mac reboot (Phase 3)
