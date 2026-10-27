@@ -66,6 +66,22 @@ Reconciliation 8bd83e9d9489031d9968a8e6b71908138178b232 t-ah-20261020-043109 CON
 
 Acceptance adjusted on the owner's word 「書き換えてOK」 (2026-10-28): the process-list needle is written as two joined string literals, so the checker's own `python3 -c` argv no longer matches it; what the check measures is unchanged.
 
+Implemented 2026-10-28: managed shutdown captures direct modifier-monitor children
+before quitting and during the shutdown wait. Cleanup rechecks each captured
+child's microsecond start identity and executable after reparenting; it does not
+infer ownership from orphan status. Viewer and unmanaged instances are excluded
+from modifier-monitor collection.
+
+Validation: the Acceptance command passed (112 orphan monitors before and after).
+A live `reap_once(idle_s=0)` check restricted to the newly started port 9339 also
+removed its captured monitor; all 112 pre-existing app/monitor identities remained
+unchanged across both runs. `agent.py verify --area other` passed (102 passed,
+3 real-conversation tests skipped). Five disposable checks covered direct-child
+ownership, parent/child PID reuse, executable changes, viewer/unmanaged exclusion,
+and a monitor appearing during shutdown. No kept tests were added. The initial
+Acceptance attempt met its port-in-use precondition; the successful retry ran
+after the port cleared.
+
 ## Source text
 
 「この2つ（窓が AeroSpace の外に出る件と、補助プロセスがたまる件）を TODO にします」
