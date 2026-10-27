@@ -1919,7 +1919,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     normal_path(path, spec=True)
     # Refuse before even creating the queue lock. Recheck under the lock in
     # case another controller changed which Specs are registered meanwhile.
-    registered = any(r["spec"] == path for r in rows_from(read_utf8(root / QUEUE)))
+    registered = next((r for r in rows_from(read_utf8(root / QUEUE)) if r["spec"] == path), None)
     if not registered:
         completed_investigation(root, investigation)
     original = file_text(root, path)
@@ -1934,11 +1934,18 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     def listed(text):
         bullets = re.findall(r"(?m)^\s*[-*]\s+`([^`]+)`", sections(text).get("Owned paths", ""))
         return {PurePosixPath(name).as_posix() for name in bullets}
-    # Readmission may narrow the committed list (section 2.3); only bullets
-    # added by hand since that commit must be named in Scope.
-    committed = git(root, "show", f"HEAD:{path}", check=False) if registered else None
-    derived_before = (listed(committed.stdout.decode())
-                      if committed and not committed.returncode else set())
+    # Readmission may narrow the list the last admission wrote, or a migrated
+    # one (sections 2.3, 2.6); any other bullet, committed by hand included,
+    # must be named in Scope.
+    derived_before = set()
+    if registered:
+        last = git(root, "log", "-1", "--format=%H", "-F", f"--grep=Admit {path} as ",
+                   f"--grep=Readmit {registered['id']}: ", "HEAD", "--", path, check=False)
+        commit = last.stdout.decode().strip() if not last.returncode else ""
+        committed = git(root, "show", f"{commit or 'HEAD'}:{path}", check=False)
+        before = committed.stdout.decode() if not committed.returncode else ""
+        if commit or sections(before).get("Scope") == MIGRATED_SCOPE:
+            derived_before = listed(before)
     if hand_written := listed(original) - derived_before:
         dropped = sorted(hand_written - {*paths, *map(literal_glob, paths)})
         if dropped:
