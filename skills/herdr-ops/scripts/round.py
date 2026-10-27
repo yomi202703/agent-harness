@@ -250,19 +250,32 @@ def main_status(worktree, identity, status):
 
     A lane that merged main while its landing was pending holds that wait
     in its copy after main withdrew it, so the copy alone would refuse an
-    open row.
+    open row. An answered LANDING cannot be withdrawn, so a lane sent back
+    to rejoin main after the owner's answer keeps that wait until it lands;
+    with no other pending owner input it no longer holds the row out of open.
     """
-    shown = subprocess.run(["git", "-C", str(worktree), "show", "refs/heads/main:docs/TODO.jsonl"],
-                           capture_output=True, text=True)
-    if shown.returncode:
+    def lines(name):
+        shown = subprocess.run(["git", "-C", str(worktree), "show", f"refs/heads/main:{name}"],
+                               capture_output=True, text=True)
+        rows = []
+        for line in shown.stdout.splitlines() if not shown.returncode else []:
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(row, dict):
+                rows.append(row)
+        return shown.returncode, rows
+    missing, rows = lines("docs/TODO.jsonl")
+    if missing:
         return status
-    for line in shown.stdout.splitlines():
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(row, dict) and row.get("id") == identity:
-            return row.get("status")
+    status = next((row.get("status") for row in rows if row.get("id") == identity), status)
+    if status == "waiting_owner":
+        inputs = [i for i in lines("docs/human-input.jsonl")[1] if identity in i.get("rows", [])
+                  and i.get("type") in ("LANDING", "IRREVERSIBLE", "RECURRENCE")]
+        if (not any(i.get("status") == "pending" for i in inputs)
+                and any(i.get("type") == "LANDING" and i.get("status") == "answered" for i in inputs)):
+            return "open"
     return status
 
 
