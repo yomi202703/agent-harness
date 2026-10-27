@@ -109,10 +109,11 @@ class RequestGate:
                 wait = max(0, state["blocked_until"] - now,
                            starts[-1] + REQUEST_INTERVAL_S - now if starts else 0,
                            starts[0] + 60 - now if len(starts) >= REQUESTS_PER_MINUTE else 0)
-                if active:
-                    wait = max(wait, 0.1)
-                if wait:
-                    result = {"wait": wait, "cooldown": state["blocked_until"] > now,
+                if active and active["token"] == token:
+                    pass  # This permit's answer reached the page late; it asks again.
+                elif active or wait:
+                    result = {"wait": max(wait, 0.1) if active else wait,
+                              "cooldown": state["blocked_until"] > now,
                               "status": state.get("cooldown_status")}
                 else:
                     starts.append(now)
