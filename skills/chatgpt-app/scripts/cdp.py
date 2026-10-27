@@ -173,6 +173,9 @@ class RequestBridge:
         self.thread.start()
 
     def pump(self):
+        # The page calls the binding whenever it requests, so a deadline that
+        # bounded() set for the caller's own operation must not end the pump.
+        self.ws._arm = lambda: self.ws.sock.settimeout(None)
         try:
             while True:
                 event = json.loads(self.ws._recv_frame())
