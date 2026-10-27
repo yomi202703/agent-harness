@@ -109,7 +109,7 @@ Disposable checks passed for six-process admission, serialization through header
 
 Real-app verification: the existing `test_e2e_two_cases.py` and `test_e2e_reply.py` passed together (3 passed in 580.07 seconds), with a disposable helper keeping the sidebar visible and pytest's `--basetemp` pointing into worker scratch. Receipts: every-shape send `6ae088d4-3470-83ee-81d2-8c1ff89b79b4`; 6,844-character send `6ae0893f-14dc-83e8-a6d1-7d4f11a1208c`; three-turn reply rally `6ae089b9-66b8-83e8-bd9b-4da05b7d42c1`, including a 5,878-character reply. All prompts were fetched and compared exactly.
 
-An initial live run incorrectly relocated the runtime lifecycle locks by setting TMPDIR. It stopped with exit 11 after issuing `6ae087a0-158c-83e8-b128-41182afdea21`; that id was preserved and subsequently fetched as one settled turn. The corrected run preserved the normal runtime lock directory and used pytest's `--basetemp` for its artifacts. A proposed failure-record body is in the worker scratch report material; allocating a new failure path requires controller ownership outside this row's Owned paths.
+An initial live run incorrectly relocated the runtime lifecycle locks by setting TMPDIR. It stopped with exit 11 after issuing `6ae087a0-158c-83e8-b128-41182afdea21`; that id was preserved and subsequently fetched as one settled turn. The corrected run preserved the normal runtime lock directory and used pytest's `--basetemp` for its artifacts. The environment premise was filed as `docs/failures/f-ah-20261027-204143.md` after answer `ad7926424d62482599d5e2dc873abfdc` authorized `docs/failures/f-*.md`.
 
 ## Source text
 
