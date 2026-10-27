@@ -67,7 +67,14 @@ def send_command(prompt, meta_path, timeout, effort=None, ask=None,
 
 
 def fetch_command(conversation_id, ask=None, python=None):
-    """argv for fetching the conversation a send issued, by its id alone."""
+    """argv for fetching an issued conversation by its id alone.
+
+    Success prints a settled JSON snapshot: conversation_id, turns, settled.
+    Each turn has user, assistant (Markdown source), user_id, assistant_id,
+    turn_exchange_id and update_time. No partial snapshot is returned.
+    Nonzero exits carry ERROR/NEXT on stderr; inspect issued ids after failure
+    rather than treating a failed fetch as permission to submit again.
+    """
     return [python or sys.executable, str(ask or ASK), "fetch",
             str(conversation_id)]
 

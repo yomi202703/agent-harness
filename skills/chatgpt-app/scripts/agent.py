@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Supported agent boundary: detached sends and bounded inspection."""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,124 @@ import ask
 from outcomes import format_outcome
 
 HERE = Path(__file__).resolve().parent
+
+
+def help_text():
+    return f"""Usage: agent.py COMMAND [OPTIONS]
+  send --prompt-file PATH|-        Start a detached new conversation
+  reply ID --prompt-file PATH|-    Start a detached follow-up to an issued id
+  invocation INVOCATION_ID         Inspect saved state, logs and attempt receipts
+  fetch ID                        Print a settled conversation as JSON
+  attempt ATTEMPT_ID               Inspect one durable attempt
+  show ID                         Show an issued conversation in the viewer
+  status | windows | instances     Inspect managed runtime state
+  repair status|windows --port MANAGED [--window ID]
+  verify --area AREA [--real-app]   Select repair checks (verify --help for areas)
+
+send/reply accept one prompt argument or --prompt-file PATH (- reads stdin).
+The literal prompt 'reply' must go by file. Input validation trims JavaScript
+edge whitespace only, reports removed counts, and refuses empty/oversized input
+before allocation; internal text must match the stored user message exactly.
+Options: --timeout SECONDS (default {ask.DEFAULT_TIMEOUT}, positive whole-send
+deadline including prompt spooling and supervisor startup), --effort
+none|medium|high|max|keep (default {ask.DEFAULT_EFFORT}; keep reads the existing
+level), --wait SECONDS (default {ask.DEFAULT_WAIT}), --max-instances N (default
+{ask.DEFAULT_MAX_INSTANCES}), --no-grow, --meta PATH. Effort is verified again
+immediately before the single possible click.
+
+send/reply return JSON with invocation_id, record and an inspect command.
+Keep the invocation reference and inspect it; no id while running is still the
+original operation. Inspection never sends. Once issued_id appears, fetch that
+id; repeated fetch reads the same conversation. Inspect ambiguous outcomes
+before deciding on a separate submission. Each launch is a separate operation.
+The detached supervisor never retries its child. Private stdout/stderr and an
+atomic invocation record survive caller-shell loss; supervisor death leaves
+the last recorded state and logs. Inspection returns exit_code when finished,
+issued_id, attempts and owner_action_required (compatibility field, false).
+Attempt receipts include observed effort and saved_composer_path, length and
+sha256 when an earlier draft was saved; inspection does not print draft text.
+An issued id may be printed before the answer settles. Preserve it on failure.
+Direct send/reply stdout is exactly that id; launcher stdout is invocation JSON.
+Foreground inspection/fetch is bounded to 300 seconds, including allocation.
+
+fetch prints only a verified, settled whole graph:
+{{"conversation_id": ID, "turns": [{{"user": TEXT, "assistant": MARKDOWN,
+"user_id": ID, "assistant_id": ID, "turn_exchange_id": ID,
+"update_time": TIME}}], "settled": true}}
+The last assistant is Markdown source. No partial snapshot is printed. A 429
+does not prove settlement; the final NEXT line names the wait before fetching
+the same id. fetch, read --all, show and reply accept issued ids only.
+reply uses the conversation as it is now (no prior fetch required), binds the
+current conversation and last user message before its one possible click,
+and proves the exact new user message and the sent exchange's completion.
+
+The allocator owns managed targets; ordinary operations refuse selectors.
+signin, --show, plain read and render-check belong to the direct owner CLI.
+Code integrations: see client.py docstrings; direct maintenance: ask.py --help.
+Nonzero commands print ERROR and NEXT diagnostics. Runtime exit meanings:
+{ask.help_text()}"""
+
+
+class VerificationParser(argparse.ArgumentParser):
+    def error(self, message):
+        self.exit(2, f"ERROR: {message}\nNEXT: run agent.py verify --help\n")
+
+
+def verify(argv):
+    """Select retained repair checks; real conversations require explicit opt-in.
+
+    The repairer classifies the behavior changed. 'other' covers documentation,
+    CLI help and maintenance outside prompt loading/insertion/send/proof paths.
+    A prompt-path repair cannot pass this command on skipped real-app checks.
+    Pytest streams its existing e2e conversation receipts to the caller.
+    """
+    parser = VerificationParser(
+        prog="agent.py verify",
+        description="Run existing guards with real-app tests disabled, then require "
+                    "both existing real-app suites for prompt-path repairs.")
+    parser.add_argument("--area", required=True,
+                        choices=("prompt-loading", "insertion", "sending", "verification", "other"),
+                        help="behavior changed; verification means stored-prompt/completion proof; "
+                             "other is documentation/help or non-prompt maintenance")
+    parser.add_argument("--real-app", action="store_true",
+                        help="explicitly allow tests that create real account conversations; "
+                             "prints conversation ids in e2e receipts")
+    args = parser.parse_args(argv)
+    live = args.area != "other" or args.real_app
+    if live and not args.real_app:
+        print(f"ERROR: {args.area} repair requires the existing real-app checks; "
+              "no checks or conversations started", file=sys.stderr)
+        print(f"NEXT: run agent.py verify --area {args.area} --real-app "
+              "when ready to create real test conversations", file=sys.stderr)
+        return 2
+    tests = HERE / "tests"
+    env = dict(os.environ)
+    env.pop("CHATGPT_APP_E2E", None)
+    checks = [("retained guards", [str(tests)], env)]
+    if live:
+        checks.append(("real-app prompt and reply checks",
+                       [str(tests / "test_e2e_two_cases.py"),
+                        str(tests / "test_e2e_reply.py")],
+                       dict(env, CHATGPT_APP_E2E="1")))
+    for label, paths, check_env in checks:
+        print(f"verify: {label}", flush=True)
+        try:
+            done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-rs", *paths],
+                                  env=check_env)
+        except OSError as exc:
+            print(f"ERROR: could not start {label}: {exc}", file=sys.stderr)
+            print("NEXT: repair the Python/pytest installation and rerun the same verify command",
+                  file=sys.stderr)
+            return 1
+        if done.returncode:
+            print(f"ERROR: {label} exited {done.returncode}; repair verification incomplete",
+                  file=sys.stderr)
+            print("NEXT: inspect the failed check and its receipts before rerunning; "
+                  "inspect any issued conversation before a separate submission", file=sys.stderr)
+            return 1
+    print(f"verify: passed for area {args.area}; real-app checks "
+          f"{'passed (conversation ids above)' if live else 'not selected'}")
+    return 0
 
 
 def invocation_path(identity):
@@ -146,10 +265,15 @@ def launch(argv, reply=False):
 
 
 def main(argv):
+    if argv == ["--help"]:
+        print(help_text())
+        return 0
+    if argv[:1] == ["verify"]:
+        return verify(argv[1:])
     if argv[:1] == ["_worker"] and len(argv) == 2:
         return worker(argv[1])
     if not argv:
-        raise ValueError("use send, reply, fetch, show, invocation, attempt, status or instances")
+        raise ValueError("run agent.py --help for commands")
     command = argv[0]
     if command == "invocation" and len(argv) == 2:
         with ask.SendClock(300).bounded():
@@ -201,6 +325,7 @@ def main(argv):
         # Preserve rate-limit evidence even when the foreground OS timer
         # interrupts the reader or its cleanup instead of the polling loop.
         rc = ask.fetch_timeout_code()
+        print(f"ERROR: {ask.EXIT_MEANING[rc]}", file=sys.stderr)
         print("NEXT: " + format_outcome(rc, **ask.outcome_context(rc)), file=sys.stderr)
         return rc
     return rc

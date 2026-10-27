@@ -4744,6 +4744,41 @@ def inspection_failure(conv, error, phase):
     return code
 
 
+def cli_help_text():
+    return f"""Direct CLI (agents: agent.py --help)
+  ask.py --prompt-file PATH|- | PROMPT
+  ask.py reply ID --prompt-file PATH|- | reply ID PROMPT
+  ask.py fetch ID | read [--all] ID | show ID | render-check ID
+  ask.py attempt ATTEMPT_ID
+  ask.py up | signin --port N | status | windows | instances
+  ask.py new-window | close-window ID | down
+
+One UTF-8 prompt source; '-' reads stdin. The word 'reply' is a reserved
+subcommand: send that literal prompt by file. Only JavaScript trim edge
+characters are removed (counts on stderr); empty/oversized prompts are refused
+before allocation. Internal whitespace, Markdown, links and code stay exact.
+Options: --timeout SECONDS (default {DEFAULT_TIMEOUT}, whole operation),
+--effort none|medium|high|max|keep (default {DEFAULT_EFFORT}), --meta PATH,
+--wait SECONDS (default {DEFAULT_WAIT}), --max-instances N (default
+{DEFAULT_MAX_INSTANCES}), --no-grow, --show. Direct maintenance also accepts
+--port N, --window ID, --profile PATH and --headless where applicable.
+Managed ports: {', '.join(map(str, MANAGED_PORTS))}; each has its own home and
+sign-in. The allocator reuses ready workers before growth; owner app/viewer
+are outside worker allocation. Agents use repair status/windows for selectors.
+send/reply print the issued id once exact stored prompt proof is durable,
+before settlement; --meta writes metadata. Every failure ends with NEXT.
+fetch/read/show/reply require an issued id. fetch returns settled JSON with
+conversation_id and turns (user, assistant Markdown source, user_id,
+assistant_id, turn_exchange_id, update_time); no partial snapshot is printed.
+read --all prints that snapshot as a transcript. plain read and render-check
+use the viewer; render-check compares the last answer's source and rendering.
+signin/show deliberately raise a window. down/close-window are deliberate
+maintenance. reap is internal idle shutdown, including pending uncertain-click
+restarts; it leaves owner app/viewer and durable attempt/issued records alone.
+Exit meanings:
+{help_text()}"""
+
+
 def main(argv=None):
     started = time.monotonic()
     main.outcome = {}
@@ -4754,7 +4789,7 @@ def main(argv=None):
         print(json.dumps(inspect_attempt(args[1]), ensure_ascii=False))
         return 0
     if args == ["--help"]:
-        print(__doc__ + "\n" + help_text())
+        print(cli_help_text())
         return 0
     if os.path.exists(OFF_SWITCH):
         # The owner's temporary stop for every session: nothing reaches the app.
@@ -5891,6 +5926,8 @@ def run():
         with send_output(clock):
             if diagnostic:
                 print(f"ERROR: {diagnostic}", file=sys.stderr)
+            elif rc:
+                print(f"ERROR: {EXIT_MEANING.get(rc, f'command exited {rc}')}", file=sys.stderr)
             if rc or getattr(main, "outcome", {}).get("reason") == "show":
                 print(f"NEXT: {format_outcome(rc, **outcome_context(rc))}", file=sys.stderr)
     except cdp.SendDeadline:
