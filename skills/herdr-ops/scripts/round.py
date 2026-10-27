@@ -282,7 +282,7 @@ def main_status(worktree, identity, status, stopped=()):
 def landing_stops(round_dir):
     """LANDING ids requested by rounds in round_dir that then stopped terminal."""
     ids = set()
-    for path in Path(round_dir).expanduser().glob("round-*.json"):
+    for path in Path(round_dir).expanduser().glob("round-*.json") if round_dir else []:
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -302,7 +302,7 @@ def assignment(args):
     if len(matches) != 1:
         refuse("round_row", "row id must identify exactly one TODO row", "Pass an existing row id.")
     row = matches[0]
-    if main_status(args.worktree, args.row, row.get("status"), landing_stops(args.round_dir)) != "open":
+    if main_status(args.worktree, args.row, row.get("status"), landing_stops(getattr(args, "round_dir", None))) != "open":
         refuse("round_row", "row status must be open", "Work an open row.")
     if "spec" in row:
         S.V3.validate_lane(Path(args.worktree), args.lane, *S.V3.load(Path(args.worktree)))
