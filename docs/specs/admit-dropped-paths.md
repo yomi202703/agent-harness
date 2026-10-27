@@ -151,3 +151,7 @@ Changing how ownership is derived.
 ## Source text
 
 「ファイルを書く場所を間違えた→これは違反検知できるよね.」
+
+Review fix e9cba5e5: on readmission only bullets in the Spec as the last
+`Admit`/`Readmit` commit wrote it are exempt (or a never-admitted migrated
+list), so bullets committed by hand after admission are refused too.
