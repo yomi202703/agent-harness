@@ -96,6 +96,7 @@ A `died` stop whose worker has no unique restored session likewise returns to
 its own retry, which replaces that worker without observing or closing its
 pre-reboot pane and, since the shutdown may have killed it, without spending
 the normal retry.
+That replacement takes a new dispatch name: the pre-reboot dispatch keeps its own.
 A restored worker that later exits is replaced by its retry: cleanup closes its
 tab on the pane's own idle shell, and a present agent binds only by session.
 Delivery to a restored worker sends a prompt only while its pane still holds the
