@@ -127,6 +127,21 @@ Measured after round 7 from the gate log (`effort=none`; each count is the uniqu
 
 The send counts now include its navigation's bootstrap, which earlier rounds left ungated and uncounted. The send's conversation was created and answered. Its id could not be read because that instance's sidebar had no conversation rows, the id-discovery precondition the earlier measurement satisfied with a helper. An earlier send on 9336 (no navigation) also answered without a proven id; it was stopped by hand. Acceptance: `env -u CHATGPT_APP_E2E python3 -m pytest -q -p no:cacheprovider skills/chatgpt-app/scripts/tests` passed (102 passed, 3 skipped). The real-app e2e tests were not rerun this round.
 
+Round 8 (2026-10-28):
+
+- `reset_chat` and `open_conversation` now pause admission on the page and wait up to 3 s for its held permits' headers before `Page.navigate`. A permit lost with the old document had held every session for the 60 s lease plus a 60 s fallback cooldown, longer than the 90 s navigation wait.
+- A wire-classified fetch keeps the app's own options unless it is admitted; uncontrolled requests had lost their native 401 retry.
+
+Comparable counts from one session on port 9336 (and 9337, which the after reply launched), `effort=none`, sidebar shown by a disposable click. Before is the base commit `0197f607` run while a disposable observer held the current gate in count-only mode (every admission immediate), so its counts include navigation bootstrap like the after counts from the gate log. Launch traffic precedes any gate in both and is not counted.
+
+| Operation | Before: starts / span / shortest interval | After: starts / span / shortest interval |
+| --- | --- | --- |
+| Send, clean window (no navigation) | 42 / 12.7 s / 0.0 s, one 429; exit 0 `6ae10869-76c4-83ee-bb80-b74ac47ba24a` | 22 / 41.1 s / 1.205 s; exit 0 `6ae105c4-0d38-83ec-8a4a-eb10453bb3ad` |
+| Reply, with `open_conversation` navigation | 138 / 24.9 s / 0.0 s; exit 0 | 90 / 153.9 s / 1.002 s, one 429 honored; exit 0 |
+| Fetch of that conversation | 5 / 1.8 s / 0.311 s; exit 0 | 5 / 4.0 s / 1.005 s; exit 0 |
+
+A send that first navigated with `reset_chat` ended exit 5 at the 300 s `--timeout` in the check stage on both clients: before with 92 starts and no 429, after with 63 starts and three server 429s whose 60 s cooldowns the gate enforced. The base client's identical failure places the unproven id in the existing id discovery, not in the limit.
+
 ## Source text
 
 # Too many requests to ChatGPT
