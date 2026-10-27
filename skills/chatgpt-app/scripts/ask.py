@@ -630,6 +630,8 @@ def connect(target):
 
 
 _http_bridges = {}
+# Bridges a reinstall replaced: their recorded 429 cooldowns still count.
+_retired_bridges = []
 # Several missed beats (cdp.GATE_BEAT_S) mean the controlling process is gone.
 GATE_STALE_MS = 5000
 
@@ -736,8 +738,7 @@ def install_http_gate(ws, url):
                 admitted = true;
                 if (request.cancelled) throw new DOMException('Aborted', 'AbortError');
                 // The native auth retry would make an unaccounted second HTTP request.
-                request.native = original.fetch(id, {...options, retry: 'never',
-                  returnErrorResponse: true}, ...rest);
+                request.native = original.fetch(id, {...options, retry: 'never'}, ...rest);
                 await gate.control({event: 'started', token, method: options.method || 'GET'});
                 const response = await request.native;
                 const status = response.response?.status ?? response.responseStatus ?? response.status;
@@ -785,6 +786,8 @@ def install_http_gate(ws, url):
         ws.drop()
         raise CDPError("cannot install shared ChatGPT HTTP gate: " + str(result))
     ws._http_bridge = bridge
+    if url in _http_bridges:
+        _retired_bridges.append(_http_bridges[url])
     _http_bridges[url] = bridge
 
 
@@ -2558,7 +2561,7 @@ def fetch_timeout_code():
 
 def shared_http_wait():
     return max([0] + [bridge.rate_limited_until - time.time()
-                      for bridge in _http_bridges.values()])
+                      for bridge in [*_http_bridges.values(), *_retired_bridges]])
 
 
 def app_get(ws, route, conv):
