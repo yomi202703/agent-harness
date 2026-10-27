@@ -1922,8 +1922,17 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     if not any(r["spec"] == path for r in rows_from(read_utf8(root / QUEUE))):
         completed_investigation(root, investigation)
     original = file_text(root, path)
+    paths = derived_owned_paths(root, ownership_text(original))
+    # Inspect the original bullets, including annotated ones, before replacing
+    # them. Refuse before the queue lock or any admission writes are created.
+    bullets = re.findall(r"(?m)^\s*[-*]\s+`[^`]+`", sections(original).get("Owned paths", ""))
+    if bullets:
+        dropped = sorted(set(owned_globs("\n".join(bullets))) - {literal_glob(p) for p in paths})
+        if dropped:
+            raise V3Error("Owned paths missing from the derived list: " + ", ".join(dropped)
+                          + "; name each path in Scope")
     # The default is prepared in memory; only the allocated id is published.
-    prepared = execution_header(original, paths=derived_owned_paths(root, ownership_text(original)),
+    prepared = execution_header(original, paths=paths,
                                 acceptance=acceptance or placeholder("PENDING"))
     spec = read_spec(root, path, {path: prepared})
     validate_owned_paths(root, spec.owned_paths, ownership_scope(prepared))
