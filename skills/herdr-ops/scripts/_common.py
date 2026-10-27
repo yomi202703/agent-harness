@@ -230,6 +230,8 @@ NEXT = {
                          "or a new --task-id or --attempt-number for a new dispatch.",
     "dispatch_unknown": "The dispatch may have started; never reissue it. Identify the existing worker with "
                         "pending.py and the ledger, or ask the owner.",
+    "reboot_recovery": "The worker predates a reboot; nothing was sent or started. Restore sessions with herdr --resume, "
+                       "then pass its round --retry to recheck identity.",
     "report_identity_missing": "Pass --created-file naming the run ledger whose one entry binds this --report and "
                                "target; completion is read only through that entry.",
     "attempt_not_found": "Pass an --attempt-id that names exactly one entry of the run ledger; inspect it before closing anything.",

@@ -64,6 +64,8 @@ def owned_tab(entry, tab):
     None means a herdr observation failed transiently, so ownership is
     unknown rather than refused.
     """
+    if P.predates_reboot(entry):
+        return False
     if not isinstance(tab, dict) or tab.get("pane_count") != 1:
         return False
     pane = entry.get("pane_id")
@@ -71,6 +73,9 @@ def owned_tab(entry, tab):
         return False
     observed = C.run_herdr(["agent", "get", pane], LIST_TIMEOUT_S)
     agent = (observed.get("json", {}).get("result") or {}).get("agent") or {}
+    if entry.get("restored_session") and observed.get("exit") == 0 and agent:
+        # A restored pane may now hold another agent, dead or not: only its session binds it.
+        return P.binding(entry, agent)
     if observed.get("exit") == 0 and agent:
         bound = P.binding(entry, agent)
         if bound is not False:
@@ -179,6 +184,7 @@ def main(argv: list[str] | None = None) -> None:
     refused_self: list[str] = []
     close_errors: list[str] = []
     failures = []
+    detached = []
     kept_unfinished: list[str] = []
     seen: set[str] = set()
     entries = [e for e in ledger.get("created", []) if not args.attempt_id or R.attempt(e) == args.attempt_id]
@@ -186,6 +192,9 @@ def main(argv: list[str] | None = None) -> None:
         C.emit_error(VERB, "attempt_not_found", "--attempt-id must name one ledger attempt", exit_code=2)
     for entry in entries:
         tab_id = str(entry.get("tab_id"))
+        if entry.get("reboot_detached") and (P.complete(entry) or entry.get("recovery_required")):
+            detached.append(tab_id)
+            continue
         if tab_id in seen:
             continue
         seen.add(tab_id)
@@ -226,6 +235,7 @@ def main(argv: list[str] | None = None) -> None:
         leftover = sorted(t for t in attempted if t in after)
 
     result = {"closed": closed, "already_gone": already_gone, "refused_self": refused_self, "leftover": leftover,
+              "reboot_detached": detached,
               **review(ledger)}
     if kept_unfinished:
         C.emit_error(VERB, "unfinished_worker",

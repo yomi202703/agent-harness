@@ -330,6 +330,10 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         if len(entries) != 1:
             error("question_not_found", "target/report must identify one ledger attempt", exit_code=2)
         selected = entries[0]
+        # A durable seal survives the boot change; its delivery sends nothing below.
+        if P.predates_reboot(selected) and not P.complete(selected):
+            error("reboot_recovery", "the worker predates a reboot; recover its round before delivery; nothing sent",
+                  event=F.INFRASTRUCTURE_HELD, exit_code=2)
         args.attempt_id = R.attempt(selected)
         if args.task_file and not args.report:
             args.report = selected.get("report")
@@ -470,6 +474,13 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     # A ledger binds the attempt to its pane even if a later worker reuses a name.
     if selected:
         args.target = selected.get("pane_id") or args.target
+    def restored(observed):
+        # A restored pane is this attempt's only while it holds the restored
+        # session; another agent there never receives the round's prompt.
+        agent = ((observed.get("json") or {}).get("result") or {}).get("agent")
+        if selected and selected.get("restored_session") and not P.matches_agent(selected, agent):
+            error("reboot_recovery", "the restored pane no longer holds this worker's session; no further prompt sent",
+                  event=F.INFRASTRUCTURE_HELD, exit_code=2)
     def completed_replay(prompts=0):
         # A report published after the question means the worker finished; the
         # wait stage seals it, so replay sends nothing even before the seal.
@@ -502,6 +513,7 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         if prior_status is None:
             error("delivery_unconfirmed", "cannot establish prior agent status; no prompt sent",
                   event=F.TRANSIENT_FAILURE)
+        restored(prior)
 
     # A completed pane can stay done throughout a fast new attempt. Snapshot
     # disk evidence before sending, so old report/status files cannot confirm it.
@@ -586,6 +598,7 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                 unconfirmed("agent remains done from its prior turn; no re-prompt sent")
             if status in ("idle", "ready"):
                 if round_no == 1:
+                    restored(observed)
                     continue
             else:
                 unconfirmed(f"agent get observed {status!r}; no re-prompt sent")

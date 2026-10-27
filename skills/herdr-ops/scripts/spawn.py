@@ -244,6 +244,9 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
             if intent["configuration"] != configuration:
                 C.emit_error(VERB, "dispatch_conflict", "dispatch identity reused with different settings", exit_code=2)
             prior = next((e for e in ledger["created"] if e.get("dispatch_id") == dispatch_id), None)
+            if prior and P.predates_reboot(prior):
+                C.emit_error(VERB, "reboot_recovery", "dispatch predates a reboot; recover its round; nothing started",
+                             exit_code=2, extra=F.fields(F.INFRASTRUCTURE_HELD))
             if prior and prior.get("spawn_state") in ("deferred", "running"):
                 C.emit_result(VERB, {**prior, "deferred": prior["spawn_state"] == "deferred", "reused": True})
             C.emit_error(VERB, "dispatch_unknown", "dispatch may have started; do not reissue it automatically; "
@@ -329,6 +332,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
             "spawn_state": "starting",
             "env_keys": list(environment),
             "created_at": C.now_iso(),
+            "boot_id": P.current_boot_id(),
             "write": args.write,
             "cwd": cwd,
             "run_id": ledger["run_id"],
