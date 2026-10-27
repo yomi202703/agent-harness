@@ -688,11 +688,17 @@ def install_http_gate(ws, url):
 # newest live controller's binding and wait out its answer.
 GATE_CORE_JS = r"""(() => {
   const gate = {bindings: [], pending: new Map(), requests: new Map(), held: 0,
+    open: new Set(), asking: 0, pausedUntil: 0,
     answer(call, value) { this.pending.get(call)?.(value); }};
   gate.control = async (message, request = null) => {
     let controlled = false;
+    const admit = message.event === 'admit';
     for (;;) {
       if (request?.cancelled) throw new DOMException('Aborted', 'AbortError');
+      if (admit && Date.now() < gate.pausedUntil) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+        continue;
+      }
       const name = gate.bindings.at(-1);
       // No ask.py process controls this page: the request is the app's
       // or the owner's own, such as a follow-up typed in the viewer.
@@ -708,11 +714,12 @@ GATE_CORE_JS = r"""(() => {
         continue;
       }
       const call = crypto.randomUUID();
+      if (admit) gate.asking++;
       const result = await new Promise(resolve => {
         const timer = setTimeout(() => resolve(null), 2000);
         gate.pending.set(call, value => { clearTimeout(timer); resolve(value); });
         globalThis[name](JSON.stringify({...message, call}));
-      });
+      }).finally(() => { if (admit) gate.asking--; });
       gate.pending.delete(call);
       if (result === null) {
         // A slow pump still beats; only a controller gone silent is dropped.
@@ -723,6 +730,8 @@ GATE_CORE_JS = r"""(() => {
       }
       controlled = true;
       if (result.error) throw Error(result.error);
+      if (message.event === 'headers' || message.event === 'cancel') gate.open.delete(message.token);
+      else if (admit && !result.wait) gate.open.add(message.token);
       if (!result.wait) return result;
       await new Promise(resolve => setTimeout(resolve, Math.min(result.wait, 1) * 1000));
     }
@@ -739,6 +748,14 @@ GATE_CORE_JS = r"""(() => {
       if (result.uncontrolled || !gate.held) return result;
       await gate.control({event: 'cancel', token});
     }
+  };
+  // Before ask.py navigates: a request the old document loses before its
+  // headers would hold the shared permit until its lease expires.
+  gate.quiesce = async ms => {
+    const end = gate.pausedUntil = Date.now() + ms;
+    while ((gate.open.size || gate.asking) && Date.now() < end)
+      await new Promise(resolve => setTimeout(resolve, 20));
+    return !gate.open.size && !gate.asking;
   };
   gate.retryAfter = raw => {
     const seconds = raw == null ? NaN : /^\d+$/.test(String(raw).trim())
@@ -2450,6 +2467,23 @@ def dismiss_policy(ws, tries=3):
 NAVIGATION_WAIT_S = 90
 
 
+# Within cdp.WS's per-read timeout.
+QUIESCE_MS = 3000
+
+
+def navigate(ws, url):
+    """Page.navigate once the page's gate holds no permit.
+
+    A request the old document loses before its headers would otherwise hold
+    every session's admission for cdp.ACTIVE_LEASE_S, plus its fallback
+    cooldown, longer than NAVIGATION_WAIT_S. The gate admits nothing more
+    on this document while it drains.
+    """
+    if getattr(ws, "_http_bridge", None) is not None:
+        ws.evaluate("globalThis.__chatgptHttpGate?.quiesce(%d)" % QUIESCE_MS)
+    ws.cmd("Page.navigate", {"url": url})
+
+
 def reset_chat(ws, wait_s=NAVIGATION_WAIT_S):
     """Navigate a window back to the bare index page; True once it is a clean chat.
 
@@ -2462,7 +2496,7 @@ def reset_chat(ws, wait_s=NAVIGATION_WAIT_S):
     keeps using the same ws. The owner's windows are never passed here: a
     navigation takes the thread the owner is reading off their screen.
     """
-    ws.cmd("Page.navigate", {"url": MAIN_URL})
+    navigate(ws, MAIN_URL)
     for _ in range(wait_s * 2):
         if late():
             return False
@@ -2597,7 +2631,7 @@ def open_conversation(ws, conv, wait_s=NAVIGATION_WAIT_S, refresh=False):
     # The marker must disappear before turns count as loaded, so an early
     # poll after Page.navigate cannot accept the previous document's DOM.
     ws.evaluate("globalThis.__chatgptAppPreviousDocument = true")
-    ws.cmd("Page.navigate", {"url": CONVERSATION_URL + conv})
+    navigate(ws, CONVERSATION_URL + conv)
     failed = r"""new RegExp(%s).test(document.body.innerText)""" % json.dumps(
         CONVERSATION_FAILED)
     for _ in range(wait_s * 2):
