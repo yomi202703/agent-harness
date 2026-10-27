@@ -126,6 +126,8 @@ Review fix e9cba5e5: on readmission only bullets in the Spec as the last
 `Admit`/`Readmit` commit wrote it are exempt (or a never-admitted migrated
 list), so bullets committed by hand after admission are refused too.
 
+Reconciliation 589e7b5b29590c33189edd650397612de1a45781 t-ah-20261020-040111 DONE: Landed 040111-2 at ad74c0ebf417d8b3ecb7f3554835622dc0e6a15a
+
 ## Source text
 
 # Admit refuses hand-written owned paths that Scope does not name
