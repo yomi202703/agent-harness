@@ -52,7 +52,7 @@ Do not add kept tests.
 
 ## Acceptance
 
-`python3 -c 'import subprocess as s,time;A=["python3","skills/chatgpt-app/scripts/ask.py"];O=lambda:sum(1 for l in s.run(["ps","-axo","ppid,command"],capture_output=True,text=True).stdout.splitlines() if "bare-modifier-monitor" in l and l.split()[0]=="1");assert "remote-debugging-port=9339" not in s.run(["ps","-axo","command"],capture_output=True,text=True).stdout,"port 9339 is in use; rerun later";n=O();s.run(A+["up","--port","9339"],check=True);time.sleep(5);s.run(A+["down","--port","9339"],check=True);time.sleep(5);assert O()<=n,(n,O())'`
+`python3 -c 'import subprocess as s,time;A=["python3","skills/chatgpt-app/scripts/ask.py"];O=lambda:sum(1 for l in s.run(["ps","-axo","ppid,command"],capture_output=True,text=True).stdout.splitlines() if "bare-modifier-monitor" in l and l.split()[0]=="1");assert "remote-debugging-port="+"9339" not in s.run(["ps","-axo","command"],capture_output=True,text=True).stdout,"port 9339 is in use; rerun later";n=O();s.run(A+["up","--port","9339"],check=True);time.sleep(5);s.run(A+["down","--port","9339"],check=True);time.sleep(5);assert O()<=n,(n,O())'`
 
 ## Non-goals
 
@@ -63,6 +63,8 @@ Stopping helper processes left by the owner's own app; removing the monitors tha
 Owned paths re-derived on readmission: Owner lifted the 2026-10-24 stop on ChatGPT rows
 
 Reconciliation 8bd83e9d9489031d9968a8e6b71908138178b232 t-ah-20261020-043109 CONTINUE: Owner 2026-10-27 「再開してOK」 lifts the hold 「chatgpt系のtodoは全部停止にしてほしい」 recorded in 8bd83e9d; the off file is gone
+
+Acceptance adjusted on the owner's word 「書き換えてOK」 (2026-10-28): the process-list needle is written as two joined string literals, so the checker's own `python3 -c` argv no longer matches it; what the check measures is unchanged.
 
 ## Source text
 

@@ -54,7 +54,7 @@ Do not add kept tests.
 
 ## Acceptance
 
-`python3 -c 'import subprocess as s,time;A=["python3","skills/chatgpt-app/scripts/ask.py"];P=lambda:[l.split()[0] for l in s.run(["ps","-axo","pid,command"],capture_output=True,text=True).stdout.splitlines() if "MacOS/ChatGPT --user-data-dir=" in l and "remote-debugging-port=933" in l];up=not P();up and s.run(A+["up","--port","9339"],check=True);time.sleep(5);w=set(s.run(["aerospace","list-windows","--all","--format","%{app-pid}"],capture_output=True,text=True).stdout.split());p=P();ok=bool(p) and all(x in w for x in p);up and s.run(A+["down","--port","9339"]);assert ok,(p,sorted(w))'`
+`python3 -c 'import subprocess as s,time;A=["python3","skills/chatgpt-app/scripts/ask.py"];P=lambda:[l.split()[0] for l in s.run(["ps","-axo","pid,command"],capture_output=True,text=True).stdout.splitlines() if "MacOS/"+"ChatGPT --user-data-dir=" in l and "remote-debugging-port=933" in l];up=not P();up and s.run(A+["up","--port","9339"],check=True);time.sleep(5);w=set(s.run(["aerospace","list-windows","--all","--format","%{app-pid}"],capture_output=True,text=True).stdout.split());p=P();ok=bool(p) and all(x in w for x in p);up and s.run(A+["down","--port","9339"]);assert ok,(p,sorted(w))'`
 
 ## Non-goals
 
@@ -65,6 +65,8 @@ Choosing which AeroSpace workspace managed windows go to; changing the owner's A
 Owned paths re-derived on readmission: Owner lifted the 2026-10-24 stop on ChatGPT rows
 
 Reconciliation 8bd83e9d9489031d9968a8e6b71908138178b232 t-ah-20261020-043104 CONTINUE: Owner 2026-10-27 「再開してOK」 lifts the hold 「chatgpt系のtodoは全部停止にしてほしい」 recorded in 8bd83e9d; the off file is gone
+
+Acceptance adjusted on the owner's word 「書き換えてOK」 (2026-10-28): the process-list needle is written as two joined string literals, so the checker's own `python3 -c` argv no longer matches it; what the check measures is unchanged.
 
 ## Source text
 
