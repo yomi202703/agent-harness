@@ -681,7 +681,9 @@ def install_http_gate(ws, url):
           for (;;) {
             if (request?.cancelled) throw new DOMException('Aborted', 'AbortError');
             const name = gate.bindings.at(-1);
-            if (!name) throw Error('ChatGPT HTTP gate has no live controller');
+            // No ask.py process controls this page: the request is the app's
+            // or the owner's own, such as a follow-up typed in the viewer.
+            if (!name) return {uncontrolled: true};
             const call = crypto.randomUUID();
             const result = await new Promise(resolve => {
               const timer = setTimeout(() => resolve(null), 2000);
@@ -713,7 +715,10 @@ def install_http_gate(ws, url):
             const operation = (async () => {
               let admitted = false, headers = false;
               try {
-                await gate.control({event: 'admit', token}, request);
+                if ((await gate.control({event: 'admit', token}, request)).uncontrolled) {
+                  request.native = original.fetch(id, options, ...rest);
+                  return await request.native;
+                }
                 admitted = true;
                 if (request.cancelled) throw new DOMException('Aborted', 'AbortError');
                 // The native auth retry would make an unaccounted second HTTP request.
