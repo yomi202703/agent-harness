@@ -122,6 +122,10 @@ Review fix a70c7ab3: when Scope derives no files, the derivation error is
 deferred until listed bullets are compared, so hand-written paths are still
 named with the instruction to name each in Scope.
 
+Review fix e9cba5e5: on readmission only bullets in the Spec as the last
+`Admit`/`Readmit` commit wrote it are exempt (or a never-admitted migrated
+list), so bullets committed by hand after admission are refused too.
+
 ## Source text
 
 # Admit refuses hand-written owned paths that Scope does not name
@@ -151,7 +155,3 @@ Changing how ownership is derived.
 ## Source text
 
 「ファイルを書く場所を間違えた→これは違反検知できるよね.」
-
-Review fix e9cba5e5: on readmission only bullets in the Spec as the last
-`Admit`/`Readmit` commit wrote it are exempt (or a never-admitted migrated
-list), so bullets committed by hand after admission are refused too.
