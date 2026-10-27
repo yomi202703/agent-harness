@@ -84,6 +84,8 @@ Apply docs/specs/todo-v3.md: decide implementation details, follow existing code
 
 Owned paths re-derived on readmission: Owner lifted the 2026-10-24 stop on ChatGPT rows
 
+Reconciliation 8bd83e9d9489031d9968a8e6b71908138178b232 t-ah-20261025-160258 CONTINUE: Owner 2026-10-27 「再開してOK」 lifts the hold 「chatgpt系のtodoは全部停止にしてほしい」 recorded in 8bd83e9d; the off file is gone
+
 ## Source text
 
 Child of t-ah-20261015-213020, split by the owner's answer 「仕様を分ける」 (2026-10-25) to escalation e8a675acb7fffce00df5. Parent Source text (excerpt): Apply the chatgpt-app and codex-ops principle to every skill outside the grill family (owner 2026-10-05 「同じ方針を当てはめましょう grill系以外の全てのskillで」; d-ah-20261003-092159, d-ah-20261003-101812): whatever a script can detect, enforce or refuse leaves SKILL.md for code; a failure prints an ERROR line and a NEXT line naming the move; SKILL.md keeps only the choices the calling agent alone makes, in English. ... each skill then gets its own lane row from that inventory.
