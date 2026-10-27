@@ -97,7 +97,7 @@ This Spec moves that work into a script. The main session and the owner remain o
      1. Set `continued: true`, with `round_dir` `<main>/_dev/farm/rounds/L-c1` and `offset` equal to the rounds spent.
      2. Run the next round there.
    - **A second `exhausted`:** escalate to the session with `resume_kind` `exhausted`, set `state: "waiting"`, and stop.
-   - **Any `terminal`, or a refusal with no record:** escalate to the session with the refusal JSON from stdout as evidence, and stop the driver. Only a recorded `terminal` stop resumes on its answer (item 10).
+   - **Any `terminal`, or a refusal with no record:** escalate to the session with the refusal JSON from stdout as evidence, and stop the driver. Only a recorded `terminal` stop resumes on its answer, together with a refusal of the next round that answer started while the terminal record is still the last (item 10).
    - **`round_busy`:** another driver or an orphan `round.py` holds the round. The driver exits without escalating.
    - **12:** escalate the question (item 6), set `state: "waiting"` with the item id, and stop.
    - **14:** escalate to the session with `left_behind_items`, set `state: "waiting"`, and stop.
@@ -160,7 +160,7 @@ This Spec moves that work into a script. The main session and the owner remain o
     - **Exit 14:** W must name an approach-brief file, and the next round runs with `--approach-brief W`.
     - **A later `exhausted`:** any answer continues the lane in the next free `L-cN` directory, keeping its branch, worktree and commits, and adds the rounds spent there to `offset`.
     - **Recorded terminal stop:** once the session has fixed the cause, the next round runs in the same round directory with no recovery flag. `round.py` first closes the stopped round's tabs, keeping their screens. A refusal before that next round is recorded, such as a failed tab cleanup, resumes the same way on its answer.
-    - **Start-check stop, refused open, refusal with no record, or environment stop:** nothing resumes. The session fixes the Spec or the lane, and the next trigger picks the row up.
+    - **Start-check stop, refused open, any other refusal with no record, or environment stop:** nothing resumes. The session fixes the Spec or the lane, and the next trigger picks the row up.
 
 11. **Plan.** `controller.py plan` takes no lock, writes nothing, and prints one JSON object with these keys:
     - `start`: the ready rows belonging to the caller (or without `session`) that the start check passes, in ready order, each `{"row", "lane"}`. Lane names are distinct, match `[a-z0-9]+([-.][a-z0-9]+)*`, and name no existing registry lane.
