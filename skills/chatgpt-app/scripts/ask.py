@@ -513,8 +513,10 @@ def launch_command(port=PORT, profile=None, headless=False, home=None,
     see). Managed ports and the viewer also get
     CODEX_ELECTRON_START_IN_BACKGROUND=1:
     `-g` alone cannot prevent Electron's startup show()/focus(). The app
-    ignores --headless=new and can show windows; the background variable
-    selects showInactive() instead. It is internal and undocumented
+    still shows windows with --headless=new, but that flag makes managed
+    windows invisible to AeroSpace, so it is omitted for managed ports even
+    when requested (measured 2026-10-28, build 26.1021.31345). The background
+    variable selects showInactive() instead. It is internal and undocumented
     (investigated 2026-10-19, Electron 42.3.0). `signin` and `show` raise
     their window explicitly after startup.
 
@@ -537,7 +539,7 @@ def launch_command(port=PORT, profile=None, headless=False, home=None,
                     "--env", f"CODEX_ELECTRON_USER_DATA_PATH={profile}"]
         cmd += ["-a", APP, "--args", f"--user-data-dir={profile}",
                 f"--remote-debugging-port={port}"]
-        if headless:
+        if headless and port not in MANAGED_PORTS:
             cmd.append("--headless=new")
         return cmd
     return ["open", "-g", *background, "-a", APP, "--args",
@@ -1119,10 +1121,12 @@ def desktop_settings(home):
 def start_managed(port, wait_s=40, headless=False, foreground=False):
     """Start `port`'s managed instance on its own home. (ok, message).
 
-    Without --headless=new by default: the flag never hid the app's windows
-    (CODEX_ELECTRON_START_IN_BACKGROUND does), and on build 26.1021.31345 its
-    HeadlessChrome user agent leaves the account access denied, so the page
-    offers only ChatGPT Work (measured 2026-10-26).
+    Managed ports never use --headless=new: launch_command omits it even
+    when requested. On build 26.1021.31345 that flag leaves visible windows
+    outside AeroSpace (measured 2026-10-28), and its HeadlessChrome user agent
+    leaves the account access denied, so the page offers only ChatGPT Work
+    (measured 2026-10-26). CODEX_ELECTRON_START_IN_BACKGROUND=1 shows windows
+    inactive without taking keyboard focus; it does not hide them.
 
     The one route that starts a managed port: growth, `up --port N` and
     `signin` all come here, under the allocation lock, with the port down
@@ -2250,11 +2254,13 @@ def open_conversation(ws, conv, wait_s=20, refresh=False):
 def raise_window(port, target_id):
     """Put one window in front and leave it there. Only signin/show call this.
 
-    Making the process frontmost is not enough under AeroSpace: ChatGPT's
-    windows sit in their own room, and the raise lands there while the owner
-    stays where they are (measured 2026-10-03, viewer on workspace 4, owner on
-    1). So the app's window is focused through AeroSpace too, which moves the
-    owner to that room.
+    Managed windows are listed by AeroSpace when launched without
+    --headless=new; with that flag they were visible but outside AeroSpace
+    (measured 2026-10-28). Inactive startup alone does not focus their room.
+    Making the process frontmost is not enough either: the raise can land
+    there while the owner stays elsewhere (measured 2026-10-03, viewer on
+    workspace 4, owner on 1). So these deliberate signin/show actions focus
+    the app's window through AeroSpace too, moving the owner to that room.
     """
     activate_target(target_id, port)
     pid = instance_pid(port)

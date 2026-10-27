@@ -68,6 +68,13 @@ Reconciliation 8bd83e9d9489031d9968a8e6b71908138178b232 t-ah-20261020-043104 CON
 
 Acceptance adjusted on the owner's word 「書き換えてOK」 (2026-10-28): the process-list needle is written as two joined string literals, so the checker's own `python3 -c` argv no longer matches it; what the check measures is unchanged.
 
+2026-10-28 execution (build 26.1021.31345):
+- The default startup already passed Acceptance after d7e6010f removed its headless flag. A same-profile comparison on 9339 reproduced the remaining optional path: `start_managed(headless=True)` reported `BackgroundOnly` with no AeroSpace windows; without the flag it reported `Foreground` with one AeroSpace window. Both preserved sampled keyboard focus and workspace. The comparison does not establish that the application type itself causes exclusion.
+- `launch_command` now omits `--headless=new` for ports 9336–9339 even when requested. It retains `CODEX_ELECTRON_START_IN_BACKGROUND=1` and background `open -g`. Updated `parallel.md` and the startup/raise docstrings to distinguish visible inactive windows from headless process registration.
+- After the change, the explicit headless request on 9339 produced a `Foreground` process and one AeroSpace window; all 91 focus samples matched the original frontmost application and workspace stayed 1.
+- Acceptance passed with all four ports running: pids 32026/32387/32768/33144 had AeroSpace windows 42240/42249/42258/42267 respectively, one chat target each. All 387 startup/check focus samples matched the original frontmost application; workspace stayed 1. The probe closed its own four instances. An earlier fleet probe was interrupted when an independently started instance exited; it closed only its own instances before retrying.
+- `agent.py verify --area other`: 102 passed, 3 opt-in conversation tests skipped. Disposable checks covered 16 managed launch combinations and the existing no-focus source assertions; `git diff --check` passed. No kept tests added, no conversations sent, and no AeroSpace/switcher configuration changed.
+
 ## Source text
 
 「この2つ（窓が AeroSpace の外に出る件と、補助プロセスがたまる件）を TODO にします」
