@@ -766,6 +766,8 @@ def page(world, monkeypatch):
     """`world`, with ask's own connect: every window is reached through a
     real cdp.WS on a Socket."""
     sockets = []
+    # This fixture models composer/CDP transport, without the native HTTP RPC service.
+    monkeypatch.setattr(ask, "install_http_gate", lambda ws, url: None)
 
     def create_connection(address, timeout=None):
         assert address[1] in world.up

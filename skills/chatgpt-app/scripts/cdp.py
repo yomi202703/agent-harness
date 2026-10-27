@@ -28,16 +28,171 @@ within the cap, or waits.
 """
 import base64
 import contextlib
+import fcntl
 import http.client
 import json
 import os
 import socket
 import struct
+import sys
+import threading
 import time
 import urllib.request
+import uuid
 
 PORT = int(os.environ.get("CHATGPT_APP_CDP_PORT", "9334"))
 MAIN_URL = "app://-/index.html"
+
+# Machine-wide, independent of a worktree, managed port and caller's cwd.
+REQUEST_STATE_DIR = os.path.expanduser("~/.local/state/chatgpt-app")
+REQUESTS_PER_MINUTE = 60
+REQUEST_INTERVAL_S = 60 / REQUESTS_PER_MINUTE
+RATE_LIMIT_FALLBACK_S = 60
+
+
+class RequestGate:
+    """Serialize admission through response headers, across CLI processes.
+
+    A 429 is committed before another permit is issued. A lost process's
+    outstanding request gets a conservative cooldown, since its headers are
+    unknown. The separate lock inode survives atomic state replacement.
+    No prompt, URL, credential or response body enters the state or log.
+    """
+
+    def __init__(self, state_dir=None):
+        self.directory = state_dir or REQUEST_STATE_DIR
+        os.makedirs(self.directory, mode=0o700, exist_ok=True)
+
+    def exchange(self, message):
+        path = os.path.join(self.directory, "requests.json")
+        with open(os.path.join(self.directory, "requests.lock"), "a+") as lock:
+            os.chmod(lock.name, 0o600)
+            # Never hold up the CDP event pump behind another process.
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return {"wait": 0.1}
+            try:
+                with open(path, encoding="utf-8") as handle:
+                    state = json.load(handle)
+            except FileNotFoundError:
+                state = {"starts": [], "blocked_until": 0, "active": None}
+            now = time.time()
+            active = state["active"]
+            if active:
+                try:
+                    os.kill(active["pid"], 0)
+                except ProcessLookupError:
+                    state["active"] = active = None
+                    state["blocked_until"] = max(state["blocked_until"],
+                                                 now + RATE_LIMIT_FALLBACK_S)
+            event, token = message["event"], message["token"]
+            result = {"wait": 0}
+            record = None
+            if event == "admit":
+                if os.path.exists(os.path.join(self.directory, "off")):
+                    return {"error": "ChatGPT use is stopped by the owner"}
+                starts = state["starts"] = [t for t in state["starts"] if t > now - 60]
+                wait = max(0, state["blocked_until"] - now,
+                           starts[-1] + REQUEST_INTERVAL_S - now if starts else 0,
+                           starts[0] + 60 - now if len(starts) >= REQUESTS_PER_MINUTE else 0)
+                if active:
+                    wait = max(wait, 0.1)
+                if wait:
+                    result = {"wait": wait, "cooldown": state["blocked_until"] > now,
+                              "status": state.get("cooldown_status")}
+                else:
+                    starts.append(now)
+                    state["active"] = {"pid": os.getpid(), "token": token}
+            elif event == "headers":
+                if message.get("status") == 429:
+                    delay = message.get("retry_after")
+                    if not isinstance(delay, (int, float)) or not 0 <= delay < float("inf"):
+                        delay = RATE_LIMIT_FALLBACK_S
+                    state["blocked_until"] = max(state["blocked_until"], now + delay)
+                    state["cooldown_status"] = 429
+                    result["cooldown"] = max(0, state["blocked_until"] - now)
+                    result["status"] = 429
+                if active and active["token"] == token:
+                    state["active"] = None
+                record = {"event": "headers", "status": message.get("status")}
+            elif event == "started":
+                if active and active["token"] == token and state["starts"]:
+                    state["starts"][-1] = now
+                record = {"event": "request", "method": message.get("method")}
+            elif event == "cancel":
+                if active and active["token"] == token:
+                    state["active"] = None
+            else:
+                raise ValueError("unknown HTTP gate event")
+            temporary = path + "." + str(os.getpid()) + ".tmp"
+            fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(state, handle)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, path)
+            if record:
+                record.update(time=now, pid=os.getpid(), token=token)
+                fd = os.open(os.path.join(self.directory, "requests.jsonl"),
+                             os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+                with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                    handle.write(json.dumps(record) + "\n")
+            return result
+
+
+class RequestBridge:
+    """A dedicated event pump keeps HTTP admission alive while the CLI polls.
+
+    Binding messages contain only a token, method, status and Retry-After.
+    Replies are fire-and-forget CDP evaluations, so an awaiting app promise
+    never deadlocks the CLI's synchronous Runtime.evaluate connection.
+    """
+
+    def __init__(self, url):
+        self.url = url
+        self.ws = WS(url)
+        self.name = "__chatgpt_gate_" + uuid.uuid4().hex
+        self.gate = RequestGate()
+        self.reported_at = -60
+        self.rate_limited_until = 0
+        reply = self.ws.cmd("Runtime.addBinding", {"name": self.name})
+        if "error" in reply:
+            self.ws.drop()
+            raise CDPError("cannot install the ChatGPT HTTP admission binding")
+        self.thread = threading.Thread(target=self.pump, daemon=True)
+        self.thread.start()
+
+    def pump(self):
+        try:
+            while True:
+                event = json.loads(self.ws._recv_frame())
+                params = event.get("params", {})
+                if (event.get("method") != "Runtime.bindingCalled"
+                        or params.get("name") != self.name):
+                    continue
+                message = json.loads(params["payload"])
+                try:
+                    result = self.gate.exchange(message)
+                except (OSError, ValueError, KeyError, TypeError):
+                    result = {"error": "shared ChatGPT HTTP gate is unavailable"}
+                wait = result.get("wait", 0)
+                if result.get("status") == 429 and result.get("cooldown"):
+                    delay = result["cooldown"] if message["event"] == "headers" else wait
+                    self.rate_limited_until = max(self.rate_limited_until, time.time() + delay)
+                now = time.monotonic()
+                if (wait >= 0.5 or result.get("cooldown")) and now - self.reported_at >= 5:
+                    self.reported_at = now
+                    delay = result.get("cooldown") if message["event"] == "headers" else wait
+                    print(f"chatgpt-app: shared HTTP {'cooldown' if result.get('cooldown') else 'limit'}; "
+                          f"{delay:.1f}s remaining", file=sys.stderr)
+                self.ws._id += 1
+                expression = ("globalThis.__chatgptHttpGate?.answer(" +
+                              json.dumps(message["call"]) + "," + json.dumps(result) + ")")
+                self.ws._send_frame(json.dumps({"id": self.ws._id,
+                    "method": "Runtime.evaluate", "params": {"expression": expression}}))
+        except (OSError, ValueError, KeyError, TypeError):
+            self.ws.drop()  # The page refuses requests if its binding loses the pump.
 
 
 class CDPError(OSError):

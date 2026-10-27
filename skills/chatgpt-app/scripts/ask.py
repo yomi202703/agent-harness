@@ -590,7 +590,7 @@ def launch(port=PORT, wait_s=40, profile=None, headless=False, home=None,
             target = port_alive(port) and main_target(port)
             if not target:
                 continue
-            state = read_state(connect(target))
+            state = read_state(connect(dict(target, _http_probe=True)))
         except OSError:
             continue
         if state.get("policy") or window_live(state):
@@ -622,7 +622,150 @@ def launch(port=PORT, wait_s=40, profile=None, headless=False, home=None,
 def connect(target):
     ws = WS(target["webSocketDebuggerUrl"])
     ws.cmd("Runtime.enable")
+    # Readiness only reads the DOM; startup HTTP belongs to the app itself.
+    # Install before the first operation that can request data or send.
+    if not target.get("_http_probe") and not getattr(main, "readonly_probe", False):
+        install_http_gate(ws, target["webSocketDebuggerUrl"])
     return ws
+
+
+_http_bridges = {}
+
+
+def install_http_gate(ws, url):
+    """Gate the native service, including UI streams and their retries.
+
+    Discover the loaded service by its public shape, not a minified export
+    name or build hash. Unsupported app builds refuse before any operation.
+    Each connection supplies an independent binding pump; the page can fall
+    back to an older live connection when a discovery caller exits.
+    """
+    bridge = _http_bridges.get(url)
+    if bridge is not None and bridge.thread.is_alive():
+        if ws.evaluate("!!globalThis.__chatgptHttpGate?.bindings.includes(" +
+                       json.dumps(bridge.name) + ")") is True:
+            ws._http_bridge = bridge
+            return
+    urls = [u for u in ws.script_urls()
+            if re.search(r"/assets/app-(?:shared|initial)-[A-Za-z0-9_-]+\.js$", u)]
+    bridge = cdp.RequestBridge(url)
+    expression = r"""(async () => {
+      const ARGS = %s;
+      let gate = globalThis.__chatgptHttpGate;
+      if (!gate) {
+        let services;
+        for (let attempt = 0; attempt < 3000; attempt++) {
+          services = new Set();
+          for (const url of ARGS.urls) {
+            const module = await import(url);
+            for (const value of Object.values(module)) {
+              if (value && typeof value === 'object' && value.httpFetch
+                  && typeof value.httpFetch.fetch === 'function'
+                  && typeof value.httpFetch.cancel === 'function') services.add(value);
+            }
+          }
+          if (services.size) break;
+          await new Promise(resolve => setTimeout(resolve, 10));
+        }
+        if (services.size !== 1) return {error: 'native HTTP service was not found exactly once'};
+        // Another connection may have installed while these imports awaited.
+        if (globalThis.__chatgptHttpGate) {
+          globalThis.__chatgptHttpGate.bindings.push(ARGS.binding);
+          return {installed: true};
+        }
+        const service = [...services][0], original = service.httpFetch;
+        gate = {bindings: [], pending: new Map(), requests: new Map(),
+          answer(call, value) { this.pending.get(call)?.(value); }};
+        globalThis.__chatgptHttpGate = gate;
+        gate.control = async (message, request = null) => {
+          for (;;) {
+            if (request?.cancelled) throw new DOMException('Aborted', 'AbortError');
+            const name = gate.bindings.at(-1);
+            if (!name) throw Error('ChatGPT HTTP gate has no live controller');
+            const call = crypto.randomUUID();
+            const result = await new Promise(resolve => {
+              const timer = setTimeout(() => resolve(null), 2000);
+              gate.pending.set(call, value => { clearTimeout(timer); resolve(value); });
+              try { globalThis[name](JSON.stringify({...message, call})); }
+              catch { clearTimeout(timer); resolve(null); }
+            });
+            gate.pending.delete(call);
+            if (result === null) {
+              gate.bindings = gate.bindings.filter(n => n !== name);
+              continue;
+            }
+            if (result.error) throw Error(result.error);
+            if (!result.wait) return result;
+            await new Promise(resolve => setTimeout(resolve, Math.min(result.wait, 1) * 1000));
+          }
+        };
+        service.httpFetch = new Proxy({}, {get(_target, key) {
+          if (key === 'cancel') return async id => {
+            const request = gate.requests.get(id);
+            if (request) request.cancelled = true;
+            return original.cancel(id);
+          };
+          if (key !== 'fetch') return original[key];
+          return (id, options, ...rest) => {
+            const token = crypto.randomUUID();
+            const request = {cancelled: false, native: null};
+            gate.requests.set(id, request);
+            const operation = (async () => {
+              let admitted = false, headers = false;
+              try {
+                await gate.control({event: 'admit', token}, request);
+                admitted = true;
+                if (request.cancelled) throw new DOMException('Aborted', 'AbortError');
+                // The native auth retry would make an unaccounted second HTTP request.
+                request.native = original.fetch(id, {...options, retry: 'never',
+                  returnErrorResponse: true}, ...rest);
+                await gate.control({event: 'started', token, method: options.method || 'GET'});
+                const response = await request.native;
+                const status = response.response?.status ?? response.responseStatus ?? response.status;
+                const raw = response.response?.headers?.get('retry-after');
+                const seconds = raw == null ? NaN : /^\d+$/.test(raw.trim())
+                  ? Number(raw) : (Date.parse(raw) - Date.now()) / 1000;
+                await gate.control({event: 'headers', token, status,
+                  retry_after: Number.isFinite(seconds) ? Math.max(0, seconds) : null});
+                headers = true;
+                if (request.cancelled) {
+                  response[Symbol.dispose]?.();
+                  throw new DOMException('Aborted', 'AbortError');
+                }
+                return response;
+              } finally {
+                gate.requests.delete(id);
+                if (admitted && !headers) {
+                  original.cancel(id).catch(() => {});
+                  request.native?.[Symbol.dispose]?.();
+                  await gate.control({event: 'cancel', token});
+                }
+              }
+            })();
+            operation[Symbol.dispose] = () => {
+              request.cancelled = true;
+              request.native?.[Symbol.dispose]?.();
+            };
+            return operation;
+          };
+        }});
+      }
+      gate.bindings.push(ARGS.binding);
+      return {installed: true};
+    })()""" % json.dumps({"urls": urls, "binding": bridge.name})
+    # A full navigation replaces the renderer, not the binding or its pump.
+    # Reinstall before the new document's application scripts execute.
+    registered = ws.cmd("Page.addScriptToEvaluateOnNewDocument", {"source": expression})
+    if "error" in registered:
+        bridge.ws.drop()
+        raise CDPError("cannot preserve the ChatGPT HTTP gate across navigation")
+    result = ws.evaluate(expression)
+    if not isinstance(result, dict) or result.get("installed") is not True:
+        bridge.ws.drop()
+        ws.drop()
+        raise CDPError("cannot install shared ChatGPT HTTP gate: " + str(result))
+    ws._http_bridge = bridge
+    _http_bridges[url] = bridge
 
 
 def matching_windows(windows, selector):
@@ -2389,7 +2532,13 @@ def fetch_read_retries():
 
 def fetch_timeout_code():
     retry = getattr(main, "fetch_reads", None)
-    return 12 if retry is not None and retry.status == 429 else 11
+    return 12 if (retry is not None and retry.status == 429
+                  or shared_http_wait() > 0) else 11
+
+
+def shared_http_wait():
+    return max([0] + [bridge.rate_limited_until - time.time()
+                      for bridge in _http_bridges.values()])
 
 
 def app_get(ws, route, conv):
@@ -2435,6 +2584,9 @@ def _app_get_once(ws, route, conv):
     Retry-After and returns a numeric delay, never headers, credentials or
     an error response body.
     """
+    bridge = getattr(ws, "_http_bridge", None)
+    if bridge is not None:
+        install_http_gate(ws, bridge.url)
     expression = r"""(async () => {
       const ARGS = %s;
       let retryAfter = 0;
@@ -3026,6 +3178,9 @@ def _refused_click(clock):
 def click_once(ws, token, prompt, clock, refusals=None):
     if getattr(clock, "click_called", False):
         raise RuntimeError("a logical attempt cannot click twice")
+    bridge = getattr(ws, "_http_bridge", None)
+    if bridge is not None:
+        install_http_gate(ws, bridge.url)
     # A send in another window here, claimed alongside this one, may have
     # ended with its click uncertain since: no click on that instance until
     # its restart clears the draft (_restart_pending).
@@ -4749,6 +4904,7 @@ def main(argv=None):
     main.outcome = {}
     main.clock = None
     main.fetch_reads = None
+    main.readonly_probe = False
     args = list(sys.argv[1:] if argv is None else argv)
     if len(args) == 2 and args[0] == "attempt":
         print(json.dumps(inspect_attempt(args[1]), ensure_ascii=False))
@@ -4829,6 +4985,7 @@ def main(argv=None):
             print(f"unknown flag {flag}", file=sys.stderr)
             return 2
     args = rest
+    main.readonly_probe = bool(args and args[0] in ("status", "windows", "signin"))
     replying = bool(args and args[0] == "reply")
     if replying:
         # The issued id alone selects the conversation (finding 36:2): the
@@ -5834,6 +5991,7 @@ def outcome_context(rc):
             context["retry_after"] = retry.wait_seconds()
         else:
             context["retry_after"] = FETCH_EVERY_S
+        context["retry_after"] = max(context["retry_after"], math.ceil(shared_http_wait()))
     clock = getattr(main, "clock", None)
     if clock:
         context.update(phase=clock.stage or clock.last_stage, click=getattr(clock, "click", "no"),

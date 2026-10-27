@@ -87,6 +87,30 @@ Owned paths re-derived on readmission: Owner lifted the 2026-10-24 stop on ChatG
 
 Reconciliation 8bd83e9d9489031d9968a8e6b71908138178b232 t-ah-20261020-035535 CONTINUE: Owner 2026-10-27 「再開してOK」 lifts the hold 「chatgpt系のtodoは全部停止にしてほしい」 recorded in 8bd83e9d; the off file is gone
 
+Implementation and validation (2026-10-27):
+
+- The native HTTP service used by conversation reads and UI send streams now shares one machine-wide admission state across ports and processes. The executable cap is 60 starts per rolling minute with one-second spacing. A permit remains exclusive through response headers; HTTP 429 publishes Retry-After (numeric or HTTP-date), or a 60-second fallback, before another permit is issued. Waiting callers receive remaining-time diagnostics. A fetch waiting on another process's 429 also exits 12 with a concrete retry wait.
+- The hook survives full document navigation. A dedicated CDP binding connection pumps admission and header events while the command waits synchronously. The owner-off check remains before app access and runs again at each admission. Readiness and read-only status probes leave the native service alone; autonomous app bootstrap before installation is outside this client gate.
+- Native automatic 401 retries are disabled to prevent an unaccounted second dispatch. Application-level retries pass admission normally. Native authentication failures can therefore surface as 401 instead of being hidden by the service's automatic retry.
+
+Measured native HTTP dispatches from the client's own log, with one short send, one short reply and a fetch of the resulting two-turn conversation (`effort=none`, every command exit 0):
+
+| Operation | Before | After | After: first-to-last start | After: shortest start interval |
+| --- | ---: | ---: | ---: | ---: |
+| Send | 31 | 38 | 47.447 s | 1.001 s |
+| Reply | 25 | 20 | 23.424 s | 1.002 s |
+| Fetch | 6 | 5 | 4.018 s | 1.003 s |
+
+The before client was copied from HEAD into disposable scratch and instrumented at native dispatch without admission waits. Its send/reply start spans were 14.145/15.398 seconds, with simultaneous starts. The after counts use unique request tokens from the gate log. Counts include native background activity observed during each command, which varies with command duration; the shared cap governs request rate. Baseline conversation: `6ae08643-594c-83ee-85c7-b4345ab43195`. Limited conversation: `6ae086d3-0e84-83e8-a634-bf6e75b4b8ab`. The sidebar was kept visible as a measurement precondition because the existing id discovery depends on its rows.
+
+Acceptance: `env -u CHATGPT_APP_E2E python3 -m pytest -q -p no:cacheprovider skills/chatgpt-app/scripts/tests` passed (102 passed, 3 skipped). No kept tests were added. The existing socket fixture now stubs the native HTTP bridge, which its composer transport simulator does not implement.
+
+Disposable checks passed for six-process admission, serialization through headers, rolling-minute accounting, shared server/fallback cooldowns, numeric/date/missing Retry-After, response-body preservation, cancellation before dispatch, owner-off refusal before app access, and fetch outcome propagation from another session's cooldown.
+
+Real-app verification: the existing `test_e2e_two_cases.py` and `test_e2e_reply.py` passed together (3 passed in 580.07 seconds), with a disposable helper keeping the sidebar visible and pytest's `--basetemp` pointing into worker scratch. Receipts: every-shape send `6ae088d4-3470-83ee-81d2-8c1ff89b79b4`; 6,844-character send `6ae0893f-14dc-83e8-a6d1-7d4f11a1208c`; three-turn reply rally `6ae089b9-66b8-83e8-bd9b-4da05b7d42c1`, including a 5,878-character reply. All prompts were fetched and compared exactly.
+
+An initial live run incorrectly relocated the runtime lifecycle locks by setting TMPDIR. It stopped with exit 11 after issuing `6ae087a0-158c-83e8-b128-41182afdea21`; that id was preserved and subsequently fetched as one settled turn. The corrected run preserved the normal runtime lock directory and used pytest's `--basetemp` for its artifacts. A proposed failure-record body is in the worker scratch report material; allocating a new failure path requires controller ownership outside this row's Owned paths.
+
 ## Source text
 
 # Too many requests to ChatGPT
