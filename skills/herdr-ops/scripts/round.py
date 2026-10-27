@@ -755,9 +755,9 @@ def prepare_retry(args, record, save):
                 raise Refusal({"code": "infrastructure_hold", "message": "recovery observation overlaps an outage or sleep"}, F.INFRASTRUCTURE_HELD)
     record.setdefault("retries", []).append({"stage": record["stage"], "error": record.get("error"),
         "writer": dict(record["writer"]), "reviewer": dict(record["reviewer"]), "at": C.now_iso()})
-    if not infrastructure_retry and not record.get("reboot_recovery", {}).get("unspent_retry"):
+    unspent = record.get("reboot_recovery", {}).pop("unspent_retry", None)
+    if not infrastructure_retry and not unspent:
         record["retry_count"] = 1
-    record.get("reboot_recovery", {}).pop("unspent_retry", None)
     record["stop_state"] = None
     record.pop("exit_code", None)
     save()  # spend the single retry durably before any external action
@@ -782,9 +782,9 @@ def prepare_retry(args, record, save):
                                     _dt.datetime.fromisoformat(live["created_at"].replace("Z", "+00:00")).timestamp())
         else:
             cleanup_retry(record, ledger)
-            if infrastructure_retry:
-                # The held dispatch stays recorded and the retry count is
-                # unchanged, so only a new name avoids dispatch_unknown.
+            if infrastructure_retry or unspent:
+                # The held or pre-reboot dispatch stays recorded and the retry
+                # count is unchanged, so only a new name avoids its refusal.
                 record[role].pop(dispatch_name_key(record), None)
     if record["stage"].startswith(("wait_", "deliver_")):
         role = record["stage"].split("_", 1)[1]
