@@ -99,6 +99,16 @@ Owned paths re-derived on readmission: The Acceptance probe called admit without
 
 Reconciliation 4a30a27adce6953c70675939986c4a4c7b47c266 t-ah-20261020-040111 CONTINUE: Lane 040111-1 was abandoned 2026-10-25 and the Acceptance probe and Owned paths were re-derived on main (91666c6e, 4a30a27a); reopen for a new lane on the owner's word to land it first.
 
+Lane 040111-2: admission compares the original Owned paths bullets, including
+annotated bullets, with the derived list before replacing the section or
+creating the queue lock. A refusal names every dropped path and says to name
+each in Scope. Ownership derivation is unchanged. The supplied Acceptance
+passes against commit 6233cdd2. Disposable probes reproduced the previous silent
+drop and checked refusal without filesystem changes, multiple dropped paths,
+readmission, absent/empty/subset/complete lists, annotated bullets, escaped
+filenames and opaque Source text. The existing failure guards pass (36 tests),
+and the TODO validator passes. No kept tests, TODO edits or decisions were added.
+
 ## Source text
 
 # Admit refuses hand-written owned paths that Scope does not name
