@@ -97,6 +97,8 @@ Do not add kept tests.
 
 Owned paths re-derived on readmission: The Acceptance probe called admit without --investigation, which main now requires for a new Spec, so it failed on the landing candidate of lane 040111-1 before reaching the behaviour it checks. That lane's work is kept on branch keep/040111-1 at 02d91aec (net of a commit and its revert).
 
+Reconciliation 4a30a27adce6953c70675939986c4a4c7b47c266 t-ah-20261020-040111 CONTINUE: Lane 040111-1 was abandoned 2026-10-25 and the Acceptance probe and Owned paths were re-derived on main (91666c6e, 4a30a27a); reopen for a new lane on the owner's word to land it first.
+
 ## Source text
 
 # Admit refuses hand-written owned paths that Scope does not name
