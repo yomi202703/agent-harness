@@ -2563,12 +2563,22 @@ def fetch_read_retries():
 def fetch_timeout_code():
     retry = getattr(main, "fetch_reads", None)
     return 12 if (retry is not None and retry.status == 429
-                  or shared_http_wait() > 0) else 11
+                  or shared_http_wait(rate_limited=True) > 0) else 11
 
 
-def shared_http_wait():
-    return max([0] + [bridge.rate_limited_until - time.time()
-                      for bridge in [*_http_bridges.values(), *_retired_bridges]])
+def shared_http_wait(rate_limited=False):
+    """Seconds before this process's gate admits again.
+
+    The page asks its newest controller, so another process's pump may have
+    answered this one's 429: the shared state holds every cooldown.
+    """
+    local = [bridge.rate_limited_until - time.time()
+             for bridge in [*_http_bridges.values(), *_retired_bridges]]
+    if not local:
+        return 0  # Never gated a request; the shared state is not this caller's.
+    wait, status = cdp.RequestGate().cooldown()
+    shared = wait if status == 429 or not rate_limited else 0
+    return max([0, shared] + local)
 
 
 def app_get(ws, route, conv):

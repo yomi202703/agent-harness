@@ -67,6 +67,15 @@ class RequestGate:
         self.directory = state_dir or REQUEST_STATE_DIR
         os.makedirs(self.directory, mode=0o700, exist_ok=True)
 
+    def cooldown(self):
+        """Seconds left in the shared cooldown, and the status that set it."""
+        try:
+            with open(os.path.join(self.directory, "requests.json"), encoding="utf-8") as handle:
+                state = json.load(handle)
+        except (FileNotFoundError, ValueError):
+            return 0, None
+        return max(0, state["blocked_until"] - time.time()), state.get("cooldown_status")
+
     def exchange(self, message):
         path = os.path.join(self.directory, "requests.json")
         with open(os.path.join(self.directory, "requests.lock"), "a+") as lock:
@@ -185,6 +194,12 @@ class RequestBridge:
             self.ws._send_frame(json.dumps({"id": self.ws._id,
                 "method": "Runtime.evaluate", "params": {"expression": expression}}))
 
+    def report(self, kind, delay):
+        now = time.monotonic()
+        if now - self.reported_at >= 5:
+            self.reported_at = now
+            print(f"chatgpt-app: shared HTTP {kind}; {delay:.1f}s remaining", file=sys.stderr)
+
     def beat(self):
         # A late answer is not a lost controller: while these beats arrive the
         # page waits for the pump instead of requesting without admission.
@@ -193,6 +208,11 @@ class RequestBridge:
         try:
             while self.thread.is_alive():
                 self.send(expression)
+                # The page asks its newest controller, which may be another
+                # process: this caller still learns how long the cooldown lasts.
+                wait, _status = self.gate.cooldown()
+                if wait:
+                    self.report("cooldown", wait)
                 time.sleep(GATE_BEAT_S)
         except OSError:
             pass
@@ -217,12 +237,9 @@ class RequestBridge:
                 if result.get("status") == 429 and result.get("cooldown"):
                     delay = result["cooldown"] if message["event"] == "headers" else wait
                     self.rate_limited_until = max(self.rate_limited_until, time.time() + delay)
-                now = time.monotonic()
-                if (wait >= 0.5 or result.get("cooldown")) and now - self.reported_at >= 5:
-                    self.reported_at = now
-                    delay = result.get("cooldown") if message["event"] == "headers" else wait
-                    print(f"chatgpt-app: shared HTTP {'cooldown' if result.get('cooldown') else 'limit'}; "
-                          f"{delay:.1f}s remaining", file=sys.stderr)
+                if wait >= 0.5 or result.get("cooldown"):
+                    self.report("cooldown" if result.get("cooldown") else "limit",
+                                result.get("cooldown") if message["event"] == "headers" else wait)
                 self.send("globalThis.__chatgptHttpGate?.answer(" +
                           json.dumps(message["call"]) + "," + json.dumps(result) + ")")
         except (OSError, ValueError, KeyError, TypeError):
