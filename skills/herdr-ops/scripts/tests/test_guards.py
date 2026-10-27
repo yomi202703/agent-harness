@@ -86,7 +86,7 @@ def isolated(monkeypatch, tmp_path):
     monkeypatch.setenv('HERDR_WORKSPACE_ID', 'guard-workspace')
     monkeypatch.setenv('HERDR_OPS_TRACE', str(tmp_path / 'trace.jsonl'))
     monkeypatch.setenv('HERDR_OPS_RUNS_ROOT', str(tmp_path / 'runs'))
-    # The machine's own outages, sleeps and reboots never decide a guard.
+    # The machine's live infrastructure monitor must not decide a guard's verdict.
     monkeypatch.setenv('AGENT_HARNESS_INFRA_STATE_DIR', str(tmp_path / 'infrastructure'))
 
 
@@ -922,14 +922,19 @@ def test_row_admission_and_independent_sequential_review(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize('disposition', ['fixed', 'already resolved', 'wrong', 'out of scope'])
 def test_closed_handed_items_do_not_reach_the_next_round(monkeypatch, tmp_path, disposition):
-    """d-ah-20261016-190818: verify handed items and retire explicit closures."""
+    """Retire verified closures; t-ah-20261024-034149 requires a passing test for wrong."""
     closed_text = '- [minor] src/closed.py:1 The handed defect.'
     open_text = '- [minor] src/open.py:2 An independent open defect.'
     previous = [dict(round=1, findings=[], open_items=[
         dict(source='outside', finding=closed_text), dict(source='outside', finding=open_text)]),
         dict(round=2, findings=[], open_items=[dict(source='reviewer', finding=closed_text,
              same_theme_as='1:1', label='left_behind')])]
-    closure = dict(id='2:1', disposition=disposition, reason='Verified on the current branch.')
+    reason = 'Verified on the current branch.'
+    closure = dict(id='2:1', disposition=disposition, reason=reason)
+    if disposition == 'wrong':
+        test = '_dev/explore/test_handed_defect.py'
+        reason = 'test ' + test + ' passed: ' + reason
+        closure.update(reason=reason, test=test)
     completed = dict(round=3, findings=[], open_items=[], closed_items=[closure])
     assert {row['id'] for row in ROUND.prior_findings(previous + [completed])} == {'1:2'}, \
         'a closed handed item and its earlier occurrence must not be handed back'
@@ -941,14 +946,17 @@ def test_closed_handed_items_do_not_reach_the_next_round(monkeypatch, tmp_path, 
                                                  same_theme_as='2:1', label='introduced')])
     assert {row['id'] for row in ROUND.prior_findings(previous + [introduced])} == {'1:2', '3:1'}
 
-    report = ('verdict: ok\nclosed: 2:1 ' + disposition + ': Verified on the current branch.\n').encode()
+    report = ('verdict: ok\nclosed: 2:1 ' + disposition + ': ' + reason + '\n').encode()
     summary = V.parse_report(report, {'1:1', '1:2', '2:1'})
     assert summary['closed_items'] == [closure] and not summary['left_behind']
     for invalid in ['closed: 9:1 fixed: Unknown id.', 'closed: 2:1 fixed:',
-                    'closed: 2:1 unsupported: No such disposition.']:
+                    'closed: 2:1 unsupported: No such disposition.',
+                    'closed: 2:1 wrong: Verified on the current branch.',
+                    'closed: 2:1 wrong: test tests/test_handed_defect.py passed: No crash.',
+                    'closed: 2:1 wrong: test _dev/explore/test_handed_defect.py failed: A crash.']:
         rejected = V.parse_report(('verdict: ok\n' + invalid).encode(), {'2:1'})
         assert not rejected['closed_items'] and rejected['rejected_closures'] == [2], 'a lost closure is visible'
-    dashed = V.parse_report(('verdict: ok\n- closed: 2:1 ' + disposition + ': Verified on the current branch.\n').encode(), {'2:1'})
+    dashed = V.parse_report(('verdict: ok\n- closed: 2:1 ' + disposition + ': ' + reason + '\n').encode(), {'2:1'})
     assert dashed['closed_items'] == [closure] and not dashed['rejected_closures']
     with pytest.raises(V.Malformed, match='same root left_behind'):
         V.parse_report(report + (closed_text + ' same_theme_as: 2:1 left_behind\n').encode(), {'2:1'})
@@ -1258,7 +1266,10 @@ def test_controller_answers_resume_the_same_round_and_reach_the_worker(monkeypat
         return subprocess.CompletedProcess(argv, 0, json.dumps({'result': finished}), '')
     monkeypatch.setattr(driver, 'call', call)
     landed = []
-    monkeypatch.setattr(driver, 'landing', lambda *args: landed.append(args))
+    def landing(lane, state, *args):
+        landed.append((lane, state, *args))
+        state.update(state='landing')
+    monkeypatch.setattr(driver, 'landing', landing)
     driver.drive_loop('guard-1', state)
     assert len(calls) == 2 and landed
     expected = words if recipient == 'session' else C.OWNER_WORDS + words

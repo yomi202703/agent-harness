@@ -324,3 +324,8 @@ until the owner answers.
 5. A lane in a repository whose `.gitignore` does not ignore `_dev/explore/`
    would see kept tests as untracked, dirty files. This Spec covers only
    repositories that ignore it, as this one does.
+
+## Execution notes
+
+Reconciliation a71e7d15c062f9625bf0d706caa02d7bee7b64e1 t-ah-20261024-034149 DONE: Landed 034149-1 at 7b1c6b6a8d77b94bdc17698445e9b13dd2d3bcb8
+

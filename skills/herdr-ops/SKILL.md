@@ -35,6 +35,15 @@ reporting in this session.
   open or closed. Decide whether a defect remains, a fix introduced a new
   defect, or an earlier defect moved. Choose the reason for closing an item
   and the next approach for one that remains.
+- The fixing reviewer takes a spec mismatch (code against a cited Spec or
+  contract passage) as correct and fixes it without a test. It decides a bug,
+  handed or from its own search, by a reproducing test under `_dev/explore/`:
+  a failing test means fix and rerun; a passing one closes the item with
+  `closed: R:I wrong: test <path> passed: <reason>`. A test that caught a real
+  defect stays under `_dev/explore/kept-tests/` until the lane closes; every
+  later fixing reviewer runs every kept test, and a failing kept test is a
+  finding to fix. At lane close a kept test goes with the worktree, and
+  reaches main only as a regression guard with its line in `EVIDENCE.jsonl`.
 - Handle exhausted rows and repeated findings within session authority.
   Change your own scoping and approach when an earlier defect is still
   present; report any real defect left behind in plain words. Choose further

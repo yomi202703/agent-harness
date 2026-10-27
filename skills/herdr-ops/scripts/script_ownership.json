@@ -1,7 +1,7 @@
 {
   "skill": "herdr-ops",
   "status": "reviewed-clear",
-  "reviewed_sha256": "f30b8c46dff12052f8ae642d5034e4c3158c665920f552ec0ab923d8a5a5b09f",
+  "reviewed_sha256": "dcf83db1d53d0b4a57c5699460d236adbe916abef554bf34f26591b92be7a739",
   "caller_choices": [
     "Choose whether visible, resumable delegation fits the task; delegate inspection, implementation, retries and tests while retaining session judgment and reporting.",
     "Choose assignments, scope, reader/writer role, worker family and a bare worker, full round or orchestra.",
