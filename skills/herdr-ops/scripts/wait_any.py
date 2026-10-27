@@ -86,16 +86,18 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
                 return True
             return False
 
-        if result_ready():
-            continue
-        if P.predates_reboot(entry):
+        def reboot_hold(prefix, target):
             if not worker.get("reboot_held"):
                 # Recovery clears the hold, so each later reboot is a new episode.
                 worker["reboot_episode"] = worker.get("reboot_episode", 0) + 1
-                add(entry, f"reboot:{worker['reboot_episode']}", "infrastructure_hold", {
-                    "code": "reboot_recovery", "target": entry.get("pane_id"),
-                    **F.fields(F.INFRASTRUCTURE_HELD)})
+                add(entry, f"{prefix}:{worker['reboot_episode']}", "infrastructure_hold", {
+                    "code": "reboot_recovery", "target": target, **F.fields(F.INFRASTRUCTURE_HELD)})
                 worker["reboot_held"] = True
+
+        if result_ready():
+            continue
+        if P.predates_reboot(entry):
+            reboot_hold("reboot", entry.get("pane_id"))
             ingest()  # the cursor has advanced; a held worker's questions stay durable
             continue
         # Pre-lifecycle ledgers observed panes even when started was false.
@@ -148,12 +150,7 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
                 and not P.matches_agent(entry, agent)):
             # Only another agent answering in the restored pane is a binding
             # conflict; a transient call or an exit is judged as for any worker.
-            if not worker.get("reboot_held"):
-                worker["reboot_episode"] = worker.get("reboot_episode", 0) + 1
-                add(entry, f"reboot-binding:{worker['reboot_episode']}", "infrastructure_hold", {
-                    "code": "reboot_recovery", "target": target,
-                    **F.fields(F.INFRASTRUCTURE_HELD)})
-                worker["reboot_held"] = True
+            reboot_hold("reboot-binding", target)
             continue
         observed_at = time.time()
         worker["observed_at"] = observed_at
