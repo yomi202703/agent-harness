@@ -388,6 +388,12 @@ class Controller:
         evidence = item.get("evidence", {})
         if kind is None and evidence.get("exit_code") == 2 and evidence.get("stop_state") == "exhausted":
             return "exhausted"
+        # A round.py refusal parked with no record carries its terminal stop
+        # only inside the refusal envelope.
+        refusal = evidence.get("refusal") or {}
+        if (kind is None and evidence.get("exit_code") == 2
+                and (refusal.get("error") or {}).get("stop_state") == "terminal"):
+            return "terminal"
         return kind
 
     def actionable(self, state):
