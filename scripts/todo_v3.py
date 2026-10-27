@@ -1923,7 +1923,10 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     if not registered:
         completed_investigation(root, investigation)
     original = file_text(root, path)
-    paths = derived_owned_paths(root, ownership_text(original))
+    try:
+        paths, underived = derived_owned_paths(root, ownership_text(original)), None
+    except V3Error as error:
+        paths, underived = [], error
     # Inspect the original bullets, including annotated ones, before replacing
     # them. Refuse before the queue lock or any admission writes are created.
     # A listed spelling such as ./name still names its file; the old list is
@@ -1941,6 +1944,8 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         if dropped:
             raise V3Error("Owned paths missing from the derived list: " + ", ".join(dropped)
                           + "; name each path in Scope")
+    if underived:
+        raise underived
     # The default is prepared in memory; only the allocated id is published.
     prepared = execution_header(original, paths=paths,
                                 acceptance=acceptance or placeholder("PENDING"))
