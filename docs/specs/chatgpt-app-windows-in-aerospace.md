@@ -75,6 +75,8 @@ Acceptance adjusted on the owner's word 「書き換えてOK」 (2026-10-28): th
 - Acceptance passed with all four ports running: pids 32026/32387/32768/33144 had AeroSpace windows 42240/42249/42258/42267 respectively, one chat target each. All 387 startup/check focus samples matched the original frontmost application; workspace stayed 1. The probe closed its own four instances. An earlier fleet probe was interrupted when an independently started instance exited; it closed only its own instances before retrying.
 - `agent.py verify --area other`: 102 passed, 3 opt-in conversation tests skipped. Disposable checks covered 16 managed launch combinations and the existing no-focus source assertions; `git diff --check` passed. No kept tests added, no conversations sent, and no AeroSpace/switcher configuration changed.
 
+Reconciliation da7f9f4eb24be54f88af3e058b0142a4a6cc18cd t-ah-20261020-043104 DONE: Landed 043104-2 at 79d03eb2b7b74b8168f8a6e6e2192b0cd07eee3e
+
 ## Source text
 
 「この2つ（窓が AeroSpace の外に出る件と、補助プロセスがたまる件）を TODO にします」
