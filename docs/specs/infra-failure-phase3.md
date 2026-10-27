@@ -109,6 +109,8 @@ controller recovery handoff. No kept tests were added. The controller's landing
 continuation is main's: it continues only when sent back with `--rejoin-main`.
 No live machine reboot was performed.
 
+Reconciliation 1a6de45150883f179d8428a95432416238cef84a t-ah-20261020-034711 DONE: Landed 034711-2 at e8e737d5129391fabd36045817a77ec3c81e39bc
+
 ## Source text
 
 # Rounds survive a Mac reboot (Phase 3)
