@@ -73,10 +73,9 @@ def owned_tab(entry, tab):
         return False
     observed = C.run_herdr(["agent", "get", pane], LIST_TIMEOUT_S)
     agent = (observed.get("json", {}).get("result") or {}).get("agent") or {}
-    if entry.get("restored_session"):
-        # A restored session has no shell/PID fallback on this boot.
-        return (P.binding(entry, agent) if observed.get("exit") == 0 else
-                None if F.observation(observed) == F.TRANSIENT_FAILURE else False)
+    if entry.get("restored_session") and observed.get("exit") == 0 and agent:
+        # A restored pane may now hold another agent, dead or not: only its session binds it.
+        return P.binding(entry, agent)
     if observed.get("exit") == 0 and agent:
         bound = P.binding(entry, agent)
         if bound is not False:
