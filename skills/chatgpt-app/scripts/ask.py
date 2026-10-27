@@ -630,6 +630,8 @@ def connect(target):
 
 
 _http_bridges = {}
+# Several missed beats (cdp.GATE_BEAT_S) mean the controlling process is gone.
+GATE_STALE_MS = 5000
 
 
 def install_http_gate(ws, url):
@@ -702,7 +704,10 @@ def install_http_gate(ws, url):
             });
             gate.pending.delete(call);
             if (result === null) {
-              gate.bindings = gate.bindings.filter(n => n !== name);
+              // A slow pump still beats; only a controller gone silent is dropped.
+              const beat = globalThis.__chatgptGateBeats?.[name];
+              if (!(Date.now() - beat < ARGS.stale_ms))
+                gate.bindings = gate.bindings.filter(n => n !== name);
               continue;
             }
             if (result.error) throw Error(result.error);
@@ -766,7 +771,8 @@ def install_http_gate(ws, url):
       }
       gate.bindings.push(ARGS.binding);
       return {installed: true};
-    })()""" % json.dumps({"urls": urls, "binding": bridge.name})
+    })()""" % json.dumps({"urls": urls, "binding": bridge.name,
+                         "stale_ms": GATE_STALE_MS})
     # A full navigation replaces the renderer, not the binding or its pump.
     # Reinstall before the new document's application scripts execute.
     registered = ws.cmd("Page.addScriptToEvaluateOnNewDocument", {"source": expression})

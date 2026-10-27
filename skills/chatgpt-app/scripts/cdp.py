@@ -50,6 +50,8 @@ REQUEST_INTERVAL_S = 60 / REQUESTS_PER_MINUTE
 RATE_LIMIT_FALLBACK_S = 60
 # The app's own stream gives up on headers after 60 s (initialOpenTimeoutMs).
 ACTIVE_LEASE_S = 60
+# The page drops a controller whose last beat is older than ask.py's GATE_STALE_MS.
+GATE_BEAT_S = 1
 
 
 class RequestGate:
@@ -169,8 +171,28 @@ class RequestBridge:
         if "error" in reply:
             self.ws.drop()
             raise CDPError("cannot install the ChatGPT HTTP admission binding")
+        self.sending = threading.Lock()
         self.thread = threading.Thread(target=self.pump, daemon=True)
         self.thread.start()
+        threading.Thread(target=self.beat, daemon=True).start()
+
+    def send(self, expression):
+        with self.sending:
+            self.ws._id += 1
+            self.ws._send_frame(json.dumps({"id": self.ws._id,
+                "method": "Runtime.evaluate", "params": {"expression": expression}}))
+
+    def beat(self):
+        # A late answer is not a lost controller: while these beats arrive the
+        # page waits for the pump instead of requesting without admission.
+        expression = ("(globalThis.__chatgptGateBeats ??= {})[" +
+                      json.dumps(self.name) + "] = Date.now()")
+        try:
+            while self.thread.is_alive():
+                self.send(expression)
+                time.sleep(GATE_BEAT_S)
+        except OSError:
+            pass
 
     def pump(self):
         # The page calls the binding whenever it requests, so a deadline that
@@ -198,11 +220,8 @@ class RequestBridge:
                     delay = result.get("cooldown") if message["event"] == "headers" else wait
                     print(f"chatgpt-app: shared HTTP {'cooldown' if result.get('cooldown') else 'limit'}; "
                           f"{delay:.1f}s remaining", file=sys.stderr)
-                self.ws._id += 1
-                expression = ("globalThis.__chatgptHttpGate?.answer(" +
-                              json.dumps(message["call"]) + "," + json.dumps(result) + ")")
-                self.ws._send_frame(json.dumps({"id": self.ws._id,
-                    "method": "Runtime.evaluate", "params": {"expression": expression}}))
+                self.send("globalThis.__chatgptHttpGate?.answer(" +
+                          json.dumps(message["call"]) + "," + json.dumps(result) + ")")
         except (OSError, ValueError, KeyError, TypeError):
             self.ws.drop()  # The page refuses requests if its binding loses the pump.
 
