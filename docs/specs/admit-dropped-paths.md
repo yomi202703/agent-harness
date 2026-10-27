@@ -113,6 +113,11 @@ Review fix ada8172d: listed paths are compared by spelling (./name names its
 file) rather than validated as globs, so a listed ./ spelling of a derived
 file no longer fails with a normalization error.
 
+Review fix 6b293e04: on readmission only bullets absent from the committed
+Spec are checked, so readmission still narrows a migrated `**` list or an
+earlier derived list (todo-v3.md 2.3, 2.6); uncommitted hand-added bullets
+are still refused.
+
 ## Source text
 
 # Admit refuses hand-written owned paths that Scope does not name
