@@ -82,6 +82,14 @@ and a monitor appearing during shutdown. No kept tests were added. The initial
 Acceptance attempt met its port-in-use precondition; the successful retry ran
 after the port cleared.
 
+The contract command `python3 scripts/todo_v3.py acceptance --row
+t-ah-20261020-043109` also passed. An intervening run failed its aggregate orphan
+count check (113 to 115) while other managed instances were launching and
+quitting. The successful contract run was observed by process identity: its new
+port-9339 app (33965) and monitor (34050) exited; a monitor belonging to an
+already-running port-9339 app was preserved. The aggregate count measures all
+instances on this shared machine, so concurrent lifecycle activity can affect it.
+
 ## Source text
 
 「この2つ（窓が AeroSpace の外に出る件と、補助プロセスがたまる件）を TODO にします」
