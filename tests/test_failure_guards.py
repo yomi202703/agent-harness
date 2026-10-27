@@ -2,6 +2,7 @@
 
 Each test is red on the failure as it happened and green once the premise holds.
 """
+import argparse
 import importlib.util
 import json
 import os
@@ -411,6 +412,35 @@ def test_investigate_takes_owner_words_only_from_human_entries(tmp_path):
             inv.check_owner_words(transcript, ['WORDS'])
     transcript.write_text(investigate_line(command, origin={'kind': 'human'}) + '\n')
     inv.check_owner_words(transcript, ['WORDS'])
+
+
+def test_investigate_snapshots_uncommitted_specs_and_earlier_owner_words(tmp_path):
+    # f-ah-20261028-033905: the reader cloned HEAD, which lacked the earlier Spec the owner's words named.
+    inv = load('scripts/investigate.py', 'investigate_snapshot_guard')
+    repo = tmp_path / 'repo'
+    (repo / 'docs/specs').mkdir(parents=True)
+    git = lambda *a: subprocess.run(['git', *a], cwd=repo, check=True, capture_output=True, text=True).stdout
+    git('init', '-q', '-b', 'main')
+    (repo / '.gitignore').write_text('_dev/explore/\n')
+    git('add', '.gitignore')
+    git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--no-verify', '-m', 'base')
+    head = git('rev-parse', 'HEAD').strip()
+    (repo / 'docs/specs/old.md').write_text('# earlier Spec\n')
+    earlier = repo / '_dev/explore/old'
+    earlier.mkdir(parents=True)
+    (earlier / 'brief.md').write_text("# Owner's words (verbatim)\n\nWORDS\n\n# Checked observations\n\n[]")
+    (earlier / 'owner-answers.md').write_text("# Owner's answers (verbatim)\n\nANSWER")
+    command = '<command-name>/investigate</command-name><command-args>NEW</command-args>'
+    transcript = tmp_path / 't.jsonl'
+    transcript.write_text(investigate_line(command, origin={'kind': 'human'}) + '\n')
+    (tmp_path / 'obs.json').write_text('[]')
+    args = argparse.Namespace(name='new', owner_words=['NEW'], observations=tmp_path / 'obs.json',
+                              transcript=transcript, dry_run=True)
+    commit = inv.brief(args, repo)['commit']
+    assert git('show', f'{commit}:docs/specs/old.md') == '# earlier Spec\n'
+    words = git('show', f'{commit}:_dev/owner-words/old.md')
+    assert 'WORDS' in words and 'ANSWER' in words
+    assert git('rev-parse', 'HEAD').strip() == head and git('status', '--porcelain', '-uno') == ''
 
 
 def test_rounds_judge_a_lane_from_where_it_last_joined_main(tmp_path, monkeypatch):
