@@ -91,6 +91,8 @@ class RequestGate:
                     os.kill(active["pid"], 0)
                 except ProcessLookupError:
                     lost = True
+                except PermissionError:
+                    pass  # The pid now belongs to another user; the lease decides.
                 if lost:
                     state["active"] = active = None
                     if now + RATE_LIMIT_FALLBACK_S > state["blocked_until"]:
