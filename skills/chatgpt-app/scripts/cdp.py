@@ -146,7 +146,13 @@ class RequestGate:
                            starts[-1] + REQUEST_INTERVAL_S - now if starts else 0,
                            starts[full - 1] + 60 - now if full > 0 else 0)
                 full_active = len(state["active"]) >= MAX_ACTIVE
-                if active:
+                if active and state["blocked_until"] > now:
+                    # Its first answer reached the page late, and a 429 has
+                    # come since: the undispatched permit waits it out too.
+                    state["active"].remove(active)
+                    result = {"wait": state["blocked_until"] - now, "cooldown": True,
+                              "status": state.get("cooldown_status")}
+                elif active:
                     pass  # This permit's answer reached the page late; it asks again.
                 elif full_active or wait:
                     result = {"wait": max(wait, 0.1) if full_active else wait,
