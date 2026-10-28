@@ -7,12 +7,13 @@ spawns a writer on the row; every round then spawns a fixing reviewer as a
 writer in the lane worktree, only after the previous pane is closed, handed
 the previous round's open items. No round after the first spawns a writer.
 The read-only outside check (outside_check.py: bare Opus in odd loop rounds,
-a shell-less Codex in even ones) then judges the reviewer's last commit, and the row's
+a shell-less Codex in even ones) then judges the reviewer's last commit; a check
+with no findings is repeated there by the other family. The row's
 acceptance runs on that same commit. A round's open items are the outside
 findings, each failing acceptance test with its output, and every finding the
 reviewer reported unfixed; they go to the next round's reviewer. Done (exit 0)
-only when, on one commit with a clean worktree, the outside check completed
-with no findings, acceptance passed and no item is open. An outside check
+only when, on one commit with a clean worktree, both families' outside checks
+completed with no findings, acceptance passed and no item is open. An outside check
 that did not complete or cannot be read stops the round with stop_state died,
 or infrastructure_hold when it overlaps a recorded outage or sleep, and spends
 no round: --retry resumes at the outside check on the same record.
@@ -1062,21 +1063,43 @@ def judged_base(worktree, base):
 
 
 def outside_check(args, record, save):
-    """R2 on the reviewer's last commit; a machinery error stops without spending a round."""
+    """R2 on the reviewer's last commit; a machinery error stops without spending a round.
+
+    A check with no findings is repeated on the same commit by the other
+    family, the client of the next loop round, so a round is done only when
+    both families found nothing there (d-ah-20261028-211649). record["outside"]
+    holds the last check with every check's findings; record["outside_checks"]
+    keeps each one so a --retry resumes at the check that is missing.
+    """
     commit = head_of(args.worktree)
     record["judged_commit"] = commit
     record["clean_before_check"] = not W.git(args.worktree, "status", "--porcelain").stdout.strip()
     save()
+    checks = [c for c in record.get("outside_checks", []) if c.get("complete") and c.get("commit") == commit]
     previous = record.get("outside") or {}
-    if previous.get("complete") and previous.get("commit") == commit:
-        return
+    if not checks and previous.get("complete") and previous.get("commit") == commit:
+        checks = [previous]  # judged before the confirming check existed
+    if not checks:
+        checks.append(one_outside_check(args, record, commit, loop_round(record)))
+        record["outside_checks"] = checks
+        save()
+    if not checks[0]["findings"] and len(checks) < 2:
+        checks.append(one_outside_check(args, record, commit, loop_round(record) + 1))
+        record["outside_checks"] = checks
+        save()
+    record["outside"] = dict(checks[-1], findings=[f for check in checks for f in check["findings"]],
+                             clients=[check.get("client") for check in checks])
+
+
+def one_outside_check(args, record, commit, client_round):
+    """One complete outside check on commit by client_round's client, else a refusal."""
     out_dir = Path(record["paths"]["directory"]) / f"outside-{len(record.get('outside_attempts', [])) + 1}"
     record.setdefault("outside_attempts", []).append(str(out_dir))
     try:
         result = call("outside_check.py", "--worktree", args.worktree, "--base",
                       judged_base(args.worktree, args.base),
                       "--commit", commit, "--row", args.row, "--unit", args.unit or "",
-                      "--round", loop_round(record), "--out-dir", out_dir,
+                      "--round", client_round, "--out-dir", out_dir,
                       "--timeout-ms", args.outside_timeout_ms)
     except Refusal as exc:
         # A machinery error, never no findings: the round stops died and is not
@@ -1089,7 +1112,7 @@ def outside_check(args, record, save):
         refuse("outside_unreadable", "the outside check's result is not a complete answer on the judged commit",
                "Fix the cause, then --retry this round once; it resumes at the outside check.",
                F.TRANSIENT_FAILURE)
-    record["outside"] = result
+    return result
 
 
 def run_acceptance(command, worktree, timeout_s):
