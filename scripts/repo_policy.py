@@ -110,8 +110,10 @@ def enabled(root):
     # setting is corrupt. The common hooks installation is independent evidence.
     if committed(root) is not None:
         return True
-    hook_path = git(root, 'config', '--local', '--get', 'core.hooksPath', check=False).stdout.decode().strip()
-    return bool(hook_path and Path(hook_path).name == 'git-hooks')
+    # `install` records its root; another project's own scripts/git-hooks is
+    # not an installation of this policy.
+    return bool(git(root, 'config', '--local', '--get', 'agent-harness.installRoot',
+                    check=False).stdout.strip())
 
 
 def settings(root, required=False):
@@ -438,6 +440,20 @@ def install(root):
     return wiring(root)
 
 
+def introduced(root, config, old, new, ref):
+    """Whether a local ref update makes a new commit rather than moving to one.
+
+    A reset or rewind to the ref's own history, fetched remote history, or
+    another branch created at an existing commit makes no new direct commit.
+    Main still judges a commit taken from a local-only branch.
+    """
+    if ref == 'refs/heads/' + config['main_branch']:
+        held = ['--remotes'] + ([old] if old != ZERO else [])
+    else:
+        held = ['--all']
+    return bool(value(root, 'rev-list', '-n', '1', new, '--not', *held))
+
+
 def hook(root, event, arguments):
     if event == 'reference-transaction':
         updates = sys.stdin.read()
@@ -455,7 +471,7 @@ def hook(root, event, arguments):
                 if len(fields) != 3:
                     raise PolicyError('invalid reference transaction')
                 old, new, ref = fields
-                if not ref.startswith('refs/heads/') or new == ZERO:
+                if not ref.startswith('refs/heads/') or new == ZERO or not introduced(root, config, old, new, ref):
                     continue
                 parents = value(root, 'rev-list', '--parents', '-n', '1', new).split()[1:]
                 evaluate(root, parents[0] if parents else None, new, config,
