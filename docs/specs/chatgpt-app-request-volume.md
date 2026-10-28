@@ -148,6 +148,10 @@ Round 10 (2026-10-28, fixing review):
 - The host's 401 token refresh works again under the gate (the host resends unless `retry` is `never`, app.asar). The wrapper sends first with `retry: never` and sends a 401 the caller allowed again under a fresh id and a permit counting two starts. A wire-admitted fetch keeps its options and counts two starts unless it says `retry: never`. This supersedes the round-1 note that native 401 retries are disabled.
 - Acceptance passed (102 passed, 3 skipped). The real-app e2e tests and request counts were not rerun this round.
 
+Round 11 (2026-10-28, fixing review):
+
+- A permit counting two starts now stamps its second start at its headers or cancel, the latest moment the host's unseen 401 resend can have left; both were stamped at the first dispatch, so a late resend escaped the rolling minute and the next admission's one-second spacing. Acceptance passed (102 passed, 3 skipped). The real-app e2e tests and request counts were not rerun this round.
+
 ## Source text
 
 # Too many requests to ChatGPT
