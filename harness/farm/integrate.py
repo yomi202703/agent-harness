@@ -1119,7 +1119,8 @@ def committed_landing(repo, args, lane, head, number, row):
 def publish_answer(repo, config, answer_commit):
     policy = repo_policy()
     branch = git(repo, 'symbolic-ref', '--quiet', '--short', 'HEAD').strip()
-    if branch != config['main_branch'] or git(repo, 'status', '--porcelain').strip():
+    # Untracked drafts touch neither the fast-forward push nor the record.
+    if branch != config['main_branch'] or git(repo, 'status', '--porcelain', '--untracked-files=no').strip():
         raise ValueError('publish-answer: configured local main must be clean')
     local = main_head(repo)
     remote = fetch_main(repo, config)
@@ -1235,10 +1236,9 @@ def pr_land(repo, lane, args):
             if not pr.get('merged'):
                 if remote_main(repo, config) != checked['base']:
                     raise ValueError('remote main changed immediately before merge; candidate invalidated')
-                # Persist before issuing the request: even a killed process
-                # cannot resend an ambiguous request on a subsequent retry.
-                if journal.get('merge_requested'):
-                    raise ValueError('previous merge request is ambiguous; PR remains open; inspect before retry')
+                # Persist before issuing the request. A retry after an earlier
+                # request reaches here only once the readback above showed the
+                # PR still open and unmerged on the unchanged tested base.
                 journal.update(stage='merge-requested', merge_requested=True)
                 save_pr_journal(path, journal)
                 stage = 'merge-requested'
@@ -1288,11 +1288,6 @@ def publication_ready(repo, config, head):
     if not baseline or not _is_ancestor(repo, baseline, head):
         raise ValueError('Phase 0 is not confirmed; owner must rewrite/scan/publish history, '
                          'then run repo_policy.py confirm-publication with all published refs')
-    records = _load('registry').read(_load('registry').registry_path(repo))
-    history = git(repo, 'log', '--first-parent', '--format=%s', 'refs/heads/' + config['main_branch']).splitlines()
-    for lane in ('040111-1', '040111-2', '160258-1'):
-        if not any(e.lane == lane and not e.is_open for e in records) or f'Merge lane {lane}' not in history:
-            raise ValueError(f'legacy migration {lane} must finish before PR publication')
 
 
 def _shared_pr_record(value):

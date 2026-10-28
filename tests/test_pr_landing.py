@@ -484,8 +484,13 @@ def test_partial_states_never_report_unqualified_success(pr_env, scenario, capsy
     if scenario in ('changed-tree', 'base-race'):
         assert 'merged but not verified' in error
     if scenario == 'ambiguous-open':
+        # A retry reads back the open, unmerged PR before one new request,
+        # and a still-unmerged result is again not a success.
         assert e.I.pr_land(e.repo, 'demo', e.args) != 0
-        assert len([a for a in json.loads(e.path.read_text())['calls'] if a[:2] == ['pr', 'merge']]) == 1
+        assert not e.closed
+        assert len([a for a in json.loads(e.path.read_text())['calls'] if a[:2] == ['pr', 'merge']]) == 2
+        update_state(e, no_merge=False, ambiguous=False)
+        assert e.I.pr_land(e.repo, 'demo', e.args) == 0
 
 
 def test_changed_base_invalidates_candidate_even_without_text_conflict(pr_env, monkeypatch):

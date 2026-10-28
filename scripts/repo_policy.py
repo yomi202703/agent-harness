@@ -88,20 +88,28 @@ def parse_config(raw):
     return c
 
 
+def committed(root):
+    """The first committed setting among HEAD, main and the other branches."""
+    refs = ['HEAD', 'refs/heads/main']
+    refs += git(root, 'for-each-ref', '--format=%(refname)', 'refs/heads',
+                'refs/remotes', check=True).stdout.decode().splitlines()
+    for ref in dict.fromkeys(refs):
+        if git(root, 'rev-parse', '--verify', ref, check=False).returncode == 0:
+            raw = blob(root, ref, CONFIG)
+            if raw is not None:
+                return raw
+    return None
+
+
 def enabled(root):
     if (Path(root) / CONFIG).exists() or (Path(root) / CONFIG).is_symlink():
         return True
     if blob(root, ':', CONFIG) is not None:
         return True
-    refs = ['HEAD', 'refs/heads/main']
     # Recover configured main from committed settings, even if the checkout
     # setting is corrupt. The common hooks installation is independent evidence.
-    refs += git(root, 'for-each-ref', '--format=%(refname)', 'refs/heads',
-                'refs/remotes', check=True).stdout.decode().splitlines()
-    for ref in dict.fromkeys(refs):
-        if git(root, 'rev-parse', '--verify', ref, check=False).returncode == 0:
-            if blob(root, ref, CONFIG) is not None:
-                return True
+    if committed(root) is not None:
+        return True
     hook_path = git(root, 'config', '--local', '--get', 'core.hooksPath', check=False).stdout.decode().strip()
     return bool(hook_path and Path(hook_path).name == 'git-hooks')
 
@@ -111,8 +119,16 @@ def settings(root, required=False):
         if required:
             raise PolicyError(f'repository is not configured: {CONFIG}')
         return None
+    path = Path(root) / CONFIG
+    head = git(root, 'rev-parse', '--verify', 'HEAD', check=False).returncode == 0
+    if (not path.exists() and not path.is_symlink() and blob(root, ':', CONFIG) is None
+            and (not head or blob(root, 'HEAD', CONFIG) is None)):
+        # A checkout that predates the setting (an older lane) never held it:
+        # enforce the committed setting instead of opting out or refusing.
+        raw = committed(root)
+        if raw is not None:
+            return parse_config(raw)
     try:
-        path = Path(root) / CONFIG
         if not path.stat().st_mode & 0o444:
             raise OSError('setting has no read permission')
         config = parse_config(path.read_bytes())
@@ -120,10 +136,10 @@ def settings(root, required=False):
         raise PolicyError(f'enabled repository requires readable {CONFIG}: {e}') from e
     # Working-tree edits cannot silently change which branch or paths a
     # pending commit is judged under. Settings take effect when committed.
-    if git(root, 'rev-parse', '--verify', 'HEAD', check=False).returncode == 0:
-        committed = blob(root, 'HEAD', CONFIG)
-        if committed is not None:
-            return parse_config(committed)
+    if head:
+        raw = blob(root, 'HEAD', CONFIG)
+        if raw is not None:
+            return parse_config(raw)
     return config
 
 
@@ -262,10 +278,13 @@ def evaluate(root, old, new, config, message=None, direct=False, staged=False):
 
 def staged(root, config, message=None):
     proposed = value(root, 'write-tree')
-    if blob(root, proposed, CONFIG) is None:
-        raise PolicyError(f'enabled repository requires staged {CONFIG}')
-    parse_config(blob(root, proposed, CONFIG))
     old = value(root, 'rev-parse', 'HEAD') if git(root, 'rev-parse', '--verify', 'HEAD', check=False).returncode == 0 else None
+    if blob(root, proposed, CONFIG) is None:
+        # Only a checkout whose parent also predates the setting may omit it.
+        if old is None or blob(root, old, CONFIG) is not None:
+            raise PolicyError(f'enabled repository requires staged {CONFIG}')
+    else:
+        parse_config(blob(root, proposed, CONFIG))
     branch = git(root, 'symbolic-ref', '--quiet', '--short', 'HEAD', check=False).stdout.decode().strip()
     evaluate(root, old, proposed, config, message, branch == config['main_branch'], staged=True)
 
@@ -486,6 +505,12 @@ def main(argv=None):
     parser.add_argument('arguments', nargs='*')
     args = parser.parse_args(argv)
     try:
+        if (args.action in HOOKS and
+                git(args.root, 'rev-parse', '--is-inside-work-tree', check=False).stdout.strip() != b'true'):
+            # Bare repositories (a push target, a bare clone) have no checkout
+            # under this policy; a hook that misfires there breaks every git
+            # operation on the machine.
+            return 0
         root = Path(value(args.root, 'rev-parse', '--show-toplevel'))
         if args.action == 'check':
             config = settings(root)
