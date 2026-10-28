@@ -1,0 +1,19 @@
+{
+  "service": "github",
+  "repository": "yomi202703/agent-harness",
+  "remote": "origin",
+  "main_branch": "main",
+  "landing_mode": "pr",
+  "direct_commit_scope": [
+    "docs/decisions/units/**",
+    "docs/decisions/relations/**",
+    "docs/TODO.jsonl",
+    "contracts/**",
+    "docs/specs/**",
+    "harness/farm/lanes.jsonl",
+    "docs/failures/*.md",
+    "docs/failures/collected.jsonl",
+    "docs/human-input.jsonl",
+    "docs/TODO.done.jsonl"
+  ]
+}

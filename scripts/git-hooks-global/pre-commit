@@ -1,101 +1,28 @@
 #!/bin/sh
-# agent-harness global pre-commit dispatcher.
-#
-# Wire once per machine (absolute path: core.hooksPath does not expand ~):
-#   git config --global core.hooksPath /Users/<you>/harness/agent-harness/scripts/git-hooks-global
-#
-# Why a dispatcher and not the leak-check hook directly: a global core.hooksPath
-# is EXCLUSIVE. Once it is set, git stops reading each repo's own .git/hooks
-# entirely, so pointing it straight at one gate silently disables whatever hooks
-# a cloned repo brought with it. This script runs the machine-wide gate first and
-# then runs the decision-record check and the tracked and untracked repository hooks.
-#
-# A repo that needs something different sets its own local core.hooksPath, which
-# overrides this global one (agent-harness itself does exactly that to keep its
-# render-staleness gate).
-#
-# Emergency bypass: git commit --no-verify
+# Common policy implementation; the install path is absolute, independent of
+# which (possibly older) linked worktree invokes this hook. Fail closed.
 set -e
-
-# --- 1. machine-wide gate: leak-check on the staged set -----------------------
-# FAIL-CLOSED. A scanner that cannot be found is not a clean scan. This gate was
-# found silently disabled once already, because a per-repo copy of the hook kept
-# pointing at skills/rika-chan/reference/ after leak-check moved out into its own
-# skill; the old copy treated "not found" as exit 0 and every commit went
-# unscanned with no message. Hence: not found means the commit stops.
-top="$(git rev-parse --show-toplevel 2>/dev/null || :)"
-leak_hook=""
-for cand in \
-  "$top/skills/leak-check/hooks/pre-commit" \
-  "$HOME/harness/agent-harness/skills/leak-check/hooks/pre-commit" \
-  "$HOME/.claude/skills/leak-check/hooks/pre-commit"; do
-  [ -f "$cand" ] && { leak_hook="$cand"; break; }
+install="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
+# global_hooks.py installs a read-only copy of these wrappers, without
+# the Python sources. Resolve the shared implementation independently of the
+# invoking lane's checkout, then fail closed if that implementation is absent.
+configured="$(git config --get agent-harness.installRoot 2>/dev/null || :)"
+common="$(git rev-parse --path-format=absolute --git-common-dir)"
+checker=""
+for source in "$install" "$configured" "$common/.." "$HOME/harness/agent-harness"; do
+  if [ -n "$source" ] && [ -f "$source/scripts/repo_policy.py" ]; then
+    checker="$source/scripts/repo_policy.py"
+    break
+  fi
 done
-if [ -z "$leak_hook" ]; then
-  echo "leak-check: hook not found ── the commit was blocked."
-  echo "  expected skills/leak-check/hooks/pre-commit (did it move again?)."
-  echo "  emergency bypass: git commit --no-verify"
+[ -n "$checker" ] || {
+  echo "repo-policy: required shared repo_policy.py is missing" >&2
   exit 1
-fi
-sh "$leak_hook" || exit 1
-
-# --- 3. append-only decisions: only repositories with a ledger ---------------
-# This gate names every directory check_repo.py's LEDGER_DIRS
-# names, not the first of them. Until 2026-10-02 it named `docs/decisions` alone,
-# so a repository whose ledger sat at `report/decisions` -- a name the checker
-# knows and tests against -- fell through: the commit passed at exit 0 while
-# check_repo.py run by hand on the same tree returned `decision-records failed`.
-#
-# That was not hypothetical, and the first version of this comment said it was.
-# MSprimary held its ledger at `report/decisions/` from 066bd9c (2026-09-06) to
-# 9cd4aa1 (2026-10-01), and for that whole window it had no `docs/` directory at
-# all, so both halves of this condition were false and section 3 never ran on it
-# -- 25 days in which nothing here validated a client repository's append-only
-# records. What did guard them was that repository's own
-# `report/scripts/decisions_gate.py`, deleted by ca28e0f on the day the ledger
-# moved. A ledger that relocates disarms the gate keyed to where it used to be.
-#
-# The duplication of the list between this shell gate and check_repo.py is
-# deliberate -- a gate that shells out to python to learn the list pays the
-# startup it exists to avoid.
-if [ -n "$top" ] && { [ -d "$top/docs/decisions" ] || [ -d "$top/report/decisions" ] \
-     || [ -d "$top/decisions" ]; }; then
-  install="$(cd "$(dirname "$0")/../.." && pwd)"
-  governance=""
-  for cand in \
-    "$install/scripts/governance_gate.py" \
-    "$HOME/harness/agent-harness/scripts/governance_gate.py"; do
-    [ -f "$cand" ] && { governance="$cand"; break; }
-  done
-  if [ -z "$governance" ]; then
-    echo "governance: $top: governance_gate.py not found; check could not be evaluated; commit blocked."
-    exit 2
-  fi
-  governance_rc=0
-  python3 "$governance" --root "$top" || governance_rc=$?
-  case "$governance_rc" in
-    0) : ;;
-    1) exit 1 ;;
-    *) echo "governance: $top: check could not be evaluated (exit $governance_rc); commit blocked."
-       exit 2 ;;
-  esac
-fi
-
-# --- 2. chain to tracked, then untracked repository hooks ---------------------
-# Use --git-dir, never `git rev-parse --git-path hooks`: that resolves to
-# core.hooksPath when one is set, which is this very directory, so the hook would
-# re-invoke itself forever.
-gitdir="$(git rev-parse --git-dir 2>/dev/null || :)"
-repo_hook="$gitdir/hooks/pre-commit"
-tracked_hook="$top/scripts/git-hooks/pre-commit"
-if [ -n "$top" ] && [ -x "$tracked_hook" ]; then
-  if [ -x "$repo_hook" ]; then
-    sh "$tracked_hook" "$@" || exit $?
-  else
-    exec "$tracked_hook" "$@"
-  fi
-fi
-if [ -x "$repo_hook" ]; then
-  exec "$repo_hook" "$@"
-fi
-exit 0
+}
+python3 "$checker" pre-commit "$@"
+# Keep the global dispatcher's tracked and untracked repository-hook chaining.
+top="$(git rev-parse --show-toplevel)"
+tracked="$top/scripts/git-hooks/pre-commit"
+if [ -x "$tracked" ] && [ "$tracked" != "$0" ]; then "$tracked" "$@"; fi
+gitdir="$(git rev-parse --git-dir)"
+if [ -x "$gitdir/hooks/pre-commit" ]; then "$gitdir/hooks/pre-commit" "$@"; fi

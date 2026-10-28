@@ -1022,7 +1022,7 @@ def run(args, previous, record, save, resume=False):
     if S.row(args.worktree, args.row) and record["verdict"] == "ok":
         try:
             record["human_input"] = S.landing_input(args.worktree, args.row, args.lane,
-                record["judged_commit"], [record["paths"]["record"], record["acceptance"]["output"]])
+                record["judged_commit"], [record["paths"]["record"], record["acceptance"]["output"]], record=record)
         except (OSError, ValueError) as exc:
             # The review is already judged; registering the request is
             # idempotent, so a --retry resumes here rather than ending the row.

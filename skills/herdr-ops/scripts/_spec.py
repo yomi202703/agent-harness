@@ -48,8 +48,36 @@ def carried(root, path, item):
         for r in records if r.get("id") in item["rows"])
 
 
-def landing_input(worktree, identity, lane, commit, evidence):
+def landing_input(worktree, identity, lane, commit, evidence, record=None):
     root = controller_root(worktree)
+    import repo_policy
+    config = repo_policy.settings(root)
+    pr = None
+    if config:
+        if record is None:
+            raise ValueError('PR readiness requires the completed reviewer/acceptance record')
+        import importlib.util
+        source = SCRIPTS.parent / 'harness/farm/integrate.py'
+        spec = importlib.util.spec_from_file_location('pr_ready_integrate', source)
+        integrate = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = integrate
+        spec.loader.exec_module(integrate)
+        # Check-only consumes the same lane-tree receipt as the controller.
+        receipt = f'_dev/farm/receipts/{lane}/spec-acceptance.json'
+        (Path(worktree) / receipt).parent.mkdir(parents=True, exist_ok=True)
+        result = V3.git(Path(worktree), 'rev-parse', 'HEAD').stdout.decode().strip()
+        if result != commit:
+            raise ValueError('reviewed head moved before PR readiness')
+        import subprocess
+        checked = subprocess.run(['bash', 'harness/verify/run.sh', '--out', receipt, '--',
+            'python3', 'scripts/todo_v3.py', 'acceptance', '--row', identity], cwd=worktree)
+        if checked.returncode:
+            raise ValueError('lane acceptance failed before publishing PR')
+        pr = integrate.publish_ready(root, lane, record)
+    decision = (f'Land PR #{pr["number"]} lane {lane} at {commit}' if pr else
+                f'Land lane {lane} at {commit}')
+    if pr:
+        evidence = [pr['url'], *evidence]
     paths = [V3.QUEUE, V3.INPUTS]
     def snapshot():
         return [(root / p).read_bytes() if (root / p).exists() else None for p in paths]
@@ -60,7 +88,7 @@ def landing_input(worktree, identity, lane, commit, evidence):
         before = snapshot()
         V3.queue_lock = lambda _root: contextlib.nullcontext()
         try:
-            item = V3.register_input(root, [identity], "LANDING", f"Land lane {lane} at {commit}",
+            item = V3.register_input(root, [identity], "LANDING", decision,
                                      "Approve landing after reviewing the acceptance and scope evidence.",
                                      [commit, *map(shared_path, evidence)])
         finally:
@@ -94,4 +122,14 @@ def landing_input(worktree, identity, lane, commit, evidence):
                     else:
                         V3.atomic_write(root / name, old)
                 raise
+    if pr:
+        import shlex
+        commands = [
+            shlex.join(['python3', 'scripts/todo_v3.py', 'resolve-input', '--id', item['id'],
+                        '--owner-words', '取り込み']),
+            shlex.join(['bash', 'harness/farm/integrate.sh', lane, '--pr', str(pr['number']),
+                        '--owner-input', item['id']])]
+        # Presentation metadata belongs to the round report, not the retained
+        # Human Input record (whose existing format stays unchanged).
+        return {**item, 'commands': commands}
     return item

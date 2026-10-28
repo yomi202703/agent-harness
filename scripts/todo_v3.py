@@ -1430,7 +1430,10 @@ def run_acceptance(root: Path, row: dict, *, timeout=600):
 def landed(root: Path, commit: str) -> str:
     revision = git(root, "rev-parse", "--verify", f"{commit}^{{commit}}").stdout.decode().strip()
     branch = git(root, "symbolic-ref", "--short", "HEAD").stdout.decode().strip()
-    if branch != "main" or git(root, "merge-base", "--is-ancestor", revision, "HEAD", check=False).returncode:
+    import repo_policy
+    config = repo_policy.settings(root)
+    main = config['main_branch'] if config else 'main'
+    if branch != main or git(root, "merge-base", "--is-ancestor", revision, "HEAD", check=False).returncode:
         raise V3Error("reconciliation requires an integration commit already landed on main by the owner")
     return revision
 
@@ -1761,15 +1764,15 @@ def resolve_input(root: Path, identity: str, owner_words: str):
         if item.get("status") == "answered":
             if item.get("answer") != owner_words:
                 raise V3Error("answered input is retained; a changed request is a new item")
-            if item.get("type") == "ESCALATION":
-                commit_paths(root, [INPUTS], f"Answer controller escalation {identity}")
+            if item.get("type") in {"ESCALATION", "LANDING"}:
+                commit_paths(root, [INPUTS], f"Answer {item['type']} input {identity}")
             return item
         previous = (root / INPUTS).read_bytes()
         item.update(status="answered", answer=owner_words)
         atomic_write(root / INPUTS, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
-        if item.get("type") == "ESCALATION":
+        if item.get("type") in {"ESCALATION", "LANDING"}:
             try:
-                commit_paths(root, [INPUTS], f"Answer controller escalation {identity}")
+                commit_paths(root, [INPUTS], f"Answer {item['type']} input {identity}")
             except BaseException:
                 atomic_write(root / INPUTS, previous)
                 raise

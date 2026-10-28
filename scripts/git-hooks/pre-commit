@@ -31,25 +31,12 @@ quiet() {
   return "$_rc"
 }
 
-# 1. leak-check (reuse the leak-check skill's staged scan; no duplication of its logic)
-# FAIL-CLOSED on purpose. This step used to be wrapped in `if [ -f <hook> ]`, so
-# when the hook moved from skills/rika-chan/reference/hooks/ to skills/leak-check/
-# hooks/ the test simply stopped matching and every commit went unscanned with no
-# message. A missing scanner is not a clean scan: if the gate cannot run, the
-# commit stops rather than passing quietly.
-leak_hook=""
-for cand in \
-  "$top/skills/leak-check/hooks/pre-commit" \
-  "$HOME/.claude/skills/leak-check/hooks/pre-commit"; do
-  [ -f "$cand" ] && { leak_hook="$cand"; break; }
-done
-if [ -z "$leak_hook" ]; then
-  echo "leak-check: hook not found ── the commit was blocked."
-  echo "  expected skills/leak-check/hooks/pre-commit (did it move again?)."
-  echo "  emergency bypass: git commit --no-verify"
-  exit 1
-fi
-sh "$leak_hook" || exit 1
+# Shared repository policy includes the staged leak/decision/failure checks.
+install="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
+python3 "$install/scripts/repo_policy.py" pre-commit "$@"
+# The remaining validators belong to agent-harness itself. A configured test
+# repository or another project uses the common policy without these surfaces.
+[ -f "$top/harness/global/CLAUDE.md" ] || exit 0
 
 # 2. render staleness gate (agent-harness specific)
 if ! quiet python3 "$top/scripts/render_harness.py" --check; then
@@ -58,27 +45,6 @@ if ! quiet python3 "$top/scripts/render_harness.py" --check; then
   echo "  run 'python3 scripts/render_harness.py' and stage the regenerated files, then re-commit."
   echo "  emergency bypass: git commit --no-verify"
   exit 1
-fi
-
-# 3. decisions ledger gate (agent-harness specific), only when the commit
-# touches it. Same fail-closed rule as step 1: a missing validator is not a
-# clean ledger.
-if git diff --cached --name-only --diff-filter=ACMRD \
-   | grep -q '^docs/decisions/\(units\|relations\)/'; then
-  if [ ! -f "$top/scripts/check_decision_records.py" ]; then
-    echo "decisions: scripts/check_decision_records.py not found ── the commit was blocked."
-    echo "  emergency bypass: git commit --no-verify"
-    exit 1
-  fi
-  if ! quiet python3 "$top/scripts/check_decision_records.py"; then
-    echo ""
-    echo "decisions: the ledger did not validate ── the commit was blocked."
-    echo "  a rewrite of an existing record is usually an id collision: restore it"
-    echo "  with 'git checkout -- <path>' and write yours with"
-    echo "  'python3 scripts/new_decision.py unit'."
-    echo "  emergency bypass: git commit --no-verify"
-    exit 1
-  fi
 fi
 
 # 4. always-loaded gate (unconditional, fail-closed)

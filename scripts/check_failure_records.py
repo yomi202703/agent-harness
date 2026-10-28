@@ -261,8 +261,11 @@ def staged_rewrites(directory: Path) -> list[Issue]:
             if status[0] == "D":
                 issues.append(Issue(path, "staged deletion of the collection log; it is append-only"))
             elif status[0] == "M":
-                head = _git(root, "show", f"HEAD:{rel}")
-                staged = _git(root, "show", f":{rel}")
+                env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE")}
+                head = subprocess.run(["git", "-C", str(root), "show", f"HEAD:{rel}"],
+                                      capture_output=True, env=env)
+                staged = subprocess.run(["git", "-C", str(root), "show", f":{rel}"],
+                                        capture_output=True, env=env)
                 if head and staged and head.returncode == 0 and staged.returncode == 0 \
                         and not staged.stdout.startswith(head.stdout):
                     issues.append(Issue(

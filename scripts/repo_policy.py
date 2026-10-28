@@ -1,0 +1,507 @@
+#!/usr/bin/env python3
+"""Repository commit/PR policy, shared by both hook sets and integration.
+
+Install with `python3 scripts/repo_policy.py install`. This sets an absolute
+common hooksPath and verifies every registered worktree (including old lanes).
+`hooks` only observes wiring. `scan-publication REF...` scans the entire reachable
+history, including deleted blobs and commit messages. No hook can constrain a
+caller who deliberately disables it, nor changes made directly on the server.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import subprocess
+import sys
+import tempfile
+
+INSTALL = Path(__file__).resolve().parents[1]
+CONFIG = '.agent-harness.json'
+ZERO = '0' * 40
+HUMAN = 'docs/human-input.jsonl'
+DONE = 'docs/TODO.done.jsonl'
+COLLECTED = 'docs/failures/collected.jsonl'
+HOOKS = ('pre-commit', 'commit-msg', 'pre-push', 'reference-transaction')
+
+
+class PolicyError(ValueError):
+    pass
+
+
+def git(root, *args, check=True, input=None):
+    # Preserve GIT_INDEX_FILE for partial commits; do not inherit another
+    # worktree's GIT_DIR when evaluating the candidate or linked worktrees.
+    env = {k: v for k, v in os.environ.items() if k not in ('GIT_DIR', 'GIT_WORK_TREE')}
+    p = subprocess.run(['git', '-C', str(root), *args], input=input,
+                       capture_output=True, env=env)
+    if check and p.returncode:
+        raise PolicyError(f"git {' '.join(args)}: {(p.stderr or b'').decode(errors='replace').strip()}")
+    return p
+
+
+def value(root, *args):
+    return git(root, *args).stdout.decode().strip()
+
+
+def blob(root, rev, path):
+    spec = f':{path}' if rev == ':' else f'{rev}:{path}'
+    p = git(root, 'cat-file', '-e', spec, check=False)
+    if p.returncode:
+        # Distinguish absent paths from unreadable commits/indexes.
+        if rev != ':':
+            git(root, 'rev-parse', '--verify', f'{rev}^{{tree}}')
+        else:
+            git(root, 'ls-files', '--stage')
+        return None
+    return git(root, 'cat-file', 'blob', spec).stdout
+
+
+def parse_config(raw):
+    try:
+        c = json.loads(raw)
+    except (ValueError, TypeError, UnicodeError) as e:
+        raise PolicyError(f'invalid {CONFIG}: {e}') from e
+    if not isinstance(c, dict):
+        raise PolicyError(f'{CONFIG} must be an object')
+    for key in ('service', 'repository', 'remote', 'main_branch'):
+        if not isinstance(c.get(key), str) or not c[key].strip():
+            raise PolicyError(f'{CONFIG}: missing {key}')
+    if c['service'] != 'github':
+        raise PolicyError(f"unsupported hosting service: {c['service']}")
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', c['repository']):
+        raise PolicyError('repository must be owner/name')
+    if (c['remote'].startswith('-') or not re.fullmatch(r'[A-Za-z0-9_.-]+', c['remote'])
+            or c['main_branch'].startswith('-') or '..' in c['main_branch']
+            or not re.fullmatch(r'[A-Za-z0-9_./-]+', c['main_branch'])):
+        raise PolicyError('invalid remote or main branch')
+    c.setdefault('landing_mode', 'pr')
+    if c['landing_mode'] != 'pr':
+        raise PolicyError('only pr landing mode is supported')
+    patterns = c.get('direct_commit_scope')
+    if not isinstance(patterns, list) or not patterns or any(
+            not isinstance(p, str) or not p or p.startswith('/') or '..' in p.split('/')
+            for p in patterns):
+        raise PolicyError('direct_commit_scope must contain repository-relative patterns')
+    return c
+
+
+def enabled(root):
+    if (Path(root) / CONFIG).exists() or (Path(root) / CONFIG).is_symlink():
+        return True
+    if blob(root, ':', CONFIG) is not None:
+        return True
+    refs = ['HEAD', 'refs/heads/main']
+    # Recover configured main from committed settings, even if the checkout
+    # setting is corrupt. The common hooks installation is independent evidence.
+    refs += git(root, 'for-each-ref', '--format=%(refname)', 'refs/heads',
+                'refs/remotes', check=True).stdout.decode().splitlines()
+    for ref in dict.fromkeys(refs):
+        if git(root, 'rev-parse', '--verify', ref, check=False).returncode == 0:
+            if blob(root, ref, CONFIG) is not None:
+                return True
+    hook_path = git(root, 'config', '--local', '--get', 'core.hooksPath', check=False).stdout.decode().strip()
+    return bool(hook_path and Path(hook_path).name == 'git-hooks')
+
+
+def settings(root, required=False):
+    if not enabled(root):
+        if required:
+            raise PolicyError(f'repository is not configured: {CONFIG}')
+        return None
+    try:
+        path = Path(root) / CONFIG
+        if not path.stat().st_mode & 0o444:
+            raise OSError('setting has no read permission')
+        config = parse_config(path.read_bytes())
+    except OSError as e:
+        raise PolicyError(f'enabled repository requires readable {CONFIG}: {e}') from e
+    # Working-tree edits cannot silently change which branch or paths a
+    # pending commit is judged under. Settings take effect when committed.
+    if git(root, 'rev-parse', '--verify', 'HEAD', check=False).returncode == 0:
+        committed = blob(root, 'HEAD', CONFIG)
+        if committed is not None:
+            return parse_config(committed)
+    return config
+
+
+def paths(root, old, new):
+    if old is None:
+        return value(root, 'ls-tree', '-r', '--name-only', '-z', new).split('\0')
+    return git(root, 'diff', '--no-renames', '--name-only', '-z', old, new).stdout.decode().split('\0')
+
+
+def records(raw, name):
+    if raw is None:
+        raise PolicyError(f'{name} may not be deleted')
+    if raw and not raw.endswith(b'\n'):
+        raise PolicyError(f'{name}: incomplete JSONL record')
+    out, seen = [], set()
+    for line in raw.split(b'\n')[:-1]:
+        try:
+            r = json.loads(line)
+        except (ValueError, UnicodeError) as e:
+            raise PolicyError(f'{name}: invalid JSONL record') from e
+        if not isinstance(r, dict) or not isinstance(r.get('id'), str) or not r['id'] or r['id'] in seen:
+            raise PolicyError(f'{name}: missing/duplicate record identity')
+        seen.add(r['id'])
+        if name == HUMAN:
+            if (r.get('type') not in ('LANDING', 'IRREVERSIBLE', 'RECURRENCE', 'ESCALATION')
+                    or r.get('status') not in ('pending', 'answered', 'withdrawn', 'closed')
+                    or r.get('recipient') not in ('owner', 'session')
+                    or not isinstance(r.get('rows'), list) or not r['rows']
+                    or any(not isinstance(i, str) or not i for i in r['rows'])
+                    or not isinstance(r.get('decision'), str) or not r['decision'].strip()
+                    or not isinstance(r.get('evidence'), dict if r.get('type') == 'ESCALATION' else list)
+                    or (r['status'] == 'answered' and
+                        (not isinstance(r.get('answer'), str) or not r['answer'].strip()))):
+                raise PolicyError(f'{name}: invalid existing-format human input')
+        elif name == DONE:
+            # The archive is a v2 queue. Use its existing row validator as well
+            # as identity/completeness checks; do not invent a new record shape.
+            if (not re.fullmatch(r't-[a-z][a-z0-9]*-\d{8}-\d{3,}', r['id'])
+                    or not isinstance(r.get('body'), str) or not r['body'].strip()
+                    or type(r.get('p')) is not int or r.get('status') not in ('done', 'dropped')):
+                raise PolicyError(f'{name}: invalid archived TODO record')
+        out.append(r)
+    if name == DONE:
+        import check_todo
+        validation = check_todo.Policy(Path('docs/TODO.policy.json'), frozenset(r['id'] for r in out))
+        result = check_todo.check_text(Path(name), raw.decode('utf-8'), validation)
+        if result.violations or result.errors:
+            raise PolicyError(f'{name}: ' + '; '.join((*result.violations, *result.errors)))
+    return out
+
+
+def integrity(root, old, new):
+    """Unconditional parent/index or current-main/candidate record guards."""
+    changed = [p for p in paths(root, old, new) if p]
+    for path in changed:
+        before = blob(root, old, path) if old else None
+        after = blob(root, new, path)
+        if path == CONFIG:
+            if after is None:
+                raise PolicyError(f'{CONFIG} may not be deleted')
+            parse_config(after)
+        if path.startswith(('docs/decisions/units/', 'docs/decisions/relations/')) and before is not None:
+            raise PolicyError(f'{path}: committed decision records are append-only')
+        if re.fullmatch(r'docs/failures/[^/]+\.md', path) and before is not None:
+            raise PolicyError(f'{path}: committed failure records cannot be changed')
+        if path in (COLLECTED, DONE):
+            if after is None or (before is not None and not after.startswith(before)):
+                raise PolicyError(f'{path}: must append to the exact committed bytes; deletion is refused')
+            if path == DONE:
+                records(after, path)
+        if path == HUMAN:
+            previous = records(before, path) if before is not None else []
+            proposed = records(after, path)
+            if [r['id'] for r in proposed[:len(previous)]] != [r['id'] for r in previous]:
+                raise PolicyError(f'{path}: existing identities must remain in the same positions')
+    return changed
+
+
+def owner_words(message):
+    # Git's trailer parser defines the trailing block, including folding and
+    # excluding markers in the prose body. No truth/provenance assertion here.
+    p = subprocess.run(['git', 'interpret-trailers', '--parse'], input=message,
+                       text=True, capture_output=True, check=True)
+    return any(k.strip().lower() == 'owner-words' and v.strip()
+               for line in p.stdout.splitlines() if ':' in line
+               for k, v in [line.split(':', 1)])
+
+
+def authorize(config, changed, message):
+    outside = [p for p in changed if p and not any(PurePosixPath(p).full_match(pattern)
+                for pattern in config['direct_commit_scope'])]
+    if outside and not owner_words(message):
+        raise PolicyError('direct main change needs a nonempty trailing Owner-words: trailer: ' + ', '.join(outside))
+
+
+def checkers(root, old, new, staged=False):
+    """Invoke the existing guards and validate the proposed blobs, not disk edits."""
+    for name in ('governance_gate.py', 'check_decision_records.py', 'check_failure_records.py'):
+        if not (INSTALL / 'scripts' / name).is_file():
+            raise PolicyError(f'required checker is missing: {name}')
+    def run(script, args, cwd):
+        p = subprocess.run([sys.executable, str(INSTALL / 'scripts' / script), *args],
+                           cwd=cwd, capture_output=True, text=True)
+        if p.returncode:
+            raise PolicyError(f'{script}: {p.stdout.strip()} {p.stderr.strip()}')
+    if staged:
+        run('governance_gate.py', ['--root', str(root)], root)
+        run('check_failure_records.py', ['--root', str(root)], root)
+    # Existing guards read their form from disk, so materialise only the two
+    # ledgers from the proposed tree and use their read-only format checks.
+    with tempfile.TemporaryDirectory(prefix='repo-policy-') as temp:
+        target = Path(temp)
+        git(target, '-c', 'core.hooksPath=/dev/null', 'init', '-q')
+        listing = git(root, 'ls-tree', '-r', '-z', new, '--', 'docs/decisions', 'docs/failures').stdout
+        for entry in listing.split(b'\0'):
+            if not entry:
+                continue
+            meta, raw_path = entry.split(b'\t', 1)
+            mode, kind, oid = meta.split()
+            if kind != b'blob' or mode not in (b'100644', b'100755'):
+                raise PolicyError('ledger entry must be a regular blob')
+            path = target / os.fsdecode(raw_path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(git(root, 'cat-file', 'blob', oid.decode()).stdout)
+        run('governance_gate.py', ['--root', str(target), '--no-staged-only'], root)
+        run('check_failure_records.py', ['--root', str(target), '--no-staged-only'], root)
+
+
+def evaluate(root, old, new, config, message=None, direct=False, staged=False):
+    changed = integrity(root, old, new)
+    checkers(root, old, new, staged)
+    if direct and message is not None:
+        authorize(config, changed, message)
+
+
+def staged(root, config, message=None):
+    proposed = value(root, 'write-tree')
+    if blob(root, proposed, CONFIG) is None:
+        raise PolicyError(f'enabled repository requires staged {CONFIG}')
+    parse_config(blob(root, proposed, CONFIG))
+    old = value(root, 'rev-parse', 'HEAD') if git(root, 'rev-parse', '--verify', 'HEAD', check=False).returncode == 0 else None
+    branch = git(root, 'symbolic-ref', '--quiet', '--short', 'HEAD', check=False).stdout.decode().strip()
+    evaluate(root, old, proposed, config, message, branch == config['main_branch'], staged=True)
+
+
+def common_dir(root):
+    return Path(value(root, 'rev-parse', '--path-format=absolute', '--git-common-dir'))
+
+
+def attested(root, commit, old):
+    # Persistent evidence written by the successful legacy landing route;
+    # a merge subject or a lane branch name alone is not an attestation.
+    path = common_dir(root) / 'agent-harness-integrations' / f'{commit}.json'
+    try:
+        data = json.loads(path.read_bytes())
+    except (OSError, ValueError):
+        return False
+    return (data.get('commit') == commit and data.get('main') == old
+            and data.get('tree') == value(root, 'rev-parse', f'{commit}^{{tree}}')
+            and data.get('head') == value(root, 'rev-parse', f'{commit}^2'))
+
+
+def push_updates(root, config, text, remote):
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        parts = line.split()
+        if len(parts) != 4:
+            raise PolicyError('invalid pre-push input')
+        local_ref, new, target, old = parts
+        if remote != config['remote'] or target != 'refs/heads/' + config['main_branch']:
+            continue
+        if new == ZERO:
+            raise PolicyError('remote main deletion is refused')
+        if old == ZERO:
+            raise PolicyError('initial publication belongs to the owner Phase 0 migration')
+        git(root, 'cat-file', '-e', f'{old}^{{commit}}')
+        if git(root, 'merge-base', '--is-ancestor', old, new, check=False).returncode:
+            raise PolicyError('remote main update must be fast-forward (history rewind/force replacement refused)')
+        for commit in value(root, 'rev-list', '--first-parent', '--reverse', f'{old}..{new}').splitlines():
+            parents = value(root, 'rev-list', '--parents', '-n', '1', commit).split()[1:]
+            if not parents:
+                raise PolicyError('new root on main is refused')
+            previous = parents[0]
+            if len(parents) > 1 and not attested(root, commit, previous):
+                raise PolicyError(f'unauthenticated local merge on main: {commit}')
+            evaluate(root, previous, commit, config,
+                     value(root, 'show', '-s', '--format=%B', commit), direct=len(parents) == 1)
+
+
+def private_home_hits(root, pairs, messages):
+    """The owner's home path is a finding even on scanner-suppressed lines."""
+    needle = os.fsencode(Path.home())
+    oids = sorted({entry.split(b'\t', 1)[0].split()[2] for entry in pairs})
+    output = git(root, 'cat-file', '--batch', input=b'\n'.join(oids) + b'\n').stdout if oids else b''
+    hits, offset = set(), 0
+    for oid in oids:
+        end = output.index(b'\n', offset)
+        header = output[offset:end].split()
+        if len(header) != 3 or header[0] != oid or header[1] != b'blob':
+            raise PolicyError('publication blob enumeration failed')
+        size = int(header[2])
+        content = output[end + 1:end + 1 + size]
+        if needle in content:
+            hits.add(oid)
+        offset = end + size + 2
+    for entry in sorted(pairs):
+        meta, path = entry.split(b'\t', 1)
+        if meta.split()[2] in hits:
+            print(f'publication: private-home finding: {os.fsdecode(path)} (blob {meta.split()[2].decode()})',
+                  file=sys.stderr)
+    if needle in messages:
+        print('publication: private-home finding in commit metadata', file=sys.stderr)
+    return bool(hits) or needle in messages
+
+
+def publication_scan(root, refs):
+    """Scan full reachable blobs, every path alias, messages and identities.
+
+    Use the existing leak scanner's blob interface, without subtracting refs
+    already on the server. The initial scan and every lane publication use it.
+    """
+    scanner = INSTALL / 'skills/leak-check/leak_scan.sh'
+    if not scanner.is_file() or not refs:
+        raise PolicyError('publication scan needs refs and an installed leak scanner')
+    commits = value(root, 'rev-list', *refs).splitlines()
+    with tempfile.TemporaryDirectory(prefix='publication-scan-') as temporary:
+        temp = Path(temporary)
+        pairs = set()
+        raw = git(root, 'log', '-m', '--root', '--raw', '-z', '--no-renames',
+                  '--no-abbrev', '--format=', *refs).stdout.split(b'\0')
+        for index, field in enumerate(raw[:-1]):
+            if field.lstrip(b'\n').startswith(b':'):
+                meta = field.lstrip(b'\n')[1:].split()
+                if len(meta) >= 4 and meta[1] in (b'100644', b'100755', b'120000'):
+                    pairs.add(meta[1] + b' blob ' + meta[3] + b'\t' + raw[index + 1])
+        listing = temp / 'records'
+        messages = temp / 'commit-messages.txt'
+        messages.write_bytes(git(root, 'log', '--format=%H%n%B%n%an <%ae>%n%cn <%ce>', *refs).stdout)
+        private_home = private_home_hits(root, pairs, messages.read_bytes())
+        listing.write_bytes(b'\0'.join(sorted(pairs)) + b'\0' + os.fsencode(messages) + b'\0')
+        result = subprocess.run(['sh', str(scanner), '--records-from', str(listing)], cwd=root)
+        if result.returncode or private_home:
+            raise PolicyError(f'publication history leak scan failed (scanner exit {result.returncode}, private-home={private_home})')
+    return commits
+
+
+def wiring(root):
+    problems, resolved = [], []
+    output = git(root, 'worktree', 'list', '--porcelain', '-z').stdout.decode()
+    for field in output.split('\0'):
+        if not field.startswith('worktree '):
+            continue
+        tree = Path(field[len('worktree '):])
+        for hook in HOOKS:
+            result = git(tree, 'rev-parse', '--path-format=absolute', '--git-path', 'hooks/' + hook)
+            path = Path(result.stdout.decode().strip())
+            resolved.append((str(tree), hook, str(path)))
+            if not path.is_file() or not os.access(path, os.X_OK):
+                problems.append(f'{tree}: missing executable {hook}: {path}')
+            elif 'repo_policy.py' not in path.read_text() and hook != 'reference-transaction':
+                problems.append(f'{tree}: {hook} does not invoke repo_policy.py: {path}')
+    if problems:
+        raise PolicyError('; '.join(problems))
+    return resolved
+
+
+def install(root):
+    config = settings(root, required=True)
+    if value(root, 'symbolic-ref', '--short', 'HEAD') != config['main_branch']:
+        raise PolicyError('install the shared hooks from configured main')
+    if not git(root, 'config', '--local', '--get', 'agent-harness.publicationBase', check=False).stdout.strip():
+        raise PolicyError('finish owner Phase 0 publication and confirm-publication before installing routine push restrictions')
+    git(root, 'config', '--local', 'agent-harness.installRoot', str(INSTALL))
+    git(root, 'config', '--local', 'core.hooksPath', str(INSTALL / 'scripts/git-hooks'))
+    return wiring(root)
+
+
+def hook(root, event, arguments):
+    if event == 'reference-transaction':
+        updates = sys.stdin.read()
+        # Fetching remote PR history creates remote-tracking refs. It is not
+        # a local commit or local-main push and needs no direct-main trailer.
+        local = [line.split() for line in updates.splitlines()
+                 if len(line.split()) == 3 and line.split()[2].startswith('refs/heads/')
+                 and line.split()[1] != ZERO]
+        if not local:
+            return
+        config = settings(root)
+        if config:
+            for line in updates.splitlines():
+                fields = line.split()
+                if len(fields) != 3:
+                    raise PolicyError('invalid reference transaction')
+                old, new, ref = fields
+                if not ref.startswith('refs/heads/') or new == ZERO:
+                    continue
+                parents = value(root, 'rev-list', '--parents', '-n', '1', new).split()[1:]
+                evaluate(root, parents[0] if parents else None, new, config,
+                         value(root, 'show', '-s', '--format=%B', new),
+                         direct=ref == 'refs/heads/' + config['main_branch'] and len(parents) < 2)
+        if (Path(root) / 'contracts/lanes.jsonl').is_file():
+            checker = INSTALL / 'harness/farm/hookcheck.py'
+            if not checker.is_file():
+                raise PolicyError('required integration hookcheck.py missing')
+            p = subprocess.run([sys.executable, str(checker), '--transaction', str(root)],
+                               input=updates, text=True, cwd=root)
+            if p.returncode:
+                raise PolicyError('integration reference check failed')
+        return
+    config = settings(root)
+    if event == 'pre-commit':
+        leak = INSTALL / 'skills/leak-check/hooks/pre-commit'
+        if not leak.is_file():
+            raise PolicyError('required leak pre-commit hook missing')
+        if subprocess.run(['sh', str(leak)], cwd=root).returncode:
+            raise PolicyError('leak pre-commit failed')
+    if config:
+        if event in ('pre-commit', 'commit-msg'):
+            message = Path(arguments[0]).read_text() if event == 'commit-msg' else None
+            staged(root, config, message)
+        elif event == 'pre-push':
+            updates = sys.stdin.read()
+            push_updates(root, config, updates, arguments[0])
+            refs = [l.split()[1] for l in updates.splitlines() if l.strip() and l.split()[1] != ZERO]
+            if refs:
+                publication_scan(root, refs)
+    else:
+        # The global dispatcher continues to protect unconfigured repositories.
+        if event in ('pre-commit', 'commit-msg'):
+            guard = INSTALL / 'scripts/governance_gate.py'
+            if subprocess.run([sys.executable, str(guard), '--root', str(root)], cwd=root).returncode:
+                raise PolicyError('governance check failed')
+        elif event == 'pre-push':
+            leak = INSTALL / 'skills/leak-check/hooks/pre-push'
+            if not leak.is_file() or subprocess.run(['sh', str(leak), *arguments], cwd=root).returncode:
+                raise PolicyError('leak pre-push failed')
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--root', type=Path, default=Path.cwd())
+    parser.add_argument('action', choices=['pre-commit', 'commit-msg', 'pre-push', 'reference-transaction', 'check',
+                                          'install', 'hooks', 'scan-publication', 'confirm-publication'])
+    parser.add_argument('arguments', nargs='*')
+    args = parser.parse_args(argv)
+    try:
+        root = Path(value(args.root, 'rev-parse', '--show-toplevel'))
+        if args.action == 'check':
+            config = settings(root)
+            if config:
+                staged(root, config)
+        elif args.action in ('install', 'hooks'):
+            print(json.dumps(install(root) if args.action == 'install' else wiring(root), indent=2))
+        elif args.action in ('scan-publication', 'confirm-publication'):
+            config = settings(root, required=True)
+            publication_scan(root, args.arguments)
+            if args.action == 'confirm-publication':
+                if not args.arguments:
+                    raise PolicyError('name every ref initially published')
+                # Read back the owner's publication: no push or history edit.
+                for ref in args.arguments:
+                    tip = value(root, 'rev-parse', ref)
+                    advertised = value(root, 'ls-remote', '--exit-code', config['remote'], ref).split()
+                    if not advertised or advertised[0] != tip:
+                        raise PolicyError(f'published ref differs from scanned ref: {ref}')
+                main = 'refs/heads/' + config['main_branch']
+                if main not in args.arguments:
+                    raise PolicyError('published refs must include configured main')
+                git(root, 'config', '--local', 'agent-harness.publicationBase', value(root, 'rev-parse', main))
+                print('Phase 0 confirmed. Historical f8481bbe ancestry criterion no longer applies after rewrite.')
+        else:
+            hook(root, args.action, args.arguments)
+        return 0
+    except (PolicyError, OSError, subprocess.SubprocessError, IndexError) as e:
+        print(f'repo-policy: {e}', file=sys.stderr)
+        return 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

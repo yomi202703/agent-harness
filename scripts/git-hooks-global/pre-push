@@ -1,45 +1,27 @@
 #!/bin/sh
-# agent-harness global pre-push dispatcher. Same structure and rationale as the
-# pre-commit sibling; see that file's header for why this indirection exists.
-#
-# push is the gate that matters most: the leak that motivated all of this reached
-# a remote through a branch whose commits had already slipped past pre-commit.
-#
-# Emergency bypass: git push --no-verify
-
-# --- 1. machine-wide gate: leak-check on the push diff ------------------------
-# FAIL-CLOSED, for the same reason as pre-commit.
-top="$(git rev-parse --show-toplevel 2>/dev/null)"
-leak_hook=""
-for cand in \
-  "$top/skills/leak-check/hooks/pre-push" \
-  "$HOME/harness/agent-harness/skills/leak-check/hooks/pre-push" \
-  "$HOME/.claude/skills/leak-check/hooks/pre-push"; do
-  [ -f "$cand" ] && { leak_hook="$cand"; break; }
+# Common policy implementation; the install path is absolute, independent of
+# which (possibly older) linked worktree invokes this hook. Fail closed.
+set -e
+install="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
+# global_hooks.py installs a read-only copy of these wrappers, without
+# the Python sources. Resolve the shared implementation independently of the
+# invoking lane's checkout, then fail closed if that implementation is absent.
+configured="$(git config --get agent-harness.installRoot 2>/dev/null || :)"
+common="$(git rev-parse --path-format=absolute --git-common-dir)"
+checker=""
+for source in "$install" "$configured" "$common/.." "$HOME/harness/agent-harness"; do
+  if [ -n "$source" ] && [ -f "$source/scripts/repo_policy.py" ]; then
+    checker="$source/scripts/repo_policy.py"
+    break
+  fi
 done
-if [ -z "$leak_hook" ]; then
-  echo "leak-check(push): hook not found ── the push was blocked."
-  echo "  expected skills/leak-check/hooks/pre-push (did it move again?)."
-  echo "  emergency bypass: git push --no-verify"
+[ -n "$checker" ] || {
+  echo "repo-policy: required shared repo_policy.py is missing" >&2
   exit 1
-fi
-
-# pre-push reads the refs being pushed from stdin, and stdin can only be consumed
-# once. Buffer it so both the leak gate and the repo's own hook see the full list.
+}
 refs="$(cat)"
-# An empty ref list means there is nothing to push; feeding a blank line to the
-# downstream while-read loops would make them diff against empty revisions.
-if [ -n "$refs" ]; then
-  printf '%s\n' "$refs" | sh "$leak_hook" "$@" || exit 1
+printf '%s\n' "$refs" | python3 "$checker" pre-push "$@"
+gitdir="$(git rev-parse --git-dir)"
+if [ -x "$gitdir/hooks/pre-push" ]; then
+  printf '%s\n' "$refs" | "$gitdir/hooks/pre-push" "$@"
 fi
-
-# --- 2. chain to the repo's own hook ------------------------------------------
-# --git-dir, not `rev-parse --git-path hooks`: the latter resolves to
-# core.hooksPath (this directory) and would recurse.
-gitdir="$(git rev-parse --git-dir 2>/dev/null)"
-repo_hook="$gitdir/hooks/pre-push"
-if [ -x "$repo_hook" ]; then
-  printf '%s\n' "$refs" | "$repo_hook" "$@"
-  exit $?
-fi
-exit 0
