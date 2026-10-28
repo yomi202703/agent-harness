@@ -559,6 +559,10 @@ class Controller:
         args = [sys.executable, self.root / "skills/herdr-ops/scripts/deliver.py", "--target",
                 worker["name"], "--created-file", ledger, "--attempt-id", question["attempt_id"],
                 "--resolve-key", question["question_key"], "--text", self.words(item)]
+        # A worker that applies the answer and finishes at once is confirmed
+        # only by its attempt files.
+        if worker.get("report"):
+            args += ["--report", worker["report"]]
         if item["recipient"] == "owner" or (self.directory / "answers" / f"{item['id']}.owner").exists():
             args.append("--owner-answer")
         return self.call(args)
