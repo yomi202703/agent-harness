@@ -729,8 +729,10 @@ GATE_CORE_JS = r"""(() => {
           throw Error('the ChatGPT HTTP gate lost its controller before admission');
         return {uncontrolled: true};
       }
-      if (typeof globalThis[name] !== 'function') {
-        // This document never got that binding: its controller cannot answer.
+      // This document never got that binding, or its controller stopped
+      // beating before this request asked it: nothing waits under it.
+      const last = globalThis.__chatgptGateBeats?.[name];
+      if (typeof globalThis[name] !== 'function' || Date.now() - last >= ARGS.stale_ms) {
         gate.bindings = gate.bindings.filter(n => n !== name);
         continue;
       }
@@ -744,9 +746,11 @@ GATE_CORE_JS = r"""(() => {
       gate.pending.delete(call);
       if (result === null) {
         // A slow pump still beats; only a controller gone silent is dropped.
+        // Either way this request asked it, so it waits under a controller.
+        controlled = true;
         const beat = globalThis.__chatgptGateBeats?.[name];
-        if (Date.now() - beat < ARGS.stale_ms) controlled = true;
-        else gate.bindings = gate.bindings.filter(n => n !== name);
+        if (!(Date.now() - beat < ARGS.stale_ms))
+          gate.bindings = gate.bindings.filter(n => n !== name);
         continue;
       }
       controlled = true;
