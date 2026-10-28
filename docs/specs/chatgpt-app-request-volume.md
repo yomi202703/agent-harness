@@ -168,7 +168,7 @@ Round 15 (2026-10-28, fixing review; real-app e2e rerun):
 - The cap is now 240 starts per rolling minute, spaced 0.25 s. At 60 a minute a reply's `open_conversation` bootstrap (90 requests, 92 s) outran the 90 s navigation wait (exit 8, nothing sent). At 120 a later reply's navigation and the app's background traffic filled the minute (174 starts) and its stream queued past the 200 s deadline (exit 5).
 - At 240, `test_e2e_reply.py` passed (1 passed in 379 s; conversation `6ae1a736-ad04-83ee-928b-8df89b68e543`, all three prompts fetched equal) with no 429. Its navigating sends made 134 and 127 starts in about 46 s each.
 - `test_e2e_two_cases.py`: every_shape passed twice (`6ae1a151-7dec-83e8-8f90-107b9b90d283`, `6ae1a92d-e968-83e8-aed5-06258d18e8c4`) and once ended exit 5 in the check stage. The long case ended exit 5 in the check stage in both runs that reached it. A page probe showed the window's gate idle (nothing held, open or asking) while no sidebar row became current for 3 minutes, so the id never appeared. The base commit `0197f607` failed the long case the same way (a control run, exact copy of base). This is in id discovery, not in the limit.
-- Acceptance passed (102 passed, 3 skipped). Kept test `test_two_start_late_resend.py` now derives its full minute from `cdp.REQUESTS_PER_MINUTE`. It still fails with the round-11 restamp removed.
+- Acceptance passed (102 passed, 3 skipped). The review's worktree-local test `_dev/explore/kept-tests/test_two_start_late_resend.py` (git-ignored, not a tracked kept test; it leaves with the worktree) now derives its full minute from `cdp.REQUESTS_PER_MINUTE`. It still fails with the round-11 restamp removed.
 
 ## Source text
 
