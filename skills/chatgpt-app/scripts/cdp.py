@@ -76,6 +76,16 @@ class RequestGate:
             return 0, None
         return max(0, state["blocked_until"] - time.time()), state.get("cooldown_status")
 
+    @staticmethod
+    def release(state, now):
+        # The host's own resend left at some unseen moment before headers or
+        # cancel, so its reserved start counts from now: spacing and the
+        # rolling minute then cover it wherever it fell.
+        extra = min(state["active"].get("starts", 1), len(state["starts"])) - 1
+        if extra > 0:
+            state["starts"][-extra:] = [now] * extra
+        state["active"] = None
+
     def exchange(self, message):
         path = os.path.join(self.directory, "requests.json")
         with open(os.path.join(self.directory, "requests.lock"), "a+") as lock:
@@ -142,7 +152,7 @@ class RequestGate:
                     result["cooldown"] = max(0, state["blocked_until"] - now)
                     result["status"] = 429
                 if active and active["token"] == token:
-                    state["active"] = None
+                    self.release(state, now)
                 record = {"event": "headers", "status": message.get("status")}
             elif event == "started":
                 record = {"event": "request", "method": message.get("method")}
@@ -153,7 +163,7 @@ class RequestGate:
                         record["starts"] = count
             elif event == "cancel":
                 if active and active["token"] == token:
-                    state["active"] = None
+                    self.release(state, now)
             else:
                 raise ValueError("unknown HTTP gate event")
             temporary = path + "." + str(os.getpid()) + ".tmp"
