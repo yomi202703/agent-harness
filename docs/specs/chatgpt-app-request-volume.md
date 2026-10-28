@@ -157,6 +157,11 @@ Round 13 (2026-10-28, fixing review):
 - A request that asked a controller whose answer timer fired after its beats went stale (a sleep between ask and timer) now fails as one waiting under a lost controller; it had passed ungated. A controller already stale before a request asks it is dropped without asking, so the app's and owner's own requests still pass once every `ask.py` is gone.
 - Before a navigation the drain repeats 3 s quiesce slices until the page's permits report headers, for up to the 60 s lease, not a single 3 s wait as Round 8 says; `ui-contract.md` now says so. Acceptance passed (102 passed, 3 skipped). The real-app e2e tests and request counts were not rerun this round.
 
+Round 14 (2026-10-28, fixing review):
+
+- A headers or cancel report answered with a wait (another process held the state lock) keeps its permit open, so the drain before a navigation waits for the retried report instead of navigating with the permit uncommitted.
+- Another session's 429 cooldown gives a fetch exit 12 only when none of its own reads ended; a fetch whose read returned a final error or an unsettled reply keeps its own outcome. Acceptance passed (102 passed, 3 skipped). The real-app e2e tests and request counts were not rerun this round.
+
 ## Source text
 
 # Too many requests to ChatGPT
