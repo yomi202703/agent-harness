@@ -23,9 +23,10 @@ def row(root, identity):
 def controller_root(worktree):
     """Owner-input state belongs on main, never on a worker's queue copy."""
     result = V3.git(Path(worktree), "worktree", "list", "--porcelain", "-z")
+    branch = "branch " + V3.main_ref(Path(worktree))
     for record in result.stdout.decode().split("\0\0"):
         fields = record.split("\0")
-        if "branch refs/heads/main" in fields:
+        if branch in fields:
             return Path(next(f.removeprefix("worktree ") for f in fields if f.startswith("worktree ")))
     raise ValueError("main must have a worktree for the controller's Human Input Queue")
 

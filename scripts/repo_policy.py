@@ -151,6 +151,20 @@ def paths(root, old, new):
     return git(root, 'diff', '--no-renames', '--name-only', '-z', old, new).stdout.decode().split('\0')
 
 
+def unique_keys(pairs):
+    # The queue readers (todo_v3.object_pairs) refuse a repeated key.
+    keys = [k for k, _ in pairs]
+    if len(set(keys)) != len(keys):
+        raise ValueError('duplicate JSON key')
+    return dict(pairs)
+
+
+def main_ref(root):
+    """The configured main branch's ref; `main` where no setting exists."""
+    config = settings(root)
+    return 'refs/heads/' + (config['main_branch'] if config else 'main')
+
+
 def records(raw, name, root='.'):
     if raw is None:
         raise PolicyError(f'{name} may not be deleted')
@@ -159,7 +173,7 @@ def records(raw, name, root='.'):
     out, seen = [], set()
     for line in raw.split(b'\n')[:-1]:
         try:
-            r = json.loads(line)
+            r = json.loads(line, object_pairs_hook=unique_keys)
         except (ValueError, UnicodeError) as e:
             raise PolicyError(f'{name}: invalid JSONL record') from e
         if not isinstance(r, dict) or not isinstance(r.get('id'), str) or not r['id'] or r['id'] in seen:

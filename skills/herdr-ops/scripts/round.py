@@ -254,7 +254,7 @@ def main_status(worktree, identity, status, stopped=()):
     longer holds the row out of open when no other owner input is pending.
     """
     def lines(name):
-        shown = subprocess.run(["git", "-C", str(worktree), "show", f"refs/heads/main:{name}"],
+        shown = subprocess.run(["git", "-C", str(worktree), "show", f"{S.V3.main_ref(Path(worktree))}:{name}"],
                                capture_output=True, text=True)
         rows = []
         for line in shown.stdout.splitlines() if not shown.returncode else []:
@@ -1052,7 +1052,7 @@ def judged_base(worktree, base):
     Main merged into the lane is main's change, not the lane's; integrate.py
     and todo_v3.py judge landing the same way. Quotations keep the base.
     """
-    joined = W.git(worktree, "merge-base", "HEAD", "refs/heads/main", check=False)
+    joined = W.git(worktree, "merge-base", "HEAD", S.V3.main_ref(Path(worktree)), check=False)
     if joined.returncode:
         return base
     joined = joined.stdout.strip()
