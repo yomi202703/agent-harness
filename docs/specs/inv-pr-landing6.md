@@ -26,7 +26,7 @@ Every human-input record is retained. Answered, withdrawn, and closed states upd
 
 **Migration order:** lanes `040111-1`, `040111-2`, and `160258-1` land using the current local `integrate.sh` route *before* this work changes landing behavior.
 
-## Finished
+Finished:
 
 1. **Per-repository settings.** Create `.agent-harness.json` at the root of agent-harness. It declares:
    - hosting service (`github` is the only supported value now);
@@ -66,7 +66,7 @@ Every human-input record is retained. Answered, withdrawn, and closed states upd
 
    Commits on other branches are unrestricted by the *main-specific path scope*; nevertheless item 2's integrity rules apply in all worktrees. A properly attested merge made by the former `integrate.py` route is not a direct-main commit and retains its existing exception for the legacy migration in the specified order. After PR rollout, PR merges use the GitHub route in item 6, not ordinary local direct commits.
 
-4. **Hook execution, push checks, and the precise enforcement boundary.** Both `scripts/git-hooks-global/` and `scripts/git-hooks/` invoke the same `repo_policy.py` evaluation, including the existing decision and failure-record guards. The active `pre-commit` (staged-content checks) and `commit-msg` (final staged-content checks plus trailer check) paths must invoke all applicable checks; a hook must reject on a missing checker, an unreadable setting, or any checker error. Both hook sets supply a `commit-msg` hook and a `pre-push` path which preserves the leak scan. Do not assume that putting files in both directories activates both: install/dispatch through the effective `core.hooksPath`, and verify the resolved executable hook path for main and **each linked lane worktree**, including a lane whose checkout does not itself contain the newest hooks. The configured paths must not silently resolve to a missing worktree-relative hook. A lane need not have an independent hooks installation if its shared Git configuration resolves to the working common hook implementation.
+4. **Hook execution, push checks, and the precise enforcement boundary.** Both `scripts/git-hooks-global/` and `scripts/git-hooks/` invoke the same `repo_policy.py` evaluation, including the existing decision and failure-record guards. The active `pre-commit` (staged-content checks) and `commit-msg` (final staged-content checks plus trailer check) paths must invoke all applicable checks; a hook must reject on a missing checker, an unreadable setting, or any checker error. Both hook sets supply a `commit-msg` hook and a `pre-push` path which preserves the leak scan. Create `scripts/git-hooks/pre-commit`, `scripts/git-hooks/commit-msg` and `scripts/git-hooks-global/commit-msg`. Do not assume that putting files in both directories activates both: install/dispatch through the effective `core.hooksPath`, and verify the resolved executable hook path for main and **each linked lane worktree**, including a lane whose checkout does not itself contain the newest hooks. The configured paths must not silently resolve to a missing worktree-relative hook. A lane need not have an independent hooks installation if its shared Git configuration resolves to the working common hook implementation.
 
    `pre-push` evaluates the proposed ref update from Git's supplied old/new object IDs and target ref. For the configured remote main it:
    - rejects deletion or a non-fast-forward update, including a history rewind; if the supplied remote old object is unavailable for the ancestry check, refuse rather than guessing;
@@ -122,6 +122,7 @@ These local tests verify the configured workflow and fake-GitHub command behavio
 
 ## Owned paths
 
+- `.agent-harness.json`
 - `.gitignore`
 - `_dev/demo/stage3-violation.log`
 - `_dev/demo/stage5-violation.log`
@@ -196,6 +197,7 @@ These local tests verify the configured workflow and fake-GitHub command behavio
 - `docs/failures/f-ah-20261028-031940.md`
 - `docs/failures/f-ah-20261028-033905.md`
 - `docs/failures/f-ah-20261028-170710.md`
+- `docs/failures/f-ah-20261028-172424.md`
 - `docs/human-input.jsonl`
 - `docs/specs/abandon-live-lane.md`
 - `docs/specs/admit-dropped-paths.md`
@@ -221,6 +223,7 @@ These local tests verify the configured workflow and fake-GitHub command behavio
 - `docs/specs/infra-failure-phase3.md`
 - `docs/specs/inv-ask-owner.md`
 - `docs/specs/inv-outside-codex4.md`
+- `docs/specs/inv-pr-landing6.md`
 - `docs/specs/investigate-spec-writer.md`
 - `docs/specs/investigate-tool.md`
 - `docs/specs/lane-owned-not-forbidden.md`
@@ -271,14 +274,19 @@ These local tests verify the configured workflow and fake-GitHub command behavio
 - `scripts/check_repo_shape.py`
 - `scripts/check_superseded_citations.py`
 - `scripts/check_todo.py`
+- `scripts/git-hooks-global/commit-msg`
 - `scripts/git-hooks-global/pre-commit`
 - `scripts/git-hooks-global/pre-push`
 - `scripts/git-hooks-global/reference-transaction`
+- `scripts/git-hooks/commit-msg`
+- `scripts/git-hooks/pre-commit`
 - `scripts/git-hooks/pre-push`
 - `scripts/git-hooks/reference-transaction`
 - `scripts/governance_gate.py`
+- `scripts/hook_probe.py`
 - `scripts/new_decision.py`
 - `scripts/new_todo.py`
+- `scripts/repo_policy.py`
 - `scripts/run_todo_done.py`
 - `scripts/todo_v3.py`
 - `skills/herdr-ops/scripts/_spec.py`
@@ -293,6 +301,7 @@ These local tests verify the configured workflow and fake-GitHub command behavio
 - `tests/test_failure_guards.py`
 - `tests/test_farm_close_lane.py`
 - `tests/test_harness_guards.py`
+- `tests/test_pr_landing.py`
 
 Generated by `scripts/todo_v3.py admit`.
 
@@ -308,3 +317,8 @@ Generated by `scripts/todo_v3.py admit`.
 - Release-stage checks, CI-required checks, or GitHub branch protection (free-plan responses returned 403).
 - New fields in failure records or human-input records, or a new approval/authentication scheme for `Owner-words:`.
 - Claiming that client-side hooks cannot be deliberately bypassed, or that GitHub's head-only merge precondition atomically freezes the base branch.
+
+## Execution notes
+
+Owned paths re-derived on readmission: Owner approved adding .agent-harness.json, scripts/repo_policy.py, tests/test_pr_landing.py (入れてOK/) and scripts/git-hooks/pre-commit, scripts/git-hooks/commit-msg, scripts/git-hooks-global/commit-msg (OK) to Owned paths; the Finished list moves into Scope and Scope names the three hook files.
+
