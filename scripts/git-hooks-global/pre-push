@@ -20,6 +20,9 @@ done
   exit 1
 }
 refs="$(cat)"
+# An empty ref list means there is nothing to push; feeding a blank line to the
+# downstream while-read loops would make them diff against empty revisions.
+[ -n "$refs" ] || exit 0
 printf '%s\n' "$refs" | python3 "$checker" pre-push "$@"
 gitdir="$(git rev-parse --git-dir)"
 if [ -x "$gitdir/hooks/pre-push" ]; then
