@@ -119,6 +119,16 @@ def shared(value):
     return value
 
 
+def recorded_answer(stdout):
+    """An unconfirmed delivery whose answer record exists still answers the question."""
+    try:
+        failure = json.loads(stdout).get("error") or {}
+    except (ValueError, AttributeError):
+        return False
+    record = failure.get("answer_record")
+    return failure.get("code") == "delivery_unconfirmed" and bool(record) and Path(record).expanduser().is_file()
+
+
 def session_matches(item):
     """Unassigned legacy records remain visible to every caller."""
     return not item.get("session") or item["session"] == os.environ.get("CLAUDE_CODE_SESSION_ID")
@@ -559,10 +569,6 @@ class Controller:
         args = [sys.executable, self.root / "skills/herdr-ops/scripts/deliver.py", "--target",
                 worker["name"], "--created-file", ledger, "--attempt-id", question["attempt_id"],
                 "--resolve-key", question["question_key"], "--text", self.words(item)]
-        # A worker that applies the answer and finishes at once is confirmed
-        # only by its attempt files.
-        if worker.get("report"):
-            args += ["--report", worker["report"]]
         if item["recipient"] == "owner" or (self.directory / "answers" / f"{item['id']}.owner").exists():
             args.append("--owner-answer")
         return self.call(args)
@@ -636,7 +642,7 @@ class Controller:
                     # Keep the answer for the recovered worker; recovery itself never delivers it.
                     state["held_answer"] = dict(input=item["id"], question_key=record["question"]["question_key"])
                 result = None if stale else self.deliver(state, record, item)
-                if result and result.returncode:
+                if result and result.returncode and not recorded_answer(result.stdout):
                     # The answered item is retained, so ask again on a new
                     # item that resumes the same question when answered.
                     refused = self.escalate(
