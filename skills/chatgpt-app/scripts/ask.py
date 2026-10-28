@@ -828,7 +828,7 @@ GATE_CORE_JS = r"""(() => {
           try {
             if (request.cancelled) throw new DOMException('Aborted', 'AbortError');
             request.native = direct(nativeId, nativeOptions, ...rest);
-            await gate.control({event: 'started', token, method: options.method || 'GET'});
+            await gate.control({event: 'started', token, method: options?.method || 'GET'});
             const response = await request.native;
             const status = response.response?.status ?? response.responseStatus ?? response.status;
             await gate.control({event: 'headers', token, status,
