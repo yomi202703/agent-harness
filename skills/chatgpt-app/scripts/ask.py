@@ -648,8 +648,32 @@ def install_http_gate(ws, url):
     if bridge is not None and bridge.thread.is_alive():
         if ws.evaluate("!!globalThis.__chatgptHttpGate?.bindings.includes(" +
                        json.dumps(bridge.name) + ")") is True:
+            # CDP keeps a registered script only for the session that added
+            # it: a reconnection registers the live bridge's gate again.
+            if getattr(ws, "_http_bridge", None) is not bridge:
+                _register_wire(ws, _gate_args(bridge, _app_chunks(ws)))
             ws._http_bridge = bridge
             return
+    urls = _app_chunks(ws)
+    bridge = cdp.RequestBridge(url)
+    args = _gate_args(bridge, urls)
+    try:
+        _register_wire(ws, args)
+    except CDPError:
+        bridge.ws.drop()
+        raise
+    result = ws.evaluate(GATE_PROXY_JS % {"args": args, "gate": GATE_CORE_JS})
+    if not isinstance(result, dict) or result.get("installed") is not True:
+        bridge.ws.drop()
+        ws.drop()
+        raise CDPError("cannot install shared ChatGPT HTTP gate: " + str(result))
+    ws._http_bridge = bridge
+    if url in _http_bridges:
+        _retired_bridges.append(_http_bridges[url])
+    _http_bridges[url] = bridge
+
+
+def _app_chunks(ws):
     # A window still loading (new-window connects as its target appears)
     # has not parsed the app chunk yet; the page cannot list it itself.
     deadline = time.monotonic() + 30
@@ -661,8 +685,15 @@ def install_http_gate(ws, url):
         pause(0.5)
     if not urls:
         raise CDPError("the app chunk holding the native HTTP service never loaded")
-    bridge = cdp.RequestBridge(url)
-    args = json.dumps({"urls": urls, "binding": bridge.name, "stale_ms": GATE_STALE_MS})
+    return urls
+
+
+def _gate_args(bridge, urls):
+    return json.dumps({"urls": urls, "binding": bridge.name,
+                       "stale_ms": GATE_STALE_MS})
+
+
+def _register_wire(ws, args):
     # A full navigation replaces the renderer, not the binding or its pump.
     # The new document's gate is in place before any of its scripts run.
     # The app runs no registered script until the Page domain is enabled.
@@ -671,17 +702,7 @@ def install_http_gate(ws, url):
         registered = ws.cmd("Page.addScriptToEvaluateOnNewDocument",
                             {"source": GATE_WIRE_JS % {"args": args, "gate": GATE_CORE_JS}})
     if "error" in registered:
-        bridge.ws.drop()
         raise CDPError("cannot preserve the ChatGPT HTTP gate across navigation")
-    result = ws.evaluate(GATE_PROXY_JS % {"args": args, "gate": GATE_CORE_JS})
-    if not isinstance(result, dict) or result.get("installed") is not True:
-        bridge.ws.drop()
-        ws.drop()
-        raise CDPError("cannot install shared ChatGPT HTTP gate: " + str(result))
-    ws._http_bridge = bridge
-    if url in _http_bridges:
-        _retired_bridges.append(_http_bridges[url])
-    _http_bridges[url] = bridge
 
 
 # The page's side of admission, shared by both installers below: ask the
