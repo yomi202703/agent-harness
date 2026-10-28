@@ -174,6 +174,8 @@ Round 17 (2026-10-28, fixing review):
 
 - A permit whose admission answer reached the page after its timer, so the page asked again with the same token, was granted unconditionally; a 429 reported in between let it dispatch during the shared cooldown. The undispatched permit is now dropped and the caller waits out the remaining cooldown. Acceptance passed (102 passed, 3 skipped). The real-app e2e tests and request counts were not rerun this round.
 
+Reconciliation 1a4938401ba3a4801dfeb7d1ecad67fddc67af93 t-ah-20261020-035535 DONE: Landed 035535-2 at 31ffed7eb5e0ba8bfb72c20f6b2ba0899ddb369f
+
 ## Source text
 
 # Too many requests to ChatGPT
