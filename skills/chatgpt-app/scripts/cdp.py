@@ -114,10 +114,14 @@ class RequestGate:
             if event == "admit":
                 if os.path.exists(os.path.join(self.directory, "off")):
                     return {"error": "ChatGPT use is stopped by the owner"}
+                # A request the host may resend itself (its 401 token
+                # refresh) takes two starts, since admission cannot see that.
+                count = 2 if message.get("starts") == 2 else 1
                 starts = state["starts"] = [t for t in state["starts"] if t > now - 60]
+                full = len(starts) + count - REQUESTS_PER_MINUTE
                 wait = max(0, state["blocked_until"] - now,
                            starts[-1] + REQUEST_INTERVAL_S - now if starts else 0,
-                           starts[0] + 60 - now if len(starts) >= REQUESTS_PER_MINUTE else 0)
+                           starts[full - 1] + 60 - now if full > 0 else 0)
                 if active and active["token"] == token:
                     pass  # This permit's answer reached the page late; it asks again.
                 elif active or wait:
@@ -125,8 +129,9 @@ class RequestGate:
                               "cooldown": state["blocked_until"] > now,
                               "status": state.get("cooldown_status")}
                 else:
-                    starts.append(now)
-                    state["active"] = {"pid": os.getpid(), "token": token, "since": now}
+                    starts.extend([now] * count)
+                    state["active"] = {"pid": os.getpid(), "token": token, "since": now,
+                                       "starts": count}
             elif event == "headers":
                 if message.get("status") == 429:
                     delay = message.get("retry_after")
@@ -140,9 +145,12 @@ class RequestGate:
                     state["active"] = None
                 record = {"event": "headers", "status": message.get("status")}
             elif event == "started":
-                if active and active["token"] == token and state["starts"]:
-                    state["starts"][-1] = now
                 record = {"event": "request", "method": message.get("method")}
+                if active and active["token"] == token and state["starts"]:
+                    count = min(active.get("starts", 1), len(state["starts"]))
+                    state["starts"][-count:] = [now] * count
+                    if count > 1:
+                        record["starts"] = count
             elif event == "cancel":
                 if active and active["token"] == token:
                     state["active"] = None

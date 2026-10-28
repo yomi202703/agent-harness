@@ -759,13 +759,13 @@ GATE_CORE_JS = r"""(() => {
   };
   // A fetch held on the wire goes first: a later push waits behind it, so a
   // permit taken before it is sent would wait for its own request's headers.
-  gate.admit = async (token, request) => {
+  gate.admit = async (token, request, starts = 1) => {
     for (;;) {
       while (gate.held) {
         if (request.cancelled) throw new DOMException('Aborted', 'AbortError');
         await new Promise(resolve => setTimeout(resolve, 10));
       }
-      const result = await gate.control({event: 'admit', token}, request);
+      const result = await gate.control({event: 'admit', token, starts}, request);
       if (result.uncontrolled || !gate.held) return result;
       await gate.control({event: 'cancel', token});
     }
@@ -814,24 +814,20 @@ GATE_CORE_JS = r"""(() => {
       if (key === 'cancel') return async id => {
         const request = gate.requests.get(id);
         if (request) request.cancelled = true;
-        return original.cancel(id);
+        return original.cancel(request?.nativeId ?? id);
       };
       if (key !== 'fetch') return original[key];
       return (id, options, ...rest) => {
-        const token = crypto.randomUUID();
-        const request = {cancelled: false, native: null};
+        const request = {cancelled: false, native: null, nativeId: id};
         gate.requests.set(id, request);
-        const operation = (async () => {
-          let admitted = false, headers = false;
+        // One admitted dispatch; the permit is given back if no headers came.
+        const send = async (token, nativeId, nativeOptions) => {
+          let headers = false;
+          request.nativeId = nativeId;
+          request.native = null;
           try {
-            if ((await gate.admit(token, request)).uncontrolled) {
-              request.native = direct(id, options, ...rest);
-              return await request.native;
-            }
-            admitted = true;
             if (request.cancelled) throw new DOMException('Aborted', 'AbortError');
-            // The native auth retry would make an unaccounted second HTTP request.
-            request.native = direct(id, {...options, retry: 'never'}, ...rest);
+            request.native = direct(nativeId, nativeOptions, ...rest);
             await gate.control({event: 'started', token, method: options.method || 'GET'});
             const response = await request.native;
             const status = response.response?.status ?? response.responseStatus ?? response.status;
@@ -842,14 +838,38 @@ GATE_CORE_JS = r"""(() => {
               response[Symbol.dispose]?.();
               throw new DOMException('Aborted', 'AbortError');
             }
-            return response;
+            return {response, status};
           } finally {
-            gate.requests.delete(id);
-            if (admitted && !headers) {
-              original.cancel(id).catch(() => {});
+            if (!headers) {
+              original.cancel(nativeId).catch(() => {});
               request.native?.[Symbol.dispose]?.();
               await gate.control({event: 'cancel', token});
             }
+          }
+        };
+        const operation = (async () => {
+          try {
+            let token = crypto.randomUUID();
+            if ((await gate.admit(token, request)).uncontrolled) {
+              request.native = direct(id, options, ...rest);
+              return await request.native;
+            }
+            // On a 401 the host refreshes its token and resends unless retry
+            // is 'never', a second HTTP request admission would not see. The
+            // first dispatch goes without it; a 401 the caller allowed the
+            // host to recover from goes again under a permit counting both
+            // of the host's requests, with a fresh id as the app's own are.
+            const first = await send(token, id, {...options, retry: 'never'});
+            if (first.status !== 401 || options?.retry === 'never') return first.response;
+            first.response[Symbol.dispose]?.();
+            token = crypto.randomUUID();
+            if ((await gate.admit(token, request, 2)).uncontrolled) {
+              request.native = direct(crypto.randomUUID(), options, ...rest);
+              return await request.native;
+            }
+            return (await send(token, crypto.randomUUID(), options)).response;
+          } finally {
+            gate.requests.delete(id);
           }
         })();
         operation[Symbol.dispose] = () => {
@@ -942,7 +962,10 @@ GATE_WIRE_JS = r"""(() => {
     if (!fetch || gate.direct) return null;
     gate.wrap(ARGS.urls);
     const options = Array.isArray(args) && args[1] && typeof args[1] === 'object' ? args[1] : {};
-    return {id, token: crypto.randomUUID(), method: options.method || 'GET', args, options};
+    // Its answer reaches the app directly, so a 401 cannot be sent again
+    // here: the host's own resend (unless retry is 'never') is counted.
+    return {id, token: crypto.randomUUID(), method: options.method || 'GET',
+            starts: options.retry === 'never' ? 1 : 2};
   };
   // Only pushes take ids implicitly; a pull, release or answer names its ids.
   // One that names no held import passes, so the host can still answer the
@@ -971,19 +994,15 @@ GATE_WIRE_JS = r"""(() => {
           return false;
         });
         try {
-          admitted = !(await gate.control({event: 'admit', token: request.token})).uncontrolled;
+          admitted = !(await gate.control({event: 'admit', token: request.token,
+                                           starts: request.starts})).uncontrolled;
         } catch {
           // Refused (the owner's off file, an unavailable state, a lost
           // controller): the host rejects an unknown method, and the app
           // sees its request fail without any HTTP dispatch.
           item.decoded[1][2] = ['__chatgptHttpGateRefused'];
         }
-        if (admitted) {
-          host.pending.set(request.id, request);
-          // The native auth retry would make an unaccounted second HTTP
-          // request; an uncontrolled one keeps the app's own options.
-          if (Array.isArray(request.args)) request.args[1] = {...request.options, retry: 'never'};
-        }
+        if (admitted) host.pending.set(request.id, request);
         if (typeof item.message === 'string') item.message = JSON.stringify(item.decoded);
       }
       transmit(host, item);
