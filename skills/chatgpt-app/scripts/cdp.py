@@ -28,16 +28,263 @@ within the cap, or waits.
 """
 import base64
 import contextlib
+import fcntl
 import http.client
 import json
 import os
 import socket
 import struct
+import sys
+import threading
 import time
 import urllib.request
+import uuid
 
 PORT = int(os.environ.get("CHATGPT_APP_CDP_PORT", "9334"))
 MAIN_URL = "app://-/index.html"
+
+# Machine-wide, independent of a worktree, managed port and caller's cwd.
+REQUEST_STATE_DIR = os.path.expanduser("~/.local/state/chatgpt-app")
+# A navigation's bootstrap makes 90-140 requests, and the app's background
+# traffic continues: at 60 a minute a navigation outran its 90 s wait, and at
+# 120 a reply's own stream queued past its 200 s deadline (2026-10-28).
+# Unlimited, one send made 42 starts in 12.7 s and drew a 429.
+REQUESTS_PER_MINUTE = 240
+REQUEST_INTERVAL_S = 60 / REQUESTS_PER_MINUTE
+RATE_LIMIT_FALLBACK_S = 60
+# The app's own stream gives up on headers after 60 s (initialOpenTimeoutMs).
+ACTIVE_LEASE_S = 60
+# Permits awaiting headers at once. One alone made each request wait out every
+# earlier one's server latency (3-15 s per request on 2026-10-28), so a send's
+# post-click requests outran the e2e tests' 200 s budget.
+MAX_ACTIVE = 4
+# The page drops a controller whose last beat is older than ask.py's GATE_STALE_MS.
+GATE_BEAT_S = 1
+
+
+class RequestGate:
+    """Admit requests across CLI processes, at most MAX_ACTIVE awaiting headers.
+
+    A 429 is committed before another permit is issued; requests already in
+    flight were made before it was known. A lost process's
+    outstanding request, or one unreported past its lease, gets a
+    conservative cooldown, since its headers are unknown. The separate lock inode survives atomic state replacement.
+    No prompt, URL, credential or response body enters the state or log.
+    """
+
+    def __init__(self, state_dir=None):
+        self.directory = state_dir or REQUEST_STATE_DIR
+        os.makedirs(self.directory, mode=0o700, exist_ok=True)
+
+    def cooldown(self):
+        """Seconds left in the shared cooldown, and the status that set it."""
+        try:
+            with open(os.path.join(self.directory, "requests.json"), encoding="utf-8") as handle:
+                state = json.load(handle)
+        except (FileNotFoundError, ValueError):
+            return 0, None
+        return max(0, state["blocked_until"] - time.time()), state.get("cooldown_status")
+
+    @staticmethod
+    def release(state, permit, now):
+        # The host's own resend left at some unseen moment before headers or
+        # cancel, so its reserved start counts from now: spacing and the
+        # rolling minute then cover it wherever it fell. Restamping the latest
+        # starts keeps the count and only moves starts later.
+        extra = min(permit.get("starts", 1), len(state["starts"])) - 1
+        if extra > 0:
+            state["starts"][-extra:] = [now] * extra
+        state["active"].remove(permit)
+
+    def exchange(self, message):
+        path = os.path.join(self.directory, "requests.json")
+        with open(os.path.join(self.directory, "requests.lock"), "a+") as lock:
+            os.chmod(lock.name, 0o600)
+            # Never hold up the CDP event pump behind another process.
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return {"wait": 0.1}
+            try:
+                with open(path, encoding="utf-8") as handle:
+                    state = json.load(handle)
+            except FileNotFoundError:
+                state = {"starts": [], "blocked_until": 0, "active": []}
+            now = time.time()
+            # A state file written with one permit holds it, or None.
+            held = state.get("active")
+            state["active"] = held if isinstance(held, list) else [held] if held else []
+            for permit in list(state["active"]):
+                # A navigation destroys a page mid-request without reporting
+                # headers or cancel, while its CLI lives on.
+                lost = now - permit.get("since", now) >= ACTIVE_LEASE_S
+                try:
+                    os.kill(permit["pid"], 0)
+                except ProcessLookupError:
+                    lost = True
+                except PermissionError:
+                    pass  # The pid now belongs to another user; the lease decides.
+                if lost:
+                    state["active"].remove(permit)
+                    if now + RATE_LIMIT_FALLBACK_S > state["blocked_until"]:
+                        # Unknown headers, not a 429: fetch must not exit 12.
+                        state["blocked_until"] = now + RATE_LIMIT_FALLBACK_S
+                        state["cooldown_status"] = None
+            event, token = message["event"], message["token"]
+            active = next((p for p in state["active"] if p["token"] == token), None)
+            result = {"wait": 0}
+            record = None
+            if event == "admit":
+                if os.path.exists(os.path.join(self.directory, "off")):
+                    return {"error": "ChatGPT use is stopped by the owner"}
+                # A request the host may resend itself (its 401 token
+                # refresh) takes two starts, since admission cannot see that.
+                count = 2 if message.get("starts") == 2 else 1
+                starts = state["starts"] = [t for t in state["starts"] if t > now - 60]
+                full = len(starts) + count - REQUESTS_PER_MINUTE
+                wait = max(0, state["blocked_until"] - now,
+                           starts[-1] + REQUEST_INTERVAL_S - now if starts else 0,
+                           starts[full - 1] + 60 - now if full > 0 else 0)
+                full_active = len(state["active"]) >= MAX_ACTIVE
+                if active and state["blocked_until"] > now:
+                    # Its first answer reached the page late, and a 429 has
+                    # come since: the undispatched permit waits it out too.
+                    state["active"].remove(active)
+                    result = {"wait": state["blocked_until"] - now, "cooldown": True,
+                              "status": state.get("cooldown_status")}
+                elif active:
+                    pass  # This permit's answer reached the page late; it asks again.
+                elif full_active or wait:
+                    result = {"wait": max(wait, 0.1) if full_active else wait,
+                              "cooldown": state["blocked_until"] > now,
+                              "status": state.get("cooldown_status")}
+                else:
+                    starts.extend([now] * count)
+                    state["active"].append({"pid": os.getpid(), "token": token, "since": now,
+                                            "starts": count})
+            elif event == "headers":
+                if message.get("status") == 429:
+                    delay = message.get("retry_after")
+                    if not isinstance(delay, (int, float)) or not 0 <= delay < float("inf"):
+                        delay = RATE_LIMIT_FALLBACK_S
+                    state["blocked_until"] = max(state["blocked_until"], now + delay)
+                    state["cooldown_status"] = 429
+                    result["cooldown"] = max(0, state["blocked_until"] - now)
+                    result["status"] = 429
+                if active:
+                    self.release(state, active, now)
+                record = {"event": "headers", "status": message.get("status")}
+            elif event == "started":
+                record = {"event": "request", "method": message.get("method")}
+                if active and state["starts"]:
+                    count = min(active.get("starts", 1), len(state["starts"]))
+                    state["starts"][-count:] = [now] * count
+                    if count > 1:
+                        record["starts"] = count
+            elif event == "cancel":
+                if active:
+                    self.release(state, active, now)
+            else:
+                raise ValueError("unknown HTTP gate event")
+            temporary = path + "." + str(os.getpid()) + ".tmp"
+            fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(state, handle)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, path)
+            if record:
+                record.update(time=now, pid=os.getpid(), token=token)
+                fd = os.open(os.path.join(self.directory, "requests.jsonl"),
+                             os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+                with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                    handle.write(json.dumps(record) + "\n")
+            return result
+
+
+class RequestBridge:
+    """A dedicated event pump keeps HTTP admission alive while the CLI polls.
+
+    Binding messages contain only a token, method, status and Retry-After.
+    Replies are fire-and-forget CDP evaluations, so an awaiting app promise
+    never deadlocks the CLI's synchronous Runtime.evaluate connection.
+    """
+
+    def __init__(self, url):
+        self.url = url
+        self.ws = WS(url)
+        self.name = "__chatgpt_gate_" + uuid.uuid4().hex
+        self.gate = RequestGate()
+        self.reported_at = -60
+        self.rate_limited_until = 0
+        # Only with Runtime enabled does a new document get the binding too.
+        reply = self.ws.cmd("Runtime.enable")
+        if "error" not in reply:
+            reply = self.ws.cmd("Runtime.addBinding", {"name": self.name})
+        if "error" in reply:
+            self.ws.drop()
+            raise CDPError("cannot install the ChatGPT HTTP admission binding")
+        self.sending = threading.Lock()
+        self.thread = threading.Thread(target=self.pump, daemon=True)
+        self.thread.start()
+        threading.Thread(target=self.beat, daemon=True).start()
+
+    def send(self, expression):
+        with self.sending:
+            self.ws._id += 1
+            self.ws._send_frame(json.dumps({"id": self.ws._id,
+                "method": "Runtime.evaluate", "params": {"expression": expression}}))
+
+    def report(self, kind, delay):
+        now = time.monotonic()
+        if now - self.reported_at >= 5:
+            self.reported_at = now
+            print(f"chatgpt-app: shared HTTP {kind}; {delay:.1f}s remaining", file=sys.stderr)
+
+    def beat(self):
+        # A late answer is not a lost controller: while these beats arrive the
+        # page waits for the pump instead of requesting without admission.
+        expression = ("(globalThis.__chatgptGateBeats ??= {})[" +
+                      json.dumps(self.name) + "] = Date.now()")
+        try:
+            while self.thread.is_alive():
+                self.send(expression)
+                # The page asks its newest controller, which may be another
+                # process: this caller still learns how long the cooldown lasts.
+                wait, _status = self.gate.cooldown()
+                if wait:
+                    self.report("cooldown", wait)
+                time.sleep(GATE_BEAT_S)
+        except OSError:
+            pass
+
+    def pump(self):
+        # The page calls the binding whenever it requests, so a deadline that
+        # bounded() set for the caller's own operation must not end the pump.
+        self.ws._arm = lambda: self.ws.sock.settimeout(None)
+        try:
+            while True:
+                event = json.loads(self.ws._recv_frame())
+                params = event.get("params", {})
+                if (event.get("method") != "Runtime.bindingCalled"
+                        or params.get("name") != self.name):
+                    continue
+                message = json.loads(params["payload"])
+                try:
+                    result = self.gate.exchange(message)
+                except (OSError, ValueError, KeyError, TypeError):
+                    result = {"error": "shared ChatGPT HTTP gate is unavailable"}
+                wait = result.get("wait", 0)
+                if result.get("status") == 429 and result.get("cooldown"):
+                    delay = result["cooldown"] if message["event"] == "headers" else wait
+                    self.rate_limited_until = max(self.rate_limited_until, time.time() + delay)
+                if wait >= 0.5 or result.get("cooldown"):
+                    self.report("cooldown" if result.get("cooldown") else "limit",
+                                result.get("cooldown") if message["event"] == "headers" else wait)
+                self.send("globalThis.__chatgptHttpGate?.answer(" +
+                          json.dumps(message["call"]) + "," + json.dumps(result) + ")")
+        except (OSError, ValueError, KeyError, TypeError):
+            self.ws.drop()  # The page refuses requests if its binding loses the pump.
 
 
 class CDPError(OSError):
