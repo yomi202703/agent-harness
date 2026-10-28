@@ -46,6 +46,8 @@ an ownership gap requires a corrected hand-off and a new lane
 New Spec admission also requires `--investigation NAME`, naming a completed
 owner-started `/investigate` run at `_dev/explore/NAME/status.json`. Missing,
 dry-run, running and failed investigations are refused before writes or commits.
+A new Spec admitted with `--hold` needs no investigation (owner, 2026-10-29:
+「investigate打っていないtodoのケースも残せるようにしたいな」); a named one is still checked.
 Readmission of an existing Spec is unchanged. The investigate skill fixes the
 order: investigate, wait for completion, read the report, then write the Spec.
 
