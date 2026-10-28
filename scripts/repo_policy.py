@@ -167,7 +167,9 @@ def records(raw, name, root='.'):
             if (r.get('type') not in ('LANDING', 'IRREVERSIBLE', 'RECURRENCE', 'ESCALATION')
                     or r.get('status') not in ('pending', 'answered', 'withdrawn', 'closed')
                     or r.get('recipient') not in ('owner', 'session')
-                    or not isinstance(r.get('rows'), list) or not r['rows']
+                    # An environment-failure escalation may name no row.
+                    or not isinstance(r.get('rows'), list)
+                    or (not r['rows'] and r['type'] != 'ESCALATION')
                     or any(not isinstance(i, str) or not i for i in r['rows'])
                     or not isinstance(r.get('decision'), str) or not r['decision'].strip()
                     or not isinstance(r.get('evidence'), dict if r.get('type') == 'ESCALATION' else list)
