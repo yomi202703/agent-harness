@@ -133,7 +133,7 @@ def paths(root, old, new):
     return git(root, 'diff', '--no-renames', '--name-only', '-z', old, new).stdout.decode().split('\0')
 
 
-def records(raw, name):
+def records(raw, name, root='.'):
     if raw is None:
         raise PolicyError(f'{name} may not be deleted')
     if raw and not raw.endswith(b'\n'):
@@ -168,8 +168,9 @@ def records(raw, name):
         out.append(r)
     if name == DONE:
         import check_todo
-        validation = check_todo.Policy(Path('docs/TODO.policy.json'), frozenset(r['id'] for r in out))
-        result = check_todo.check_text(Path(name), raw.decode('utf-8'), validation)
+        # Resolve the queue's policy and decision units in the judged checkout.
+        validation = check_todo.Policy(Path(root) / 'docs/TODO.policy.json', frozenset(r['id'] for r in out))
+        result = check_todo.check_text(Path(root) / name, raw.decode('utf-8'), validation)
         if result.violations or result.errors:
             raise PolicyError(f'{name}: ' + '; '.join((*result.violations, *result.errors)))
     return out
@@ -193,7 +194,7 @@ def integrity(root, old, new):
             if after is None or (before is not None and not after.startswith(before)):
                 raise PolicyError(f'{path}: must append to the exact committed bytes; deletion is refused')
             if path == DONE:
-                records(after, path)
+                records(after, path, root)
         if path == HUMAN:
             previous = records(before, path) if before is not None else []
             proposed = records(after, path)
@@ -286,7 +287,20 @@ def attested(root, commit, old):
             and data.get('head') == value(root, 'rev-parse', f'{commit}^2'))
 
 
-def push_updates(root, config, text, remote):
+def configured_remote(root, config, remote, url=None):
+    """Git hands pre-push a remote name, or the URL twice; aliases count too."""
+    if remote == config['remote']:
+        return True
+    known = set()
+    for extra in ((), ('--push',)):
+        known.update(git(root, 'remote', 'get-url', '--all', *extra, config['remote'],
+                         check=False).stdout.decode().split())
+    repository = re.escape(config['repository'])
+    return any(u in known or re.search(rf'github\.com[:/]{repository}(?:\.git)?/?$', u, re.I)
+               for u in (remote, url) if u)
+
+
+def push_updates(root, config, text, remote, url=None):
     for line in text.splitlines():
         if not line.strip():
             continue
@@ -294,7 +308,8 @@ def push_updates(root, config, text, remote):
         if len(parts) != 4:
             raise PolicyError('invalid pre-push input')
         local_ref, new, target, old = parts
-        if remote != config['remote'] or target != 'refs/heads/' + config['main_branch']:
+        if (target != 'refs/heads/' + config['main_branch']
+                or not configured_remote(root, config, remote, url)):
             continue
         if new == ZERO:
             raise PolicyError('remote main deletion is refused')
@@ -447,7 +462,7 @@ def hook(root, event, arguments):
             staged(root, config, message)
         elif event == 'pre-push':
             updates = sys.stdin.read()
-            push_updates(root, config, updates, arguments[0])
+            push_updates(root, config, updates, *arguments[:2])
             refs = [l.split()[1] for l in updates.splitlines() if l.strip() and l.split()[1] != ZERO]
             if refs:
                 publication_scan(root, refs)
