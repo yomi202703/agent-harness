@@ -339,6 +339,17 @@ def changed_paths(repo: Path, older: str, newer: str | None = None) -> set[str]:
                                 "-z", older, *([newer] if newer else [])).split("\0")))
 
 
+def landed_lane(subject: str) -> str | None:
+    """Lane named by a local integration or a GitHub PR merge subject."""
+    if subject.startswith("Merge lane "):
+        return subject.removeprefix("Merge lane ")
+    # GitHub's default merge subject, or the PR title publish_ready() sets
+    # when the repository uses titles for merge commits.
+    match = (re.fullmatch(r"Merge pull request #\d+ from [^/\s]+/lane/(\S+)", subject)
+             or re.fullmatch(r"Land lane (\S+) \(#\d+\)", subject))
+    return match.group(1) if match else None
+
+
 def earlier_acceptance(repo: Path, lane: str, main: str, changed) -> list:
     """Entries from overlapping farm landings after lane's original base.
 
@@ -357,10 +368,8 @@ def earlier_acceptance(repo: Path, lane: str, main: str, changed) -> list:
     selected, seen = [], set()
     for line in history.splitlines():
         commit, subject = line.split(" ", 1)
-        if not subject.startswith("Merge lane "):
-            continue
-        name = subject.removeprefix("Merge lane ")
-        if name == lane or name not in entries or name in seen:
+        name = landed_lane(subject)
+        if name is None or name == lane or name not in entries or name in seen:
             continue
         if not changed_paths(repo, f"{commit}^1", commit).intersection(changed):
             continue
@@ -1300,6 +1309,36 @@ def _shared_pr_record(value):
     return value
 
 
+def pr_body(repo, lane, entry, contract, record, head, config):
+    """L2 body from existing records; a section without a source says so."""
+    def section(title, lines):
+        return f'## {title}\n\n' + ('\n'.join(lines) if lines else 'No record supplies this section.')
+    try:
+        spec_text = (repo / contract.spec).read_text(encoding='utf-8') if contract.spec else ''
+    except OSError:
+        spec_text = ''
+    words = re.findall(r'「[^」]+」', spec_text.split('\n## ', 2)[1] if '\n## ' in spec_text else '')
+    decisions = sorted(set(re.findall(r'd-[a-z]+-\d{8}-\d{3,6}', spec_text)))
+    base = git(repo, 'merge-base', 'refs/heads/' + config['main_branch'], head).strip()
+    diffstat = git(repo, 'diff', '--stat', base, head).rstrip()
+    findings = [f.get('finding', '') if isinstance(f, dict) else str(f) for f in record.get('findings', [])]
+    parts = [
+        section('Why', [f'Row `{contract.row_id}`; Spec `{contract.spec}`.']
+                + [f'Decision `{d}`' for d in decisions] + [f'Owner: {w}' for w in words]),
+        section('Change', [f'Lane `{lane}`; contract `{entry.contract}`; head `{head}`; base `{base}`.',
+                           '', '```', diffstat, '```']),
+        section('Verification', [
+            f'Reviewer verdict: {record["verdict"]} (review summary: {record.get("review_verdict")}).',
+            f'Acceptance at `{head}`: '
+            f'{json.dumps(_shared_pr_record(record["acceptance"]), ensure_ascii=False)}',
+            f'Checks: {json.dumps(_shared_pr_record(record.get("checks", [])), ensure_ascii=False)}',
+            f'Reviewer diffstat: {record.get("diffstat", "not recorded")}']),
+        section('Limitations', [f'- {f}' for f in findings]),
+        section('Depends on', []),
+    ]
+    return _shared_pr_record('\n\n'.join(parts))
+
+
 def publish_ready(repo, lane, record):
     policy = repo_policy()
     config = policy.settings(repo, required=True)
@@ -1335,10 +1374,7 @@ def publish_ready(repo, lane, record):
         registry = _load('registry')
         entry = registry.find(registry.registry_path(repo), lane)
         contract = _load('contract').load(repo / entry.contract)
-        body = (f'Lane `{lane}`, row `{contract.row_id}`, Spec `{contract.spec}`.\n\n'
-                f'Reviewer: {record["verdict"]}. Accepted head: `{head}`.\n\n'
-                f'Acceptance: {json.dumps(_shared_pr_record(record["acceptance"]), ensure_ascii=False)}\n\n'
-                f'Checks: {json.dumps(_shared_pr_record(record.get("checks", [])), ensure_ascii=False)}')
+        body = pr_body(repo, lane, entry, contract, record, head, config)
         pr = gh_json(repo, 'api', f"repos/{config['repository']}/pulls", '-f',
                      f'title=Land lane {lane}', '-f', f'head={branch}', '-f',
                      f"base={config['main_branch']}", '-f', f'body={body}')
@@ -1422,8 +1458,14 @@ def main(argv: list[str] | None = None) -> int:
             if integrity:
                 return refuse(args.lane, integrity)
             failed = [r["name"] for r in results if r["exit"] != 0]
+            earlier_names = {a.name for a in earlier}
+            earlier_failed = [name for name in failed if name in earlier_names]
+            if earlier_failed:
+                return combine_refused(repo, args.lane, "earlier acceptance failed: " + ", ".join(earlier_failed))
             if failed:
-                return combine_refused(repo, args.lane, "earlier acceptance failed: " + ", ".join(failed))
+                # The lane's own acceptance failing on the merge is not a
+                # send-back (docs/specs/overlap-lanes.md Non-goals).
+                return refuse(args.lane, ["acceptance failed on the merge with main: " + ", ".join(failed)])
     except (ValueError, OSError, KeyError) as exc:
         return refuse(args.lane, [f"earlier acceptance: {exc}"])
     if config:
