@@ -278,6 +278,26 @@ def test_push_main_ref_transitions(repo):
     P.push_updates(repo, config, f'refs/heads/lane/demo {bad} refs/heads/lane/demo {P.ZERO}\n', 'origin')
 
 
+def test_force_flag_is_not_in_hook_input_so_remote_main_is_judged_by_ancestry(repo, installation, tmp_path):
+    # Git hands pre-push only the remote name/URL and old/new/ref lines, never
+    # the literal --force flag: a forced fast-forward passes like any other,
+    # and a non-fast-forward is refused whether or not --force was used.
+    bare = tmp_path / 'remote.git'
+    run(tmp_path, 'git', '-c', 'core.hooksPath=/dev/null', 'init', '--bare', '-q', str(bare))
+    git(bare, 'config', 'core.hooksPath', '/dev/null')
+    git(repo, 'remote', 'add', 'origin', str(bare))
+    git(repo, 'push', '-q', 'origin', 'main')
+    git(repo, 'config', 'core.hooksPath', str(installation / 'scripts/git-hooks'))
+    stage(repo, 'docs/specs/allowed.md', 'in scope\n')
+    run(repo, 'git', 'commit', '-qm', 'In scope')
+    run(repo, 'git', 'push', '-q', '--force', 'origin', 'main')
+    git(repo, 'reset', '-q', '--hard', 'HEAD~1')
+    stage(repo, 'docs/specs/other.md', 'diverged\n')
+    run(repo, 'git', 'commit', '-qm', 'Diverged')
+    result = run(repo, 'git', 'push', '-q', '--force', 'origin', 'main', check=False)
+    assert result.returncode and 'fast-forward' in result.stderr
+
+
 def test_unauthenticated_merge_is_not_a_legacy_attestation(repo):
     old = git(repo, 'rev-parse', 'HEAD')
     git(repo, 'switch', '-qc', 'lane/demo')
