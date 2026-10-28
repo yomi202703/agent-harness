@@ -142,6 +142,12 @@ Comparable counts from one session on port 9336 (and 9337, which the after reply
 
 A send that first navigated with `reset_chat` ended exit 5 at the 300 s `--timeout` in the check stage on both clients: before with 92 starts and no 429, after with 63 starts and three server 429s whose 60 s cooldowns the gate enforced. The base client's identical failure places the unproven id in the existing id discovery, not in the limit.
 
+Round 10 (2026-10-28, fixing review):
+
+- A connection that reuses a live bridge, such as a reconnection to the same target, registers the new-document gate on its own CDP session too; CDP drops a session's registered scripts when it detaches.
+- The host's 401 token refresh works again under the gate (the host resends unless `retry` is `never`, app.asar). The wrapper sends first with `retry: never` and sends a 401 the caller allowed again under a fresh id and a permit counting two starts. A wire-admitted fetch keeps its options and counts two starts unless it says `retry: never`. This supersedes the round-1 note that native 401 retries are disabled.
+- Acceptance passed (102 passed, 3 skipped). The real-app e2e tests and request counts were not rerun this round.
+
 ## Source text
 
 # Too many requests to ChatGPT
