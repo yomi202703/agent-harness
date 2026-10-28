@@ -755,10 +755,15 @@ GATE_CORE_JS = r"""(() => {
       }
       controlled = true;
       if (result.error) throw Error(result.error);
+      if (result.wait) {
+        // Nothing was committed (a busy lock answers a wait too): an
+        // unreported permit stays open for quiesce.
+        await new Promise(resolve => setTimeout(resolve, Math.min(result.wait, 1) * 1000));
+        continue;
+      }
       if (message.event === 'headers' || message.event === 'cancel') gate.open.delete(message.token);
-      else if (admit && !result.wait) gate.open.add(message.token);
-      if (!result.wait) return result;
-      await new Promise(resolve => setTimeout(resolve, Math.min(result.wait, 1) * 1000));
+      else if (admit) gate.open.add(message.token);
+      return result;
     }
   };
   // A fetch held on the wire goes first: a later push waits behind it, so a
@@ -2811,6 +2816,7 @@ class ReadRetry:
         self.last_wait = 0
         self.retry_after = 0
         self.status = None
+        self.answered = False  # A read ended with a body or a final error.
 
     def failed(self, status, retry_after):
         self.attempt += 1
@@ -2842,8 +2848,10 @@ def fetch_read_retries():
 
 def fetch_timeout_code():
     retry = getattr(main, "fetch_reads", None)
+    # Another session's 429 explains only a fetch that read nothing.
     return 12 if (retry is not None and retry.status == 429
-                  or shared_http_wait(rate_limited=True) > 0) else 11
+                  or not (retry and retry.answered)
+                  and shared_http_wait(rate_limited=True) > 0) else 11
 
 
 def shared_http_wait(rate_limited=False):
@@ -2879,6 +2887,7 @@ def app_get(ws, route, conv):
             body, err, status, retry_after = _app_get_once(ws, route, conv)
             if not err or status not in READ_RETRY_STATUSES:
                 retry.status = None
+                retry.answered = True
                 return body, err
             retry.failed(status, retry_after)
             reason = "network failure" if status == "network" else f"HTTP {status}"
