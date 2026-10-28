@@ -2477,10 +2477,14 @@ def navigate(ws, url):
     A request the old document loses before its headers would otherwise hold
     every session's admission for cdp.ACTIVE_LEASE_S, plus its fallback
     cooldown, longer than NAVIGATION_WAIT_S. The gate admits nothing more
-    on this document while it drains.
+    on this document while it drains, in QUIESCE_MS slices up to the lease,
+    after which the permit is expired anyway.
     """
     if getattr(ws, "_http_bridge", None) is not None:
-        ws.evaluate("globalThis.__chatgptHttpGate?.quiesce(%d)" % QUIESCE_MS)
+        end = time.monotonic() + cdp.ACTIVE_LEASE_S
+        while (ws.evaluate("globalThis.__chatgptHttpGate?.quiesce(%d)" % QUIESCE_MS) is False
+               and time.monotonic() < end and not late()):
+            pass
     ws.cmd("Page.navigate", {"url": url})
 
 
