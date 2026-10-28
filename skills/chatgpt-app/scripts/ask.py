@@ -2512,7 +2512,8 @@ def dismiss_policy(ws, tries=3):
 
 
 # A new document's bootstrap requests pass the shared HTTP limit one by one;
-# a clean chat took 47s after reset_chat's navigation (9336, 2026-10-28).
+# a clean chat took 47s after reset_chat's navigation at one per second
+# (9336, 2026-10-28).
 NAVIGATION_WAIT_S = 90
 
 
