@@ -1,12 +1,12 @@
 {
   "skill": "investigate",
   "status": "prose-remains",
-  "reviewed_sha256": "964d2d9248cbc76a58d8c1cd2ebb789486f86f43d887f38d87e315ce8bd1e23a",
+  "reviewed_sha256": "ba9cd56c96ec96b2f3f274cf984c4d9e5b3eafba78f62204a1c60834fa5e066e",
   "caller_choices": [
-    "Decide what to observe: supply observations only, with no suspected cause, search range, extra question or instruction.",
-    "Read the completed report in full and assess each claim beyond its quotation match.",
-    "Show the report's Questions for the owner section unchanged, wait for /investigate ANSWERS without starting another investigation, and pass the owner's answer verbatim to answer.",
-    "Run write-spec after reading the completed report, wait for its final status, report a failure reason, and obtain the owner's separate adoption words; write no part of the writer's brief or Spec and do not edit the Spec."
+    "Choose checked observations for round 1 without a suspected cause, search range, extra question or instruction.",
+    "Wait for each round, report any failure, and read the completed round report and published Spec in full; assess each claim beyond its quoted source match.",
+    "Show each round's Questions for the owner section unchanged, and pass the next human /investigate about that Spec verbatim to answer to start its next round.",
+    "Leave every brief to the fixed template and the Spec to the investigator; seek the owner's separate adoption words before admission, including when questions remain."
   ],
   "remaining_rules": [
     {
@@ -16,7 +16,7 @@
         11
       ],
       "excerpt": "Only the owner starts this workflow by typing `/investigate WORDS`. Never start\nan investigation on the session's own judgement, paraphrase the owner's words,\nor manufacture transcript evidence. The tool checks the command arguments in\nthe current session's transcript; only human-origin user commands count.",
-      "rule": "Only a human-origin /investigate command's verbatim arguments may be passed as owner words.",
+      "rule": "Only human-origin /investigate command arguments may be passed as owner words.",
       "disposition": "already-in-code-or-interface",
       "code_sites": [
         {
@@ -28,7 +28,7 @@
           "anchor": "origin.get(\"kind\") != \"human\""
         }
       ],
-      "next": "Keep the one sentence telling the agent not to start an investigation itself; the transcript check is the tool's."
+      "next": "Retain owner-only initiation as a caller choice; the tool checks transcript origin and verbatim arguments."
     },
     {
       "id": "observation-shape",
@@ -37,7 +37,7 @@
         20
       ],
       "excerpt": "1. Prepare a disposable observations JSON list. Each item is exactly\n   `{\"path\":\"repository-relative file\",\"line\":1,\"text\":\"literal text on that line\"}`\n   or `{\"argv\":[\"git\",\"log\",\"-1\",\"--format=%s\"],\"expect_contains\":\"literal output\"}`.\n   Commands must be read-only: `git log/show/grep/blame/ls-files/rev-parse`,\n   `grep`, `ls`, or `wc`. Supply observations only, with no suspected cause,\n   search range, extra question or instruction. An empty list is allowed.",
-      "rule": "Observations are path/line/text or read-only argv items; other commands are refused.",
+      "rule": "Observations are path/line/text or admitted read-only argv items.",
       "disposition": "already-in-code-or-interface",
       "code_sites": [
         {
@@ -49,7 +49,7 @@
           "anchor": "GIT_COMMANDS = {"
         }
       ],
-      "next": "Point to the tool's refusal for the item shape and allowed commands; keep only 'observations, not hypotheses' as the caller's choice."
+      "next": "Retain observations without hypotheses as the caller choice; the tool checks item shape, commands and evidence."
     },
     {
       "id": "run-name",
@@ -64,39 +64,51 @@
         {
           "path": "scripts/investigate.py",
           "anchor": "def component"
-        }
-      ],
-      "next": "Drop the prose once the tool's refusal names the rule."
-    },
-    {
-      "id": "completed-before-spec",
-      "lines": [
-        26,
-        31
-      ],
-      "excerpt": "   from actual evidence. `--dry-run` checks composition but runs no readers\n   and cannot satisfy admission.\n3. Wait for `_dev/explore/NAME/status.json` to become `completed` or `failed`.\n   The tool starts one fresh background Opus reader on a clone of the commit.\n   Do not write the Spec while the run is pending. On failure, read the named\n   reader's error and report it; a failed run does not satisfy the order.",
-      "rule": "A dry run or a pending or failed run cannot satisfy admission.",
-      "disposition": "already-in-code-or-interface",
-      "code_sites": [
-        {
-          "path": "scripts/todo_v3.py",
-          "anchor": "must be completed"
         },
         {
           "path": "scripts/investigate.py",
-          "anchor": "a Spec writer requires a completed investigation and report.md"
+          "anchor": "def run_path"
         }
       ],
-      "next": "Keep the waits as the caller's steps; write-spec and admission refuse an incomplete investigation."
+      "next": "The tool refuses reused names and paths that leave the repository."
     },
     {
-      "id": "owner-answers-before-spec",
+      "id": "round-completion",
       "lines": [
-        36,
-        42
+        26,
+        35
       ],
-      "excerpt": "5. When the report's `Questions for the owner` section holds any question,\n   show that section to the owner as it stands, with no question, summary,\n   suggested answer or opinion added, and wait. The owner answers by typing\n   `/investigate ANSWERS`. That command answers NAME's questions and does not\n   start a new investigation. Then run\n   `python3 /path/to/agent-harness/scripts/investigate.py answer --name NAME --owner-words ANSWERS --transcript PATH`\n   with ANSWERS verbatim. When the section holds no question, skip this step.",
-      "rule": "Questions for the owner require transcript-checked owner answers before write-spec can start.",
+      "excerpt": "   from actual evidence. `--dry-run` composes round 1 but starts no instance\n   and cannot satisfy admission or be continued; a real run uses a fresh NAME.\n3. Wait for `_dev/explore/NAME/status.json` to become `completed` or `failed`.\n   Each round starts one fresh background Opus instance in a disposable clone\n   of a snapshot of current HEAD, visible Specs and earlier owner words.\n   That same role investigates, edits `docs/specs/NAME.md` and asks the owner\n   questions. The investigation ref names the latest round's snapshot.\n   The main session writes no part of any brief and does not edit the Spec.\n   On failure, read the error named in status.json and report it. A failed\n   round preserves the last published Spec and cannot satisfy admission.",
+      "rule": "Each round uses one disposable instance; only a completed round satisfies admission, and failed rounds preserve publication.",
+      "disposition": "already-in-code-or-interface",
+      "code_sites": [
+        {
+          "path": "scripts/investigate.py",
+          "anchor": "def start_round"
+        },
+        {
+          "path": "scripts/investigate.py",
+          "anchor": "def run(directory, root)"
+        },
+        {
+          "path": "scripts/investigate.py",
+          "anchor": "def publish_spec"
+        },
+        {
+          "path": "scripts/todo_v3.py",
+          "anchor": "must be completed"
+        }
+      ],
+      "next": "Retain waits, reading errors and the main-session authorship boundary; code owns snapshots, tools, validation and publication."
+    },
+    {
+      "id": "next-round-owner-words",
+      "lines": [
+        41,
+        48
+      ],
+      "excerpt": "5. When the round has questions, show its `Questions for the owner` section\n   unchanged, with no question, summary, suggested answer or opinion added.\n   The owner's next `/investigate` about NAME's Spec is passed verbatim to\n   `python3 /path/to/agent-harness/scripts/investigate.py answer --name NAME --owner-words WORDS --transcript PATH`.\n   This starts the next round of the same investigation; repeat steps 3–5.\n   It is accepted after either a completed or failed round, even when there\n   were no questions. Each round sees all earlier owner words and questions\n   and the last published draft. Do not start two rounds at the same time.",
+      "rule": "answer starts the next round from transcript-checked words after a completed or failed round, regardless of question count.",
       "disposition": "already-in-code-or-interface",
       "code_sites": [
         {
@@ -105,27 +117,35 @@
         },
         {
           "path": "scripts/investigate.py",
-          "anchor": "answer the questions for the owner before starting a Spec writer"
+          "anchor": "only a completed or failed round can be continued"
+        },
+        {
+          "path": "scripts/investigate.py",
+          "anchor": "def earlier_questions"
         }
       ],
-      "next": "Keep showing questions unchanged and passing answers verbatim as caller choices; answer and write-spec enforce the order."
+      "next": "Retain showing questions unchanged and routing owner words as caller choices; answer checks state, publication and ref before starting."
     },
     {
       "id": "admission-command",
       "lines": [
-        43,
-        51
+        49,
+        52
       ],
-      "excerpt": "6. Only after reading the completed report, run\n   `python3 /path/to/agent-harness/scripts/investigate.py write-spec --name NAME [--spec SPEC]`\n   from the investigated repository. Wait for\n   `_dev/explore/NAME/spec-status.json` to become `completed` or `failed`;\n   on failure, read its reason and report it. The main session writes no part\n   of the writer's brief or of the Spec and does not edit the Spec. New\n   admission uses `python3 scripts/todo_v3.py admit --spec SPEC --investigation NAME --owner-words ADOPTION --why REASON`.\n   The adoption words are separate from the investigation command. Readmitting\n   an existing Spec does not require another investigation.",
-      "rule": "A new Spec is admitted only with --investigation NAME of a completed run.",
+      "excerpt": "6. Admission needs the owner's separate adoption words. Use\n   `python3 scripts/todo_v3.py admit --spec docs/specs/NAME.md --investigation NAME --owner-words ADOPTION --why REASON`.\n   The latest round must be completed; unanswered questions do not block\n   adoption. Readmitting an existing Spec needs no new investigation.",
+      "rule": "A new Spec requires a completed investigation and separate adoption words at admission.",
       "disposition": "already-in-code-or-interface",
       "code_sites": [
         {
           "path": "scripts/todo_v3.py",
           "anchor": "a new Spec requires --investigation NAME"
+        },
+        {
+          "path": "scripts/todo_v3.py",
+          "anchor": "must be completed"
         }
       ],
-      "next": "Keep the command line; the requirement is enforced by admit."
+      "next": "Retain separate adoption as the caller choice; admit checks completion without gating on unanswered questions."
     }
   ]
 }
