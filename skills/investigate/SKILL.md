@@ -1,6 +1,6 @@
 ---
 name: investigate
-description: Gather checked material before writing a Spec, only when the owner starts /investigate with their words.
+description: Investigate, write and refine a Spec in disposable rounds, only when the owner starts /investigate with their words.
 ---
 
 # investigate
@@ -23,32 +23,33 @@ Follow these steps in order:
    Use a fresh single-component NAME and the current session transcript PATH.
    Pass WORDS verbatim; repeat `--owner-words` only for additional human
    `/investigate` commands in that transcript. A refusal must be corrected
-   from actual evidence. `--dry-run` checks composition but runs no readers
-   and cannot satisfy admission.
+   from actual evidence. `--dry-run` composes round 1 but starts no instance
+   and cannot satisfy admission or be continued; a real run uses a fresh NAME.
 3. Wait for `_dev/explore/NAME/status.json` to become `completed` or `failed`.
-   The tool starts one fresh background Opus reader on a clone of the commit.
-   Do not write the Spec while the run is pending. On failure, read the named
-   reader's error and report it; a failed run does not satisfy the order.
-4. Read `_dev/explore/NAME/report.md` in full. It shows the answer for each
-   of the five fixed questions, with each claim marked `source-match`,
-   `source-mismatch`, or `no-source`. A source match checks quoted text only;
-   assess the claim yourself. `looked_at` is self-reported.
-5. When the report's `Questions for the owner` section holds any question,
-   show that section to the owner as it stands, with no question, summary,
-   suggested answer or opinion added, and wait. The owner answers by typing
-   `/investigate ANSWERS`. That command answers NAME's questions and does not
-   start a new investigation. Then run
-   `python3 /path/to/agent-harness/scripts/investigate.py answer --name NAME --owner-words ANSWERS --transcript PATH`
-   with ANSWERS verbatim. When the section holds no question, skip this step.
-6. Only after reading the completed report, run
-   `python3 /path/to/agent-harness/scripts/investigate.py write-spec --name NAME [--spec SPEC]`
-   from the investigated repository. Wait for
-   `_dev/explore/NAME/spec-status.json` to become `completed` or `failed`;
-   on failure, read its reason and report it. The main session writes no part
-   of the writer's brief or of the Spec and does not edit the Spec. New
-   admission uses `python3 scripts/todo_v3.py admit --spec SPEC --investigation NAME --owner-words ADOPTION --why REASON`.
-   The adoption words are separate from the investigation command. Readmitting
-   an existing Spec does not require another investigation.
+   Each round starts one fresh background Opus instance in a disposable clone
+   of a snapshot of current HEAD, visible Specs and earlier owner words.
+   That same role investigates, edits `docs/specs/NAME.md` and asks the owner
+   questions. The investigation ref names the latest round's snapshot.
+   The main session writes no part of any brief and does not edit the Spec.
+   On failure, read the error named in status.json and report it. A failed
+   round preserves the last published Spec and cannot satisfy admission.
+4. After a round completes, read `_dev/explore/NAME/round-N/report.md` and
+   `docs/specs/NAME.md` in full. The report shows each of the five fixed
+   questions, with each claim marked `source-match`, `source-mismatch`, or
+   `no-source`. A source match checks quoted text only; assess the claim
+   yourself. `looked_at` is self-reported.
+5. When the round has questions, show its `Questions for the owner` section
+   unchanged, with no question, summary, suggested answer or opinion added.
+   The owner's next `/investigate` about NAME's Spec is passed verbatim to
+   `python3 /path/to/agent-harness/scripts/investigate.py answer --name NAME --owner-words WORDS --transcript PATH`.
+   This starts the next round of the same investigation; repeat steps 3–5.
+   It is accepted after either a completed or failed round, even when there
+   were no questions. Each round sees all earlier owner words and questions
+   and the last published draft. Do not start two rounds at the same time.
+6. Admission needs the owner's separate adoption words. Use
+   `python3 scripts/todo_v3.py admit --spec docs/specs/NAME.md --investigation NAME --owner-words ADOPTION --why REASON`.
+   The latest round must be completed; unanswered questions do not block
+   adoption. Readmitting an existing Spec needs no new investigation.
 
 To re-check an answer without running any commands it contains, use
 `python3 /path/to/agent-harness/scripts/investigate.py verify --answer FILE`
