@@ -232,3 +232,8 @@ This Spec supersedes the reader and writer split of d-ah-20261026-033829 and d-a
 - Checking the Spec's digest at admission.
 - Changing the five fixed questions, the claim schema, the source check, `check_owner_words` or the observation rules.
 - Removing old `investigate/NAME` refs.
+
+## Execution notes
+
+Reconciliation 17d58365b41b3b7b92dc5e1e018e6a2cebbb63df t-ah-20261029-010701 DONE: Landed 010701-1 at 41a9dd05daf1591dbbb4e4f3eaf98f42fe526ab0
+
