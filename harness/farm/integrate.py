@@ -1158,17 +1158,24 @@ def publish_answer(repo, config, answer_commit):
     return remote
 
 
+class SendBack(ValueError):
+    """A conflict or failing earlier acceptance: the lane rejoins main."""
+
+
 def pr_candidate(repo, lane, base, head, contract):
     policy = repo_policy()
     built = build_candidate(repo, lane, base, head)
     if isinstance(built, str):
-        raise ValueError(built)
+        raise SendBack(built)
     tree, commit = built
     config = policy.settings(repo, required=True)
     policy.evaluate(repo, base, commit, config)
     earlier = earlier_acceptance(repo, lane, base, changed_paths(repo, base, commit))
     acceptance = [*contract.acceptance, *earlier]
     runs, problems = run_acceptance(repo, commit, acceptance)
+    earlier_failed = [r['name'] for r in runs if r['exit'] != 0 and r['name'] in {a.name for a in earlier}]
+    if not problems and earlier_failed:
+        raise SendBack('earlier acceptance failed: ' + ', '.join(earlier_failed))
     if problems or len(runs) != len(acceptance) or any(r['exit'] != 0 for r in runs):
         raise ValueError(f'candidate {commit} failed acceptance/integrity: {problems}')
     return dict(base=base, head=head, tree=tree, candidate=commit, runs=runs)
@@ -1284,6 +1291,9 @@ def pr_land(repo, lane, args):
         if not getattr(entry, 'is_open', True):
             return EXIT_READY
         return after_merge(repo, lane, head, args, merged)
+    except SendBack as exc:
+        print(f'integrate: PR landing stopped at {stage}; answer record retained', file=sys.stderr)
+        return combine_refused(repo, lane, str(exc), landing=True)
     except (ValueError, OSError, KeyError, subprocess.SubprocessError, SystemExit) as exc:
         print(f'integrate: PR landing stopped at {stage}: {exc}; answer record retained', file=sys.stderr)
         return EXIT_REFUSED
@@ -1350,7 +1360,12 @@ def publish_ready(repo, lane, record):
     issues, actual = gather_issues(repo, lane)
     if issues or actual != head:
         raise ValueError(f'lane is not ready at the checked head: {issues}')
-    if main([lane, '--repo', str(repo), '--check-only']) != 0:
+    checked = main([lane, '--repo', str(repo), '--check-only'])
+    if checked == EXIT_CANDIDATE:
+        # No PR: the round completes and the controller's own check-only
+        # sends the lane back to rejoin main (docs/specs/controller.md item 3).
+        return None
+    if checked != 0:
         raise ValueError('integrate --check-only must succeed against current main')
     publication_ready(repo, config, head)
     branch = f'lane/{lane}'
