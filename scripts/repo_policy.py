@@ -161,6 +161,8 @@ def unique_keys(pairs):
 
 def main_ref(root):
     """The configured main branch's ref; `main` where no setting exists."""
+    if git(root, 'rev-parse', '--git-dir', check=False).returncode:
+        return 'refs/heads/main'  # not a checkout: no ref resolves anyway
     config = settings(root)
     return 'refs/heads/' + (config['main_branch'] if config else 'main')
 
