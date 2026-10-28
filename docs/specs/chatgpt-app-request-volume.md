@@ -152,6 +152,11 @@ Round 11 (2026-10-28, fixing review):
 
 - A permit counting two starts now stamps its second start at its headers or cancel, the latest moment the host's unseen 401 resend can have left; both were stamped at the first dispatch, so a late resend escaped the rolling minute and the next admission's one-second spacing. Acceptance passed (102 passed, 3 skipped). The real-app e2e tests and request counts were not rerun this round.
 
+Round 13 (2026-10-28, fixing review):
+
+- A request that asked a controller whose answer timer fired after its beats went stale (a sleep between ask and timer) now fails as one waiting under a lost controller; it had passed ungated. A controller already stale before a request asks it is dropped without asking, so the app's and owner's own requests still pass once every `ask.py` is gone.
+- Before a navigation the drain repeats 3 s quiesce slices until the page's permits report headers, for up to the 60 s lease, not a single 3 s wait as Round 8 says; `ui-contract.md` now says so. Acceptance passed (102 passed, 3 skipped). The real-app e2e tests and request counts were not rerun this round.
+
 ## Source text
 
 # Too many requests to ChatGPT
