@@ -170,6 +170,10 @@ Round 15 (2026-10-28, fixing review; real-app e2e rerun):
 - `test_e2e_two_cases.py`: every_shape passed twice (`6ae1a151-7dec-83e8-8f90-107b9b90d283`, `6ae1a92d-e968-83e8-aed5-06258d18e8c4`) and once ended exit 5 in the check stage. The long case ended exit 5 in the check stage in both runs that reached it. A page probe showed the window's gate idle (nothing held, open or asking) while no sidebar row became current for 3 minutes, so the id never appeared. The base commit `0197f607` failed the long case the same way (a control run, exact copy of base). This is in id discovery, not in the limit.
 - Acceptance passed (102 passed, 3 skipped). The review's worktree-local test `_dev/explore/kept-tests/test_two_start_late_resend.py` (git-ignored, not a tracked kept test; it leaves with the worktree) now derives its full minute from `cdp.REQUESTS_PER_MINUTE`. It still fails with the round-11 restamp removed.
 
+Round 17 (2026-10-28, fixing review):
+
+- A permit whose admission answer reached the page after its timer, so the page asked again with the same token, was granted unconditionally; a 429 reported in between let it dispatch during the shared cooldown. The undispatched permit is now dropped and the caller waits out the remaining cooldown. Acceptance passed (102 passed, 3 skipped). The real-app e2e tests and request counts were not rerun this round.
+
 ## Source text
 
 # Too many requests to ChatGPT
