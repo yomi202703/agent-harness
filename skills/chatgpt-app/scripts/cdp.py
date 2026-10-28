@@ -50,14 +50,19 @@ REQUEST_INTERVAL_S = 60 / REQUESTS_PER_MINUTE
 RATE_LIMIT_FALLBACK_S = 60
 # The app's own stream gives up on headers after 60 s (initialOpenTimeoutMs).
 ACTIVE_LEASE_S = 60
+# Permits awaiting headers at once. One alone made each request wait out every
+# earlier one's server latency (3-15 s per request on 2026-10-28), so a send's
+# post-click requests outran the e2e tests' 200 s budget.
+MAX_ACTIVE = 4
 # The page drops a controller whose last beat is older than ask.py's GATE_STALE_MS.
 GATE_BEAT_S = 1
 
 
 class RequestGate:
-    """Serialize admission through response headers, across CLI processes.
+    """Admit requests across CLI processes, at most MAX_ACTIVE awaiting headers.
 
-    A 429 is committed before another permit is issued. A lost process's
+    A 429 is committed before another permit is issued; requests already in
+    flight were made before it was known. A lost process's
     outstanding request, or one unreported past its lease, gets a
     conservative cooldown, since its headers are unknown. The separate lock inode survives atomic state replacement.
     No prompt, URL, credential or response body enters the state or log.
@@ -77,14 +82,15 @@ class RequestGate:
         return max(0, state["blocked_until"] - time.time()), state.get("cooldown_status")
 
     @staticmethod
-    def release(state, now):
+    def release(state, permit, now):
         # The host's own resend left at some unseen moment before headers or
         # cancel, so its reserved start counts from now: spacing and the
-        # rolling minute then cover it wherever it fell.
-        extra = min(state["active"].get("starts", 1), len(state["starts"])) - 1
+        # rolling minute then cover it wherever it fell. Restamping the latest
+        # starts keeps the count and only moves starts later.
+        extra = min(permit.get("starts", 1), len(state["starts"])) - 1
         if extra > 0:
             state["starts"][-extra:] = [now] * extra
-        state["active"] = None
+        state["active"].remove(permit)
 
     def exchange(self, message):
         path = os.path.join(self.directory, "requests.json")
@@ -99,26 +105,29 @@ class RequestGate:
                 with open(path, encoding="utf-8") as handle:
                     state = json.load(handle)
             except FileNotFoundError:
-                state = {"starts": [], "blocked_until": 0, "active": None}
+                state = {"starts": [], "blocked_until": 0, "active": []}
             now = time.time()
-            active = state["active"]
-            if active:
+            # A state file written with one permit holds it, or None.
+            held = state.get("active")
+            state["active"] = held if isinstance(held, list) else [held] if held else []
+            for permit in list(state["active"]):
                 # A navigation destroys a page mid-request without reporting
                 # headers or cancel, while its CLI lives on.
-                lost = now - active.get("since", now) >= ACTIVE_LEASE_S
+                lost = now - permit.get("since", now) >= ACTIVE_LEASE_S
                 try:
-                    os.kill(active["pid"], 0)
+                    os.kill(permit["pid"], 0)
                 except ProcessLookupError:
                     lost = True
                 except PermissionError:
                     pass  # The pid now belongs to another user; the lease decides.
                 if lost:
-                    state["active"] = active = None
+                    state["active"].remove(permit)
                     if now + RATE_LIMIT_FALLBACK_S > state["blocked_until"]:
                         # Unknown headers, not a 429: fetch must not exit 12.
                         state["blocked_until"] = now + RATE_LIMIT_FALLBACK_S
                         state["cooldown_status"] = None
             event, token = message["event"], message["token"]
+            active = next((p for p in state["active"] if p["token"] == token), None)
             result = {"wait": 0}
             record = None
             if event == "admit":
@@ -132,16 +141,17 @@ class RequestGate:
                 wait = max(0, state["blocked_until"] - now,
                            starts[-1] + REQUEST_INTERVAL_S - now if starts else 0,
                            starts[full - 1] + 60 - now if full > 0 else 0)
-                if active and active["token"] == token:
+                full_active = len(state["active"]) >= MAX_ACTIVE
+                if active:
                     pass  # This permit's answer reached the page late; it asks again.
-                elif active or wait:
-                    result = {"wait": max(wait, 0.1) if active else wait,
+                elif full_active or wait:
+                    result = {"wait": max(wait, 0.1) if full_active else wait,
                               "cooldown": state["blocked_until"] > now,
                               "status": state.get("cooldown_status")}
                 else:
                     starts.extend([now] * count)
-                    state["active"] = {"pid": os.getpid(), "token": token, "since": now,
-                                       "starts": count}
+                    state["active"].append({"pid": os.getpid(), "token": token, "since": now,
+                                            "starts": count})
             elif event == "headers":
                 if message.get("status") == 429:
                     delay = message.get("retry_after")
@@ -151,19 +161,19 @@ class RequestGate:
                     state["cooldown_status"] = 429
                     result["cooldown"] = max(0, state["blocked_until"] - now)
                     result["status"] = 429
-                if active and active["token"] == token:
-                    self.release(state, now)
+                if active:
+                    self.release(state, active, now)
                 record = {"event": "headers", "status": message.get("status")}
             elif event == "started":
                 record = {"event": "request", "method": message.get("method")}
-                if active and active["token"] == token and state["starts"]:
+                if active and state["starts"]:
                     count = min(active.get("starts", 1), len(state["starts"]))
                     state["starts"][-count:] = [now] * count
                     if count > 1:
                         record["starts"] = count
             elif event == "cancel":
-                if active and active["token"] == token:
-                    self.release(state, now)
+                if active:
+                    self.release(state, active, now)
             else:
                 raise ValueError("unknown HTTP gate event")
             temporary = path + "." + str(os.getpid()) + ".tmp"
