@@ -45,10 +45,11 @@ MAIN_URL = "app://-/index.html"
 
 # Machine-wide, independent of a worktree, managed port and caller's cwd.
 REQUEST_STATE_DIR = os.path.expanduser("~/.local/state/chatgpt-app")
-# A navigation's bootstrap alone makes about 90 requests; at 60 a minute it
-# outran the 90 s navigation wait (2026-10-28). Unlimited, one send made 42
-# starts in 12.7 s and drew a 429.
-REQUESTS_PER_MINUTE = 120
+# A navigation's bootstrap makes 90-140 requests, and the app's background
+# traffic continues: at 60 a minute a navigation outran its 90 s wait, and at
+# 120 a reply's own stream queued past its 200 s deadline (2026-10-28).
+# Unlimited, one send made 42 starts in 12.7 s and drew a 429.
+REQUESTS_PER_MINUTE = 240
 REQUEST_INTERVAL_S = 60 / REQUESTS_PER_MINUTE
 RATE_LIMIT_FALLBACK_S = 60
 # The app's own stream gives up on headers after 60 s (initialOpenTimeoutMs).
