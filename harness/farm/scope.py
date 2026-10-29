@@ -7,8 +7,9 @@ own the tree beneath it. Patterns are translated by hand so `**` crosses
 separators and a single `*` does not, which is what everyone reading a glob in
 a contract expects.
 
-Forbidden beats owned. An overlap is a contract someone wrote carelessly, and
-resolving it in favour of passing is how a gate becomes decoration.
+Only forbidden paths refuse a change (owner, 2026-10-29: 「本来触れるのを決めるのではなく
+触っていけないファイル/フォルダだけを指定されているべきだ」 and 「GO」). Owned paths no
+longer limit a lane; lanes that touch the same file meet at the PR and landing.
 """
 from __future__ import annotations
 
@@ -48,6 +49,4 @@ def check_scope(changed: list[str], owned: list[str],
     for path in changed:
         if matches(path, forbidden):
             issues.append(f"{path}: touches forbidden_paths")
-        elif not matches(path, owned):
-            issues.append(f"{path}: outside owned_paths")
     return issues

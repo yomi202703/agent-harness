@@ -8,7 +8,7 @@ defect, which is how a gate becomes something people work around.
   a  the lane worktree is clean          nothing uncommitted is being claimed
   b  the contract still hashes to the    the anchor is the registry, written
      value recorded when the lane opened when the lane opened, not the file
-  c  the diff sits inside owned_paths    and touches no forbidden path
+  c  the diff touches no forbidden path
   d  a receipt exists per acceptance     exit 0, argv matching, naming the
      entry                               tree it certifies, and fresh and
                                          --live for a live entry
