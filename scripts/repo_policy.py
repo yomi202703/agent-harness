@@ -97,7 +97,8 @@ def committed(root):
     """
     refs = ['HEAD', 'refs/heads/main']
     installed = git(root, 'config', '--local', '--get', 'agent-harness.mainBranch',
-                    check=False).stdout.decode().strip()
+                    check=False).stdout or b''
+    installed = installed.decode().strip()
     if installed:
         refs.append('refs/heads/' + installed)
     # One batch query: the global reference-transaction hook asks this on
