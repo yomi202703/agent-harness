@@ -1150,7 +1150,8 @@ def fast_forward_remote(repo, remote):
     git(repo, 'merge', '--ff-only', remote)
 
 
-def publish_answer(repo, config, answer_commit):
+def publish_answer(repo, config, answer_commit, merged=False):
+    """Publish the answer; on merged recovery, local main stays behind until verified."""
     policy = repo_policy()
     branch = git(repo, 'symbolic-ref', '--quiet', '--short', 'HEAD').strip()
     # Untracked drafts touch neither the fast-forward push nor the record.
@@ -1167,6 +1168,8 @@ def publish_answer(repo, config, answer_commit):
             policy.publication_scan(repo, [local])
             git(repo, 'push', config['remote'], f'HEAD:refs/heads/{branch}')
     elif _is_ancestor(repo, local, remote) and (answer_commit is None or _is_ancestor(repo, answer_commit, remote)):
+        if merged:
+            return remote
         fast_forward_remote(repo, remote)
     else:
         raise ValueError(f'publish-answer: local {local} and remote {remote} diverged; '
@@ -1246,7 +1249,7 @@ def pr_land(repo, lane, args):
         args.note = args.note or f'Landed PR #{number} for {lane} at {head}'
         spec.preflight(repo, contract, entry, head, args)
         stage = 'publish-answer'
-        base = publish_answer(repo, config, answer_commit)
+        base = publish_answer(repo, config, answer_commit, merged=bool(pr.get('merged')))
         if not pr.get('merged'):
             issues, current_head = gather_issues(repo, lane)
             if issues or current_head != head:
@@ -1262,6 +1265,10 @@ def pr_land(repo, lane, args):
                     # candidate; never manufacture its evidence after landing.
                     break
                 pr_status(repo, config, head)
+                if _is_ancestor(repo, main_head(repo), base):
+                    # A send-back from this base reaches the worker through
+                    # local main, which rejoin and --check-only read.
+                    fast_forward_remote(repo, base)
                 checked = pr_candidate(repo, lane, base, head, contract)
                 journal['checked'] = checked
                 journal['stage'] = 'tested'
