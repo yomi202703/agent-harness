@@ -14,6 +14,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -270,32 +271,50 @@ def checkers(root, old, new, staged=False):
     for name in ('governance_gate.py', 'check_decision_records.py', 'check_failure_records.py'):
         if not (INSTALL / 'scripts' / name).is_file():
             raise PolicyError(f'required checker is missing: {name}')
-    def run(script, args, cwd):
+    def run(script, args, cwd, env=None):
         p = subprocess.run([sys.executable, str(INSTALL / 'scripts' / script), *args],
-                           cwd=cwd, capture_output=True, text=True)
+                           cwd=cwd, capture_output=True, text=True, env=env)
         if p.returncode:
             raise PolicyError(f'{script}: {p.stdout.strip()} {p.stderr.strip()}')
     if staged:
         run('governance_gate.py', ['--root', str(root)], root)
         run('check_failure_records.py', ['--root', str(root)], root)
-    # Existing guards read their form from disk, so materialise only the two
-    # ledgers from the proposed tree and use their read-only format checks.
+    # Existing guards read their form from disk and their index gates (the
+    # numeric claim among them) from `git diff --cached`. Commit the two
+    # ledgers of the baseline in a private repository and stage the proposed
+    # ones, so every guard judges the proposed blobs rather than disk edits.
+    # No GIT_* variable may reach it: the hook's own index stays untouched.
+    clean = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
     with tempfile.TemporaryDirectory(prefix='repo-policy-') as temp:
         target = Path(temp)
-        git(target, '-c', 'core.hooksPath=/dev/null', 'init', '-q')
-        listing = git(root, 'ls-tree', '-r', '-z', new, '--', 'docs/decisions', 'docs/failures').stdout
-        for entry in listing.split(b'\0'):
-            if not entry:
-                continue
-            meta, raw_path = entry.split(b'\t', 1)
-            mode, kind, oid = meta.split()
-            if kind != b'blob' or mode not in (b'100644', b'100755'):
-                raise PolicyError('ledger entry must be a regular blob')
-            path = target / os.fsdecode(raw_path)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(git(root, 'cat-file', 'blob', oid.decode()).stdout)
-        run('governance_gate.py', ['--root', str(target), '--no-staged-only'], root)
-        run('check_failure_records.py', ['--root', str(target), '--no-staged-only'], root)
+        def private(*args):
+            p = subprocess.run(['git', '-C', str(target), '-c', 'core.hooksPath=/dev/null',
+                                '-c', 'user.name=repo-policy', '-c', 'user.email=repo-policy@invalid',
+                                '-c', 'commit.gpgsign=false', *args],
+                               capture_output=True, env=clean)
+            if p.returncode:
+                raise PolicyError(f"private ledger git {' '.join(args)}: {p.stderr.decode(errors='replace').strip()}")
+        def materialise(tree):
+            shutil.rmtree(target / 'docs', ignore_errors=True)
+            listing = git(root, 'ls-tree', '-r', '-z', tree, '--', 'docs/decisions', 'docs/failures').stdout
+            for entry in listing.split(b'\0'):
+                if not entry:
+                    continue
+                meta, raw_path = entry.split(b'\t', 1)
+                mode, kind, oid = meta.split()
+                if kind != b'blob' or mode not in (b'100644', b'100755'):
+                    raise PolicyError('ledger entry must be a regular blob')
+                path = target / os.fsdecode(raw_path)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(git(root, 'cat-file', 'blob', oid.decode()).stdout)
+            private('add', '-A')
+        private('init', '-q')
+        if old:
+            materialise(old)
+        private('commit', '-q', '--allow-empty', '-m', 'baseline')
+        materialise(new)
+        run('governance_gate.py', ['--root', str(target)], target, clean)
+        run('check_failure_records.py', ['--root', str(target)], target, clean)
 
 
 def evaluate(root, old, new, config, message=None, direct=False, staged=False):
