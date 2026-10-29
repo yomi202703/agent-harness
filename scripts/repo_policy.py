@@ -633,7 +633,12 @@ def main(argv=None):
                 git(args.root, 'rev-parse', '--is-inside-work-tree', check=False).stdout.strip() != b'true'):
             # Bare repositories (a push target, a bare clone) have no checkout
             # under this policy; a hook that misfires there breaks every git
-            # operation on the machine.
+            # operation on the machine. Their outgoing history still passes the
+            # machine-wide leak gate.
+            if args.action == 'pre-push':
+                leak = INSTALL / 'skills/leak-check/hooks/pre-push'
+                if not leak.is_file() or subprocess.run(['sh', str(leak), *args.arguments]).returncode:
+                    raise PolicyError('leak pre-push failed')
             return 0
         root = Path(value(args.root, 'rev-parse', '--show-toplevel'))
         if args.action == 'check':
