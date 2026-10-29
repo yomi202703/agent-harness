@@ -31,7 +31,8 @@ quiet() {
   return "$_rc"
 }
 
-# Shared repository policy includes the staged leak/decision/failure checks.
+# Shared repository policy includes the staged leak/decision/failure checks;
+# repo_policy.py runs check_decision_records.py and check_failure_records.py.
 install="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
 python3 "$install/scripts/repo_policy.py" pre-commit "$@"
 # The remaining validators belong to agent-harness itself. A configured test
