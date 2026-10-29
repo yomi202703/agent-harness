@@ -32,6 +32,8 @@ COLLECTED = 'docs/failures/collected.jsonl'
 # direct-main scope's creation-only rule reaches it.
 FAILURE_README = 'docs/failures/README.md'
 HOOKS = ('pre-commit', 'commit-msg', 'pre-push', 'reference-transaction')
+# governance_gate.py's ledger names; the old shell dispatcher repeated them too.
+LEDGER_DIRS = ('docs/decisions', 'report/decisions', 'decisions')
 
 
 class PolicyError(ValueError):
@@ -632,17 +634,20 @@ def publication_scan(root, refs):
 def wiring(root):
     problems, resolved = [], []
     output = git(root, 'worktree', 'list', '--porcelain', '-z').stdout.decode()
-    for field in output.split('\0'):
-        if not field.startswith('worktree '):
+    # Records are separated by an empty field. A prunable registration has no
+    # checkout left to commit from, so it has no hook to resolve.
+    for record in output.split('\0\0'):
+        fields = record.split('\0')
+        if not fields[0].startswith('worktree ') or any(f.startswith('prunable') for f in fields):
             continue
-        tree = Path(field[len('worktree '):])
+        tree = Path(fields[0][len('worktree '):])
         for hook in HOOKS:
             result = git(tree, 'rev-parse', '--path-format=absolute', '--git-path', 'hooks/' + hook)
             path = Path(result.stdout.decode().strip())
             resolved.append((str(tree), hook, str(path)))
             if not path.is_file() or not os.access(path, os.X_OK):
                 problems.append(f'{tree}: missing executable {hook}: {path}')
-            elif 'repo_policy.py' not in path.read_text() and hook != 'reference-transaction':
+            elif 'repo_policy.py' not in path.read_text():
                 problems.append(f'{tree}: {hook} does not invoke repo_policy.py: {path}')
     if problems:
         raise PolicyError('; '.join(problems))
@@ -741,8 +746,9 @@ def hook(root, event, arguments):
             if refs:
                 publication_scan(root, refs)
     else:
-        # The global dispatcher continues to protect unconfigured repositories.
-        if event in ('pre-commit', 'commit-msg'):
+        # The global dispatcher continues to protect unconfigured repositories:
+        # the decision guard runs once per commit, and only where a ledger is.
+        if event == 'pre-commit' and any((Path(root) / d).is_dir() for d in LEDGER_DIRS):
             guard = INSTALL / 'scripts/governance_gate.py'
             if subprocess.run([sys.executable, str(guard), '--root', str(root)], cwd=root).returncode:
                 raise PolicyError('governance check failed')
