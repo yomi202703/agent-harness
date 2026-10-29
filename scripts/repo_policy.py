@@ -28,6 +28,9 @@ ZERO = '0' * 40
 HUMAN = 'docs/human-input.jsonl'
 DONE = 'docs/TODO.done.jsonl'
 COLLECTED = 'docs/failures/collected.jsonl'
+# Not a failure record: check_failure_records.py skips it, so only the
+# direct-main scope's creation-only rule reaches it.
+FAILURE_README = 'docs/failures/README.md'
 HOOKS = ('pre-commit', 'commit-msg', 'pre-push', 'reference-transaction')
 
 
@@ -251,7 +254,7 @@ def integrity(root, old, new):
             if after is None:
                 raise PolicyError(f'{CONFIG} may not be deleted')
             parse_config(after)
-        if re.fullmatch(r'docs/failures/[^/]+\.md', path) and before is not None:
+        if failure_md(path) and path != FAILURE_README and before is not None:
             raise PolicyError(f'{path}: committed failure records cannot be changed')
         if path in (COLLECTED, DONE):
             if after is None or (before is not None and not after.startswith(before)):
@@ -264,6 +267,10 @@ def integrity(root, old, new):
             if [r['id'] for r in proposed[:len(previous)]] != [r['id'] for r in previous]:
                 raise PolicyError(f'{path}: existing identities must remain in the same positions')
     return changed
+
+
+def failure_md(path):
+    return re.fullmatch(r'docs/failures/[^/]+\.md', path) is not None
 
 
 def owner_words(message):
@@ -285,9 +292,11 @@ def in_scope(path, pattern):
     return re.fullmatch('/'.join(parts), path) is not None
 
 
-def authorize(config, changed, message):
-    outside = [p for p in changed if p and not any(in_scope(p, pattern)
-                for pattern in config['direct_commit_scope'])]
+def authorize(config, changed, message, existing=()):
+    # The scope admits docs/failures/*.md by creation only; a committed one
+    # that integrity() does not hold (the README) is outside it.
+    outside = [p for p in changed if p and (p in existing or not any(in_scope(p, pattern)
+                for pattern in config['direct_commit_scope']))]
     if outside and not owner_words(message):
         raise PolicyError('direct main change needs a nonempty trailing Owner-words: trailer: ' + ', '.join(outside))
 
@@ -347,7 +356,8 @@ def evaluate(root, old, new, config, message=None, direct=False, staged=False):
     changed = integrity(root, old, new)
     checkers(root, old, new, staged)
     if direct and message is not None:
-        authorize(config, changed, message)
+        existing = [p for p in changed if p and failure_md(p) and old and blob(root, old, p) is not None]
+        authorize(config, changed, message, existing)
 
 
 def staged(root, config, message=None):
@@ -489,14 +499,16 @@ def confirmed(root):
 def pending(root, config):
     """Whether this checkout is still before the owner's Phase 0 publication.
 
-    It is when it has seen no remote main, or when the owner declared the
-    replacement of history the remote already holds (begin-publication).
-    A clone of the published repository is neither.
+    It is when it has fetched nothing from the configured remote, or when the
+    owner declared the replacement of history the remote already holds
+    (begin-publication). A clone of the published repository is neither, a
+    single-branch or pruned one included: it tracks some remote ref.
     """
     if confirmed(root):
         return False
-    tracking = f"refs/remotes/{config['remote']}/{config['main_branch']}"
-    return (git(root, 'rev-parse', '--verify', '--quiet', tracking, check=False).returncode != 0
+    tracked = value(root, 'for-each-ref', '--count=1', '--format=%(refname)',
+                    f"refs/remotes/{config['remote']}/")
+    return (not tracked
             or bool(git(root, 'config', '--local', '--get', 'agent-harness.publicationPending',
                         check=False).stdout.strip()))
 
