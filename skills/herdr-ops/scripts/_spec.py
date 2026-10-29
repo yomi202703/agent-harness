@@ -75,6 +75,9 @@ def landing_input(worktree, identity, lane, commit, evidence, record=None, check
         if checked.returncode:
             raise ValueError('lane acceptance failed before publishing PR')
         pr = integrate.publish_ready(root, lane, record, check_body)
+        if pr is None:
+            # Ready means a PR: without one there is nothing the owner can land.
+            return None
     decision = (f'Land PR #{pr["number"]} lane {lane} at {commit}' if pr else
                 f'Land lane {lane} at {commit}')
     if pr:
