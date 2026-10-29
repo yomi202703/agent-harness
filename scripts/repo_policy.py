@@ -12,7 +12,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 import re
 import subprocess
 import sys
@@ -249,8 +249,17 @@ def owner_words(message):
                for k, v in [line.split(':', 1)])
 
 
+def in_scope(path, pattern):
+    # PurePath.full_match needs Python 3.13; hooks run whichever python3 Git finds.
+    # `**` spans whole segments, `*` and `?` stay within one.
+    parts = ['(?:[^/]+/)*[^/]+' if part == '**' else
+             ''.join('[^/]*' if c == '*' else '[^/]' if c == '?' else re.escape(c) for c in part)
+             for part in pattern.split('/')]
+    return re.fullmatch('/'.join(parts), path) is not None
+
+
 def authorize(config, changed, message):
-    outside = [p for p in changed if p and not any(PurePosixPath(p).full_match(pattern)
+    outside = [p for p in changed if p and not any(in_scope(p, pattern)
                 for pattern in config['direct_commit_scope'])]
     if outside and not owner_words(message):
         raise PolicyError('direct main change needs a nonempty trailing Owner-words: trailer: ' + ', '.join(outside))
