@@ -1109,7 +1109,7 @@ def body_check(args, record, save):
         (out_dir / "records.json").write_text(json.dumps({k: record.get(k) for k in keys}, ensure_ascii=False,
                                                          indent=1), encoding="utf-8")
         save()
-        result = call("outside_check.py", "--worktree", args.worktree, "--base",
+        result = call("round.py", BODY_CHECK, "--worktree", args.worktree, "--base",
                       judged_base(args.worktree, args.base), "--commit", commit, "--row", args.row,
                       "--unit", args.unit or "", "--round", loop_round(record), "--out-dir", out_dir,
                       "--timeout-ms", args.outside_timeout_ms, "--pr-body", out_dir / "PR_BODY.md",
@@ -1121,6 +1121,48 @@ def body_check(args, record, save):
         if result["findings"]:
             raise ValueError("the read-only reviewer found the PR body unsupported: " + "; ".join(result["findings"]))
     return check
+
+
+BODY_CHECK = "--pr-body-check"
+BODY_TASK = ("You are the read-only reviewer of one pull request body before its lane is declared ready. "
+             "Use the material in this conversation and only read; you cannot change anything. Do not "
+             "review the code itself. Check the PR BODY against the diff, the row, the authority and the "
+             "RECORDS it was assembled from: report as a finding each statement in the body that they "
+             "contradict or do not support, each of the sections Why, Change, Verification, Limitations "
+             "and Depends on that is missing, and each section without a source that does not say so. "
+             "Use path PR_BODY.md and the body's line number in each finding. ")
+
+
+def body_check_main(argv):
+    """Child process of body_check: outside_check.py's machinery with the PR-body task.
+
+    The commit check's own task is replaced; its access note, answer format
+    and material stay, and the body and its records join the material.
+    """
+    import outside_check as O
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("--pr-body", required=True)
+    parser.add_argument("--pr-records", required=True)
+    known, rest = parser.parse_known_args(argv)
+    body = Path(known.pr_body).read_text(encoding="utf-8")
+    records = Path(known.pr_records).read_text(encoding="utf-8")
+    numbered = "\n".join(f"{n}: {line}" for n, line in enumerate(body.splitlines(), 1))
+    commit_prompt, commit_material = O.prompt, O.material_sections
+
+    def prompt(text, reads=False):
+        whole = commit_prompt(text, reads)
+        access = whole.find(O.READS_NOTE if reads else "There is no repository access")
+        if access < 0:
+            raise ValueError("outside_check.py's prompt no longer has the access note the PR-body task follows")
+        return BODY_TASK + whole[access:]
+
+    def material_sections(*a, **k):
+        header, files, summary = commit_material(*a, **k)
+        return ("\n\n".join([header, "RECORDS (JSON):\n" + records,
+                              "PR BODY (PR_BODY.md, numbered lines):\n" + numbered]), files, summary)
+
+    O.prompt, O.material_sections = prompt, material_sections
+    O.main(rest)
 
 
 def run_acceptance(command, worktree, timeout_s):
@@ -1683,4 +1725,6 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == [BODY_CHECK]:
+        body_check_main(sys.argv[2:])
     main()

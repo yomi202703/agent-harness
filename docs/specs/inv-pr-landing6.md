@@ -332,8 +332,10 @@ shared sources instead of depending on a lane's files. Existing development
 checks and the leak gate remain in the route.
 
 Readiness assembles the PR body from records and has the read-only outside
-check (`outside_check.py --pr-body`) check it against the diff and records
-before anything is pushed (design L2); findings leave the lane unpublished.
+check's machinery, run by `round.py --pr-body-check` with the body task in place
+of the commit task, check it against the diff and records before anything is
+pushed (design L2); findings leave the lane unpublished. `outside_check.py`
+itself is unchanged, since it is outside Owned paths.
 It then posts `farm/acceptance` at the reviewed head and opens the lane PR,
 or updates an earlier head's PR body.
 Round reports present the two owner commands. `resolve-input` commits LANDING
