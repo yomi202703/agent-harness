@@ -692,6 +692,12 @@ def hook(root, event, arguments):
                 old, new, ref = fields
                 if not ref.startswith('refs/heads/') or new == ZERO or not introduced(root, config, old, new, ref):
                     continue
+                if (ref == 'refs/heads/' + config['main_branch'] and old != ZERO and pending(root, config)
+                        and git(root, 'merge-base', '--is-ancestor', old, new, check=False).returncode):
+                    # The owner's Phase 0 history rewrite replaces main's
+                    # existing commits rather than adding direct ones; like its
+                    # push, it is deferred until confirm-publication (item 8).
+                    continue
                 # A fast-forward to a local-only branch introduces each of its
                 # first-parent commits, not just the tip.
                 for commit in value(root, 'rev-list', '--first-parent', '--reverse', new,
