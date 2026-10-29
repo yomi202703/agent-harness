@@ -331,7 +331,11 @@ common hook path and verifies every worktree; copied global dispatchers resolve
 shared sources instead of depending on a lane's files. Existing development
 checks and the leak gate remain in the route.
 
-Readiness posts `farm/acceptance` at the reviewed head and opens the lane PR.
+Readiness assembles the PR body from records and has the read-only outside
+check (`outside_check.py --pr-body`) check it against the diff and records
+before anything is pushed (design L2); findings leave the lane unpublished.
+It then posts `farm/acceptance` at the reviewed head and opens the lane PR,
+or updates an earlier head's PR body.
 Round reports present the two owner commands. `resolve-input` commits LANDING
 answers; integration publishes that answer, checks the exact remote-base
 candidate, requests one head-matched merge, then checks its actual parents/tree.
