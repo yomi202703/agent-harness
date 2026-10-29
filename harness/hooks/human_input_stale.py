@@ -23,7 +23,7 @@ def queue_root(directory: Path, v3) -> Path | None:
         if not (root / v3.QUEUE).is_file() or not v3.v3_queue(root / v3.QUEUE):
             continue
         # A worker must not consume the main session's notifications.
-        if branch != "main":
+        if f"refs/heads/{branch}" != v3.main_ref(root):
             return None
         if (root / v3.INPUTS).is_file():
             return root
