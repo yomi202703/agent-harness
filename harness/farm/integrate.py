@@ -1369,7 +1369,16 @@ def publish_ready(repo, lane, record, check_body=None):
 
     check_body(body) raises ValueError when the reviewer finds the body
     unsupported by the diff and records; nothing is pushed before it passes.
+    A failed git or gh call is a ValueError too: the lane stays unpublished
+    and the caller's retry resumes here.
     """
+    try:
+        return _publish_ready(repo, lane, record, check_body)
+    except (SystemExit, subprocess.SubprocessError) as exc:
+        raise ValueError(f'PR readiness stopped: {exc}') from exc
+
+
+def _publish_ready(repo, lane, record, check_body):
     policy = repo_policy()
     config = policy.settings(repo, required=True)
     head = record['judged_commit']
