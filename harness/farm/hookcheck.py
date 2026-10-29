@@ -154,6 +154,11 @@ def main(argv: list[str]) -> int:
             fields = line.split()
             if len(fields) != 3 or fields[2] != branch or not _SHA.match(fields[1]):
                 continue
+            # A tip the configured remote main already holds was merged there
+            # (a PR merge); fast-forwarding to it integrates nothing locally.
+            fetched = f"refs/remotes/{config['remote']}/{config['main_branch']}" if config else None
+            if fetched and _git(root, "merge-base", "--is-ancestor", fields[1], fetched).returncode == 0:
+                continue
             for commit in second_parents(root, [line], branch):
                 if check_commit(root, commit, fields[1]) != 0:
                     return 1

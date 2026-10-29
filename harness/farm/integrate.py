@@ -1126,13 +1126,8 @@ def committed_landing(repo, args, lane, head, number, row):
 
 
 def fast_forward_remote(repo, remote):
-    # hookcheck consumes an attestation only for the new tip's lane merge,
-    # which may be another lane's PR merged after this one; the tip comes
-    # from the configured remote, not a local direct-main push.
-    second = subprocess.run(['git', '-C', str(repo), 'rev-parse', '--verify', f'{remote}^2'],
-                            capture_output=True, text=True)
-    if second.returncode == 0:
-        _load('attest').mint(repo / '_dev/farm/attest', second.stdout.strip(), now=time.time())
+    # The tip comes from the configured remote's tracking ref, which hookcheck
+    # does not treat as a local integration.
     git(repo, 'merge', '--ff-only', remote)
 
 

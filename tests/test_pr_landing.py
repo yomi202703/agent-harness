@@ -793,9 +793,6 @@ def test_local_main_fast_forwards_to_a_fetched_github_merge_with_hooks_installed
     git(bare, 'update-ref', 'refs/heads/main', merged)
     git(repo, 'config', 'core.hooksPath', str(installation / 'scripts' / hook_set))
     git(repo, 'fetch', '-q', 'origin')
-    if lanes:
-        # integrate.py pr_land mints this before its fast-forward.
-        load_integrate()._load('attest').mint(repo / '_dev/farm/attest', head, now=time.time())
     git(repo, 'merge', '-q', '--ff-only', 'origin/main')
     assert git(repo, 'rev-parse', 'main') == merged
 
