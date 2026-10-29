@@ -90,12 +90,18 @@ def parse_config(raw):
 
 
 def committed(root):
-    """The first committed setting among HEAD, main and the other branches."""
+    """The first committed setting in HEAD or known main.
+
+    Known main is `main` or the main branch `install` recorded. Another
+    branch's setting, an unlanded lane's among them, governs nothing here.
+    """
     refs = ['HEAD', 'refs/heads/main']
-    refs += git(root, 'for-each-ref', '--format=%(refname)', 'refs/heads',
-                'refs/remotes', check=True).stdout.decode().splitlines()
-    # One batch query for every ref: the global reference-transaction hook
-    # asks this on every ref update in every repository on the machine.
+    installed = git(root, 'config', '--local', '--get', 'agent-harness.mainBranch',
+                    check=False).stdout.decode().strip()
+    if installed:
+        refs.append('refs/heads/' + installed)
+    # One batch query: the global reference-transaction hook asks this on
+    # every ref update in every repository on the machine.
     query = ''.join(f'{ref}:{CONFIG}\n' for ref in dict.fromkeys(refs)).encode()
     for line in git(root, 'cat-file', '--batch-check', input=query).stdout.decode().splitlines():
         fields = line.split()
@@ -352,20 +358,30 @@ def staged(root, config, message=None):
     else:
         parse_config(blob(root, proposed, CONFIG))
     branch = git(root, 'symbolic-ref', '--quiet', '--short', 'HEAD', check=False).stdout.decode().strip()
-    try:
-        evaluate(root, old, proposed, config, message, branch == config['main_branch'], staged=True)
-    except PolicyError as first:
-        # Git does not tell pre-commit/commit-msg that `--amend` replaces HEAD,
-        # whose parent is then the baseline. Admit what holds against that
-        # parent; reference-transaction judges the final commit by its actual
-        # parent, so an ordinary commit still meets the HEAD baseline there.
-        parent = git(root, 'rev-parse', '--verify', '--quiet', 'HEAD^1', check=False).stdout.decode().strip()
-        if not parent:
-            raise
-        try:
-            evaluate(root, parent, proposed, config, message, branch == config['main_branch'], staged=True)
-        except PolicyError:
-            raise first from None
+    if old is not None and amending():
+        # The amended commit replaces HEAD, so its parent is the baseline.
+        old = git(root, 'rev-parse', '--verify', '--quiet', 'HEAD^1', check=False).stdout.decode().strip() or None
+    evaluate(root, old, proposed, config, message, branch == config['main_branch'], staged=True)
+
+
+def amending():
+    """Whether the `git commit` running this hook was given `--amend`.
+
+    Git tells pre-commit/commit-msg nothing of it, so read the invoking
+    command line. Unknown means an ordinary commit, judged against HEAD.
+    """
+    pid = os.getppid()
+    for _ in range(8):  # hook dispatchers sit between git and this process
+        p = subprocess.run(['ps', '-o', 'ppid=,args=', '-p', str(pid)], capture_output=True, text=True)
+        fields = p.stdout.split()
+        if p.returncode or len(fields) < 2:
+            return False
+        args = fields[1:]
+        if Path(args[0]).name == 'git' and 'commit' in args:
+            # Git accepts any unambiguous prefix of a long option.
+            return any(len(a) > 4 and '--amend'.startswith(a) for a in args)
+        pid = int(fields[0])
+    return False
 
 
 def common_dir(root):
@@ -542,6 +558,7 @@ def install(root):
     if not confirmed(root):
         raise PolicyError('finish owner Phase 0 publication and confirm-publication before installing routine push restrictions')
     git(root, 'config', '--local', 'agent-harness.installRoot', str(INSTALL))
+    git(root, 'config', '--local', 'agent-harness.mainBranch', config['main_branch'])
     git(root, 'config', '--local', 'core.hooksPath', str(INSTALL / 'scripts/git-hooks'))
     return wiring(root)
 

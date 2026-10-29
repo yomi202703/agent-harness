@@ -71,7 +71,9 @@ def record_integration(root: Path, commit: str) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     data = dict(commit=commit, main=git('rev-parse', commit+'^1'),
                 head=git('rev-parse', commit+'^2'), tree=git('rev-parse', commit+'^{tree}'))
-    path = directory / (commit + '.json')
+    # Written while the transaction is prepared; the reference-transaction
+    # hook renames it to <commit>.json once committed and drops it if aborted.
+    path = directory / (commit + '.pending')
     temporary = path.with_suffix('.tmp')
     temporary.write_text(json.dumps(data) + '\n')
     temporary.replace(path)
