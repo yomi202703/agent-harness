@@ -356,7 +356,8 @@ records), so an unlanded lane's setting governs nothing. `pre-commit` and
 `commit-msg` take HEAD's parent as the baseline only when the invoking
 `git commit` carries `--amend`, read from its exact argument vector so a message
 word is never taken for the flag. A legacy integration record becomes durable
-only when its reference transaction commits. Merged recovery leaves local main behind until
+only when its reference transaction commits. Configured `--check-only` runs only the trial merge and earlier rows'
+acceptance, as for the controller's recheck; the landing reruns the lane's own. Merged recovery leaves local main behind until
 the merge verifies; a candidate build first fast-forwards local main to its
 remote base, so a send-back names the base that failed.
 
@@ -366,8 +367,8 @@ metadata); its scanner also reported 42 binary skips. No shared history, remote,
 or other worktree was changed. The two historical home-path records still need
 the exceptional history rewrite. Several finding paths are outside this lane's
 Owned paths. The current installed machine hooks do not yet resolve the new
-policy or provide commit-msg. Before confirmation, only a checkout that has
-seen no remote main may create or replace it; since GitHub already holds the
+policy or provide commit-msg. Before confirmation, only a checkout that
+tracks no remote ref (a single-branch clone tracks one) may create or replace it; since GitHub already holds the
 original history, the owner first runs `scripts/repo_policy.py
 begin-publication` in the checkout performing the rewritten publication. A
 fresh clone of the published repository has the routine restrictions at once.
