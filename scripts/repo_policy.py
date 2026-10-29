@@ -416,7 +416,16 @@ def publication_scan(root, refs):
                     pairs.add(meta[1] + b' blob ' + meta[3] + b'\t' + raw[index + 1])
         listing = temp / 'records'
         messages = temp / 'commit-messages.txt'
-        messages.write_bytes(git(root, 'log', '--format=%H%n%B%n%an <%ae>%n%cn <%ce>', *refs).stdout)
+        # As skills/leak-check/hooks/pre-push does, drop only the pusher's exact
+        # identity: Git writes it into every commit, so scanning it would block
+        # every push from that machine, while any other identity is still scanned.
+        name, email = (git(root, 'config', key, check=False).stdout.decode().strip()
+                       for key in ('user.name', 'user.email'))
+        own = f'{name} <{email}>'
+        identities = sorted(set(git(root, 'log', '--format=%an <%ae>%n%cn <%ce>', *refs).stdout.decode(
+            errors='surrogateescape').splitlines()) - {own})
+        messages.write_bytes(git(root, 'log', '--format=%H%n%B', *refs).stdout
+                             + ''.join(f'{i}\n' for i in identities).encode(errors='surrogateescape'))
         private_home = private_home_hits(root, pairs, messages.read_bytes())
         listing.write_bytes(b'\0'.join(sorted(pairs)) + b'\0' + os.fsencode(messages) + b'\0')
         result = subprocess.run(['sh', str(scanner), '--records-from', str(listing)], cwd=root)

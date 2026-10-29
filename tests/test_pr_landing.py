@@ -751,3 +751,18 @@ def test_fetched_remote_pr_ref_is_not_an_ordinary_direct_main_commit(repo, insta
     git(repo, 'update-ref', 'refs/remotes/origin/main', remote)
     assert git(repo, 'rev-parse', 'refs/remotes/origin/main') == remote
 
+
+def test_publication_scan_drops_only_the_pushers_own_identity(repo):
+    # skills/leak-check/hooks/pre-push drops the pusher's exact identity line;
+    # the publication scan that replaces it keeps that and scans every other one.
+    git(repo, 'config', 'user.name', 'Pat Doe')
+    git(repo, 'config', 'user.email', 'pat.doe.work@gmail.com')  # leak-ok
+    git(repo, 'config', 'leak-check.allowEmail', 'pat.doe.work@gmail.com')  # leak-ok
+    stage(repo, 'a.txt', 'plain content\n')
+    own = commit(repo)
+    P.publication_scan(repo, [own])
+    stage(repo, 'b.txt', 'plain content\n')
+    git(repo, '-c', 'core.hooksPath=/dev/null', '-c', 'user.email=someone.else.real@gmail.com',  # leak-ok
+        'commit', '-qm', 'Other author')
+    with pytest.raises(P.PolicyError, match='leak scan'):
+        P.publication_scan(repo, ['HEAD'])
