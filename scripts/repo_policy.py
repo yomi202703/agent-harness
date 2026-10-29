@@ -348,6 +348,10 @@ def checkers(root, old, new, staged=False):
             materialise(old)
         private('commit', '-q', '--allow-empty', '-m', 'baseline')
         materialise(new)
+        if old and git(root, 'ls-tree', '--name-only', old, '--', 'docs/decisions').stdout.strip():
+            # The gate skips a repository with no ledger directory, so a
+            # proposal deleting the committed ledger keeps one for it to judge.
+            (target / 'docs/decisions').mkdir(parents=True, exist_ok=True)
         run('governance_gate.py', ['--root', str(target)], target, clean)
         run('check_failure_records.py', ['--root', str(target)], target, clean)
 
