@@ -94,18 +94,21 @@ def committed(root):
     refs = ['HEAD', 'refs/heads/main']
     refs += git(root, 'for-each-ref', '--format=%(refname)', 'refs/heads',
                 'refs/remotes', check=True).stdout.decode().splitlines()
-    for ref in dict.fromkeys(refs):
-        if git(root, 'rev-parse', '--verify', ref, check=False).returncode == 0:
-            raw = blob(root, ref, CONFIG)
-            if raw is not None:
-                return raw
+    # One batch query for every ref: the global reference-transaction hook
+    # asks this on every ref update in every repository on the machine.
+    query = ''.join(f'{ref}:{CONFIG}\n' for ref in dict.fromkeys(refs)).encode()
+    for line in git(root, 'cat-file', '--batch-check', input=query).stdout.decode().splitlines():
+        fields = line.split()
+        if len(fields) == 3 and fields[1] == 'blob':
+            return git(root, 'cat-file', 'blob', fields[0]).stdout
     return None
 
 
 def enabled(root):
     if (Path(root) / CONFIG).exists() or (Path(root) / CONFIG).is_symlink():
         return True
-    if blob(root, ':', CONFIG) is not None:
+    # Fails on an unreadable index, as blob(':') does, without listing it all.
+    if git(root, 'ls-files', '--stage', '--', CONFIG).stdout.strip():
         return True
     # Recover configured main from committed settings, even if the checkout
     # setting is corrupt. The common hooks installation is independent evidence.
@@ -367,7 +370,17 @@ def configured_remote(root, config, remote, url=None):
                for u in (remote, url) if u)
 
 
+def confirmed(root):
+    """Whether the owner's Phase 0 publication was read back (confirm-publication)."""
+    return bool(git(root, 'config', '--local', '--get', 'agent-harness.publicationBase',
+                    check=False).stdout.strip())
+
+
 def push_updates(root, config, text, remote, url=None):
+    # Until the owner's initial publication or history replacement is
+    # confirmed, it may create or replace remote main (spec item 8); the
+    # routine remote-main restrictions start with that confirmation.
+    routine = confirmed(root)
     for line in text.splitlines():
         if not line.strip():
             continue
@@ -380,6 +393,8 @@ def push_updates(root, config, text, remote, url=None):
             continue
         if new == ZERO:
             raise PolicyError('remote main deletion is refused')
+        if not routine:
+            continue
         if old == ZERO:
             raise PolicyError('initial publication belongs to the owner Phase 0 migration')
         git(root, 'cat-file', '-e', f'{old}^{{commit}}')
@@ -426,7 +441,8 @@ def publication_scan(root, refs):
     """Scan full reachable blobs, every path alias, messages and identities.
 
     Use the existing leak scanner's blob interface, without subtracting refs
-    already on the server. The initial scan and every lane publication use it.
+    already on the server; only identities they hold are dropped. The initial
+    scan and every lane publication use it.
     """
     scanner = INSTALL / 'skills/leak-check/leak_scan.sh'
     if not scanner.is_file() or not refs:
@@ -444,14 +460,19 @@ def publication_scan(root, refs):
                     pairs.add(meta[1] + b' blob ' + meta[3] + b'\t' + raw[index + 1])
         listing = temp / 'records'
         messages = temp / 'commit-messages.txt'
-        # As skills/leak-check/hooks/pre-push does, drop only the pusher's exact
+        # As skills/leak-check/hooks/pre-push does, drop the pusher's exact
         # identity: Git writes it into every commit, so scanning it would block
         # every push from that machine, while any other identity is still scanned.
         name, email = (git(root, 'config', key, check=False).stdout.decode().strip()
                        for key in ('user.name', 'user.email'))
-        own = f'{name} <{email}>'
-        identities = sorted(set(git(root, 'log', '--format=%an <%ae>%n%cn <%ce>', *refs).stdout.decode(
-            errors='surrogateescape').splitlines()) - {own})
+        def people(*revs):
+            return set(git(root, 'log', '--format=%an <%ae>%n%cn <%ce>', *revs).stdout.decode(
+                errors='surrogateescape').splitlines())
+        # Its baseid filter also drops identities the remote already holds.
+        # Only after Phase 0: the initial scan judges every identity it publishes.
+        config = settings(root) if confirmed(root) else None
+        held = people(f"--remotes={config['remote']}") if config else set()
+        identities = sorted(people(*refs) - {f'{name} <{email}>'} - held)
         messages.write_bytes(git(root, 'log', '--format=%H%n%B', *refs).stdout
                              + ''.join(f'{i}\n' for i in identities).encode(errors='surrogateescape'))
         private_home = private_home_hits(root, pairs, messages.read_bytes())
@@ -486,7 +507,7 @@ def install(root):
     config = settings(root, required=True)
     if value(root, 'symbolic-ref', '--short', 'HEAD') != config['main_branch']:
         raise PolicyError('install the shared hooks from configured main')
-    if not git(root, 'config', '--local', '--get', 'agent-harness.publicationBase', check=False).stdout.strip():
+    if not confirmed(root):
         raise PolicyError('finish owner Phase 0 publication and confirm-publication before installing routine push restrictions')
     git(root, 'config', '--local', 'agent-harness.installRoot', str(INSTALL))
     git(root, 'config', '--local', 'core.hooksPath', str(INSTALL / 'scripts/git-hooks'))

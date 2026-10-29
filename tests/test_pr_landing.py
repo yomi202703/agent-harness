@@ -266,9 +266,15 @@ def test_index_content_is_checked_instead_of_unstaged_repair(repo):
         evaluate(repo)
 
 
+def confirm(repo):
+    # What `confirm-publication` records once the owner's Phase 0 publication is read back.
+    git(repo, 'config', 'agent-harness.publicationBase', git(repo, 'rev-parse', 'HEAD'))
+
+
 def test_push_main_ref_transitions(repo):
     config = P.settings(repo)
     old = git(repo, 'rev-parse', 'HEAD')
+    confirm(repo)
     stage(repo, 'docs/specs/allowed.md', 'yes')
     good = commit(repo)
     def check(new, previous=old):
@@ -296,6 +302,7 @@ def test_force_flag_is_not_in_hook_input_so_remote_main_is_judged_by_ancestry(re
     git(bare, 'config', 'core.hooksPath', '/dev/null')
     git(repo, 'remote', 'add', 'origin', str(bare))
     git(repo, 'push', '-q', 'origin', 'main')
+    confirm(repo)
     git(repo, 'config', 'core.hooksPath', str(installation / 'scripts/git-hooks'))
     stage(repo, 'docs/specs/allowed.md', 'in scope\n')
     run(repo, 'git', 'commit', '-qm', 'In scope')
@@ -307,8 +314,28 @@ def test_force_flag_is_not_in_hook_input_so_remote_main_is_judged_by_ancestry(re
     assert result.returncode and 'fast-forward' in result.stderr
 
 
+def test_owner_phase0_may_create_or_replace_remote_main_before_confirmation(repo):
+    # Spec item 8: the routine non-fast-forward restriction starts only after
+    # the owner's initial publication/history replacement is confirmed.
+    config = P.settings(repo)
+    head = git(repo, 'rev-parse', 'HEAD')
+    P.push_updates(repo, config, f'refs/heads/main {head} refs/heads/main {P.ZERO}\n', 'origin')
+    stage(repo, 'outside.py', 'original history\n')
+    original = commit(repo)
+    git(repo, 'reset', '-q', '--hard', head)
+    stage(repo, 'outside.py', 'rewritten history\n')
+    rewritten = commit(repo)
+    P.push_updates(repo, config, f'refs/heads/main {rewritten} refs/heads/main {original}\n', 'origin')
+    with pytest.raises(P.PolicyError, match='deletion'):
+        P.push_updates(repo, config, f'refs/heads/main {P.ZERO} refs/heads/main {rewritten}\n', 'origin')
+    confirm(repo)
+    with pytest.raises(P.PolicyError, match='fast-forward'):
+        P.push_updates(repo, config, f'refs/heads/main {original} refs/heads/main {rewritten}\n', 'origin')
+
+
 def test_unauthenticated_merge_is_not_a_legacy_attestation(repo):
     old = git(repo, 'rev-parse', 'HEAD')
+    confirm(repo)
     git(repo, 'switch', '-qc', 'lane/demo')
     stage(repo, 'outside.py', 'lane work')
     head = commit(repo)
@@ -775,6 +802,25 @@ def test_publication_scan_drops_only_the_pushers_own_identity(repo):
         'commit', '-qm', 'Other author')
     with pytest.raises(P.PolicyError, match='leak scan'):
         P.publication_scan(repo, ['HEAD'])
+
+
+def test_collaborator_push_drops_identities_the_remote_already_holds(repo):
+    # The leak-check hook's baseid filter: a collaborator's push is not refused
+    # for the owner's identity already published on the configured remote.
+    git(repo, 'config', 'user.name', 'Owner Person')
+    git(repo, 'config', 'user.email', 'owner.person.real@gmail.com')  # leak-ok
+    stage(repo, 'a.txt', 'plain content\n')
+    published = commit(repo)
+    # The Phase 0 scan publishes nothing yet, so it still judges that identity.
+    git(repo, 'config', 'user.email', 'collab.person.real@gmail.com')  # leak-ok
+    with pytest.raises(P.PolicyError, match='leak scan'):
+        P.publication_scan(repo, ['HEAD'])
+    git(repo, 'update-ref', 'refs/remotes/origin/main', published)
+    confirm(repo)
+    git(repo, 'switch', '-qc', 'lane/collab')
+    stage(repo, 'b.txt', 'plain content\n')
+    commit(repo)
+    P.publication_scan(repo, ['HEAD'])
 
 
 @pytest.mark.parametrize('hook_set', ['git-hooks', 'git-hooks-global'])
