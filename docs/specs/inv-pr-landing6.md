@@ -359,7 +359,9 @@ word is never taken for the flag. A legacy integration record becomes durable
 only when its reference transaction commits. Configured `--check-only` runs only the trial merge and earlier rows'
 acceptance, as for the controller's recheck; the landing reruns the lane's own. Merged recovery leaves local main behind until
 the merge verifies; a candidate build first fast-forwards local main to its
-remote base, so a send-back names the base that failed.
+remote base, so a send-back names the base that failed. Before confirmation, a
+local non-fast-forward rewrite of main in a checkout still before Phase 0 is
+deferred like its push; ordinary commits are judged as before.
 
 Rollout is not completed by this lane. The HEAD publication-history scan found
 25 findings in 15,762 scan records (including deleted test files and commit
