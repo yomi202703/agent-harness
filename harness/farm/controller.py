@@ -671,9 +671,19 @@ class Controller:
                 self.withdraw_landing(state, f"Terminal stop answered in {item['id']}; the next round judges again.")
                 flags = []
             else:
-                brief = Path(self.words(item)).expanduser()
-                if not brief.is_absolute():
-                    brief = self.root / brief
+                if (self.directory / "answers" / f"{item['id']}.owner").exists():
+                    # The owner's own words change the approach for every
+                    # left_behind item; round.py marks them as the owner's.
+                    record = self.history(state)[-1]
+                    items = record.get("left_behind_items") or item.get("evidence", {}).get("left_behind_items", [])
+                    brief = self.directory / "answers" / f"{item['id']}.brief.json"
+                    V.atomic_write(brief, json.dumps(
+                        [{"item_id": i["id"], "owner_words": self.words(item)} for i in items],
+                        ensure_ascii=False) + "\n")
+                else:
+                    brief = Path(self.words(item)).expanduser()
+                    if not brief.is_absolute():
+                        brief = self.root / brief
                 flags = ["--approach-brief", str(brief)]
             state.update(state="running", flags=flags)
             self.save(lane, state)

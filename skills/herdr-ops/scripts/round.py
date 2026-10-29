@@ -45,7 +45,8 @@ A failing acceptance test that was handed to this round is labelled
 left_behind by the script. Ids are <loop round>:<index> over the open items.
 An item is followed to its root through left_behind and moved marks. Each left_behind on a root goes to the orchestrator (exit 14): the next round
 is refused until the session passes --approach-brief FILE, a JSON array of
-handed item ids and verbatim quotations from any file tracked at the lane's base
+handed item ids and verbatim quotations from any file tracked at the lane's base,
+or the owner's own words as {item_id, owner_words} (owner, 2026-10-29)
 (d-ah-20261017-022706, superseded by d-ah-20261017-183604; a split or a proposed decision change happens outside
 this script and starts no writer). Repeated left_behind on the same root uses
 the same session approach-brief requirement. The owner decides Spec changes, undelegated
@@ -364,10 +365,15 @@ def approach_entries(args, entries, previous, record):
         handed = {item["id"] for item in handed_items(previous, record)}
         sources = C.quotation_sources(args.worktree, args.base)
         for entry in entries:
-            if not isinstance(entry, dict) or set(entry) != {"item_id", "quote"}:
-                raise ValueError("each approach entry needs only item_id and quote")
+            # The owner's own words stand in for a quotation (owner, 2026-10-29: 「GO」).
+            if not isinstance(entry, dict) or set(entry) not in ({"item_id", "quote"}, {"item_id", "owner_words"}):
+                raise ValueError("each approach entry needs only item_id and quote, or item_id and owner_words")
             if not isinstance(entry["item_id"], str) or entry["item_id"] not in handed:
                 raise ValueError("item_id must name an item handed to this reviewer")
+            if "owner_words" in entry:
+                if not isinstance(entry["owner_words"], str) or not entry["owner_words"].strip():
+                    raise ValueError("owner_words must be the owner's non-empty words")
+                continue
             quote = entry["quote"]
             if (not isinstance(quote, dict) or set(quote) != {"file", "text"}
                     or not isinstance(quote["file"], str)):
@@ -377,7 +383,7 @@ def approach_entries(args, entries, previous, record):
     except (OSError, ValueError, TypeError) as exc:
         refuse("round_approach_brief", str(exc),
                "Use a JSON array of {item_id, quote: {file, text}} from files tracked at the lane's base commit; "
-               "if no quotation answers the item, ask the owner.")
+               "if no quotation answers the item, ask the owner and pass {item_id, owner_words}.")
 
 
 def task_text(args, previous, record):
@@ -406,7 +412,7 @@ def task_text(args, previous, record):
     if change:
         entries = approach_entries(args, change.get("entries"), previous, record)
         text += (f"\nThe orchestrator changed the approach after loop round {change['after_round']}'s "
-                 "left_behind. Quotations for the handed items:\n"
+                 "left_behind. Quotations, or the owner's own words, for the handed items:\n"
                  + json.dumps(entries, ensure_ascii=False) + "\n")
     # Durable answers are the only caller-authored addition to an assignment.
     answers = [R.read_json(path) for path in Path(args.round_dir).expanduser().resolve().rglob("answer-*.json")]
@@ -1559,7 +1565,7 @@ def drive(args, directory):
                     entries = json.loads(Path(args.approach_brief).read_text(encoding="utf-8"))
                 except (OSError, ValueError) as exc:
                     refuse("round_approach_brief", str(exc),
-                           "Pass a JSON array of {item_id, quote: {file, text}}; free text is refused.")
+                           "Pass a JSON array of {item_id, quote: {file, text}} or {item_id, owner_words}; other free text is refused.")
                 entries = approach_entries(args, entries, previous,
                                            {"round": number, "loop_round": args.round_offset + number})
                 change = {"kind": "reviewer_brief", "after_round": loop_round(previous[-1]),
@@ -1628,7 +1634,7 @@ def main(argv=None):
     recovery.add_argument("--resume", action="store_true", help="resume needs_decision after its keyed answer was recorded, or blocked after its input or approval was given")
     recovery.add_argument("--retry", action="store_true", help="retry a died round once, or an infrastructure_hold round without spending that retry, preserving its number and commits")
     recovery.add_argument("--approach-brief", metavar="FILE",
-                          help="JSON array of {item_id, quote: {file, text}} after a left_behind (exit 14)")
+                          help="JSON array of {item_id, quote: {file, text}} or {item_id, owner_words} after a left_behind (exit 14)")
     recovery.add_argument("--rejoin-main", metavar="COMMIT",
                           help="after exit 0, merge main and fix conflicts or earlier-row acceptance in the next round")
     parser.add_argument("--round-offset", type=int, default=0,
