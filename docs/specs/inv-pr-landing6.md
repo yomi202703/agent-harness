@@ -365,7 +365,10 @@ deferred like its push; ordinary commits are judged as before. A proposal deleti
 committed decision ledger is judged with its directory kept, so the record
 check refuses the loss instead of skipping an absent ledger. On main, only the
 configured remote main and the old tip hold existing history, so a fast-forward to
-a pushed lane branch is still judged as direct commits.
+a pushed lane branch is still judged as direct commits. Hook verification requires every
+hook, reference-transaction included, to call the policy, and skips a
+prunable worktree; an unconfigured repository runs the decision guard once,
+at pre-commit, only where a ledger exists.
 
 Rollout is not completed by this lane. The HEAD publication-history scan found
 25 findings in 15,762 scan records (including deleted test files and commit
