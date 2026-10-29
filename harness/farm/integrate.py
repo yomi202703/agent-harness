@@ -1333,9 +1333,12 @@ def pr_land(repo, lane, args):
 def publication_ready(repo, config, head):
     # The exceptional initial publish is the owner's operation. Its proof is
     # Git metadata, not a second policy file and not a standing force exception.
-    baseline = repo_policy().git(repo, 'config', '--local', '--get',
-                                 'agent-harness.publicationBase', check=False).stdout.decode().strip()
-    if not baseline or not _is_ancestor(repo, baseline, head):
+    # The lane's own reachable history is scanned before its push, so a lane
+    # branched before the confirmed tip needs no ancestry here.
+    policy = repo_policy()
+    baseline = policy.git(repo, 'config', '--local', '--get',
+                          'agent-harness.publicationBase', check=False).stdout.decode().strip()
+    if not baseline or policy.git(repo, 'cat-file', '-e', baseline + '^{commit}', check=False).returncode:
         raise ValueError('Phase 0 is not confirmed; owner must rewrite/scan/publish history, '
                          'then run repo_policy.py confirm-publication with all published refs')
 

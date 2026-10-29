@@ -667,6 +667,16 @@ def test_phase_zero_and_migration_precede_routine_hooks(repo):
         I.publication_ready(repo, P.settings(repo), git(repo, 'rev-parse', 'HEAD'))
 
 
+def test_lane_branched_before_the_confirmed_tip_may_publish(repo):
+    lane_base = git(repo, 'rev-parse', 'HEAD')
+    stage(repo, 'docs/specs/later.md', 'main moved\n')
+    commit(repo)
+    confirm(repo)
+    git(repo, 'checkout', '-qb', 'lane/x', lane_base)
+    stage(repo, 'docs/specs/lane.md', 'lane work\n')
+    load_integrate().publication_ready(repo, P.settings(repo), commit(repo))
+
+
 def test_status_reader_accepts_rest_shape_but_not_an_older_success(pr_env, monkeypatch):
     e = pr_env
     status = dict(context='farm/acceptance', state='success',
