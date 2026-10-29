@@ -340,7 +340,11 @@ Round reports present the two owner commands. `resolve-input` commits LANDING
 answers; integration publishes that answer, checks the exact remote-base
 candidate, requests one head-matched merge, then checks its actual parents/tree.
 A durable local journal supports readback after ambiguous responses. The base
-race remains detectable rather than atomically preventable.
+race remains detectable rather than atomically preventable. A readiness that
+opens no PR registers no LANDING request. Fast-forwarding main to a tip the
+configured remote main already holds needs no attestation, so an ordinary
+`git merge --ff-only` after a GitHub merge passes the hooks. Scope matching
+does not depend on Python 3.13.
 
 Rollout is not completed by this lane. The HEAD publication-history scan found
 25 findings in 15,762 scan records (including deleted test files and commit
