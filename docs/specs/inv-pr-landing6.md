@@ -326,7 +326,9 @@ Owned paths re-derived on readmission: Owner approved adding .agent-harness.json
 Implementation in lane 172119-2: `.agent-harness.json` and `scripts/repo_policy.py`
 share committed settings, staged/candidate record checks and direct-main path
 checks across both hook sets. The reference transaction also checks the final
-commit parent/message, including amendments. The installer uses an absolute
+commit parent/message, including amendments, and judges every first-parent
+commit a ref update introduces. Committed decision records stay append-only
+under the existing ledger guard rather than a separate rule. The installer uses an absolute
 common hook path and verifies every worktree; copied global dispatchers resolve
 shared sources instead of depending on a lane's files. Existing development
 checks and the leak gate remain in the route.
@@ -364,10 +366,16 @@ metadata); its scanner also reported 42 binary skips. No shared history, remote,
 or other worktree was changed. The two historical home-path records still need
 the exceptional history rewrite. Several finding paths are outside this lane's
 Owned paths. The current installed machine hooks do not yet resolve the new
-policy or provide commit-msg. After the owner finishes the initial rewritten
-publication, run `scripts/repo_policy.py confirm-publication` with every
-published ref, then `scripts/repo_policy.py install` from main. Installation
-refuses to enable routine push restrictions before that confirmation.
+policy or provide commit-msg. Before confirmation, only a checkout that has
+seen no remote main may create or replace it; since GitHub already holds the
+original history, the owner first runs `scripts/repo_policy.py
+begin-publication` in the checkout performing the rewritten publication. A
+fresh clone of the published repository has the routine restrictions at once.
+After the publication, run
+`scripts/repo_policy.py confirm-publication` with every published ref, which
+ends that exception, then `scripts/repo_policy.py install` from main.
+Installation refuses to enable routine push restrictions before that
+confirmation.
 
 The literal migration prerequisite also needs controller attention: 040111-1
 was closed with an abandoned-commit record, while 040111-2 and 160258-1 have
