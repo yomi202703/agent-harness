@@ -18,7 +18,20 @@ for source in "$install" "$configured" "$common/.." "$HOME/harness/agent-harness
     break
   fi
 done
+# Fail closed only where this policy is enabled: a setting in the checkout,
+# the index or a committed ref, or a recorded installation. Every other
+# repository on the machine keeps its ref updates.
+enabled() {
+  top="$(git rev-parse --show-toplevel 2>/dev/null)" || return 1
+  { [ -e "$top/.agent-harness.json" ] || [ -L "$top/.agent-harness.json" ]; } && return 0
+  [ -n "$(git config --local --get agent-harness.installRoot 2>/dev/null)" ] && return 0
+  [ -n "$(git ls-files --stage -- .agent-harness.json 2>/dev/null)" ] && return 0
+  git for-each-ref --format='%(refname):.agent-harness.json' refs/heads refs/remotes 2>/dev/null |
+    { echo "HEAD:.agent-harness.json"; cat; } |
+    git cat-file --batch-check 2>/dev/null | grep -q ' blob '
+}
 [ -n "$checker" ] || {
+  enabled || exit 0
   echo "repo-policy: required shared repo_policy.py is missing" >&2
   exit 1
 }
