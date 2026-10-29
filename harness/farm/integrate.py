@@ -1529,25 +1529,17 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if config:
             policy.evaluate(repo, main, commit, config)
+        # Earlier rows' acceptance only (docs/specs/controller.md landing
+        # preparation): the lane's own acceptance on the merge is rerun when
+        # it lands, against the base it then lands on.
         earlier = earlier_acceptance(repo, args.lane, main, changed_paths(repo, main, commit))
-        acceptance = earlier
-        if config:
-            registry = _load('registry')
-            entry = registry.find(registry.registry_path(repo), args.lane)
-            acceptance = [*_load('contract').load(repo / entry.contract).acceptance, *earlier]
-        if acceptance:
-            results, integrity = run_acceptance(repo, commit, acceptance)
+        if earlier:
+            results, integrity = run_acceptance(repo, commit, earlier)
             if integrity:
                 return refuse(args.lane, integrity)
             failed = [r["name"] for r in results if r["exit"] != 0]
-            earlier_names = {a.name for a in earlier}
-            earlier_failed = [name for name in failed if name in earlier_names]
-            if earlier_failed:
-                return combine_refused(repo, args.lane, "earlier acceptance failed: " + ", ".join(earlier_failed))
             if failed:
-                # The lane's own acceptance failing on the merge is not a
-                # send-back (docs/specs/overlap-lanes.md Non-goals).
-                return refuse(args.lane, ["acceptance failed on the merge with main: " + ", ".join(failed)])
+                return combine_refused(repo, args.lane, "earlier acceptance failed: " + ", ".join(failed))
     except (ValueError, OSError, KeyError) as exc:
         return refuse(args.lane, [f"earlier acceptance: {exc}"])
     if config:
