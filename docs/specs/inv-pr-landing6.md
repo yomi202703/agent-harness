@@ -352,7 +352,8 @@ private repository over the baseline, not working-tree bytes. The committed
 setting is read only from HEAD and known main (`main`, or the branch `install`
 records), so an unlanded lane's setting governs nothing. `pre-commit` and
 `commit-msg` take HEAD's parent as the baseline only when the invoking
-`git commit` carries `--amend`. A legacy integration record becomes durable
+`git commit` carries `--amend`, read from its exact argument vector so a message
+word is never taken for the flag. A legacy integration record becomes durable
 only when its reference transaction commits. Merged recovery leaves local main behind until
 the merge verifies; a candidate build first fast-forwards local main to its
 remote base, so a send-back names the base that failed.
