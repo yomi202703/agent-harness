@@ -458,7 +458,7 @@ FIXING_REVIEWER = (
     "report it as a finding when its fix is outside the row's requirements. "
     "At lane close, a kept test reaches main only as a regression guard that caught a real defect, "
     "with valid RED before the fix and GREEN after, its line in EVIDENCE.jsonl in the skill's tests, "
-    "and only within the Spec's Owned paths; commit that tracked guard on the lane branch. "
+    "and only outside the contract's forbidden paths; commit that tracked guard on the lane branch. "
     "Any other kept test goes with the worktree when the lane closes and the worktree is removed. "
     "Close handed items as fixed, already resolved, wrong or out of scope using the shapes below. "
     "Use left_behind only when you confirm the defect is still there. Report as a finding only what you left "

@@ -49,7 +49,7 @@ A failing kept test is a finding to fix: fix it and rerun until every kept test
 passes, or report it as a finding when its fix is outside the row's requirements.
 At lane close, a kept test reaches main only as a regression guard that caught
 a real defect, with valid RED before the fix and GREEN after, its line in
-the skill's `EVIDENCE.jsonl`, and only within the Spec's Owned paths; commit
+the skill's `EVIDENCE.jsonl`, and only outside the contract's forbidden paths; commit
 that tracked guard on the lane branch. Any other kept test goes with the worktree
 when the lane closes and the worktree is removed.
 
