@@ -360,24 +360,43 @@ def earlier_acceptance(repo: Path, lane: str, main: str, changed) -> list:
     if not changed:
         return []
     registry = _load("registry")
-    entries = {e.lane: e for e in registry.read(registry.registry_path(repo))}
-    base = entries[lane].base_commit
     contract = _load("contract")
-    history = git(repo, "log", "--first-parent", "--merges", "--reverse",
-                  "--format=%H %s", f"{base}..{main}")
-    selected, seen = [], set()
-    for line in history.splitlines():
-        commit, subject = line.split(" ", 1)
-        name = landed_lane(subject)
-        if name is None or name == lane or name not in entries or name in seen:
-            continue
-        if not changed_paths(repo, f"{commit}^1", commit).intersection(changed):
-            continue
-        seen.add(name)
-        landed = contract.load(repo / entries[name].contract)
-        selected.extend(contract.Acceptance(f"{name}/{a.name}", list(a.command),
-                                            a.red_at_base, a.live)
-                        for a in landed.acceptance)
+
+    def held(path: str) -> bool:
+        return subprocess.run(("git", "-C", str(repo), "cat-file", "-t", f"{main}:{path}"),
+                              capture_output=True, text=True).stdout.strip() == "blob"
+
+    # A fetched remote main may hold registrations and contracts the local
+    # checkout has not seen yet; read them from the judged main itself.
+    with tempfile.TemporaryDirectory(prefix="earlier-acceptance-") as scratch:
+        def at_main(path: str) -> Path:
+            if not held(path):
+                return repo / path
+            copy = Path(scratch) / path
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.write_text(git(repo, "show", f"{main}:{path}"), encoding="utf-8")
+            return copy
+
+        entries = {e.lane: e for e in registry.read(registry.registry_path(repo))}
+        relative = registry.registry_path(Path()).as_posix()
+        if held(relative):
+            entries.update({e.lane: e for e in registry.read(at_main(relative))})
+        base = entries[lane].base_commit
+        history = git(repo, "log", "--first-parent", "--merges", "--reverse",
+                      "--format=%H %s", f"{base}..{main}")
+        selected, seen = [], set()
+        for line in history.splitlines():
+            commit, subject = line.split(" ", 1)
+            name = landed_lane(subject)
+            if name is None or name == lane or name not in entries or name in seen:
+                continue
+            if not changed_paths(repo, f"{commit}^1", commit).intersection(changed):
+                continue
+            seen.add(name)
+            landed = contract.load(at_main(entries[name].contract))
+            selected.extend(contract.Acceptance(f"{name}/{a.name}", list(a.command),
+                                                a.red_at_base, a.live)
+                            for a in landed.acceptance)
     return selected
 
 
