@@ -361,7 +361,9 @@ acceptance, as for the controller's recheck; the landing reruns the lane's own. 
 the merge verifies; a candidate build first fast-forwards local main to its
 remote base, so a send-back names the base that failed. Before confirmation, a
 local non-fast-forward rewrite of main in a checkout still before Phase 0 is
-deferred like its push; ordinary commits are judged as before.
+deferred like its push; ordinary commits are judged as before. A proposal deleting the
+committed decision ledger is judged with its directory kept, so the record
+check refuses the loss instead of skipping an absent ledger.
 
 Rollout is not completed by this lane. The HEAD publication-history scan found
 25 findings in 15,762 scan records (including deleted test files and commit
