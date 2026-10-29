@@ -344,7 +344,9 @@ race remains detectable rather than atomically preventable. A readiness that
 opens no PR registers no LANDING request. Fast-forwarding main to a tip the
 configured remote main already holds needs no attestation, so an ordinary
 `git merge --ff-only` after a GitHub merge passes the hooks. Scope matching
-does not depend on Python 3.13.
+does not depend on Python 3.13. The existing decision and failure guards,
+including the numeric-claim gate, judge the proposed ledger blobs staged in a
+private repository over the baseline, not working-tree bytes.
 
 Rollout is not completed by this lane. The HEAD publication-history scan found
 25 findings in 15,762 scan records (including deleted test files and commit
