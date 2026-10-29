@@ -365,6 +365,72 @@ def staged(root, config, message=None):
     evaluate(root, old, proposed, config, message, branch == config['main_branch'], staged=True)
 
 
+def argv(pid):
+    """The exact argument vector of `pid`, or None where it cannot be read.
+
+    `ps` joins arguments with spaces, so a message word would read as a flag.
+    """
+    proc = Path(f'/proc/{pid}/cmdline')
+    if proc.exists():
+        try:
+            return [a.decode(errors='replace') for a in proc.read_bytes().split(b'\0')[:-1]]
+        except OSError:
+            return None
+    if sys.platform != 'darwin':
+        return None
+    import ctypes
+    libc = ctypes.CDLL(None, use_errno=True)
+    size = ctypes.c_size_t(1 << 20)
+    buf = ctypes.create_string_buffer(size.value)
+    mib = (ctypes.c_int * 3)(1, 49, pid)  # CTL_KERN, KERN_PROCARGS2
+    if libc.sysctl(mib, 3, buf, ctypes.byref(size), None, 0) != 0 or size.value < 4:
+        return None
+    raw = buf.raw[:size.value]
+    count = int.from_bytes(raw[:4], sys.byteorder)
+    rest = raw[4:]
+    rest = rest[rest.index(b'\0'):].lstrip(b'\0')  # executable path and padding
+    parts = rest.split(b'\0')
+    if len(parts) < count:
+        return None
+    return [a.decode(errors='replace') for a in parts[:count]]
+
+
+# `git commit` options whose value is the next argument when not attached.
+COMMIT_VALUE_SHORT = set('mFCct')
+COMMIT_VALUE_LONG = {'--message', '--file', '--reuse-message', '--reedit-message', '--template',
+                     '--author', '--date', '--cleanup', '--fixup', '--squash', '--trailer',
+                     '--pathspec-from-file'}
+
+
+def amend_flag(args):
+    """Whether a `git ...` argument vector runs `commit` with `--amend`."""
+    i = 1
+    while i < len(args) and args[i].startswith('-'):
+        i += 2 if args[i] in ('-c', '-C') else 1  # global options before the command
+    if i >= len(args) or args[i] != 'commit':
+        return False
+    rest = iter(args[i + 1:])
+    for a in rest:
+        if a == '--':
+            return False
+        if a.startswith('--'):
+            name = a.split('=', 1)[0]
+            # Git accepts any unambiguous prefix of a long option.
+            if '=' not in a and len(a) > 4 and '--amend'.startswith(a):
+                return True
+            if '=' not in a and any(o.startswith(name) for o in COMMIT_VALUE_LONG) and len(name) > 4:
+                next(rest, None)
+        elif a.startswith('-') and len(a) > 1:
+            for j, c in enumerate(a[1:], 1):
+                if c in 'Su':  # optional values attach only
+                    break
+                if c in COMMIT_VALUE_SHORT:
+                    if j == len(a) - 1:
+                        next(rest, None)
+                    break
+    return False
+
+
 def amending():
     """Whether the `git commit` running this hook was given `--amend`.
 
@@ -373,15 +439,13 @@ def amending():
     """
     pid = os.getppid()
     for _ in range(8):  # hook dispatchers sit between git and this process
-        p = subprocess.run(['ps', '-o', 'ppid=,args=', '-p', str(pid)], capture_output=True, text=True)
-        fields = p.stdout.split()
-        if p.returncode or len(fields) < 2:
+        p = subprocess.run(['ps', '-o', 'ppid=', '-p', str(pid)], capture_output=True, text=True)
+        args = argv(pid)
+        if p.returncode or not p.stdout.strip() or not args:
             return False
-        args = fields[1:]
         if Path(args[0]).name == 'git' and 'commit' in args:
-            # Git accepts any unambiguous prefix of a long option.
-            return any(len(a) > 4 and '--amend'.startswith(a) for a in args)
-        pid = int(fields[0])
+            return amend_flag(args)
+        pid = int(p.stdout.split()[0])
     return False
 
 
