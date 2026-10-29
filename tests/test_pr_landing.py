@@ -227,6 +227,14 @@ def test_effective_hooks_cover_main_and_older_lane(repo, installation, hook_set)
     assert result.returncode and 'missing' in result.stderr
 
 
+def test_todo_tool_refuses_an_invalid_config_as_its_own_error(repo):
+    write(repo, 'docs/TODO.jsonl', '')
+    (repo / P.CONFIG).write_text('{broken')
+    result = run(repo, sys.executable, str(ROOT / 'scripts/todo_v3.py'), 'validate', '--lane', 'demo', check=False)
+    assert result.returncode == 1 and 'ERROR: invalid .agent-harness.json' in result.stderr
+    assert 'Traceback' not in result.stderr
+
+
 @pytest.mark.parametrize('change', ['missing', 'invalid', 'unsupported', 'unreadable', 'staged-delete'])
 def test_enabled_config_fails_closed(repo, change):
     path = repo / P.CONFIG

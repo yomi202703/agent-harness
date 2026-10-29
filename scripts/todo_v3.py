@@ -873,7 +873,11 @@ def reopen_unwaited(rows: list[dict], records: list[dict], withdrawn: list[dict]
 def main_ref(root: Path) -> str:
     """Main's ref as `.agent-harness.json` configures it."""
     import repo_policy
-    return repo_policy.main_ref(root)
+    try:
+        return repo_policy.main_ref(root)
+    except repo_policy.PolicyError as error:
+        # A missing or invalid setting fails closed as this tool's refusal.
+        raise V3Error(str(error)) from error
 
 
 def lane_records(root: Path, issues: list[str] | None = None) -> list[dict]:
