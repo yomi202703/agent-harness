@@ -372,7 +372,9 @@ refuses to enable routine push restrictions before that confirmation.
 The literal migration prerequisite also needs controller attention: 040111-1
 was closed with an abandoned-commit record, while 040111-2 and 160258-1 have
 legacy merge commits. PR publication gates only on the owner's confirmed Phase 0
-publication, which follows the migration; it names no repository's lanes.
+publication, which follows the migration; it names no repository's lanes
+and needs no ancestry from the lane, whose reachable history is scanned
+before its push.
 The controller owns the superseding decision unit and shared-hook rollout. The
 old Phase 0 row's f8481bbe ancestry condition will no longer identify completion
 after rewriting history; this lane leaves that row unchanged.
