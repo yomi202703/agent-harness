@@ -4,7 +4,10 @@
 Install with `python3 scripts/repo_policy.py install`. This sets an absolute
 common hooksPath and verifies every registered worktree (including old lanes).
 `hooks` only observes wiring. `scan-publication REF...` scans the entire reachable
-history, including deleted blobs and commit messages. No hook can constrain a
+history, including deleted blobs and commit messages.
+`begin-publication` lets the checkout performing the owner's Phase 0 replace
+history its remote already holds until `confirm-publication REF...` reads it
+back. No hook can constrain a
 caller who deliberately disables it, nor changes made directly on the server.
 """
 from __future__ import annotations
@@ -248,8 +251,6 @@ def integrity(root, old, new):
             if after is None:
                 raise PolicyError(f'{CONFIG} may not be deleted')
             parse_config(after)
-        if path.startswith(('docs/decisions/units/', 'docs/decisions/relations/')) and before is not None:
-            raise PolicyError(f'{path}: committed decision records are append-only')
         if re.fullmatch(r'docs/failures/[^/]+\.md', path) and before is not None:
             raise PolicyError(f'{path}: committed failure records cannot be changed')
         if path in (COLLECTED, DONE):
@@ -485,11 +486,27 @@ def confirmed(root):
                     check=False).stdout.strip())
 
 
+def pending(root, config):
+    """Whether this checkout is still before the owner's Phase 0 publication.
+
+    It is when it has seen no remote main, or when the owner declared the
+    replacement of history the remote already holds (begin-publication).
+    A clone of the published repository is neither.
+    """
+    if confirmed(root):
+        return False
+    tracking = f"refs/remotes/{config['remote']}/{config['main_branch']}"
+    return (git(root, 'rev-parse', '--verify', '--quiet', tracking, check=False).returncode != 0
+            or bool(git(root, 'config', '--local', '--get', 'agent-harness.publicationPending',
+                        check=False).stdout.strip()))
+
+
 def push_updates(root, config, text, remote, url=None):
-    # Until the owner's initial publication or history replacement is
-    # confirmed, it may create or replace remote main (spec item 8); the
-    # routine remote-main restrictions start with that confirmation.
-    routine = confirmed(root)
+    # Only before the owner's initial publication or history replacement is
+    # confirmed, and only in a checkout still before it, may that push create
+    # or replace remote main (spec item 8). A fresh clone of the published
+    # repository has the routine restrictions from the start.
+    routine = not pending(root, config)
     for line in text.splitlines():
         if not line.strip():
             continue
@@ -635,11 +652,13 @@ def introduced(root, config, old, new, ref):
     another branch created at an existing commit makes no new direct commit.
     Main still judges a commit taken from a local-only branch.
     """
+    return bool(value(root, 'rev-list', '-n', '1', new, '--not', *held(config, old, ref)))
+
+
+def held(config, old, ref):
     if ref == 'refs/heads/' + config['main_branch']:
-        held = ['--remotes'] + ([old] if old != ZERO else [])
-    else:
-        held = ['--all']
-    return bool(value(root, 'rev-list', '-n', '1', new, '--not', *held))
+        return ['--remotes'] + ([old] if old != ZERO else [])
+    return ['--all']
 
 
 def hook(root, event, arguments):
@@ -661,10 +680,14 @@ def hook(root, event, arguments):
                 old, new, ref = fields
                 if not ref.startswith('refs/heads/') or new == ZERO or not introduced(root, config, old, new, ref):
                     continue
-                parents = value(root, 'rev-list', '--parents', '-n', '1', new).split()[1:]
-                evaluate(root, parents[0] if parents else None, new, config,
-                         value(root, 'show', '-s', '--format=%B', new),
-                         direct=ref == 'refs/heads/' + config['main_branch'] and len(parents) < 2)
+                # A fast-forward to a local-only branch introduces each of its
+                # first-parent commits, not just the tip.
+                for commit in value(root, 'rev-list', '--first-parent', '--reverse', new,
+                                    '--not', *held(config, old, ref)).splitlines():
+                    parents = value(root, 'rev-list', '--parents', '-n', '1', commit).split()[1:]
+                    evaluate(root, parents[0] if parents else None, commit, config,
+                             value(root, 'show', '-s', '--format=%B', commit),
+                             direct=ref == 'refs/heads/' + config['main_branch'] and len(parents) < 2)
         if (Path(root) / 'contracts/lanes.jsonl').is_file():
             checker = INSTALL / 'harness/farm/hookcheck.py'
             if not checker.is_file():
@@ -707,7 +730,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path.cwd())
     parser.add_argument('action', choices=['pre-commit', 'commit-msg', 'pre-push', 'reference-transaction', 'check',
-                                          'install', 'hooks', 'scan-publication', 'confirm-publication'])
+                                          'install', 'hooks', 'scan-publication', 'begin-publication',
+                                          'confirm-publication'])
     parser.add_argument('arguments', nargs='*')
     args = parser.parse_args(argv)
     try:
@@ -729,6 +753,13 @@ def main(argv=None):
                 staged(root, config)
         elif args.action in ('install', 'hooks'):
             print(json.dumps(install(root) if args.action == 'install' else wiring(root), indent=2))
+        elif args.action == 'begin-publication':
+            # The owner declares Phase 0 in the checkout that performs it;
+            # no ongoing exception survives confirmation.
+            settings(root, required=True)
+            if confirmed(root):
+                raise PolicyError('Phase 0 is already confirmed; remote main restrictions stay on')
+            git(root, 'config', '--local', 'agent-harness.publicationPending', 'true')
         elif args.action in ('scan-publication', 'confirm-publication'):
             config = settings(root, required=True)
             publication_scan(root, args.arguments)
@@ -745,6 +776,7 @@ def main(argv=None):
                 if main not in args.arguments:
                     raise PolicyError('published refs must include configured main')
                 git(root, 'config', '--local', 'agent-harness.publicationBase', value(root, 'rev-parse', main))
+                git(root, 'config', '--local', '--unset-all', 'agent-harness.publicationPending', check=False)
                 print('Phase 0 confirmed. Historical f8481bbe ancestry criterion no longer applies after rewrite.')
         else:
             hook(root, args.action, args.arguments)

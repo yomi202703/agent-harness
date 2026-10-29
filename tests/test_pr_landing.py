@@ -331,6 +331,7 @@ def test_owner_phase0_may_create_or_replace_remote_main_before_confirmation(repo
     confirm(repo)
     with pytest.raises(P.PolicyError, match='fast-forward'):
         P.push_updates(repo, config, f'refs/heads/main {original} refs/heads/main {rewritten}\n', 'origin')
+    assert P.main(['--root', str(repo), 'begin-publication']) == 1
 
 
 def test_unauthenticated_merge_is_not_a_legacy_attestation(repo):
