@@ -49,7 +49,7 @@ def carried(root, path, item):
         for r in records if r.get("id") in item["rows"])
 
 
-def landing_input(worktree, identity, lane, commit, evidence, record=None):
+def landing_input(worktree, identity, lane, commit, evidence, record=None, check_body=None):
     root = controller_root(worktree)
     import repo_policy
     config = repo_policy.settings(root)
@@ -74,7 +74,7 @@ def landing_input(worktree, identity, lane, commit, evidence, record=None):
             'python3', 'scripts/todo_v3.py', 'acceptance', '--row', identity], cwd=worktree)
         if checked.returncode:
             raise ValueError('lane acceptance failed before publishing PR')
-        pr = integrate.publish_ready(root, lane, record)
+        pr = integrate.publish_ready(root, lane, record, check_body)
     decision = (f'Land PR #{pr["number"]} lane {lane} at {commit}' if pr else
                 f'Land lane {lane} at {commit}')
     if pr:

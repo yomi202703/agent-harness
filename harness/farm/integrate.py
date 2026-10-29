@@ -1349,7 +1349,12 @@ def pr_body(repo, lane, entry, contract, record, head, config):
     return _shared_pr_record('\n\n'.join(parts))
 
 
-def publish_ready(repo, lane, record):
+def publish_ready(repo, lane, record, check_body=None):
+    """L1-L3: publish the checked head as a PR whose body the read-only reviewer checked.
+
+    check_body(body) raises ValueError when the reviewer finds the body
+    unsupported by the diff and records; nothing is pushed before it passes.
+    """
     policy = repo_policy()
     config = policy.settings(repo, required=True)
     head = record['judged_commit']
@@ -1371,6 +1376,22 @@ def publish_ready(repo, lane, record):
     branch = f'lane/{lane}'
     if git(repo, 'rev-parse', 'refs/heads/' + branch).strip() != head:
         raise ValueError('lane branch moved after readiness checks')
+    registry = _load('registry')
+    entry = registry.find(registry.registry_path(repo), lane)
+    contract = _load('contract').load(repo / entry.contract)
+    body = pr_body(repo, lane, entry, contract, record, head, config)
+    prs = gh_json(repo, 'api', '--method', 'GET', f"repos/{config['repository']}/pulls",
+                  '-f', 'state=open', '-f', f"head={config['repository'].split('/')[0]}:{branch}",
+                  '-f', f"base={config['main_branch']}")
+    if len(prs) > 1:
+        raise ValueError('multiple open PRs for the ready lane')
+    pr = prs[0] if prs else None
+    # An open PR from an earlier head carries that head's body; only an
+    # identical body (an idempotent retry) skips the reviewer's check.
+    if pr is None or pr.get('body') != body:
+        if check_body is None:
+            raise ValueError('the PR body needs the read-only reviewer check before readiness')
+        check_body(body)
     policy.publication_scan(repo, [head])
     git(repo, 'push', config['remote'], f'{head}:refs/heads/{branch}')
     # Recheck the remote branch before attaching a result or opening the PR.
@@ -1378,21 +1399,13 @@ def publish_ready(repo, lane, record):
         raise ValueError('pushed head differs from checked head')
     gh_json(repo, 'api', f"repos/{config['repository']}/statuses/{head}", '-f', 'state=success',
             '-f', 'context=farm/acceptance', '-f', 'description=Farm review and acceptance passed')
-    prs = gh_json(repo, 'api', '--method', 'GET', f"repos/{config['repository']}/pulls",
-                  '-f', 'state=open', '-f', f"head={config['repository'].split('/')[0]}:{branch}",
-                  '-f', f"base={config['main_branch']}")
-    if prs:
-        if len(prs) != 1:
-            raise ValueError('multiple open PRs for the ready lane')
-        pr = prs[0]
-    else:
-        registry = _load('registry')
-        entry = registry.find(registry.registry_path(repo), lane)
-        contract = _load('contract').load(repo / entry.contract)
-        body = pr_body(repo, lane, entry, contract, record, head, config)
+    if pr is None:
         pr = gh_json(repo, 'api', f"repos/{config['repository']}/pulls", '-f',
                      f'title=Land lane {lane}', '-f', f'head={branch}', '-f',
                      f"base={config['main_branch']}", '-f', f'body={body}')
+    elif pr.get('body') != body:
+        pr = gh_json(repo, 'api', '--method', 'PATCH',
+                     f"repos/{config['repository']}/pulls/{pr['number']}", '-f', f'body={body}')
     pr_identity(pr, config, lane, head, pr['number'])
     result = dict(lane=lane, repository=config['repository'], number=pr['number'],
                   head=head, url=pr['html_url'], stage='ready')

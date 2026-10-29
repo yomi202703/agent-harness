@@ -197,7 +197,21 @@ READS_NOTE = ("Your working directory is the complete tracked tree at the judged
               "decision or document you need. Leave need empty.")
 
 
+# Design L2 (_dev/plan/pr-landing-design.md §6): the read-only reviewer checks
+# the assembled PR body against the diff and records before the lane is ready.
+BODY_TASK = ("You are the read-only reviewer of one pull request body before its lane is declared ready. "
+             "Use the material in this conversation and only read; you cannot change anything. Do not "
+             "review the code itself. Check the PR BODY against the diff, the row, the authority and the "
+             "RECORDS it was assembled from: report as a finding each statement in the body that they "
+             "contradict or do not support, each of the sections Why, Change, Verification, Limitations "
+             "and Depends on that is missing, and each section without a source that does not say so. "
+             "Use path PR_BODY.md and the body's line number in each finding. ")
+TASK = None
+
+
 def prompt(text, reads=False):
+    if TASK:
+        return TASK + answer_format(reads) + text
     return ("You are an outside check of one commit on a lane. Use the material in this conversation and only "
             "read; you cannot change anything. Perform both spec verification and bug finding against "
             "the row and authority (the Spec for v3, including Scope, Non-goals and acceptance even for "
@@ -208,9 +222,14 @@ def prompt(text, reads=False):
             "Do not reject internal implementation code merely because the Spec does not name it. "
             "Each finding must cite the relevant Spec passage (or legacy authority) and code path/line, "
             "explaining the defect; include those citations in the finding sentence. "
-            + (READS_NOTE + " Web search and web fetch are also available.\n" if reads else
-               "There is no repository access and no shell. Native live web search and web fetch "
-               "are available.\n")
+            + answer_format(reads) + text)
+
+
+def answer_format(reads):
+    """Access and answer format shared by the commit and PR-body checks."""
+    return ((READS_NOTE + " Web search and web fetch are also available.\n" if reads else
+             "There is no repository access and no shell. Native live web search and web fetch "
+             "are available.\n")
             + "Answer with exactly one JSON object and nothing else: "
             '{"complete": true or false, "findings": [{"severity": "blocking" or "minor", "path": "<repo path>", '
             '"line": <line >= 1>, "finding": "<one sentence>"}], "need": [] or ["<repo path>", ...]}. '
@@ -220,8 +239,7 @@ def prompt(text, reads=False):
             "files; their full text at the judged commit will be supplied. Set complete false while "
             "need is nonempty. Findings are provisional until need is empty. Never request a file "
             "already supplied in full. Set complete true only after reading all supplied material "
-            "and needing nothing more; no finding is an empty array.\n\n"
-            + text)
+            "and needing nothing more; no finding is an empty array.\n\n")
 
 
 def part_note(index, count):
@@ -615,7 +633,11 @@ def main(argv=None):
     parser.add_argument("--unit", default="", help="legacy/v2 only")
     parser.add_argument("--round", type=int, required=True, help="the loop round; it fixes the client")
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
+    parser.add_argument("--pr-body", help="check this assembled PR body instead of the commit")
+    parser.add_argument("--pr-records", help="JSON records the PR body was assembled from")
     args = parser.parse_args(argv)
+    global TASK
+    TASK = BODY_TASK if args.pr_body else None
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     C.set_trace_path(str(out_dir / "outside.json"))
@@ -626,6 +648,12 @@ def main(argv=None):
     try:
         header, files, summary = material_sections(args.worktree, args.base, args.commit, args.row, args.unit,
                                                    reads=client == "opus")
+        if args.pr_body:
+            body = Path(args.pr_body).read_text(encoding="utf-8")
+            records = Path(args.pr_records).read_text(encoding="utf-8") if args.pr_records else "none supplied"
+            numbered = "\n".join(f"{n}: {line}" for n, line in enumerate(body.splitlines(), 1))
+            header = "\n\n".join([header, "RECORDS (JSON):\n" + records,
+                                   "PR BODY (PR_BODY.md, numbered lines):\n" + numbered])
         text = "\n\n".join([header, *files])
         (out_dir / "material.md").write_text(text, encoding="utf-8")
         result.update(summary, material=str(out_dir / "material.md"), material_bytes=len(text.encode()))

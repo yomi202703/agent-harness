@@ -1022,7 +1022,8 @@ def run(args, previous, record, save, resume=False):
     if S.row(args.worktree, args.row) and record["verdict"] == "ok":
         try:
             record["human_input"] = S.landing_input(args.worktree, args.row, args.lane,
-                record["judged_commit"], [record["paths"]["record"], record["acceptance"]["output"]], record=record)
+                record["judged_commit"], [record["paths"]["record"], record["acceptance"]["output"]], record=record,
+                check_body=body_check(args, record, save))
         except (OSError, ValueError) as exc:
             # The review is already judged; registering the request is
             # idempotent, so a --retry resumes here rather than ending the row.
@@ -1090,6 +1091,36 @@ def outside_check(args, record, save):
                "Fix the cause, then --retry this round once; it resumes at the outside check.",
                F.TRANSIENT_FAILURE)
     record["outside"] = result
+
+
+def body_check(args, record, save):
+    """Design L2: the read-only reviewer checks the PR body against the diff and records.
+
+    A machinery error stops the round like the outside check; findings mean
+    the body is not ready and nothing is published.
+    """
+    def check(body):
+        commit = record["judged_commit"]
+        out_dir = Path(record["paths"]["directory"]) / f"pr-body-{len(record.get('pr_body_checks', [])) + 1}"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        record.setdefault("pr_body_checks", []).append(str(out_dir))
+        (out_dir / "PR_BODY.md").write_text(body, encoding="utf-8")
+        keys = ("verdict", "review_verdict", "findings", "checks", "diffstat", "acceptance", "judged_commit")
+        (out_dir / "records.json").write_text(json.dumps({k: record.get(k) for k in keys}, ensure_ascii=False,
+                                                         indent=1), encoding="utf-8")
+        save()
+        result = call("outside_check.py", "--worktree", args.worktree, "--base",
+                      judged_base(args.worktree, args.base), "--commit", commit, "--row", args.row,
+                      "--unit", args.unit or "", "--round", loop_round(record), "--out-dir", out_dir,
+                      "--timeout-ms", args.outside_timeout_ms, "--pr-body", out_dir / "PR_BODY.md",
+                      "--pr-records", out_dir / "records.json")
+        record["pr_body_check"] = result
+        save()
+        if not result.get("complete") or not isinstance(result.get("findings"), list) or result.get("commit") != commit:
+            raise ValueError("the PR body check's result is not a complete answer on the judged commit")
+        if result["findings"]:
+            raise ValueError("the read-only reviewer found the PR body unsupported: " + "; ".join(result["findings"]))
+    return check
 
 
 def run_acceptance(command, worktree, timeout_s):

@@ -590,15 +590,37 @@ def test_readiness_posts_only_the_checked_head_and_opens_pr(pr_env, monkeypatch)
     monkeypatch.setattr(e.I, 'main', lambda argv: 0)
     monkeypatch.setattr(e.I, 'publication_ready', lambda *a: None)
     update_state(e, no_pr=True)
-    ready = e.I.publish_ready(e.repo, 'demo', record)
+    checked = []
+    def reviewer(body):
+        checked.append((body, len(json.loads(e.path.read_text()).get('calls', []))))
+    ready = e.I.publish_ready(e.repo, 'demo', record, reviewer)
     assert ready['head'] == e.head and ready['number'] == 42
     calls = json.loads(e.path.read_text())['calls']
     status = next(a for a in calls if a[1].endswith('/statuses/' + e.head))
     assert 'context=farm/acceptance' in status and 'state=success' in status
-    assert any(a[1].endswith('/pulls') and '--method' not in a for a in calls)
+    opened = next(a for a in calls if a[1].endswith('/pulls') and '--method' not in a)
+    # L2: the body the reviewer checked is the body published, checked before any write.
+    assert len(checked) == 1 and 'body=' + checked[0][0] in opened
+    assert all('--method' in a for a in calls[:checked[0][1]])
     record['acceptance']['commit'] = 'f' * 40
     with pytest.raises(ValueError, match='readiness'):
-        e.I.publish_ready(e.repo, 'demo', record)
+        e.I.publish_ready(e.repo, 'demo', record, reviewer)
+
+
+def test_readiness_publishes_nothing_without_a_passing_body_check(pr_env, monkeypatch):
+    e = pr_env
+    record = dict(verdict='ok', review_verdict='ok', done=True, judged_commit=e.head,
+                  acceptance=dict(passed=True, commit=e.head, command='acceptance'), checks=[])
+    monkeypatch.setattr(e.I, 'main', lambda argv: 0)
+    monkeypatch.setattr(e.I, 'publication_ready', lambda *a: None)
+    update_state(e, no_pr=True)
+    def reject(body):
+        raise ValueError('the read-only reviewer found the PR body unsupported')
+    for check in (None, reject):
+        with pytest.raises(ValueError, match='reviewer'):
+            e.I.publish_ready(e.repo, 'demo', record, check)
+    calls = json.loads(e.path.read_text()).get('calls', [])
+    assert calls and all('--method' in a and 'GET' in a for a in calls)
 
 
 def test_phase_zero_and_migration_precede_routine_hooks(repo):
@@ -728,3 +750,4 @@ def test_fetched_remote_pr_ref_is_not_an_ordinary_direct_main_commit(repo, insta
     # Commit/push policy remains fail closed for that lane.
     git(repo, 'update-ref', 'refs/remotes/origin/main', remote)
     assert git(repo, 'rev-parse', 'refs/remotes/origin/main') == remote
+
