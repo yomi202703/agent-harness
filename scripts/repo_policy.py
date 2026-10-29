@@ -666,14 +666,18 @@ def introduced(root, config, old, new, ref):
 
     A reset or rewind to the ref's own history, fetched remote history, or
     another branch created at an existing commit makes no new direct commit.
-    Main still judges a commit taken from a local-only branch.
+    Main still judges a commit taken from any other branch, including a lane
+    already pushed for its PR; only the configured remote main holds main's
+    history.
     """
-    return bool(value(root, 'rev-list', '-n', '1', new, '--not', *held(config, old, ref)))
+    return bool(value(root, 'rev-list', '-n', '1', new, '--not', *held(root, config, old, ref)))
 
 
-def held(config, old, ref):
+def held(root, config, old, ref):
     if ref == 'refs/heads/' + config['main_branch']:
-        return ['--remotes'] + ([old] if old != ZERO else [])
+        remote = f"refs/remotes/{config['remote']}/{config['main_branch']}"
+        exists = not git(root, 'rev-parse', '-q', '--verify', remote + '^{commit}', check=False).returncode
+        return ([remote] if exists else []) + ([old] if old != ZERO else [])
     return ['--all']
 
 
@@ -705,7 +709,7 @@ def hook(root, event, arguments):
                 # A fast-forward to a local-only branch introduces each of its
                 # first-parent commits, not just the tip.
                 for commit in value(root, 'rev-list', '--first-parent', '--reverse', new,
-                                    '--not', *held(config, old, ref)).splitlines():
+                                    '--not', *held(root, config, old, ref)).splitlines():
                     parents = value(root, 'rev-list', '--parents', '-n', '1', commit).split()[1:]
                     evaluate(root, parents[0] if parents else None, commit, config,
                              value(root, 'show', '-s', '--format=%B', commit),
