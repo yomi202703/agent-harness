@@ -1125,6 +1125,17 @@ def committed_landing(repo, args, lane, head, number, row):
     return item, answer_commit
 
 
+def fast_forward_remote(repo, remote):
+    # hookcheck consumes an attestation only for the new tip's lane merge,
+    # which may be another lane's PR merged after this one; the tip comes
+    # from the configured remote, not a local direct-main push.
+    second = subprocess.run(['git', '-C', str(repo), 'rev-parse', '--verify', f'{remote}^2'],
+                            capture_output=True, text=True)
+    if second.returncode == 0:
+        _load('attest').mint(repo / '_dev/farm/attest', second.stdout.strip(), now=time.time())
+    git(repo, 'merge', '--ff-only', remote)
+
+
 def publish_answer(repo, config, answer_commit):
     policy = repo_policy()
     branch = git(repo, 'symbolic-ref', '--quiet', '--short', 'HEAD').strip()
@@ -1141,19 +1152,13 @@ def publish_answer(repo, config, answer_commit):
         if local != remote:
             policy.publication_scan(repo, [local])
             git(repo, 'push', config['remote'], f'HEAD:refs/heads/{branch}')
-    elif _is_ancestor(repo, local, remote) and _is_ancestor(repo, answer_commit, remote):
-        # hookcheck consumes an attestation only for a lane merge; this fetch
-        # comes from the configured remote, not a local direct-main push.
-        second = subprocess.run(['git', '-C', str(repo), 'rev-parse', '--verify', f'{remote}^2'],
-                                capture_output=True, text=True)
-        if second.returncode == 0:
-            _load('attest').mint(repo / '_dev/farm/attest', second.stdout.strip(), now=time.time())
-        git(repo, 'merge', '--ff-only', remote)
+    elif _is_ancestor(repo, local, remote) and (answer_commit is None or _is_ancestor(repo, answer_commit, remote)):
+        fast_forward_remote(repo, remote)
     else:
         raise ValueError(f'publish-answer: local {local} and remote {remote} diverged; '
                          'preserve the answer and reconcile explicitly')
     remote = fetch_main(repo, config)
-    if not _is_ancestor(repo, answer_commit, remote) or main_head(repo) != remote:
+    if (answer_commit is not None and not _is_ancestor(repo, answer_commit, remote)) or main_head(repo) != remote:
         raise ValueError(f'publish-answer: race or answer not published; local {main_head(repo)}, remote {remote}')
     return remote
 
@@ -1210,16 +1215,22 @@ def pr_land(repo, lane, args):
         contract = _load('contract').load(repo / entry.contract)
         if not contract.row_id:
             raise ValueError('PR landing requires an existing row-bound ready lane')
-        item, answer_commit = committed_landing(repo, args, lane, head, number, contract.row_id)
+        spec = _load('spec')
+        # A CONTINUE forced by a late next step lands without the owner's
+        # answer (docs/specs/followup-todo.md item 6); every other one needs it.
+        late_continue = (args.outcome == 'CONTINUE' and not args.owner_input
+                         and spec.V3.late_next_steps(repo, contract.row_id, contract.owned_paths))
+        answer_commit = None if late_continue else committed_landing(
+            repo, args, lane, head, number, contract.row_id)[1]
         pr = pr_read(repo, config, number)
         pr_identity(pr, config, lane, head, number)
         pr_status(repo, config, head)
         # Preserve existing row reconciliation checks. PR owner_input is the
         # recorded authority; no additional owner_approved credential exists.
-        args.owner_approved = True
+        args.owner_approved = not late_continue
         args.outcome = args.outcome or 'DONE'
         args.note = args.note or f'Landed PR #{number} for {lane} at {head}'
-        _load('spec').preflight(repo, contract, entry, head, args)
+        spec.preflight(repo, contract, entry, head, args)
         stage = 'publish-answer'
         base = publish_answer(repo, config, answer_commit)
         if not pr.get('merged'):
@@ -1283,8 +1294,7 @@ def pr_land(repo, lane, args):
         remote = fetch_main(repo, config)
         if not _is_ancestor(repo, merged, remote) or not _is_ancestor(repo, main_head(repo), remote):
             raise ValueError(f'merged but local main cannot fast-forward: local {main_head(repo)}, remote {remote}')
-        _load('attest').mint(repo / '_dev/farm/attest', head, now=time.time())
-        git(repo, 'merge', '--ff-only', remote)
+        fast_forward_remote(repo, remote)
         journal.update(stage='verified', merged=merged)
         save_pr_journal(path, journal)
         print(f'integrate: verified PR #{number} as {merged}; local main {main_head(repo)}')
@@ -1332,6 +1342,16 @@ def pr_body(repo, lane, entry, contract, record, head, config):
     base = git(repo, 'merge-base', 'refs/heads/' + config['main_branch'], head).strip()
     diffstat = git(repo, 'diff', '--stat', base, head).rstrip()
     findings = [f.get('finding', '') if isinstance(f, dict) else str(f) for f in record.get('findings', [])]
+    try:
+        rows = {r.get('id'): r for r in map(json.loads, (repo / 'docs/TODO.jsonl').read_text().splitlines())}
+    except (OSError, ValueError, AttributeError):
+        rows = {}
+    row = rows.get(contract.row_id)
+    if row is None or not isinstance(row.get('depends_on'), list):
+        depends = []
+    else:
+        depends = ([f'- `{d}` ({rows.get(d, {}).get("status", "not in the queue")})' for d in row['depends_on']]
+                   or [f'Row `{contract.row_id}` depends on no other row.'])
     parts = [
         section('Why', [f'Row `{contract.row_id}`; Spec `{contract.spec}`.']
                 + [f'Decision `{d}`' for d in decisions] + [f'Owner: {w}' for w in words]),
@@ -1344,7 +1364,7 @@ def pr_body(repo, lane, entry, contract, record, head, config):
             f'Checks: {json.dumps(_shared_pr_record(record.get("checks", [])), ensure_ascii=False)}',
             f'Reviewer diffstat: {record.get("diffstat", "not recorded")}']),
         section('Limitations', [f'- {f}' for f in findings]),
-        section('Depends on', []),
+        section('Depends on', depends),
     ]
     return _shared_pr_record('\n\n'.join(parts))
 
