@@ -171,7 +171,7 @@ def main_ref(root):
     return 'refs/heads/' + (config['main_branch'] if config else 'main')
 
 
-def records(raw, name, root='.'):
+def records(raw, name, root='.', before=b'', tree=None):
     if raw is None:
         raise PolicyError(f'{name} may not be deleted')
     if raw and not raw.endswith(b'\n'):
@@ -208,9 +208,21 @@ def records(raw, name, root='.'):
         out.append(r)
     if name == DONE:
         import check_todo
-        # Resolve the queue's policy and decision units in the judged checkout.
-        validation = check_todo.Policy(Path(root) / 'docs/TODO.policy.json', frozenset(r['id'] for r in out))
-        result = check_todo.check_text(Path(root) / name, raw.decode('utf-8'), validation)
+        # Hold the appended rows to the queue's own committed policy (its
+        # grandfathered ids and inventoried rule), read from the judged tree;
+        # the bytes already committed were judged when they were appended.
+        label = Path(root) / 'docs' / check_todo.POLICY_NAME
+        text = blob(root, tree, 'docs/' + check_todo.POLICY_NAME) if tree else (
+            label.read_bytes() if label.is_file() else None)
+        appended = raw[len(before or b''):].decode('utf-8')
+        if text is None:
+            # A tree with no queue policy sets no further row rules to apply.
+            validation = check_todo.Policy(label, frozenset(r['id'] for r in out))
+        else:
+            validation, problem = check_todo.parse_policy(label, text.decode('utf-8', errors='replace'))
+            if problem:
+                raise PolicyError(f'{name}: {problem}')
+        result = check_todo.check_text(Path(root) / name, appended, validation)
         if result.violations or result.errors:
             raise PolicyError(f'{name}: ' + '; '.join((*result.violations, *result.errors)))
     return out
@@ -234,7 +246,7 @@ def integrity(root, old, new):
             if after is None or (before is not None and not after.startswith(before)):
                 raise PolicyError(f'{path}: must append to the exact committed bytes; deletion is refused')
             if path == DONE:
-                records(after, path, root)
+                records(after, path, root, before, new)
         if path == HUMAN:
             previous = records(before, path) if before is not None else []
             proposed = records(after, path)
