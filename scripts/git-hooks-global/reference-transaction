@@ -8,7 +8,9 @@ install="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
 # the Python sources. Resolve the shared implementation independently of the
 # invoking lane's checkout, then fail closed if that implementation is absent.
 configured="$(git config --get agent-harness.installRoot 2>/dev/null || :)"
-common="$(git rev-parse --path-format=absolute --git-common-dir)"
+# git init and clone write their first ref before the repository is complete:
+# nothing there is under policy yet, and refusing breaks every init on the machine.
+common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || exit 0
 checker=""
 for source in "$install" "$configured" "$common/.." "$HOME/harness/agent-harness"; do
   if [ -n "$source" ] && [ -f "$source/scripts/repo_policy.py" ]; then

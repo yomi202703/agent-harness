@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -766,3 +767,44 @@ def test_publication_scan_drops_only_the_pushers_own_identity(repo):
         'commit', '-qm', 'Other author')
     with pytest.raises(P.PolicyError, match='leak scan'):
         P.publication_scan(repo, ['HEAD'])
+
+
+@pytest.mark.parametrize('hook_set', ['git-hooks', 'git-hooks-global'])
+@pytest.mark.parametrize('lanes', [False, True])
+def test_local_main_fast_forwards_to_a_fetched_github_merge_with_hooks_installed(
+        repo, installation, tmp_path, hook_set, lanes):
+    shutil.copytree(ROOT / 'harness/farm', installation / 'harness/farm', dirs_exist_ok=True)
+    if lanes:
+        write(repo, 'contracts/lanes.jsonl', '')
+        commit(repo, 'Registry')
+    bare = tmp_path / 'remote.git'
+    run(tmp_path, 'git', '-c', 'core.hooksPath=/dev/null', 'init', '--bare', '-q', str(bare))
+    git(repo, 'remote', 'add', 'origin', str(bare))
+    git(repo, 'push', '-q', 'origin', 'main')
+    git(repo, 'switch', '-qc', 'lane/demo')
+    stage(repo, 'outside.py', 'Lane change outside the direct scope\n')
+    head = commit(repo, 'Lane change with no Owner-words trailer')
+    git(repo, 'push', '-q', 'origin', 'lane/demo')
+    git(repo, 'switch', '-q', 'main')
+    # GitHub merges the PR remotely; no local hook sees that merge.
+    base = git(bare, 'rev-parse', 'refs/heads/main')
+    tree = git(bare, 'merge-tree', '--write-tree', base, head).split()[0]
+    merged = git(bare, 'commit-tree', tree, '-p', base, '-p', head, '-m', 'Merge pull request #42')
+    git(bare, 'update-ref', 'refs/heads/main', merged)
+    git(repo, 'config', 'core.hooksPath', str(installation / 'scripts' / hook_set))
+    git(repo, 'fetch', '-q', 'origin')
+    if lanes:
+        # integrate.py pr_land mints this before its fast-forward.
+        load_integrate()._load('attest').mint(repo / '_dev/farm/attest', head, now=time.time())
+    git(repo, 'merge', '-q', '--ff-only', 'origin/main')
+    assert git(repo, 'rev-parse', 'main') == merged
+
+
+@pytest.mark.parametrize('hook_set', ['git-hooks', 'git-hooks-global'])
+def test_hooks_let_git_create_a_repository(tmp_path, hook_set):
+    # git init and clone write their first ref before the repository exists;
+    # the global hooks apply to every repository on the machine.
+    hooks = ROOT / 'scripts' / hook_set
+    run(tmp_path, 'git', '-c', f'core.hooksPath={hooks}', 'init', '-q', str(tmp_path / 'new'))
+    run(tmp_path, 'git', '-c', f'core.hooksPath={hooks}', 'clone', '-q', str(tmp_path / 'new'),
+        str(tmp_path / 'copy'))
