@@ -119,6 +119,16 @@ def shared(value):
     return value
 
 
+def recorded_answer(stdout):
+    """An unconfirmed delivery whose answer record exists still answers the question."""
+    try:
+        failure = json.loads(stdout).get("error") or {}
+    except (ValueError, AttributeError):
+        return False
+    record = failure.get("answer_record")
+    return failure.get("code") == "delivery_unconfirmed" and bool(record) and Path(record).expanduser().is_file()
+
+
 def session_matches(item):
     """Unassigned legacy records remain visible to every caller."""
     return not item.get("session") or item["session"] == os.environ.get("CLAUDE_CODE_SESSION_ID")
@@ -632,7 +642,7 @@ class Controller:
                     # Keep the answer for the recovered worker; recovery itself never delivers it.
                     state["held_answer"] = dict(input=item["id"], question_key=record["question"]["question_key"])
                 result = None if stale else self.deliver(state, record, item)
-                if result and result.returncode:
+                if result and result.returncode and not recorded_answer(result.stdout):
                     # The answered item is retained, so ask again on a new
                     # item that resumes the same question when answered.
                     refused = self.escalate(
@@ -661,9 +671,19 @@ class Controller:
                 self.withdraw_landing(state, f"Terminal stop answered in {item['id']}; the next round judges again.")
                 flags = []
             else:
-                brief = Path(self.words(item)).expanduser()
-                if not brief.is_absolute():
-                    brief = self.root / brief
+                if (self.directory / "answers" / f"{item['id']}.owner").exists():
+                    # The owner's own words change the approach for every
+                    # left_behind item; round.py marks them as the owner's.
+                    record = self.history(state)[-1]
+                    items = record.get("left_behind_items") or item.get("evidence", {}).get("left_behind_items", [])
+                    brief = self.directory / "answers" / f"{item['id']}.brief.json"
+                    V.atomic_write(brief, json.dumps(
+                        [{"item_id": i["id"], "owner_words": self.words(item)} for i in items],
+                        ensure_ascii=False) + "\n")
+                else:
+                    brief = Path(self.words(item)).expanduser()
+                    if not brief.is_absolute():
+                        brief = self.root / brief
                 flags = ["--approach-brief", str(brief)]
             state.update(state="running", flags=flags)
             self.save(lane, state)

@@ -592,7 +592,7 @@ def launch(port=PORT, wait_s=40, profile=None, headless=False, home=None,
             target = port_alive(port) and main_target(port)
             if not target:
                 continue
-            state = read_state(connect(target))
+            state = read_state(connect(dict(target, _http_probe=True)))
         except OSError:
             continue
         if state.get("policy") or window_live(state):
@@ -624,7 +624,436 @@ def launch(port=PORT, wait_s=40, profile=None, headless=False, home=None,
 def connect(target):
     ws = WS(target["webSocketDebuggerUrl"])
     ws.cmd("Runtime.enable")
+    # Readiness only reads the DOM; startup HTTP belongs to the app itself.
+    # Install before the first operation that can request data or send.
+    if not target.get("_http_probe") and not getattr(main, "readonly_probe", False):
+        install_http_gate(ws, target["webSocketDebuggerUrl"])
     return ws
+
+
+_http_bridges = {}
+# Bridges a reinstall replaced: their recorded 429 cooldowns still count.
+_retired_bridges = []
+# Several missed beats (cdp.GATE_BEAT_S) mean the controlling process is gone.
+GATE_STALE_MS = 5000
+
+
+def install_http_gate(ws, url):
+    """Gate the native service, including UI streams and their retries.
+
+    Discover the loaded service by its public shape, not a minified export
+    name or build hash. Unsupported app builds refuse before any operation.
+    Each connection supplies an independent binding pump; the page can fall
+    back to an older live connection when a discovery caller exits.
+    """
+    bridge = _http_bridges.get(url)
+    if bridge is not None and bridge.thread.is_alive():
+        if ws.evaluate("!!globalThis.__chatgptHttpGate?.bindings.includes(" +
+                       json.dumps(bridge.name) + ")") is True:
+            # CDP keeps a registered script only for the session that added
+            # it: a reconnection registers the live bridge's gate again.
+            if getattr(ws, "_http_bridge", None) is not bridge:
+                _register_wire(ws, _gate_args(bridge, _app_chunks(ws)))
+            ws._http_bridge = bridge
+            return
+    urls = _app_chunks(ws)
+    bridge = cdp.RequestBridge(url)
+    args = _gate_args(bridge, urls)
+    try:
+        _register_wire(ws, args)
+    except CDPError:
+        bridge.ws.drop()
+        raise
+    result = ws.evaluate(GATE_PROXY_JS % {"args": args, "gate": GATE_CORE_JS})
+    if not isinstance(result, dict) or result.get("installed") is not True:
+        bridge.ws.drop()
+        ws.drop()
+        raise CDPError("cannot install shared ChatGPT HTTP gate: " + str(result))
+    ws._http_bridge = bridge
+    if url in _http_bridges:
+        _retired_bridges.append(_http_bridges[url])
+    _http_bridges[url] = bridge
+
+
+def _app_chunks(ws):
+    # A window still loading (new-window connects as its target appears)
+    # has not parsed the app chunk yet; the page cannot list it itself.
+    deadline = time.monotonic() + 30
+    while True:
+        urls = [u for u in ws.script_urls()
+                if re.search(r"/assets/app-(?:shared|initial)-[A-Za-z0-9_-]+\.js$", u)]
+        if urls or time.monotonic() >= deadline:
+            break
+        pause(0.5)
+    if not urls:
+        raise CDPError("the app chunk holding the native HTTP service never loaded")
+    return urls
+
+
+def _gate_args(bridge, urls):
+    return json.dumps({"urls": urls, "binding": bridge.name,
+                       "stale_ms": GATE_STALE_MS})
+
+
+def _register_wire(ws, args):
+    # A full navigation replaces the renderer, not the binding or its pump.
+    # The new document's gate is in place before any of its scripts run.
+    # The app runs no registered script until the Page domain is enabled.
+    registered = ws.cmd("Page.enable")
+    if "error" not in registered:
+        registered = ws.cmd("Page.addScriptToEvaluateOnNewDocument",
+                            {"source": GATE_WIRE_JS % {"args": args, "gate": GATE_CORE_JS}})
+    if "error" in registered:
+        raise CDPError("cannot preserve the ChatGPT HTTP gate across navigation")
+
+
+# The page's side of admission, shared by both installers below: ask the
+# newest live controller's binding and wait out its answer.
+GATE_CORE_JS = r"""(() => {
+  const gate = {bindings: [], pending: new Map(), requests: new Map(), held: 0,
+    open: new Set(), asking: 0, pausedUntil: 0,
+    answer(call, value) { this.pending.get(call)?.(value); }};
+  gate.control = async (message, request = null) => {
+    let controlled = false;
+    const admit = message.event === 'admit';
+    for (;;) {
+      if (request?.cancelled) throw new DOMException('Aborted', 'AbortError');
+      if (admit && Date.now() < gate.pausedUntil) {
+        await new Promise(resolve => setTimeout(resolve, 50));
+        continue;
+      }
+      const name = gate.bindings.at(-1);
+      // No ask.py process controls this page: the request is the app's
+      // or the owner's own, such as a follow-up typed in the viewer.
+      // One queued under a live controller is that process's, and fails.
+      if (!name) {
+        if (controlled && message.event === 'admit')
+          throw Error('the ChatGPT HTTP gate lost its controller before admission');
+        return {uncontrolled: true};
+      }
+      // This document never got that binding, or its controller stopped
+      // beating before this request asked it: nothing waits under it.
+      const last = globalThis.__chatgptGateBeats?.[name];
+      if (typeof globalThis[name] !== 'function' || Date.now() - last >= ARGS.stale_ms) {
+        gate.bindings = gate.bindings.filter(n => n !== name);
+        continue;
+      }
+      const call = crypto.randomUUID();
+      if (admit) gate.asking++;
+      const result = await new Promise(resolve => {
+        const timer = setTimeout(() => resolve(null), 2000);
+        gate.pending.set(call, value => { clearTimeout(timer); resolve(value); });
+        globalThis[name](JSON.stringify({...message, call}));
+      }).finally(() => { if (admit) gate.asking--; });
+      gate.pending.delete(call);
+      if (result === null) {
+        // A slow pump still beats; only a controller gone silent is dropped.
+        // Either way this request asked it, so it waits under a controller.
+        controlled = true;
+        const beat = globalThis.__chatgptGateBeats?.[name];
+        if (!(Date.now() - beat < ARGS.stale_ms))
+          gate.bindings = gate.bindings.filter(n => n !== name);
+        continue;
+      }
+      controlled = true;
+      if (result.error) throw Error(result.error);
+      if (result.wait) {
+        // Nothing was committed (a busy lock answers a wait too): an
+        // unreported permit stays open for quiesce.
+        await new Promise(resolve => setTimeout(resolve, Math.min(result.wait, 1) * 1000));
+        continue;
+      }
+      if (message.event === 'headers' || message.event === 'cancel') gate.open.delete(message.token);
+      else if (admit) gate.open.add(message.token);
+      return result;
+    }
+  };
+  // A fetch held on the wire goes first: a later push waits behind it, so a
+  // permit taken before it is sent would wait for its own request's headers.
+  gate.admit = async (token, request, starts = 1) => {
+    for (;;) {
+      while (gate.held) {
+        if (request.cancelled) throw new DOMException('Aborted', 'AbortError');
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      const result = await gate.control({event: 'admit', token, starts}, request);
+      if (result.uncontrolled || !gate.held) return result;
+      await gate.control({event: 'cancel', token});
+    }
+  };
+  // Before ask.py navigates: a request the old document loses before its
+  // headers would hold the shared permit until its lease expires.
+  gate.quiesce = async ms => {
+    const end = gate.pausedUntil = Date.now() + ms;
+    while ((gate.open.size || gate.asking) && Date.now() < end)
+      await new Promise(resolve => setTimeout(resolve, 20));
+    return !gate.open.size && !gate.asking;
+  };
+  gate.retryAfter = raw => {
+    const seconds = raw == null ? NaN : /^\d+$/.test(String(raw).trim())
+      ? Number(raw) : (Date.parse(raw) - Date.now()) / 1000;
+    return Number.isFinite(seconds) ? Math.max(0, seconds) : null;
+  };
+  // Wrap the loaded native service object once the app has loaded it.
+  // Discover it by its public shape, not a minified export name or build hash.
+  gate.wrap = urls => gate.wrapping ??= (async () => {
+    let services;
+    for (let attempt = 0; attempt < 3000; attempt++) {
+      services = new Set();
+      for (const url of urls) {
+        const module = await import(url);
+        for (const value of Object.values(module)) {
+          if (value && typeof value === 'object' && value.httpFetch
+              && typeof value.httpFetch.fetch === 'function'
+              && typeof value.httpFetch.cancel === 'function') services.add(value);
+        }
+      }
+      if (services.size) break;
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    if (services.size !== 1) {
+      gate.wrapping = null;
+      return {error: 'native HTTP service was not found exactly once'};
+    }
+    const service = [...services][0], original = service.httpFetch;
+    // Cap'n Web posts a call's message before the call returns.
+    const direct = (...call) => {
+      gate.direct = true;
+      try { return original.fetch(...call); } finally { gate.direct = false; }
+    };
+    service.httpFetch = new Proxy({}, {get(_target, key) {
+      if (key === 'cancel') return async id => {
+        const request = gate.requests.get(id);
+        if (request) request.cancelled = true;
+        return original.cancel(request?.nativeId ?? id);
+      };
+      if (key !== 'fetch') return original[key];
+      return (id, options, ...rest) => {
+        const request = {cancelled: false, native: null, nativeId: id};
+        gate.requests.set(id, request);
+        // One admitted dispatch; the permit is given back if no headers came.
+        const send = async (token, nativeId, nativeOptions) => {
+          let headers = false;
+          request.nativeId = nativeId;
+          request.native = null;
+          try {
+            if (request.cancelled) throw new DOMException('Aborted', 'AbortError');
+            request.native = direct(nativeId, nativeOptions, ...rest);
+            await gate.control({event: 'started', token, method: options?.method || 'GET'});
+            const response = await request.native;
+            const status = response.response?.status ?? response.responseStatus ?? response.status;
+            await gate.control({event: 'headers', token, status,
+              retry_after: gate.retryAfter(response.response?.headers?.get('retry-after'))});
+            headers = true;
+            if (request.cancelled) {
+              response[Symbol.dispose]?.();
+              throw new DOMException('Aborted', 'AbortError');
+            }
+            return {response, status};
+          } finally {
+            if (!headers) {
+              original.cancel(nativeId).catch(() => {});
+              request.native?.[Symbol.dispose]?.();
+              await gate.control({event: 'cancel', token});
+            }
+          }
+        };
+        const operation = (async () => {
+          try {
+            let token = crypto.randomUUID();
+            if ((await gate.admit(token, request)).uncontrolled) {
+              request.native = direct(id, options, ...rest);
+              return await request.native;
+            }
+            // On a 401 the host refreshes its token and resends unless retry
+            // is 'never', a second HTTP request admission would not see. The
+            // first dispatch goes without it; a 401 the caller allowed the
+            // host to recover from goes again under a permit counting both
+            // of the host's requests, with a fresh id as the app's own are.
+            const first = await send(token, id, {...options, retry: 'never'});
+            if (first.status !== 401 || options?.retry === 'never') return first.response;
+            first.response[Symbol.dispose]?.();
+            token = crypto.randomUUID();
+            if ((await gate.admit(token, request, 2)).uncontrolled) {
+              request.native = direct(crypto.randomUUID(), options, ...rest);
+              return await request.native;
+            }
+            return (await send(token, crypto.randomUUID(), options)).response;
+          } finally {
+            gate.requests.delete(id);
+          }
+        })();
+        operation[Symbol.dispose] = () => {
+          request.cancelled = true;
+          request.native?.[Symbol.dispose]?.();
+        };
+        return operation;
+      };
+    }});
+    return {installed: true};
+  })().catch(error => {
+    gate.wrapping = null;
+    return {error: String(error)};
+  });
+  return gate;
+})()"""
+
+# Registered for new documents: it runs before the app's own scripts, so the
+# bootstrap requests after a navigation are admitted one by one as well. The
+# app reaches the native service through Cap'n Web RPC on a MessagePort it
+# hands the host in a `connect-app-host` window message. Each push or stream
+# takes the next import id in send order, so a held fetch holds every later
+# push too; the ids the host assigns stay the page's. Only fetches made
+# before the proxy wraps the service are held here.
+GATE_WIRE_JS = r"""(() => {
+  const ARGS = %(args)s;
+  if (window !== window.top) return;
+  (globalThis.__chatgptGateBeats ??= {})[ARGS.binding] ??= Date.now();
+  if (globalThis.__chatgptHttpGate) {
+    globalThis.__chatgptHttpGate.bindings.push(ARGS.binding);
+    return;
+  }
+  const gate = globalThis.__chatgptHttpGate = %(gate)s;
+  gate.bindings.push(ARGS.binding);
+  const peers = new WeakMap(), hosts = new WeakMap();
+  const ends = ['port1', 'port2'].map(key =>
+    Object.getOwnPropertyDescriptor(MessageChannel.prototype, key).get);
+  ['port1', 'port2'].forEach((key, index) => Object.defineProperty(
+    MessageChannel.prototype, key, {configurable: true, enumerable: true, get() {
+      const [one, two] = ends.map(end => end.call(this));
+      peers.set(one, two);
+      peers.set(two, one);
+      return index ? two : one;
+    }}));
+  const send = MessagePort.prototype.postMessage;
+  const watch = port => {
+    const host = {port, next: 1, services: new Set(), http: null,
+                  pending: new Map(), queue: []};
+    hosts.set(port, host);
+    port.addEventListener('message', event => {
+      const data = decode(event.data);
+      if (!Array.isArray(data) || (data[0] !== 'resolve' && data[0] !== 'reject')) return;
+      const [kind, id, value] = data;
+      if (kind === 'resolve' && host.services.has(id)
+          && Array.isArray(value?.httpFetch) && value.httpFetch[0] === 'export')
+        host.http = value.httpFetch[1];
+      const request = host.pending.get(id);
+      if (!request) return;
+      host.pending.delete(id);
+      const response = kind === 'resolve' && Array.isArray(value?.response)
+        && value.response[0] === 'response' ? value.response[2] ?? {} : null;
+      if (!response) {
+        gate.control({event: 'cancel', token: request.token}).catch(() => {});
+        return;
+      }
+      const header = (response.headers ?? []).find(
+        entry => String(entry?.[0]).toLowerCase() === 'retry-after');
+      gate.control({event: 'headers', token: request.token, status: response.status ?? 200,
+                    retry_after: gate.retryAfter(header?.[1])}).catch(() => {});
+    });
+  };
+  // Cap'n Web sends objects or JSON text, depending on the transport.
+  const decode = message => {
+    if (typeof message !== 'string') return message;
+    try { return JSON.parse(message); } catch { return null; }
+  };
+  const classify = (host, message) => {
+    if (!Array.isArray(message) || !['push', 'stream', 'pipe'].includes(message[0])) return null;
+    const id = host.next++;
+    const [kind, target, path, args] = Array.isArray(message[1]) ? message[1] : [];
+    if (kind !== 'pipeline' || !Array.isArray(path)) return null;
+    if (target === 0 && path.length === 1 && path[0] === 'services') host.services.add(id);
+    const fetch = host.http !== null && target === host.http
+        && path.length === 1 && path[0] === 'fetch'
+      || host.services.has(target) && path.length === 2
+        && path[0] === 'httpFetch' && path[1] === 'fetch';
+    // The proxy admitted this one already. The first fetch the wire sees
+    // means the app has loaded the service, so the proxy can take over and
+    // later requests wait without holding the app's other RPC.
+    if (!fetch || gate.direct) return null;
+    gate.wrap(ARGS.urls);
+    const options = Array.isArray(args) && args[1] && typeof args[1] === 'object' ? args[1] : {};
+    // Its answer reaches the app directly, so a 401 cannot be sent again
+    // here: the host's own resend (unless retry is 'never') is counted.
+    return {id, token: crypto.randomUUID(), method: options.method || 'GET',
+            starts: options.retry === 'never' ? 1 : 2};
+  };
+  // Only pushes take ids implicitly; a pull, release or answer names its ids.
+  // One that names no held import passes, so the host can still answer the
+  // request whose headers the held fetch is waiting for.
+  const refers = (value, from) => Array.isArray(value)
+      ? (value[0] === 'import' || value[0] === 'pipeline') && value[1] >= from
+        || value.some(item => refers(item, from))
+      : !!value && typeof value === 'object' && Object.values(value).some(item => refers(item, from));
+  const independent = (message, from) => Array.isArray(message)
+    && (message[0] === 'pull' || message[0] === 'release'
+        ? message[1] < from
+        : (message[0] === 'resolve' || message[0] === 'reject') && !refers(message.slice(2), from));
+  // A message held this long has no caller left to throw to.
+  const transmit = (host, {message, rest}) => {
+    try { send.call(host.port, message, ...rest); } catch {}
+  };
+  const drain = async host => {
+    while (host.queue.length) {
+      const item = host.queue[0], {request} = item;
+      let admitted = false;
+      if (request) {
+        // What queued behind an earlier fetch may name only sent imports now.
+        host.queue = host.queue.filter((queued, index) => {
+          if (index === 0 || queued.request || !independent(queued.decoded, request.id)) return true;
+          transmit(host, queued);
+          return false;
+        });
+        try {
+          admitted = !(await gate.control({event: 'admit', token: request.token,
+                                           starts: request.starts})).uncontrolled;
+        } catch {
+          // Refused (the owner's off file, an unavailable state, a lost
+          // controller): the host rejects an unknown method, and the app
+          // sees its request fail without any HTTP dispatch.
+          item.decoded[1][2] = ['__chatgptHttpGateRefused'];
+        }
+        if (admitted) host.pending.set(request.id, request);
+        if (typeof item.message === 'string') item.message = JSON.stringify(item.decoded);
+      }
+      transmit(host, item);
+      host.queue.shift();
+      if (request) gate.held--;
+      if (admitted)
+        gate.control({event: 'started', token: request.token, method: request.method}).catch(() => {});
+    }
+  };
+  MessagePort.prototype.postMessage = function (message, ...rest) {
+    const host = hosts.get(this);
+    if (!host) return send.call(this, message, ...rest);
+    const decoded = decode(message), next = host.next, request = classify(host, decoded);
+    if (!request && (!host.queue.length || independent(decoded, host.queue[0].request.id))) {
+      // Cap'n Web counts an import only once its send returned.
+      try { return send.call(this, message, ...rest); }
+      catch (error) { host.next = next; throw error; }
+    }
+    host.queue.push({message, rest, decoded, request});
+    if (request) gate.held++;
+    if (host.queue.length === 1) drain(host);
+  };
+  const post = window.postMessage;
+  window.postMessage = function (data, ...rest) {
+    const port = data?.type === 'connect-app-host' ? peers.get(data.port) : undefined;
+    if (port && !hosts.has(port)) watch(port);
+    return post.call(this, data, ...rest);
+  };
+})()"""
+
+# A document already running when ask.py connects: its RPC session is under
+# way, so the gate wraps the loaded native service object instead.
+GATE_PROXY_JS = r"""(async () => {
+  const ARGS = %(args)s;
+  const gate = globalThis.__chatgptHttpGate ??= %(gate)s;
+  const wrapped = await gate.wrap(ARGS.urls);
+  if (wrapped.error) return wrapped;
+  if (!gate.bindings.includes(ARGS.binding)) gate.bindings.push(ARGS.binding);
+  return {installed: true};
+})()"""
 
 
 def matching_windows(windows, selector):
@@ -2156,7 +2585,34 @@ def dismiss_policy(ws, tries=3):
     return bool(state.get("composer")) and not state.get("policy")
 
 
-def reset_chat(ws, wait_s=15):
+# A new document's bootstrap requests pass the shared HTTP limit one by one;
+# a clean chat took 47s after reset_chat's navigation at one per second
+# (9336, 2026-10-28).
+NAVIGATION_WAIT_S = 90
+
+
+# Within cdp.WS's per-read timeout.
+QUIESCE_MS = 3000
+
+
+def navigate(ws, url):
+    """Page.navigate once the page's gate holds no permit.
+
+    A request the old document loses before its headers would otherwise hold
+    every session's admission for cdp.ACTIVE_LEASE_S, plus its fallback
+    cooldown, longer than NAVIGATION_WAIT_S. The gate admits nothing more
+    on this document while it drains, in QUIESCE_MS slices up to the lease,
+    after which the permit is expired anyway.
+    """
+    if getattr(ws, "_http_bridge", None) is not None:
+        end = time.monotonic() + cdp.ACTIVE_LEASE_S
+        while (ws.evaluate("globalThis.__chatgptHttpGate?.quiesce(%d)" % QUIESCE_MS) is False
+               and time.monotonic() < end and not late()):
+            pass
+    ws.cmd("Page.navigate", {"url": url})
+
+
+def reset_chat(ws, wait_s=NAVIGATION_WAIT_S):
     """Navigate a window back to the bare index page; True once it is a clean chat.
 
     Page.navigate to MAIN_URL reloads the app in the same target, and the page
@@ -2168,7 +2624,7 @@ def reset_chat(ws, wait_s=15):
     keeps using the same ws. The owner's windows are never passed here: a
     navigation takes the thread the owner is reading off their screen.
     """
-    ws.cmd("Page.navigate", {"url": MAIN_URL})
+    navigate(ws, MAIN_URL)
     for _ in range(wait_s * 2):
         if late():
             return False
@@ -2288,13 +2744,14 @@ def saved_conversation_id(ws, wait_s=10):
     return None
 
 
-def open_conversation(ws, conv, wait_s=20, refresh=False):
+def open_conversation(ws, conv, wait_s=NAVIGATION_WAIT_S, refresh=False):
     """Open conversation `conv` in this window. True once its turns render.
 
     A navigation, not a sidebar click: clicking a row from inside another
     conversation moved the highlight and left the old turns on the page, and
     a reloaded viewer drew rows with no id to click (both measured 2026-10-03).
-    Takes about 10s. False when the account does not hold `conv`.
+    Its bootstrap requests pass the shared HTTP limit (NAVIGATION_WAIT_S).
+    False when the account does not hold `conv` or the deadline passed.
     """
     if not refresh and conversation_id(ws) == conv and read_state(ws).get("user_turns"):
         return True
@@ -2302,10 +2759,12 @@ def open_conversation(ws, conv, wait_s=20, refresh=False):
     # The marker must disappear before turns count as loaded, so an early
     # poll after Page.navigate cannot accept the previous document's DOM.
     ws.evaluate("globalThis.__chatgptAppPreviousDocument = true")
-    ws.cmd("Page.navigate", {"url": CONVERSATION_URL + conv})
+    navigate(ws, CONVERSATION_URL + conv)
     failed = r"""new RegExp(%s).test(document.body.innerText)""" % json.dumps(
         CONVERSATION_FAILED)
     for _ in range(wait_s * 2):
+        if late():
+            return False
         pause(0.5)
         try:
             if ws.evaluate("globalThis.__chatgptAppPreviousDocument === true") is not False:
@@ -2434,6 +2893,7 @@ class ReadRetry:
         self.last_wait = 0
         self.retry_after = 0
         self.status = None
+        self.answered = False  # A read ended with a body or a final error.
 
     def failed(self, status, retry_after):
         self.attempt += 1
@@ -2465,7 +2925,25 @@ def fetch_read_retries():
 
 def fetch_timeout_code():
     retry = getattr(main, "fetch_reads", None)
-    return 12 if retry is not None and retry.status == 429 else 11
+    # Another session's 429 explains only a fetch that read nothing.
+    return 12 if (retry is not None and retry.status == 429
+                  or not (retry and retry.answered)
+                  and shared_http_wait(rate_limited=True) > 0) else 11
+
+
+def shared_http_wait(rate_limited=False):
+    """Seconds before this process's gate admits again.
+
+    The page asks its newest controller, so another process's pump may have
+    answered this one's 429: the shared state holds every cooldown.
+    """
+    local = [bridge.rate_limited_until - time.time()
+             for bridge in [*_http_bridges.values(), *_retired_bridges]]
+    if not local:
+        return 0  # Never gated a request; the shared state is not this caller's.
+    wait, status = cdp.RequestGate().cooldown()
+    shared = wait if status == 429 or not rate_limited else 0
+    return max([0, shared] + local)
 
 
 def app_get(ws, route, conv):
@@ -2486,6 +2964,7 @@ def app_get(ws, route, conv):
             body, err, status, retry_after = _app_get_once(ws, route, conv)
             if not err or status not in READ_RETRY_STATUSES:
                 retry.status = None
+                retry.answered = True
                 return body, err
             retry.failed(status, retry_after)
             reason = "network failure" if status == "network" else f"HTTP {status}"
@@ -2511,6 +2990,9 @@ def _app_get_once(ws, route, conv):
     Retry-After and returns a numeric delay, never headers, credentials or
     an error response body.
     """
+    bridge = getattr(ws, "_http_bridge", None)
+    if bridge is not None:
+        install_http_gate(ws, bridge.url)
     expression = r"""(async () => {
       const ARGS = %s;
       let retryAfter = 0;
@@ -3102,6 +3584,9 @@ def _refused_click(clock):
 def click_once(ws, token, prompt, clock, refusals=None):
     if getattr(clock, "click_called", False):
         raise RuntimeError("a logical attempt cannot click twice")
+    bridge = getattr(ws, "_http_bridge", None)
+    if bridge is not None:
+        install_http_gate(ws, bridge.url)
     # A send in another window here, claimed alongside this one, may have
     # ended with its click uncertain since: no click on that instance until
     # its restart clears the draft (_restart_pending).
@@ -4860,6 +5345,7 @@ def main(argv=None):
     main.outcome = {}
     main.clock = None
     main.fetch_reads = None
+    main.readonly_probe = False
     args = list(sys.argv[1:] if argv is None else argv)
     if len(args) == 2 and args[0] == "attempt":
         print(json.dumps(inspect_attempt(args[1]), ensure_ascii=False))
@@ -4941,6 +5427,7 @@ def main(argv=None):
             print(f"unknown flag {flag}", file=sys.stderr)
             return 2
     args = rest
+    main.readonly_probe = bool(args and args[0] in ("status", "windows", "signin"))
     replying = bool(args and args[0] == "reply")
     if replying:
         # The issued id alone selects the conversation (finding 36:2): the
@@ -5952,6 +6439,7 @@ def outcome_context(rc):
             context["retry_after"] = retry.wait_seconds()
         else:
             context["retry_after"] = FETCH_EVERY_S
+        context["retry_after"] = max(context["retry_after"], math.ceil(shared_http_wait()))
     clock = getattr(main, "clock", None)
     if clock:
         context.update(phase=clock.stage or clock.last_stage, click=getattr(clock, "click", "no"),

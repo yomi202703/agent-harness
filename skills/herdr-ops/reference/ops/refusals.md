@@ -46,7 +46,9 @@ unit before recording or sending it: ask the owner if those records do not
 answer the question, then pass their exact words with `--owner-answer`.
 `round_approach_brief` refuses an approach file that is not a non-empty JSON
 array of handed `item_id` and `quote: {file, text}` entries, including added
-fields, wrong files and text absent from the cited row or unit.
+fields, wrong files and text absent from the cited row or unit. An entry may
+carry `owner_words` instead of `quote`: the owner's own words, non-empty; the
+controller writes these when a left_behind is answered with `--owner-words`.
 Receipts are evidence only. Recovery uses the answer record even with zero
 receipts. It first reads the status file and the report's seal. A report that is
 sealed and bound to its ledger entry finishes a worker. A report published and

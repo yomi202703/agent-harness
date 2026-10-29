@@ -32,7 +32,7 @@ a line number, so the table does not drift when the original file is edited:
   check_receipts    receipts.check_receipts   missing -> unreadable -> argv ->
                                               exit -> tree, one reason per
                                               acceptance
-  check_scope       scope.check_scope         forbidden beats owned; `**`
+  check_scope       scope.check_scope         only forbidden refuses; `**`
                                               crosses `/` and a single `*` does
                                               not
   check_fix_commits fixgate.check_fix_commits judged from the commit type alone
@@ -59,8 +59,8 @@ the model never refuses something the real gate would pass:
   (integrate._is_receipt_path) cannot be modelled. Read `dirty=True` as
   "dirty with something that is not a receipt".
 
-  Lane has no forbidden_paths, so (c) runs with an empty forbidden list. Only
-  the "outside owned_paths" half of scope.check_scope can fire.
+  Lane has no forbidden_paths, so (c) runs with an empty forbidden list and
+  never fires; owned paths no longer limit a lane.
 
   Lane has no commit list and no subjects, so (f) has no conventional-commit
   type to read. The model's lane is a single tip commit named by `Lane.head`,
@@ -164,8 +164,6 @@ def check_scope(changed: tuple[str, ...], owned: tuple[str, ...],
     for path in changed:
         if matches(path, forbidden):
             issues.append(f"{path}: touches forbidden_paths")
-        elif not matches(path, owned):
-            issues.append(f"{path}: outside owned_paths")
     return issues
 
 

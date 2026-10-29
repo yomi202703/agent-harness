@@ -1699,3 +1699,36 @@ def test_codex_conversation_fits_the_files_it_ran_out_on():
              'skills/herdr-ops/scripts/_worker_failure.py', 'skills/herdr-ops/scripts/_run_state.py']
     material = sum((root / f).stat().st_size for f in files)
     assert O.FIRST_MESSAGE_TARGET_BYTES + material <= O.CONVERSATION_BUDGET_BYTES
+
+
+@pytest.mark.parametrize('first, second, rounds, findings', [
+    ([], [], [3, 4], []),
+    (['- [minor] a.py:1 Opus finding.'], None, [3], ['- [minor] a.py:1 Opus finding.']),
+    ([], ['- [minor] a.py:2 Codex finding.'], [3, 4], ['- [minor] a.py:2 Codex finding.']),
+])
+def test_a_round_is_clean_only_when_both_outside_families_found_nothing(monkeypatch, tmp_path, first, second,
+                                                                         rounds, findings):
+    # d-ah-20261028-211649: a clean check is repeated on the same commit by the other family.
+    asked = []
+    def child(script, *opts):
+        assert script == 'outside_check.py'
+        loop = int(opts[opts.index('--round') + 1])
+        asked.append(loop)
+        return dict(complete=True, commit='same', client=O.client_for(loop),
+                    findings=first if len(asked) == 1 else second)
+    monkeypatch.setattr(ROUND, 'call', child)
+    monkeypatch.setattr(ROUND, 'head_of', lambda worktree: 'same')
+    monkeypatch.setattr(ROUND, 'judged_base', lambda worktree, base: 'base')
+    monkeypatch.setattr(ROUND.W, 'git', lambda *a, **k: SimpleNamespace(stdout='', returncode=0))
+    args = SimpleNamespace(worktree=str(tmp_path), base='base', row='row', unit='', outside_timeout_ms=1000)
+    record = dict(round=3, paths=dict(directory=str(tmp_path)))
+    ROUND.outside_check(args, record, lambda: None)
+    assert asked == rounds
+    assert record['outside']['findings'] == findings and record['outside']['complete'] is True
+    assert record['outside']['clients'] == [O.client_for(r) for r in rounds]
+    # A --retry after the first clean check resumes at the confirming check only.
+    if rounds == [3, 4]:
+        asked.clear()
+        record['outside_checks'] = record['outside_checks'][:1]
+        ROUND.outside_check(args, record, lambda: None)
+        assert asked == [4]

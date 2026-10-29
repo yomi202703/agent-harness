@@ -387,19 +387,19 @@ REVIEW_RULE = (
     "tests are not findings. Do not require new tests or new acceptance as a fix condition, including "
     "under the wording insufficient evidence. An existing approved guard or acceptance "
     "violation may be reported with its contract. Group manifestations of one root cause; zero findings "
-    "is a valid outcome. Do not report findings outside the row's owned paths. "
+    "is a valid outcome. "
     "Separate undecided specifications as questions. Check every change against "
     "the row's quotation and report unasked changes or citations too vague to establish their basis. "
     "After the code is green, review duplication, needless branches and abstraction in code and guards.\n"
 )
 SPEC_SCOPE_RULE = (
     "Work only on the supplied Spec and its Execution notes. The controller writes TODO and decisions. "
-    "Report missing ownership to the controller and continue independent work. Choose unspecified "
+    "Owned paths do not limit edits; only the contract's forbidden paths do. Choose unspecified "
     "technical details yourself. Use disposable exploration; add a permanent test only as a guard "
     "tied to an owner-approved guarantee or an accepted real defect, with RED/GREEN evidence in "
     "EVIDENCE.jsonl. "
 )
-SPEC_REVIEW_RULE = REVIEW_RULE.replace("the row's owned paths", "the Spec's Owned paths").replace(
+SPEC_REVIEW_RULE = REVIEW_RULE.replace(
     "Separate undecided specifications as questions. Check every change against "
     "the row's quotation and report unasked changes or citations too vague to establish their basis. ",
     "Judge each change against the Spec's Scope and Non-goals, including edits to the Spec itself "
@@ -458,7 +458,7 @@ FIXING_REVIEWER = (
     "report it as a finding when its fix is outside the row's requirements. "
     "At lane close, a kept test reaches main only as a regression guard that caught a real defect, "
     "with valid RED before the fix and GREEN after, its line in EVIDENCE.jsonl in the skill's tests, "
-    "and only within the Spec's Owned paths; commit that tracked guard on the lane branch. "
+    "and only outside the contract's forbidden paths; commit that tracked guard on the lane branch. "
     "Any other kept test goes with the worktree when the lane closes and the worktree is removed. "
     "Close handed items as fixed, already resolved, wrong or out of scope using the shapes below. "
     "Use left_behind only when you confirm the defect is still there. Report as a finding only what you left "

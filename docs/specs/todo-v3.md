@@ -39,13 +39,15 @@
 - `skills/**/scripts/**`
 
 For new admissions, `scripts/todo_v3.py admit` derives ownership from Scope and
-tracked referrers before a lane opens. An open lane's contract is not extended;
-an ownership gap requires a corrected hand-off and a new lane
-(d-ah-20261019-012614, d-ah-20261019-030409).
+tracked referrers before a lane opens. Owned paths do not limit edits; only the
+contract's forbidden paths refuse a change, and conflicts are accepted at the PR
+(d-ah-20261019-012614, d-ah-20261029-131753).
 
 New Spec admission also requires `--investigation NAME`, naming a completed
 owner-started `/investigate` run at `_dev/explore/NAME/status.json`. Missing,
 dry-run, running and failed investigations are refused before writes or commits.
+A new Spec admitted with `--hold` needs no investigation (owner, 2026-10-29:
+「investigate打っていないtodoのケースも残せるようにしたいな」); a named one is still checked.
 Readmission of an existing Spec is unchanged. The investigate skill fixes the
 order: investigate, wait for completion, read the report, then write the Spec.
 
@@ -545,7 +547,7 @@ every carried Spec and its Owned paths, and requires committed Specs. The
 worker brief reproduces each Spec and tells the worker to implement it in the
 same lane. Acceptance runs R then the chain its open lane carries, or the
 whole chain without one, stopping at the first failure and naming its row. Each carried Spec is notes-only, just like R's Spec;
-implementation changes must fit both the combined Owned paths and contract.
+implementation changes must stay outside the contract's forbidden paths.
 
 No running lane's contract is extended. If a next step arrives after the
 lane opened, `late_next_steps` identifies it by its missing Spec in that
@@ -729,11 +731,9 @@ Worker の通常の成果物は以下とする。
 
 #### 5.4 Ownership before lane opening
 
-Owned paths are derived and supplied in full before opening a lane. Existing
-lane conflict checks still apply. If a Worker needs an outside file, it stops
-the affected work and reports the gap to the Controller. The Controller
-corrects the hand-off before opening a new lane; it does not add paths to an
-open Spec/contract pair (d-ah-20261019-030409). Independent work may continue.
+Owned paths are derived before opening a lane. They do not limit edits: a
+Worker may change any file outside the contract's forbidden paths, and
+conflicts are accepted at the PR (d-ah-20261029-131753).
 
 Owner への質問は作成しない。
 
@@ -1003,8 +1003,8 @@ Acceptance のコマンドは単一のコマンド呼び出しとする。シェ
 通常の検証に加え、次を確認する。
 
 - Lane に紐づく row と Spec が存在する。
-- Commit に含まれる変更ファイルが `Owned paths` に収まる。
-- Rename の移動元と移動先が所有範囲に収まる。
+- Commit に含まれる変更ファイルが contract の forbidden paths に触れない。
+- Rename の移動元と移動先が forbidden paths に触れない。
 - Spec 自身の Execution notes の変更は許可する。
 - ほかの稼働 Lane と所有範囲が競合していない。
 

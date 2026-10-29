@@ -1930,7 +1930,8 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     # Refuse before even creating the queue lock. Recheck under the lock in
     # case another controller changed which Specs are registered meanwhile.
     registered = next((r for r in rows_from(read_utf8(root / QUEUE)) if r["spec"] == path), None)
-    if not registered:
+    # A held new row may wait without an investigation; it starts nothing.
+    if not registered and (investigation or not hold):
         completed_investigation(root, investigation)
     original = file_text(root, path)
     try:
@@ -2017,7 +2018,8 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                     raise
             return existing
         # Readmission only re-derives; a new row needs the owner's adoption.
-        completed_investigation(root, investigation)
+        if investigation or not hold:
+            completed_investigation(root, investigation)
         if not owner_words.strip():
             raise V3Error("a new row requires the owner's adoption words")
         dependencies = list(dict.fromkeys([*after, *([parent] if parent else [])]))
@@ -2188,7 +2190,7 @@ def main(argv=None):
         if name == "admit":
             sub.add_argument("--spec", required=True)
             sub.add_argument("--investigation", metavar="NAME",
-                             help="completed investigation required for a new Spec; readmission is unchanged")
+                             help="completed investigation required for a new Spec unless --hold; readmission is unchanged")
             sub.add_argument("--hold", action="store_true", help="admit without starting; release --row clears it")
             # Required for a new row; readmission re-derives without it.
             sub.add_argument("--owner-words", default="")
