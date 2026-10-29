@@ -387,8 +387,9 @@ The controller owns the superseding decision unit and shared-hook rollout. The
 old Phase 0 row's f8481bbe ancestry condition will no longer identify completion
 after rewriting history; this lane leaves that row unchanged.
 
-Validation: the specified Acceptance passed (129 tests; FAILURES-OK 193;
-SPEC-OK). The related harness/farm/herdr guard suites passed 104 tests;
+Validation: after rejoining main at 1e9acbbf, the specified Acceptance
+passed (145 tests; FAILURES-OK 211; SPEC-OK), as did the earlier
+acceptance of t-ah-20261029-010701. The related harness/farm/herdr guard suites passed 104 tests;
 skill validation passed all 9 skills; the tests evidence ledger and diff
 whitespace check passed. These local checks do not certify live GitHub
 privileges, initial publication, or completion of the rollout steps above.
