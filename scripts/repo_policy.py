@@ -107,17 +107,20 @@ def committed(root):
 def enabled(root):
     if (Path(root) / CONFIG).exists() or (Path(root) / CONFIG).is_symlink():
         return True
-    # Fails on an unreadable index, as blob(':') does, without listing it all.
-    if git(root, 'ls-files', '--stage', '--', CONFIG).stdout.strip():
-        return True
     # Recover configured main from committed settings, even if the checkout
     # setting is corrupt. The common hooks installation is independent evidence.
     if committed(root) is not None:
         return True
     # `install` records its root; another project's own scripts/git-hooks is
     # not an installation of this policy.
-    return bool(git(root, 'config', '--local', '--get', 'agent-harness.installRoot',
-                    check=False).stdout.strip())
+    if git(root, 'config', '--local', '--get', 'agent-harness.installRoot',
+           check=False).stdout.strip():
+        return True
+    # A setting only staged so far. With no other evidence, an unreadable
+    # index is not this policy's to judge: the global hooks act on every
+    # repository, and the commit that would stage the setting needs that index.
+    staged_setting = git(root, 'ls-files', '--stage', '--', CONFIG, check=False)
+    return staged_setting.returncode == 0 and bool(staged_setting.stdout.strip())
 
 
 def settings(root, required=False):
@@ -349,7 +352,20 @@ def staged(root, config, message=None):
     else:
         parse_config(blob(root, proposed, CONFIG))
     branch = git(root, 'symbolic-ref', '--quiet', '--short', 'HEAD', check=False).stdout.decode().strip()
-    evaluate(root, old, proposed, config, message, branch == config['main_branch'], staged=True)
+    try:
+        evaluate(root, old, proposed, config, message, branch == config['main_branch'], staged=True)
+    except PolicyError as first:
+        # Git does not tell pre-commit/commit-msg that `--amend` replaces HEAD,
+        # whose parent is then the baseline. Admit what holds against that
+        # parent; reference-transaction judges the final commit by its actual
+        # parent, so an ordinary commit still meets the HEAD baseline there.
+        parent = git(root, 'rev-parse', '--verify', '--quiet', 'HEAD^1', check=False).stdout.decode().strip()
+        if not parent:
+            raise
+        try:
+            evaluate(root, parent, proposed, config, message, branch == config['main_branch'], staged=True)
+        except PolicyError:
+            raise first from None
 
 
 def common_dir(root):
@@ -406,7 +422,11 @@ def push_updates(root, config, text, remote, url=None):
         if new == ZERO:
             raise PolicyError('remote main deletion is refused')
         if not routine:
-            continue
+            # Only the creation or replacement itself is deferred: a
+            # fast-forward before confirmation is judged like any other.
+            if (old == ZERO or git(root, 'cat-file', '-e', f'{old}^{{commit}}', check=False).returncode
+                    or git(root, 'merge-base', '--is-ancestor', old, new, check=False).returncode):
+                continue
         if old == ZERO:
             raise PolicyError('initial publication belongs to the owner Phase 0 migration')
         git(root, 'cat-file', '-e', f'{old}^{{commit}}')
