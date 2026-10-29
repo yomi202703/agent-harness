@@ -805,3 +805,17 @@ def test_hooks_let_git_create_a_repository(tmp_path, hook_set):
     run(tmp_path, 'git', '-c', f'core.hooksPath={hooks}', 'init', '-q', str(tmp_path / 'new'))
     run(tmp_path, 'git', '-c', f'core.hooksPath={hooks}', 'clone', '-q', str(tmp_path / 'new'),
         str(tmp_path / 'copy'))
+
+
+def test_numeric_claim_guard_reads_the_staged_unit_not_a_working_tree_repair(repo):
+    unit = (ROOT / 'docs/decisions/units/d-ah-20261028-172119.md').read_text()
+    stage(repo, 'docs/decisions/units/d-ah-20261028-172119.md', unit)
+    stage(repo, 'docs/decisions/relations/README.md', 'Relations\n')
+    commit(repo)
+    path = 'docs/decisions/units/d-ah-20261028-999999.md'
+    good = unit.replace('d-ah-20261028-172119', 'd-ah-20261028-999999')
+    stage(repo, path, good.replace('The owner changes the adopted purpose or requirements.',
+                                   'The owner changes it after 45 ms latency.'))
+    write(repo, path, good)
+    with pytest.raises(P.PolicyError, match='numeric claim'):
+        evaluate(repo)
