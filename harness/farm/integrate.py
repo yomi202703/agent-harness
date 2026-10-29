@@ -1467,8 +1467,9 @@ def main(argv: list[str] | None = None) -> int:
             with integration_lock(repo) as holder:
                 if holder is not None:
                     return EXIT_BUSY
-                return pr_land(repo, args.lane, args)
-        result = land(repo, args.lane, args)
+                result = pr_land(repo, args.lane, args)
+        else:
+            result = land(repo, args.lane, args)
         if result == EXIT_READY:
             _trigger_controller(repo)
         return result
