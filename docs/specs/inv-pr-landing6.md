@@ -368,7 +368,10 @@ configured remote main and the old tip hold existing history, so a fast-forward 
 a pushed lane branch is still judged as direct commits. Hook verification requires every
 hook, reference-transaction included, to call the policy, and skips a
 prunable worktree; an unconfigured repository runs the decision guard once,
-at pre-commit, only where a ledger exists.
+at pre-commit, only where a ledger exists. Hooks that delegate the leak gate to
+the policy keep the leak mark `git_gate.py` and the leak-check doctor read. A
+copy of `todo_v3.py` without `repo_policy.py` reads plain `main` unless the
+repository holds the setting, which it then refuses.
 
 Rollout is not completed by this lane. The HEAD publication-history scan found
 25 findings in 15,762 scan records (including deleted test files and commit
