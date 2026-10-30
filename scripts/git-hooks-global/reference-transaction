@@ -1,34 +1,53 @@
 #!/bin/sh
-# Refuse a lane integration that did not go through the gate.
-#
-# reference-transaction fires on every ref update, for every executor, and
-# `git commit --no-verify` does not skip it ── which is why the gate lives here
-# and not only in a PreToolUse hook that sees one CLI's Bash calls.
-#
-# This file makes no decisions. It hands the whole ref batch to hookcheck.py,
-# because a batch carries ORIG_HEAD and AUTO_MERGE lines alongside the branch
-# update and a misplaced `continue` in a shell loop skips the one line that
-# matters without saying so. That is not a hypothetical: the first version
-# walked the lines here and let a second merge through.
-#
-# hookcheck.py is the install root's, beside this hook, as the pre-commit
-# dispatcher runs governance_gate.py: the farm's code lives in agent-harness
-# alone and acts on every repository, and a repository holding
-# contracts/lanes.jsonl is a farm repository wherever it sits
-# (d-ah-20261015-132529).
-#
-# Missing python, a missing hookcheck, a repository without
-# contracts/lanes.jsonl, or a directory that is not a work tree all return 0.
-# A hook that misfires here breaks every git operation in the repository, so
-# anything it cannot read, it does not judge.
-#
-# Emergency bypass: git -c core.hooksPath=/dev/null <command>
-[ "$1" = "prepared" ] || exit 0
-
-ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
-[ -n "$ROOT" ] || exit 0
-[ -f "$ROOT/contracts/lanes.jsonl" ] || exit 0
-install="$(cd "$(dirname "$0")/../.." && pwd)" || exit 0
-[ -f "$install/harness/farm/hookcheck.py" ] || exit 0
-
-exec python3 "$install/harness/farm/hookcheck.py" --transaction "$ROOT"
+# Common policy implementation; the install path is absolute, independent of
+# which (possibly older) linked worktree invokes this hook. Fail closed.
+case "$1" in
+  committed|aborted)
+    # Settle the integration records written while prepared: keep those of a
+    # committed update, drop those of an aborted one. Nothing pending, no cost.
+    pending="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/agent-harness-integrations"
+    ls "$pending"/*.pending >/dev/null 2>&1 || exit 0
+    while read -r _old new _ref; do
+      [ -f "$pending/$new.pending" ] || continue
+      if [ "$1" = committed ]; then mv -f "$pending/$new.pending" "$pending/$new.json"
+      else rm -f "$pending/$new.pending"; fi
+    done
+    exit 0 ;;
+  prepared) ;;
+  *) exit 0 ;;
+esac
+set -e
+install="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
+# global_hooks.py installs a read-only copy of these wrappers, without
+# the Python sources. Resolve the shared implementation independently of the
+# invoking lane's checkout, then fail closed if that implementation is absent.
+configured="$(git config --get agent-harness.installRoot 2>/dev/null || :)"
+# git init and clone write their first ref before the repository is complete:
+# nothing there is under policy yet, and refusing breaks every init on the machine.
+common="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" || exit 0
+checker=""
+for source in "$install" "$configured" "$common/.." "$HOME/harness/agent-harness"; do
+  if [ -n "$source" ] && [ -f "$source/scripts/repo_policy.py" ]; then
+    checker="$source/scripts/repo_policy.py"
+    break
+  fi
+done
+# Fail closed only where this policy is enabled: a setting in the checkout,
+# the index, HEAD or known main, or a recorded installation. Every other
+# repository on the machine keeps its ref updates.
+enabled() {
+  top="$(git rev-parse --show-toplevel 2>/dev/null)" || return 1
+  { [ -e "$top/.agent-harness.json" ] || [ -L "$top/.agent-harness.json" ]; } && return 0
+  [ -n "$(git config --local --get agent-harness.installRoot 2>/dev/null)" ] && return 0
+  [ -n "$(git ls-files --stage -- .agent-harness.json 2>/dev/null)" ] && return 0
+  installed="$(git config --local --get agent-harness.mainBranch 2>/dev/null || :)"
+  { echo "HEAD:.agent-harness.json"; echo "refs/heads/main:.agent-harness.json"
+    [ -z "$installed" ] || echo "refs/heads/$installed:.agent-harness.json"; } |
+    git cat-file --batch-check 2>/dev/null | grep -q ' blob '
+}
+[ -n "$checker" ] || {
+  enabled || exit 0
+  echo "repo-policy: required shared repo_policy.py is missing" >&2
+  exit 1
+}
+exec python3 "$checker" reference-transaction "$@"

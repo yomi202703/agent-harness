@@ -55,3 +55,25 @@ def consume(dir: Path, commit: str, now: float, ttl: int = TTL_SECONDS) -> str |
                 f"({int(now - minted)}s old, ttl {ttl}s); re-run integrate.sh")
     path.unlink()
     return None
+
+
+def record_integration(root: Path, commit: str) -> None:
+    """Retain the checked route for later pre-push first-parent evaluation.
+
+    Like the consumable mark this is cooperative local evidence, not a new
+    credential. A subject such as 'Merge lane' alone never supplies it.
+    """
+    import subprocess
+    def git(*argv):
+        return subprocess.check_output(['git', '-C', str(root), *argv], text=True).strip()
+    common = Path(git('rev-parse', '--path-format=absolute', '--git-common-dir'))
+    directory = common / 'agent-harness-integrations'
+    directory.mkdir(parents=True, exist_ok=True)
+    data = dict(commit=commit, main=git('rev-parse', commit+'^1'),
+                head=git('rev-parse', commit+'^2'), tree=git('rev-parse', commit+'^{tree}'))
+    # Written while the transaction is prepared; the reference-transaction
+    # hook renames it to <commit>.json once committed and drops it if aborted.
+    path = directory / (commit + '.pending')
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps(data) + '\n')
+    temporary.replace(path)

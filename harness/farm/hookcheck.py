@@ -109,7 +109,7 @@ def second_parents(root: Path, lines: list[str], branch: str) -> list[str]:
     return out
 
 
-def check_commit(root: Path, commit: str) -> int:
+def check_commit(root: Path, commit: str, merged: str | None = None) -> int:
     registry = _load(HERE / "registry.py", "farm_registry")
     registry_path = registry.registry_path(root)
     if not registry_path.is_file():
@@ -129,6 +129,8 @@ def check_commit(root: Path, commit: str) -> int:
     reason = attest.consume(root / "_dev" / "farm" / "attest", commit,
                             now=time.time())
     if reason is None:
+        if merged is not None:
+            attest.record_integration(root, merged)
         return 0
     print(f"hookcheck: {reason}", file=sys.stderr)
     return 1
@@ -138,9 +140,28 @@ def main(argv: list[str]) -> int:
     if len(argv) == 3 and argv[1] == "--transaction":
         root = Path(argv[2])
         lines = sys.stdin.read().splitlines()
-        for commit in second_parents(root, lines, "refs/heads/main"):
-            if check_commit(root, commit) != 0:
-                return 1
+        scripts = str(HERE.parents[1] / 'scripts')
+        if scripts not in sys.path:
+            sys.path.insert(0, scripts)
+        try:
+            import repo_policy
+            config = repo_policy.settings(root)
+        except (ValueError, OSError) as exc:
+            print(f'hookcheck: {exc}', file=sys.stderr)
+            return 1
+        branch = 'refs/heads/' + (config['main_branch'] if config else 'main')
+        for line in lines:
+            fields = line.split()
+            if len(fields) != 3 or fields[2] != branch or not _SHA.match(fields[1]):
+                continue
+            # A tip the configured remote main already holds was merged there
+            # (a PR merge); fast-forwarding to it integrates nothing locally.
+            fetched = f"refs/remotes/{config['remote']}/{config['main_branch']}" if config else None
+            if fetched and _git(root, "merge-base", "--is-ancestor", fields[1], fetched).returncode == 0:
+                continue
+            for commit in second_parents(root, [line], branch):
+                if check_commit(root, commit, fields[1]) != 0:
+                    return 1
         return 0
     if len(argv) == 3:
         return check_commit(Path(argv[1]), argv[2])

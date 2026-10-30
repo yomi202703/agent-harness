@@ -96,7 +96,7 @@ def preflight(repo, contract, entry, head, args):
         return None
     row, _ = bound
     branch = V3.git(Path(repo), "symbolic-ref", "--short", "HEAD").stdout.decode().strip()
-    if branch != "main":
+    if f"refs/heads/{branch}" != V3.main_ref(Path(repo)):
         raise ValueError("v3 landing and reconciliation must run on main")
     late_continue = (args is not None and args.outcome == "CONTINUE"
                      and V3.late_next_steps(Path(repo), row["id"], contract.owned_paths))

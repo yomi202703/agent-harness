@@ -607,7 +607,7 @@ class Controller:
 
     def rejoin(self, lane, state, failure):
         # Save a commit, never a moving branch name, for the next round.
-        main = V.git(self.root, "rev-parse", "refs/heads/main").stdout.decode().strip()
+        main = V.git(self.root, "rev-parse", V.main_ref(self.root)).stdout.decode().strip()
         self.withdraw_landing(state, failure)
         state.update(state="running", flags=["--rejoin-main", main])
         state.pop("input", None)

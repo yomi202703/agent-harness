@@ -1,28 +1,12 @@
 #!/bin/sh
-# agent-harness pre-push: leak-check on the push diff (the "what reaches the remote"
-# backstop). Delegates entirely to rika-chan's pre-push, which owns the diff-range
-# logic. render staleness is a commit-boundary concern (pre-commit), not a push one,
-# so it is intentionally not repeated here.
-# Wire once per machine: git config core.hooksPath scripts/git-hooks
-# Emergency bypass: git push --no-verify
-#
-# FAIL-CLOSED on purpose. This used to be `if [ -f <hook> ]; then exec ...; fi`
-# followed by `exit 0`, so when the hook moved from skills/rika-chan/reference/
-# hooks/ to skills/leak-check/hooks/ the test stopped matching and every push
-# went unscanned, silently. This is the backstop that exists because a client
-# data leak actually reached a remote through this path, so a missing scanner
-# blocks the push rather than waving it through.
-top="$(git rev-parse --show-toplevel 2>/dev/null)"
-leak_hook=""
-for cand in \
-  "$top/skills/leak-check/hooks/pre-push" \
-  "$HOME/.claude/skills/leak-check/hooks/pre-push"; do
-  [ -f "$cand" ] && { leak_hook="$cand"; break; }
-done
-if [ -z "$leak_hook" ]; then
-  echo "leak-check(push): hook not found ── the push was blocked."
-  echo "  expected skills/leak-check/hooks/pre-push (did it move again?)."
-  echo "  emergency bypass: git push --no-verify"
+# Common policy implementation; the install path is absolute, independent of
+# which (possibly older) linked worktree invokes this hook. Fail closed.
+# The leak-check scan runs inside repo_policy.py, which fails closed without it;
+# git_gate.py and the leak-check doctor read the word leak here as that delegation.
+set -e
+install="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
+[ -f "$install/scripts/repo_policy.py" ] || {
+  echo "repo-policy: required checker missing: $install/scripts/repo_policy.py" >&2
   exit 1
-fi
-exec sh "$leak_hook" "$@"
+}
+python3 "$install/scripts/repo_policy.py" pre-push "$@"

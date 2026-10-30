@@ -75,6 +75,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shlex
 import shutil
 import stat
@@ -208,7 +209,9 @@ def gather_issues(repo: Path, lane: str) -> tuple[list[str], str | None]:
     # and (f) from where the lane last joined main, when that is at or after
     # the anchored base.
     base = entry.base_commit
-    joined = subprocess.run(("git", "-C", str(repo), "merge-base", head, "refs/heads/main"),
+    config = repo_policy().settings(repo)
+    main_ref = 'refs/heads/' + (config['main_branch'] if config else 'main')
+    joined = subprocess.run(("git", "-C", str(repo), "merge-base", head, main_ref),
                             capture_output=True, text=True)
     if joined.returncode == 0 and _is_ancestor(repo, base, joined.stdout.strip()):
         base = joined.stdout.strip()
@@ -336,6 +339,17 @@ def changed_paths(repo: Path, older: str, newer: str | None = None) -> set[str]:
                                 "-z", older, *([newer] if newer else [])).split("\0")))
 
 
+def landed_lane(subject: str) -> str | None:
+    """Lane named by a local integration or a GitHub PR merge subject."""
+    if subject.startswith("Merge lane "):
+        return subject.removeprefix("Merge lane ")
+    # GitHub's default merge subject, or the PR title publish_ready() sets
+    # when the repository uses titles for merge commits.
+    match = (re.fullmatch(r"Merge pull request #\d+ from [^/\s]+/lane/(\S+)", subject)
+             or re.fullmatch(r"Land lane (\S+) \(#\d+\)", subject))
+    return match.group(1) if match else None
+
+
 def earlier_acceptance(repo: Path, lane: str, main: str, changed) -> list:
     """Entries from overlapping farm landings after lane's original base.
 
@@ -346,26 +360,43 @@ def earlier_acceptance(repo: Path, lane: str, main: str, changed) -> list:
     if not changed:
         return []
     registry = _load("registry")
-    entries = {e.lane: e for e in registry.read(registry.registry_path(repo))}
-    base = entries[lane].base_commit
     contract = _load("contract")
-    history = git(repo, "log", "--first-parent", "--merges", "--reverse",
-                  "--format=%H %s", f"{base}..{main}")
-    selected, seen = [], set()
-    for line in history.splitlines():
-        commit, subject = line.split(" ", 1)
-        if not subject.startswith("Merge lane "):
-            continue
-        name = subject.removeprefix("Merge lane ")
-        if name == lane or name not in entries or name in seen:
-            continue
-        if not changed_paths(repo, f"{commit}^1", commit).intersection(changed):
-            continue
-        seen.add(name)
-        landed = contract.load(repo / entries[name].contract)
-        selected.extend(contract.Acceptance(f"{name}/{a.name}", list(a.command),
-                                            a.red_at_base, a.live)
-                        for a in landed.acceptance)
+
+    def held(path: str) -> bool:
+        return subprocess.run(("git", "-C", str(repo), "cat-file", "-t", f"{main}:{path}"),
+                              capture_output=True, text=True).stdout.strip() == "blob"
+
+    # A fetched remote main may hold registrations and contracts the local
+    # checkout has not seen yet; read them from the judged main itself.
+    with tempfile.TemporaryDirectory(prefix="earlier-acceptance-") as scratch:
+        def at_main(path: str) -> Path:
+            if not held(path):
+                return repo / path
+            copy = Path(scratch) / path
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.write_text(git(repo, "show", f"{main}:{path}"), encoding="utf-8")
+            return copy
+
+        entries = {e.lane: e for e in registry.read(registry.registry_path(repo))}
+        relative = registry.registry_path(Path()).as_posix()
+        if held(relative):
+            entries.update({e.lane: e for e in registry.read(at_main(relative))})
+        base = entries[lane].base_commit
+        history = git(repo, "log", "--first-parent", "--merges", "--reverse",
+                      "--format=%H %s", f"{base}..{main}")
+        selected, seen = [], set()
+        for line in history.splitlines():
+            commit, subject = line.split(" ", 1)
+            name = landed_lane(subject)
+            if name is None or name == lane or name not in entries or name in seen:
+                continue
+            if not changed_paths(repo, f"{commit}^1", commit).intersection(changed):
+                continue
+            seen.add(name)
+            landed = contract.load(at_main(entries[name].contract))
+            selected.extend(contract.Acceptance(f"{name}/{a.name}", list(a.command),
+                                                a.red_at_base, a.live)
+                            for a in landed.acceptance)
     return selected
 
 
@@ -895,6 +926,13 @@ def land_once(repo: Path, lane: str, args):
     if isinstance(built, str):
         return combine_refused(repo, lane, built, landing=True)
     tree, commit = built
+    try:
+        policy = repo_policy()
+        config = policy.settings(repo)
+        if config:
+            policy.evaluate(repo, main, commit, config)
+    except ValueError as exc:
+        return refuse(lane, [str(exc)])
     print(f"integrate: candidate {commit[:12]} (tree {tree[:12]}) = main "
           f"{main[:12]} + {lane} {head[:12]}", flush=True)
 
@@ -1000,6 +1038,440 @@ def close_landed(repo: Path, lane: str) -> int:
     return EXIT_READY
 
 
+# PR landing uses the same candidate materialisation and acceptance runner as
+# local integration. GitHub freezes only the head; post-merge verification is
+# what detects the remaining base race. Never report that race as safely landed.
+def repo_policy():
+    scripts = str(HERE.parents[1] / 'scripts')
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import repo_policy as policy
+    return policy
+
+
+def gh_json(repo, *argv):
+    result = subprocess.run(['gh', *argv], cwd=repo, capture_output=True, text=True,
+                            timeout=60)
+    if result.returncode:
+        raise ValueError(f"gh {' '.join(argv)}: {result.stderr.strip()}")
+    try:
+        return json.loads(result.stdout)
+    except ValueError as exc:
+        raise ValueError('gh returned invalid JSON') from exc
+
+
+def pr_read(repo, config, number):
+    return gh_json(repo, 'api', f"repos/{config['repository']}/pulls/{number}")
+
+
+def pr_identity(pr, config, lane, head, number):
+    try:
+        if (pr['number'] != int(number) or pr['base']['repo']['full_name'] != config['repository']
+                or pr['base']['ref'] != config['main_branch']
+                or pr['head']['repo']['full_name'] != config['repository']
+                or pr['head']['ref'] != f'lane/{lane}' or pr['head']['sha'] != head):
+            raise ValueError('PR repository, lane, base or approved head differs')
+        if not pr.get('merged') and pr['state'] != 'open':
+            raise ValueError('PR is closed without merge; not landed')
+    except (KeyError, TypeError) as exc:
+        raise ValueError('PR identity cannot be established') from exc
+
+
+def pr_status(repo, config, head):
+    # Request the SHA-specific statuses, never the combined status. The API
+    # lists newest first; an older success must not mask a newer failure.
+    statuses = gh_json(repo, 'api', '--paginate', '--slurp',
+                       f"repos/{config['repository']}/commits/{head}/statuses?per_page=100")
+    if not isinstance(statuses, list):
+        raise ValueError('invalid commit status response')
+    flat = [s for page in statuses for s in (page if isinstance(page, list) else [page])]
+    context = next((s for s in flat if s.get('context') == 'farm/acceptance'), None)
+    if context and context.get('url') and not context['url'].endswith('/statuses/' + head):
+        raise ValueError('commit status URL does not name approved head')
+    if not context or context.get('state') != 'success' or context.get('sha', head) != head:
+        raise ValueError(f'farm/acceptance is not success at approved head {head}')
+
+
+def fetch_main(repo, config):
+    git(repo, 'fetch', '--no-tags', config['remote'],
+        f"+refs/heads/{config['main_branch']}:refs/remotes/{config['remote']}/{config['main_branch']}")
+    return git(repo, 'rev-parse', f"refs/remotes/{config['remote']}/{config['main_branch']}").strip()
+
+
+def remote_main(repo, config):
+    output = git(repo, 'ls-remote', '--exit-code', config['remote'],
+                 'refs/heads/' + config['main_branch']).split()
+    if len(output) != 2:
+        raise ValueError('remote main could not be read')
+    return output[0]
+
+
+def pr_journal(repo, lane):
+    if not re_lane(lane):
+        raise ValueError('invalid lane name')
+    return repo_policy().common_dir(repo) / 'agent-harness-pr' / (lane + '.json')
+
+
+def re_lane(lane):
+    return re.fullmatch(r'[a-z0-9]+(?:[-.][a-z0-9]+)*', lane)
+
+
+def save_pr_journal(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps(data, indent=2) + '\n')
+    os.replace(temporary, path)
+
+
+def committed_landing(repo, args, lane, head, number, row):
+    policy = repo_policy()
+    items = policy.records(policy.blob(repo, 'HEAD', policy.HUMAN), policy.HUMAN)
+    item = next((i for i in items if i['id'] == args.owner_input), None)
+    if (not item or item['type'] != 'LANDING' or item['recipient'] != 'owner'
+            or item['status'] != 'answered' or item.get('withdrawn')
+            or row not in item['rows'] or head not in item['evidence']
+            or not re.search(rf'\bPR #{number}(?![0-9])', item['decision'])
+            or not _load('spec').approves(item.get('answer', ''), lane)):
+        raise ValueError('committed owner input must affirm this LANDING PR and exact head')
+    # Find the commit whose proposed file actually contains this answer, not
+    # merely HEAD (which a retry may already have fast-forwarded).
+    for commit in git(repo, 'rev-list', 'HEAD', '--', policy.HUMAN).splitlines():
+        records = policy.records(policy.blob(repo, commit, policy.HUMAN), policy.HUMAN)
+        if any(i == item for i in records):
+            answer_commit = commit
+        else:
+            break
+    return item, answer_commit
+
+
+def fast_forward_remote(repo, remote):
+    # The tip comes from the configured remote's tracking ref, which hookcheck
+    # does not treat as a local integration.
+    git(repo, 'merge', '--ff-only', remote)
+
+
+def publish_answer(repo, config, answer_commit, merged=False):
+    """Publish the answer; on merged recovery, local main stays behind until verified."""
+    policy = repo_policy()
+    branch = git(repo, 'symbolic-ref', '--quiet', '--short', 'HEAD').strip()
+    # Untracked drafts touch neither the fast-forward push nor the record.
+    if branch != config['main_branch'] or git(repo, 'status', '--porcelain', '--untracked-files=no').strip():
+        raise ValueError('publish-answer: configured local main must be clean')
+    local = main_head(repo)
+    remote = fetch_main(repo, config)
+    if _is_ancestor(repo, remote, local):
+        # Re-evaluate bypassed commits too; an ordinary push still runs both
+        # the policy hook and the leak scan.
+        updates = f"refs/heads/{branch} {local} refs/heads/{branch} {remote}\n"
+        policy.push_updates(repo, config, updates, config['remote'])
+        if local != remote:
+            policy.publication_scan(repo, [local])
+            git(repo, 'push', config['remote'], f'HEAD:refs/heads/{branch}')
+    elif _is_ancestor(repo, local, remote) and (answer_commit is None or _is_ancestor(repo, answer_commit, remote)):
+        if merged:
+            return remote
+        fast_forward_remote(repo, remote)
+    else:
+        raise ValueError(f'publish-answer: local {local} and remote {remote} diverged; '
+                         'preserve the answer and reconcile explicitly')
+    remote = fetch_main(repo, config)
+    if (answer_commit is not None and not _is_ancestor(repo, answer_commit, remote)) or main_head(repo) != remote:
+        raise ValueError(f'publish-answer: race or answer not published; local {main_head(repo)}, remote {remote}')
+    return remote
+
+
+class SendBack(ValueError):
+    """A conflict or failing earlier acceptance: the lane rejoins main."""
+
+
+def pr_candidate(repo, lane, base, head, contract):
+    policy = repo_policy()
+    built = build_candidate(repo, lane, base, head)
+    if isinstance(built, str):
+        raise SendBack(built)
+    tree, commit = built
+    config = policy.settings(repo, required=True)
+    policy.evaluate(repo, base, commit, config)
+    earlier = earlier_acceptance(repo, lane, base, changed_paths(repo, base, commit))
+    acceptance = [*contract.acceptance, *earlier]
+    runs, problems = run_acceptance(repo, commit, acceptance)
+    earlier_failed = [r['name'] for r in runs if r['exit'] != 0 and r['name'] in {a.name for a in earlier}]
+    if not problems and earlier_failed:
+        raise SendBack('earlier acceptance failed: ' + ', '.join(earlier_failed))
+    if problems or len(runs) != len(acceptance) or any(r['exit'] != 0 for r in runs):
+        raise ValueError(f'candidate {commit} failed acceptance/integrity: {problems}')
+    return dict(base=base, head=head, tree=tree, candidate=commit, runs=runs)
+
+
+def verify_pr_merge(repo, config, pr, checked):
+    merged = pr.get('merge_commit_sha')
+    if not pr.get('merged') or not merged:
+        raise ValueError('PR is not merged')
+    git(repo, 'fetch', '--no-tags', config['remote'], merged)
+    parents = git(repo, 'rev-list', '--parents', '-n', '1', merged).split()[1:]
+    tree = git(repo, 'rev-parse', merged + '^{tree}').strip()
+    if parents != [checked['base'], checked['head']] or tree != checked['tree']:
+        raise ValueError(f"merged but not verified: merge {merged}; observed parents {parents}, tree {tree}; "
+                         f"tested base {checked['base']}, head {checked['head']}, tree {checked['tree']}")
+    return merged
+
+
+def pr_land(repo, lane, args):
+    policy = repo_policy()
+    stage = 'authorize'
+    try:
+        config = policy.settings(repo, required=True)
+        path = pr_journal(repo, lane)
+        journal = json.loads(path.read_text())
+        number, head = journal['number'], journal['head']
+        if (journal.get('repository') != config['repository'] or journal.get('lane') != lane
+                or (args.pr is not None and int(args.pr) != number)):
+            raise ValueError('ready PR identity differs from requested repository/lane/PR')
+        registry = _load('registry')
+        entry = registry.find(registry.registry_path(repo), lane)
+        contract = _load('contract').load(repo / entry.contract)
+        if not contract.row_id:
+            raise ValueError('PR landing requires an existing row-bound ready lane')
+        spec = _load('spec')
+        # A CONTINUE forced by a late next step lands without the owner's
+        # answer (docs/specs/followup-todo.md item 6); every other one needs it.
+        late_continue = (args.outcome == 'CONTINUE' and not args.owner_input
+                         and spec.V3.late_next_steps(repo, contract.row_id, contract.owned_paths))
+        answer_commit = None if late_continue else committed_landing(
+            repo, args, lane, head, number, contract.row_id)[1]
+        pr = pr_read(repo, config, number)
+        pr_identity(pr, config, lane, head, number)
+        pr_status(repo, config, head)
+        # Preserve existing row reconciliation checks. PR owner_input is the
+        # recorded authority; no additional owner_approved credential exists.
+        args.owner_approved = not late_continue
+        args.outcome = args.outcome or 'DONE'
+        args.note = args.note or f'Landed PR #{number} for {lane} at {head}'
+        spec.preflight(repo, contract, entry, head, args)
+        stage = 'publish-answer'
+        base = publish_answer(repo, config, answer_commit, merged=bool(pr.get('merged')))
+        if not pr.get('merged'):
+            issues, current_head = gather_issues(repo, lane)
+            if issues or current_head != head:
+                raise ValueError(f'ready lane no longer matches approved head: {issues}')
+            stage = 'candidate'
+            checked = None
+            for _ in range(MAIN_MOVES):
+                base = fetch_main(repo, config)
+                pr = pr_read(repo, config, number)
+                pr_identity(pr, config, lane, head, number)
+                if pr.get('merged'):
+                    # A concurrent merge must have an earlier durable tested
+                    # candidate; never manufacture its evidence after landing.
+                    break
+                pr_status(repo, config, head)
+                if _is_ancestor(repo, main_head(repo), base):
+                    # A send-back from this base reaches the worker through
+                    # local main, which rejoin and --check-only read.
+                    fast_forward_remote(repo, base)
+                checked = pr_candidate(repo, lane, base, head, contract)
+                journal['checked'] = checked
+                journal['stage'] = 'tested'
+                save_pr_journal(path, journal)
+                if remote_main(repo, config) == base:
+                    break
+                checked = None
+            if checked is None and not pr.get('merged'):
+                raise ValueError('remote base kept moving; candidate is stale')
+            pr = pr_read(repo, config, number)
+            pr_identity(pr, config, lane, head, number)
+            pr_status(repo, config, head)
+            if not pr.get('merged'):
+                if remote_main(repo, config) != checked['base']:
+                    raise ValueError('remote main changed immediately before merge; candidate invalidated')
+                # Persist before issuing the request. A retry after an earlier
+                # request reaches here only once the readback above showed the
+                # PR still open and unmerged on the unchanged tested base.
+                journal.update(stage='merge-requested', merge_requested=True)
+                save_pr_journal(path, journal)
+                stage = 'merge-requested'
+                try:
+                    result = subprocess.run(['gh', 'pr', 'merge', str(number), '--repo', config['repository'],
+                        '--merge', '--match-head-commit', head], cwd=repo,
+                        capture_output=True, text=True, timeout=60)
+                    journal['merge_response'] = dict(exit=result.returncode, stderr=result.stderr)
+                except subprocess.TimeoutExpired:
+                    journal['merge_response'] = {'timeout': True}
+                save_pr_journal(path, journal)
+                # No resends. Readback determines whether the request landed.
+                pr = pr_read(repo, config, number)
+                fetch_main(repo, config)
+                pr_identity(pr, config, lane, head, number)
+                if not pr.get('merged'):
+                    raise ValueError('merge request did not yield a verified merge; answer preserved; ' +
+                                     json.dumps(journal['merge_response']))
+        stage = 'verify-merged'
+        if 'checked' not in journal:
+            raise ValueError('merged but not verified: no durable accepted candidate')
+        pr_identity(pr, config, lane, head, number)
+        pr_status(repo, config, head)
+        merged = verify_pr_merge(repo, config, pr, journal['checked'])
+        stage = 'fast-forward'
+        remote = fetch_main(repo, config)
+        if not _is_ancestor(repo, merged, remote) or not _is_ancestor(repo, main_head(repo), remote):
+            raise ValueError(f'merged but local main cannot fast-forward: local {main_head(repo)}, remote {remote}')
+        fast_forward_remote(repo, remote)
+        journal.update(stage='verified', merged=merged)
+        save_pr_journal(path, journal)
+        print(f'integrate: verified PR #{number} as {merged}; local main {main_head(repo)}')
+        if not getattr(entry, 'is_open', True):
+            return EXIT_READY
+        return after_merge(repo, lane, head, args, merged)
+    except SendBack as exc:
+        print(f'integrate: PR landing stopped at {stage}; answer record retained', file=sys.stderr)
+        return combine_refused(repo, lane, str(exc), landing=True)
+    except (ValueError, OSError, KeyError, subprocess.SubprocessError, SystemExit) as exc:
+        print(f'integrate: PR landing stopped at {stage}: {exc}; answer record retained', file=sys.stderr)
+        return EXIT_REFUSED
+
+
+def publication_ready(repo, config, head):
+    # The exceptional initial publish is the owner's operation. Its proof is
+    # Git metadata, not a second policy file and not a standing force exception.
+    # The lane's own reachable history is scanned before its push, so a lane
+    # branched before the confirmed tip needs no ancestry here.
+    policy = repo_policy()
+    baseline = policy.git(repo, 'config', '--local', '--get',
+                          'agent-harness.publicationBase', check=False).stdout.decode().strip()
+    if not baseline or policy.git(repo, 'cat-file', '-e', baseline + '^{commit}', check=False).returncode:
+        raise ValueError('Phase 0 is not confirmed; owner must rewrite/scan/publish history, '
+                         'then run repo_policy.py confirm-publication with all published refs')
+
+
+def _shared_pr_record(value):
+    if isinstance(value, dict):
+        return {k: _shared_pr_record(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_shared_pr_record(v) for v in value]
+    if isinstance(value, str):
+        return value.replace(str(Path.home()) + '/', '~/')
+    return value
+
+
+def pr_body(repo, lane, entry, contract, record, head, config):
+    """L2 body from existing records; a section without a source says so."""
+    def section(title, lines):
+        return f'## {title}\n\n' + ('\n'.join(lines) if lines else 'No record supplies this section.')
+    try:
+        spec_text = (repo / contract.spec).read_text(encoding='utf-8') if contract.spec else ''
+    except OSError:
+        spec_text = ''
+    words = re.findall(r'「[^」]+」', spec_text.split('\n## ', 2)[1] if '\n## ' in spec_text else '')
+    decisions = sorted(set(re.findall(r'd-[a-z]+-\d{8}-\d{3,6}', spec_text)))
+    base = git(repo, 'merge-base', 'refs/heads/' + config['main_branch'], head).strip()
+    diffstat = git(repo, 'diff', '--stat', base, head).rstrip()
+    findings = [f.get('finding', '') if isinstance(f, dict) else str(f) for f in record.get('findings', [])]
+    try:
+        rows = {r.get('id'): r for r in map(json.loads, (repo / 'docs/TODO.jsonl').read_text().splitlines())}
+    except (OSError, ValueError, AttributeError):
+        rows = {}
+    row = rows.get(contract.row_id)
+    if row is None or not isinstance(row.get('depends_on'), list):
+        depends = []
+    else:
+        depends = ([f'- `{d}` ({rows.get(d, {}).get("status", "not in the queue")})' for d in row['depends_on']]
+                   or [f'Row `{contract.row_id}` depends on no other row.'])
+    parts = [
+        section('Why', [f'Row `{contract.row_id}`; Spec `{contract.spec}`.']
+                + [f'Decision `{d}`' for d in decisions] + [f'Owner: {w}' for w in words]),
+        section('Change', [f'Lane `{lane}`; contract `{entry.contract}`; head `{head}`; base `{base}`.',
+                           '', '```', diffstat, '```']),
+        section('Verification', [
+            f'Reviewer verdict: {record["verdict"]} (review summary: {record.get("review_verdict")}).',
+            f'Acceptance at `{head}`: '
+            f'{json.dumps(_shared_pr_record(record["acceptance"]), ensure_ascii=False)}',
+            f'Checks: {json.dumps(_shared_pr_record(record.get("checks", [])), ensure_ascii=False)}',
+            f'Reviewer diffstat: {record.get("diffstat", "not recorded")}']),
+        section('Limitations', [f'- {f}' for f in findings]),
+        section('Depends on', depends),
+    ]
+    return _shared_pr_record('\n\n'.join(parts))
+
+
+def publish_ready(repo, lane, record, check_body=None):
+    """L1-L3: publish the checked head as a PR whose body the read-only reviewer checked.
+
+    check_body(body) raises ValueError when the reviewer finds the body
+    unsupported by the diff and records; nothing is pushed before it passes.
+    A failed git or gh call is a ValueError too: the lane stays unpublished
+    and the caller's retry resumes here.
+    """
+    try:
+        return _publish_ready(repo, lane, record, check_body)
+    except (SystemExit, subprocess.SubprocessError) as exc:
+        raise ValueError(f'PR readiness stopped: {exc}') from exc
+
+
+def _publish_ready(repo, lane, record, check_body):
+    policy = repo_policy()
+    config = policy.settings(repo, required=True)
+    head = record['judged_commit']
+    if (record.get('verdict') != 'ok' or record.get('review_verdict') != 'ok' or not record.get('done')
+            or not record.get('acceptance', {}).get('passed')
+            or record['acceptance'].get('commit') != head):
+        raise ValueError('PR readiness requires reviewer ok and passing acceptance at the judged head')
+    issues, actual = gather_issues(repo, lane)
+    if issues or actual != head:
+        raise ValueError(f'lane is not ready at the checked head: {issues}')
+    checked = main([lane, '--repo', str(repo), '--check-only'])
+    if checked == EXIT_CANDIDATE:
+        # No PR: the round completes and the controller's own check-only
+        # sends the lane back to rejoin main (docs/specs/controller.md item 3).
+        return None
+    if checked != 0:
+        raise ValueError('integrate --check-only must succeed against current main')
+    publication_ready(repo, config, head)
+    branch = f'lane/{lane}'
+    if git(repo, 'rev-parse', 'refs/heads/' + branch).strip() != head:
+        raise ValueError('lane branch moved after readiness checks')
+    registry = _load('registry')
+    entry = registry.find(registry.registry_path(repo), lane)
+    contract = _load('contract').load(repo / entry.contract)
+    body = pr_body(repo, lane, entry, contract, record, head, config)
+    prs = gh_json(repo, 'api', '--method', 'GET', f"repos/{config['repository']}/pulls",
+                  '-f', 'state=open', '-f', f"head={config['repository'].split('/')[0]}:{branch}",
+                  '-f', f"base={config['main_branch']}")
+    if len(prs) > 1:
+        raise ValueError('multiple open PRs for the ready lane')
+    pr = prs[0] if prs else None
+    # An open PR from an earlier head carries that head's body; only an
+    # identical body (an idempotent retry) skips the reviewer's check.
+    if pr is None or pr.get('body') != body:
+        if check_body is None:
+            raise ValueError('the PR body needs the read-only reviewer check before readiness')
+        check_body(body)
+    policy.publication_scan(repo, [head])
+    git(repo, 'push', config['remote'], f'{head}:refs/heads/{branch}')
+    # Recheck the remote branch before attaching a result or opening the PR.
+    if git(repo, 'ls-remote', '--exit-code', config['remote'], 'refs/heads/' + branch).split()[0] != head:
+        raise ValueError('pushed head differs from checked head')
+    gh_json(repo, 'api', f"repos/{config['repository']}/statuses/{head}", '-f', 'state=success',
+            '-f', 'context=farm/acceptance', '-f', 'description=Farm review and acceptance passed')
+    if pr is None:
+        pr = gh_json(repo, 'api', f"repos/{config['repository']}/pulls", '-f',
+                     f'title=Land lane {lane}', '-f', f'head={branch}', '-f',
+                     f"base={config['main_branch']}", '-f', f'body={body}')
+    elif pr.get('body') != body:
+        pr = gh_json(repo, 'api', '--method', 'PATCH',
+                     f"repos/{config['repository']}/pulls/{pr['number']}", '-f', f'body={body}')
+    pr_identity(pr, config, lane, head, pr['number'])
+    result = dict(lane=lane, repository=config['repository'], number=pr['number'],
+                  head=head, url=pr['html_url'], stage='ready')
+    path = pr_journal(repo, lane)
+    # Retain the merge-attempt journal on an idempotent readiness retry.
+    if path.exists():
+        old = json.loads(path.read_text())
+        if old['head'] == head and old['number'] == result['number']:
+            result = {**old, **result}
+    save_pr_journal(path, result)
+    return result
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1007,6 +1479,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", default=".")
     parser.add_argument("--check-only", action="store_true",
                         help="report and stop; do not mint or merge")
+    parser.add_argument("--pr", type=int, help="exact ready PR number for owner-authorized landing")
     parser.add_argument("--owner-approved", action="store_true",
                         help="controller attests that the owner approved this landing")
     parser.add_argument("--owner-input", help="answered LANDING item in the Human Input Queue")
@@ -1022,8 +1495,19 @@ def main(argv: list[str] | None = None) -> int:
         head, commit = args.finish_landed.split(":", 1)
         return finish_landing(repo, args.lane, head, args, commit)
 
+    try:
+        policy = repo_policy()
+        config = policy.settings(repo)
+    except ValueError as exc:
+        return refuse(args.lane, [str(exc)])
     if not args.check_only:
-        result = land(repo, args.lane, args)
+        if config:
+            with integration_lock(repo) as holder:
+                if holder is not None:
+                    return EXIT_BUSY
+                result = pr_land(repo, args.lane, args)
+        else:
+            result = land(repo, args.lane, args)
         if result == EXIT_READY:
             _trigger_controller(repo)
         return result
@@ -1032,7 +1516,7 @@ def main(argv: list[str] | None = None) -> int:
     if issues:
         return refuse(args.lane, issues)
     assert head is not None
-    main = main_head(repo)
+    main = git(repo, 'rev-parse', 'refs/heads/' + config['main_branch']).strip() if config else main_head(repo)
     if is_landed(repo, main, head):
         return already_landed(args.lane, head, main)
     try:
@@ -1043,6 +1527,11 @@ def main(argv: list[str] | None = None) -> int:
         return combine_refused(repo, args.lane, built)
     _, commit = built
     try:
+        if config:
+            policy.evaluate(repo, main, commit, config)
+        # Earlier rows' acceptance only (docs/specs/controller.md landing
+        # preparation): the lane's own acceptance on the merge is rerun when
+        # it lands, against the base it then lands on.
         earlier = earlier_acceptance(repo, args.lane, main, changed_paths(repo, main, commit))
         if earlier:
             results, integrity = run_acceptance(repo, commit, earlier)
@@ -1053,6 +1542,9 @@ def main(argv: list[str] | None = None) -> int:
                 return combine_refused(repo, args.lane, "earlier acceptance failed: " + ", ".join(failed))
     except (ValueError, OSError, KeyError) as exc:
         return refuse(args.lane, [f"earlier acceptance: {exc}"])
+    if config:
+        print(f'integrate: {args.lane} {head} passes candidate checks against current main {main}')
+        return EXIT_READY
     if is_stale(repo, main, head):
         base = subprocess.run(("git", "-C", str(repo), "merge-base", main, head),
                               capture_output=True, text=True).stdout.strip()

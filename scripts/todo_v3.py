@@ -870,10 +870,31 @@ def reopen_unwaited(rows: list[dict], records: list[dict], withdrawn: list[dict]
     return reopened
 
 
+def main_ref(root: Path) -> str:
+    """Main's ref as `.agent-harness.json` configures it."""
+    try:
+        import repo_policy
+    except ImportError:
+        # A copy of this tool outside agent-harness (as the notification hook's
+        # acceptance makes) reads plain `main`, unless the repository holds the
+        # setting that only repo_policy.py can interpret: then fail closed.
+        if ((root / ".agent-harness.json").exists()
+                or git(root, "ls-files", "--", ".agent-harness.json", check=False).stdout.strip()
+                or not git(root, "cat-file", "-e", "HEAD:.agent-harness.json", check=False).returncode
+                or not git(root, "cat-file", "-e", "refs/heads/main:.agent-harness.json", check=False).returncode):
+            raise V3Error("repository setting needs scripts/repo_policy.py, which is missing")
+        return "refs/heads/main"
+    try:
+        return repo_policy.main_ref(root)
+    except repo_policy.PolicyError as error:
+        # A missing or invalid setting fails closed as this tool's refusal.
+        raise V3Error(str(error)) from error
+
+
 def lane_records(root: Path, issues: list[str] | None = None) -> list[dict]:
     # Opening a lane commits its registration on main after the lane branch
     # was cut. A worker checkout therefore need not contain its own entry.
-    main = git(root, "show", "refs/heads/main:contracts/lanes.jsonl", check=False)
+    main = git(root, "show", f"{main_ref(root)}:contracts/lanes.jsonl", check=False)
     if main.returncode == 0:
         text = main.stdout.decode("utf-8", "replace")
     else:
@@ -1164,7 +1185,7 @@ def active_contracts(root: Path) -> list[dict]:
             if not isinstance(path, str):
                 raise V3Error("contract path is not a string")
             normal_path(path)
-            main = git(root, "show", f"refs/heads/main:{path}", check=False)
+            main = git(root, "show", f"{main_ref(root)}:{path}", check=False)
             text = main.stdout.decode() if main.returncode == 0 else file_text(root, path)
             data = tomllib.loads(text)
             paths = data.get("owned_paths")
@@ -1359,7 +1380,7 @@ def validate_lane(root: Path, lane: str, rows, specs):
         raise V3Error(f"lane {lane} records no base_commit")
     # Main merged into the lane is main's change, not the lane's: judge from
     # where the lane last joined main, when that is at or after its base.
-    joined = git(root, "merge-base", head, "refs/heads/main", check=False)
+    joined = git(root, "merge-base", head, main_ref(root), check=False)
     if not joined.returncode:
         joined = joined.stdout.decode().strip()
         if not git(root, "merge-base", "--is-ancestor", base, joined, check=False).returncode:
@@ -1398,7 +1419,7 @@ def notes_only_issue(root: Path, spec: Spec) -> str | None:
     judge the meaning of Scope and Non-goals; the structural gate only grants
     workers Execution notes (sections 2.6 and 5.4).
     """
-    base = git(root, "merge-base", "HEAD", "refs/heads/main", check=False)
+    base = git(root, "merge-base", "HEAD", main_ref(root), check=False)
     if base.returncode:
         return None
     old = git(root, "show", f"{base.stdout.decode().strip()}:{spec.path}", check=False)
@@ -1430,7 +1451,7 @@ def run_acceptance(root: Path, row: dict, *, timeout=600):
 def landed(root: Path, commit: str) -> str:
     revision = git(root, "rev-parse", "--verify", f"{commit}^{{commit}}").stdout.decode().strip()
     branch = git(root, "symbolic-ref", "--short", "HEAD").stdout.decode().strip()
-    if branch != "main" or git(root, "merge-base", "--is-ancestor", revision, "HEAD", check=False).returncode:
+    if f"refs/heads/{branch}" != main_ref(root) or git(root, "merge-base", "--is-ancestor", revision, "HEAD", check=False).returncode:
         raise V3Error("reconciliation requires an integration commit already landed on main by the owner")
     return revision
 
@@ -1761,15 +1782,15 @@ def resolve_input(root: Path, identity: str, owner_words: str):
         if item.get("status") == "answered":
             if item.get("answer") != owner_words:
                 raise V3Error("answered input is retained; a changed request is a new item")
-            if item.get("type") == "ESCALATION":
-                commit_paths(root, [INPUTS], f"Answer controller escalation {identity}")
+            if item.get("type") in {"ESCALATION", "LANDING"}:
+                commit_paths(root, [INPUTS], f"Answer {item['type']} input {identity}")
             return item
         previous = (root / INPUTS).read_bytes()
         item.update(status="answered", answer=owner_words)
         atomic_write(root / INPUTS, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
-        if item.get("type") == "ESCALATION":
+        if item.get("type") in {"ESCALATION", "LANDING"}:
             try:
-                commit_paths(root, [INPUTS], f"Answer controller escalation {identity}")
+                commit_paths(root, [INPUTS], f"Answer {item['type']} input {identity}")
             except BaseException:
                 atomic_write(root / INPUTS, previous)
                 raise
@@ -2080,7 +2101,7 @@ def merged_from_main(root: Path, staged: str) -> bool:
     if head.returncode:
         return False
     tip = head.stdout.decode().strip()
-    if git(root, "merge-base", "--is-ancestor", tip, "refs/heads/main", check=False).returncode:
+    if git(root, "merge-base", "--is-ancestor", tip, main_ref(root), check=False).returncode:
         return False
     theirs = git(root, "show", f"{tip}:{QUEUE}", check=False)
     return theirs.returncode == 0 and theirs.stdout == staged.encode()
