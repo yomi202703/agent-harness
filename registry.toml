@@ -13,10 +13,6 @@ codex = "~/.agents/skills"
 codex_legacy = "~/.codex/skills"
 pi = "~/.pi/agent/skills"
 
-[skills.work-report]
-source = "skills/work-report"
-enabled = true
-
 [skills.xlsx-router]
 source = "skills/xlsx-router"
 enabled = true
