@@ -872,7 +872,18 @@ def reopen_unwaited(rows: list[dict], records: list[dict], withdrawn: list[dict]
 
 def main_ref(root: Path) -> str:
     """Main's ref as `.agent-harness.json` configures it."""
-    import repo_policy
+    try:
+        import repo_policy
+    except ImportError:
+        # A copy of this tool outside agent-harness (as the notification hook's
+        # acceptance makes) reads plain `main`, unless the repository holds the
+        # setting that only repo_policy.py can interpret: then fail closed.
+        if ((root / ".agent-harness.json").exists()
+                or git(root, "ls-files", "--", ".agent-harness.json", check=False).stdout.strip()
+                or not git(root, "cat-file", "-e", "HEAD:.agent-harness.json", check=False).returncode
+                or not git(root, "cat-file", "-e", "refs/heads/main:.agent-harness.json", check=False).returncode):
+            raise V3Error("repository setting needs scripts/repo_policy.py, which is missing")
+        return "refs/heads/main"
     try:
         return repo_policy.main_ref(root)
     except repo_policy.PolicyError as error:
