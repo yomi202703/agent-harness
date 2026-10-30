@@ -22,4 +22,4 @@ paths = [
   "~/Projects/TDF/structured/scripts/build_single.py",  # leak-ok
 ]
 created = "2026-08-04"
-reason = "Paths are absolute because the hook matches on the absolute file_path it is handed. Both files emit their page as ui.BASE_CSS + their own block, and the body rule that carries word-break:auto-phrase lives in structured/scripts/ui.py (which passes). The rule is satisfied in the shipped HTML; the check is per-file and cannot see the concatenation."
+reason = "Paths start with ~ for the home directory; the hook expands it and matches on the absolute file_path it is handed. Both files emit their page as ui.BASE_CSS + their own block, and the body rule that carries word-break:auto-phrase lives in structured/scripts/ui.py (which passes). The rule is satisfied in the shipped HTML; the check is per-file and cannot see the concatenation."

@@ -654,3 +654,11 @@ def test_a_left_behind_takes_the_owners_own_words(monkeypatch):
                 [{'item_id': '5:1', 'text': 'free'}]):
         with pytest.raises(rnd.Refusal):
             rnd.approach_entries(args, bad, [], {})
+
+
+def test_a_suppression_path_written_from_home_matches_the_absolute_path():
+    guard = load('harness/design-guard/visual_guard.py', 'visual_guard_home')
+    entries = [{"rule": "r", "paths": ["~/Projects/x/page.py"]}]
+    absolute = os.path.join(os.path.expanduser("~"), "Projects/x/page.py")
+    kept, dropped = guard.apply_suppressions([("r", "m")], absolute, entries)
+    assert (kept, dropped) == ([], [("r", "m")])

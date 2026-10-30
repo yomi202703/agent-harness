@@ -24,6 +24,7 @@ decision record citing the old number stays followable.
     from visual_guard import scan
     scan(source_text, "page.html") -> [("rule-id", "..."), ...]
 """
+import os
 import pathlib
 import re
 import sys
@@ -214,10 +215,13 @@ def load_suppressions(path: pathlib.Path = SUPPRESS_FILE) -> list:
 
 def apply_suppressions(problems: list, path: str, entries: list):
     """(kept, dropped). A record matches when both its rule and one of its
-    paths match; a rule alone is not enough."""
+    paths match; a rule alone is not enough. A path may start with `~`,
+    which stands for the home directory."""
     kept, dropped = [], []
     for rule, message in problems:
-        hit = any(e["rule"] == rule and path in e.get("paths", []) for e in entries)
+        hit = any(e["rule"] == rule
+                  and path in [os.path.expanduser(p) for p in e.get("paths", [])]
+                  for e in entries)
         (dropped if hit else kept).append((rule, message))
     return kept, dropped
 
