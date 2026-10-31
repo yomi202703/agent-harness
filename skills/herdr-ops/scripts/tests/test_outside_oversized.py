@@ -158,3 +158,38 @@ def test_changed_file_whose_diff_cannot_fit_is_listed(monkeypatch, tmp_path, rep
     text = calls[0][0]
     assert 'UNAVAILABLE data.txt' in text and '+after' in text and 'new-0000000' not in text
     assert 'data.txt' in summary['omitted']
+
+
+@pytest.mark.parametrize('client', ['codex', 'opus'])
+def test_changed_files_whose_combined_diff_cannot_fit_are_listed(monkeypatch, tmp_path, repository, client):
+    repo = repository
+    base = commit(repo)
+    (repo / 'a.txt').write_text(('a' * 70 + '\n') * 8500)
+    (repo / 'b.txt').write_text(('b' * 70 + '\n') * 8500)
+    (repo / 'change.txt').write_text('after\n')
+    head = commit(repo)
+    calls, _, summary = run_check(monkeypatch, tmp_path, repo, base, head, client, [DONE])
+    text = calls[0][0]
+    assert '+after' in text and 'UNAVAILABLE ' in text
+    assert {'a.txt', 'b.txt'} & set(summary['omitted'])
+
+
+def test_unavailable_notice_turn_keeps_conversation_budget(monkeypatch, tmp_path, repository):
+    repo = repository
+    (repo / 'large.txt').write_text('LARGE-MARK' + 'x' * 1_100_000)
+    (repo / 'fit.txt').write_text('y' * 300_000)
+    base = commit(repo)
+    (repo / 'change.txt').write_text('after\n')
+    head = commit(repo)
+    header, _, _ = O.material_sections(repo, base, head, 'row', '')
+    first = len(O.prompt(header + '\n\nEND OF MATERIAL.').encode())
+    notice_turns = []
+    for slack in range(1000, 12000, 1000):
+        need = {'complete': False, 'findings': [], 'need': ['large.txt', 'fit.txt']}
+        directory = tmp_path / f'slack-{slack}'
+        directory.mkdir()
+        _, journal, _ = run_check(monkeypatch, directory, repo, base, head, 'codex', [need, DONE, DONE, DONE],
+                                  header_extra='\n' + 'h' * (O.CONVERSATION_BUDGET_BYTES - slack - first))
+        assert all(c['bytes'] <= O.CONVERSATION_BUDGET_BYTES for c in journal['conversations']), slack
+        notice_turns.append(len(journal['conversations'][0]['turns']) > 1)
+    assert any(notice_turns) and not all(notice_turns)
