@@ -76,3 +76,6 @@ When this work is finished, `run_exec` passes `-` as the prompt argument on both
 - Added six regression cases in `test_prompt_stdin.py`; before the fix, both 1.5 MiB process cases reproduced `[Errno 7] Argument list too long`. After the fix, both processes received all 1572864 bytes, including Unicode and CRLF, through EOF. RED/GREEN evidence is recorded in the test directory's `EVIDENCE.jsonl`.
 - Existing checks changed with the transport: the codex-ops cwd guard's fake runner (`test_guard.py`) only gained the `input` parameter, its assertions unchanged; the herdr-ops outside-check guard (`test_guards.py::test_even_outside_check_resumes_without_shell_and_supplies_whole_material`) now asserts `argv[-1] == '-'` and reads the prompt from `input`; the fake codex in `docs/specs/inv-outside-codex4.md` Acceptance now asserts `a[-1]=='-'` and reads the prompt from stdin.
 - `python3 scripts/todo_v3.py acceptance --row t-ah-20261031-153526` ran the Acceptance command successfully: 13 passed.
+
+Reconciliation 3e525ff1b191b5e8c5bae83ed5760599078bd688 t-ah-20261031-153526 DONE: Landed PR #1 for 153526-1 at 500c316084b447a90a2e82ed2de3d997666c9b79
+
