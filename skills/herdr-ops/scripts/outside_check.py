@@ -19,8 +19,9 @@ fresh conversations that repeat shared context. Every split must finish;
 identical final findings combine once. Repeated material requests stop the
 check. A file that cannot fit whole with shared context is answered unavailable,
 with its UTF-8 byte size and the budget, rather than sent or truncated. Changed
-files follow the same rule, including their own and combined diffs. Each conversation gets the
-whole --timeout-ms.
+files follow the same rule for their text and own diff; own diffs that fit alone
+but not together move whole out of the shared diff into packed material. Each
+conversation gets the whole --timeout-ms.
 
 Opus gets the row, authority, named documents and a short-context diff over
 stdin, reads the rest itself, and resumes with identical tool limits. Its
@@ -156,26 +157,38 @@ def material_sections(worktree, base, commit, row, unit, reads=False):
                     for path in changed if path not in deleted
                     for body in [show(worktree, commit, path)] if body is not None}
     omitted = ({authority_path: parts[1]} if parts[1].startswith("UNAVAILABLE ") else {})
+
+    def own_section(path):
+        return f"DIFF {base}..{commit} FOR {path} (whole; moved out of the shared diff):\n{changed_text[path][1]}"
+
     while True:
         shared = "\n\n".join(parts + list(omitted.values()))
-        newly_omitted = {path: oversized_notice(path, body) for path, (body, own_diff) in changed_text.items()
+        newly_omitted = {path: oversized_notice(path, body) for path, (body, _) in changed_text.items()
                          if path not in omitted
-                         and not all(file_fits(shared, f"CHANGED FILE {path}:\n{text}", reads=reads)
-                                     for text in (body, own_diff))}
-        diff = git(worktree, *diff_args, ".", *(f":(top,literal,exclude){path}"
-                                               for path in {**omitted, **newly_omitted}))
-        kept = [path for path in changed_text if path not in omitted and path not in newly_omitted]
-        # The combined diff repeats in every conversation; files that each fit
-        # alone may not fit together. Omit the largest own diff until it does.
-        if not newly_omitted and kept and not file_fits(
-                "\n\n".join(parts + list(omitted.values())), f"DIFF {base}..{commit}:\n" + diff, reads=reads):
-            largest = max(kept, key=lambda path: len(changed_text[path][1].encode("utf-8")))
-            newly_omitted = {largest: oversized_notice(largest, changed_text[largest][0])}
+                         and not all(file_fits(shared, text, reads=reads)
+                                     for text in (f"CHANGED FILE {path}:\n{body}", own_section(path)))}
         if not newly_omitted:
             break
         omitted.update(newly_omitted)
-    parts.append(f"DIFF {base}..{commit}:\n" + diff)
+    # The combined diff repeats in every conversation; files that each fit
+    # alone may not fit together. Move the largest own diffs, whole, out of
+    # the shared diff into packed material until the rest fits beside them.
+    moved = []
+    while True:
+        diff = git(worktree, *diff_args, ".", *(f":(top,literal,exclude){path}" for path in [*omitted, *moved]))
+        combined = f"DIFF {base}..{commit}:\n" + diff
+        if file_fits(shared, combined, reads=reads) and (
+                reads or all(file_fits(shared + "\n\n" + combined, own_section(path)) for path in moved)):
+            break
+        remaining = [path for path in changed_text if path not in omitted and path not in moved]
+        if not remaining:
+            break
+        moved.append(max(remaining, key=lambda path: len(changed_text[path][1].encode("utf-8"))))
+    parts.append(combined)
     parts.extend(omitted.values())
+    if moved and reads:
+        parts.append("DIFFS NOT IN THE SHARED DIFF (they do not fit together; read these changed files "
+                     "in your working directory):\n" + "\n".join(moved))
     if deleted:
         parts.append("DELETED FILES (names only; judge the state after the change):\n"
                      + "\n".join(sorted(deleted)))
@@ -222,6 +235,8 @@ def material_sections(worktree, base, commit, row, unit, reads=False):
             section = oversized_notice(path, body)
             omitted[path] = section
         files.append(section)
+    # After the documents, so initial_paths still pairs with them in order.
+    files.extend(own_section(path) for path in moved)
     return "\n\n".join(parts), files, {"changed": changed, "related": [], "omitted": list(omitted),
                                          "initial_paths": [authority_path, *documents]}
 

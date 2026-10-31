@@ -161,17 +161,23 @@ def test_changed_file_whose_diff_cannot_fit_is_listed(monkeypatch, tmp_path, rep
 
 
 @pytest.mark.parametrize('client', ['codex', 'opus'])
-def test_changed_files_whose_combined_diff_cannot_fit_are_listed(monkeypatch, tmp_path, repository, client):
+def test_changed_files_whose_combined_diff_cannot_fit_stay_whole(monkeypatch, tmp_path, repository, client):
     repo = repository
     base = commit(repo)
-    (repo / 'a.txt').write_text(('a' * 70 + '\n') * 8500)
-    (repo / 'b.txt').write_text(('b' * 70 + '\n') * 8500)
+    (repo / 'a.txt').write_text('A-START\n' + ('a' * 70 + '\n') * 8500 + 'A-END\n')
+    (repo / 'b.txt').write_text('B-START\n' + ('b' * 70 + '\n') * 8500 + 'B-END\n')
     (repo / 'change.txt').write_text('after\n')
     head = commit(repo)
-    calls, _, summary = run_check(monkeypatch, tmp_path, repo, base, head, client, [DONE])
-    text = calls[0][0]
-    assert '+after' in text and 'UNAVAILABLE ' in text
-    assert {'a.txt', 'b.txt'} & set(summary['omitted'])
+    calls, _, summary = run_check(monkeypatch, tmp_path, repo, base, head, client, [DONE] * 4)
+    text = '\n'.join(call[0] for call in calls)
+    assert '+after' in calls[0][0] and summary['omitted'] == []
+    assert 'UNAVAILABLE a.txt' not in text and 'UNAVAILABLE b.txt' not in text
+    if client == 'codex':
+        assert len(calls) == 2
+        for mark in ('a', 'b'):
+            assert f'+{mark.upper()}-START\n' + (f'+{mark * 70}\n') * 8500 + f'+{mark.upper()}-END\n' in text
+    else:
+        assert 'DIFFS NOT IN THE SHARED DIFF' in calls[0][0]
 
 
 def test_unavailable_notice_turn_keeps_conversation_budget(monkeypatch, tmp_path, repository):
