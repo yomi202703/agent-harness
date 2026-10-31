@@ -148,8 +148,6 @@ def material_sections(worktree, base, commit, row, unit, reads=False):
     deleted = set(git(worktree, "diff", "--name-only", "--no-renames", "--diff-filter=D", f"{base}..{commit}").splitlines())
     parts = ["ROW:\n" + json.dumps(matches[0], ensure_ascii=False, indent=1),
              f"AUTHORITY ({authority_path}):\n" + decision]
-    if not file_fits(parts[0], parts[1], reads=reads):
-        parts[1] = oversized_notice(authority_path, decision)
     if reads:
         parts.append("CHANGED FILES (read their full text at the judged commit in your working directory):\n"
                      + "\n".join(changed))
@@ -160,7 +158,7 @@ def material_sections(worktree, base, commit, row, unit, reads=False):
     changed_text = {path: (body, git(worktree, *diff_args, f":(top,literal){path}"))
                     for path in changed if path not in deleted
                     for body in [show(worktree, commit, path)] if body is not None}
-    omitted = ({authority_path: parts[1]} if parts[1].startswith("UNAVAILABLE ") else {})
+    omitted = {}
     # Every header section counts in each fit check below, the deleted names too.
     tail = (["DELETED FILES (names only; judge the state after the change):\n" + "\n".join(sorted(deleted))]
             if deleted else [])
@@ -168,8 +166,18 @@ def material_sections(worktree, base, commit, row, unit, reads=False):
     def own_section(path):
         return f"DIFF {base}..{commit} FOR {path} (whole; moved out of the shared diff):\n{changed_text[path][1]}"
 
+    def notices():
+        # An unavailable authority stands in parts[1]; list it once.
+        return [section for section in omitted.values() if section != parts[1]]
+
+    def omit_authority():
+        parts[1] = omitted[authority_path] = oversized_notice(authority_path, decision)
+
     while True:
-        shared = "\n\n".join(parts + list(omitted.values()) + tail)
+        if (not parts[1].startswith("UNAVAILABLE ")
+                and not file_fits("\n\n".join([parts[0], *parts[2:], *notices(), *tail]), parts[1], reads=reads)):
+            omit_authority()
+        shared = "\n\n".join(parts + notices() + tail)
         newly_omitted = {path: oversized_notice(path, body) for path, (body, _) in changed_text.items()
                          if path not in omitted
                          and not all(file_fits(shared, text, reads=reads)
@@ -184,7 +192,7 @@ def material_sections(worktree, base, commit, row, unit, reads=False):
     moved = []
     while True:
         diff = git(worktree, *diff_args, ".", *(f":(top,literal,exclude){path}" for path in [*omitted, *moved]))
-        sections = [f"DIFF {base}..{commit}:\n" + diff, *omitted.values()]
+        sections = [f"DIFF {base}..{commit}:\n" + diff, *notices()]
         if moved and reads:
             sections.append("DIFFS NOT IN THE SHARED DIFF (they do not fit together; read these changed files "
                             "in your working directory):\n" + "\n".join(moved))
@@ -198,6 +206,10 @@ def material_sections(worktree, base, commit, row, unit, reads=False):
         elif unfit:
             omitted.update((path, oversized_notice(path, changed_text[path][0])) for path in unfit)
             moved = [path for path in moved if path not in unfit]
+        elif not parts[1].startswith("UNAVAILABLE "):
+            # Nothing is left to move: the authority cannot fit beside the
+            # header and is listed instead of overflowing every conversation.
+            omit_authority()
         else:
             break
     parts += sections + tail
@@ -645,11 +657,16 @@ def rally(client, args, header, files, summary, out_dir, result):
                 # Unavailable answers belong to the asking conversation even
                 # when its remaining budget forces other files into a split;
                 # NOTICE_RESERVE_BYTES keeps room for them. Defer those files
-                # until the notice has been answered.
-                if unavailable:
+                # until the notice has been answered. Notices that cannot fit
+                # in what remains (a long batch, or earlier notice turns that
+                # spent the reserve) travel with the split instead of
+                # overflowing the conversation.
+                notice = ("FURTHER MATERIAL (same judged commit):\n\n" + "\n\n".join(unavailable.values())
+                          + "\n\nOther requested material, if any, follows separately.\n\nEND OF FURTHER MATERIAL.")
+                if (unavailable and record["bytes"] + len(prompt(notice).encode()) + answer_bytes
+                        <= CONVERSATION_BUDGET_BYTES):
                     deferred = [pair for pair in pairs if pair[0] not in unavailable]
-                    text = ("FURTHER MATERIAL (same judged commit):\n\n" + "\n\n".join(unavailable.values())
-                            + "\n\nOther requested material, if any, follows separately.\n\nEND OF FURTHER MATERIAL.")
+                    text = notice
                     supplied_paths = list(unavailable)
                     turn["answered_unavailable"] = unavailable
                     save()
@@ -666,6 +683,8 @@ def rally(client, args, header, files, summary, out_dir, result):
                 pieces = material_parts(split_context, sections)
                 record["split"] = {"reason": "conversation_budget", "parts": len(pieces), "paths": paths,
                                    "complete": False}
+                if unavailable:
+                    record["split"]["answered_unavailable"] = unavailable
                 for piece in pieces:
                     # The shared context repeats the authority in every part.
                     received = [summary["initial_paths"][0],
