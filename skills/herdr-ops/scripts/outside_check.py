@@ -17,8 +17,9 @@ First messages pack to FIRST_MESSAGE_TARGET_BYTES. The conversation budget
 counts UTF-8 prompt and answer bytes; whole material exceeding it splits into
 fresh conversations that repeat shared context. Every split must finish;
 identical final findings combine once. Repeated material requests stop the
-check. A file that cannot fit whole with shared context is answered unavailable,
-with its UTF-8 byte size and the budget, rather than sent or truncated. Changed
+check. A file that cannot fit whole with shared context, leaving NOTICE_RESERVE_BYTES,
+is answered unavailable in the conversation that asked, with its UTF-8 byte size
+and the budget, rather than sent or truncated. Changed
 files follow the same rule for their text and own diff; own diffs that fit alone
 but not together move whole out of the shared diff into packed material. Each
 conversation gets the whole --timeout-ms.
@@ -62,6 +63,9 @@ CONVERSATION_BUDGET_BYTES = 1_000_000
 # A first message packs to half the budget, leaving the rest of the
 # conversation for its answers and further material.
 FIRST_MESSAGE_TARGET_BYTES = CONVERSATION_BUDGET_BYTES // 2
+# Material leaves this much of the budget for the asking conversation's
+# unavailable notices, which are answered there and never moved to a split.
+NOTICE_RESERVE_BYTES = 16_384
 OPUS_TOOLS = "WebSearch,WebFetch,Read,Glob"
 # Read and Glob are allowed by default inside the working directory only;
 # dontAsk refuses every path outside it (measured 2026-10-24).
@@ -157,12 +161,15 @@ def material_sections(worktree, base, commit, row, unit, reads=False):
                     for path in changed if path not in deleted
                     for body in [show(worktree, commit, path)] if body is not None}
     omitted = ({authority_path: parts[1]} if parts[1].startswith("UNAVAILABLE ") else {})
+    # Every header section counts in each fit check below, the deleted names too.
+    tail = (["DELETED FILES (names only; judge the state after the change):\n" + "\n".join(sorted(deleted))]
+            if deleted else [])
 
     def own_section(path):
         return f"DIFF {base}..{commit} FOR {path} (whole; moved out of the shared diff):\n{changed_text[path][1]}"
 
     while True:
-        shared = "\n\n".join(parts + list(omitted.values()))
+        shared = "\n\n".join(parts + list(omitted.values()) + tail)
         newly_omitted = {path: oversized_notice(path, body) for path, (body, _) in changed_text.items()
                          if path not in omitted
                          and not all(file_fits(shared, text, reads=reads)
@@ -173,25 +180,27 @@ def material_sections(worktree, base, commit, row, unit, reads=False):
     # The combined diff repeats in every conversation; files that each fit
     # alone may not fit together. Move the largest own diffs, whole, out of
     # the shared diff into packed material until the rest fits beside them.
+    # A moved diff that still cannot fit beside the final header is oversized.
     moved = []
     while True:
         diff = git(worktree, *diff_args, ".", *(f":(top,literal,exclude){path}" for path in [*omitted, *moved]))
-        combined = f"DIFF {base}..{commit}:\n" + diff
-        if file_fits(shared, combined, reads=reads) and (
-                reads or all(file_fits(shared + "\n\n" + combined, own_section(path)) for path in moved)):
+        sections = [f"DIFF {base}..{commit}:\n" + diff, *omitted.values()]
+        if moved and reads:
+            sections.append("DIFFS NOT IN THE SHARED DIFF (they do not fit together; read these changed files "
+                            "in your working directory):\n" + "\n".join(moved))
+        header = "\n\n".join(parts + sections + tail)
+        unfit = [path for path in moved if not reads and not file_fits(header, own_section(path))]
+        if file_fits(header, "", reads=reads) and not unfit:
             break
         remaining = [path for path in changed_text if path not in omitted and path not in moved]
-        if not remaining:
+        if remaining:
+            moved.append(max(remaining, key=lambda path: len(changed_text[path][1].encode("utf-8"))))
+        elif unfit:
+            omitted.update((path, oversized_notice(path, changed_text[path][0])) for path in unfit)
+            moved = [path for path in moved if path not in unfit]
+        else:
             break
-        moved.append(max(remaining, key=lambda path: len(changed_text[path][1].encode("utf-8"))))
-    parts.append(combined)
-    parts.extend(omitted.values())
-    if moved and reads:
-        parts.append("DIFFS NOT IN THE SHARED DIFF (they do not fit together; read these changed files "
-                     "in your working directory):\n" + "\n".join(moved))
-    if deleted:
-        parts.append("DELETED FILES (names only; judge the state after the change):\n"
-                     + "\n".join(sorted(deleted)))
+    parts += sections + tail
     # Include the decision when a legacy authority or explicit unit names it,
     # and documents explicitly referenced by that authority. Full source files
     # and callers are collected only when the checker asks for them.
@@ -302,9 +311,10 @@ MATERIAL_END = "END OF MATERIAL."
 
 
 def file_fits(header, section, *, reads=False):
-    """Can one whole file fit with context, including split framing?"""
+    """Can one whole file fit with context, split framing and the notice reserve?"""
     text = "\n\n".join([part_note(999, 999), header, section, part_end(999, 999)])
-    return len(prompt(text, reads=reads).encode("utf-8")) <= CONVERSATION_BUDGET_BYTES
+    return (len(prompt(text, reads=reads).encode("utf-8")) + NOTICE_RESERVE_BYTES
+            <= CONVERSATION_BUDGET_BYTES)
 
 
 def oversized_notice(path, body):
@@ -625,7 +635,7 @@ def rally(client, args, header, files, summary, out_dir, result):
                 # largest answer so far for it.
                 answer_bytes = max(t["response_bytes"] for t in record["turns"])
                 if (client == "opus" or record["bytes"] + len(prompt(followup).encode()) + answer_bytes
-                        <= CONVERSATION_BUDGET_BYTES):
+                        + NOTICE_RESERVE_BYTES <= CONVERSATION_BUDGET_BYTES):
                     text = followup
                     supplied_paths = paths
                     if unavailable:
@@ -633,16 +643,13 @@ def rally(client, args, header, files, summary, out_dir, result):
                     save()
                     continue
                 # Unavailable answers belong to the asking conversation even
-                # when its remaining budget forces other files into a split.
-                # Defer those files until the notice has actually been answered.
-                # When even the notices cannot fit, they go to the split below.
-                notice = ("FURTHER MATERIAL (same judged commit):\n\n"
-                          + "\n\n".join(unavailable.values())
-                          + "\n\nOther requested material, if any, follows separately.\n\nEND OF FURTHER MATERIAL.")
-                if unavailable and (record["bytes"] + len(prompt(notice).encode()) + answer_bytes
-                                    <= CONVERSATION_BUDGET_BYTES):
+                # when its remaining budget forces other files into a split;
+                # NOTICE_RESERVE_BYTES keeps room for them. Defer those files
+                # until the notice has been answered.
+                if unavailable:
                     deferred = [pair for pair in pairs if pair[0] not in unavailable]
-                    text = notice
+                    text = ("FURTHER MATERIAL (same judged commit):\n\n" + "\n\n".join(unavailable.values())
+                            + "\n\nOther requested material, if any, follows separately.\n\nEND OF FURTHER MATERIAL.")
                     supplied_paths = list(unavailable)
                     turn["answered_unavailable"] = unavailable
                     save()
@@ -659,9 +666,6 @@ def rally(client, args, header, files, summary, out_dir, result):
                 pieces = material_parts(split_context, sections)
                 record["split"] = {"reason": "conversation_budget", "parts": len(pieces), "paths": paths,
                                    "complete": False}
-                if unavailable:
-                    # Not even the notices fit here; the split parts answer them.
-                    record["split"]["answered_unavailable"] = unavailable
                 for piece in pieces:
                     # The shared context repeats the authority in every part.
                     received = [summary["initial_paths"][0],

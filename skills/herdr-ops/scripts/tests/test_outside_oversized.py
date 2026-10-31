@@ -180,27 +180,45 @@ def test_changed_files_whose_combined_diff_cannot_fit_stay_whole(monkeypatch, tm
         assert 'DIFFS NOT IN THE SHARED DIFF' in calls[0][0]
 
 
-def test_unavailable_notice_turn_keeps_conversation_budget(monkeypatch, tmp_path, repository):
+def test_unavailable_notice_is_answered_in_the_asking_conversation_within_budget(monkeypatch, tmp_path, repository):
     repo = repository
     (repo / 'large.txt').write_text('LARGE-MARK' + 'x' * 1_100_000)
-    (repo / 'fit.txt').write_text('y' * 300_000)
     base = commit(repo)
     (repo / 'change.txt').write_text('after\n')
     head = commit(repo)
     header, _, _ = O.material_sections(repo, base, head, 'row', '')
     first = len(O.prompt(header + '\n\nEND OF MATERIAL.').encode())
-    notice_turns = []
-    for slack in range(1000, 12000, 1000):
-        need = {'complete': False, 'findings': [], 'need': ['large.txt', 'fit.txt']}
+    fill = {'complete': False, 'findings': [], 'need': ['fill.txt']}
+    large = {'complete': False, 'findings': [], 'need': ['large.txt']}
+    answer = len(json.dumps(fill))
+    frame = len(O.prompt(f'FURTHER MATERIAL (same judged commit):\n\nREQUESTED FILE fill.txt (full text at {head}):\n'
+                         '\n\nEND OF FURTHER MATERIAL.').encode())
+    for slack in (500, 1500, 4000, O.NOTICE_RESERVE_BYTES + 4000):
+        # A fill request leaves the asking conversation `slack` bytes before
+        # it asks for a file too large for any conversation.
+        (repo / 'fill.txt').write_text('f' * (O.CONVERSATION_BUDGET_BYTES - first - 2 * answer - frame - slack))
+        tip = commit(repo)
+        (repo / 'change.txt').write_text(f'after {slack}\n')
+        commit(repo)
         directory = tmp_path / f'slack-{slack}'
         directory.mkdir()
-        _, journal, _ = run_check(monkeypatch, directory, repo, base, head, 'codex', [need, DONE, DONE, DONE],
-                                  header_extra='\n' + 'h' * (O.CONVERSATION_BUDGET_BYTES - slack - first))
+        calls, journal, _ = run_check(monkeypatch, directory, repo, base, tip, 'codex', [fill, large, DONE, DONE])
         assert all(c['bytes'] <= O.CONVERSATION_BUDGET_BYTES for c in journal['conversations']), slack
-        asking = journal['conversations'][0]
-        notice_turns.append(len(asking['turns']) > 1)
-        # The record names where the notice was actually delivered.
-        recorded = ('answered_unavailable' in asking['turns'][0],
-                    'answered_unavailable' in asking.get('split', {}))
-        assert recorded == ((True, False) if notice_turns[-1] else (False, True)), slack
-    assert any(notice_turns) and not all(notice_turns)
+        asked = [index for index, call in enumerate(calls) if 'UNAVAILABLE large.txt' in call[0]]
+        assert len(asked) == 1 and calls[asked[0]][1] == calls[asked[0] - 1][1], slack
+        assert all('answered_unavailable' not in c.get('split', {}) for c in journal['conversations']), slack
+
+
+@pytest.mark.parametrize('client', ['codex', 'opus'])
+def test_deleted_file_names_count_toward_the_conversation_budget(monkeypatch, tmp_path, repository, client):
+    repo = repository
+    (repo / 'gone').mkdir()
+    for index in range(400):
+        (repo / 'gone' / (f'{index:04d}-' + 'n' * 60)).write_text('x\n')
+    base = commit(repo)
+    for path in (repo / 'gone').iterdir():
+        path.unlink()
+    (repo / 'big.txt').write_text(('b' * 70 + '\n') * 13000)
+    head = commit(repo)
+    calls, _, _ = run_check(monkeypatch, tmp_path, repo, base, head, client, [DONE] * 4)
+    assert 'DELETED FILES' in calls[0][0]
