@@ -57,6 +57,7 @@ with its path, UTF-8 byte size, budget and the reason “too large to send whole
 The requesting turn in `rally.json` records that answer in
 `answered_unavailable`; the path counts as answered for split progression and
 requesting it again is a repeat. Other requested material still proceeds.
-Oversized changed files are listed with their size and the same reason instead
-of including their text or diff in initial material. Files that fit are sent
+A changed file whose text or own diff cannot fit is oversized: it is listed
+with its size and the same reason instead of including its text or diff in
+initial material. Files that fit are sent
 whole, never truncated.

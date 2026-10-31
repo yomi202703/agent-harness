@@ -144,3 +144,17 @@ def test_unavailable_answer_stays_in_requesting_conversation_when_other_file_spl
     assert 'UNAVAILABLE large.txt' in calls[2][0] and 'LARGE-MARK' not in calls[2][0]
     assert body in calls[3][0]
     assert journal['conversations'][0]['split']['complete'] is True
+
+
+@pytest.mark.parametrize('client', ['codex', 'opus'])
+def test_changed_file_whose_diff_cannot_fit_is_listed(monkeypatch, tmp_path, repository, client):
+    repo = repository
+    (repo / 'data.txt').write_text(''.join(f'old-{i:07d}-' + 'a' * 60 + '\n' for i in range(8000)))
+    base = commit(repo)
+    (repo / 'data.txt').write_text(''.join(f'new-{i:07d}-' + 'b' * 60 + '\n' for i in range(8000)))
+    (repo / 'change.txt').write_text('after\n')
+    head = commit(repo)
+    calls, _, summary = run_check(monkeypatch, tmp_path, repo, base, head, client, [DONE])
+    text = calls[0][0]
+    assert 'UNAVAILABLE data.txt' in text and '+after' in text and 'new-0000000' not in text
+    assert 'data.txt' in summary['omitted']

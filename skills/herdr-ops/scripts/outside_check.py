@@ -150,18 +150,22 @@ def material_sections(worktree, base, commit, row, unit, reads=False):
                      + "\n".join(changed))
     # Classify files before collecting a diff: an added large file would
     # otherwise be embedded whole in the shared header of every conversation.
-    changed_text = {path: show(worktree, commit, path) for path in changed if path not in deleted}
+    # A rewrite's diff carries old and new text, so it can outgrow the file.
+    diff_args = ("diff", "--irreversible-delete", f"--unified={context}", f"{base}..{commit}", "--")
+    changed_text = {path: (body, git(worktree, *diff_args, f":(top,literal){path}"))
+                    for path in changed if path not in deleted
+                    for body in [show(worktree, commit, path)] if body is not None}
     omitted = ({authority_path: parts[1]} if parts[1].startswith("UNAVAILABLE ") else {})
     while True:
         shared = "\n\n".join(parts + list(omitted.values()))
-        newly_omitted = {path: oversized_notice(path, body) for path, body in changed_text.items()
-                         if path not in omitted and body is not None
-                         and not file_fits(shared, f"CHANGED FILE {path}:\n{body}", reads=reads)}
+        newly_omitted = {path: oversized_notice(path, body) for path, (body, own_diff) in changed_text.items()
+                         if path not in omitted
+                         and not all(file_fits(shared, f"CHANGED FILE {path}:\n{text}", reads=reads)
+                                     for text in (body, own_diff))}
         if not newly_omitted:
             break
         omitted.update(newly_omitted)
-    diff = git(worktree, "diff", "--irreversible-delete", f"--unified={context}", f"{base}..{commit}",
-               "--", ".", *(f":(top,literal,exclude){path}" for path in omitted))
+    diff = git(worktree, *diff_args, ".", *(f":(top,literal,exclude){path}" for path in omitted))
     parts.append(f"DIFF {base}..{commit}:\n" + diff)
     parts.extend(omitted.values())
     if deleted:
