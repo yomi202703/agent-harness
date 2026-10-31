@@ -440,14 +440,18 @@ def _pins(effort=EFFORT):
 
 
 def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
-              resume=None, bin="codex", home=None, profile=None):
+              resume=None, bin="codex", home=None, profile=None, prompt_stdin=False):
     """argv for `codex exec`, or `codex exec resume <id>`. Checks the version.
 
-    For a caller that runs the process itself: run it with cwd=cwd, stdin
-    closed and env=auth_env(...), then hand the result to outcome().
-    run_exec() does all of that. A caller that relocates the home passes the
-    same `home` here as to auth_env, so the argv is read against the
-    config.toml the run will load (see has_node_repl).
+    For a caller that runs the process itself: run it with cwd=cwd and
+    env=auth_env(...), then hand the result to outcome(). By default the
+    prompt is the final argv element and stdin should be closed. A caller
+    that relocates the home passes the same `home` here as to auth_env, so
+    the argv is read against the config.toml the run will load (see has_node_repl).
+
+    prompt_stdin=True puts `-` in argv instead of the prompt; the caller must
+    send the prompt as UTF-8 on stdin and close it. run_exec() uses this form
+    so large prompts do not consume the operating system's argv budget.
 
     `exec resume` takes neither --sandbox nor -C, and runs in the process cwd
     rather than the one the session opened in (measured 2026-10-03), so the
@@ -506,7 +510,7 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
     cmd += _pins() + list(DEPTH0_ARGS) + tool_args(home)
     if not resume:
         cmd += ["-C", str(cwd)]
-    cmd.append(str(prompt))
+    cmd.append("-" if prompt_stdin else str(prompt))
     return cmd
 
 
@@ -572,10 +576,10 @@ def queue_argv(thread, message, bin="codex"):
     return [bin, "queue", "--thread", thread, "--message", message]
 
 
-def _subprocess_runner(argv, *, cwd, env, timeout):
-    proc = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True,
-                          stdin=subprocess.DEVNULL, timeout=timeout, check=False)
-    return proc.returncode, proc.stdout, proc.stderr
+def _subprocess_runner(argv, *, cwd, env, timeout, input):
+    proc = subprocess.run(argv, cwd=cwd, env=env, capture_output=True,
+                          input=input, timeout=timeout, check=False)
+    return proc.returncode, proc.stdout.decode("utf-8"), proc.stderr.decode("utf-8")
 
 
 def run_exec(prompt, *, access, cwd, schema=None, resume=None, timeout=TIMEOUT,
@@ -584,8 +588,9 @@ def run_exec(prompt, *, access, cwd, schema=None, resume=None, timeout=TIMEOUT,
 
     schema is a plain JSON Schema dict; it goes through strict_schema() and
     Run.payload is the parsed answer. Without it, Run.payload is the answer
-    text. runner(argv, cwd=, env=, timeout=) -> (code, stdout, stderr) is for
-    tests.
+    text. The prompt is sent as UTF-8 bytes on stdin, which is then closed.
+    runner(argv, cwd=, env=, timeout=, input=) -> (code, stdout, stderr) is for
+    tests; input is the encoded prompt and stdout/stderr are strings.
 
     A Run means the turn completed and wrote its answer. It does not mean the
     task succeeded: a command the sandbox refused still ends in exit 0, so the
@@ -604,10 +609,10 @@ def run_exec(prompt, *, access, cwd, schema=None, resume=None, timeout=TIMEOUT,
             schema_path.write_text(json.dumps(strict_schema(schema)), encoding="utf-8")
         answer = Path(tmp) / "answer.out"
         argv = exec_argv(prompt, access=access, cwd=cwd, schema_path=schema_path,
-                         last_message_path=answer, resume=resume, bin=bin)
+                         last_message_path=answer, resume=resume, bin=bin, prompt_stdin=True)
         try:
             code, out, err = runner(argv, cwd=str(Path(cwd).resolve()), env=auth_env(env or os.environ),
-                                    timeout=timeout)
+                                    timeout=timeout, input=str(prompt).encode("utf-8"))
         except subprocess.TimeoutExpired as exc:
             raise CodexOpsError("timeout", f"no exit after {timeout}s") from exc
         return outcome(code, out, err, answer, structured=schema is not None)

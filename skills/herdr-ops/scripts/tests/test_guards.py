@@ -1641,9 +1641,11 @@ def test_even_outside_check_resumes_without_shell_and_supplies_whole_material(mo
     out = tmp_path / 'outside'
     out.mkdir()
     calls = []
+    prompts = []
 
-    def runner(argv, *, cwd, env, timeout):
+    def runner(argv, *, cwd, env, timeout, input):
         calls.append(argv)
+        prompts.append(input.decode('utf-8'))
         assert Path(cwd).name == 'codex-work' and not list(Path(cwd).iterdir())
         reply = {'complete': len(calls) > 1, 'findings': [],
                  'need': [] if len(calls) > 1 else ['z/*.txt', 'r/w.txt']}
@@ -1662,9 +1664,10 @@ def test_even_outside_check_resumes_without_shell_and_supplies_whole_material(mo
     for argv in calls:
         for required in (O.cx.NO_SHELL_ARGS, O.cx.READ_ONLY_NETWORK_ARGS):
             assert any(argv[i:i + len(required)] == list(required) for i in range(len(argv)))
-    assert 'SPEC-MARK' in calls[0][-1] and 'COMPLETE-FILE' not in calls[0][-1]
-    assert body in calls[1][-1] and 'WRONG-WORKTREE' not in calls[1][-1]
-    assert 'z/n.txt' in calls[1][-1] and 'GLOB-BODY' not in calls[1][-1]
+    assert all(argv[-1] == '-' for argv in calls)
+    assert 'SPEC-MARK' in prompts[0] and 'COMPLETE-FILE' not in prompts[0]
+    assert body in prompts[1] and 'WRONG-WORKTREE' not in prompts[1]
+    assert 'z/n.txt' in prompts[1] and 'GLOB-BODY' not in prompts[1]
     assert result['findings'] == []
     with pytest.raises(O.Incomplete, match='repeated request'):
         O.requested_sections(repo, commit, ['z/*.txt'], {'z/*.txt'})

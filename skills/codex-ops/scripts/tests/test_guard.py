@@ -44,7 +44,7 @@ def test_a_run_starts_in_the_absolute_directory_it_names(monkeypatch, tmp_path, 
     monkeypatch.chdir(tmp_path)
     seen = {}
 
-    def runner(argv, *, cwd, env, timeout):
+    def runner(argv, *, cwd, env, timeout, input):
         seen.update(argv=argv, cwd=cwd)
         raise _Captured
 
