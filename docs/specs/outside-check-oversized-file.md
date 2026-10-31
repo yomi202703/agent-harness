@@ -76,8 +76,12 @@ Implemented UTF-8 whole-file fit checks against shared conversation context.
 Oversized requests receive an unavailable answer in the asking conversation,
 recorded on the asking turn in `rally.json`; other requested files continue in
 a later turn or through splitting. Material and further turns leave
-`NOTICE_RESERVE_BYTES` (16,384) of the budget so that notice always fits in
-the asking conversation; a file fits only with that reserve left. Oversized
+`NOTICE_RESERVE_BYTES` (16,384) of the budget so that notice normally fits in
+the asking conversation; a file fits only with that reserve left. Notices
+that no longer fit in what remains (a batch longer than the reserve, or notice
+turns that spent it) travel with the split, recorded there, instead of
+overflowing. The authority is checked beside the whole header too and listed
+when it cannot fit. Oversized
 changed files, including a changed authority file, are listed with their size
 instead of including their text or diff; every fit check counts the whole
 shared header, deleted file names included. Both client prompts and the

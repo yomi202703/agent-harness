@@ -60,11 +60,15 @@ requesting it again is a repeat. Other requested material still proceeds, in a
 later turn or split when it does not fit beside the notice. Material and
 further turns leave 16,384 bytes of the budget (`NOTICE_RESERVE_BYTES`) so the
 asking conversation always has room for that notice; a file fits only with
-that reserve left.
+that reserve left. Notices that no longer fit in what remains of the asking
+conversation (a batch longer than the reserve, or earlier notice turns that
+spent it) travel with the split instead, recorded on its `split`, rather than
+overflowing the conversation.
 A changed file whose text or own diff cannot fit beside the whole shared
 header, deleted file names included, is oversized: it is listed
 with its size and the same reason instead of including its text or diff in
-initial material. When changed files that each fit cannot fit together in the
+initial material. The authority is listed the same way when it cannot fit
+beside that header. When changed files that each fit cannot fit together in the
 shared diff, the largest own diffs move out of it, each whole, into the packed
 material until the rest fits; Codex receives them across split conversations
 and Opus is told to read those files. Files that fit are sent whole, never
