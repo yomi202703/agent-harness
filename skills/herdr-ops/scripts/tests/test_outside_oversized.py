@@ -222,3 +222,75 @@ def test_deleted_file_names_count_toward_the_conversation_budget(monkeypatch, tm
     head = commit(repo)
     calls, _, _ = run_check(monkeypatch, tmp_path, repo, base, head, client, [DONE] * 4)
     assert 'DELETED FILES' in calls[0][0]
+
+
+def test_authority_that_cannot_fit_beside_the_header_is_listed(tmp_path, repository):
+    """An authority that fits beside the row alone but not beside deleted names."""
+    repo = repository
+    (repo / 'gone').mkdir()
+    for i in range(400):
+        (repo / 'gone' / (f'{i:04d}-' + 'n' * 60)).write_text('x\n')
+    base = commit(repo)
+    for p in (repo / 'gone').iterdir():
+        p.unlink()
+    over = []
+    for client in ('codex', 'opus'):
+        for size in range(O.CONVERSATION_BUDGET_BYTES - 50_000, O.CONVERSATION_BUDGET_BYTES - 15_000, 2_500):
+            (repo / 'docs/specs/check.md').write_text('# Check\n' + 'z' * size)
+            head = commit(repo)
+            reads = client == 'opus'
+            header, files, _ = O.material_sections(repo, base, head, 'row', '', reads=reads)
+            parts = (['\n\n'.join([header, *files, O.MATERIAL_END])] if reads
+                     else O.material_parts(header, files))
+            for part in parts:
+                n = len(O.prompt(part, reads=reads).encode())
+                if n > O.CONVERSATION_BUDGET_BYTES:
+                    over.append((client, size, n))
+    assert over == []
+
+
+def filled_repository(repo, need_count_pad):
+    """Filler unchanged at base so the shared header stays small."""
+    probe_base = commit(repo)
+    (repo / 'change.txt').write_text('after\n')
+    probe_head = commit(repo)
+    header, _, _ = O.material_sections(repo, probe_base, probe_head, 'row', '')
+    first = len(O.prompt(header + '\n\nEND OF MATERIAL.').encode())
+    (repo / 'change.txt').write_text('before\n')
+    fill = {'complete': False, 'findings': [], 'need': ['fill.txt']}
+    answer = len(json.dumps(fill))
+    frame = len(O.prompt(f'FURTHER MATERIAL (same judged commit):\n\nREQUESTED FILE fill.txt (full text at {probe_head}):\n'
+                         '\n\nEND OF FURTHER MATERIAL.').encode())
+    (repo / 'fill.txt').write_text('f' * (O.CONVERSATION_BUDGET_BYTES - first - 2 * answer - frame
+                                          - O.NOTICE_RESERVE_BYTES - need_count_pad))
+    base = commit(repo)
+    (repo / 'change.txt').write_text('after\n')
+    head = commit(repo)
+    return base, head, fill
+
+
+def test_notice_batch_longer_than_the_reserve_keeps_the_budget(monkeypatch, tmp_path, repository):
+    """Notices that cannot fit in the asking conversation travel with the split."""
+    repo = repository
+    paths = [f'missing/{i:04d}-' + 'm' * 80 for i in range(200)]
+    missing = {'complete': False, 'findings': [], 'need': paths}
+    base, head, fill = filled_repository(repo, len(json.dumps(missing)))
+    calls, journal, _ = run_check(monkeypatch, tmp_path, repo, base, head, 'codex', [fill, missing] + [DONE] * 4)
+    assert all(c['bytes'] <= O.CONVERSATION_BUDGET_BYTES for c in journal['conversations']), \
+        [c['bytes'] for c in journal['conversations']]
+    first = journal['conversations'][0]
+    assert 'answered_unavailable' in first['split']
+
+
+def test_successive_notice_turns_keep_the_budget(monkeypatch, tmp_path, repository):
+    """Notice turns that spend the reserve never overflow."""
+    repo = repository
+    for i in range(6):
+        (repo / f'large{i}.txt').write_text('LARGE' + 'x' * 1_100_000)
+    pad = 'p' * 5000
+    asks = [{'complete': False, 'findings': [{'severity': 'minor', 'path': 'a', 'line': 1, 'finding': pad}],
+             'need': [f'large{i}.txt']} for i in range(6)]
+    base, head, fill = filled_repository(repo, 0)
+    calls, journal, _ = run_check(monkeypatch, tmp_path, repo, base, head, 'codex', [fill, *asks] + [DONE] * 8)
+    assert all(c['bytes'] <= O.CONVERSATION_BUDGET_BYTES for c in journal['conversations']), \
+        [c['bytes'] for c in journal['conversations']]
