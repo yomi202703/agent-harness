@@ -618,8 +618,6 @@ def rally(client, args, header, files, summary, out_dir, result):
                 turn["resolved_paths"] = paths
                 unavailable = {path: section for path, section, available in pairs
                                if not available and section.startswith("UNAVAILABLE ")}
-                if unavailable:
-                    turn["answered_unavailable"] = unavailable
                 # Keep the end marker separate from the last file's text.
                 followup = ("FURTHER MATERIAL (same judged commit):\n\n" + "\n\n".join(sections)
                             + "\n\nEND OF FURTHER MATERIAL.")
@@ -630,6 +628,8 @@ def rally(client, args, header, files, summary, out_dir, result):
                         <= CONVERSATION_BUDGET_BYTES):
                     text = followup
                     supplied_paths = paths
+                    if unavailable:
+                        turn["answered_unavailable"] = unavailable
                     save()
                     continue
                 # Unavailable answers belong to the asking conversation even
@@ -644,6 +644,7 @@ def rally(client, args, header, files, summary, out_dir, result):
                     deferred = [pair for pair in pairs if pair[0] not in unavailable]
                     text = notice
                     supplied_paths = list(unavailable)
+                    turn["answered_unavailable"] = unavailable
                     save()
                     continue
                 # The budget changes the conversation, never the lane or the
@@ -658,6 +659,9 @@ def rally(client, args, header, files, summary, out_dir, result):
                 pieces = material_parts(split_context, sections)
                 record["split"] = {"reason": "conversation_budget", "parts": len(pieces), "paths": paths,
                                    "complete": False}
+                if unavailable:
+                    # Not even the notices fit here; the split parts answer them.
+                    record["split"]["answered_unavailable"] = unavailable
                 for piece in pieces:
                     # The shared context repeats the authority in every part.
                     received = [summary["initial_paths"][0],

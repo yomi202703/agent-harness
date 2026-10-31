@@ -197,5 +197,10 @@ def test_unavailable_notice_turn_keeps_conversation_budget(monkeypatch, tmp_path
         _, journal, _ = run_check(monkeypatch, directory, repo, base, head, 'codex', [need, DONE, DONE, DONE],
                                   header_extra='\n' + 'h' * (O.CONVERSATION_BUDGET_BYTES - slack - first))
         assert all(c['bytes'] <= O.CONVERSATION_BUDGET_BYTES for c in journal['conversations']), slack
-        notice_turns.append(len(journal['conversations'][0]['turns']) > 1)
+        asking = journal['conversations'][0]
+        notice_turns.append(len(asking['turns']) > 1)
+        # The record names where the notice was actually delivered.
+        recorded = ('answered_unavailable' in asking['turns'][0],
+                    'answered_unavailable' in asking.get('split', {}))
+        assert recorded == ((True, False) if notice_turns[-1] else (False, True)), slack
     assert any(notice_turns) and not all(notice_turns)
