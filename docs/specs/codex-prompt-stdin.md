@@ -69,3 +69,10 @@ When this work is finished, `run_exec` passes `-` as the prompt argument on both
 ## Acceptance
 
 `python3 -m pytest -q skills/codex-ops/scripts/tests`
+
+## Execution notes
+
+- `run_exec` uses `prompt_stdin=True` to place `-` in fresh and resumed argv and passes the exact UTF-8 prompt bytes to `subprocess.run(input=...)`, which closes stdin after writing. `exec_argv` retains prompt-in-argv behavior by default.
+- Added six regression cases in `test_prompt_stdin.py`; before the fix, both 1.5 MiB process cases reproduced `[Errno 7] Argument list too long`. After the fix, both processes received all 1572864 bytes, including Unicode and CRLF, through EOF. RED/GREEN evidence is recorded in the test directory's `EVIDENCE.jsonl`.
+- Updated only the existing cwd guard's fake runner signature to accept `input`; its assertions are unchanged.
+- `python3 scripts/todo_v3.py acceptance --row t-ah-20261031-153526` ran the Acceptance command successfully: 13 passed.
