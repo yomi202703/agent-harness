@@ -59,5 +59,6 @@ The requesting turn in `rally.json` records that answer in
 requesting it again is a repeat. Other requested material still proceeds.
 A changed file whose text or own diff cannot fit is oversized: it is listed
 with its size and the same reason instead of including its text or diff in
-initial material. Files that fit are sent
-whole, never truncated.
+initial material. When changed files that each fit cannot fit together in the
+shared diff, the largest is listed the same way until the rest fits. Files
+that fit are sent whole, never truncated.

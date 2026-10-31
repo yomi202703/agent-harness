@@ -19,7 +19,7 @@ fresh conversations that repeat shared context. Every split must finish;
 identical final findings combine once. Repeated material requests stop the
 check. A file that cannot fit whole with shared context is answered unavailable,
 with its UTF-8 byte size and the budget, rather than sent or truncated. Changed
-files follow the same rule, including their diffs. Each conversation gets the
+files follow the same rule, including their own and combined diffs. Each conversation gets the
 whole --timeout-ms.
 
 Opus gets the row, authority, named documents and a short-context diff over
@@ -162,10 +162,18 @@ def material_sections(worktree, base, commit, row, unit, reads=False):
                          if path not in omitted
                          and not all(file_fits(shared, f"CHANGED FILE {path}:\n{text}", reads=reads)
                                      for text in (body, own_diff))}
+        diff = git(worktree, *diff_args, ".", *(f":(top,literal,exclude){path}"
+                                               for path in {**omitted, **newly_omitted}))
+        kept = [path for path in changed_text if path not in omitted and path not in newly_omitted]
+        # The combined diff repeats in every conversation; files that each fit
+        # alone may not fit together. Omit the largest own diff until it does.
+        if not newly_omitted and kept and not file_fits(
+                "\n\n".join(parts + list(omitted.values())), f"DIFF {base}..{commit}:\n" + diff, reads=reads):
+            largest = max(kept, key=lambda path: len(changed_text[path][1].encode("utf-8")))
+            newly_omitted = {largest: oversized_notice(largest, changed_text[largest][0])}
         if not newly_omitted:
             break
         omitted.update(newly_omitted)
-    diff = git(worktree, *diff_args, ".", *(f":(top,literal,exclude){path}" for path in omitted))
     parts.append(f"DIFF {base}..{commit}:\n" + diff)
     parts.extend(omitted.values())
     if deleted:
@@ -612,11 +620,14 @@ def rally(client, args, header, files, summary, out_dir, result):
                 # Unavailable answers belong to the asking conversation even
                 # when its remaining budget forces other files into a split.
                 # Defer those files until the notice has actually been answered.
-                if unavailable:
+                # When even the notices cannot fit, they go to the split below.
+                notice = ("FURTHER MATERIAL (same judged commit):\n\n"
+                          + "\n\n".join(unavailable.values())
+                          + "\n\nOther requested material, if any, follows separately.\n\nEND OF FURTHER MATERIAL.")
+                if unavailable and (record["bytes"] + len(prompt(notice).encode()) + answer_bytes
+                                    <= CONVERSATION_BUDGET_BYTES):
                     deferred = [pair for pair in pairs if pair[0] not in unavailable]
-                    text = ("FURTHER MATERIAL (same judged commit):\n\n"
-                            + "\n\n".join(unavailable.values())
-                            + "\n\nOther requested material, if any, follows separately.\n\nEND OF FURTHER MATERIAL.")
+                    text = notice
                     supplied_paths = list(unavailable)
                     save()
                     continue
