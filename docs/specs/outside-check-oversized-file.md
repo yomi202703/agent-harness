@@ -74,13 +74,15 @@ When this work is finished, a requested tracked file whose own text cannot fit i
 
 Implemented UTF-8 whole-file fit checks against shared conversation context.
 Oversized requests receive an unavailable answer in the asking conversation,
-recorded in `rally.json`; other requested files can continue through splitting.
-Oversized changed files, including a changed authority file, are listed with
-their size instead of including their text or diff. Both client prompts and
-the budget/splitting documentation describe this behavior.
+recorded on the asking turn in `rally.json`; other requested files continue in
+a later turn or through splitting. Material and further turns leave
+`NOTICE_RESERVE_BYTES` (16,384) of the budget so that notice always fits in
+the asking conversation; a file fits only with that reserve left. Oversized
+changed files, including a changed authority file, are listed with their size
+instead of including their text or diff; every fit check counts the whole
+shared header, deleted file names included. Both client prompts and the
+budget/splitting documentation describe this behavior.
 
 Acceptance: `python3 -m pytest -q skills/herdr-ops/scripts/tests/test_outside_oversized.py`
-passed all 11 cases with fake clients and temporary repositories. The same
-guards on the base revision produced 9 failures and 2 preservation passes.
-The existing outside-check and conversation-budget guards passed all 8
-selected cases. Evidence is in the skill test ledger; no live client was called.
+passes all 18 cases with fake clients and temporary repositories; no live
+client was called. Each guard's RED/GREEN evidence is in the skill test ledger.

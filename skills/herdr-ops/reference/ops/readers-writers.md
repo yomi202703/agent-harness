@@ -55,10 +55,14 @@ For either client, a requested tracked file that cannot fit whole with shared
 context within that budget is answered `UNAVAILABLE` in the asking conversation,
 with its path, UTF-8 byte size, budget and the reason “too large to send whole”.
 The requesting turn in `rally.json` records that answer in
-`answered_unavailable`; when the asking conversation has no room left even for
-the notice, its `split` records it instead, and the split parts deliver it; the path counts as answered for split progression and
-requesting it again is a repeat. Other requested material still proceeds.
-A changed file whose text or own diff cannot fit is oversized: it is listed
+`answered_unavailable`; the path counts as answered for split progression and
+requesting it again is a repeat. Other requested material still proceeds, in a
+later turn or split when it does not fit beside the notice. Material and
+further turns leave 16,384 bytes of the budget (`NOTICE_RESERVE_BYTES`) so the
+asking conversation always has room for that notice; a file fits only with
+that reserve left.
+A changed file whose text or own diff cannot fit beside the whole shared
+header, deleted file names included, is oversized: it is listed
 with its size and the same reason instead of including its text or diff in
 initial material. When changed files that each fit cannot fit together in the
 shared diff, the largest own diffs move out of it, each whole, into the packed
