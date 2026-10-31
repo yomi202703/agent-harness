@@ -85,5 +85,5 @@
 {"id": "t-ah-20261029-152847", "spec": "docs/specs/investigate-answers-file.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69", "hold": true}
 {"id": "t-ah-20261029-161110", "spec": "docs/specs/failure-auto-resolve.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69", "hold": true}
 {"id": "t-ah-20261031-041828", "spec": "docs/specs/quota-remaining-label.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69", "hold": true}
-{"id": "t-ah-20261031-153526", "spec": "docs/specs/codex-prompt-stdin.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "338c73f2-2caa-4fe6-bc80-69162ff60694"}
+{"id": "t-ah-20261031-153526", "spec": "docs/specs/codex-prompt-stdin.md", "status": "waiting_owner", "p": 2, "depends_on": [], "reason": "LANDING: Land PR #1 lane 153526-1 at 500c316084b447a90a2e82ed2de3d997666c9b79", "session": "338c73f2-2caa-4fe6-bc80-69162ff60694"}
 {"id": "t-ah-20261001-233739", "spec": "docs/specs/t-ah-20261001-233739.md", "status": "done", "p": 3, "depends_on": [], "reason": "Reconciliation 306f3b0ee73ab5c7f46db0a8e170793acc2120ce t-ah-20261001-233739 DONE: Decision unit records that a committed record cannot be relativised; landed on the owner's word"}
