@@ -43,3 +43,20 @@ Opus on odd loop rounds and a shell-less Codex on even rounds. Both families
 verify the Spec and find bugs in three directions: Spec to code, code to Spec,
 and code to existing behaviour. Findings cite both the relevant
 Spec passage and code; internal code need not be named by the Spec.
+
+`scripts/outside_check.py` packs Codex's initial material to 500,000 UTF-8
+bytes and counts prompts and answers against a 1,000,000-byte conversation
+budget. Material over the remaining budget splits into fresh conversations
+that repeat the shared context and divide whole files. Every split must finish
+before findings are combined. A file may exceed the packing target when it
+still fits in a conversation.
+
+For either client, a requested tracked file that cannot fit whole with shared
+context within that budget is answered `UNAVAILABLE` in the asking conversation,
+with its path, UTF-8 byte size, budget and the reason “too large to send whole”.
+The requesting turn in `rally.json` records that answer in
+`answered_unavailable`; the path counts as answered for split progression and
+requesting it again is a repeat. Other requested material still proceeds.
+Oversized changed files are listed with their size and the same reason instead
+of including their text or diff in initial material. Files that fit are sent
+whole, never truncated.

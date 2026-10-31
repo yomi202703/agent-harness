@@ -17,7 +17,10 @@ First messages pack to FIRST_MESSAGE_TARGET_BYTES. The conversation budget
 counts UTF-8 prompt and answer bytes; whole material exceeding it splits into
 fresh conversations that repeat shared context. Every split must finish;
 identical final findings combine once. Repeated material requests stop the
-check. Each conversation gets the whole --timeout-ms.
+check. A file that cannot fit whole with shared context is answered unavailable,
+with its UTF-8 byte size and the budget, rather than sent or truncated. Changed
+files follow the same rule, including their diffs. Each conversation gets the
+whole --timeout-ms.
 
 Opus gets the row, authority, named documents and a short-context diff over
 stdin, reads the rest itself, and resumes with identical tool limits. Its
@@ -136,15 +139,31 @@ def material_sections(worktree, base, commit, row, unit, reads=False):
     if len(matches) != 1 or decision is None:
         raise Incomplete("the row or its implementation authority is not readable at the judged commit")
     context = OPUS_DIFF_CONTEXT if reads else 20
-    diff = git(worktree, "diff", "--irreversible-delete", f"--unified={context}", f"{base}..{commit}")
     changed = [p for p in git(worktree, "diff", "--name-only", "--no-renames", f"{base}..{commit}").splitlines() if p]
     deleted = set(git(worktree, "diff", "--name-only", "--no-renames", "--diff-filter=D", f"{base}..{commit}").splitlines())
     parts = ["ROW:\n" + json.dumps(matches[0], ensure_ascii=False, indent=1),
              f"AUTHORITY ({authority_path}):\n" + decision]
+    if not file_fits(parts[0], parts[1], reads=reads):
+        parts[1] = oversized_notice(authority_path, decision)
     if reads:
         parts.append("CHANGED FILES (read their full text at the judged commit in your working directory):\n"
                      + "\n".join(changed))
+    # Classify files before collecting a diff: an added large file would
+    # otherwise be embedded whole in the shared header of every conversation.
+    changed_text = {path: show(worktree, commit, path) for path in changed if path not in deleted}
+    omitted = ({authority_path: parts[1]} if parts[1].startswith("UNAVAILABLE ") else {})
+    while True:
+        shared = "\n\n".join(parts + list(omitted.values()))
+        newly_omitted = {path: oversized_notice(path, body) for path, body in changed_text.items()
+                         if path not in omitted and body is not None
+                         and not file_fits(shared, f"CHANGED FILE {path}:\n{body}", reads=reads)}
+        if not newly_omitted:
+            break
+        omitted.update(newly_omitted)
+    diff = git(worktree, "diff", "--irreversible-delete", f"--unified={context}", f"{base}..{commit}",
+               "--", ".", *(f":(top,literal,exclude){path}" for path in omitted))
     parts.append(f"DIFF {base}..{commit}:\n" + diff)
+    parts.extend(omitted.values())
     if deleted:
         parts.append("DELETED FILES (names only; judge the state after the change):\n"
                      + "\n".join(sorted(deleted)))
@@ -161,14 +180,16 @@ def material_sections(worktree, base, commit, row, unit, reads=False):
             documents[unit_path] = body
     # A Spec may name its decisions by id rather than Markdown path. Load
     # those first so their amended documents are part of the first message.
+    authority_text = "" if authority_path in omitted else decision
     candidates = [f"docs/decisions/units/{identity}.md"
-                  for identity in re.findall(r"\bd-ah-\d{8}-[\w-]+", decision)]
+                  for identity in re.findall(r"\bd-ah-\d{8}-[\w-]+", authority_text)]
     for path in candidates:
         if path != authority_path and path not in documents:
             body = show(worktree, commit, path)
             if body is not None:
                 documents[path] = body
-    references = decision + "\n" + "\n".join(documents.values())
+    references = authority_text + "\n" + "\n".join(body for body in documents.values()
+                                                  if file_fits("\n\n".join(parts), body, reads=reads))
     for path in re.findall(r"[\w./-]+\.md\b", references):
         if path == authority_path or path in documents:
             continue
@@ -179,10 +200,17 @@ def material_sections(worktree, base, commit, row, unit, reads=False):
         if documents:
             parts.append("DOCUMENTS THE AUTHORITY NAMES (read them in your working directory):\n"
                          + "\n".join(documents))
-        return "\n\n".join(parts), [], {"changed": changed, "related": [], "omitted": [],
+        return "\n\n".join(parts), [], {"changed": changed, "related": [], "omitted": list(omitted),
                                           "initial_paths": [authority_path]}
-    files = [f"DOCUMENT {path} (full text at {commit}):\n{body}" for path, body in documents.items()]
-    return "\n\n".join(parts), files, {"changed": changed, "related": [], "omitted": [],
+    header = "\n\n".join(parts)
+    files = []
+    for path, body in documents.items():
+        section = f"DOCUMENT {path} (full text at {commit}):\n{body}"
+        if path in omitted or not file_fits(header, section):
+            section = oversized_notice(path, body)
+            omitted[path] = section
+        files.append(section)
+    return "\n\n".join(parts), files, {"changed": changed, "related": [], "omitted": list(omitted),
                                          "initial_paths": [authority_path, *documents]}
 
 
@@ -194,7 +222,8 @@ def material(worktree, base, commit, row, unit):
 
 READS_NOTE = ("Your working directory is the complete tracked tree at the judged commit. Read and Glob "
               "work only inside it: read the changed files, their callers and callees, and any Spec, "
-              "decision or document you need. Leave need empty.")
+              "decision or document you need. Files listed as UNAVAILABLE are too large to send whole; "
+              "respect that answer rather than reading their whole text. Leave need empty.")
 
 
 def prompt(text, reads=False):
@@ -217,7 +246,9 @@ def prompt(text, reads=False):
             "Request further material in need using exact repository-relative file paths or glob patterns "
             "(containing *, ? or [; no line ranges or prose). Glob responses contain matching tracked "
             "names only. For definitions, callers or design passages, name the containing "
-            "files; their full text at the judged commit will be supplied. Set complete false while "
+            "files; their full text at the judged commit will be supplied when it fits with shared "
+            "context in the conversation budget. A file too large to send whole is answered UNAVAILABLE "
+            "with its byte size and budget; do not request it again. Set complete false while "
             "need is nonempty. Findings are provisional until need is empty. Never request a file "
             "already supplied in full. Set complete true only after reading all supplied material "
             "and needing nothing more; no finding is an empty array.\n\n"
@@ -243,13 +274,25 @@ def part_end(index, count):
 MATERIAL_END = "END OF MATERIAL."
 
 
+def file_fits(header, section, *, reads=False):
+    """Can one whole file fit with context, including split framing?"""
+    text = "\n\n".join([part_note(999, 999), header, section, part_end(999, 999)])
+    return len(prompt(text, reads=reads).encode("utf-8")) <= CONVERSATION_BUDGET_BYTES
+
+
+def oversized_notice(path, body):
+    return (f"UNAVAILABLE {path}: {len(body.encode('utf-8'))} bytes; conversation budget "
+            f"{CONVERSATION_BUDGET_BYTES} bytes; too large to send whole with shared context; "
+            "do not request it again.")
+
+
 def material_parts(header, files, target=None):
     """Pack whole files in collection order, repeating the shared header.
 
     A material whose whole prompt fits is sent as one message, byte for byte,
     closed by an end line that preserves the last file's text.
-    Oversized indivisible sections still go whole, alone; the client's failure
-    remains an incomplete check.
+    Sections may exceed the packing target but files unable to fit within the
+    conversation budget must first be replaced by unavailable notices.
     """
     target = target if target is not None else FIRST_MESSAGE_TARGET_BYTES
     whole = "\n\n".join([header, *files, MATERIAL_END])
@@ -418,11 +461,12 @@ def needs_of(answer):
     return answer["need"]
 
 
-def requested_sections(worktree, commit, requests, sent):
+def requested_sections(worktree, commit, requests, sent, *, context="", reads=False):
     """Resolve exact paths or glob patterns against the judged tree, never the working copy.
 
     `sent` is what this conversation itself already received. A path that is
-    not tracked text at the commit is answered as unavailable, and that answer
+    not tracked text at the commit, or cannot fit whole beside shared context,
+    is answered as unavailable, and that answer
     counts as sent, so asking again is a repeat. Glob answers contain names
     only and count as unavailable for split progression. Each entry is
     (path or pattern, section, whether it is a tracked text file).
@@ -444,9 +488,12 @@ def requested_sections(worktree, commit, requests, sent):
             continue
         inside = not Path(path).is_absolute() and ".." not in Path(path).parts and path in tracked
         body = show(worktree, commit, path) if inside else None
-        pairs.append((path, f"REQUESTED FILE {path} (full text at {commit}):\n{body}" if body is not None
-                      else f"UNAVAILABLE {path}: not a tracked UTF-8 text file at {commit}; do not request it again.",
-                      body is not None))
+        section = (f"REQUESTED FILE {path} (full text at {commit}):\n{body}" if body is not None else
+                   f"UNAVAILABLE {path}: not a tracked UTF-8 text file at {commit}; do not request it again.")
+        available = body is not None
+        if available and not file_fits(context, section, reads=reads):
+            section, available = oversized_notice(path, body), False
+        pairs.append((path, section, available))
     return pairs
 
 
@@ -493,6 +540,7 @@ def rally(client, args, header, files, summary, out_dir, result):
                       "bytes": 0, "turns": []}
             journal["conversations"].append(record)
             previous_answers = []
+            deferred = []
             while True:
                 turn_dir = directory / f"turn-{len(record['turns']) + 1:03d}"
                 turn_dir.mkdir(exist_ok=True)
@@ -520,7 +568,7 @@ def rally(client, args, header, files, summary, out_dir, result):
                 turn["need"] = requests
                 previous_answers.append(answer)
                 save()
-                if not requests:
+                if not requests and not deferred:
                     rows = findings_of(answer)
                     record.update(complete=True, findings=rows)
                     for row_text, item in zip(rows, answer["findings"]):
@@ -529,9 +577,22 @@ def rally(client, args, header, files, summary, out_dir, result):
                             combined.append(item)
                     save()
                     break
-                pairs = requested_sections(args.worktree, args.commit, requests, sent)
+                moved = lineage | sent
+                split_context = (context + "\n\nPREVIOUS PROVISIONAL ANSWERS (verify these findings):\n"
+                                 + json.dumps(previous_answers, ensure_ascii=False)
+                                 + "\nThis conversation continues that check. Earlier conversations received "
+                                 + ", ".join(sorted(moved)) + "; this one holds only the text below, so "
+                                 "request one of those only when this check needs its text.")
+                pairs = requested_sections(args.worktree, args.commit,
+                                           [pair[0] for pair in deferred] + requests, sent,
+                                           context=split_context, reads=client == "opus")
+                deferred = []
                 paths, sections = [p for p, _, _ in pairs], [section for _, section, _ in pairs]
                 turn["resolved_paths"] = paths
+                unavailable = {path: section for path, section, available in pairs
+                               if not available and section.startswith("UNAVAILABLE ")}
+                if unavailable:
+                    turn["answered_unavailable"] = unavailable
                 # Keep the end marker separate from the last file's text.
                 followup = ("FURTHER MATERIAL (same judged commit):\n\n" + "\n\n".join(sections)
                             + "\n\nEND OF FURTHER MATERIAL.")
@@ -544,21 +605,26 @@ def rally(client, args, header, files, summary, out_dir, result):
                     supplied_paths = paths
                     save()
                     continue
+                # Unavailable answers belong to the asking conversation even
+                # when its remaining budget forces other files into a split.
+                # Defer those files until the notice has actually been answered.
+                if unavailable:
+                    deferred = [pair for pair in pairs if pair[0] not in unavailable]
+                    text = ("FURTHER MATERIAL (same judged commit):\n\n"
+                            + "\n\n".join(unavailable.values())
+                            + "\n\nOther requested material, if any, follows separately.\n\nEND OF FURTHER MATERIAL.")
+                    supplied_paths = list(unavailable)
+                    save()
+                    continue
                 # The budget changes the conversation, never the lane or the
                 # material. As on main, repeat the shared context and pack
                 # whole files. Indivisible sections may exceed the target.
-                moved = lineage | sent
                 # A path new to the lineage, tracked or answered unavailable,
                 # is progress; a moved one counts only if its text can be served again.
                 again = {path for path, _, available in pairs if available} & moved
                 if not set(paths) - moved and not again - resent:
                     raise Incomplete("repeated request for material already sent in this check, over the "
                                      "conversation budget: " + ", ".join(paths))
-                split_context = (context + "\n\nPREVIOUS PROVISIONAL ANSWERS (verify these findings):\n"
-                                 + json.dumps(previous_answers, ensure_ascii=False)
-                                 + "\nThis conversation continues that check. Earlier conversations received "
-                                 + ", ".join(sorted(moved)) + "; this one holds only the text below, so "
-                                 "request one of those only when this check needs its text.")
                 pieces = material_parts(split_context, sections)
                 record["split"] = {"reason": "conversation_budget", "parts": len(pieces), "paths": paths,
                                    "complete": False}

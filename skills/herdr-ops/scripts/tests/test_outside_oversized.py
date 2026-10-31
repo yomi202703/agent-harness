@@ -1,0 +1,146 @@
+"""Owner-approved whole-file budget guarantees (outside-check-oversized-file.md)."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import outside_check as O
+
+
+def git(repo, *args):
+    return subprocess.check_output(['git', '-C', str(repo), *args], text=True).strip()
+
+
+@pytest.fixture
+def repository(tmp_path):
+    repo = tmp_path / 'repo'
+    (repo / 'docs/specs').mkdir(parents=True)
+    git(repo, 'init', '-q')
+    git(repo, 'config', 'core.hooksPath', '/dev/null')
+    (repo / 'docs/specs/check.md').write_text('# Check\nReview the change.\n')
+    (repo / 'docs/TODO.jsonl').write_text(json.dumps({'id': 'row', 'spec': 'docs/specs/check.md'}) + '\n')
+    (repo / 'change.txt').write_text('before\n')
+    return repo
+
+
+def commit(repo):
+    git(repo, 'add', '.')
+    git(repo, '-c', 'user.name=Guard', '-c', 'user.email=guard@example.invalid', 'commit', '-qm', 'fixture')
+    return git(repo, 'rev-parse', 'HEAD')
+
+
+def run_check(monkeypatch, tmp_path, repo, base, head, client, replies, header_extra=''):
+    calls = []
+
+    def reply(text, directory, session):
+        calls.append((text, str(directory), session))
+        assert len(text.encode('utf-8')) <= O.CONVERSATION_BUDGET_BYTES
+        return replies[len(calls) - 1]
+
+    def codex(text, **kwargs):
+        directory = kwargs['cwd'].parent
+        answer = reply(text, directory, kwargs['resume'])
+        return O.cx.Run(payload=answer, thread_id=str(directory))
+
+    def opus(argv, *, stdin, timeout, cwd, env):
+        flag = '--resume' if '--resume' in argv else '--session-id'
+        session = argv[argv.index(flag) + 1]
+        answer = reply(stdin, Path(cwd).parent, session)
+        return 0, json.dumps({'session_id': session, 'structured_output': answer}), ''
+
+    monkeypatch.setattr(O.cx, 'run_exec', codex)
+    monkeypatch.setattr(O, 'run_process', opus)
+    monkeypatch.setattr(O, 'forget_opus_session', lambda session: None)
+    out = tmp_path / 'outside'
+    out.mkdir()
+    header, files, summary = O.material_sections(repo, base, head, 'row', '', reads=client == 'opus')
+    header += header_extra
+    result = {}
+    args = SimpleNamespace(worktree=repo, commit=head, timeout_ms=10000)
+    O.rally(client, args, header, files, summary, out, result)
+    journal = json.loads((out / 'rally.json').read_text())
+    assert result['findings'] == []
+    assert all(part['complete'] or part.get('split', {}).get('complete') for part in journal['conversations'])
+    return calls, journal, summary
+
+
+DONE = {'complete': True, 'findings': [], 'need': []}
+
+
+@pytest.mark.parametrize('client', ['codex', 'opus'])
+@pytest.mark.parametrize('body', ['LARGE-MARK\n' + 'x' * 1_100_000,
+                                  'LARGE-MARK\n' + '界' * 330_000], ids=['over-budget', 'shared-context'])
+def test_requested_file_that_cannot_fit_is_answered_unavailable(monkeypatch, tmp_path, repository, client, body):
+    repo = repository
+    (repo / 'large.txt').write_text(body, encoding='utf-8')
+    (repo / 'small.txt').write_text('WHOLE-SMALL\n')
+    base = commit(repo)
+    (repo / 'change.txt').write_text('after\n')
+    head = commit(repo)
+    need = {'complete': False, 'findings': [], 'need': ['large.txt', 'small.txt']}
+    calls, journal, _ = run_check(monkeypatch, tmp_path, repo, base, head, client, [need, DONE],
+                                 header_extra='\nSHARED CONTEXT\n' + 'h' * 20000)
+    assert len(calls) == 2 and calls[0][1] == calls[1][1]
+    text = calls[1][0]
+    assert 'UNAVAILABLE large.txt' in text and 'too large to send whole' in text
+    assert str(len(body.encode('utf-8'))) in text and str(O.CONVERSATION_BUDGET_BYTES) in text
+    assert 'LARGE-MARK' not in text and 'WHOLE-SMALL\n' in text
+    turn = journal['conversations'][0]['turns'][0]
+    assert 'too large to send whole' in turn['answered_unavailable']['large.txt']
+    assert journal['conversations'][0]['turns'][1]['supplied_paths'] == ['large.txt', 'small.txt']
+
+
+@pytest.mark.parametrize('client', ['codex', 'opus'])
+def test_file_that_fits_is_sent_whole_from_commit(monkeypatch, tmp_path, repository, client):
+    repo = repository
+    body = 'WHOLE-START\n' + 'x' * 600_000 + '\nWHOLE-END\n'
+    (repo / 'file.txt').write_text(body)
+    base = commit(repo)
+    (repo / 'change.txt').write_text('after\n')
+    head = commit(repo)
+    (repo / 'file.txt').write_text('WRONG WORKTREE')
+    need = {'complete': False, 'findings': [], 'need': ['file.txt']}
+    calls, _, _ = run_check(monkeypatch, tmp_path, repo, base, head, client, [need, DONE])
+    assert body in calls[1][0] and 'WRONG WORKTREE' not in calls[1][0]
+    assert 'UNAVAILABLE file.txt' not in calls[1][0]
+
+
+@pytest.mark.parametrize('client', ['codex', 'opus'])
+@pytest.mark.parametrize('path', ['large.txt', 'docs/specs/check.md'])
+def test_changed_oversized_file_is_listed_without_its_diff(monkeypatch, tmp_path, repository, client, path):
+    repo = repository
+    base = commit(repo)
+    body = 'CHANGED-LARGE-MARK\n' + ('x' * 70 + '\n') * 16000
+    (repo / path).write_text(body)
+    (repo / 'change.txt').write_text('after\n')
+    head = commit(repo)
+    calls, _, summary = run_check(monkeypatch, tmp_path, repo, base, head, client, [DONE])
+    text = calls[0][0]
+    assert 'CHANGED-LARGE-MARK' not in text
+    assert f'UNAVAILABLE {path}' in text and 'too large to send whole' in text
+    assert str(len(body.encode())) in text and '+after\n' in text
+    assert path in summary['omitted']
+
+
+def test_unavailable_answer_stays_in_requesting_conversation_when_other_file_splits(monkeypatch, tmp_path, repository):
+    repo = repository
+    (repo / 'large.txt').write_text('LARGE-MARK' + 'x' * 1_100_000)
+    body = 'FIT-START\n' + 'x' * 450_000 + '\nFIT-END\n'
+    (repo / 'fit.txt').write_text(body)
+    (repo / 'prior.txt').write_text('p' * 200_000)
+    base = commit(repo)
+    (repo / 'change.txt').write_text('after\n')
+    head = commit(repo)
+    need = {'complete': False, 'findings': [], 'need': ['large.txt', 'fit.txt']}
+    prior = {'complete': False, 'findings': [], 'need': ['prior.txt']}
+    calls, journal, _ = run_check(monkeypatch, tmp_path, repo, base, head, 'codex', [prior, need, DONE, DONE],
+                                 header_extra='\n' + 'h' * 400_000)
+    assert len(calls) == 4
+    assert calls[0][1] == calls[2][1] != calls[3][1]
+    assert 'UNAVAILABLE large.txt' in calls[2][0] and 'LARGE-MARK' not in calls[2][0]
+    assert body in calls[3][0]
+    assert journal['conversations'][0]['split']['complete'] is True
