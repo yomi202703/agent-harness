@@ -294,3 +294,17 @@ def test_successive_notice_turns_keep_the_budget(monkeypatch, tmp_path, reposito
     calls, journal, _ = run_check(monkeypatch, tmp_path, repo, base, head, 'codex', [fill, *asks] + [DONE] * 8)
     assert all(c['bytes'] <= O.CONVERSATION_BUDGET_BYTES for c in journal['conversations']), \
         [c['bytes'] for c in journal['conversations']]
+
+
+@pytest.mark.parametrize('client', ['codex', 'opus'])
+def test_non_ascii_oversized_changed_file_is_listed(monkeypatch, tmp_path, repository, client):
+    repo = repository
+    base = commit(repo)
+    body = 'CHANGED-LARGE-MARK\n' + ('x' * 70 + '\n') * 16000
+    (repo / '資料.txt').write_text(body)
+    (repo / 'change.txt').write_text('after\n')
+    head = commit(repo)
+    calls, _, summary = run_check(monkeypatch, tmp_path, repo, base, head, client, [DONE])
+    text = calls[0][0]
+    assert 'CHANGED-LARGE-MARK' not in text and 'UNAVAILABLE 資料.txt' in text
+    assert '資料.txt' in summary['omitted']
