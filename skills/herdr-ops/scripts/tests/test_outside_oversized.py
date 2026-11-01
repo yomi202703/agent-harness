@@ -336,3 +336,44 @@ def test_authority_with_oversized_rewrite_diff_is_listed(monkeypatch, tmp_path, 
     text = calls[0][0]
     assert 'new-0008999-' not in text and 'UNAVAILABLE docs/specs/check.md' in text
     assert 'docs/specs/check.md' in summary['omitted']
+
+
+@pytest.mark.parametrize('client', ['codex', 'opus'])
+def test_fitting_changed_authority_is_sent_whole(monkeypatch, tmp_path, repository, client):
+    """A changed authority that fits with its own small diff is sent whole, not counted twice."""
+    repo = repository
+    spec = repo / 'docs/specs/check.md'
+    lines = ['# Check\n'] + [f'line-{i:07d}-' + 'a' * 40 + '\n' for i in range(11000)]
+    spec.write_text(''.join(lines))
+    base = commit(repo)
+    lines[5000] = 'EDITED-LINE\n'
+    spec.write_text(''.join(lines))
+    head = commit(repo)
+    calls, _, summary = run_check(monkeypatch, tmp_path, repo, base, head, client, [DONE])
+    assert 'docs/specs/check.md' not in summary['omitted']
+    assert 'line-0010999-' in calls[0][0]
+
+
+def test_pr_body_sections_count_toward_the_budget(monkeypatch, tmp_path, repository):
+    """round.py's PR-body check adds RECORDS and PR BODY to the header before any file is sized."""
+    import round as R
+    repo = repository
+    base = commit(repo)
+    (repo / 'big.txt').write_text(''.join(f'b-{i:07d}-' + 'c' * 40 + '\n' for i in range(9000)))
+    head = commit(repo)
+    body = tmp_path / 'PR_BODY.md'
+    body.write_text('## Why\nx\n')
+    records = tmp_path / 'records.json'
+    records.write_text(json.dumps({'pad': 'r' * 560_000}))
+    texts = []
+
+    def fake_main(argv):
+        header, files, _ = O.material_sections(repo, base, head, 'row', '')
+        assert 'PR BODY (PR_BODY.md' in header
+        texts.extend(O.prompt('\n\n'.join([O.part_note(9, 9), header, f, O.part_end(9, 9)])) for f in files or [''])
+
+    monkeypatch.setattr(O, 'main', fake_main)
+    monkeypatch.setattr(O, 'prompt', O.prompt)
+    monkeypatch.setattr(O, 'material_sections', O.material_sections)
+    R.body_check_main(['--pr-body', str(body), '--pr-records', str(records)])
+    assert texts and all(len(text.encode('utf-8')) <= O.CONVERSATION_BUDGET_BYTES for text in texts)
