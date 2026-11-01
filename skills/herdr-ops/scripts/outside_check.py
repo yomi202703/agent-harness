@@ -130,11 +130,12 @@ def show(worktree, commit, path):
         return None
 
 
-def material_sections(worktree, base, commit, row, unit, reads=False):
+def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
     """Collect initial context; keep document boundaries for whole-file packing.
 
     A checker that reads the tree itself (`reads`) gets the row, authority,
     changed names and a short-context diff only; documents are named, not sent.
+    `extra` sections close the shared header and count in every fit check.
     """
     queue = show(worktree, commit, "docs/TODO.jsonl") or ""
     rows = [json.loads(line) for line in queue.splitlines() if line.strip()]
@@ -166,7 +167,7 @@ def material_sections(worktree, base, commit, row, unit, reads=False):
     omitted = {}
     # Every header section counts in each fit check below, the deleted names too.
     tail = (["DELETED FILES (names only; judge the state after the change):\n" + "\n".join(sorted(deleted))]
-            if deleted else [])
+            if deleted else []) + list(extra)
 
     def stored(path):
         body = changed_text[path][0]
@@ -196,7 +197,9 @@ def material_sections(worktree, base, commit, row, unit, reads=False):
         newly_omitted = {path: oversized_notice(path, stored(path)) for path, (body, _) in changed_text.items()
                          if path not in omitted
                          and not all(file_fits(shared, text, reads=reads)
-                                     for text in ([f"CHANGED FILE {path}:\n{body}"] if body is not None else [])
+                                     # A changed authority's text already stands in parts[1], checked above.
+                                     for text in ([f"CHANGED FILE {path}:\n{body}"]
+                                                  if body is not None and path != authority_path else [])
                                      + [own_section(path)])}
         if not newly_omitted:
             break
