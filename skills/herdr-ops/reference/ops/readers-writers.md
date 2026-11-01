@@ -59,7 +59,7 @@ The requesting turn in `rally.json` records that answer in
 requesting it again is a repeat. Other requested material still proceeds, in a
 later turn or split when it does not fit beside the notice. Material and
 further turns leave 16,384 bytes of the budget (`NOTICE_RESERVE_BYTES`) so the
-asking conversation always has room for that notice; a file fits only with
+asking conversation normally has room for that notice; a file fits only with
 that reserve left. Notices that no longer fit in what remains of the asking
 conversation (a batch longer than the reserve, or earlier notice turns that
 spent it) travel with the split instead, recorded on its `split`, rather than
