@@ -67,7 +67,8 @@ overflowing the conversation.
 A changed file whose text or own diff cannot fit beside the whole shared
 header, deleted file names included, is oversized: it is listed
 with its size and the same reason instead of including its text or diff in
-initial material. The authority is listed the same way when it cannot fit
+initial material. A changed file that is not UTF-8 text is judged by its own
+diff alone and listed with its stored byte size. The authority is listed the same way when it cannot fit
 beside that header. When changed files that each fit cannot fit together in the
 shared diff, the largest own diffs move out of it, each whole, into the packed
 material until the rest fits; Codex receives them across split conversations
