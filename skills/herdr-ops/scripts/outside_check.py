@@ -144,8 +144,10 @@ def material_sections(worktree, base, commit, row, unit, reads=False):
     if len(matches) != 1 or decision is None:
         raise Incomplete("the row or its implementation authority is not readable at the judged commit")
     context = OPUS_DIFF_CONTEXT if reads else 20
-    changed = [p for p in git(worktree, "diff", "--name-only", "--no-renames", f"{base}..{commit}").splitlines() if p]
-    deleted = set(git(worktree, "diff", "--name-only", "--no-renames", "--diff-filter=D", f"{base}..{commit}").splitlines())
+    # -z keeps non-ASCII paths unquoted whatever core.quotePath says.
+    changed = [p for p in git(worktree, "diff", "-z", "--name-only", "--no-renames", f"{base}..{commit}").split("\0") if p]
+    deleted = {p for p in git(worktree, "diff", "-z", "--name-only", "--no-renames", "--diff-filter=D",
+                              f"{base}..{commit}").split("\0") if p}
     parts = ["ROW:\n" + json.dumps(matches[0], ensure_ascii=False, indent=1),
              f"AUTHORITY ({authority_path}):\n" + decision]
     if reads:
