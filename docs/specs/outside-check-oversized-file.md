@@ -89,5 +89,5 @@ shared header, deleted file names included. Both client prompts and the
 budget/splitting documentation describe this behavior.
 
 Acceptance: `python3 -m pytest -q skills/herdr-ops/scripts/tests/test_outside_oversized.py`
-passes all 25 cases with fake clients and temporary repositories; no live
+passes all 27 cases with fake clients and temporary repositories; no live
 client was called. Each guard's RED/GREEN evidence is in the skill test ledger.
