@@ -308,3 +308,15 @@ def test_non_ascii_oversized_changed_file_is_listed(monkeypatch, tmp_path, repos
     text = calls[0][0]
     assert 'CHANGED-LARGE-MARK' not in text and 'UNAVAILABLE 資料.txt' in text
     assert '資料.txt' in summary['omitted']
+
+
+@pytest.mark.parametrize('client', ['codex', 'opus'])
+def test_non_utf8_oversized_changed_file_is_listed(monkeypatch, tmp_path, repository, client):
+    repo = repository
+    base = commit(repo)
+    (repo / 'latin.txt').write_bytes(('caf\xe9 LATIN-MARK\n' * 80_000).encode('latin-1'))
+    head = commit(repo)
+    calls, _, summary = run_check(monkeypatch, tmp_path, repo, base, head, client, [DONE])
+    text = calls[0][0]
+    assert 'LATIN-MARK' not in text and f'UNAVAILABLE latin.txt: {16 * 80_000} bytes' in text
+    assert 'latin.txt' in summary['omitted']

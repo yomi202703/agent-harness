@@ -112,10 +112,11 @@ def run_process(argv, *, stdin=None, timeout, cwd=None, env=None):
 
 
 def git(worktree, *args):
-    proc = subprocess.run(["git", "-C", str(worktree), *args], capture_output=True, text=True, check=False)
+    proc = subprocess.run(["git", "-C", str(worktree), *args], capture_output=True, check=False)
     if proc.returncode:
-        raise Incomplete(f"git {args[0]} failed: {proc.stderr.strip()[:200]}")
-    return proc.stdout
+        raise Incomplete(f"git {args[0]} failed: {proc.stderr.decode('utf-8', 'replace').strip()[:200]}")
+    # A diff may carry text that is not UTF-8; replace it rather than stop the check.
+    return proc.stdout.decode("utf-8", "replace")
 
 
 def show(worktree, commit, path):
@@ -157,13 +158,19 @@ def material_sections(worktree, base, commit, row, unit, reads=False):
     # otherwise be embedded whole in the shared header of every conversation.
     # A rewrite's diff carries old and new text, so it can outgrow the file.
     diff_args = ("diff", "--irreversible-delete", f"--unified={context}", f"{base}..{commit}", "--")
+    # A changed file that is not UTF-8 text still has a diff that must fit;
+    # only that diff is checked, and its notice gives the file's stored size.
     changed_text = {path: (body, git(worktree, *diff_args, f":(top,literal){path}"))
                     for path in changed if path not in deleted
-                    for body in [show(worktree, commit, path)] if body is not None}
+                    for body in [show(worktree, commit, path)]}
     omitted = {}
     # Every header section counts in each fit check below, the deleted names too.
     tail = (["DELETED FILES (names only; judge the state after the change):\n" + "\n".join(sorted(deleted))]
             if deleted else [])
+
+    def stored(path):
+        body = changed_text[path][0]
+        return body if body is not None else int(git(worktree, "cat-file", "-s", f"{commit}:{path}"))
 
     def own_section(path):
         return f"DIFF {base}..{commit} FOR {path} (whole; moved out of the shared diff):\n{changed_text[path][1]}"
@@ -180,10 +187,11 @@ def material_sections(worktree, base, commit, row, unit, reads=False):
                 and not file_fits("\n\n".join([parts[0], *parts[2:], *notices(), *tail]), parts[1], reads=reads)):
             omit_authority()
         shared = "\n\n".join(parts + notices() + tail)
-        newly_omitted = {path: oversized_notice(path, body) for path, (body, _) in changed_text.items()
+        newly_omitted = {path: oversized_notice(path, stored(path)) for path, (body, _) in changed_text.items()
                          if path not in omitted
                          and not all(file_fits(shared, text, reads=reads)
-                                     for text in (f"CHANGED FILE {path}:\n{body}", own_section(path)))}
+                                     for text in ([f"CHANGED FILE {path}:\n{body}"] if body is not None else [])
+                                     + [own_section(path)])}
         if not newly_omitted:
             break
         omitted.update(newly_omitted)
@@ -206,7 +214,7 @@ def material_sections(worktree, base, commit, row, unit, reads=False):
         if remaining:
             moved.append(max(remaining, key=lambda path: len(changed_text[path][1].encode("utf-8"))))
         elif unfit:
-            omitted.update((path, oversized_notice(path, changed_text[path][0])) for path in unfit)
+            omitted.update((path, oversized_notice(path, stored(path))) for path in unfit)
             moved = [path for path in moved if path not in unfit]
         elif not parts[1].startswith("UNAVAILABLE "):
             # Nothing is left to move: the authority cannot fit beside the
@@ -272,8 +280,8 @@ def material(worktree, base, commit, row, unit):
 
 READS_NOTE = ("Your working directory is the complete tracked tree at the judged commit. Read and Glob "
               "work only inside it: read the changed files, their callers and callees, and any Spec, "
-              "decision or document you need. Files listed as UNAVAILABLE are too large to send whole; "
-              "respect that answer rather than reading their whole text. Leave need empty.")
+              "decision or document you need. Files listed as UNAVAILABLE are too large to send whole "
+              "and were not sent; read only the parts of them you need. Leave need empty.")
 
 
 def prompt(text, reads=False):
@@ -332,7 +340,9 @@ def file_fits(header, section, *, reads=False):
 
 
 def oversized_notice(path, body):
-    return (f"UNAVAILABLE {path}: {len(body.encode('utf-8'))} bytes; conversation budget "
+    """Name a file too large to send; body is its text, or its byte size when not UTF-8."""
+    size = body if isinstance(body, int) else len(body.encode("utf-8"))
+    return (f"UNAVAILABLE {path}: {size} bytes; conversation budget "
             f"{CONVERSATION_BUDGET_BYTES} bytes; too large to send whole with shared context; "
             "do not request it again.")
 
