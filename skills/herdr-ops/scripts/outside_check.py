@@ -179,8 +179,14 @@ def material_sections(worktree, base, commit, row, unit, reads=False):
         # An unavailable authority stands in parts[1]; list it once.
         return [section for section in omitted.values() if section != parts[1]]
 
+    def omit(entries):
+        omitted.update(entries)
+        # A changed authority listed as oversized stands in parts[1] instead of its text.
+        if authority_path in omitted:
+            parts[1] = omitted[authority_path]
+
     def omit_authority():
-        parts[1] = omitted[authority_path] = oversized_notice(authority_path, decision)
+        omit({authority_path: oversized_notice(authority_path, decision)})
 
     while True:
         if (not parts[1].startswith("UNAVAILABLE ")
@@ -194,7 +200,7 @@ def material_sections(worktree, base, commit, row, unit, reads=False):
                                      + [own_section(path)])}
         if not newly_omitted:
             break
-        omitted.update(newly_omitted)
+        omit(newly_omitted)
     # The combined diff repeats in every conversation; files that each fit
     # alone may not fit together. Move the largest own diffs, whole, out of
     # the shared diff into packed material until the rest fits beside them.
@@ -214,7 +220,7 @@ def material_sections(worktree, base, commit, row, unit, reads=False):
         if remaining:
             moved.append(max(remaining, key=lambda path: len(changed_text[path][1].encode("utf-8"))))
         elif unfit:
-            omitted.update((path, oversized_notice(path, stored(path))) for path in unfit)
+            omit({path: oversized_notice(path, stored(path)) for path in unfit})
             moved = [path for path in moved if path not in unfit]
         elif not parts[1].startswith("UNAVAILABLE "):
             # Nothing is left to move: the authority cannot fit beside the
