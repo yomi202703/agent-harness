@@ -2,7 +2,7 @@
 
 ## Scope
 
-On 2026-10-31 the owner chose 「直して」 for this question: 「source-json2 を完了させるため、Codex の外部チェックが大きな資料（1MB超）で起動できない不具合を、ハーネス側で直してよいですか？（プロンプトをコマンド引数ではなく標準入力で渡すよう修正します）」. t-ah-20261031-153526 moved the prompt to stdin; the same failure remains one layer further in.
+On 2026-10-31 the owner chose 「直して」 when the session asked whether the harness may fix the Codex outside check failing to start on material over 1 MB. t-ah-20261031-153526 moved the prompt to stdin; the same failure remains one layer further in.
 
 `skills/herdr-ops/scripts/outside_check.py` serves files the outside reviewer requests in `need`. A request over the conversation budget (`CONVERSATION_BUDGET_BYTES`, 1,000,000) splits into separate conversations, each starting with shared context plus whole files, and an indivisible section may exceed the packing target. A single tracked file larger than the budget therefore becomes one conversation larger than any client accepts. On 2026-10-31, in the sonylife demo lane source-json2 (round directory srcj2b, round 3), the Codex reviewer asked for `spec/input-format.json` (about 1.2 MB). The split part holding it was 1,343,843 bytes, and Codex refused the turn: `Input exceeds the maximum length of 1048576 characters ... input_too_large`. The check stopped as `outside_incomplete`. Any lane whose tree holds a file over the budget can be stopped this way, so the lane can never complete. Bare Opus has a finite context too.
 
