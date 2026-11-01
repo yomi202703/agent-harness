@@ -320,3 +320,19 @@ def test_non_utf8_oversized_changed_file_is_listed(monkeypatch, tmp_path, reposi
     text = calls[0][0]
     assert 'LATIN-MARK' not in text and f'UNAVAILABLE latin.txt: {16 * 80_000} bytes' in text
     assert 'latin.txt' in summary['omitted']
+
+
+@pytest.mark.parametrize('client', ['codex', 'opus'])
+def test_authority_with_oversized_rewrite_diff_is_listed(monkeypatch, tmp_path, repository, client):
+    """A changed authority whose text fits but whose rewrite diff cannot is listed, not sent whole."""
+    repo = repository
+    spec = repo / 'docs/specs/check.md'
+    spec.write_text('# Check\n' + ''.join(f'old-{i:07d}-' + 'a' * 40 + '\n' for i in range(9000)))
+    base = commit(repo)
+    spec.write_text('# Check\n' + ''.join(f'new-{i:07d}-' + 'b' * 40 + '\n' for i in range(9000)))
+    (repo / 'change.txt').write_text('after\n')
+    head = commit(repo)
+    calls, _, summary = run_check(monkeypatch, tmp_path, repo, base, head, client, [DONE])
+    text = calls[0][0]
+    assert 'new-0008999-' not in text and 'UNAVAILABLE docs/specs/check.md' in text
+    assert 'docs/specs/check.md' in summary['omitted']
