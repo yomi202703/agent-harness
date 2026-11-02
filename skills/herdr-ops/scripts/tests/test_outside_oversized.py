@@ -422,3 +422,19 @@ def test_opus_followup_of_fitting_files_keeps_the_budget(monkeypatch, tmp_path, 
     assert all(record['bytes'] <= O.CONVERSATION_BUDGET_BYTES for record in journal['conversations'])
     sent = ''.join(text for text, _, _ in calls)
     assert 'A-MARK\n' + 'a' * 600_000 in sent and 'B-MARK\n' + 'b' * 600_000 in sent
+
+
+@pytest.mark.parametrize('client', ['codex', 'opus'])
+def test_small_edit_to_oversized_file_keeps_its_diff(monkeypatch, tmp_path, repository, client):
+    repo = repository
+    lines = ['x' * 70 + '\n'] * 16000
+    (repo / 'large.txt').write_text('LARGE-MARK\n' + ''.join(lines))
+    base = commit(repo)
+    lines[8000] = 'EDITED-LINE\n'
+    (repo / 'large.txt').write_text('LARGE-MARK\n' + ''.join(lines))
+    head = commit(repo)
+    calls, _, summary = run_check(monkeypatch, tmp_path, repo, base, head, client, [DONE])
+    text = calls[0][0]
+    assert '+EDITED-LINE' in text
+    assert 'UNAVAILABLE large.txt' in text and 'LARGE-MARK' not in text
+    assert 'large.txt' in summary['omitted']

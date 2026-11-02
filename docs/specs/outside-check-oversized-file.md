@@ -92,7 +92,7 @@ authority's text is counted once. Both client prompts and the
 budget/splitting documentation describe this behavior.
 
 Acceptance: `python3 -m pytest -q skills/herdr-ops/scripts/tests/test_outside_oversized.py`
-passes all 32 cases (rerun after the round-6 fix) with fake clients and temporary repositories; no live
+passes all 34 cases with fake clients and temporary repositories; no live
 client was called. Each guard's RED/GREEN evidence is in the skill test ledger.
 
 The new SKILL.md paragraph was reviewed as prose: it describes behavior that
