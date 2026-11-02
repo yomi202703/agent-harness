@@ -377,3 +377,34 @@ def test_pr_body_sections_count_toward_the_budget(monkeypatch, tmp_path, reposit
     monkeypatch.setattr(O, 'material_sections', O.material_sections)
     R.body_check_main(['--pr-body', str(body), '--pr-records', str(records)])
     assert texts and all(len(text.encode('utf-8')) <= O.CONVERSATION_BUDGET_BYTES for text in texts)
+
+
+def test_authority_document_names_count_in_the_opus_header(monkeypatch, tmp_path, repository):
+    """The DOCUMENTS THE AUTHORITY NAMES list closes an Opus header and counts in its fit check."""
+    repo = repository
+    names = [f'docs/ref/{i:04d}-' + 'n' * 110 + '.md' for i in range(250)]
+    (repo / 'docs/ref').mkdir()
+    for name in names:
+        (repo / name).write_text('ref\n')
+    refs = '# Check\n' + '\n'.join(names) + '\n'
+    spec = repo / 'docs/specs/check.md'
+    spec.write_text(refs)
+    base = commit(repo)
+    (repo / 'change.txt').write_text('after\n')
+    head = commit(repo)
+    header, _, _ = O.material_sections(repo, base, head, 'row', '', reads=True)
+    bare = header.rsplit('\n\nDOCUMENTS THE AUTHORITY NAMES', 1)[0]
+
+    def pad(size):
+        return ('pad ' * (size // 4 + 1))[:size]
+    low, high = 0, O.CONVERSATION_BUDGET_BYTES
+    while low < high:
+        middle = (low + high + 1) // 2
+        low, high = (middle, high) if O.file_fits(bare + pad(middle), '', reads=True) else (low, middle - 1)
+    # The authority fits beside the header alone, but not beside the names it adds.
+    spec.write_text(refs + pad(low - 100) + '\n')
+    base = commit(repo)
+    (repo / 'change.txt').write_text('again\n')
+    head = commit(repo)
+    _, _, summary = run_check(monkeypatch, tmp_path, repo, base, head, 'opus', [DONE])
+    assert 'docs/specs/check.md' in summary['omitted']

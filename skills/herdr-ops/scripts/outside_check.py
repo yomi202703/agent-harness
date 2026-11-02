@@ -189,82 +189,95 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
     def omit_authority():
         omit({authority_path: oversized_notice(authority_path, decision)})
 
+    # The referenced-document names close an Opus header, so the fit checks
+    # run again without the authority when those names cannot fit beside it.
+    fixed = len(parts)
     while True:
-        if (not parts[1].startswith("UNAVAILABLE ")
-                and not file_fits("\n\n".join([parts[0], *parts[2:], *notices(), *tail]), parts[1], reads=reads)):
-            omit_authority()
-        shared = "\n\n".join(parts + notices() + tail)
-        newly_omitted = {path: oversized_notice(path, stored(path)) for path, (body, _) in changed_text.items()
-                         if path not in omitted
-                         and not all(file_fits(shared, text, reads=reads)
-                                     # A changed authority's text already stands in parts[1], checked above.
-                                     for text in ([f"CHANGED FILE {path}:\n{body}"]
-                                                  if body is not None and path != authority_path else [])
-                                     + [own_section(path)])}
-        if not newly_omitted:
-            break
-        omit(newly_omitted)
-    # The combined diff repeats in every conversation; files that each fit
-    # alone may not fit together. Move the largest own diffs, whole, out of
-    # the shared diff into packed material until the rest fits beside them.
-    # A moved diff that still cannot fit beside the final header is oversized.
-    moved = []
-    while True:
-        diff = git(worktree, *diff_args, ".", *(f":(top,literal,exclude){path}" for path in [*omitted, *moved]))
-        sections = [f"DIFF {base}..{commit}:\n" + diff, *notices()]
-        if moved and reads:
-            sections.append("DIFFS NOT IN THE SHARED DIFF (they do not fit together; read these changed files "
-                            "in your working directory):\n" + "\n".join(moved))
-        header = "\n\n".join(parts + sections + tail)
-        unfit = [path for path in moved if not reads and not file_fits(header, own_section(path))]
-        if file_fits(header, "", reads=reads) and not unfit:
-            break
-        remaining = [path for path in changed_text if path not in omitted and path not in moved]
-        if remaining:
-            moved.append(max(remaining, key=lambda path: len(changed_text[path][1].encode("utf-8"))))
-        elif unfit:
-            omit({path: oversized_notice(path, stored(path)) for path in unfit})
-            moved = [path for path in moved if path not in unfit]
-        elif not parts[1].startswith("UNAVAILABLE "):
-            # Nothing is left to move: the authority cannot fit beside the
-            # header and is listed instead of overflowing every conversation.
-            omit_authority()
-        else:
-            break
-    parts += sections + tail
-    # Include the decision when a legacy authority or explicit unit names it,
-    # and documents explicitly referenced by that authority. Full source files
-    # and callers are collected only when the checker asks for them.
-    documents = {}
-    unit_path = f"docs/decisions/units/{unit}.md" if unit else None
-    if unit_path and unit_path != authority_path:
-        # A Spec row ignores --unit; an unreadable unit is simply not sent
-        # (a v2 row's unit is its authority, checked above).
-        body = show(worktree, commit, unit_path)
-        if body is not None:
-            documents[unit_path] = body
-    # A Spec may name its decisions by id rather than Markdown path. Load
-    # those first so their amended documents are part of the first message.
-    authority_text = "" if authority_path in omitted else decision
-    candidates = [f"docs/decisions/units/{identity}.md"
-                  for identity in re.findall(r"\bd-ah-\d{8}-[\w-]+", authority_text)]
-    for path in candidates:
-        if path != authority_path and path not in documents:
+        while True:
+            if (not parts[1].startswith("UNAVAILABLE ")
+                    and not file_fits("\n\n".join([parts[0], *parts[2:], *notices(), *tail]), parts[1], reads=reads)):
+                omit_authority()
+            shared = "\n\n".join(parts + notices() + tail)
+            newly_omitted = {path: oversized_notice(path, stored(path)) for path, (body, _) in changed_text.items()
+                             if path not in omitted
+                             and not all(file_fits(shared, text, reads=reads)
+                                         # A changed authority's text already stands in parts[1], checked above.
+                                         for text in ([f"CHANGED FILE {path}:\n{body}"]
+                                                      if body is not None and path != authority_path else [])
+                                         + [own_section(path)])}
+            if not newly_omitted:
+                break
+            omit(newly_omitted)
+        # The combined diff repeats in every conversation; files that each fit
+        # alone may not fit together. Move the largest own diffs, whole, out of
+        # the shared diff into packed material until the rest fits beside them.
+        # A moved diff that still cannot fit beside the final header is oversized.
+        moved = []
+        while True:
+            diff = git(worktree, *diff_args, ".", *(f":(top,literal,exclude){path}" for path in [*omitted, *moved]))
+            sections = [f"DIFF {base}..{commit}:\n" + diff, *notices()]
+            if moved and reads:
+                sections.append("DIFFS NOT IN THE SHARED DIFF (they do not fit together; read these changed files "
+                                "in your working directory):\n" + "\n".join(moved))
+            header = "\n\n".join(parts + sections + tail)
+            unfit = [path for path in moved if not reads and not file_fits(header, own_section(path))]
+            if file_fits(header, "", reads=reads) and not unfit:
+                break
+            remaining = [path for path in changed_text if path not in omitted and path not in moved]
+            if remaining:
+                moved.append(max(remaining, key=lambda path: len(changed_text[path][1].encode("utf-8"))))
+            elif unfit:
+                omit({path: oversized_notice(path, stored(path)) for path in unfit})
+                moved = [path for path in moved if path not in unfit]
+            elif not parts[1].startswith("UNAVAILABLE "):
+                # Nothing is left to move: the authority cannot fit beside the
+                # header and is listed instead of overflowing every conversation.
+                omit_authority()
+            else:
+                break
+        parts += sections + tail
+        # Include the decision when a legacy authority or explicit unit names it,
+        # and documents explicitly referenced by that authority. Full source files
+        # and callers are collected only when the checker asks for them.
+        documents = {}
+        unit_path = f"docs/decisions/units/{unit}.md" if unit else None
+        if unit_path and unit_path != authority_path:
+            # A Spec row ignores --unit; an unreadable unit is simply not sent
+            # (a v2 row's unit is its authority, checked above).
+            body = show(worktree, commit, unit_path)
+            if body is not None:
+                documents[unit_path] = body
+        # A Spec may name its decisions by id rather than Markdown path. Load
+        # those first so their amended documents are part of the first message.
+        authority_text = "" if authority_path in omitted else decision
+        candidates = [f"docs/decisions/units/{identity}.md"
+                      for identity in re.findall(r"\bd-ah-\d{8}-[\w-]+", authority_text)]
+        for path in candidates:
+            if path != authority_path and path not in documents:
+                body = show(worktree, commit, path)
+                if body is not None:
+                    documents[path] = body
+        references = authority_text + "\n" + "\n".join(body for body in documents.values()
+                                                      if file_fits("\n\n".join(parts), body, reads=reads))
+        for path in re.findall(r"[\w./-]+\.md\b", references):
+            if path == authority_path or path in documents:
+                continue
             body = show(worktree, commit, path)
             if body is not None:
                 documents[path] = body
-    references = authority_text + "\n" + "\n".join(body for body in documents.values()
-                                                  if file_fits("\n\n".join(parts), body, reads=reads))
-    for path in re.findall(r"[\w./-]+\.md\b", references):
-        if path == authority_path or path in documents:
-            continue
-        body = show(worktree, commit, path)
-        if body is not None:
-            documents[path] = body
+        listing = ("DOCUMENTS THE AUTHORITY NAMES (read them in your working directory):\n"
+                   + "\n".join(documents)) if reads and documents else None
+        if listing and not file_fits("\n\n".join(parts), listing, reads=reads):
+            if not parts[1].startswith("UNAVAILABLE "):
+                omit_authority()
+                del parts[fixed:]
+                continue
+            # Names only: the reader finds the documents in its own tree.
+            listing = None
+        break
     if reads:
-        if documents:
-            parts.append("DOCUMENTS THE AUTHORITY NAMES (read them in your working directory):\n"
-                         + "\n".join(documents))
+        if listing:
+            parts.append(listing)
         return "\n\n".join(parts), [], {"changed": changed, "related": [], "omitted": list(omitted),
                                           "initial_paths": [authority_path]}
     header = "\n\n".join(parts)
