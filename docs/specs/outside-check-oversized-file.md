@@ -99,3 +99,6 @@ The new SKILL.md paragraph was reviewed as prose: it describes behavior that
 `outside_check.py` enforces and adds no rule left to move, so
 `skills/herdr-ops/scripts/script_ownership.json` stays `reviewed-clear` with
 its fingerprint refreshed to the current SKILL.md (commit b7a9b4ad1).
+
+Reconciliation a68a2e9d4659a745c6e78c6ed483d018cfd0ff4d t-ah-20261031-173648 DONE: Landed PR #2 for 173648-1 at 19469de19b6925379f4205b7abf8fa00a36e2eeb
+
