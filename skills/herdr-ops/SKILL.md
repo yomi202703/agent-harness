@@ -53,6 +53,13 @@ reporting in this session.
   owner can judge the proposal.
 
 For worker-family and model tradeoffs, consult `reference/ops/recipe-kinds.md`.
+Outside-check material follows `scripts/outside_check.py`: the conversation
+budget is 1,000,000 UTF-8 bytes. Codex splits whole files across conversations
+with repeated shared context. For both clients, a file that cannot fit whole
+with that context is answered unavailable with its path, byte size and budget,
+and counts as answered. Oversized changed files are listed instead of packed;
+files that fit are supplied whole, without truncation. See
+`reference/ops/readers-writers.md` for the rally and split behavior.
 When deciding whether an orchestra is worth its extra pane and report hop,
 consult `reference/ops/orchestra.md` and `reference/recipes.md` (a2).
 When unsure whether work belongs in this session or a worker, consult

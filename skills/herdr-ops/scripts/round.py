@@ -1186,9 +1186,9 @@ def body_check_main(argv):
         return BODY_TASK + whole[access:]
 
     def material_sections(*a, **k):
-        header, files, summary = commit_material(*a, **k)
-        return ("\n\n".join([header, "RECORDS (JSON):\n" + records,
-                              "PR BODY (PR_BODY.md, numbered lines):\n" + numbered]), files, summary)
+        # Passed as extra so every whole-file fit check counts them.
+        return commit_material(*a, extra=["RECORDS (JSON):\n" + records,
+                                          "PR BODY (PR_BODY.md, numbered lines):\n" + numbered], **k)
 
     O.prompt, O.material_sections = prompt, material_sections
     O.main(rest)

@@ -43,3 +43,35 @@ Opus on odd loop rounds and a shell-less Codex on even rounds. Both families
 verify the Spec and find bugs in three directions: Spec to code, code to Spec,
 and code to existing behaviour. Findings cite both the relevant
 Spec passage and code; internal code need not be named by the Spec.
+
+`scripts/outside_check.py` packs Codex's initial material to 500,000 UTF-8
+bytes and counts prompts and answers against a 1,000,000-byte conversation
+budget. Material over the remaining budget splits into fresh conversations
+that repeat the shared context and divide whole files. Every split must finish
+before findings are combined. A file may exceed the packing target when it
+still fits in a conversation.
+
+For either client, a requested tracked file that cannot fit whole with shared
+context within that budget is answered `UNAVAILABLE` in the asking conversation,
+with its path, UTF-8 byte size, budget and the reason “too large to send whole”.
+The requesting turn in `rally.json` records that answer in
+`answered_unavailable`; the path counts as answered for split progression and
+requesting it again is a repeat. Other requested material still proceeds, in a
+later turn or split when it does not fit beside the notice. Material and
+further turns leave 16,384 bytes of the budget (`NOTICE_RESERVE_BYTES`) so the
+asking conversation normally has room for that notice; a file fits only with
+that reserve left. Notices that no longer fit in what remains of the asking
+conversation (a batch longer than the reserve, or earlier notice turns that
+spent it) travel with the split instead, recorded on its `split`, rather than
+overflowing the conversation.
+A changed file whose text cannot fit beside the whole shared header, deleted
+file names included, is oversized: it is listed with its size and the same
+reason, and its text is never sent. Its own diff stays in the shared diff
+while that diff fits; a changed file whose own diff cannot fit is listed
+without it. A changed file that is not UTF-8 text is judged by its own
+diff alone and listed with its stored byte size. The authority is listed the same way when it cannot fit
+beside that header. When changed files that each fit cannot fit together in the
+shared diff, the largest own diffs move out of it, each whole, into the packed
+material until the rest fits; Codex receives them across split conversations
+and Opus is told to read those files. Files that fit are sent whole, never
+truncated.
