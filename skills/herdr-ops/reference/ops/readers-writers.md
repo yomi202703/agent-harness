@@ -64,10 +64,11 @@ that reserve left. Notices that no longer fit in what remains of the asking
 conversation (a batch longer than the reserve, or earlier notice turns that
 spent it) travel with the split instead, recorded on its `split`, rather than
 overflowing the conversation.
-A changed file whose text or own diff cannot fit beside the whole shared
-header, deleted file names included, is oversized: it is listed
-with its size and the same reason instead of including its text or diff in
-initial material. A changed file that is not UTF-8 text is judged by its own
+A changed file whose text cannot fit beside the whole shared header, deleted
+file names included, is oversized: it is listed with its size and the same
+reason, and its text is never sent. Its own diff stays in the shared diff
+while that diff fits; a changed file whose own diff cannot fit is listed
+without it. A changed file that is not UTF-8 text is judged by its own
 diff alone and listed with its stored byte size. The authority is listed the same way when it cannot fit
 beside that header. When changed files that each fit cannot fit together in the
 shared diff, the largest own diffs move out of it, each whole, into the packed

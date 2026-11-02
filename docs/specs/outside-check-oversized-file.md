@@ -83,14 +83,16 @@ turns that spent it) travel with the split, recorded there, instead of
 overflowing. The authority is checked beside the whole header too and listed
 when it cannot fit. Oversized
 changed files, including a changed authority file, are listed with their size
-instead of including their text or diff; a changed file that is not UTF-8
+instead of including their text; a non-authority file's own diff stays in the
+shared diff while it fits (a one-line edit to a large file stays reviewable),
+and is left out only when it cannot fit; a changed file that is not UTF-8
 text is judged by its own diff and listed with its stored size; every fit check counts the whole
 shared header, deleted file names, the PR-body check's RECORDS and PR BODY and the Opus list of documents the authority names included; a changed
 authority's text is counted once. Both client prompts and the
 budget/splitting documentation describe this behavior.
 
 Acceptance: `python3 -m pytest -q skills/herdr-ops/scripts/tests/test_outside_oversized.py`
-passes all 32 cases with fake clients and temporary repositories; no live
+passes all 32 cases (rerun after the round-6 fix) with fake clients and temporary repositories; no live
 client was called. Each guard's RED/GREEN evidence is in the skill test ledger.
 
 The new SKILL.md paragraph was reviewed as prose: it describes behavior that

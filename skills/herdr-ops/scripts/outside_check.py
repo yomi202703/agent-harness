@@ -164,7 +164,9 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
     changed_text = {path: (body, git(worktree, *diff_args, f":(top,literal){path}"))
                     for path in changed if path not in deleted
                     for body in [show(worktree, commit, path)]}
-    omitted = {}
+    # omitted: left out of the shared diff; listed: text too large to send
+    # whole, while its own diff still fits and stays in the shared diff.
+    omitted, listed = {}, {}
     # Every header section counts in each fit check below, the deleted names too.
     tail = (["DELETED FILES (names only; judge the state after the change):\n" + "\n".join(sorted(deleted))]
             if deleted else []) + list(extra)
@@ -178,7 +180,7 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
 
     def notices():
         # An unavailable authority stands in parts[1]; list it once.
-        return [section for section in omitted.values() if section != parts[1]]
+        return [section for section in {**listed, **omitted}.values() if section != parts[1]]
 
     def omit(entries):
         omitted.update(entries)
@@ -198,15 +200,16 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
                     and not file_fits("\n\n".join([parts[0], *parts[2:], *notices(), *tail]), parts[1], reads=reads)):
                 omit_authority()
             shared = "\n\n".join(parts + notices() + tail)
-            newly_omitted = {path: oversized_notice(path, stored(path)) for path, (body, _) in changed_text.items()
-                             if path not in omitted
-                             and not all(file_fits(shared, text, reads=reads)
-                                         # A changed authority's text already stands in parts[1], checked above.
-                                         for text in ([f"CHANGED FILE {path}:\n{body}"]
-                                                      if body is not None and path != authority_path else [])
-                                         + [own_section(path)])}
-            if not newly_omitted:
+            newly_omitted = {path: oversized_notice(path, stored(path)) for path in changed_text
+                             if path not in omitted and not file_fits(shared, own_section(path), reads=reads)}
+            # A changed authority's text already stands in parts[1], checked above.
+            newly_listed = {path: oversized_notice(path, body) for path, (body, _) in changed_text.items()
+                            if path not in omitted and path not in listed and path != authority_path
+                            and body is not None
+                            and not file_fits(shared, f"CHANGED FILE {path}:\n{body}", reads=reads)}
+            if not newly_omitted and not newly_listed:
                 break
+            listed.update(newly_listed)
             omit(newly_omitted)
         # The combined diff repeats in every conversation; files that each fit
         # alone may not fit together. Move the largest own diffs, whole, out of
@@ -278,7 +281,8 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
     if reads:
         if listing:
             parts.append(listing)
-        return "\n\n".join(parts), [], {"changed": changed, "related": [], "omitted": list(omitted),
+        return "\n\n".join(parts), [], {"changed": changed, "related": [],
+                                          "omitted": list({**listed, **omitted}),
                                           "initial_paths": [authority_path]}
     header = "\n\n".join(parts)
     files = []
@@ -290,7 +294,8 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
         files.append(section)
     # After the documents, so initial_paths still pairs with them in order.
     files.extend(own_section(path) for path in moved)
-    return "\n\n".join(parts), files, {"changed": changed, "related": [], "omitted": list(omitted),
+    return "\n\n".join(parts), files, {"changed": changed, "related": [],
+                                         "omitted": list({**listed, **omitted}),
                                          "initial_paths": [authority_path, *documents]}
 
 
