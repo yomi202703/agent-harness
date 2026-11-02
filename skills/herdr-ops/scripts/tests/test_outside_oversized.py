@@ -408,3 +408,17 @@ def test_authority_document_names_count_in_the_opus_header(monkeypatch, tmp_path
     head = commit(repo)
     _, _, summary = run_check(monkeypatch, tmp_path, repo, base, head, 'opus', [DONE])
     assert 'docs/specs/check.md' in summary['omitted']
+
+
+def test_opus_followup_of_fitting_files_keeps_the_budget(monkeypatch, tmp_path, repository):
+    repo = repository
+    (repo / 'a.txt').write_text('A-MARK\n' + 'a' * 600_000)
+    (repo / 'b.txt').write_text('B-MARK\n' + 'b' * 600_000)
+    base = commit(repo)
+    (repo / 'change.txt').write_text('after\n')
+    head = commit(repo)
+    need = {'complete': False, 'findings': [], 'need': ['a.txt', 'b.txt']}
+    calls, journal, _ = run_check(monkeypatch, tmp_path, repo, base, head, 'opus', [need, DONE, DONE])
+    assert all(record['bytes'] <= O.CONVERSATION_BUDGET_BYTES for record in journal['conversations'])
+    sent = ''.join(text for text, _, _ in calls)
+    assert 'A-MARK\n' + 'a' * 600_000 in sent and 'B-MARK\n' + 'b' * 600_000 in sent
