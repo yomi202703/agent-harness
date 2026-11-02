@@ -590,7 +590,8 @@ def rally(client, args, header, files, summary, out_dir, result):
     # needs a path new to the lineage (an unavailable one is answered and
     # joins it too) or a tracked one it has not yet served again; both sets
     # only grow, so no split repeats its parent's request.
-    # Opus reads the tree itself: one conversation, never split.
+    # Opus reads the tree itself: its initial material is one conversation;
+    # requested files keep the budget and split like Codex's.
     parts = (["\n\n".join([header, *files, MATERIAL_END])] if client == "opus"
              else material_parts(header, files))
     pending = [(header, part, None, [summary["initial_paths"][0],
@@ -680,7 +681,8 @@ def rally(client, args, header, files, summary, out_dir, result):
                 # The answer is not known yet; reserve this conversation's
                 # largest answer so far for it.
                 answer_bytes = max(t["response_bytes"] for t in record["turns"])
-                if (client == "opus" or record["bytes"] + len(prompt(followup).encode()) + answer_bytes
+                reads = client == "opus"
+                if (record["bytes"] + len(prompt(followup, reads=reads).encode()) + answer_bytes
                         + NOTICE_RESERVE_BYTES <= CONVERSATION_BUDGET_BYTES):
                     text = followup
                     supplied_paths = paths
@@ -697,7 +699,7 @@ def rally(client, args, header, files, summary, out_dir, result):
                 # overflowing the conversation.
                 notice = ("FURTHER MATERIAL (same judged commit):\n\n" + "\n\n".join(unavailable.values())
                           + "\n\nOther requested material, if any, follows separately.\n\nEND OF FURTHER MATERIAL.")
-                if (unavailable and record["bytes"] + len(prompt(notice).encode()) + answer_bytes
+                if (unavailable and record["bytes"] + len(prompt(notice, reads=reads).encode()) + answer_bytes
                         <= CONVERSATION_BUDGET_BYTES):
                     deferred = [pair for pair in pairs if pair[0] not in unavailable]
                     text = notice
