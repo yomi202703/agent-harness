@@ -92,3 +92,8 @@ budget/splitting documentation describe this behavior.
 Acceptance: `python3 -m pytest -q skills/herdr-ops/scripts/tests/test_outside_oversized.py`
 passes all 30 cases with fake clients and temporary repositories; no live
 client was called. Each guard's RED/GREEN evidence is in the skill test ledger.
+
+The new SKILL.md paragraph was reviewed as prose: it describes behavior that
+`outside_check.py` enforces and adds no rule left to move, so
+`skills/herdr-ops/scripts/script_ownership.json` stays `reviewed-clear` with
+its fingerprint refreshed to the current SKILL.md (commit b7a9b4ad1).
