@@ -42,6 +42,10 @@ enabled = false
 source = "skills/deadcode"
 enabled = true
 
+[skills.adopt]
+source = "skills/adopt"
+enabled = true
+
 [skills.investigate]
 source = "skills/investigate"
 enabled = true

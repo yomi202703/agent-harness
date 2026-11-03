@@ -169,10 +169,11 @@ def verify(answer, root):
     return {"claims": claims, "looked_at": answer["looked_at"], "owner_questions": owner_questions}
 
 
-def check_owner_words(transcript, words):
-    """The human /investigate arguments in the transcript, in order; refuses
+def check_owner_words(transcript, words, command="investigate"):
+    """The human /COMMAND arguments in the transcript, in order; refuses
     any value of words that is not one of them."""
     found, bare_command, plain_mention = [], False, False
+    tag, slash = f"<command-name>/{command}</command-name>", f"/{command}"
     # JSON Lines records end at "\n" only; a record may hold U+2028 (f-ah-20261025-181815).
     for line in Path(transcript).read_text(encoding="utf-8").split("\n"):
         if not line.strip():
@@ -186,28 +187,28 @@ def check_owner_words(transcript, words):
                 or not isinstance(message, dict) or not isinstance(message.get("content"), str)):
             continue
         # Match one command's arguments, not a later command's tags.
-        matches = re.finditer(r"<command-name>/investigate</command-name>"
+        matches = re.finditer(re.escape(tag) +
                               r"(?:(?!<command-name>).)*?<command-args>(.*?)</command-args>",
                               message["content"], re.S)
         found.extend(match[1] for match in matches)
         # Only to explain a refusal; neither case admits anything.
         content = message["content"]
-        if "<command-name>/investigate</command-name>" in content:
+        if tag in content:
             bare_command = bare_command or "<command-args>" not in content
-        elif "/investigate" in content:
+        elif slash in content:
             plain_mention = True
     if any(word not in found for word in words) or not found:
         if found:
             seen = "arguments recorded: " + "; ".join(repr(word) for word in sorted(set(found)))
         elif bare_command:
-            seen = "the human /investigate command here has no arguments"
+            seen = f"the human {slash} command here has no arguments"
         elif plain_mention:
-            seen = ("a human message mentions /investigate but was not recorded as a command;"
-                    " /investigate must start the message, with no leading space")
+            seen = (f"a human message mentions {slash} but was not recorded as a command;"
+                    f" {slash} must start the message, with no leading space")
         else:
-            seen = "no human /investigate command in this transcript"
-        raise Refused("each owner-words value must be a human /investigate command's verbatim arguments"
-                      f" ({seen}); the owner types: /investigate WORDS")
+            seen = f"no human {slash} command in this transcript"
+        raise Refused(f"each owner-words value must be a human {slash} command's verbatim arguments"
+                      f" ({seen}); the owner types: {slash} WORDS")
     return found
 
 

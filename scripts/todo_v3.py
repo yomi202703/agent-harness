@@ -1724,7 +1724,8 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
         return item
 
 
-INDEX_LOCK_TRIES = 20
+# Another session's commit can hold index.lock for minutes (f-ah-20261024-193840).
+INDEX_LOCK_WAIT_S = 600
 
 
 def commit_paths(root: Path, paths: list[str], message: str):
@@ -1743,15 +1744,15 @@ def commit_paths(root: Path, paths: list[str], message: str):
     if new:
         git(root, "add", "--", *new)
     try:
-        # Another writer's commit holds index.lock for a moment (f-ah-20261024-193840).
-        for attempt in range(INDEX_LOCK_TRIES):
+        deadline = time.monotonic() + INDEX_LOCK_WAIT_S
+        while True:
             result = git(root, "commit", "--only", "-m", message, "--", *paths, check=False)
             if not result.returncode:
                 break
             error = result.stderr.decode(errors="replace").strip() or "git failed"
-            if "index.lock" not in error or attempt == INDEX_LOCK_TRIES - 1:
+            if "index.lock" not in error or time.monotonic() >= deadline:
                 raise V3Error(error)
-            time.sleep(0.5)
+            time.sleep(1)
     except BaseException:
         if new:
             git(root, "rm", "-q", "--cached", "--", *new, check=False)
@@ -1930,6 +1931,35 @@ def completed_investigation(root: Path, name: str | None):
         raise V3Error(f"investigation {name!r} is unavailable: {exc}") from exc
     if not isinstance(status, dict) or status.get("state") != "completed":
         raise V3Error(f"investigation {name!r} must be completed")
+
+
+def adoption_words(transcript, name: str) -> str:
+    """The owner's latest human `/adopt NAME ...` command, as typed."""
+    from investigate import check_owner_words
+    try:
+        found = check_owner_words(transcript, [], command="adopt")
+    except ValueError as error:  # a refusal or an unreadable record
+        raise V3Error(str(error)) from error
+    named = [words for words in found if words.split()[:1] == [name]]
+    if not named:
+        raise V3Error(f"no human /adopt command names {name!r}; the owner types: /adopt {name}")
+    return f"/adopt {named[-1]}"
+
+
+def investigated_spec(root: Path, name: str) -> str:
+    """The Spec the investigation recorded, else docs/specs/NAME.md."""
+    from investigate import run_path
+    try:
+        status = json.loads((run_path(root, name) / "status.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError, RuntimeError):
+        status = {}
+    spec = status.get("spec") if isinstance(status, dict) else None
+    return spec if isinstance(spec, str) and spec else f"docs/specs/{name}.md"
+
+
+def spec_title(root: Path, path: str) -> str:
+    title = re.search(r"(?m)^# (.+)$", file_text(root, path))
+    return title[1].strip() if title else ""
 
 
 def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN", acceptance=None,
@@ -2199,13 +2229,15 @@ def main(argv=None):
         if name == "contract":
             sub.add_argument("--lane", required=True)
         if name == "admit":
-            sub.add_argument("--spec", required=True)
+            sub.add_argument("--spec", help="default: the Spec the --investigation recorded")
             sub.add_argument("--investigation", metavar="NAME",
                              help="completed investigation required for a new Spec unless --hold; readmission is unchanged")
             sub.add_argument("--hold", action="store_true", help="admit without starting; release --row clears it")
             # Required for a new row; readmission re-derives without it.
             sub.add_argument("--owner-words", default="")
-            sub.add_argument("--why", required=True)
+            sub.add_argument("--transcript", type=Path,
+                             help="take the owner words from the latest human /adopt NAME in this transcript")
+            sub.add_argument("--why", default="", help="default: the Spec's title")
             sub.add_argument("--model", default="UNKNOWN")
             sub.add_argument("--acceptance")
             sub.add_argument("--after", action="append", default=[], metavar="ROW",
@@ -2260,7 +2292,18 @@ def main(argv=None):
         elif args.mode == "brief":
             print(worker_brief(root, args.row))
         elif args.mode == "admit":
-            print(json.dumps(admit(root, args.spec, owner_words=args.owner_words, why=args.why, model=args.model,
+            if not args.spec and not args.investigation:
+                raise V3Error("admit needs --spec or --investigation NAME")
+            spec = args.spec or investigated_spec(root, args.investigation)
+            if args.investigation and args.spec and args.spec != investigated_spec(root, args.investigation):
+                raise V3Error(f"--spec {args.spec} is not investigation {args.investigation}'s Spec")
+            owner_words = args.owner_words
+            if args.transcript:
+                if owner_words or not args.investigation:
+                    raise V3Error("--transcript takes the place of --owner-words and needs --investigation")
+                owner_words = adoption_words(args.transcript, args.investigation)
+            why = args.why or spec_title(root, spec)
+            print(json.dumps(admit(root, spec, owner_words=owner_words, why=why, model=args.model,
                                    acceptance=args.acceptance, after=args.after, investigation=args.investigation, hold=args.hold)))
             if not args.hold:
                 trigger_controller(root)
