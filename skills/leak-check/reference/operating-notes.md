@@ -5,8 +5,6 @@
 What the scanner does that reading its source does not show. Open this when running the gate over a repository, not when changing the scanner.
 
 ## 既知の warn
-`leak_scan.sh --tracked` reports `skills/work-report/template.xlsx` as a DATAFILE warning. The template is empty and is kept.
-
 A detector's own synthetic secret fixture carries a `leak-ok` with a reason. A home-path fixture takes a placeholder such as `/Users/user`.
 
 ## 自分の commit で踏む形

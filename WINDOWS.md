@@ -16,8 +16,6 @@ clone でも効くのは改行正規化(`.gitattributes` の `eol=lf`)だけで�
 
 そのまま動く(Windows 可搬)
 - 文書系(方法論・プロンプト)中心の大多数は OS 非依存。
-- Python 実行系(work-report)は
-  `Path.home()` / `expanduser` / `os.environ` 経由でパス可搬。
 
 注意が要る
 - skill の起動手順に出る `python3` は Windows では `python` / `py` に読み替える。

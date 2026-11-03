@@ -27,10 +27,10 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[3]
 # The adopted Spec names nine; investigate landed later (f-ah-20261025-175120).
-# Absent grok-ops stays visible in output.
+# Absent grok-ops stays visible in output. The owner removed work-report on 2026-11-03.
 SPEC_SKILLS = (
     "adopt", "chatgpt-app", "codex-ops", "deadcode", "grok-ops", "herdr-ops",
-    "investigate", "leak-check", "opencode-ops", "work-report", "xlsx-router",
+    "investigate", "leak-check", "opencode-ops", "xlsx-router",
 )
 EXCLUDED = {"grill", "grill-run"}
 
