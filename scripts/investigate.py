@@ -91,19 +91,47 @@ def source_shape(source):
             and type(source["line"]) is int and source["line"] > 0)
 
 
-def source_matches(root, source):
+def safe_name(source):
     name = Path(source["path"])
     if name.is_absolute() or not name.parts or ".." in name.parts or "\\" in source["path"]:
+        return None
+    return name
+
+
+def line_matches(text, source):
+    # Lines as git and grep number them: str.splitlines also breaks at
+    # U+2028, form feed and other separators (f-ah-20261025-181815).
+    lines = [line.removesuffix("\r") for line in text.split("\n")]
+    return source["line"] <= len(lines) and source["text"] in lines[source["line"] - 1]
+
+
+def source_matches(root, source):
+    name = safe_name(source)
+    if name is None:
         return False
     try:
         path = (root / name).resolve()
         if not path.is_relative_to(root.resolve()):
             return False
-        # Lines as git and grep number them: str.splitlines also breaks at
-        # U+2028, form feed and other separators (f-ah-20261025-181815).
-        lines = [line.removesuffix("\r") for line in path.read_text(encoding="utf-8").split("\n")]
-        return source["line"] <= len(lines) and source["text"] in lines[source["line"] - 1]
+        return line_matches(path.read_text(encoding="utf-8"), source)
     except (OSError, ValueError, RuntimeError):
+        return False
+
+
+def snapshot_source_matches(root, source, files):
+    """A citation checked against what the investigator will read: HEAD plus
+    the visible files, not the live working tree, whose uncommitted edits
+    the snapshot does not carry."""
+    name = safe_name(source)
+    if name is None:
+        return False
+    try:
+        data = files.get(name.as_posix())
+        if data is None:
+            data = subprocess.run(["git", "show", f"HEAD:{name.as_posix()}"], cwd=root,
+                                  capture_output=True, check=True).stdout
+        return line_matches(data.decode("utf-8"), source)
+    except (subprocess.CalledProcessError, OSError, ValueError):
         return False
 
 
@@ -141,7 +169,9 @@ def verify(answer, root):
 
 
 def check_owner_words(transcript, words):
-    found, bare_command, plain_mention = set(), False, False
+    """The human /investigate arguments in the transcript, in order; refuses
+    any value of words that is not one of them."""
+    found, bare_command, plain_mention = [], False, False
     # JSON Lines records end at "\n" only; a record may hold U+2028 (f-ah-20261025-181815).
     for line in Path(transcript).read_text(encoding="utf-8").split("\n"):
         if not line.strip():
@@ -158,16 +188,16 @@ def check_owner_words(transcript, words):
         matches = re.finditer(r"<command-name>/investigate</command-name>"
                               r"(?:(?!<command-name>).)*?<command-args>(.*?)</command-args>",
                               message["content"], re.S)
-        found.update(match[1] for match in matches)
+        found.extend(match[1] for match in matches)
         # Only to explain a refusal; neither case admits anything.
         content = message["content"]
         if "<command-name>/investigate</command-name>" in content:
             bare_command = bare_command or "<command-args>" not in content
         elif "/investigate" in content:
             plain_mention = True
-    if any(word not in found for word in words):
+    if any(word not in found for word in words) or not found:
         if found:
-            seen = "arguments recorded: " + "; ".join(repr(word) for word in sorted(found))
+            seen = "arguments recorded: " + "; ".join(repr(word) for word in sorted(set(found)))
         elif bare_command:
             seen = "the human /investigate command here has no arguments"
         elif plain_mention:
@@ -177,6 +207,22 @@ def check_owner_words(transcript, words):
             seen = "no human /investigate command in this transcript"
         raise Refused("each owner-words value must be a human /investigate command's verbatim arguments"
                       f" ({seen}); the owner types: /investigate WORDS")
+    return found
+
+
+def owner_words(args, root):
+    """The words given, or else the latest human /investigate command's
+    arguments, which no round of any investigation may already hold."""
+    if args.owner_words:
+        check_owner_words(args.transcript, args.owner_words)
+        return args.owner_words
+    latest = check_owner_words(args.transcript, [])[-1]
+    explore = root / "_dev/explore"
+    for recorded in sorted(explore.glob("*/owner-words.md")) if explore.is_dir() else ():
+        if f"\n\n{latest}\n" in recorded.read_bytes().decode("utf-8"):
+            raise Refused(f"the latest human /investigate command is already a round of"
+                          f" {recorded.parent.name}; the owner types: /investigate WORDS")
+    return [latest]
 
 
 # Git's nominally reading commands also accept execution/output options. Accept
@@ -232,10 +278,10 @@ def observations(path, root):
     items = read_json(path)
     if not isinstance(items, list):
         raise Refused("observations must be a JSON list")
-    commands = {}
+    commands, files = {}, visible_files(root)
     for i, item in enumerate(items):
         if source_shape(item):
-            if not source_matches(root, item):
+            if not snapshot_source_matches(root, item, files):
                 raise Refused(f"observation {i + 1}: source does not match")
         elif isinstance(item, dict) and set(item) == {"argv", "expect_contains"} and isinstance(item["expect_contains"], str):
             commands[i] = reading_command(item["argv"])
@@ -419,9 +465,9 @@ def brief(args, root):
     if in_head.returncode == 0:
         raise Refused("the investigation Spec already exists in HEAD")
     investigation_ref(root, args.name, "")
-    check_owner_words(args.transcript, args.owner_words)
+    given = owner_words(args, root)
     items = observations(args.observations, root)
-    words = owner_words_text("", args.owner_words, 1)
+    words = owner_words_text("", given, 1)
     directory.mkdir(parents=True, exist_ok=False)
     return start_round(args, root, directory, {}, words, json.dumps(items, ensure_ascii=False, indent=2))
 
@@ -583,10 +629,10 @@ def answer(args, root):
     if status.get("state") not in {"completed", "failed"}:
         raise Refused("only a completed or failed round can be continued")
     expected_spec(root, args.name, status)
-    check_owner_words(args.transcript, args.owner_words)
+    given = owner_words(args, root)
     investigation_ref(root, args.name, status["commit"])
     previous = (directory / "owner-words.md").read_bytes().decode("utf-8")
-    words = owner_words_text(previous, args.owner_words, status["round"] + 1)
+    words = owner_words_text(previous, given, status["round"] + 1)
     # The observations were checked in round 1. Preserve that rendered section
     # byte for byte, rather than rerunning observations against a later HEAD.
     first = (directory / "round-1/brief.md").read_bytes().decode("utf-8")
@@ -595,21 +641,40 @@ def answer(args, root):
     return start_round(args, root, directory, status, words, checked)
 
 
+def wait(directory, timeout, poll=2.0):
+    """Block until the latest round is no longer running; a dry run has no runner."""
+    end = time.monotonic() + timeout
+    while True:
+        status = read_json(directory / "status.json")
+        if status.get("state") != "running":
+            return status
+        if time.monotonic() >= end:
+            raise Refused(f"round {status.get('round')} is still running after {timeout:g} seconds")
+        time.sleep(poll)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="mode", required=True)
+    words_help = "verbatim; default: the latest human /investigate command in the transcript"
+    wait_help = "then block until the round ends, print its status and exit 1 if it failed"
     p = subs.add_parser("brief")
     p.add_argument("--name", required=True)
-    p.add_argument("--owner-words", action="append", required=True)
+    p.add_argument("--owner-words", action="append", help=words_help)
     p.add_argument("--observations", type=Path, required=True)
     p.add_argument("--transcript", type=Path, required=True)
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--wait", action="store_true", help=wait_help)
     p = subs.add_parser("verify")
     p.add_argument("--answer", type=Path, required=True)
     p = subs.add_parser("answer")
     p.add_argument("--name", required=True)
-    p.add_argument("--owner-words", action="append", required=True)
+    p.add_argument("--owner-words", action="append", help=words_help)
     p.add_argument("--transcript", type=Path, required=True)
+    p.add_argument("--wait", action="store_true", help=wait_help)
+    p = subs.add_parser("wait", help="block until the latest round ends and print its status")
+    p.add_argument("--name", required=True)
+    p.add_argument("--timeout", type=float, default=3600)
     p = subs.add_parser("_run", help=argparse.SUPPRESS)
     p.add_argument("--name", required=True)
     p.add_argument("--root", type=Path, required=True)
@@ -617,10 +682,14 @@ def main(argv=None):
     try:
         if args.mode == "verify":
             result = verify(read_json(args.answer), Path.cwd())
-        elif args.mode == "brief":
-            result = brief(args, Path.cwd().resolve())
-        elif args.mode == "answer":
-            result = answer(args, Path.cwd().resolve())
+        elif args.mode in {"brief", "answer"}:
+            root = Path.cwd().resolve()
+            result = (brief if args.mode == "brief" else answer)(args, root)
+            if args.wait:
+                print(json.dumps(result, ensure_ascii=False), flush=True)
+                result = wait(run_path(root, args.name), 3600)
+        elif args.mode == "wait":
+            result = wait(run_path(Path.cwd().resolve(), args.name), args.timeout)
         else:
             result = run(run_path(args.root, args.name), args.root)
         print(json.dumps(result, ensure_ascii=False))

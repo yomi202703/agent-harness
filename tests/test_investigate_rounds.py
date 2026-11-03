@@ -305,6 +305,60 @@ def test_removed_mode_and_spec_option_are_not_accepted(inv):
     assert not inv.directory.exists()
 
 
+def test_owner_words_default_to_the_latest_command_and_are_never_reused(inv):
+    words = ['first\n  words', 'later words']
+    result = inv.invoke(words=[], recorded=words)
+    assert result.returncode == 0, result.stderr
+    inv.finish(1)
+    assert '## Round 1\n\nlater words\n' in (inv.directory / 'owner-words.md').read_text()
+    before, count = inv.files(), len(inv.calls())
+    # The same latest command cannot start another round of any investigation.
+    again = inv.invoke('answer', words=[], recorded=words)
+    assert again.returncode != 0 and 'already a round of topic' in again.stderr
+    assert inv.files() == before and len(inv.calls()) == count
+    second = inv.invoke('answer', words=[], recorded=[*words, 'answer words'])
+    assert second.returncode == 0, second.stderr
+    assert inv.finish(2)['state'] == 'completed'
+    assert '## Round 2\n\nanswer words\n' in (inv.directory / 'owner-words.md').read_text()
+    none = inv.invoke('answer', words=[], recorded=[])
+    assert none.returncode != 0 and 'no human /investigate command' in none.stderr
+
+
+def test_observations_are_checked_against_the_snapshot_not_the_working_tree(inv):
+    (inv.repo / 'README.md').write_text('uncommitted edit\nchecked baseline\n')
+    inv.observations.write_text('[{"path":"README.md","line":2,"text":"checked baseline"}]')
+    assert inv.invoke().returncode != 0 and not inv.directory.exists()
+    inv.observations.write_text('[{"path":"README.md","line":1,"text":"checked baseline"}]')
+    # An uncommitted Spec is part of the snapshot, so it can be cited.
+    other = inv.repo / 'docs/specs/other.md'
+    other.parent.mkdir(parents=True)
+    other.write_text('# Other\nvisible line\n')
+    inv.observations.write_text('[{"path":"README.md","line":1,"text":"checked baseline"},'
+                                '{"path":"docs/specs/other.md","line":2,"text":"visible line"}]')
+    result = inv.invoke()
+    assert result.returncode == 0, result.stderr
+    assert inv.finish(1)['state'] == 'completed'
+
+
+def test_wait_blocks_until_the_round_ends_and_reports_failure(inv):
+    result = inv.invoke(extra=['--wait'], config={'questions': ['Q?']})
+    assert result.returncode == 0, result.stderr
+    final = json.loads(result.stdout.strip().splitlines()[-1])
+    assert final['state'] == 'completed' and final['owner_questions'] == 1
+    failed = inv.invoke('answer', words=['again'], extra=['--wait'], config={'mode': 'invalid'})
+    assert failed.returncode == 1
+    assert json.loads(failed.stdout.strip().splitlines()[-1])['state'] == 'failed'
+    waited = subprocess.run([sys.executable, str(SCRIPT), 'wait', '--name', 'topic'], cwd=inv.repo,
+                            env=inv.env, text=True, capture_output=True)
+    assert waited.returncode == 1 and json.loads(waited.stdout)['round'] == 2
+    status = inv.status()
+    status['state'] = 'running'
+    (inv.directory / 'status.json').write_text(json.dumps(status))
+    stuck = subprocess.run([sys.executable, str(SCRIPT), 'wait', '--name', 'topic', '--timeout', '0'],
+                           cwd=inv.repo, env=inv.env, text=True, capture_output=True)
+    assert stuck.returncode == 1 and 'still running' in stuck.stderr
+
+
 def test_repository_inventory_and_skill_validation():
     for script, args in [('skills/herdr-ops/scripts/non_grill_inventory.py', []),
                          ('scripts/skillctl.py', ['validate', '--all'])]:
