@@ -3269,7 +3269,7 @@ def _path_turns(path):
         msg = _message(node)
         if msg is None:
             return None, f"message {node['id']} on the selected path is missing a field or reshaped"
-        if msg["status"] != FINISHED:
+        if msg["status"] != FINISHED and not _open_tool_call(path, n, msg):
             return None, (f"message {msg['id']} on the selected path is "
                           f"{msg['status']}, not {FINISHED}")
         role = msg["author"]["role"]
@@ -3310,6 +3310,23 @@ def _path_turns(path):
         if turn["assistant"] is None:
             return None, f"turn {n} has no final answer"
     return turns, None
+
+
+def _open_tool_call(path, n, msg):
+    # Measured 2026-10-29 (f-ah-20261029-191323): a reply that ended in a
+    # finished final answer kept an earlier tool call, addressed to a tool
+    # and not to all, in_progress on the selected branch for good. Such a
+    # call is no turn's text; it is accepted only when a finished final
+    # answer follows it before the next prompt.
+    if msg["author"]["role"] != "assistant" or msg["recipient"] == "all":
+        return False
+    for node in path[n + 1:]:
+        later = _message(node) if node["message"] is not None else None
+        if later is None or later["author"]["role"] == "user":
+            return False
+        if _final_answer(later) and later["status"] == FINISHED:
+            return True
+    return False
 
 
 def _role(node):

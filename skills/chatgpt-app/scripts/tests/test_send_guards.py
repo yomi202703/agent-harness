@@ -1804,3 +1804,37 @@ def test_a_hidden_stop_button_and_a_bubble_outside_every_turn_do_not_hold_a_send
     done = subprocess.run([node, "-e", program], check=True, capture_output=True, text=True)
     state = json.loads(done.stdout)
     assert (state["user_turns"], state["assistant_turns"], state["generating"]) == (1, 1, False)
+
+
+@pytest.mark.parametrize("command", ["send", "fetch"])
+def test_a_tool_call_left_in_progress_before_a_finished_answer_settles(
+        world, capsys, monkeypatch, command):
+    # Finding f-ah-20261029-191323: a reply that ends in a finished
+    # final answer can keep an earlier tool call (content type code, sent to
+    # a tool, not to all) in_progress on the selected branch. The answer is
+    # finished, so the send settles and a fetch returns it; the tool call is
+    # not part of any turn's text.
+    request = world.account.request
+    def tool_call_left_open(route, conv):
+        got = request(route, conv)
+        if route == ask.GRAPH_ROUTE:
+            mapping = got["body"]["mapping"]
+            call = json.loads(json.dumps(mapping["a"]))
+            call.update(id="t", parent="u", children=["a"])
+            call["message"].update(
+                id="t", status="in_progress", end_turn=None, channel=None,
+                recipient="q7dr546",
+                content={"content_type": "code", "text": "x"})
+            mapping["t"] = call
+            mapping["u"]["children"] = ["t"]
+            mapping["a"]["parent"] = "t"
+        return got
+    monkeypatch.setattr(world.account, "request", tool_call_left_open)
+    monkeypatch.setattr(sys, "argv", ["ask.py", PROMPT])
+    assert ask.run() == 0
+    assert capsys.readouterr().out == "c-0001\n"
+    if command == "fetch":
+        monkeypatch.setattr(sys, "argv", ["ask.py", "fetch", "c-0001"])
+        assert ask.run() == 0
+        got = json.loads(capsys.readouterr().out)
+        assert [t["assistant"] for t in got["turns"]] == ["2"]
