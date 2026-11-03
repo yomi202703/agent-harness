@@ -341,16 +341,26 @@ def test_observations_are_checked_against_the_snapshot_not_the_working_tree(inv)
 
 
 def test_wait_blocks_until_the_round_ends_and_reports_failure(inv):
-    result = inv.invoke(extra=['--wait'], config={'questions': ['Q?']})
+    result = inv.invoke(words=['owner\n  words'], extra=['--wait'],
+                        config={'questions': ['Q?'], 'content': '# Spec\n\n「owner words」\n'})
     assert result.returncode == 0, result.stderr
     final = json.loads(result.stdout.strip().splitlines()[-1])
     assert final['state'] == 'completed' and final['owner_questions'] == 1
+    assert final['questions'] == ['Q?'] and final['owner_words_quoted'] is True
+    diff = Path(final['spec_diff']).read_text()
+    assert '+「owner words」' in diff and final['spec_diff_lines'] == diff.count('\n')
+    unquoted = inv.invoke('answer', words=['not in the Spec'], extra=['--wait'],
+                          config={'content': '# Spec\n\n「owner words」\nchanged\n'})
+    final = json.loads(unquoted.stdout.strip().splitlines()[-1])
+    assert final['owner_words_quoted'] is False and final['questions'] == []
+    assert Path(final['spec_diff']).read_text().splitlines()[-1] == '+changed'
     failed = inv.invoke('answer', words=['again'], extra=['--wait'], config={'mode': 'invalid'})
     assert failed.returncode == 1
     assert json.loads(failed.stdout.strip().splitlines()[-1])['state'] == 'failed'
     waited = subprocess.run([sys.executable, str(SCRIPT), 'wait', '--name', 'topic'], cwd=inv.repo,
                             env=inv.env, text=True, capture_output=True)
-    assert waited.returncode == 1 and json.loads(waited.stdout)['round'] == 2
+    assert waited.returncode == 1 and json.loads(waited.stdout)['round'] == 3
+    assert json.loads(waited.stdout)['spec_diff_lines'] == 0
     status = inv.status()
     status['state'] = 'running'
     (inv.directory / 'status.json').write_text(json.dumps(status))

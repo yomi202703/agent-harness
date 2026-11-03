@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 from datetime import datetime, timezone
+import difflib
 import json
 import os
 from pathlib import Path
@@ -641,11 +642,39 @@ def answer(args, root):
     return start_round(args, root, directory, status, words, checked)
 
 
+def round_summary(root, directory, status):
+    """What the caller reads after a round: its questions, the Spec's change
+    since the round's snapshot (written to spec.diff), and whether the round's
+    owner words appear in the Spec, compared with whitespace collapsed."""
+    number, spec = status["round"], status["spec"]
+    round_directory = directory / f"round-{number}"
+    try:
+        questions = read_json(round_directory / "claude.json").get("owner_questions", [])
+    except (OSError, ValueError, AttributeError):
+        questions = []
+    before = subprocess.run(["git", "show", f"{status['commit']}:{spec}"], cwd=root,
+                            capture_output=True).stdout.decode("utf-8")
+    path = root / spec
+    after = path.read_text(encoding="utf-8") if path.is_file() else ""
+    diff = "".join(difflib.unified_diff(before.splitlines(True), after.splitlines(True),
+                                        f"round-{number - 1}/{spec}", f"round-{number}/{spec}"))
+    (round_directory / "spec.diff").write_text(diff, encoding="utf-8")
+    text = (directory / "owner-words.md").read_bytes().decode("utf-8")
+    words = text.split(f"## Round {number}\n\n", 1)[-1].rstrip("\n")
+    collapse = lambda value: " ".join(value.split())
+    return {"questions": questions, "spec_diff": str(round_directory / "spec.diff"),
+            "spec_diff_lines": diff.count("\n"),
+            "owner_words_quoted": collapse(words) in collapse(after)}
+
+
 def wait(directory, timeout, poll=2.0):
-    """Block until the latest round is no longer running; a dry run has no runner."""
+    """Block until the latest round is no longer running; a dry run has no runner.
+    A finished round also returns round_summary."""
     end = time.monotonic() + timeout
     while True:
         status = read_json(directory / "status.json")
+        if status.get("state") in {"completed", "failed"}:
+            return {**status, **round_summary(directory.parents[2], directory, status)}
         if status.get("state") != "running":
             return status
         if time.monotonic() >= end:
