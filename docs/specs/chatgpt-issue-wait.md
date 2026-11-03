@@ -113,3 +113,63 @@ chatgpt-issue-wait の続き。
   質問 4 は変えた後の送信だけでいい。
 
 1並列数は最大4個.回数的には何回でも問題ない。ただ着地していることを明確に確認していることが条件。 2足りる
+
+
+## Execution notes — 2026-11-04, lane 221822-1
+
+Implemented issuance from the native completion stream, bound to the guarded click and its outgoing user-message id. The server graph still decides exact first-prompt equality and duplicate issuance. The selected sidebar row and URL are not candidates for a new send. Missing UI registration no longer ends observation early: after the single possible click, its stream and graph can still prove registration within the original deadline. The observer delegates the original request and callback once, above the existing shared HTTP gate; it adds no send, retry, native focus action or navigation. Managed launch flags, AeroSpace membership and request limits are unchanged. No kept tests were added; the existing stand-in now models completion observation separately from its selected conversation.
+
+Cause measurements used installed build **26.1027.61615** on managed ports 9336–9339. A disposable copy of the base `ask.py` supplied the before runs. A read-only stream tap retained request user ids and conversation ids; full graph reads confirmed every landing below by exact first-user text. Row samples were taken every approximately 0.5 seconds from immediately before the guarded click. Times therefore describe the first sampled observation, not the exact instant of a UI update. The visible cases moved only the created managed window to the currently focused AeroSpace workspace, without focusing it; inactive cases left it on workspace 3. No older app build was installed.
+
+| Before case | Port | Server conversation | Check seconds | Issued | Selected row observation |
+| --- | --- | --- | ---: | --- | --- |
+| Initial inactive/collapsed probe (prompt label says “visible”) | 9336 | `6ae9fa2e-cfb0-83ee-911d-f0ae0b2cf4f4` | 70.8 | No, deadline 75 s | No current row in the post-click probe; no transition timing retained |
+| Inactive/collapsed, stream probe | 9337 | `6ae9fa6a-d17c-83e8-a89a-c2b4c1bb3233` | 116.3 | No, deadline 120 s | No current row; no transition timing retained |
+| Visible, collapsed sidebar | 9338 | `6ae9fb37-55dc-83ec-92e3-af9684d1471a` | 92.6 | No, deadline 100 s | No current row through 93.56 s; ten older rows remained in hidden DOM |
+| Inactive, collapsed sidebar | 9339 | `6ae9fb70-bf04-83ee-b258-278098cc2679` | 93.1 | No, deadline 100 s | No current row through 93.51 s; ten older rows remained in hidden DOM |
+| Visible, expanded sidebar | 9336 | `6ae9fbed-afd4-83e8-935c-127f14b1f6d5` | 7.7 | Yes | Local key at 0.60 s; server key first sampled at 5.94 s |
+| Inactive, expanded sidebar | 9337 | `6ae9fc12-6724-83ec-9762-73f7f42c40b8` | 8.0 | Yes | Local key at 0.62 s; server key first sampled at 7.39 s |
+
+All six before sends reached check; two were issued. All six landed, including the four unissued sends: graph reads returned these exact stored first-user prompts, respectively:
+
+1. `Issue wait baseline visible 1342899e. Reply with OK.`
+2. `Issue wait baseline inactive second 1342899e. Reply with OK.`
+3. `Issue wait before visible 1342899e. Reply with OK.`
+4. `Issue wait before collapsed 1342899e. Reply with OK.`
+5. `Issue wait before visible-expanded 1342899e. Reply with OK.`
+6. `Issue wait before inactive-expanded 1342899e. Reply with OK.`
+
+**The controlled variation that decided the old reader's outcome on this build was sidebar state.** Expanding it produced a local-to-server row transition both on screen and on another workspace. Keeping a window on screen did not make a collapsed sidebar supply a current row. In the collapsed cases there was no selected local row to time, rather than an observed local row changing late. The stream supplied a saved server id independently. These observations do not establish a build-change cause or exclude every possible visibility effect; the older records lack the matching state measurements.
+
+Historical receipts were read from `~/.local/state/chatgpt-app/issued.jsonl.invocations/<invocation>/` and matching `issued.jsonl.attempts/*.json`. The Spec's investigation records build 26.1021.31345 during this period; the invocation and attempt receipts themselves carry **no build field**. That period evidence must not be represented as an individual version measurement, particularly for the 11/03 invocation. None of these receipts retains exact occlusion, workspace or sidebar collapse state. The managed inactive launch/no-headless arrangement is documented in the earlier windows/no-focus Specs; it is not a per-attempt visibility snapshot.
+
+| Invocation | Port / target prefix | Check seconds | Recorded result and sidebar evidence |
+| --- | --- | ---: | --- |
+| `3179bad72b8ae25f15c393c0ee380d64` | 9336 / `03C0AD47` | 318.4 | Exit 5, no known id; new managed instance launched; sidebar state not retained |
+| `2125dad2e1791bc08c4d9aa1da2df07b` | 9337 / `03F9362F` | 1194.5 | Exit 5, no known id; sidebar state not retained; contemporaneous failure records other live workers on these instances |
+| `a123495c0d46ea508f5200818372832f` | 9337 / `BD56F454` | 1180.6 | Exit 5, no known id; new instance launched and repeated shared cooldowns; sidebar state not retained |
+| `b709cb21e532943713f6dcda3b354780` | 9338 / `A1D3387F` | 2314.8 | Exit 5, no known id; sidebar state not retained |
+| `e6c67ab63a7cff995b7bbe81cbd6df82` | 9338 / `621C555B` | 1075.5 | Exit 5, no known id; new instance launched; sidebar state not retained |
+| `0d7e8ddb0d4415b46165049404b3ac21` | 9336 / `8452261C` | 839.2 | Exit 9 after selecting unrelated `6ae086d3-0e84-83e8-a634-bf6e75b4b8ab`; exact row/route snapshot not retained |
+
+No historical `click_unknown` conversation was issued by this work. The before measurement sends likewise remain unissued where they timed out.
+
+Two initial implementation probes hit a JavaScript name error before the click and produced no completion request or confirmed landing: `Issue wait after visible 1342899e. Reply with OK.` ended in registration (no check), and `Issue wait after collapsed-stale 1342899e. Reply with OK.` entered check because its deliberate unrelated-row injection looked registered, then spent 190.4 seconds there and ended exit 5. Neither is counted as landed or as a real click. Their absence of stream requests was observed; no claim is made that a server conversation was found for them. The contradicted implementation premise is recorded in `docs/failures/f-ah-20261104-002426.md`. The corrected implementation uses the guard's `g.token` in the actual click evaluation.
+
+| Corrected implementation case | Port | Server conversation | Check seconds | Selected row observation |
+| --- | --- | --- | ---: | --- |
+| Visible, expanded | 9336 | `6ae9fcb4-8f74-83e8-a4d6-3f22ba7cb94f` | 3.6 | Local key, then server key at 4.59 s |
+| Inactive, expanded | 9337 | `6ae9fc9c-6738-83ee-b5eb-b4c9c4a03ff2` | 9.7 | Local key, then server key at 10.81 s |
+| Inactive, collapsed with stale URL | 9339 | `6ae9fcee-b734-83ec-a899-6e63d032cd47` | 3.7 | Zero rows and no current row throughout the 14.06 s sampled interval; issued despite a URL naming `6ae9fbed…` |
+| Inactive, collapsed with unrelated current row and stale URL | 9339 | `6ae9fdcf-483c-83ee-8048-ecd455cb7687` | 6.8 | Disposable DOM injection selects another conversation and URL; issuance follows this click's stream instead |
+
+The four corrected measurement sends reached check and were issued within their original 200-second budgets. Their full graph reads matched these exact first-user prompts, respectively:
+
+1. `Issue wait after visible-expanded 1342899e. Reply with OK.`
+2. `Issue wait after inactive-expanded 1342899e. Reply with OK.`
+3. `Issue wait after collapsed-fixed-stale 1342899e. Reply with OK.`
+4. `Issue wait after collapsed-row-stale 1342899e. Reply with OK.`
+
+The focus process and workspace immediately before/after each corrected click remained `Google Chrome`, workspace `2`; no corrected click focused ChatGPT. The visible-window move did not focus it. The stale URL named `6ae9fbed…`; the unrelated row named `6ae9fd60…`. Neither was issued for these sends or produced exit 9. At most two send operations ran concurrently in these measurements, below the owner's four-send cap. Shared HTTP cooldowns remain in force and were observed in both before and after work.
+
+Disposable JavaScript checks exercised the actual observer with pre-click requests, existing-conversation requests, another prompt, local ids, conflicting stream ids and callback forwarding; a disposable graph check exercised first-message identity, exact mismatch, local-id refusal and absence of row/route fallback. Those checks passed. A disposable check also forced UI registration to remain absent and confirmed issuance from the click-bound stream with one click. These are scratch checks, not kept tests.
