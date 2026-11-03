@@ -353,6 +353,7 @@ def test_wait_blocks_until_the_round_ends_and_reports_failure(inv):
                           config={'content': '# Spec\n\n「owner words」\nchanged\n'})
     final = json.loads(unquoted.stdout.strip().splitlines()[-1])
     assert final['owner_words_quoted'] is False and final['questions'] == []
+    assert final['owner_words_unquoted'] == ['not in the Spec']
     assert Path(final['spec_diff']).read_text().splitlines()[-1] == '+changed'
     failed = inv.invoke('answer', words=['again'], extra=['--wait'], config={'mode': 'invalid'})
     assert failed.returncode == 1

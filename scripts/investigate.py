@@ -662,9 +662,13 @@ def round_summary(root, directory, status):
     text = (directory / "owner-words.md").read_bytes().decode("utf-8")
     words = text.split(f"## Round {number}\n\n", 1)[-1].rstrip("\n")
     collapse = lambda value: " ".join(value.split())
+    # Investigators quote the answer sentence by sentence, often without the
+    # sentence that only names the investigation it continues.
+    unquoted = [s for s in (collapse(part) for part in re.split(r"[。\n]", words))
+                if s and directory.name not in s and s not in collapse(after)]
     return {"questions": questions, "spec_diff": str(round_directory / "spec.diff"),
             "spec_diff_lines": diff.count("\n"),
-            "owner_words_quoted": collapse(words) in collapse(after)}
+            "owner_words_quoted": not unquoted, "owner_words_unquoted": unquoted}
 
 
 def wait(directory, timeout, poll=2.0):
