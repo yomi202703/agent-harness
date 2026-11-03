@@ -370,19 +370,15 @@ def test_wait_blocks_until_the_round_ends_and_reports_failure(inv):
     assert stuck.returncode == 1 and 'still running' in stuck.stderr
 
 
-def test_adopt_takes_the_owners_command_spec_and_title(tmp_path):
+def test_adopt_takes_the_owners_command_spec_and_title(tmp_path, monkeypatch, capsys):
     # Owner 2026-11-03: 「OK Aで入れて」 on /adopt NAME taking admission's words from the transcript.
-    clone = tmp_path / 'clone'
-    subprocess.run(['git', 'clone', '-q', str(ROOT), str(clone)], check=True)
-    for script in ('scripts/todo_v3.py', 'scripts/investigate.py'):
-        (clone / script).write_bytes((ROOT / script).read_bytes())
-    (clone / 'docs/specs/probe-adopt.md').write_text(
-        '# Probe adoption\n\n## Scope\n\n- `scripts/todo_v3.py` is unchanged; this is a probe.\n\n'
-        '## Owned paths\n\n## Acceptance\n\n`python3 scripts/todo_v3.py validate`\n')
-    git = ['git', '-C', str(clone), '-c', 'user.name=x', '-c', 'user.email=x@example.invalid']
-    subprocess.run([*git, 'add', '-A'], check=True)
-    subprocess.run([*git, 'commit', '-qm', 'probe'], check=True)
-    run = clone / '_dev/explore/probe-adopt'
+    # Admission itself is covered elsewhere; this checks what admit is handed, without a clone.
+    monkeypatch.syspath_prepend(str(ROOT / 'scripts'))
+    import todo_v3
+    root = tmp_path / 'repo'
+    (root / 'docs/specs').mkdir(parents=True)
+    (root / 'docs/specs/probe-adopt.md').write_text('# Probe adoption\n\n## Scope\n')
+    run = root / '_dev/explore/probe-adopt'
     run.mkdir(parents=True)
     (run / 'status.json').write_text(json.dumps({'state': 'completed', 'spec': 'docs/specs/probe-adopt.md'}))
     transcript = tmp_path / 'session.jsonl'
@@ -391,24 +387,20 @@ def test_adopt_takes_the_owners_command_spec_and_title(tmp_path):
         transcript.write_text(''.join(json.dumps({'type': 'user', 'origin': {'kind': 'human'}, 'message': {
             'role': 'user', 'content': f'<command-name>/{name}</command-name>\n<command-args>{words}</command-args>'}},
             ensure_ascii=False) + '\n' for name, words in commands), encoding='utf-8')
-    env = {**os.environ, 'FARM_CONTROLLER_HOME': str(tmp_path / 'elsewhere')}
-    admit = [sys.executable, 'scripts/todo_v3.py', 'admit', '--investigation', 'probe-adopt',
-             '--transcript', str(transcript)]
+    handed = []
+    monkeypatch.setattr(todo_v3, 'admit', lambda root, spec, **kw: handed.append((spec, kw)) or {'spec': spec})
+    monkeypatch.setattr(todo_v3, 'trigger_controller', lambda root: None)
+    admit = ['admit', '--root', str(root), '--investigation', 'probe-adopt', '--transcript', str(transcript)]
     for commands in ([('investigate', 'probe-adopt')], [('adopt', 'other-name')]):
         says(*commands)
-        refused = subprocess.run(admit, cwd=clone, env=env, capture_output=True, text=True)
-        assert refused.returncode and '/adopt' in refused.stderr
-    mismatched = subprocess.run([*admit, '--spec', 'docs/specs/other.md'], cwd=clone, env=env,
-                                capture_output=True, text=True)
-    assert mismatched.returncode and "investigation probe-adopt's Spec" in mismatched.stderr
+        assert todo_v3.main(admit) != 0 and '/adopt' in capsys.readouterr().err
+    assert todo_v3.main([*admit, '--spec', 'docs/specs/other.md']) != 0
+    assert "investigation probe-adopt's Spec" in capsys.readouterr().err
     says(('adopt', 'probe-adopt'), ('adopt', 'probe-adopt 採用'))
-    adopted = subprocess.run(admit, cwd=clone, env=env, capture_output=True, text=True)
-    assert adopted.returncode == 0, adopted.stderr
-    row = json.loads(adopted.stdout)
-    assert row['spec'] == 'docs/specs/probe-adopt.md'
-    unit = subprocess.run([*git, 'show', '--format=', '--', 'docs/decisions/units/'], capture_output=True,
-                          text=True, check=True).stdout
-    assert 'basis=/adopt probe-adopt 採用; note=Probe adoption;' in unit
+    assert todo_v3.main(admit) == 0, capsys.readouterr().err
+    assert handed == [('docs/specs/probe-adopt.md', {
+        'owner_words': '/adopt probe-adopt 採用', 'why': 'Probe adoption', 'model': 'UNKNOWN', 'acceptance': None,
+        'after': [], 'investigation': 'probe-adopt', 'hold': False})]
 
 
 def test_repository_inventory_and_skill_validation():
