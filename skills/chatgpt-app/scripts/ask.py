@@ -3612,7 +3612,7 @@ def click_once(ws, token, prompt, clock, refusals=None):
         clock.restart_pending = True
         return False, pending
     if not clock.reply:
-        if not arm_issue_observer(ws, token, prompt):
+        if not arm_issue_observer(ws, token):
             return False, "the send's completion observer could not be armed"
         clock.issue_token = token
     # Commit the conservative state before entering the remote evaluation.
@@ -4535,13 +4535,16 @@ def issue(ws, conv, prompt, port, target_id, clock=None, message_id=None):
 ISSUE_EVERY_S = 3
 
 
-def arm_issue_observer(ws, token, prompt):
+def arm_issue_observer(ws, token):
     """Observe this click's native completion, before the click can happen.
 
     Request.streamPost is the app's stream reader, above the shared HTTP
     gate. Its callback sees native stream events that CDP Network cannot.
     Keep only the outgoing user message id and the response's server id;
     never retain resume tokens, headers or the stream's other contents.
+    The request's text is not compared here: the stored first prompt is,
+    in issue(), so a click that stored other text ends 9, not 5
+    (d-ah-20261015-133924).
     """
     seen = ws.evaluate(r"""(() => {
       const issue_module_urls = performance.getEntriesByType('resource').map(e => e.name);
@@ -4557,7 +4560,7 @@ def arm_issue_observer(ws, token, prompt):
         return False
     ws._request_module_url = urls[0]
     return ws.evaluate(ISSUE_OBSERVER_JS % json.dumps({
-        "url": urls[0], "token": token, "prompt": prompt})) is True
+        "url": urls[0], "token": token})) is True
 
 
 ISSUE_OBSERVER_JS = r"""(async () => {
@@ -4579,7 +4582,7 @@ ISSUE_OBSERVER_JS = r"""(async () => {
         && body?.action === 'next' && body.conversation_id == null
         && message?.author?.role === 'user' && typeof message.id === 'string'
         && message.content?.content_type === 'text' && Array.isArray(parts)
-        && parts.every(p => typeof p === 'string') && parts.join('') === state.prompt;
+        && parts.every(p => typeof p === 'string');
       if (!own) return original.call(this, route, options, ...rest);
       // Bind only the first matching dispatch after the guarded click.
       // App retries of that message can still supply its missing id.
@@ -4604,7 +4607,7 @@ ISSUE_OBSERVER_JS = r"""(async () => {
     Request.streamPost = tap.wrapper;
   }
   if (Request.streamPost !== tap.wrapper) return false;
-  tap.active = {token: ARGS.token, prompt: ARGS.prompt, clicked: false,
+  tap.active = {token: ARGS.token, clicked: false,
                 message_id: null, conversation_id: null, conflict: false};
   return true;
 })()"""
