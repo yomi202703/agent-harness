@@ -1,60 +1,20 @@
 #!/usr/bin/env python3
-"""Validate failure records and the hub's collection log.
+"""Validate failure records, protection trials, and the collection log.
 
-A failure record is one observed contradiction of one premise: a claim that was
-being relied on, and how reality disagreed. It is the fourth governance role
-beside the ledger, the queue and the always-loaded layer
-(`_dev/plan/failures-design.md`; the role table in
-`harness/global/CLAUDE.md`; the reference
-`harness/global/reference/governance-failures.md`). Each repository keeps its
-own records under `docs/failures/`; leak-check's `collect` copies them into
-agent-harness's `docs/failures/collected.jsonl` after its scanner has passed
-them. Both shapes are validated here.
+Usage: python3 scripts/check_failure_records.py [--root <repo> | --dir <directory>]
 
-Usage:
-    python3 scripts/check_failure_records.py                 # this repository
-    python3 scripts/check_failure_records.py --root <repo>   # any repository
-    python3 scripts/check_failure_records.py --dir <failures-dir>
+Agent-harness stores one JSON object per line in docs/failures/failures.jsonl.
+Original fields are immutable; status and structured protection metadata may
+change. Enforced records are checked against their historical trial shape and
+current mechanism. Added or changed staged proofs are replayed in clean clones.
+The one-time markdown migration must preserve all six original field values.
+Repositories without the JSON file keep the markdown form and append-only gate.
+Collection events remain append-only byte for byte in either storage mode.
 
-`--root` names a repository; its failures directory is the first of
-`docs/failures`, `report/failures`, `failures` that exists. A repository with no
-such directory passes with a count of 0, because the directory is not required
-of every tree (the reason is in `check_repo_shape.py`'s docstring: three of the
-nine repositories measured on 2026-10-01 keep no `docs/` at all). A directory
-that exists and holds no record fails, for the reason `check_decision_records.py`
-gives: a gate that validates nothing cannot report a pass.
-
-The record form (the one shape the filer writes):
-
-    # f-ah-YYYYMMDD-HHMMSS
-
-    - id: f-ah-YYYYMMDD-HHMMSS
-    - premise: the claim that was relied on, in one sentence
-    - source: where it was written, or UNKNOWN
-    - broke: how the contradiction was observed
-    - decision: d-ah-...  |  UNKNOWN  |  NONE
-    - provenance: date=...; actor=...; model=...; observed=...; git=...; run=...
-
-What the form refuses is as deliberate as what it requires. `cause`, `fix`,
-`severity` and `owner` are not fields: cause and fix are the review's output,
-severity is a judgement the owner makes while reading, and a form that asked
-for them would be filled by the agent that just did the fix, which is the one
-reader least placed to say what the failure was. `premise` and `broke` cannot
-be UNKNOWN: a record whose premise cannot be stated is not a failure record,
-and that refusal is the filing test. `source` and `decision` may be UNKNOWN,
-because the filer does no searching; `decision` may also be NONE, which is the
-review's finding that no unit covered the premise, never the filer's guess.
-
-`observed=` and `git=` are required in provenance because they are captured by
-`scripts/new_decision.py failure` without being asked, so their absence means
-the record was written by hand around the tool. `run=` is optional: several
-records from one run share it so the review does not count one incident four
-times.
-
-Like the decision ledger, the directory is append-only. A staged change that
-modifies or deletes a committed record is refused; a record is corrected by
-filing another. The collection log is append-only too, and is checked more
-tightly: its staged content must extend the committed content byte for byte.
+See harness/global/reference/governance-failures.md for the field meanings,
+trial protocol and demotion workflow. No cause, fix, severity, owner or lesson
+belongs in a failure record. A repository without a failures directory passes;
+an existing empty directory fails because it validates no records.
 """
 
 from __future__ import annotations
@@ -66,6 +26,8 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -85,6 +47,7 @@ DECISION_TOKENS = (UNKNOWN, NONE)
 
 FAILURE_DIRS = ("docs/failures", "report/failures", "failures")
 LOG_NAME = "collected.jsonl"
+JSON_NAME = "failures.jsonl"
 SKIP_NAMES = frozenset({"README.md", LOG_NAME})
 
 # The collection log. One JSON object per line, appended by leak-check's
@@ -126,7 +89,7 @@ class Record:
     field_lines: dict[str, int]
 
 
-def parse_record(path: Path) -> tuple[Record, list[Issue]]:
+def parse_record(path: Path, text: str | None = None) -> tuple[Record, list[Issue]]:
     """A top-level markdown field list. Indented lines continue the field
     above them; prose at column 0 is not part of the form."""
     issues: list[Issue] = []
@@ -141,7 +104,7 @@ def parse_record(path: Path) -> tuple[Record, list[Issue]]:
             fields[current] = "\n".join(parts).strip()
         current, parts = None, []
 
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    for number, line in enumerate((path.read_text(encoding="utf-8") if text is None else text).splitlines(), 1):
         if not line.strip() or line.startswith("#"):
             continue
         match = FIELD_LINE_RE.match(line)
@@ -240,22 +203,241 @@ def _repo_root(start: Path) -> Path | None:
     return Path(result.stdout.strip())
 
 
+def marker(record_id: str) -> str:
+    return f"protected {record_id}: read docs/failures/failures.jsonl id {record_id} for the reason"
+
+
+def has_marker(output: str, record_id: str) -> bool:
+    return marker(record_id) in output.splitlines()
+
+
+@contextmanager
+def failure_lock(directory: Path):
+    """Both writers lock the same inode, including across linked worktrees."""
+    import fcntl
+    common = _git(directory, "rev-parse", "--git-common-dir")
+    base = (directory / common.stdout.strip()).resolve() if common and common.returncode == 0 else directory
+    with (base / "failures-json.lock").open("a") as stream:
+        fcntl.flock(stream, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(stream, fcntl.LOCK_UN)
+
+
+def replace_json(path: Path, records: list[dict]) -> None:
+    """Caller holds failure_lock; readers see either complete version."""
+    name = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         prefix=".failures-", delete=False) as stream:
+            name = stream.name
+            for record in records:
+                stream.write(json.dumps(record, ensure_ascii=False) + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(name, path)
+    finally:
+        if name and os.path.exists(name):
+            os.unlink(name)
+
+
+def parse_json(text: str, path: Path) -> tuple[list[dict], list[Issue]]:
+    records, issues, seen = [], [], set()
+    lines = text.split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    for number, line in enumerate(lines, 1):
+        try:
+            def unique(pairs):
+                out = {}
+                for key, value in pairs:
+                    if key in out:
+                        raise ValueError(f"duplicate key {key}")
+                    out[key] = value
+                return out
+            record = json.loads(line, object_pairs_hook=unique)
+            if not isinstance(record, dict):
+                raise ValueError("record is not an object")
+        except ValueError as exc:
+            issues.append(Issue(path, f"not a JSON record: {exc}", number))
+            continue
+        record_id = record.get("id")
+        if isinstance(record_id, str):
+            if record_id in seen:
+                issues.append(Issue(path, f"id '{record_id}' is reused", number))
+            seen.add(record_id)
+        records.append(record)
+    return records, issues
+
+
+def record_shape(record: dict) -> list[str]:
+    """Validate data without running anything, also for pending recorded trials."""
+    problems = []
+    if set(record) - set(FIELDS) - {"status", "check", "tried", "prevented"}:
+        problems.append("unknown fields in failure record")
+    if any(not isinstance(record.get(k), str) or not record[k] for k in FIELDS):
+        problems.append("all six original fields must be non-empty strings")
+    else:
+        base = Record(Path(record["id"] + ".md"), {k: record[k] for k in FIELDS}, {k: 1 for k in FIELDS})
+        problems.extend(i.message for i in check_record(base))
+    status = record.get("status")
+    if status not in ("recorded", "enforced"):
+        problems.append("status must be recorded or enforced")
+    if status == "recorded" and "prevented" in record:
+        problems.append("recorded record cannot carry prevented; remove prevented when demoting")
+    if status == "enforced" and not {"check", "tried", "prevented"} <= record.keys():
+        problems.append("enforced requires check, tried and prevented")
+    check = record.get("check")
+    if "check" in record and (not isinstance(check, str) or not check or check.startswith("-") or "\0" in check or
+                             Path(check).is_absolute() or ".." in Path(check).parts or
+                             Path(check).as_posix() != check or check == "."):
+        problems.append("check must be a repository-relative file path")
+    tried = record.get("tried")
+    if "tried" in record:
+        if not isinstance(tried, dict) or tried.get("kind") not in ("stop", "fix"):
+            problems.append("tried.kind must be stop or fix")
+        else:
+            kind = tried["kind"]
+            keys = {"kind", "command", "commit", "input" if kind == "stop" else "before"}
+            if set(tried) != keys:
+                problems.append(f"tried {kind} requires exactly {sorted(keys)}")
+            for key in ("commit", "before") if kind == "fix" else ("commit",):
+                if not isinstance(tried.get(key), str) or not re.fullmatch(r"[0-9a-f]{40}", tried[key]):
+                    problems.append(f"tried.{key} must be a full git commit")
+            command = tried.get("command")
+            if not isinstance(command, list) or not command or any(not isinstance(a, str) or "\0" in a for a in command):
+                problems.append("tried.command must be argv strings")
+            elif kind == "stop":
+                if not isinstance(check, str) or command[:2] != ["python3", check]:
+                    problems.append("stop command must start with python3 and check")
+            elif (not isinstance(check, str) or len(command) != 6 or
+                  command[:5] != ["python3", "-m", "pytest", "-q", "-s"] or
+                  not command[5].startswith(check + "::") or not command[5][len(check) + 2:]):
+                problems.append("fix command must be python3 -m pytest -q -s <check>::<test name>")
+            if kind == "stop" and not isinstance(tried.get("input"), str):
+                problems.append("tried.input must be a string")
+    if "prevented" in record:
+        proof = record["prevented"]
+        kind = tried.get("kind") if isinstance(tried, dict) else None
+        keys = {"exit_code", "output"} | ({"before"} if kind == "fix" else set())
+        def result_ok(value):
+            return (isinstance(value, dict) and type(value.get("exit_code")) is int
+                    and isinstance(value.get("output"), str))
+        if not result_ok(proof) or set(proof) != keys:
+            problems.append("prevented must hold exactly the structured run results")
+        else:
+            record_id = record.get("id", "")
+            if not has_marker(proof["output"], record_id):
+                problems.append("prevented.output lacks the whole marker line")
+            if kind == "fix":
+                before = proof["before"]
+                if not result_ok(before) or set(before) != {"exit_code", "output"}:
+                    problems.append("prevented.before must hold exit_code and output")
+                elif (proof["exit_code"] != 0 or before["exit_code"] == 0 or has_marker(before["output"], record_id)):
+                    problems.append("fix proof must be red without marker before and green with marker after")
+    return problems
+
+
+def check_json_records(records: list[dict], path: Path, root: Path, *, live=True) -> list[Issue]:
+    issues = []
+    for number, record in enumerate(records, 1):
+        problems = record_shape(record)
+        record_id = record.get("id", "?")
+        if not problems and record["status"] == "enforced":
+            # Imported lazily because the runner shares this module's schema.
+            import try_failure
+            try:
+                try_failure.validate_history(root, record)
+                if live:
+                    check = root / record["check"]
+                    tracked = _git(root, "ls-files", "--error-unmatch", "--", record["check"])
+                    if (not check.is_file() or not tracked or tracked.returncode or
+                            record_id not in check.read_text(encoding="utf-8")):
+                        raise ValueError("check is missing, untracked or no longer contains its id")
+                    result = try_failure.run_command(root, record)
+                    if not has_marker(result["output"], record_id) or (
+                            record["tried"]["kind"] == "fix" and result["exit_code"] != 0):
+                        raise ValueError("check no longer confirms protection")
+            except (OSError, ValueError) as exc:
+                problems.append(f"{record['check']}: {exc}; failure may reproduce and must be checked again; "
+                                "set status to recorded and remove prevented")
+        issues.extend(Issue(path, f"{record_id}: {p}", number) for p in problems)
+    return issues
+
+
+def immutable_changes(before: list[dict], after: list[dict]) -> list[str]:
+    current = {r.get("id"): r for r in after if isinstance(r.get("id"), str)}
+    return [f"{r.get('id')}: committed original fields cannot be changed or removed"
+            for r in before if r.get("id") not in current or any(
+                current[r["id"]].get(k) != r.get(k) for k in FIELDS)]
+
+
+def staged_json(directory: Path, root: Path) -> list[Issue]:
+    path = directory / JSON_NAME
+    rel = path.relative_to(root).as_posix()
+    head = _git(root, "show", f"HEAD:{rel}")
+    index = _git(root, "show", f":{rel}")
+    if not index or index.returncode:
+        return [Issue(path, "committed failure records cannot be deleted")] if head and head.returncode == 0 else []
+    if head and head.returncode == 0 and head.stdout == index.stdout:
+        return []
+    after, issues = parse_json(index.stdout, path)
+    issues.extend(check_json_records(after, path, root, live=False))
+    before, old_issues = parse_json(head.stdout, path) if head and head.returncode == 0 else ([], [])
+    issues.extend(old_issues)
+    # The single migration is permitted only when every old field survives.
+    listing = _git(root, "ls-tree", "--name-only", "HEAD", "--", directory.relative_to(root).as_posix() + "/")
+    if listing and listing.returncode == 0:
+        for name in listing.stdout.splitlines():
+            if not re.fullmatch(r"f-[a-z][a-z0-9]*-\d{8}-\d{3,}\.md", Path(name).name):
+                continue
+            blob = _git(root, "show", "HEAD:" + name)
+            if blob and blob.returncode == 0:
+                # parse_record's markdown continuation rules remain authoritative.
+                before.append(parse_record(Path(name), blob.stdout)[0].fields)
+    issues.extend(Issue(path, message) for message in immutable_changes(before, after))
+    previous = {r.get("id"): r for r in before}
+    import try_failure
+    for record in after:
+        if record_shape(record):
+            continue
+        if "prevented" not in record or record.get("prevented") == previous.get(record.get("id"), {}).get("prevented"):
+            continue
+        try:
+            actual = try_failure.run_trial(root, record)
+            expected = record["prevented"]
+            def equal(a, b):
+                return a["exit_code"] == b["exit_code"] and has_marker(a["output"], record["id"]) == has_marker(b["output"], record["id"])
+            if not equal(actual, expected) or ("before" in actual and not equal(actual["before"], expected["before"])):
+                raise ValueError("trial exit code or marker presence differs from prevented")
+        except (OSError, ValueError) as exc:
+            issues.append(Issue(path, f"{record['id']}: staged prevented trial refused: {exc}"))
+    return issues
+
+
 def staged_rewrites(directory: Path) -> list[Issue]:
     """Staged modifications and deletions of records already committed, and a
     staged collection log that does not extend the committed one."""
-    root = _repo_root(directory)
+    start = directory
+    while not start.exists() and start != start.parent:
+        start = start.parent
+    root = _repo_root(start)
     if root is None:
         return []
     result = _git(root, "diff", "--cached", "--name-status", "--no-renames", "-z")
     if result is None or result.returncode != 0:
         return []
     fields = result.stdout.split("\0")
-    issues: list[Issue] = []
+    issues: list[Issue] = staged_json(directory.resolve(), root)
+    json_index = _git(root, "show", f":{directory.resolve().relative_to(root).as_posix()}/{JSON_NAME}")
     for status, rel in zip(fields[0::2], fields[1::2]):
         if not status or not rel:
             continue
         path = (root / rel).resolve()
         if path.parent != directory.resolve():
+            continue
+        if path.name == JSON_NAME:
             continue
         if path.name == LOG_NAME:
             if status[0] == "D":
@@ -274,6 +456,9 @@ def staged_rewrites(directory: Path) -> list[Issue]:
                         "for byte; events are appended, never edited or removed"))
             continue
         if path.suffix == ".md" and path.name not in SKIP_NAMES and status[0] in ("M", "D"):
+            if status[0] == "D" and ID_RE.fullmatch(path.stem) and json_index and json_index.returncode == 0:
+                # staged_json checks that the replacement keeps every field.
+                continue
             issues.append(Issue(
                 path,
                 f"staged change {'deletes' if status[0] == 'D' else 'rewrites'} a committed "
@@ -330,7 +515,22 @@ def validate_dir(directory: Path, *, staged_only: bool = True) -> tuple[list[Iss
     """Every record and the log under one failures directory. Returns the
     issues and the number of records seen."""
     if not directory.is_dir():
-        return [], 0
+        return staged_rewrites(directory.resolve()) if staged_only else [], 0
+    directory = directory.resolve()
+    json_path = directory / JSON_NAME
+    if json_path.is_file():
+        records, issues = parse_json(json_path.read_text(encoding="utf-8"), json_path)
+        root = _repo_root(directory) or directory.parent.parent
+        issues.extend(check_json_records(records, json_path, root))
+        if not records:
+            issues.append(Issue(json_path, "failures file holds no record"))
+        if any(directory.glob("f-*.md")):
+            issues.append(Issue(directory, "JSON storage cannot also hold markdown failure records"))
+        if (directory / LOG_NAME).is_file():
+            issues.extend(check_log(directory / LOG_NAME))
+        if staged_only:
+            issues.extend(staged_rewrites(directory))
+        return issues, len(records)
     records = sorted(p for p in directory.iterdir()
                      if p.is_file() and p.suffix == ".md" and p.name not in SKIP_NAMES)
     log = directory / LOG_NAME
@@ -388,6 +588,13 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         found = find_dir(root)
         if found is None:
+            if args.staged_only:
+                issues = [issue for relative in FAILURE_DIRS
+                          for issue in staged_rewrites((root / relative).resolve())]
+                for issue in issues:
+                    print(issue.format(), file=sys.stderr)
+                if issues:
+                    return 1
             print("FAILURES-OK 0 (no failures directory)")
             return 0
         directory = found

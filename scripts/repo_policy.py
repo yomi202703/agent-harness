@@ -28,6 +28,7 @@ ZERO = '0' * 40
 HUMAN = 'docs/human-input.jsonl'
 DONE = 'docs/TODO.done.jsonl'
 COLLECTED = 'docs/failures/collected.jsonl'
+FAILURES = 'docs/failures/failures.jsonl'
 # Not a failure record: check_failure_records.py skips it, so only the
 # direct-main scope's creation-only rule reaches it.
 FAILURE_README = 'docs/failures/README.md'
@@ -249,6 +250,27 @@ def records(raw, name, root='.', before=b'', tree=None):
 def integrity(root, old, new):
     """Unconditional parent/index or current-main/candidate record guards."""
     changed = [p for p in paths(root, old, new) if p]
+    import check_failure_records as failures
+    structured = blob(root, new, FAILURES)
+    previous_json = blob(root, old, FAILURES) if old else None
+    migrated = set()
+    if structured is not None or previous_json is not None:
+        after, issues = failures.parse_json((structured or b'').decode('utf-8'), Path(FAILURES))
+        before, prior_issues = failures.parse_json((previous_json or b'').decode('utf-8'), Path(FAILURES))
+        issues.extend(prior_issues)
+        if issues:
+            raise PolicyError('; '.join(i.message for i in issues))
+        for path in changed:
+            raw = blob(root, old, path) if old and failure_md(path) and path != FAILURE_README else None
+            if raw is not None and blob(root, new, path) is None:
+                record, problems = failures.parse_record(Path(path), raw.decode('utf-8'))
+                if problems:
+                    raise PolicyError(f'{path}: cannot migrate malformed failure')
+                before.append(record.fields)
+                migrated.add(path)
+        problems = failures.immutable_changes(before, after)
+        if problems or (previous_json is not None and structured is None):
+            raise PolicyError('; '.join(problems) or 'committed failures file cannot be deleted')
     for path in changed:
         before = blob(root, old, path) if old else None
         after = blob(root, new, path)
@@ -256,7 +278,7 @@ def integrity(root, old, new):
             if after is None:
                 raise PolicyError(f'{CONFIG} may not be deleted')
             parse_config(after)
-        if failure_md(path) and path != FAILURE_README and before is not None:
+        if failure_md(path) and path != FAILURE_README and before is not None and path not in migrated:
             raise PolicyError(f'{path}: committed failure records cannot be changed')
         if path in (COLLECTED, DONE):
             if after is None or (before is not None and not after.startswith(before)):
@@ -322,6 +344,28 @@ def checkers(root, old, new, staged=False):
     # ones, so every guard judges the proposed blobs rather than disk edits.
     # No GIT_* variable may reach it: the hook's own index stays untouched.
     clean = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+    if blob(root, new, FAILURES) is not None or (old and blob(root, old, FAILURES) is not None):
+        # Trials need the actual historical commits and the mechanism files,
+        # rather than the docs-only synthetic history used by legacy ledgers.
+        with tempfile.TemporaryDirectory(prefix='repo-policy-failures-') as temp:
+            target = Path(temp) / 'checkout'
+            clone = subprocess.run(['git', '-c', 'core.hooksPath=/dev/null',
+                                    'clone', '--quiet', '--shared', '--no-checkout',
+                                    '--', str(root), str(target)], env=clean, capture_output=True)
+            if clone.returncode:
+                raise PolicyError('cannot create failure validation checkout: ' +
+                                  clone.stderr.decode(errors='replace').strip())
+            def private(*args):
+                p = subprocess.run(['git', '-C', str(target), '-c', 'core.hooksPath=/dev/null', *args],
+                                   env=clean, capture_output=True)
+                if p.returncode:
+                    raise PolicyError(p.stderr.decode(errors='replace').strip())
+            if old:
+                private('checkout', '--quiet', '--detach', old)
+            private('read-tree', '--reset', '-u', new)
+            run('governance_gate.py', ['--root', str(target)], target, clean)
+            run('check_failure_records.py', ['--root', str(target)], target, clean)
+        return
     with tempfile.TemporaryDirectory(prefix='repo-policy-') as temp:
         target = Path(temp)
         def private(*args):

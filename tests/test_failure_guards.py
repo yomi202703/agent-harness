@@ -602,6 +602,7 @@ def test_a_lane_may_file_a_new_failure_record(monkeypatch):
     contract = tomllib.loads(todo.contract_for(ROOT, 't-ah-20261026-184406', '184406-1', committed=False))
     matcher = todo.farm_modules()[0]
     assert matcher.matches('docs/failures/f-ah-20261026-190134.md', contract['owned_paths'])
+    assert matcher.matches('docs/failures/failures.jsonl', contract['owned_paths'])
     assert not matcher.matches('docs/failures/collected.jsonl', contract['owned_paths'])
 
 

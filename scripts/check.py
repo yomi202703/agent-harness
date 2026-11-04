@@ -37,6 +37,7 @@ def route_commands() -> list[list[str]]:
         # one record per premise that reality contradicted, append-only like the
         # ledger, and the hub's collection log beside them.
         [sys.executable, "scripts/check_failure_records.py"],
+        [sys.executable, "-m", "pytest", "-q", "tests/test_failures_json.py"],
         [sys.executable, "scripts/repo_policy.py", "check"],
         # Added 2026-10-05 from f-ah-20261005-111717: the machine-wide pre-push
         # dispatcher was found overwritten by a lefthook stub that exits 0, and

@@ -165,6 +165,32 @@ def committed_records(repo: Path) -> dict[str, bytes]:
             break
     if directory is None:
         return {}
+    structured = git(repo, "show", f"HEAD:{directory}/{form.JSON_NAME}")
+    if structured.returncode == 0:
+        records, issues = form.parse_json(structured.stdout, repo / directory / form.JSON_NAME)
+        if issues:
+            raise ValueError("invalid committed failures JSON")
+        out = {}
+        for record in records:
+            if form.record_shape(record):
+                raise ValueError("invalid committed failure record")
+            record_id = record["id"]
+            # The collection identity predates storage. Reuse the original
+            # markdown bytes when history has them and all six fields agree.
+            old_path = f"{directory}/{record_id}.md"
+            revision = git(repo, "log", "-1", "--format=%H", "--diff-filter=AM", "HEAD", "--", old_path)
+            if revision.returncode == 0 and revision.stdout.strip():
+                old = git(repo, "show", f"{revision.stdout.strip()}:{old_path}")
+                parsed, problems = form.parse_record(Path(record_id + ".md"), old.stdout)
+                if old.returncode == 0 and not problems and all(parsed.fields.get(k) == record.get(k) for k in form.FIELDS):
+                    out[record_id] = old.stdout.encode("utf-8")
+                    continue
+            lines = [f"# {record_id}", ""]
+            for key in form.FIELDS:
+                value = record[key].replace("\n", "\n  ")
+                lines.append(f"- {key}: {value}")
+            out[record_id] = ("\n".join(lines) + "\n").encode("utf-8")
+        return out
     listing = git(repo, "ls-tree", "-r", "--name-only", "-z", f"HEAD:{directory}")
     out: dict[str, bytes] = {}
     for name in listing.stdout.split("\0"):
@@ -271,6 +297,14 @@ def collect(args: argparse.Namespace) -> int:
                 sha = hashlib.sha256(blob).hexdigest()
                 key = (label, record_id, sha)
                 previous = verdicts.get(key)
+                if previous is None and blob.startswith(b"# "):
+                    # A shallow origin may no longer hold the markdown blob.
+                    # Cleared immutable fields still identify the same record.
+                    fields, problems = parse_blob(record_id, blob, scratch)
+                    if fields is not None:
+                        previous = next((e for e in reversed(events) if e["repo"] == label and
+                                         e["id"] == record_id and e["state"] == "collected" and
+                                         e["fields"] == fields), None)
                 if previous is not None:
                     same_policy = previous["scanner"] == scanner_rev and previous["denylist"] == policy
                     if same_policy or not args.rescan:

@@ -20,7 +20,7 @@
 │   │   ├── README.md                 freeze pointer
 │   │   ├── units/                    one file per decision
 │   │   └── relations/                supersedes, constrained-by, enabled-by
-│   ├── failures/                     what went wrong; one record per broken premise
+│   ├── failures/                     what went wrong; agent-harness uses failures.jsonl
 │   └── sources.md                    origin index of outside material
 ├── _dev/                             drafts; never gitignored wholesale
 │   ├── plan/                         settled <topic>-design.md and <topic>-impl.md
@@ -44,7 +44,7 @@ Bring a repository into shape with `~/harness/agent-harness/scripts/setup_repo.p
 | always-loaded knowledge | root `AGENTS.md` | at every session start | when learning a fact from outside the tree | facts no command in the tree can reproduce (d-ah-20261001-214241) |
 | what is next | `docs/TODO.jsonl` | before choosing work and reporting completion | when deciding next work | one item per line with an observation showing completion |
 | why | `docs/decisions/units/` | before changing a settled rule, default or path | when reaching a decision | one append-only fixed-field record per decision, plus relations |
-| what went wrong | `docs/failures/` | by leak-check `collect` on the owner's word, and when a check goes red | when a relied-on premise is contradicted | premise, source, how it broke, decision it realised; never cause or fix (d-ah-20261005-013713) |
+| what went wrong | `docs/failures/failures.jsonl` here; markdown elsewhere | owner starts collection; read on red checks | main or lane files contradicted premises | `recorded`, or `enforced` with `check`, `tried`, `prevented`. A `stop` guard / `fix` test emits `protected <id>: read docs/failures/failures.jsonl id <id> for the reason`. `scripts/try_failure.py` writes proof; handwritten proof needs successful replay. Lost protection: set `recorded`, remove `prevented`. `scripts/check_failure_records.py` enforces shape and immutability. (d-ah-20261005-013713) |
 
 ## Authoring a rule
 
