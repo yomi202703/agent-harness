@@ -208,7 +208,10 @@ def marker(record_id: str) -> str:
 
 
 def has_marker(output: str, record_id: str) -> bool:
-    return marker(record_id) in output.splitlines()
+    # Lines end only at "\n" (an optional "\r" before it): str.splitlines()
+    # would also cut at "\r", form feeds and other separators, so a marker
+    # after them inside one longer line would count.
+    return any(line.removesuffix("\r") == marker(record_id) for line in output.split("\n"))
 
 
 @contextmanager
@@ -402,7 +405,10 @@ def staged_json(directory: Path, root: Path) -> list[Issue]:
     for record in after:
         if record_shape(record):
             continue
-        if "prevented" not in record or record.get("prevented") == previous.get(record.get("id"), {}).get("prevented"):
+        # prevented proves the trial named beside it, so a kept proof under a
+        # changed check or tried is a new claim and is replayed as well.
+        prior = previous.get(record.get("id"), {})
+        if "prevented" not in record or all(record.get(k) == prior.get(k) for k in ("check", "tried", "prevented")):
             continue
         try:
             actual = try_failure.run_trial(root, record)

@@ -498,3 +498,26 @@ def test_enforced_check_must_still_exist_be_tracked_and_name_failure(repo, chang
         (repo / "hook.py").unlink()
     p = validate(repo)
     assert p.returncode != 0 and "may reproduce" in p.stderr
+
+
+@pytest.mark.parametrize("separator", ["\r", "\x0c", "\x1c", " "])
+def test_marker_after_a_non_newline_separator_is_inside_a_longer_line(separator):
+    # Only "\n" (optionally after "\r") ends a line of the run's output.
+    assert not form.has_marker("noise" + separator + marker() + "\n", ID)
+    assert form.has_marker("noise\r\n" + marker() + "\r\n", ID)
+
+
+def test_staged_tried_change_under_kept_prevented_is_retried(repo):
+    r = fix(repo)
+    assert trial(repo).returncode == 0
+    commit(repo)
+    green = r["tried"]["commit"]
+    (repo / "later").write_text("later\n")
+    later = commit(repo)
+    r = read(repo)[0]
+    # The kept proof is now claimed for a trial whose `before` is already green.
+    r["tried"]["before"], r["tried"]["commit"] = green, later
+    write(repo, r)
+    git(repo, "add", REL)
+    p = validate(repo)
+    assert p.returncode != 0 and "staged prevented trial refused" in p.stderr, p.stderr
