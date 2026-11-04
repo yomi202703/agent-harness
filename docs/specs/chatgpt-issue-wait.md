@@ -89,33 +89,9 @@ Issuing sends that already ended `click_unknown`; the owner limited the work to 
 
 `env -u CHATGPT_APP_E2E python3 -m pytest -q -p no:cacheprovider skills/chatgpt-app/scripts/tests`
 
-## Source text
+## Execution notes
 
-chatgpt-app の send が会話 ID を受け取れず待ち続ける件。
-  送信は ChatGPT に届いていて、回答も来ているのを私が目視で確認した。それでも send は check 段階で issued_id
-  を得られず、締め切りまで待ち続けて click_unknown で終わる。
-  読み取り専用の調査 worker の報告では、止まっているのは ask.py の conversation_id(ws)
-  で、送った窓のサイドバーで選ばれている行の印が local-chatgpt: の仮 ID のまま、サーバーの ID
-  に切り替わらない。サーバー側では送信から数秒で会話ができている(会話 ID の頭 8 桁の時刻で確認)。10/22 までは check が
-  3.5〜15.5 秒だったが、10/26 からは 60 秒〜38 分になり、時間切れの回は一度も ID を読めていない。その間 conversation_id や
-  await_issue のコードは変わっておらず、変わったのは管理窓を headless で動かすのをやめたこと(10/26,
-  10/28)とアプリの版。10/28 には別の会話の行を拾って contradicted で終わった例もある。
-  原因の切り分け(窓が隠れていることによる描画の停止か、アプリの版か)と、届いて回答も来ている送信を確実に受け取れるようにする
-  Spec を作ってほしい。
-
-chatgpt-issue-wait の続き。
-  質問 1 は OK。管理窓から実際に送ってよい。
-  質問 2 は、管理窓を画面に表示してもしなくてもどちらでもいい。やりたい方に従う。
-  質問 3 は調査 worker の報告にある。10/26 以降に時間切れになった送信の invocation は
-  3179bad7…(10/26)、2125dad2…(10/28)、a123495c…(10/29)、b709cb21…(10/29)、e6c67ab6…(11/03)。10/28 に別の会話を拾って
-  contradicted で終わったのは 0d7e8ddb…。アプリの版は 10/26 以降の記録に 26.1021.31345 が出てきて、今入っているのは
-  26.1027.61615。
-  質問 4 は変えた後の送信だけでいい。
-
-1並列数は最大4個.回数的には何回でも問題ない。ただ着地していることを明確に確認していることが条件。 2足りる
-
-
-## Execution notes — 2026-11-04, lane 221822-1
+2026-11-04, lane 221822-1.
 
 Implemented issuance from the native completion stream, bound to the guarded click and its outgoing user-message id. The server graph still decides exact first-prompt equality and duplicate issuance. The selected sidebar row and URL are not candidates for a new send. Missing UI registration no longer ends observation early: after the single possible click, its stream and graph can still prove registration within the original deadline. The observer delegates the original request and callback once, above the existing shared HTTP gate; it adds no send, retry, native focus action or navigation. Managed launch flags, AeroSpace membership and request limits are unchanged. No kept tests were added; the existing stand-in now models completion observation separately from its selected conversation.
 
@@ -208,3 +184,28 @@ The first combined live run stopped when the long case timed out during claim, w
 Totals: before, **6 real new sends reached check / 2 issued / 6 server landings confirmed**. Corrected implementation measurements, **4 / 4 / 4**; ancillary live verification, **5 / 5 / 5**; combined corrected after runs, **9 / 9 / 9**, plus the two successful follow-ups. Non-click failures are listed separately above. The initial uninstrumented every-shape helper did not preserve its check-stage duration; that single ancillary duration is explicitly unknown rather than reconstructed. Later instrumented receipts retain stage logs. The controlled before/after matrix retains every check duration.
 
 Implementation and receipts are committed on the lane only. TODO, decisions, contract files and main were not changed; no push, merge, rebase or landing was performed.
+
+## Source text
+
+chatgpt-app の send が会話 ID を受け取れず待ち続ける件。
+  送信は ChatGPT に届いていて、回答も来ているのを私が目視で確認した。それでも send は check 段階で issued_id
+  を得られず、締め切りまで待ち続けて click_unknown で終わる。
+  読み取り専用の調査 worker の報告では、止まっているのは ask.py の conversation_id(ws)
+  で、送った窓のサイドバーで選ばれている行の印が local-chatgpt: の仮 ID のまま、サーバーの ID
+  に切り替わらない。サーバー側では送信から数秒で会話ができている(会話 ID の頭 8 桁の時刻で確認)。10/22 までは check が
+  3.5〜15.5 秒だったが、10/26 からは 60 秒〜38 分になり、時間切れの回は一度も ID を読めていない。その間 conversation_id や
+  await_issue のコードは変わっておらず、変わったのは管理窓を headless で動かすのをやめたこと(10/26,
+  10/28)とアプリの版。10/28 には別の会話の行を拾って contradicted で終わった例もある。
+  原因の切り分け(窓が隠れていることによる描画の停止か、アプリの版か)と、届いて回答も来ている送信を確実に受け取れるようにする
+  Spec を作ってほしい。
+
+chatgpt-issue-wait の続き。
+  質問 1 は OK。管理窓から実際に送ってよい。
+  質問 2 は、管理窓を画面に表示してもしなくてもどちらでもいい。やりたい方に従う。
+  質問 3 は調査 worker の報告にある。10/26 以降に時間切れになった送信の invocation は
+  3179bad7…(10/26)、2125dad2…(10/28)、a123495c…(10/29)、b709cb21…(10/29)、e6c67ab6…(11/03)。10/28 に別の会話を拾って
+  contradicted で終わったのは 0d7e8ddb…。アプリの版は 10/26 以降の記録に 26.1021.31345 が出てきて、今入っているのは
+  26.1027.61615。
+  質問 4 は変えた後の送信だけでいい。
+
+1並列数は最大4個.回数的には何回でも問題ない。ただ着地していることを明確に確認していることが条件。 2足りる
