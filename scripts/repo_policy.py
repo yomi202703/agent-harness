@@ -344,6 +344,11 @@ def checkers(root, old, new, staged=False):
     # ones, so every guard judges the proposed blobs rather than disk edits.
     # No GIT_* variable may reach it: the hook's own index stays untouched.
     clean = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+    def keep_ledger(target):
+        if old and git(root, 'ls-tree', '--name-only', old, '--', 'docs/decisions').stdout.strip():
+            # The gate skips a repository with no ledger directory, so a
+            # proposal deleting the committed ledger keeps one for it to judge.
+            (target / 'docs/decisions').mkdir(parents=True, exist_ok=True)
     if blob(root, new, FAILURES) is not None or (old and blob(root, old, FAILURES) is not None):
         # Trials need the actual historical commits and the mechanism files,
         # rather than the docs-only synthetic history used by legacy ledgers.
@@ -363,6 +368,7 @@ def checkers(root, old, new, staged=False):
             if old:
                 private('checkout', '--quiet', '--detach', old)
             private('read-tree', '--reset', '-u', new)
+            keep_ledger(target)
             run('governance_gate.py', ['--root', str(target)], target, clean)
             run('check_failure_records.py', ['--root', str(target)], target, clean)
         return
@@ -394,10 +400,7 @@ def checkers(root, old, new, staged=False):
             materialise(old)
         private('commit', '-q', '--allow-empty', '-m', 'baseline')
         materialise(new)
-        if old and git(root, 'ls-tree', '--name-only', old, '--', 'docs/decisions').stdout.strip():
-            # The gate skips a repository with no ledger directory, so a
-            # proposal deleting the committed ledger keeps one for it to judge.
-            (target / 'docs/decisions').mkdir(parents=True, exist_ok=True)
+        keep_ledger(target)
         run('governance_gate.py', ['--root', str(target)], target, clean)
         run('check_failure_records.py', ['--root', str(target)], target, clean)
 
