@@ -37,7 +37,8 @@ The body on stdin is the field list without the title line and without the
 the filer never looks them up: `observed=` defaults to the filing date and
 `git=` is the HEAD revision plus the worktree when there is one. The record is validated
 before any file is created, so a defective body costs no id and leaves
-nothing behind. The path of the new record is printed on stdout.
+nothing behind. The path of the new record is printed on stdout; for a
+record appended to `failures.jsonl` it is followed by ` id <record id>`.
 
 When failures.jsonl exists, failure filing appends one recorded object under
 the shared failure lock instead of creating markdown. Other repositories keep
@@ -217,8 +218,6 @@ def claim_dir(directory: Path) -> Path | None:
 
 def allocate(directory: Path, prefix: str, body: str, kind: str, now: datetime) -> Path:
     """Write the record under the first free second-stamped id from `now`."""
-    if kind == "failure" and (directory / failure_checker.JSON_NAME).is_file():
-        return allocate_json(directory, prefix, body, now)
     last_error: list[str] = []
     claims = claim_dir(directory)
     for step in range(MAX_STEPS):
@@ -257,7 +256,8 @@ def allocate(directory: Path, prefix: str, body: str, kind: str, now: datetime) 
     )
 
 
-def allocate_json(directory: Path, prefix: str, body: str, now: datetime) -> Path:
+def allocate_json(directory: Path, prefix: str, body: str, now: datetime) -> tuple[Path, str]:
+    """Append the record under the first free id; return the file and that id."""
     path = directory / failure_checker.JSON_NAME
     with failure_checker.failure_lock(directory):
         contents = path.read_text(encoding="utf-8")
@@ -295,7 +295,7 @@ def allocate_json(directory: Path, prefix: str, body: str, now: datetime) -> Pat
                 stream.write(json.dumps(record, ensure_ascii=False) + "\n")
                 stream.flush()
                 os.fsync(stream.fileno())
-            return path
+            return path, record_id
     raise SystemExit(f"no free id within {MAX_STEPS}s")
 
 
@@ -409,8 +409,12 @@ def main(argv: list[str] | None = None) -> int:
     elif args.observed or args.run:
         raise SystemExit("--observed and --run belong to the failure kind")
 
-    path = allocate(directory, prefix, body, args.kind, datetime.now())
-    print(path)
+    if args.kind == "failure" and (directory / failure_checker.JSON_NAME).is_file():
+        # The shared file does not name the record, so the id is printed with it.
+        path, record_id = allocate_json(directory, prefix, body, datetime.now())
+        print(f"{path} id {record_id}")
+    else:
+        print(allocate(directory, prefix, body, args.kind, datetime.now()))
     return 0
 
 
