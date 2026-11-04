@@ -11,6 +11,7 @@ import copy
 from datetime import datetime
 import os
 from pathlib import Path
+import re
 import time
 
 import _common as C
@@ -29,6 +30,11 @@ GET_TIMEOUT_S = 10
 # A stop the caller is woken for keeps the worker's screen beside the run,
 # so its cause survives the tab (f-ah-20261021-194815, f-ah-20261021-201356).
 SCREEN_KINDS = ("blocked", "worker_blocked", "stalled_suspect")
+# A Claude worker whose request could not reach the API stops at its prompt
+# with this line last on screen. Waiting for its report deadline spent the
+# round and its retry on an outage (f-ah-20261104-170546).
+API_ERROR = re.compile(r"^\W*API Error:", re.M)
+API_ERROR_LINES = 15
 
 
 def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=True, screens=None, ledger_path=None):
@@ -236,6 +242,16 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
                 worker["episode"] += 1
                 worker["settled_since"] = time.time()
             if not worker.get("stall_sent") and (time.time() - worker["settled_since"]) * 1000 >= grace_ms:
+                screen = C.read_screen(entry["pane_id"], API_ERROR_LINES) if status != "launched" and entry.get("pane_id") else None
+                if screen and API_ERROR.search(screen):
+                    # The outage's, not the worker's: the replacement spends no retry.
+                    payload = {"target": target, "cause": "api_error", **F.fields(F.INFRASTRUCTURE_HELD)}
+                    if screens:
+                        payload["screen"] = C.save_screen(entry["pane_id"], os.path.join(
+                            screens, f"{state['last_seq'] + 1}-{aid}.txt"), text=screen)
+                    add(entry, "died", "died", payload)
+                    worker["terminal"] = "died"
+                    continue
                 add(entry, f"stall:{worker['episode']}", "stalled_suspect",
                     {"target": target, "status": status, "grace_ms": grace_ms})
                 worker["stall_sent"] = True
