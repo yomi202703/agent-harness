@@ -156,13 +156,24 @@ def denylist_hash(repo: Path, scanner: Path) -> str:
     return digest.hexdigest()[:12] if found else "none"
 
 
-def committed_records(repo: Path) -> dict[str, bytes]:
-    """`{id: blob bytes}` for every failure record in HEAD."""
-    directory = None
+def failure_directory(repo: Path) -> str | None:
+    """The first failure directory HEAD holds, else None."""
     for rel in form.FAILURE_DIRS:
         if git(repo, "cat-file", "-e", f"HEAD:{rel}").returncode == 0:
-            directory = rel
-            break
+            return rel
+    return None
+
+
+def structured_storage(repo: Path) -> bool:
+    """Whether HEAD keeps its failure records in the one JSON file."""
+    directory = failure_directory(repo)
+    return directory is not None and git(
+        repo, "cat-file", "-e", f"HEAD:{directory}/{form.JSON_NAME}").returncode == 0
+
+
+def committed_records(repo: Path) -> dict[str, bytes]:
+    """`{id: blob bytes}` for every failure record in HEAD."""
+    directory = failure_directory(repo)
     if directory is None:
         return {}
     structured = git(repo, "show", f"HEAD:{directory}/{form.JSON_NAME}")
@@ -293,13 +304,16 @@ def collect(args: argparse.Namespace) -> int:
                 errors.append(f"{label}: not a git repository")
                 continue
             policy = denylist_hash(repo, scanner)
+            migrated = structured_storage(repo)
             for record_id, blob in sorted(committed_records(repo).items()):
                 sha = hashlib.sha256(blob).hexdigest()
                 key = (label, record_id, sha)
                 previous = verdicts.get(key)
-                if previous is None and blob.startswith(b"# "):
-                    # A shallow origin may no longer hold the markdown blob.
-                    # Cleared immutable fields still identify the same record.
+                if previous is None and migrated:
+                    # Only a change of storage keeps an identity across bytes:
+                    # a shallow origin may no longer hold the markdown blob,
+                    # and cleared immutable fields still identify the record.
+                    # A markdown repository reconciles by sha256 alone.
                     fields, problems = parse_blob(record_id, blob, scratch)
                     if fields is not None:
                         previous = next((e for e in reversed(events) if e["repo"] == label and
