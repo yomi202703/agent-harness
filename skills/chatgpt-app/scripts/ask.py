@@ -4228,10 +4228,13 @@ def send_registered(ws):
     return isinstance(seen.get("row"), str)
 
 
-def wait_registered(ws, wait_s=REGISTER_WAIT_S):
+def wait_registered(ws, wait_s=REGISTER_WAIT_S, token=None):
     """send_registered(), asked until it holds or `wait_s` has passed, or
     the send's deadline did. True, or the last read's answer: False when the
-    page answered without the sign, None when it could not be read."""
+    page answered without the sign, None when it could not be read.
+
+    With `token`, a new send's click-bound stream identity (observed_issue)
+    also ends the wait, so the UI interval never delays its check."""
     seen = False
     for _ in range(max(int(wait_s / REGISTER_EVERY_S), 1)):
         if late() or getattr(ws, "timed_out", False):
@@ -4240,6 +4243,8 @@ def wait_registered(ws, wait_s=REGISTER_WAIT_S):
         seen = send_registered(ws)
         if seen:
             return True
+        if token and (observed_issue(ws, token) or (None,))[0]:
+            return seen
     return seen
 
 
@@ -6414,7 +6419,7 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
     if ui_late(ws):
         return timed_out(clock, "maybe", where)
     clock.enter("register")
-    seen = wait_registered(ws)
+    seen = wait_registered(ws, token=getattr(clock, "issue_token", None))
     if not seen:
         print("chatgpt-app: the prompt may have been sent; no UI registration "
               "yet; checking its completion stream within the deadline",
