@@ -2690,8 +2690,8 @@ def open_window(port=PORT, wait_s=25):
 def row_conversation(key):
     """What a sidebar row key names: (conversation id or None, unsaved).
 
-    `unsaved` is True for a conversation the server has not saved, whose
-    row carries the app's local id (LOCAL_PREFIX); it has no id yet.
+    The legacy `unsaved` flag means only that the row carries the app's
+    local id (LOCAL_PREFIX). It says nothing about server persistence.
     """
     if not isinstance(key, str):
         return None, False
@@ -2703,11 +2703,11 @@ def row_conversation(key):
 
 
 def conversation_id(ws):
-    """The id of the conversation this window has open, or None.
+    """The conversation id exposed by this window's UI, or None.
 
-    None for a clean chat, for a temporary chat, and for a first turn the
-    server has not saved yet: the first two have no sidebar row to point at,
-    and the last one's row carries the app's local id, which no route takes.
+    A clean/temporary chat has no row; a collapsed or stale sidebar can
+    also expose no server id even after registration. New sends use their
+    click-bound completion observer instead of this UI lookup.
     """
     key = ws.evaluate(r"""(() => {
       const c = document.querySelector('[%s] [aria-current="page"]');
@@ -2718,8 +2718,8 @@ def conversation_id(ws):
     if conv:
         return conv
     if unsaved:
-        # The window holds a conversation not saved yet; a route it was
-        # opened on names some other one.
+        # The current row is local; a route it was opened on names some
+        # other conversation, regardless of whether this one was saved.
         return None
     # The URL keeps the route the window was opened on, so it goes stale once
     # the owner clicks elsewhere in that window; the sidebar is asked first.
@@ -2730,11 +2730,10 @@ def conversation_id(ws):
 
 
 def saved_conversation_id(ws, wait_s=10):
-    """conversation_id(), given a first turn a few seconds to be saved.
+    """Give the UI a few seconds to expose a server id.
 
-    A reply can settle before the server has saved a first turn, and until
-    then the window has no id to give; the id is what a send prints, so it
-    is asked for more than once.
+    This remains a UI observation, not proof of registration or persistence.
+    It is not the discovery path for a new send.
     """
     for _ in range(max(int(wait_s * 2), 1)):
         conv = conversation_id(ws)

@@ -173,3 +173,38 @@ The four corrected measurement sends reached check and were issued within their 
 The focus process and workspace immediately before/after each corrected click remained `Google Chrome`, workspace `2`; no corrected click focused ChatGPT. The visible-window move did not focus it. The stale URL named `6ae9fbed…`; the unrelated row named `6ae9fd60…`. Neither was issued for these sends or produced exit 9. At most two send operations ran concurrently in these measurements, below the owner's four-send cap. Shared HTTP cooldowns remain in force and were observed in both before and after work.
 
 Disposable JavaScript checks exercised the actual observer with pre-click requests, existing-conversation requests, another prompt, local ids, conflicting stream ids and callback forwarding; a disposable graph check exercised first-message identity, exact mismatch, local-id refusal and absence of row/route fallback. Those checks passed. A disposable check also forced UI registration to remain absent and confirmed issuance from the click-bound stream with one click. These are scratch checks, not kept tests.
+
+
+### Final validation and ancillary live receipts
+
+Specified Acceptance passed: `env -u CHATGPT_APP_E2E python3 -m pytest -q -p no:cacheprovider skills/chatgpt-app/scripts/tests` (scratch `--basetemp` supplied), **104 passed, 3 skipped**, 27.00 seconds on the final functional code. `git diff --check` and failure-record validation passed. Subsequent code edits only corrected UI lookup docstrings; they do not change execution.
+
+The existing every-shape live case passed in the first run, including a settled fetch and exact prompt comparison. The remaining large-prompt and three-turn reply cases subsequently passed together: **2 passed in 425.43 seconds**. Their final fetches matched the complete expected strings, not just rendered text or lengths. All three existing live cases therefore have passing observations across runs; no claim is made that an uninterrupted combined invocation passed.
+
+Ancillary verification created these additional new conversations. Each reached check and was issued; stored first-user equality was confirmed by a successful fetch or the explicit full-graph first-prompt read noted below. The every-shape input trims to 398 characters; its internal content remains unchanged.
+
+| Verification send | Server conversation | Check seconds | Exact stored first-user proof |
+| --- | --- | ---: | --- |
+| Initial every-shape case | `6ae9fd60-509c-83ec-b64d-2e23cfeda13e` | Not retained; whole send bounded to 200 s | Existing case fetched and compared `EVERY_SHAPE` exactly |
+| Initial reply-case first send | `6ae9ff90-cc98-83ee-a990-dac332530283` | 5.0 | Full graph returned `Remember the word APPLE. Reply with the single word OK.` |
+| Later every-shape case | `6aea1d03-62e4-83ee-a719-54b2f81bde2c` | 9.7 | Send settled; final successful fetch matched the 398-character `EVERY_SHAPE` exactly |
+| 6,844-character case | `6aead015-294c-83ee-a299-ffe82577414f` | 6.8 | Existing case fetched and compared `LONG` exactly |
+| Successful reply-case first send | `6aead076-bcf0-83ec-b491-9c88c2f2c217` | 15.9 | Final three-turn fetch matched `REPLY_FIRST` exactly |
+
+Expected and fetched SHA-256 values agreed for the complete strings:
+
+| Fixture | Stored characters | SHA-256 |
+| --- | ---: | --- |
+| `EVERY_SHAPE` | 398 | `f95e4d1d8e147223996063e98127e1cd81ee7fdffb254f0c280977e6d9734211` |
+| `LONG` | 6844 | `655e426a21c92c5dfea7f18cb17fddd46b1ca6b65235222139d50a8b9fa6f5e7` |
+| `REPLY_FIRST` | 55 | `887907969a06cb47bad8432ba6b36371f4cdebc63f1743c327db87e8f70d64ca` |
+| `LONG_REPLY` | 5878 | `649465b49c9a1c2915fee48d5b6def9557467d2b97009d1e4b056841ec8b9cb2` |
+| `REPLY` | 136 | `d4afeabcc4135678b622548bb178e2fe59dc06bc0aa429c46b57947187410ac3` |
+
+The successful reply case also made two follow-up clicks into `6aead076…`, returning that same already issued id. Their stored new last-user prompts were confirmed in the existing reply registration stage (5.0 and 6.6 seconds respectively), and the final fetch compared all three turns exactly. These follow-ups created no new conversations and have no separate new-send check stage.
+
+The first combined live run stopped when the long case timed out during claim, with its attempt recording no click. A reply-case run later stopped on `CDP socket closed` during claim; that reply attempt also recorded no click. Another combined run issued and settled `6aea1d03…`, but subsequent fetches met repeated network errors and the long case again stopped during claim without clicking. The later successful read of that same issued id and the successful remaining cases resolved those verification gaps without resubmitting an ambiguous click. One disposable harness initially imported the two prompt tests before setting their opt-in environment, so those two cases were skipped in that invocation; those skips were not counted as passing live checks.
+
+Totals: before, **6 real new sends reached check / 2 issued / 6 server landings confirmed**. Corrected implementation measurements, **4 / 4 / 4**; ancillary live verification, **5 / 5 / 5**; combined corrected after runs, **9 / 9 / 9**, plus the two successful follow-ups. Non-click failures are listed separately above. The initial uninstrumented every-shape helper did not preserve its check-stage duration; that single ancillary duration is explicitly unknown rather than reconstructed. Later instrumented receipts retain stage logs. The controlled before/after matrix retains every check duration.
+
+Implementation and receipts are committed on the lane only. TODO, decisions, contract files and main were not changed; no push, merge, rebase or landing was performed.
