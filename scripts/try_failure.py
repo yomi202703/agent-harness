@@ -46,10 +46,11 @@ def checkout(root: Path, commit: str):
 
 def run_command(root: Path, record: dict) -> dict:
     tried = record["tried"]
-    result = subprocess.run(tried["command"], cwd=root, input=tried.get("input", ""),
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                            encoding="utf-8", errors="replace", env=clean_env())
-    return dict(exit_code=result.returncode, output=result.stdout)
+    # Bytes, decoded here: text mode would turn a lone "\r" into "\n" and so
+    # split one longer line into a separate marker line.
+    result = subprocess.run(tried["command"], cwd=root, input=tried.get("input", "").encode("utf-8"),
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=clean_env())
+    return dict(exit_code=result.returncode, output=result.stdout.decode("utf-8", errors="replace"))
 
 
 def one_item(root: Path, record: dict) -> None:

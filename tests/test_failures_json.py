@@ -521,3 +521,24 @@ def test_staged_tried_change_under_kept_prevented_is_retried(repo):
     git(repo, "add", REL)
     p = validate(repo)
     assert p.returncode != 0 and "staged prevented trial refused" in p.stderr, p.stderr
+
+
+def test_marker_after_a_lone_carriage_return_in_a_trial_is_not_proof(repo):
+    # Text-mode capture would turn the lone "\r" into a line end.
+    stop(repo, "noise\r" + marker())
+    p = trial(repo)
+    assert p.returncode != 0 and "marker" in p.stderr, p.stderr
+    assert read(repo)[0]["status"] == "recorded"
+
+
+def test_policy_with_failures_json_still_judges_a_deleted_decision_ledger(repo):
+    import repo_policy
+    unit = "docs/decisions/units/d-ah-20261028-172119.md"
+    (repo / unit).parent.mkdir(parents=True)
+    (repo / unit).write_text((ROOT / unit).read_text())
+    (repo / "docs/decisions/relations").mkdir(parents=True)
+    (repo / "docs/decisions/relations/README.md").write_text("Relations\n")
+    before = commit(repo)
+    git(repo, "rm", "-rq", "docs/decisions")
+    with pytest.raises(repo_policy.PolicyError, match="governance_gate"):
+        repo_policy.checkers(repo, before, git(repo, "write-tree"))
