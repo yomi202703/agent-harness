@@ -53,13 +53,27 @@ def run_command(root: Path, record: dict) -> dict:
     return dict(exit_code=result.returncode, output=result.stdout.decode("utf-8", errors="replace"))
 
 
+# Counts the items pytest itself collected, so neither the repository's
+# addopts nor its verbosity can hide or reshape the count.
+COUNT_ITEMS = (
+    "import sys, pytest\n"
+    "class Count:\n"
+    "    n = 0\n"
+    "    def pytest_collection_finish(self, session):\n"
+    "        Count.n = len(session.items)\n"
+    "code = pytest.main(['--collect-only', '-q', sys.argv[1]], plugins=[Count()])\n"
+    "print('collected-items=%d' % Count.n)\n"
+    "sys.exit(int(code))\n"
+)
+
+
 def one_item(root: Path, record: dict) -> None:
     node = record["tried"]["command"][5]
-    result = subprocess.run(["python3", "-m", "pytest", "--collect-only", "-q", node],
+    result = subprocess.run(["python3", "-c", COUNT_ITEMS, node],
                             cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, env=clean_env())
-    counts = re.findall(r"^(\d+) tests? collected\b", result.stdout, re.MULTILINE)
-    if result.returncode != 0 or counts != ["1"]:
+    counts = re.findall(r"^collected-items=(\d+)$", result.stdout, re.MULTILINE)
+    if result.returncode != 0 or counts[-1:] != ["1"]:
         raise ValueError("fix command must collect exactly one test item")
 
 

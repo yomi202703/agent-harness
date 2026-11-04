@@ -565,3 +565,13 @@ def test_policy_with_failures_json_still_judges_a_deleted_decision_ledger(repo):
     git(repo, "rm", "-rq", "docs/decisions")
     with pytest.raises(repo_policy.PolicyError, match="governance_gate"):
         repo_policy.checkers(repo, before, git(repo, "write-tree"))
+
+
+def test_single_item_fix_is_accepted_when_the_repository_adds_quiet(repo):
+    # Finished 3 counts collected items; addopts=-q silences pytest's count line.
+    r = fix(repo)
+    (repo / "pytest.ini").write_text("[pytest]\naddopts = -q\n")
+    r["tried"]["commit"] = commit(repo)
+    write(repo, r)
+    p = trial(repo)
+    assert p.returncode == 0, p.stderr
