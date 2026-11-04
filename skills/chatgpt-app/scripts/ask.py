@@ -4546,23 +4546,31 @@ def arm_issue_observer(ws, token):
     never retain resume tokens, headers or the stream's other contents.
     The request's text is not compared here: the stored first prompt is,
     in issue(), so a click that stored other text ends 9, not 5
-    (d-ah-20261015-133924).
+    (d-ah-20261015-133924). A page or listing that cannot be read is
+    False, so the send refuses before its click (exit 8), as for an
+    unsupported observer; the command's deadline still propagates.
     """
-    seen = ws.evaluate(r"""(() => {
-      const issue_module_urls = performance.getEntriesByType('resource').map(e => e.name);
-      for (const el of document.querySelectorAll('script[src], link[href]'))
-        issue_module_urls.push(el.src || el.href);
-      return issue_module_urls;
-    })()""")
-    urls = sorted({u for u in (seen or []) if isinstance(u, str)
-                   and re.search(REQUEST_MODULE, u)})
-    if not urls:
-        urls = sorted({u for u in ws.script_urls() if re.search(REQUEST_MODULE, u)})
-    if len(urls) != 1:
+    try:
+        seen = ws.evaluate(r"""(() => {
+          const issue_module_urls = performance.getEntriesByType('resource').map(e => e.name);
+          for (const el of document.querySelectorAll('script[src], link[href]'))
+            issue_module_urls.push(el.src || el.href);
+          return issue_module_urls;
+        })()""")
+        urls = sorted({u for u in (seen or []) if isinstance(u, str)
+                       and re.search(REQUEST_MODULE, u)})
+        if not urls:
+            urls = sorted({u for u in ws.script_urls()
+                           if re.search(REQUEST_MODULE, u)})
+        if len(urls) != 1:
+            return False
+        ws._request_module_url = urls[0]
+        return ws.evaluate(ISSUE_OBSERVER_JS % json.dumps({
+            "url": urls[0], "token": token})) is True
+    except TimeoutError:
+        raise  # the command's deadline, not an observer failure
+    except (OSError, ValueError, TypeError):
         return False
-    ws._request_module_url = urls[0]
-    return ws.evaluate(ISSUE_OBSERVER_JS % json.dumps({
-        "url": urls[0], "token": token})) is True
 
 
 ISSUE_OBSERVER_JS = r"""(async () => {
