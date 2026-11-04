@@ -161,7 +161,7 @@ Ancillary verification created these additional new conversations. Each reached 
 
 | Verification send | Server conversation | Check seconds | Exact stored first-user proof |
 | --- | --- | ---: | --- |
-| Initial every-shape case | `6ae9fd60-509c-83ec-b64d-2e23cfeda13e` | Not retained; whole send bounded to 200 s | Existing case fetched and compared `EVERY_SHAPE` exactly |
+| Initial every-shape case | `6ae9fd60-509c-83ec-b64d-2e23cfeda13e` | Unknown; at most 52 (send began 00:26:43, `issued.jsonl` issued_at 00:27:35) | Existing case fetched and compared `EVERY_SHAPE` exactly |
 | Initial reply-case first send | `6ae9ff90-cc98-83ee-a990-dac332530283` | 5.0 | Full graph returned `Remember the word APPLE. Reply with the single word OK.` |
 | Later every-shape case | `6aea1d03-62e4-83ee-a719-54b2f81bde2c` | 9.7 | Send settled; final successful fetch matched the 398-character `EVERY_SHAPE` exactly |
 | 6,844-character case | `6aead015-294c-83ee-a299-ffe82577414f` | 6.8 | Existing case fetched and compared `LONG` exactly |
@@ -181,7 +181,7 @@ The successful reply case also made two follow-up clicks into `6aead076…`, ret
 
 The first combined live run stopped when the long case timed out during claim, with its attempt recording no click. A reply-case run later stopped on `CDP socket closed` during claim; that reply attempt also recorded no click. Another combined run issued and settled `6aea1d03…`, but subsequent fetches met repeated network errors and the long case again stopped during claim without clicking. The later successful read of that same issued id and the successful remaining cases resolved those verification gaps without resubmitting an ambiguous click. One disposable harness initially imported the two prompt tests before setting their opt-in environment, so those two cases were skipped in that invocation; those skips were not counted as passing live checks.
 
-Totals: before, **6 real new sends reached check / 2 issued / 6 server landings confirmed**. Corrected implementation measurements, **4 / 4 / 4**; ancillary live verification, **5 / 5 / 5**; combined corrected after runs, **9 / 9 / 9**, plus the two successful follow-ups. Non-click failures are listed separately above. The initial uninstrumented every-shape helper did not preserve its check-stage duration; that single ancillary duration is explicitly unknown rather than reconstructed. Later instrumented receipts retain stage logs. The controlled before/after matrix retains every check duration.
+Totals: before, **6 real new sends reached check / 2 issued / 6 server landings confirmed**. Corrected implementation measurements, **4 / 4 / 4**; ancillary live verification, **5 / 5 / 5**; combined corrected after runs, **9 / 9 / 9**, plus the two successful follow-ups. Non-click failures are listed separately above. The initial uninstrumented every-shape helper did not preserve its check-stage duration: stage times go only to stderr, and its attempt receipt (`4adbbc08…`) has no invocation or stage log. Only the bound above is recoverable; that single ancillary duration stays unknown rather than reconstructed. Later instrumented receipts retain stage logs. The controlled before/after matrix retains every check duration.
 
 Implementation and receipts are committed on the lane only. TODO, decisions, contract files and main were not changed; no push, merge, rebase or landing was performed.
 
