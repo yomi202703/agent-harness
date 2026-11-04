@@ -620,26 +620,26 @@ def test_a_python_program_quoting_the_placeholder_is_not_a_placeholder(monkeypat
     assert (result is not None and result['reason'] == 'acceptance-missing') == placeholder
 
 
-def test_a_held_new_spec_needs_no_investigation(tmp_path):
+def test_a_held_new_spec_needs_no_investigation(tmp_path, monkeypatch):
     # Owner 2026-10-29: 「investigate打っていないtodoのケースも残せるようにしたいな」.
+    # This checks the admission rule, not the commit checks, so admit runs in-process
+    # in a clone and its commit is not made.
     clone = tmp_path / 'clone'
     subprocess.run(['git', 'clone', '-q', str(ROOT), str(clone)], check=True)
-    (clone / 'scripts/todo_v3.py').write_bytes((ROOT / 'scripts/todo_v3.py').read_bytes())
     (clone / 'docs/specs/probe-hold.md').write_text(
         '## Scope\n\n- `scripts/todo_v3.py` is unchanged; this is a probe.\n\n'
         '## Owned paths\n\n## Acceptance\n\n`python3 scripts/todo_v3.py validate`\n')
-    git = ['git', '-C', str(clone), '-c', 'user.name=x', '-c', 'user.email=x@example.invalid']
-    subprocess.run([*git, 'add', '-A'], check=True)
-    subprocess.run([*git, 'commit', '-qm', 'probe'], check=True)
-    env = {**os.environ, 'FARM_CONTROLLER_HOME': str(tmp_path / 'elsewhere')}
-    admit = [sys.executable, 'scripts/todo_v3.py', 'admit', '--spec', 'docs/specs/probe-hold.md',
-             '--owner-words', 'w', '--why', 'probe']
-    plain = subprocess.run(admit, cwd=clone, env=env, capture_output=True, text=True)
-    assert plain.returncode and 'requires --investigation' in plain.stderr + plain.stdout
-    held = subprocess.run([*admit, '--hold'], cwd=clone, env=env, capture_output=True, text=True)
-    assert held.returncode == 0, held.stderr
+    import todo_v3
+    committed = []
+    monkeypatch.setattr(todo_v3, 'commit_paths', lambda root, paths, message: committed.append(message))
+    kwargs = dict(owner_words='w', why='probe')
+    with pytest.raises(todo_v3.V3Error, match='requires --investigation'):
+        todo_v3.admit(clone, 'docs/specs/probe-hold.md', **kwargs)
+    assert committed == []
+    todo_v3.admit(clone, 'docs/specs/probe-hold.md', hold=True, **kwargs)
     rows = [json.loads(line) for line in (clone / 'docs/TODO.jsonl').read_text().splitlines()]
     assert [r['hold'] for r in rows if r['spec'] == 'docs/specs/probe-hold.md'] == [True]
+    assert len(committed) == 1 and committed[0].startswith('Admit docs/specs/probe-hold.md as ')
 
 
 def test_a_left_behind_takes_the_owners_own_words(monkeypatch):

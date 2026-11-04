@@ -872,6 +872,21 @@ def test_hooks_let_git_create_a_repository(tmp_path, hook_set):
         str(tmp_path / 'copy'))
 
 
+@pytest.mark.parametrize('hook_set', ['git-hooks', 'git-hooks-global'])
+def test_a_clone_made_inside_a_checkout_does_not_judge_that_checkout(repo, installation, hook_set):
+    # Owner 2026-11-04: 「clone時は必要なくね?」. git runs the clone's ref hook from
+    # the caller's directory; the checkout's own unapproved main history is not the clone's.
+    stage(repo, 'outside.py', 'change\n')
+    commit(repo, 'No words')
+    hooks = installation / 'scripts' / hook_set
+    git(repo, 'config', 'core.hooksPath', str(hooks))
+    # A clone reads no config of the repository it stands in.
+    run(repo, 'git', '-c', f'core.hooksPath={hooks}', 'clone', '-q', '--no-local', '--no-checkout',
+        '.', '_dev/farm/copy')
+    stage(repo, 'outside.py', 'again\n')
+    assert run(repo, 'git', 'commit', '-qm', 'No words', check=False).returncode
+
+
 def test_numeric_claim_guard_reads_the_staged_unit_not_a_working_tree_repair(repo):
     unit = (ROOT / 'docs/decisions/units/d-ah-20261028-172119.md').read_text()
     stage(repo, 'docs/decisions/units/d-ah-20261028-172119.md', unit)
