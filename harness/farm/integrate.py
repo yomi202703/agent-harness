@@ -1355,8 +1355,8 @@ def _shared_pr_record(value):
 
 def pr_body(repo, lane, entry, contract, record, head, config):
     """L2 body from existing records; a section without a source says so."""
-    def section(title, lines):
-        return f'## {title}\n\n' + ('\n'.join(lines) if lines else 'No record supplies this section.')
+    def section(title, lines, empty='No record supplies this section.'):
+        return f'## {title}\n\n' + ('\n'.join(lines) if lines else empty)
     try:
         spec_text = (repo / contract.spec).read_text(encoding='utf-8') if contract.spec else ''
     except OSError:
@@ -1387,7 +1387,10 @@ def pr_body(repo, lane, entry, contract, record, head, config):
             f'{json.dumps(_shared_pr_record(record["acceptance"]), ensure_ascii=False)}',
             f'Checks: {json.dumps(_shared_pr_record(record.get("checks", [])), ensure_ascii=False)}',
             f'Reviewer diffstat: {record.get("diffstat", "not recorded")}']),
-        section('Limitations', [f'- {f}' for f in findings]),
+        # The source is the round's findings alone; an empty list says that,
+        # not that no record anywhere states a limitation.
+        section('Limitations', [f'- {f}' for f in findings],
+                "The round's record holds no finding left unfixed; this section lists only such findings."),
         section('Depends on', depends),
     ]
     return _shared_pr_record('\n\n'.join(parts))
