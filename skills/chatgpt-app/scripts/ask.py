@@ -4234,7 +4234,9 @@ def wait_registered(ws, wait_s=REGISTER_WAIT_S, token=None):
     page answered without the sign, None when it could not be read.
 
     With `token`, a new send's click-bound stream identity (observed_issue)
-    also ends the wait, so the UI interval never delays its check."""
+    is registration too: the server named a conversation for this click's
+    own outgoing message, so the wait ends True and the UI interval never
+    delays its check."""
     seen = False
     for _ in range(max(int(wait_s / REGISTER_EVERY_S), 1)):
         if late() or getattr(ws, "timed_out", False):
@@ -4244,7 +4246,7 @@ def wait_registered(ws, wait_s=REGISTER_WAIT_S, token=None):
         if seen:
             return True
         if token and (observed_issue(ws, token) or (None,))[0]:
-            return seen
+            return True
     return seen
 
 
