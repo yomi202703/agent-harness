@@ -767,6 +767,19 @@ def main(argv=None):
     parser.add_argument('arguments', nargs='*')
     args = parser.parse_args(argv)
     try:
+        if args.action == 'reference-transaction' and os.environ.get('GIT_DIR'):
+            # git clone runs this hook from the caller's directory with GIT_DIR
+            # naming the new repository. Judge the repository whose refs move,
+            # not one the caller happens to stand in: a clone made inside this
+            # checkout would otherwise judge its unpushed main history.
+            own = subprocess.run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+                                 cwd=args.root, capture_output=True)
+            here = git(args.root, 'rev-parse', '--path-format=absolute', '--git-common-dir', check=False)
+            if own.returncode == 0 and (here.returncode or here.stdout.strip() != own.stdout.strip()):
+                common = Path(own.stdout.decode().strip())
+                if common.name != '.git':
+                    return 0  # a bare repository, as below
+                args.root = common.parent
         if (args.action in HOOKS and
                 git(args.root, 'rev-parse', '--is-inside-work-tree', check=False).stdout.strip() != b'true'):
             # Bare repositories (a push target, a bare clone) have no checkout
