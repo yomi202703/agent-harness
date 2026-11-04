@@ -92,4 +92,5 @@
 {"id": "t-ah-20261103-223933", "spec": "docs/specs/failures-json.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
 {"id": "t-ah-20261104-182021", "spec": "docs/specs/acceptance-rules.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
 {"id": "t-ah-20261104-182433", "spec": "docs/specs/commit-auto.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
+{"id": "t-ah-20261104-190935", "spec": "docs/specs/away-mode.md", "status": "open", "p": 2, "depends_on": ["t-ah-20261104-182021"], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
 {"id": "t-ah-20261001-233739", "spec": "docs/specs/t-ah-20261001-233739.md", "status": "done", "p": 3, "depends_on": [], "reason": "Reconciliation 306f3b0ee73ab5c7f46db0a8e170793acc2120ce t-ah-20261001-233739 DONE: Decision unit records that a committed record cannot be relativised; landed on the owner's word"}
