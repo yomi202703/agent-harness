@@ -4463,8 +4463,7 @@ def stored_prompt(ws, conv, message_id=None):
     return None, "the selected branch holds no prompt yet"
 
 
-def issue(ws, conv, prompt, port, target_id, clock=None, window=True,
-          message_id=None):
+def issue(ws, conv, prompt, port, target_id, clock=None, message_id=None):
     """Check that `conv` stores this send's prompt and record its id.
     None, or (exit, refusal).
 
@@ -4483,16 +4482,16 @@ def issue(ws, conv, prompt, port, target_id, clock=None, window=True,
     new-chat check refuse that too. No normalisation is applied (finding
     4:3): _send_input trims the input's ends as the app does before typing;
     any difference from that typed text, whitespace included, refuses.
-    `message_id` binds the first stored user message to the outgoing request.
-    Sends use that identity with `window=False`, so a stale row or a changed
-    route cannot contradict or replace the stream's conversation. The
+    `message_id` binds the first stored user message to the outgoing request;
+    the window's row and route are not consulted, so a stale one cannot
+    contradict or replace the stream's conversation. The
     record's lock is held across the issued check and the write, so two
     sends cannot both issue one id.
     """
     if not conv:
         return 5, ("the conversation has no saved id, so its stored prompt "
                    "could not be read")
-    if conv and conv.startswith(LOCAL_PREFIX):
+    if conv.startswith(LOCAL_PREFIX):
         return 5, "a local conversation id cannot be issued"
     text, err = stored_prompt(ws, conv, message_id=message_id)
     if err:
@@ -4506,8 +4505,6 @@ def issue(ws, conv, prompt, port, target_id, clock=None, window=True,
         if conv in issued_ids():
             return 9, (f"conversation {conv} was issued before, so this send "
                        f"landed in an existing conversation")
-        if window and conversation_id(ws) != conv:
-            return 5, "the window changed conversation during the check"
         # From the append's open through its write, close and lock release,
         # expiry cannot prove that no record was written. Both timeout
         # handlers must retain that uncertainty before any of that I/O.
@@ -4609,7 +4606,11 @@ ISSUE_OBSERVER_JS = r"""(async () => {
 
 
 def observed_issue(ws, token):
-    """No row/route fallback: only the stream bound to this guarded click."""
+    """No row/route fallback: only the stream bound to this guarded click.
+
+    (conv, message_id), (None, None) when the observer holds no usable
+    identity, or None when the page could not be read at all.
+    """
     try:
         got = ws.evaluate(r"""(() => {
           const state = globalThis.__chatgptIssueObserver?.active;
@@ -4617,7 +4618,7 @@ def observed_issue(ws, token):
             ? {conversation_id: state.conversation_id, message_id: state.message_id} : null;
         })()""" % json.dumps(token))
     except OSError:
-        return None, None
+        return None
     if not isinstance(got, dict):
         return None, None
     conv, message = got.get("conversation_id"), got.get("message_id")
@@ -4656,13 +4657,16 @@ def await_issue(ws, prompt, port, target_id, clock):
     stream or stored prompt cannot be read, ask every ISSUE_EVERY_S. A page that shows the
     app's attestation challenge ends it: (conv, (1, ATTESTATION_TEXT)).
     """
-    conv, refused = None, (5, "the conversation has no saved id, so its "
-                              "stored prompt could not be read")
+    conv, message = None, None
+    refused = (5, "the conversation has no saved id, so its stored prompt "
+                  "could not be read")
     while not late() and not getattr(ws, "timed_out", False):
-        conv, message = observed_issue(ws, clock.issue_token)
+        # An unreadable page keeps the identity already bound; a read that
+        # finds none (or a conflict) clears it.
+        conv, message = observed_issue(ws, clock.issue_token) or (conv, message)
         clock.conversation_id = conv
         refused = issue(ws, conv, prompt, port, target_id, clock=clock,
-                        window=False, message_id=message)
+                        message_id=message)
         if refused is None or refused[0] != 5:
             return conv, refused
         if attested(ws):
