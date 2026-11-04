@@ -402,6 +402,29 @@ def test_collection_preserves_markdown_identity_across_migration(repo, tmp_path)
     assert json.loads(log.read_text())["fields"] == {k: r[k] for k in collect.FIELDS}
 
 
+def test_markdown_repository_collects_a_new_byte_revision_again(repo, tmp_path):
+    # Field identity bridges only a change of storage; markdown repositories
+    # keep (repository, id, sha256) reconciliation.
+    (repo / REL).unlink()
+    r = record()
+    md = repo / f"docs/failures/{ID}.md"
+    md.write_text(f"# {ID}\n\n" + "".join(f"- {k}: {r[k]}\n" for k in form.FIELDS))
+    commit(repo)
+    hub = tmp_path / "hub"
+    (hub / "docs/failures").mkdir(parents=True)
+    scanner = tmp_path / "scanner.sh"
+    scanner.write_text("#!/bin/sh\nexit 0\n")
+    args = [sys.executable, str(ROOT / "skills/leak-check/scripts/collect.py"), "--hub", str(hub),
+            "collect", "--repos", str(repo), "--scanner", str(scanner)]
+    assert run(repo, *args).returncode == 0
+    md.write_text(md.read_text() + "\n")
+    commit(repo)
+    p = run(repo, *args)
+    assert p.returncode == 0, p.stdout + p.stderr
+    log = [json.loads(line) for line in (hub / "docs/failures/collected.jsonl").read_text().splitlines()]
+    assert len({e["sha256"] for e in log if e["state"] == "collected"}) == 2
+
+
 def test_main_and_two_worktrees_allocate_distinct_ids(repo, tmp_path):
     prepare_filer(repo)
     # Empty ledger directories do not survive checkout; pass their location
