@@ -59,7 +59,7 @@ Run `python3 scripts/try_failure.py <id>` inside the origin repository. It runs 
 
 Only `scripts/try_failure.py` writes `prevented` in the normal workflow. It records exactly `exit_code` (integer) and `output` (combined stdout/stderr string), plus a `before` object with those same fields for `fix`, and sets status to `enforced`. A failed trial writes nothing. The staged-change guard replays every added or changed proof and compares exit codes and whole-marker presence: a handwritten `prevented` is refused unless the claimed trial actually succeeds. No free prose is accepted in either trial field.
 
-Every validator run also runs enforced mechanisms in the current working tree. A missing or untracked check file, an id removed from it, a missing marker, or a failing `fix` test warns that the failure may reproduce and needs checking again. Validation stays red until someone sets status to `recorded` and removes `prevented`. Any person or agent may do that; `check` and `tried` can remain for a later trial. Removing a test or script is allowed once its record is demoted.
+Every validator run also runs enforced mechanisms in the current working tree. A missing or untracked check file, an id removed from it, a missing marker, or a failing `fix` test warns that the failure may reproduce and needs checking again. Validation stays red until someone sets status to `recorded` and removes `prevented`. Any person or agent may do that; `check` and `tried` can remain for a later trial. Removing a test or script is never itself refused; only validation stays red until its record is set back to `recorded`.
 
 ## Collection
 
