@@ -1053,6 +1053,32 @@ def test_a_published_unregistered_launch_ends_both_waits_and_a_corrupt_ledger_is
     assert '`died` (`agent get` says `agent_not_found`)' not in row, 'died names the launch line it waits on'
 
 
+def test_a_worker_stopped_by_an_api_error_is_an_outage_not_a_stall(monkeypatch, tmp_path):
+    """Owner 2026-11-04: 「このfailuresakini対応して」 (f-ah-20261104-170546): a worker idle at its
+    prompt after an API error ends its wait as an outage, so the round retries without spending."""
+    monkeypatch.setattr(F, "infrastructure", lambda: None)
+    screens = {'stopped': "> Read the file brief.txt\n\u23fa API Error: Can't reach the API server (ENOTFOUND)\n"
+                          "\u2500\u2500\u2500\n>\n",
+               'quiet': "> Read the file brief.txt\n\u23fa I have read the brief.\n\u2500\u2500\u2500\n>\n"}
+    entries = {name: worker(tmp_path, name) for name in screens}
+
+    def boundary(argv, timeout):
+        name = next(n for n, e in entries.items() if e['pane_id'] in argv)
+        if argv[:2] == ['agent', 'get']:
+            return agent(entries[name], 'idle')
+        assert argv[:2] == ['pane', 'read'], argv
+        return {'exit': 0, 'json': {'result': {'read': {'text': screens[name]}}}}
+    monkeypatch.setattr(C, 'run_herdr', boundary)
+    ledger = {'run_id': 'guard-run', 'created': list(entries.values())}
+    state, events = A.scan(ledger, R.initial_state('guard-run'), 0, screens=str(tmp_path / 'screens'))
+    kinds = {e['worker']: e['kind'] for e in events}
+    assert kinds == {'stopped': 'died', 'quiet': 'stalled_suspect'}, events
+    died = next(e for e in events if e['worker'] == 'stopped')
+    assert F.policy(died['payload']['failure_event']) == 'infrastructure_hold'
+    assert 'ENOTFOUND' in Path(died['payload']['screen']).read_text()
+    assert state['workers']['stopped-attempt']['terminal'] == 'died'
+
+
 def test_a_recorded_dispatch_on_a_cleaned_ledger_is_refused_as_the_cleaned_ledger(monkeypatch, tmp_path):
     """G2: a cleaned ledger refuses every spawn as report_in_use, as refusals.md and recipes.md say."""
     path = tmp_path / 'run' / 'ledger.json'

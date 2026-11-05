@@ -719,14 +719,19 @@ def run_herdr(argv: list[str], timeout_s: float) -> dict:
     return call
 
 
-def save_screen(pane_id: str, path: str, lines: int = 400) -> str | None:
-    """Keep a worker's last screen on disk; a stop with no report or status
-    line otherwise leaves no cause once its tab closes (f-ah-20261021-194815)."""
+def read_screen(pane_id: str, lines: int = 400) -> str | None:
     try:
         call = run_herdr(["pane", "read", pane_id, "--source", "recent-unwrapped", "--lines", str(lines)], 15)
     except HerdrCallError:
         return None
-    text = ((call["json"].get("result") or {}).get("read") or {}).get("text") if call["exit"] == 0 else None
+    return ((call["json"].get("result") or {}).get("read") or {}).get("text") if call["exit"] == 0 else None
+
+
+def save_screen(pane_id: str, path: str, lines: int = 400, text: str | None = None) -> str | None:
+    """Keep a worker's last screen on disk; a stop with no report or status
+    line otherwise leaves no cause once its tab closes (f-ah-20261021-194815)."""
+    if text is None:
+        text = read_screen(pane_id, lines)
     if text is None:
         return None
     os.makedirs(os.path.dirname(path), exist_ok=True)
