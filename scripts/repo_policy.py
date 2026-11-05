@@ -300,7 +300,8 @@ def authorize(config, changed, message, existing=()):
     outside = [p for p in changed if p and (p in existing or not any(in_scope(p, pattern)
                 for pattern in config['direct_commit_scope']))]
     if outside and not owner_words(message):
-        raise PolicyError('direct main change needs a nonempty trailing Owner-words: trailer: ' + ', '.join(outside))
+        raise PolicyError('direct main change needs a nonempty trailing Owner-words: trailer'
+                          ' (in the message\'s last paragraph, after a blank line): ' + ', '.join(outside))
 
 
 def checkers(root, old, new, staged=False):
@@ -358,12 +359,31 @@ def checkers(root, old, new, staged=False):
         run('check_failure_records.py', ['--root', str(target)], target, clean)
 
 
-def evaluate(root, old, new, config, message=None, direct=False, staged=False):
+def evaluate(root, old, new, config, message=None, direct=False, staged=False, guards=True):
     changed = integrity(root, old, new)
-    checkers(root, old, new, staged)
+    if guards:
+        checkers(root, old, new, staged)
     if direct and message is not None:
         existing = [p for p in changed if p and failure_md(p) and old and blob(root, old, p) is not None]
         authorize(config, changed, message, existing)
+
+
+def evaluate_range(root, config, commits, direct):
+    """Judge introduced first-parent commits; the external guards run once.
+
+    Each commit keeps its own record integrity and Owner-words check. The
+    subprocess guards judge the range's net change from its base to its tip,
+    once, instead of once per commit (owner, 2026-11-06).
+    """
+    base = None
+    for index, commit in enumerate(commits):
+        parents = value(root, 'rev-list', '--parents', '-n', '1', commit).split()[1:]
+        if index == 0:
+            base = parents[0] if parents else None
+        evaluate(root, parents[0] if parents else None, commit, config,
+                 value(root, 'show', '-s', '--format=%B', commit), direct=direct(parents), guards=False)
+    if commits:
+        checkers(root, base, commits[-1])
 
 
 def staged(root, config, message=None):
@@ -548,15 +568,14 @@ def push_updates(root, config, text, remote, url=None):
         git(root, 'cat-file', '-e', f'{old}^{{commit}}')
         if git(root, 'merge-base', '--is-ancestor', old, new, check=False).returncode:
             raise PolicyError('remote main update must be fast-forward (history rewind/force replacement refused)')
-        for commit in value(root, 'rev-list', '--first-parent', '--reverse', f'{old}..{new}').splitlines():
+        commits = value(root, 'rev-list', '--first-parent', '--reverse', f'{old}..{new}').splitlines()
+        for commit in commits:
             parents = value(root, 'rev-list', '--parents', '-n', '1', commit).split()[1:]
             if not parents:
                 raise PolicyError('new root on main is refused')
-            previous = parents[0]
-            if len(parents) > 1 and not attested(root, commit, previous):
+            if len(parents) > 1 and not attested(root, commit, parents[0]):
                 raise PolicyError(f'unauthenticated local merge on main: {commit}')
-            evaluate(root, previous, commit, config,
-                     value(root, 'show', '-s', '--format=%B', commit), direct=len(parents) == 1)
+        evaluate_range(root, config, commits, lambda parents: len(parents) == 1)
 
 
 def private_home_hits(root, pairs, messages):
@@ -713,12 +732,11 @@ def hook(root, event, arguments):
                     continue
                 # A fast-forward to a local-only branch introduces each of its
                 # first-parent commits, not just the tip.
-                for commit in value(root, 'rev-list', '--first-parent', '--reverse', new,
-                                    '--not', *held(root, config, old, ref)).splitlines():
-                    parents = value(root, 'rev-list', '--parents', '-n', '1', commit).split()[1:]
-                    evaluate(root, parents[0] if parents else None, commit, config,
-                             value(root, 'show', '-s', '--format=%B', commit),
-                             direct=ref == 'refs/heads/' + config['main_branch'] and len(parents) < 2)
+                main = ref == 'refs/heads/' + config['main_branch']
+                evaluate_range(root, config,
+                               value(root, 'rev-list', '--first-parent', '--reverse', new,
+                                     '--not', *held(root, config, old, ref)).splitlines(),
+                               lambda parents: main and len(parents) < 2)
         if (Path(root) / 'contracts/lanes.jsonl').is_file():
             checker = INSTALL / 'harness/farm/hookcheck.py'
             if not checker.is_file():

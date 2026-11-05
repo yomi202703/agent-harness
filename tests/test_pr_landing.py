@@ -293,6 +293,36 @@ def test_push_main_ref_transitions(repo):
     P.push_updates(repo, config, f'refs/heads/lane/demo {bad} refs/heads/lane/demo {P.ZERO}\n', 'origin')
 
 
+def test_push_runs_external_guards_once_but_judges_each_commit(repo, monkeypatch):
+    config = P.settings(repo)
+    old = git(repo, 'rev-parse', 'HEAD')
+    confirm(repo)
+    stage(repo, 'outside.py', 'unauthorized')
+    bad = commit(repo)
+    stage(repo, 'docs/specs/later.md', 'yes')
+    tip = commit(repo)
+    calls = []
+    real = P.checkers
+    monkeypatch.setattr(P, 'checkers', lambda root, a, b, staged=False: (calls.append((a, b)), real(root, a, b, staged)))
+    with pytest.raises(P.PolicyError, match='Owner-words'):
+        P.push_updates(repo, config, f'refs/heads/main {tip} refs/heads/main {old}\n', 'origin')
+    assert calls == []
+    stage(repo, 'docs/specs/third.md', 'yes')
+    commit(repo)
+    stage(repo, 'docs/specs/fourth.md', 'yes')
+    last = commit(repo)
+    P.push_updates(repo, config, f'refs/heads/main {last} refs/heads/main {tip}\n', 'origin')
+    assert calls == [(tip, last)]
+
+
+def test_owner_words_refusal_names_the_blank_line_rule(repo):
+    # f-ah-20261106-004115: an Owner-words line glued to the body is no trailer.
+    config = P.settings(repo)
+    with pytest.raises(P.PolicyError, match='last paragraph, after a blank line'):
+        P.authorize(config, ['outside.py'], 'Fix the guard\nOwner-words: yes\n')
+    P.authorize(config, ['outside.py'], 'Fix the guard\n\nOwner-words: yes\n')
+
+
 def test_force_flag_is_not_in_hook_input_so_remote_main_is_judged_by_ancestry(repo, installation, tmp_path):
     # Git hands pre-push only the remote name/URL and old/new/ref lines, never
     # the literal --force flag: a forced fast-forward passes like any other,
