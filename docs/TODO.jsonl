@@ -99,4 +99,5 @@
 {"id": "t-ah-20261105-120618", "spec": "docs/specs/session-claim-unchecked.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69", "hold": true}
 {"id": "t-ah-20261105-141932", "spec": "docs/specs/investigate-formal-spec.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69", "hold": true}
 {"id": "t-ah-20261105-145656", "spec": "docs/specs/farm-other-repo.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69", "hold": true}
+{"id": "t-ah-20261105-154437", "spec": "docs/specs/leak-check-supervisor.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69", "hold": true}
 {"id": "t-ah-20261001-233739", "spec": "docs/specs/t-ah-20261001-233739.md", "status": "done", "p": 3, "depends_on": [], "reason": "Reconciliation 306f3b0ee73ab5c7f46db0a8e170793acc2120ce t-ah-20261001-233739 DONE: Decision unit records that a committed record cannot be relativised; landed on the owner's word"}
