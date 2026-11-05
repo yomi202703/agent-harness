@@ -17,14 +17,6 @@ __pycache__/
 /skills/*/local_defaults.json
 /runs/
 /baseline/
-# The grok flags probe's jsonschema captures. Every other artifact of that run
-# is tracked (.err, .exit, the secret-token fixtures, the dontask JSON); these
-# four are not, and were already left out when the run landed. Each carries a
-# `"token": "MARKJSON<n>"` line -- the probe's own marker, not a credential --
-# which leak-check reads as a secret assignment, and the documented suppression
-# is a trailing `leak-ok` that JSON cannot hold: grok_flags_runner.sh reads
-# these files back with json.loads to rebuild the summary.
-/_dev/plan/herdr-api-skill/research/probes-0.9.0/live/flags/jsonschema-*.json
 # Farm runtime records: integrate.py candidate receipts and one-use landing attestations
 /_dev/farm/candidates/
 /_dev/farm/attest/

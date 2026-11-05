@@ -4,7 +4,7 @@ Pinned comparison: vendor skill `research/probes-0.9.0/herdr-skill-0.9.0.txt` (1
 
 **Conclusion.** The 0.9.0 bundled skill is still a pane-local operator card. Versus 0.8.2 it rewords `done`/`idle` around a **server** seen-state plus **per-client TUI Done badges**, tightens `prompt --wait` so leftover `idle`/`done` cannot satisfy the five-second activity gate, adds `herdr machine`, and warns about `workspace close --group`. It does **not** change the alt-screen `--lines` paragraph, still never mentions events or `HERDR_BIN_PATH`, and still never mentions `--no-session`. The load-bearing house contract is still inverted: `--wait` is “enough,” file output is a fallback after a failed read, groups are discovered by running them with no subcommand, and `server stop` is allowed when the agent decides the user “intends.” Do not vendor `SKILL.md`. Do **not** occupy the directory name `herdr` — that 0.7.5/0.8.2 recommendation is withdrawn: `npx skills add herdrdev/herdr` `rm -rf`s a same-named directory.
 
-Live 0.9.0 / protocol 22 this round (`research/probes-0.9.0/cli/version.txt`, `socket/ping.json`): herdr 0.9.0, protocol 22, `endpoint_protocol_generation: 1`, grok 1.0.24. Harvest `skill_bytes: 12600` (`harvest-summary.json`).
+Live 0.9.0 / protocol 22 this round (`research/probes-0.9.0/cli/version.txt`, `socket/ping.json`): herdr 0.9.0, protocol 22, `endpoint_protocol_generation: 1`. Harvest `skill_bytes: 12600` (`harvest-summary.json`).
 
 ---
 
@@ -148,9 +148,9 @@ Each item: skill quote, house quote, winner if already measured, else document-v
 
 **REPORT.md §D / §H:** On 0.7.5, "`done` then flipped to `idle` without focus. 0.8.2 docs redefine `done` as unseen-idle — **do not copy onto 0.7.5**." Neither meaning is task completion. "Do not copy from 0.8.2 onto 0.7.5: seen/unseen `done`/`idle` definitions."
 
-**REPORT-0.8.2.md §9:** "**Skill wins**" on the 0.8.2 **definition** (persist + focus flip). Completion remains the file. "`wait --until idle` on an unfocused finished grok is still a hang."
+**REPORT-0.8.2.md §9:** "**Skill wins**" on the 0.8.2 **definition** (persist + focus flip). Completion remains the file. "`wait --until idle` on an unfocused finished agent is still a hang."
 
-**Winner, definition: skill / REPORT-0.8.2, re-measured on 0.9.0.** `live/turn-end.json` unfocused grok: `get=done` through the 60 s window; `nofocus_explain_end.matched_rule.id=osc_title_idle`, `state=idle`; `status_after_cli_reads.status=done` (CLI get/explain/read did not mark seen); `focus_flip.status_while_focused=idle`, `status_after_restore=idle` (seen bit sticks). Per-client TUI badges were **not** measured (one CLI + one focus); that clause is document-vs-document plus changelog #3526.
+**Winner, definition: skill / REPORT-0.8.2, re-measured on 0.9.0.** `live/turn-end.json` unfocused agent: `get=done` through the 60 s window; `nofocus_explain_end.matched_rule.id=osc_title_idle`, `state=idle`; `status_after_cli_reads.status=done` (CLI get/explain/read did not mark seen); `focus_flip.status_while_focused=idle`, `status_after_restore=idle` (seen bit sticks). Per-client TUI badges were **not** measured (one CLI + one focus); that clause is document-vs-document plus changelog #3526.
 
 **Winner, “wait on idle/done as completion”: house.** File at 33.6 s while `working`; `done` ~8 s later is unseen idle, not “brief finished.”
 
@@ -190,7 +190,7 @@ Each item: skill quote, house quote, winner if already measured, else document-v
 
 **REPORT.md §A / §D / §H:** "`agent read` / `pane read` is the current PTY frame, not a turn. No schema method returns a finished turn." WRONG: wait then `agent read`; CORRECT: `wait_report.py`.
 
-**REPORT-0.8.2.md §4 / §9:** paging can recover a short finished grok turn; that is inspection, not completion.
+**REPORT-0.8.2.md §4 / §9:** paging can recover a short finished agent turn; that is inspection, not completion.
 
 **Winner: house.** 0.9.0 `turn-end.json` recovered 40/40 markers from `agent read` **after** `turn-nofocus.md` already existed; working-state read is `agent_not_idle`. `get`/`read` remain debug/HITL.
 
@@ -230,19 +230,19 @@ Required set plus 0.9.0-only omissions. “Lacks” means no skill sentence stat
 
 ### 3.3 Blast radius of `server stop`
 
-**REPORT.md §C / incident:** "blast radius = whole server… Containment is `--deny 'Bash(herdr server *)'` … **at `agent start`**." Incident: orchestrator grok, launching Claude, three other Claude panes all died; grok came back as bare zsh.
+**REPORT.md §C / incident:** "blast radius = whole server… Containment is `--deny 'Bash(herdr server *)'` … **at `agent start`**." Incident: while the orchestrator was launching Claude, three other Claude panes all died.
 
-**Skill (lines 200–201):** "stop the server and its pane processes" / "Never kill the main Herdr process. Use named test sessions…" No statement that the blast radius includes panes the worker did not create, no grok-resume gap, no “one shell is the instance.”
+**Skill (lines 200–201):** "stop the server and its pane processes" / "Never kill the main Herdr process. Use named test sessions…" No statement that the blast radius includes panes the worker did not create, no “one shell is the instance.”
 
 **0.9.0:** not re-measured (forbidden). Changelog Removed: "`server stop` ends the session." Document-vs-document for 0.9.0 kill behaviour; 0.7.5 measured for the incident.
 
 ### 3.4 Deny flags at `agent start`
 
-**REPORT.md §C / §E:** "Containment is `--deny 'Bash(herdr server *)'` (and `update*`, `session stop*`, `workspace close*`, `pane zoom*`) **at `agent start`**." "Grok after `--`: `-m grok-4.7 --effort high --always-approve --disallowed-tools Agent` plus those `--deny` patterns."
+**REPORT.md §C / §E:** "Containment is `--deny 'Bash(herdr server *)'` (and `update*`, `session stop*`, `workspace close*`, `pane zoom*`) **at `agent start`**."
 
 **Skill (lines 119–121):** "Pass native agent arguments only after `--`:" with an empty `-- <agent-args...>` example. No deny flags, no `--disallowed-tools Agent`.
 
-**0.9.0 live:** `live/spawn-retry.json` argv of the house-dispatched grok workers includes those `--deny` flags plus `machine add/remove/connect` and `integration *`. The bundled skill still does not teach them.
+**0.9.0 live:** `live/spawn-retry.json` argv of the house-dispatched workers includes those `--deny` flags plus `machine add/remove/connect` and `integration *`. The bundled skill still does not teach them.
 
 ### 3.5 Prompt exit 0 is not delivery
 
@@ -264,7 +264,7 @@ Required set plus 0.9.0-only omissions. “Lacks” means no skill sentence stat
 
 ### 3.7 Spawn `agent_pane_busy` retry
 
-**REPORT.md §B / C017–C019:** Immediate start after `tab create --no-focus`: **0/3** busy; retry; discriminator `process-info` **name/argv0**, not substring `grok`.
+**REPORT.md §B / C017–C019:** Immediate start after `tab create --no-focus`: **0/3** busy; retry; discriminator `process-info` **name/argv0**, not a substring match.
 
 **REPORT-0.8.2.md §2 / §10:** **1/3** busy; "Keep spawn retry."
 
@@ -298,7 +298,7 @@ Covered as contradiction 2.1. Restated because the brief requires it in this lis
 
 **Skill:** "Wait until the agent becomes idle before prompting it." `--wait` / default `agent wait` include `done`, but a state-specific `--until idle` is exactly the example shape ("Use `--until` only for a state-specific workflow").
 
-**0.9.0 live:** no `agent wait --until idle` probe file. Precondition measured: unfocused finished grok is `get=done` (`turn-end.json` `nofocus_status_end`, `status_after_cli_reads`). Hang: **0.8.2-measured**; 0.9.0 wait command **document-vs-document**.
+**0.9.0 live:** no `agent wait --until idle` probe file. Precondition measured: unfocused finished agent is `get=done` (`turn-end.json` `nofocus_status_end`, `status_after_cli_reads`). Hang: **0.8.2-measured**; 0.9.0 wait command **document-vs-document**.
 
 ### 3.11 House skill cannot be named `herdr`
 
@@ -326,7 +326,7 @@ Covered as contradiction 2.1. Restated because the brief requires it in this lis
 | `--no-session` removed | changelog; REPORT.md §A described it on 0.7.5 | never mentioned | `cli/herdr-help.txt` Options omit it; `harvest-summary.json` `root_has_no_session: false` |
 | IDs scoped per server / TUI machine select does not retarget CLI | (new 0.9.0; skill actually **states** this, 1.4) | present | `--help` only for machine leaves. Retarget claim document-vs-document. Env probe was a **local** pane (`w8T:pS`), not a remote machine. |
 | `workspace close --group` / `workspace_group_close_required` | changelog #2874; brief item 1 | present as a warning (1.8) | `cli/workspace-close-help.txt` is only `Usage: herdr workspace close <workspace_id>` — **no `--group` in CLI `--help`**. Schema `WorkspaceCloseParams.json` has optional `close_group`. Changelog names `workspace close --group`. Help-vs-schema-vs-skill; leaf not executed. |
-| False occupied via PATH `~/.grok/bin`; match name/argv0 | REPORT.md §B | no process-info discriminator | not re-measured as a false-occupied row. `spawn-retry.json` process-info `name=grok-1.0.24-mac`, `argv0=grok`. |
+| False occupied via a PATH entry; match name/argv0 | REPORT.md §B | no process-info discriminator | not re-measured as a false-occupied row. |
 | Socket `agent.start` returns `launch_pending`; stay on CLI | REPORT.md §B | CLI-only “returns after ready”; no socket warning | not in 0.9.0 live files cited here. Document-vs-document. |
 | Created-set cleanup only; never close `$HERDR_PANE_ID` | REPORT.md §E `cleanup.py` | “Do not close … you did not create unless the user explicitly asked.” Weaker; allows owner-asked close of foreign panes; no created-file ledger. | document-vs-document |
 | herdr vs seats | REPORT.md §C | “Do not use merely because a task could benefit from a background terminal…” No seats contrast. | document-vs-document |

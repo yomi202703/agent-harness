@@ -17,10 +17,10 @@
 **目的**: herdr 上で CLI agent を起動・投入・完了待ち・後片付けする house の運用知識を、global md ではなく skill package `skills/herdr-ops/`(SKILL.md + reference + scripts + tests)として持ち、機械で強制できる部分は scripts が強制し、global md からは herdr の言及を無くす。
 **方式**: round 3 の計測報告 `_dev/plan/herdr-api-skill/REPORT-0.9.0.md`(herdr 0.9.0 / protocol 22)を唯一の一次資料として、REPORT.md §E / REPORT-0.8.2.md §10 / REPORT-0.9.0.md §12 で契約が固まった 7 script を fake-herdr の unit test 付きで書き、SKILL.md と reference を書き、registry 登録と install を通し、実 herdr で n=3 の smoke を通してから、global CLAUDE.md から herdr の記述を消す。
 **入力 frame**(grill slot table `~/.local/state/agent-harness/grill/agent-harness-3f162f04de-w8T-p1/state.json`、2026-09-09、18 問すべて disposition 済、逐語):
-- outcome ── herdr api の運用知識が global md ではなく skill として存在し、herdr api で起動した grok cli agent がそれを読んで動ける。例: `skills/herdr-ops/SKILL.md` が install され、`~/.claude/skills/herdr-ops` から読める
-- constraint ── herdr api で起動する agent(オーケストラも worker も)は新規タブ、タブ分割ではない。skill は herdr の pane の中でだけ動く。委譲は grok cli agent が既定。herdr 0.9.0 で計測した値だけを書き、推測の数値は書かない
+- outcome ── herdr api の運用知識が global md ではなく skill として存在し、herdr api で起動した CLI agent がそれを読んで動ける。例: `skills/herdr-ops/SKILL.md` が install され、`~/.claude/skills/herdr-ops` から読める
+- constraint ── herdr api で起動する agent(オーケストラも worker も)は新規タブ、タブ分割ではない。skill は herdr の pane の中でだけ動く。herdr 0.9.0 で計測した値だけを書き、推測の数値は書かない
 - out_of_scope ── herdr 本体の改修。herdr の integration install(owner 未指名)。herdr manual 全文の 0.9.0 再導出。commit と push(owner の言葉があるまで)。global md に herdr の記述を残すこと
-- done_criteria ── 実 herdr で herdr-ops の script だけを使い、grok worker の起動→投入→report 受領→後片付けが 3 回連続で通る。例: 3 回とも report file が着地し、作ったタブが全部閉じられて残らない。加えて global md に herdr の言及が 0 件、skillctl validate herdr-ops が空、skill の tests が緑
+- done_criteria ── 実 herdr で herdr-ops の script だけを使い、worker の起動→投入→report 受領→後片付けが 3 回連続で通る。例: 3 回とも report file が着地し、作ったタブが全部閉じられて残らない。加えて global md に herdr の言及が 0 件、skillctl validate herdr-ops が空、skill の tests が緑
 
 owner の逐語(`slots.py said`): 「herdr apiについてだがこれskillにするべきだと考えている。global mdではなく。」「基本新規タブの方が良いかな？」→「OK.」「OK.globalにはherdrへの言及なしでOK」。plan 中の固有名で owner が口にしていないものは、この table で OK を得た `herdr-ops` とその repo 慣例上の path だけ。
 
@@ -32,14 +32,12 @@ owner の逐語(`slots.py said`): 「herdr apiについてだがこれskillに�
 - global md(`harness/global/CLAUDE.md`、`~/.claude/CLAUDE.md` はその symlink)には herdr の言及を一切残さない(`grep -ci herdr` が 0)。herdr manual への pointer は skill の SKILL.md が持つ。
 - 新規タブで起動する(`tab create --no-focus` → `agent start`)。`pane split` は script に口を持たせない。
 - skill の directory 名・registry key・frontmatter name はすべて `herdr-ops`。`herdr` という名は使わない(R3 冒頭 5 行目「Do **not** occupy the directory name `herdr` (`npx skills add herdrdev/herdr` overwrites a same-named directory)」、R3 §12「House skill named `herdr` cannot hold the name against `npx skills add herdrdev/herdr`」)。
-- 実行禁止(script にも SKILL.md にも書き、grok worker には `--deny` で渡す): `herdr server stop`, `herdr update`, `herdr server reload-config`, `herdr server update-agent-manifests`, socket `command.invoke`, 引数なしの herdr leaf(`server stop`, `workspace create`, `tab create`, `pane zoom`, `update` など、R3 §1「Zero-arg executing leaves」)、`herdr machine add/remove`、`herdr integration install/uninstall`、`herdr workspace create/close`。contract の確認は `--help` と `herdr api schema --output <path>` のみ。
+- 実行禁止(script にも SKILL.md にも書き、worker には `--deny` で渡す): `herdr server stop`, `herdr update`, `herdr server reload-config`, `herdr server update-agent-manifests`, socket `command.invoke`, 引数なしの herdr leaf(`server stop`, `workspace create`, `tab create`, `pane zoom`, `update` など、R3 §1「Zero-arg executing leaves」)、`herdr machine add/remove`、`herdr integration install/uninstall`、`herdr workspace create/close`。contract の確認は `--help` と `herdr api schema --output <path>` のみ。
 - 自分が作っていない pane / tab / workspace を閉じない。`$HERDR_PANE_ID` と `$HERDR_TAB_ID` は絶対に閉じない。`cleanup.py` は run ledger に無い id を拒否する。
 - 完了信号は brief で名指しした絶対 path の report file(同 directory の tmp から `os.replace`)。`agent wait` の戻り、`agent prompt --wait` の戻り、`agent read` の内容は完了ではない(R3 §3, §4, §6)。
 - settle を待つなら必ず `--until idle --until done --until blocked` を同時に渡す。`--until idle` 単独は unfocused な完了 pane で hang する(R3 §3.3)。
-- grok worker の dispatch は `-m grok-4.7 --effort high`、深さ 0 は `--disallowed-tools Agent`(`--no-subagents` は無効: R3 §11b)。`--permission-mode` は渡さない(R3 §12: deny set ごとに再計測するまで)。`--tools` allow-list は使わない(global CLAUDE.md「Containment is `--deny`, not `--tools`」)。worker の argv は R3 §2 の 3/3 spawn が実際に走らせた形(`_dev/plan/herdr-api-skill/research/probes-0.9.0/live/spawn-retry.json` の `argv`、`--always-approve` と 12 個の `--deny` を含む)を基準にし、house の deny 4 個を足す(Phase 1 `flags.py`)。
-- `~/.grok` を glob しない。tool の config/state は名指しの file だけ読む。
 - model-facing 文書(SKILL.md, reference/, NOTICE 類, decisions unit, commit message)は英語。plan と owner 向け報告は日本語。
-- package は flat: root に `SKILL.md` 1 つ、`vendor/` は置かない(下記「採らなかった案」)。registry `targets = ["claude", "codex"]`(grok は `~/.agents/skills` を読む: `research/updates-2026-09-09/SUMMARY.md`。`~/.agents/skills` はこの machine に 2026-09-09 `ls -ld` で存在を確認済)。
+- package は flat: root に `SKILL.md` 1 つ、`vendor/` は置かない(下記「採らなかった案」)。registry `targets = ["claude", "codex"]`(`~/.agents/skills` はこの machine に 2026-09-09 `ls -ld` で存在を確認済)。
 - install は必ず `python3 scripts/harnessctl.py --machine mac-main install` で行い、直後に `audit` を通す(repo CLAUDE.md)。
 - `tests/`(root)は `python3 -m unittest discover -s tests`、skill 内 test は `python3 -m unittest discover -s skills/herdr-ops/scripts/tests -t skills/herdr-ops/scripts`。両方とも各 phase の終わりに緑であること(Phase 1〜4 の Validation がそれぞれ両 suite を実行する。Phase 1 は root suite を触らないので skill suite のみ)。
 - commit / push はしない。working tree には他 session の未 commit 変更(registry.toml, docs/STATUS.md, 削除済 skill dir など)があるので、`git add -A` や `git stash` も行わない。触った path だけを最終報告で列挙する。
@@ -52,17 +50,15 @@ owner の逐語(`slots.py said`): 「herdr apiについてだがこれskillに�
 - **global CLAUDE.md の Herdr 節を skill への誘導 4 行に縮めて残す**(本 plan の前版)── owner「globalにはherdrへの言及なしでOK」。誘導は skill の frontmatter description が担い、manual への pointer は SKILL.md が持つので、global md に残す行は無い。
 - **`spawn.py` に `--from-pane` の分割 spawn を残す** ── owner が新規タブ既定に OK。分割は同居 tab の `tab close` で orchestrator を道連れにし、socket `pane.split` は field 名誤りで focus 中の別 workspace に落ちる(manual §4.12)。人間が並べて見たい時は手で `herdr pane split` を打つ。
 - **skill 名 `herdr`** ── `npx skills add herdrdev/herdr` が `-y` / 非対話で同名 dir を `rm -rf` する(SUMMARY.md, vercel-labs/skills #1802 open)。house の skill が上書きで消える名前は名前ではない。
-- **上流の bundled skill を `vendor/herdr-skill-0.9.0/SKILL.md` として同梱する** ── R3 §9 が「Do not vendor `SKILL.md`」と結論している。上流 skill は house の契約と R3 §9 の表の 7 行で矛盾し(`done` の seen-bit は skill 側が正しく、`--wait` で完了、file は fallback、alt-screen 非復旧、prompt 前の idle 待ち、group を引数なしで実行して discovery、「意図があれば」`server stop` の 6 行は house 側が正しい)、同梱すると Claude runtime が読める位置に矛盾文が置かれる。加えて `vendor/` を持つ package は `targets = ["claude"]` に縛られ(repo CLAUDE.md)、delegation default の grok が読む `~/.agents/skills` に届かなくなる。差分検出は `herdr --skill | shasum -a 256` を reference に pin して済む(sha256 `25a68bc36d9309048db89e7d168f2e04d1689d734c5d72cc3688bf4ff9db1e9f` は `_dev/plan/herdr-api-skill/research/workers-0.9.0/skill-vs-report.md` 3 行目。R3 §9 は 12600 bytes と `skill-v0.9.0.md` との byte-identical を記す)。
+- **上流の bundled skill を `vendor/herdr-skill-0.9.0/SKILL.md` として同梱する** ── R3 §9 が「Do not vendor `SKILL.md`」と結論している。上流 skill は house の契約と R3 §9 の表の 7 行で矛盾し(`done` の seen-bit は skill 側が正しく、`--wait` で完了、file は fallback、alt-screen 非復旧、prompt 前の idle 待ち、group を引数なしで実行して discovery、「意図があれば」`server stop` の 6 行は house 側が正しい)、同梱すると Claude runtime が読める位置に矛盾文が置かれる。加えて `vendor/` を持つ package は `targets = ["claude"]` に縛られ(repo CLAUDE.md)、`~/.agents/skills` に届かなくなる。差分検出は `herdr --skill | shasum -a 256` を reference に pin して済む(sha256 `25a68bc36d9309048db89e7d168f2e04d1689d734c5d72cc3688bf4ff9db1e9f` は `_dev/plan/herdr-api-skill/research/workers-0.9.0/skill-vs-report.md` 3 行目。R3 §9 は 12600 bytes と `skill-v0.9.0.md` との byte-identical を記す)。
 - **`wait_settled.py` を出荷する** ── R3 §12「Do not ship `wait_settled.py`」。settle 待ちは完了ではなく、script にすると完了と誤読される。
 - **`agent read --lines 400` で 400 行読んでから report を要求する二段構え** ── R3 §12「Do not ship "read 400 lines then maybe ask for a file"」。alt-screen paging は検分用で、file が先に着く(R3 §3.1: file は `working` 中 t=33.58 s に着地)。
 - **`agent prompt --wait` を完了信号にする** ── R3 §6: 5 秒 task で `--wait` は 25.41 s 後に `done` で戻ったが、file はその 2.6 s 前に `working` 中に存在した。gate が付いても完了ではない。
 - **socket `agent.start` で spawn する** ── 0.7.5 の計測(`_dev/plan/herdr-api-skill/REPORT.md` 42 行目)では `launch_pending: true` で即戻りし、直後の prompt は `agent_not_ready` だった。0.9.0 では再計測していない(R3 Gaps「Socket `agent.start` `launch_pending` vs CLI wait: not re-probed; stay on CLI」)。CLI start は R3 §2 で 3/3 が ~4 s の内部待ちの後 `interactive_ready: true` で戻った。
 - **spawn retry を外す** ── 0.9.0 で 3/3 即時成功だが n=3 は race を否定しない(R3 §2)。0.7.5 は 0/3、0.8.2 は 2/3。
 - **`--permission-mode dontAsk` を default に入れる** ── R3 §11c は echo で cancel しないことを示しただけで、deny set 付き task の cancel は deny 由来だった。default に入れる根拠が無い。
-- **grok の integration を install して resume を測る** ── owner 未指名の `~/.grok/hooks/` への書込。TODO に切る。
 - **`wait_report.py` に subagent worker 用の `hold_too_short`(60 s 下限)を置く**(本 plan の前版)── 60000 は計測値ではない。manual §4.1 の 2026-09-01 計測(n=1、0.7.5)は `done` +94 s、`idle` +115 s、復帰 ~6 min なので、60 s の hold でも file の前に `protocol_violation` になる。`subagents: true` の worker では `idle`/`done` を無視し、file と `blocked`/`died`/`timeout` だけを見る。
 - **binary が 0.9.0 でなければ pin と smoke の n を書き換えて進む**(前版 Phase 0)── constraint「herdr 0.9.0 で計測した値だけを書き」を executor が書き換えることになる。frame の穴として owner に返す。
-- **grok-manual §4.6 と 33 行目の 1.0.5 撤回をこの plan で書き直す**(前版 Phase 4)── frame の 4 slot のどれも grok manual を挙げていない。R3 §11 の計測は残るので TODO に切る。
 
 ## 一次資料の所在(executor が開く file)
 
@@ -70,7 +66,7 @@ owner の逐語(`slots.py said`): 「herdr apiについてだがこれskillに�
 - `_dev/plan/herdr-api-skill/research/workers/skill-shape.md` §2 ── script の引数・exit・error code の原案(0.7.5 時点)。0.9.0 差分は R3 §12 で上書き。
 - `_dev/plan/herdr-api-skill/research/probes-0.9.0/` ── `cli/herdr-status.json`, `socket/ping.json`; `orch3-wait-working.json`(`cli:agent:wait` の戻り: `result.agent.{agent, agent_status, interactive_ready, pane_id, tab_id, workspace_id, name, focused}`、`result.type == "agent_info"`); `live/spawn-retry.json`(`agent start` の戻り `result.agent` / `result.argv`、および `pane process-info --pane` の JSON); `live/flags2-tab.json`(`tab create` の戻り `result.root_pane.pane_id`, `result.tab.tab_id`); `live/wait-on-close.json`(`tab close` の戻り `{"result":{"type":"ok"}}`、close 後の wait は exit 1 `agent_not_running`); `live/agent-get-p1-20260909.json` / `live/agent-get-missing-20260909.json`(`agent get` の戻り `result.agent.agent_status`、無い name は exit 1 `agent_not_found`); `live/tab-list-w8T-20260909.json`(`tab list --workspace` の戻り `result.tabs[].tab_id`); `live/process-info-p1-20260909.json`(`result.process_info.foreground_processes[].{argv,argv0,cmdline,cwd,name,pid}`)。`*-20260909.json` の 4 file はこの session の pane `w8T:p1` で 2026-09-09 に取得。
 - `_dev/plan/herdr-api-skill/research/herdr-schema-0.9.0.json` ── protocol 22 の schema(request method は `schemas.request.oneOf[].properties.method.const`)。
-- `_dev/plan/herdr-api-skill/research/updates-2026-09-09/SUMMARY.md` ── 名前衝突、discovery path、grok 1.0.24 / Claude 2.1.266 / codex 0.153.4 の差分。
+- `_dev/plan/herdr-api-skill/research/updates-2026-09-09/SUMMARY.md` ── 名前衝突、discovery path、Claude 2.1.266 / codex 0.153.4 の差分。
 - `skills/grill/scripts/tests/`, `skills/seats/scripts/tests/` ── skill 内 test の置き方の先例。
 - `docs/decisions/units/d-ah-20260902-001.md` ── decisions unit の書式(id / question / choice / rejected / unknown-then / retrigger / confirmation / provenance)。
 
@@ -172,20 +168,19 @@ python3 -c "import sys; sys.path.insert(0,'skills/herdr-ops/scripts'); import fl
 
 `SKILL.md`(英語、frontmatter `name: herdr-ops`、`description` は次の 1 段落を逐語: `House operating procedure and enforcing scripts for spawning, prompting, waiting on and cleaning up CLI agents on herdr 0.9.0 / protocol 22. Not an explanation of herdr. Use only inside a herdr pane (HERDR_ENV=1).`)。本文は次の節を、この順で持つ:
 1. `Hot path`(R3 §12 末尾の段落を逐語の骨にする): `HERDR_ENV=1` でなければ止まる / 最初に `pin_check.py` / 契約確認は `--help` と `api schema` だけ / `server stop`, `update`, `command.invoke`, 引数なし leaf を呼ばない / 作っていないものを閉じない / `blocked` は人間の番(Claude は既定 auto mode なので `blocked` を期待するなら先に `shift+tab` で manual へ) / 完了は名指しの file / settle を待つ時は `--until idle --until done --until blocked` を同時に(R3 §12「`--until idle` hangs on unfocused `done`」)/ recipe は R3 の `pin_check → spawn → deliver → wait_report → cleanup` に本 plan が `budget` を spawn の前に足した `pin_check → budget → spawn → deliver → wait_report → cleanup`(`budget` は skill-shape.md §2.8 の契約で、R3 §12 が「unchanged」と判定)。
-2. `Recipe`: 6 CLI script を順に呼ぶ shell 例(1 worker、`spawn.py --kind grok` を明示 ── 委譲既定は grok、`--created-file` は `$TMPDIR` 配下の run 固有 path、`wait_report.py` にも同じ `--created-file`)。
+2. `Recipe`: 6 CLI script を順に呼ぶ shell 例(1 worker、`spawn.py --kind grok` を明示、`--created-file` は `$TMPDIR` 配下の run 固有 path、`wait_report.py` にも同じ `--created-file`)。
 3. `What the scripts refuse`: Phase 1 の error code 表を写す。
 4. `What is judgment, not script`(REPORT.md §E の Judgment 段落): herdr か seats か `-p` かの選択、brief の中身、`blocked` の扱い、`protocol_violation` worker の再投入、upgrade 後の再計測。
 5. `Read next`: `reference/contract-0.9.0.md`(状態・code・timing)、`reference/recipes.md`(brief 雛形、upgrade 手順)、`~/harness/agent-harness/harness/global/reference/herdr-manual.md`(0.7.5 基準の全体像、§2 と §4)。
 
 `reference/contract-0.9.0.md`(英語): R3 の次の項目を表で写す。§1 表(20→22 の差分、追加 11 method)と §1 本文の 2 文(socket-only は 20→31、`machine` は CLI-only)/ §3 の `done` = server unseen idle と focus flip / §4 alt-screen 読取の可否(idle/done で 40/40、working で `agent_not_idle`)/ §5 `agent_blocked` と Claude auto mode、bg shell が `working` を維持しない / §6 delivery 表(n=3、~0.22 s)と `--wait` の 25.41 s vs file 22.83 s / §7 events(dotted subscribe / underscored wait、replay 無し、`workspace.reordered` subscribe-only、`tab close` 0.46 s + waiter は自分の timeout まで待つ)/ §8 integration status 表(claude v7<v9, codex v6<v8, opencode v9<v11, grok 未 install)/ §10 の `HERDR_*` 6 変数と server-scoped ID / §11 grok 1.0.24 の 3 表 / §12「Traps that disappeared」「Traps that remain / are new」を逐語。末尾に `Upstream skill pin`: `herdr --skill | shasum -a 256` = `25a68bc36d9309048db89e7d168f2e04d1689d734c5d72cc3688bf4ff9db1e9f`(0.9.0、出典 `research/workers-0.9.0/skill-vs-report.md` 3 行目)と、R3 §9「Skill rules that contradict the house reports」の 7 行の表を逐語。
 
-`reference/recipes.md`(英語): (a) worker brief の雛形 ── 冒頭に「Write your report to `<abs path>` by writing `<abs path>.tmp` in the same directory then renaming it; that file is your only completion signal; do not run `herdr server stop`, `herdr update`, any herdr leaf with no arguments, or `herdr machine`; close nothing you did not create」、(b) orchestrator の実行順と各段の失敗時の分岐(Phase 1 表の code ごとに 1 行)、(c) upgrade 手順 ── `herdr status --json` で version を読む → `herdr api schema --output research/herdr-schema-<ver>.json` → method 差分を `schemas.request.oneOf[].properties.method.const` で取る → `herdr --skill | shasum` を pin と比べる → `_dev/plan/herdr-api-skill/brief-0.9.0.md` を写して新 brief を書き、grok orchestrator を `spawn.py` で起動し REPORT-<ver>.md を待つ → `pin_check.py` の既定値と `contract-<ver>.md` を書き換える。
+`reference/recipes.md`(英語): (a) worker brief の雛形 ── 冒頭に「Write your report to `<abs path>` by writing `<abs path>.tmp` in the same directory then renaming it; that file is your only completion signal; do not run `herdr server stop`, `herdr update`, any herdr leaf with no arguments, or `herdr machine`; close nothing you did not create」、(b) orchestrator の実行順と各段の失敗時の分岐(Phase 1 表の code ごとに 1 行)、(c) upgrade 手順 ── `herdr status --json` で version を読む → `herdr api schema --output research/herdr-schema-<ver>.json` → method 差分を `schemas.request.oneOf[].properties.method.const` で取る → `herdr --skill | shasum` を pin と比べる → `_dev/plan/herdr-api-skill/brief-0.9.0.md` を写して新 brief を書き、orchestrator を `spawn.py` で起動し REPORT-<ver>.md を待つ → `pin_check.py` の既定値と `contract-<ver>.md` を書き換える。
 
 `registry.toml` 追記:
 ```toml
 [skills.herdr-ops]
 source = "skills/herdr-ops"
-# grok reads ~/.agents/skills (codex surface); a herdr-hosted grok orchestrator needs this skill too.
 targets = ["claude", "codex"]
 ```
 
@@ -204,7 +199,7 @@ python3 -m unittest discover -s skills/herdr-ops/scripts/tests -t skills/herdr-o
 python3 -m unittest discover -s tests 2>&1 | tail -1 | grep -q '^OK' && echo P2-ROOT-TESTS-OK
 ```
 期待: `INSTALL-EXIT-*` / `INSTALL-COLLISION` が出ず、`INSTALL-OK`, `P2-VALIDATE-OK`, `P2-AUDIT-OK`, `P2-LINK-OK`, `P2-NAME-OK`, `P2-SKILL-OK`, `P2-PIN-OK`, `P2-SKILL-TESTS-OK`, `P2-ROOT-TESTS-OK` の 9 行。
-**Escalation**: `INSTALL-COLLISION` が出た時(`~/.claude/skills/herdr-ops` や `~/.agents/skills/herdr-ops` に harness 管理外の実体がある場合)。`${TMPDIR:-/tmp}/ho-install.log` の該当行と `ls -ld` を owner に示す。`--replace` 相当は自分で選ばない。もう 1 つ: `~/.agents/skills` そのものが無い時(2026-09-09 に存在を確認済なので、無ければ他 session が消した)。`targets` を落とすと grok が読めず outcome を満たさないので、落とさずに報告する。
+**Escalation**: `INSTALL-COLLISION` が出た時(`~/.claude/skills/herdr-ops` や `~/.agents/skills/herdr-ops` に harness 管理外の実体がある場合)。`${TMPDIR:-/tmp}/ho-install.log` の該当行と `ls -ld` を owner に示す。`--replace` 相当は自分で選ばない。もう 1 つ: `~/.agents/skills` そのものが無い時(2026-09-09 に存在を確認済なので、無ければ他 session が消した)。`targets` を落とすと `~/.agents/skills` に届かず outcome を満たさないので、落とさずに報告する。
 **うまくいかない時**:
 - `quick_validate.py`(codex skill-creator)が frontmatter を蹴るなら、その stdout の文言どおりに `description` を 1 行に縮める。長さ制限は validator の出力が名指しする値に合わせる。
 - audit が surface drift を報告するなら、`--machine mac-main` の付け忘れを最初に疑う(repo CLAUDE.md)。付いていて drift するなら `harnessctl.py --machine mac-main render --dry-run` の差分を読み、herdr-ops 由来でなければそのまま報告に書いて進む(他 session の drift は直さない)。

@@ -1,6 +1,6 @@
 # Herdr API investigation report (0.9.0 / protocol 22)
 
-Pinned: **herdr 0.9.0** / **protocol 22** (Homebrew, this machine). Client and server compatible (`restart_needed: false`, `endpoint_compatible: true`). Socket `ping`: `endpoint_protocol_generation: 1`, `surface_interest`, `health_check`, plus `live_handoff` and `detached_server_daemon`. Grok CLI in live probes: **1.0.24** (`grok-1.0.24-mac`, build `68e414c661e3`). Claude Code: **2.1.266**. Grok detection: **bundled manifest 2026.07.16.2** (remote 2026.07.16.1 ignored as older). Claude detection: **remote 2026.09.04.1**. Muse: remote 2026.08.26.1. Created tabs `w8T:tJ`–`tR` (and split pane `w8T:pR` on `tN`) were closed before this file; `w8T:p1` / `w8T:t1` and this orchestrator (`w8T:pK` / `w8T:tH`, name `herdr-orch3`) were not closed.
+Pinned: **herdr 0.9.0** / **protocol 22** (Homebrew, this machine). Client and server compatible (`restart_needed: false`, `endpoint_compatible: true`). Socket `ping`: `endpoint_protocol_generation: 1`, `surface_interest`, `health_check`, plus `live_handoff` and `detached_server_daemon`. Claude Code: **2.1.266**. Claude detection: **remote 2026.09.04.1**. Muse: remote 2026.08.26.1. Created tabs `w8T:tJ`–`tR` (and split pane `w8T:pR` on `tN`) were closed before this file; `w8T:p1` / `w8T:t1` and this orchestrator (`w8T:pK` / `w8T:tH`, name `herdr-orch3`) were not closed.
 
 This report is the planning input for a house herdr **operating** skill against **0.9.0**. It is not the skill. Do **not** occupy the directory name `herdr` (`npx skills add herdrdev/herdr` overwrites a same-named directory). Candidate: `herdr-ops`. Prior rounds: `REPORT.md` (0.7.5 / 17), `REPORT-0.8.2.md` (0.8.2 / 20).
 
@@ -47,9 +47,9 @@ Events keep the dotted-subscribe / underscored-wait split; `workspace.reordered`
 
 ## 2. Spawn
 
-**Conclusion.** Immediate `tab create --no-focus` then `agent start`: **3/3** succeeded (4.40 s, 3.96 s, 3.96 s) with `interactive_ready: true`. Pane-split then immediate start: **1/1** in 3.96 s. **0/3** `agent_pane_busy` this round (0.8.2: 1/3). The race is not disproven at n=3; keep spawn retry. When start accepts the pane it still waits internally (~4 s). Discriminator remains process-info **name/argv0**, not substring `grok` (PATH still contains `~/.grok/bin`; `name` is `grok-1.0.24-mac`, `argv0` is `grok`).
+**Conclusion.** Immediate `tab create --no-focus` then `agent start`: **3/3** succeeded (4.40 s, 3.96 s, 3.96 s) with `interactive_ready: true`. Pane-split then immediate start: **1/1** in 3.96 s. **0/3** `agent_pane_busy` this round (0.8.2: 1/3). The race is not disproven at n=3; keep spawn retry. When start accepts the pane it still waits internally (~4 s). Discriminator remains process-info **name/argv0**.
 
-herdr 0.9.0 / protocol 22 / grok 1.0.24 / grok manifest bundled 2026.07.16.2. Workspace `w8T`. `--no-focus`. Deny flags passed after `--`.
+herdr 0.9.0 / protocol 22. Workspace `w8T`. `--no-focus`. Deny flags passed after `--`.
 
 | name | pane | create→start | first exit | error | start_dt_s | since_create_s | after |
 |---|---|---|---|---|---|---|---|
@@ -64,9 +64,9 @@ herdr 0.9.0 / protocol 22 / grok 1.0.24 / grok manifest bundled 2026.07.16.2. Wo
 
 ## 3. Turn end and `done`
 
-**Conclusion.** On 0.9.0, CLI/API `done` is still unseen idle and **persists** until a focus command. Unfocused grok: `working` → file on disk while still `working` → `get=done` from ~40 s through the rest of the 60 s window; `explain` names `osc_title_idle` / `state=idle` / `visible_idle=true`. `tab focus` flipped `done` → `idle` in the same sample; it stayed `idle` after restoring focus to `w8T:t1`. CLI reads did **not** mark it seen (400-line `agent read` left it `done`). Focusing **during** `working` (t=8.41 s) did not prevent a later `done` once focus had been restored. Changelog “Done badges are now per client” is a **TUI** claim: `agent get` still uses the **server** seen bit and agrees across CLI callers. `wait --until idle` on an unfocused finished grok is still a hang. Completion remains the named file.
+**Conclusion.** On 0.9.0, CLI/API `done` is still unseen idle and **persists** until a focus command. Unfocused agent: `working` → file on disk while still `working` → `get=done` from ~40 s through the rest of the 60 s window; `explain` names `osc_title_idle` / `state=idle` / `visible_idle=true`. `tab focus` flipped `done` → `idle` in the same sample; it stayed `idle` after restoring focus to `w8T:t1`. CLI reads did **not** mark it seen (400-line `agent read` left it `done`). Focusing **during** `working` (t=8.41 s) did not prevent a later `done` once focus had been restored. Changelog “Done badges are now per client” is a **TUI** claim: `agent get` still uses the **server** seen bit and agrees across CLI callers. `wait --until idle` on an unfocused finished agent is still a hang. Completion remains the named file.
 
-herdr 0.9.0 / grok 1.0.24 / grok manifest bundled 2026.07.16.2. Sample interval ~0.5 s, window 60 s. Task: 40 `MARK090_*` lines + atomic report file.
+herdr 0.9.0. Sample interval ~0.5 s, window 60 s. Task: 40 `MARK090_*` lines + atomic report file.
 
 ### 3.1 Never focused (p090-g1 / w8T:pM)
 
@@ -97,7 +97,7 @@ Per-client TUI Done badges were not dual-client measured. Docs/skill: TUI badges
 
 ## 4. Alt-screen reads
 
-**Conclusion.** Idle/done grok **can** recover a finished turn via `agent read --source recent --lines 400` (40/40 `MARK090_*`) even though `scroll.max_offset_from_bottom` stays 0 — mouse-scroll paging, not host scrollback. The same read while `working` returns **`agent_not_idle`**. Changelog #3444 (recent reads include not-yet-scrolled viewport output): a turn shorter than one screen recovered **5/5** `SHORT090_*` markers via `recent --lines 400` while `get=done`. CLI prints text, not JSON, so `truncated` is invisible there; socket `agent.read` returned `truncated: false` with the markers in `.result.read.text`. The report file still landed first (while `working`) and is the completion channel. Bundled skill's "larger `--lines` cannot recover alt-screen" sentence remains **false**.
+**Conclusion.** An idle/done agent **can** recover a finished turn via `agent read --source recent --lines 400` (40/40 `MARK090_*`) even though `scroll.max_offset_from_bottom` stays 0 — mouse-scroll paging, not host scrollback. The same read while `working` returns **`agent_not_idle`**. Changelog #3444 (recent reads include not-yet-scrolled viewport output): a turn shorter than one screen recovered **5/5** `SHORT090_*` markers via `recent --lines 400` while `get=done`. CLI prints text, not JSON, so `truncated` is invisible there; socket `agent.read` returned `truncated: false` with the markers in `.result.read.text`. The report file still landed first (while `working`) and is the completion channel. Bundled skill's "larger `--lines` cannot recover alt-screen" sentence remains **false**.
 
 | Read | State | Result |
 |---|---|---|
@@ -129,9 +129,9 @@ herdr 0.9.0 / claude 2.1.266 / claude manifest remote 2026.09.04.1 / integration
 
 ## 6. Delivery and `--wait`
 
-**Conclusion.** Prompt exit 0 is still not delivery. n=3: leftover `idle` then `done`/`done` in the prompt result (7–10 ms on 0.8.2; here ~0.31 s); `wait --until working` succeeded in **0.22–0.23 s** (3/3). A ~489-character payload landed (head and tail present in a later `agent read`). Changelog #3506/#3685: `agent prompt --wait` on a **done** grok pane with a 5-second task **did** observe `working` (samples: leftover `done` then `working`) and returned exit 0 after **25.41 s** with `agent_status=done` in the result. The report file existed at **t=22.83 s while still `working`**, 2.6 s before `--wait` returned — so `--wait` is **still not a completion signal**. Keep `deliver.py` = prompt then `--until working`. Do not use `--wait` as completion. The new gate *does* prevent leftover `done` from completing `--wait` without a working/blocked observation.
+**Conclusion.** Prompt exit 0 is still not delivery. n=3: leftover `idle` then `done`/`done` in the prompt result (7–10 ms on 0.8.2; here ~0.31 s); `wait --until working` succeeded in **0.22–0.23 s** (3/3). A ~489-character payload landed (head and tail present in a later `agent read`). Changelog #3506/#3685: `agent prompt --wait` on a **done** agent pane with a 5-second task **did** observe `working` (samples: leftover `done` then `working`) and returned exit 0 after **25.41 s** with `agent_status=done` in the result. The report file existed at **t=22.83 s while still `working`**, 2.6 s before `--wait` returned — so `--wait` is **still not a completion signal**. Keep `deliver.py` = prompt then `--until working`. Do not use `--wait` as completion. The new gate *does* prevent leftover `done` from completing `--wait` without a working/blocked observation.
 
-herdr 0.9.0 / grok 1.0.24. Target p090-g3.
+herdr 0.9.0. Target p090-g3.
 
 | n | prompt exit | prompt dt | status in prompt result | wait --until working | wait dt | get after wait |
 |---|---|---|---|---|---|---|
@@ -156,7 +156,7 @@ herdr 0.9.0 / grok 1.0.24. Target p090-g3.
 
 ## 7. Waits and events
 
-**Conclusion.** `agent wait` on a pane that then closes returns **`agent_not_running`**. On 0.9.0, `tab close` of a grok tab with an in-flight wait returned in **0.46 s** (0.8.2: the close CLI itself blocked ~20 s). The waiter still took ~20.08 s (its `--timeout 20000`) to surface `agent_not_running`. Events keep the dotted-subscribe / underscored-wait split. Changelog #1270: subscribe does **not** replay history — (a) change state, then subscribe 4 s → only `subscription_started`; (b) subscribe, snapshot, then prompt → `pane.agent_status_changed` working at 0.93 s and done at 2.99 s. One socket was held open **30.13 s** on the orchestrator pane; only `subscription_started` arrived (no status transition on that pane).
+**Conclusion.** `agent wait` on a pane that then closes returns **`agent_not_running`**. On 0.9.0, `tab close` of an agent tab with an in-flight wait returned in **0.46 s** (0.8.2: the close CLI itself blocked ~20 s). The waiter still took ~20.08 s (its `--timeout 20000`) to surface `agent_not_running`. Events keep the dotted-subscribe / underscored-wait split. Changelog #1270: subscribe does **not** replay history — (a) change state, then subscribe 4 s → only `subscription_started`; (b) subscribe, snapshot, then prompt → `pane.agent_status_changed` working at 0.93 s and done at 2.99 s. One socket was held open **30.13 s** on the orchestrator pane; only `subscription_started` arrived (no status transition on that pane).
 
 ### 7.1 Wait then close
 
@@ -185,7 +185,7 @@ Subscribe expected types (from the underscored error) include `workspace.reorder
 
 ## 8. Integrations
 
-**Conclusion.** Status matches the brief's expected shape, with vendor current versions now v9/v8/v11. Claude v7<v9, Codex v6<v8, OpenCode v9<v11, grok **not installed**. `herdr integration list` is **not** a CLI leaf (exit 2). Socket `integration.list` returns per-target `available` + `state`. Install was **not** run. Grok resume cannot be measured without the integration. Claude session identity still works as screen + hook identity (state from screen).
+**Conclusion.** Status matches the brief's expected shape, with vendor current versions now v9/v8/v11. Claude v7<v9, Codex v6<v8, OpenCode v9<v11. `herdr integration list` is **not** a CLI leaf (exit 2). Socket `integration.list` returns per-target `available` + `state`. Install was **not** run. Claude session identity still works as screen + hook identity (state from screen).
 
 `herdr integration status` (2026-09-09):
 
@@ -194,12 +194,10 @@ Subscribe expected types (from the underscored error) include `workspace.reorder
 | claude | outdated (v7 < v9) | `~/.claude/hooks/herdr-agent-state.sh` |
 | codex | outdated (v6 < v8) | `~/.codex/herdr-agent-state.sh` |
 | opencode | outdated (v9 < v11) | `~/.config/opencode/plugins/herdr-agent-state.js` |
-| grok | not installed | `~/.grok/hooks/herdr-agent-state.sh` |
 
-What install would write (v0.9.0 `integrations.mdx`, not executed; do not glob `~/.grok`):
+What install would write (v0.9.0 `integrations.mdx`, not executed):
 
 - **claude**: writes `hooks/herdr-agent-state.sh` under `~/.claude` (or `CLAUDE_CONFIG_DIR`) and updates `settings.json` hook entries. Session identity only; state from screen. Native restore `claude --resume <id>`, min integration v6 (installed v7 meets the floor; vendor current is v9).
-- **grok**: writes self-contained `~/.grok/hooks/herdr.json` (SessionStart) and `hooks/herdr-agent-state.sh`; never edits other hook files. Uninstall removes exactly those two. Resume `grok --resume <id>`, min integration version 1. State from screen. **Unmeasured here.**
 
 URL: https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/docs/next/website/src/content/docs/integrations.mdx
 
@@ -235,7 +233,7 @@ Live herdr.dev agent-skill page still points at **master** `SKILL.md`. Pin the h
 
 **Conclusion.** From `--help` and v0.9.0 docs only (no `machine add/remove/connect`). Pane IDs are **not** machine-scoped: they stay `w<id>:p<n>` and are **server-scoped**. Two machines can both have `w1:p1`. Selecting a machine in the TUI does **not** retarget CLI in an existing pane (inherited session/socket). `herdr machine list` is saved SSH **profiles**, not a pane inventory. Probe-pane `env | grep ^HERDR_`: `HERDR_BIN_PATH` is new vs the 0.7.5 five-variable set; no machine-id variable. Multi-client (#3526): independent workspace/tab views; last interact-er sizes a shared tab; CLI `done` is still the server seen-bit.
 
-Measured `HERDR_*` in probe pane `w8T:pS` (and in the grok report file on `w8T:pM`):
+Measured `HERDR_*` in probe pane `w8T:pS` (and in the agent report file on `w8T:pM`):
 
 ```
 HERDR_BIN_PATH=/opt/homebrew/bin/herdr
@@ -250,43 +248,9 @@ This orchestrator pane also has those six. Docs: https://raw.githubusercontent.c
 
 ---
 
-## 11. Grok 1.0.24 flags
-
-**Conclusion.** Run as `grok -p` from probe-tab shells (not agent panes), n=3 where specified, `--deny Write --deny Edit`, `GROK_CLAUDE_*` twins. (a) `--json-schema` **does not suppress tools**: n=3, `num_turns=2`, `structuredOutput.token` matched the file. House §4.6 (1.0.5) is withdrawn on 1.0.24; `text` still concatenates a first-turn schema stub. (b) `grok inspect` does **not** list built-in tools, so it cannot show `spawn_subagent` absent. `--no-subagents` still leaves the tool present (house §4.3c holds). `GROK_SUBAGENTS=0` and `--disallowed-tools Agent` make the model report `SUBAGENT_ABSENT_090`. (c) `--permission-mode dontAsk` does **not** silently cancel an allowed Bash `echo` (n=3, `end_turn`, token in text). A file-write task under `--deny Write --deny Edit` cancelled with exit 0 (`stopReason=cancelled`, no artifact) because redirects counted as Edit — that is the deny list, not dontAsk.
-
-Detail: `research/workers-0.9.0/grok-flags.md`. Raw: `research/probes-0.9.0/live/flags/`.
-
-### 11a `--json-schema`
-
-| n | exit | num_turns | stopReason | token matches file |
-|---|---|---|---|---|
-| 1 | 0 | 2 | end_turn | MARKJSON090_1 |
-| 2 | 0 | 2 | end_turn | MARKJSON090_2 |
-| 3 | 0 | 2 | end_turn | MARKJSON090_3 |
-
-### 11b subagents
-
-| instrument | result |
-|---|---|
-| `grok inspect` ± flags | no `spawn_subagent` string in any dump; flags after `inspect` exit 2 |
-| `grok --no-subagents -p …` | tool **present** |
-| `GROK_SUBAGENTS=0 grok -p …` | `SUBAGENT_ABSENT_090`, num_turns 1 |
-| `grok --disallowed-tools Agent -p …` | `SUBAGENT_ABSENT_090`, num_turns 1 |
-
-Depth 0 remains `--disallowed-tools Agent`. `GROK_SUBAGENTS=0` also works. Do not trust `--no-subagents`.
-
-### 11c `--permission-mode dontAsk`
-
-| task | n=3 |
-|---|---|
-| write artifact via Bash + `--deny Write --deny Edit` | exit 0, `cancelled`, no file (edit deny) |
-| `echo DONTASKCLEAN090_N` only | exit 0, `end_turn`, token in text, num_turns 2 |
-
----
-
 ## 12. What changes in the skill design
 
-**Conclusion.** Pin **0.9.0 / protocol 22**. Keep the REPORT.md §E / REPORT-0.8.2.md §10 script set. Adopt measured `done`=server unseen-idle (always pass `--until idle --until done --until blocked` if you wait for settled state at all; never `--until idle` alone). `--wait` now requires observed working/blocked, but it is **still** not completion. Use alt-screen paging for **inspection**, not completion. Keep spawn retry. Document `agent_blocked`, Claude auto-mode, and Claude bg-shell going idle/done. Document `HERDR_BIN_PATH`, server-scoped IDs, and `herdr machine` as profiles-not-panes. Grok flags.py: `--json-schema` is usable with tools on 1.0.24; depth 0 is `--disallowed-tools Agent` (and/or `GROK_SUBAGENTS=0`); omit `--permission-mode` unless re-measured for a specific deny set. **Do not name the house skill `herdr`.**
+**Conclusion.** Pin **0.9.0 / protocol 22**. Keep the REPORT.md §E / REPORT-0.8.2.md §10 script set. Adopt measured `done`=server unseen-idle (always pass `--until idle --until done --until blocked` if you wait for settled state at all; never `--until idle` alone). `--wait` now requires observed working/blocked, but it is **still** not completion. Use alt-screen paging for **inspection**, not completion. Keep spawn retry. Document `agent_blocked`, Claude auto-mode, and Claude bg-shell going idle/done. Document `HERDR_BIN_PATH`, server-scoped IDs, and `herdr machine` as profiles-not-panes. **Do not name the house skill `herdr`.**
 
 ### Scripts whose contract changes
 
@@ -297,7 +261,7 @@ Depth 0 remains `--disallowed-tools Agent`. `GROK_SUBAGENTS=0` also works. Do no
 | `deliver.py` | prompt + `wait --until working` | **unchanged contract.** Leftover `done` remains common. Wait clustered ~0.22 s. |
 | `wait_report.py` | file exists; hold ~3 s; do not treat idle/done as success | **unchanged.** `--wait` returning `done` after observing working is still not the file. |
 | `cleanup.py` | close created set only; tab close can block ~20 s | **close is fast (~0.5 s)** even with an in-flight wait; the waiter still takes its timeout to return `agent_not_running`. Never close `w8T:t1` / the orch tab. |
-| `flags.py` | grok deny list at `agent start --`; Claude auto mode | **keep.** Grok 1.0.24: `--json-schema` + tools is OK; `--no-subagents` still a no-op; use `--disallowed-tools Agent` and/or `GROK_SUBAGENTS=0`; dontAsk does not cancel allowed bash. |
+| `flags.py` | Claude auto mode | **keep.** |
 | `budget.py` | max panes / wall | **unchanged.** |
 
 Do **not** ship `wait_settled.py`. Do **not** ship "read 400 lines then maybe ask for a file." Do **not** occupy the name `herdr`.
@@ -306,7 +270,7 @@ Do **not** ship `wait_settled.py`. Do **not** ship "read 400 lines then maybe as
 
 - `--no-session` (removed).
 - `tab close` blocking ~20 s under an in-flight wait (close CLI now returns in <1 s; the waiter still waits).
-- "Alt-screen means `--lines` can never recover a grok turn" — still false; #3444 also recovers not-yet-scrolled viewport rows.
+- "Alt-screen means `--lines` can never recover an agent turn" — still false; #3444 also recovers not-yet-scrolled viewport rows.
 - `--json-schema` suppresses tools (1.0.5; **false on 1.0.24**).
 - `--permission-mode dontAsk` silently cancels an allowed Bash echo (1.0.0; **false on 1.0.24** for echo).
 
@@ -322,7 +286,6 @@ Do **not** ship `wait_settled.py`. Do **not** ship "read 400 lines then maybe as
 - `workspace.move_block` socket-only. `workspace close --group` in docs/schema/skill, **not** in CLI `--help`.
 - CLI `agent read` is text; `truncated` is socket-only.
 - Claude default **auto mode** so `blocked` is not the default-permissions path. Bg shell no longer pins `working`.
-- Grok resume unmeasured until `integration install grok` (forbidden this round).
 - IDs are server-scoped; selecting a machine does not retarget CLI. `HERDR_BIN_PATH` is now part of self-addressing.
 - `integration.list` / `pane.scroll` / copy / selection are socket-only.
 - `--no-subagents` still does not remove `spawn_subagent`.
@@ -338,28 +301,27 @@ House SKILL.md hot path: `HERDR_ENV=1` or stop; pin 0.9.0/22; `--help` only; nev
 | Claim | File | Kind |
 |---|---|---|
 | herdr 0.9.0 / protocol 22, compatible, generation 1 | `research/probes-0.9.0/cli/herdr-status.json`, `socket/ping.json` | measured |
-| grok 1.0.24, claude 2.1.266 | `cli/grok-version.txt`, `cli/claude-version.txt` | measured |
+| claude 2.1.266 | `cli/claude-version.txt` | measured |
 | schema 102 vs server 103, extra `pane.graphics.stream`; 11 added, 0 removed | `socket/method-diff.json`, `schema/methods-catalog.json` | measured |
 | CLI inventory / machine / no `--no-session` / no integration list / no pane scroll | `harvest-summary.json`, `cli/*-help.txt`, `workers-0.9.0/surface.md` | read (`--help`) |
 | `agent wait` default idle/done/blocked | `cli/agent-wait-help.txt` | read |
 | `agent prompt --wait` working/blocked gate | `cli/agent-prompt-help.txt` | read |
 | `workspace.close` `close_group`; CLI `--help` omits `--group` | `schema/WorkspaceCloseParams.json`, `cli/workspace-close-help.txt` | read |
-| Integrations v7/v6/v9 outdated; grok not installed | `cli/integration-status.txt` | measured |
+| Integrations v7/v6/v9 outdated | `cli/integration-status.txt` | measured |
 | Socket `integration.list` | `socket/integration-list.json` | measured |
 | Events dotted vs underscored; no replay; 30 s stream | `socket/events-name-form.json`, `live/events.json`, `live/events-*.json` | measured |
 | Spawn 3/3 immediate, split 1/1 | `live/spawn-retry.json`, `live/spawn-split.json` | measured |
 | File while working; done persists; explain idle; focus flip | `live/turn-end.json`, `live/turn-nofocus.md` | measured |
 | Alt-screen 40/40; working → `agent_not_idle`; socket `truncated: false`; short-viewport 5/5 | `live/turn-end.json` | measured |
 | Delivery n=3 leftover idle/done + wait working ~0.22 s; ~489-char landed | `live/delivery.json` | measured |
-| `--wait` on done grok observed working, returned done, file while working | `live/delivery.json`, `live/wait-five-samples.json` | measured |
+| `--wait` on done agent observed working, returned done, file while working | `live/delivery.json`, `live/wait-five-samples.json` | measured |
 | Wait-on-close `agent_not_running`; close CLI 0.46 s | `live/wait-on-close.json` | measured |
 | `agent_blocked` after shift+tab off auto mode; esc deny; bg shell went done | `live/agent-blocked.json` | measured |
-| Manifests grok bundled 2026.07.16.2, claude remote 2026.09.04.1, muse 2026.08.26.1 | `cli/server-agent-manifests.json` | measured |
+| Manifests claude remote 2026.09.04.1, muse 2026.08.26.1 | `cli/server-agent-manifests.json` | measured |
 | HERDR_BIN_PATH in probe pane | `live/herdr-env-probe.txt`, `live/herdr-env.json` | measured |
-| What grok/claude install would write; machine/multi-client | v0.9.0 `integrations.mdx`, `connecting-machines.mdx`, `cli-reference.mdx` | read |
+| What claude install would write; machine/multi-client | v0.9.0 `integrations.mdx`, `connecting-machines.mdx`, `cli-reference.mdx` | read |
 | Bundled skill vs reports | `workers-0.9.0/skill-vs-report.md`, `probes-0.9.0/herdr-skill-0.9.0.txt` | read + live |
 | Public v0.9.0 docs | `workers-0.9.0/public-docs.md` | read |
-| Grok 1.0.24 flags | `workers-0.9.0/grok-flags.md`, `live/flags/` | measured |
 | Changelog 0.9.0 | `/opt/homebrew/Cellar/herdr/0.9.0/CHANGELOG.md` | read |
 | Tagged docs | `https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/docs/next/website/src/content/docs/` | read |
 
@@ -367,7 +329,6 @@ House SKILL.md hot path: `HERDR_ENV=1` or stop; pin 0.9.0/22; `--help` only; nev
 
 ## Gaps
 
-- **Grok resume** after `integration install grok`: not installed, not measured (forbidden this round).
 - **Socket `agent.start`** `launch_pending` vs CLI wait: not re-probed; stay on CLI.
 - **Dual-client Done badges**: TUI per-client claim unread (one client). CLI/API seen-bit measured.
 - **`truncated: true` path:** socket returned `truncated: false` on turns that fit.
@@ -376,7 +337,6 @@ House SKILL.md hot path: `HERDR_ENV=1` or stop; pin 0.9.0/22; `--help` only; nev
 - **`workspace close --group` clap accept:** `--help` omits it; not executed (mutating).
 - **Codex as spawned kind:** not this round.
 - **`--wait` vs file for a task longer than first settle:** this 5 s task wrote the file before `--wait` returned; a longer task might still return on first settle. File remains the completion channel.
-- **`GROK_SUBAGENTS=0` / `--no-subagents` n=3:** model-call was n=1 per condition; inspect n=1 per condition (inspect is the wrong instrument).
 - Live herdr.dev / master SKILL.md may move past 0.9.0. House pin is the **installed binary**.
 
 Cleanup: closed `w8T:tJ`, `tK`, `tM`, `tN` (wait-on-close), `tP`, `tQ`, `tR`. Remaining in `w8T`: `t1`/`p1` (pre-existing Claude) and `tH`/`pK` (this orchestrator).

@@ -18,7 +18,7 @@ Canonical values (from `00-README.md`):
 - MacBook SSH alias: `agent-fleet`
 
 Measured source of truth for this section: MacBook state 2026-07-28 (dotfiles
-repo, shell rc, `~/.config`, `~/.grok`, `~/.codex`, npm globals, `~/.local/bin`).
+repo, shell rc, `~/.config`, `~/.codex`, npm globals, `~/.local/bin`).
 
 Ordering rule: complete section 03 (toolchain + interactive auth) and section 04
 (repo layout) first. This section may run before or after section 06; it does not
@@ -30,7 +30,7 @@ Numbering starts at 7.1.
 
 ## 7.0 What this section deliberately does not do
 
-- Does not reinstall claude / grok / herdr / treehouse / no-mistakes / gh /
+- Does not reinstall claude / herdr / treehouse / no-mistakes / gh /
   nvm / Node 24 (section 03).
 - Does not re-auth those CLIs (section 03 OWNER ACTION).
 - Does not copy `~/.no-mistakes` (section 04: machine-local).
@@ -179,11 +179,10 @@ below.
 | BridgeSpace OSC 133 / OSC 9;9 block | Delete on guest. Terminal is Herdr over SSH (sections 03/05), not BridgeSpace. Sequences would only pollute remote panes. |
 | Absolute source of `~/dotfiles/shell/tools.zsh` | Replace with `$HOME/dotfiles/shell/tools.zsh` (or `$DOTFILES`). |
 | `YOUTUBE_API_KEY=...` | Move value to secrets file; do not leave in rc. |
-| Grok installer PATH + fpath + `compinit` | Keep, adapted: `$HOME/.grok/bin` and `$HOME/.grok/completions/zsh`. |
 | `.zshenv`: source `~/.cargo/env` | Keep only if rustup is installed (7.7: optional). Gate with `[ -r ]`. |
 | `.zshenv`: `S2_API_KEY`, `OPENALEX_API_KEY` | Move to secrets file. |
 | `.zshrc.bak.1784962420` | Drop. Stale backup. |
-| `.tmux.conf` (`extended-keys on`) | Optional carry: only if anyone still uses tmux. Herdr replaced Tabby; default is drop, install only if owner asks. |
+| `.tmux.conf` (`extended-keys on`) | Optional carry: only if anyone still uses tmux. Default is drop, install only if owner asks. |
 | `.profile` / `.tcshrc` | Drop. macOS defaults / cargo echo. |
 | `tools.zsh` uses `brew --prefix` for plugin paths | Rewrite for Ubuntu package paths (7.2.4). |
 
@@ -351,7 +350,7 @@ Login-shell only. No brew. Load nvm once for login shells.
 cat > "$HOME/.zprofile" <<'EOF'
 # /home/agent/.zprofile - login shell (Herdr panes, ssh -l)
 
-export PATH="$HOME/.local/bin:$HOME/.grok/bin:$PATH"
+export PATH="$HOME/.local/bin:$PATH"
 
 # nvm (section 03 installed into ~/.nvm)
 export NVM_DIR="$HOME/.nvm"
@@ -368,7 +367,7 @@ cat > "$HOME/.zshrc" <<'EOF'
 # /home/agent/.zshrc - interactive zsh on agent-fleet
 # Do NOT paste Mac ~/.zshrc. Do NOT put API keys here.
 
-export PATH="$HOME/.local/bin:$HOME/.grok/bin:$PATH"
+export PATH="$HOME/.local/bin:$PATH"
 
 # nvm for interactive non-login shells (ssh command, some Herdr edge cases)
 export NVM_DIR="$HOME/.nvm"
@@ -387,8 +386,6 @@ export WORKER_LLM_PROVIDER="${WORKER_LLM_PROVIDER:-gemma}"
 DOTFILES="${DOTFILES:-$HOME/dotfiles}"
 [ -r "$DOTFILES/shell/tools.zsh" ] && source "$DOTFILES/shell/tools.zsh"
 
-# grok CLI completions
-fpath=("$HOME/.grok/completions/zsh" $fpath)
 autoload -Uz compinit && compinit -C
 EOF
 chmod 644 "$HOME/.zshrc"
@@ -411,7 +408,7 @@ if [ -r "$HOME/.config/secrets.env" ]; then
   . "$HOME/.config/secrets.env"
   set +a
 fi
-export PATH="$HOME/.local/bin:$HOME/.grok/bin:$PATH"
+export PATH="$HOME/.local/bin:$PATH"
 EOF
 fi
 ```
@@ -513,7 +510,7 @@ decision.
 | mode-600 `~/.config/secrets.env` sourced by shell | Simple; works for interactive Herdr panes and `zsh -c`; can also be a systemd `EnvironmentFile` | Recommend |
 | `pass` + gpg | Needs interactive unlock or a long-lived gpg agent; bad for unattended fleet after reboot | Reject for primary |
 | systemd `EnvironmentFile` only | Good for daemons; misses interactive shells unless duplicated | Secondary only |
-| Per-agent credential stores (`~/.grok/auth.json`, Claude credentials) | Correct for OAuth CLIs; wrong place for arbitrary API keys | Keep for CLI auth; not for these five |
+| Per-agent credential stores (Claude credentials) | Correct for OAuth CLIs; wrong place for arbitrary API keys | Keep for CLI auth; not for these five |
 | macOS Keychain / 1Password SSH agent | Not available the same way on headless Ubuntu without extra daemons | Out of scope |
 
 ### 7.3.3 Recommendation: `~/.config/secrets.env` mode 600
@@ -636,7 +633,6 @@ Do not rsync `~/.config` wholesale. Create only what the guest needs.
 
 | Directory / file | Decision | Reason |
 | --- | --- | --- |
-| `cmux` | drop | macOS cmux / Ghostty-based agent terminal trial; guest uses Herdr |
 | `fish` | drop | fish not the shell; irrelevant |
 | `gh` | recreate | Let `gh auth login` (3.5.3) create host config; do not copy Mac hosts.yml |
 | `ghostty` | drop | macOS terminal emulator; client-side only |
@@ -671,61 +667,17 @@ systemctl --user restart herdr-server.service
 
 ---
 
-## 7.5 Agent CLI state: `~/.grok` and `~/.codex`
+## 7.5 Agent CLI state: `~/.codex`
 
 Section 03 already performs interactive login. Auth files must not be copied
 from the Mac onto the guest. Copying OAuth sessions onto a second always-on
 machine expands the theft surface and can invalidate refresh tokens unpredictably.
 
-### 7.5.1 `~/.grok` per-entry decision
-
-| Path | Decision | Reason / risk |
-| --- | --- | --- |
-| `auth.json`, `auth.json.lock` | do not copy | OAuth session. Section 03 `grok login --device-auth` recreates. Risk of copy: second machine holds same refresh token; theft of guest disk steals Mac session too |
-| `agent_id` | do not copy | Machine identity; let installer mint a new one |
-| `config.toml` | recreate by hand (small) | Measured: marketplace + UI prefs (`permission_mode`, `fork_secondary_model`). Prefer writing the same content after login rather than rsync |
-| `trusted_folders.toml` | do not copy raw | Absolute Mac paths (`~/...`). Rebuild with guest paths after first use, or accept re-trust prompts once per project |
-| `hooks/` | do not copy blindly | Measured `fm-turn-end.*` embeds Mac absolute paths and firstmate turn-end wiring. Recreate from firstmate/agent-harness on the guest when that harness is live (section 04) |
-| `bin/`, `completions/`, `bundled/`, `vendor/` | do not copy | Platform binaries (Mach-O on Mac). Section 03 installer places Linux builds |
-| `sessions/`, `logs/`, `memtrace/`, `relocations/`, `worktrees.db`, `models_cache.json`, `marketplace-cache/`, `downloads/` | machine-local | Runtime/cache. Large and host-specific |
-| `CHANGELOG*`, `README.md`, `version.json` | ignore | Installer provides |
-
-After 3.5.2 login, optionally write guest `config.toml` (no secrets):
-
-```bash
-# SHELL: guest-bash (agent) - only after ~/.grok exists from installer/login
-mkdir -p "$HOME/.grok"
-cat > "$HOME/.grok/config.toml" <<'EOF'
-[cli]
-installer = "internal"
-
-[marketplace]
-default_skills_installs_purged = true
-official_marketplace_auto_installed = true
-
-[[marketplace.sources]]
-name = "xAI Official"
-git = "https://github.com/xai-org/plugin-marketplace.git"
-
-[ui]
-max_thoughts_width = 120
-fork_secondary_model = "grok-4.7"
-yolo = false
-compact_mode = false
-permission_mode = "always-approve"
-EOF
-chmod 644 "$HOME/.grok/config.toml"
-```
-
-Trusted folders: after projects land under `/home/agent/Projects` and
-`/home/agent/harness`, open each once in grok and accept trust, or write a
-guest-path `trusted_folders.toml` only with paths that exist on the guest.
-
 ### 7.5.2 `~/.codex` per-entry decision
 
 | Path | Decision | Reason / risk |
 | --- | --- | --- |
-| `auth.json` | do not copy | Credentials mode 600. Risk same as grok: doubles token exposure |
+| `auth.json` | do not copy | Credentials mode 600. Risk: doubles token exposure |
 | `config.toml` | do not copy raw | Filled with Mac absolute project paths and macOS-only MCP command (`/Applications/ChatGPT.app/...`). Rebuild minimal prefs after login if codex is used on guest |
 | `hooks.json` | do not copy | Symlink into Mac agent-harness render path; broken on guest |
 | `AGENTS.md` | do not copy | Symlink into Mac harness path; section 06 / harness move owns the real content |
@@ -740,7 +692,7 @@ fresh on the guest. Do not rsync `~/.codex`.
 
 ### 7.5.3 Risk summary for credential copies
 
-Copying `auth.json` (grok or codex) or Claude `~/.claude/.credentials.json` from
+Copying codex `auth.json` or Claude `~/.claude/.credentials.json` from
 Mac to guest:
 - Gives the always-on VM the same bearer/refresh material as the laptop.
 - If the guest is compromised, both machines' agent access are burned.
@@ -796,7 +748,6 @@ Expected: four packages present; no `lavish-axi`, no `chrome-devtools-axi`.
 | --- | --- | --- |
 | `claude` | symlink to Claude native binary | Section 03 install. Do not copy Mach-O |
 | `claude.pre-reinstall-20260726-214858` | leftover debris | leave behind |
-| `grok` / `agent` | grok installer / symlink into `~/.grok/bin` | Section 03 install. Do not copy |
 | `gh` | Mach-O binary in `~/.local/bin` (Mac also has brew gh) | Section 03 apt `gh`. Prefer `/usr/bin/gh` on PATH |
 | `treehouse` | Mach-O | Section 03 install script |
 | `no-mistakes` | symlink into `~/.no-mistakes` | Section 03 install; machine-local state |
@@ -806,8 +757,6 @@ Expected: four packages present; no `lavish-axi`, no `chrome-devtools-axi`.
 | `pytest` / `py.test` | uv tool | reinstall via uv (with extras if needed) |
 | `deadcode` / `vulture` | uv tools | reinstall via uv (bootstrap parity) |
 | `python3.12` | uv-managed cpython (macos aarch64) | do not copy; use guest `python3` or `uv python install 3.12` if a project pins it |
-| `tabby-claude-hook` | Tabby integration | leave behind (owner left Tabby for WezTerm) |
-| `tabby-ws-add` | Tabby helper script | leave behind |
 | `cat-gif` / `cpu-runner` / `garden-watch` | zsh toys for Ghostty/kitty graphics | leave behind (client eye candy, not fleet) |
 | herdr | not in the 24-list as name but section 03 installs to `~/.local/bin` | section 03 |
 
@@ -887,7 +836,7 @@ Purpose: idempotent bring-up of the shell/tool surface that section 03 does not
 own, plus a single apt package list that mirrors the useful non-cask part of the
 Mac Brewfile.
 
-Do not attempt to reimplement Homebrew casks (wezterm, ghostty, rstudio, tabby,
+Do not attempt to reimplement Homebrew casks (wezterm, ghostty, rstudio,
 chromium, fonts) on the guest. Those stay client-side.
 
 ```bash
@@ -896,13 +845,13 @@ cat > "$HOME/dotfiles/bootstrap-linux.sh" <<'EOF'
 #!/usr/bin/env bash
 # bootstrap-linux.sh - idempotent Ubuntu guest tool surface for agent-fleet
 # Counterpart to macOS Brewfile + bootstrap.sh (packages only; no secrets).
-# Safe to re-run. Does not install claude/grok/herdr/treehouse/no-mistakes/gh/nvm
+# Safe to re-run. Does not install claude/herdr/treehouse/no-mistakes/gh/nvm
 # (section 03). Does not write API keys.
 
 set -euo pipefail
 
 DOTFILES="${DOTFILES:-$HOME/dotfiles}"
-export PATH="$HOME/.local/bin:$HOME/.grok/bin:${PATH:-/usr/bin}"
+export PATH="$HOME/.local/bin:${PATH:-/usr/bin}"
 
 echo "== apt packages =="
 sudo apt-get update
@@ -990,7 +939,7 @@ git push
 | pipx | skip; uv replaces the tool-isolation role |
 | ast-grep, glow, marp-cli, timg, ttyd, pipes-sh, nyancat, cbonsai, libcaca, tty-clock | skip by default (toys / rare); install-on-demand |
 | macmon | Apple Silicon only; drop |
-| casks: wezterm, tabby, ghostty, cmux, chromium, rstudio, r-app, quarto, codex, opensuperwhisper, fonts | client or section 03 native installers; not in bootstrap-linux |
+| casks: wezterm, ghostty, chromium, rstudio, r-app, quarto, codex, opensuperwhisper, fonts | client or section 03 native installers; not in bootstrap-linux |
 
 ---
 
@@ -1041,7 +990,7 @@ Expected: no hard errors (file empty or only harmless nvm notes).
 ```bash
 ssh agent@agent-fleet 'zsh -lic "
 set -e
-export PATH=\"\$HOME/.local/bin:\$HOME/.grok/bin:\$PATH\"
+export PATH=\"\$HOME/.local/bin:\$PATH\"
 command -v zsh; zsh --version
 command -v starship; starship --version
 command -v git; git --version
@@ -1049,7 +998,6 @@ command -v gh; gh --version | head -n1
 command -v node; node -v
 command -v npm; npm -v
 command -v claude; claude --version
-command -v grok; (grok --version || grok -V || command -v grok)
 command -v herdr; herdr --version
 command -v treehouse; (treehouse --version || true)
 command -v no-mistakes; (no-mistakes version || no-mistakes --version || true)
@@ -1111,7 +1059,6 @@ echo "STARSHIP_SHELL=${STARSHIP_SHELL:-}"
 # Prompt should show starship character (❯) after a command, not raw % or $
 whence -w starship
 # Completions / compinit
-print -l $fpath | grep -F '.grok/completions/zsh' || true
 # Autosuggestions loaded?
 typeset -f _zsh_autosuggest_start >/dev/null && echo AUTOSUGGEST_OK || echo AUTOSUGGEST_MISSING
 ```
@@ -1142,8 +1089,6 @@ ssh agent@agent-fleet 'bash -s' <<'EOS'
 set -e
 # Mac debris must not exist
 test ! -e "$HOME/.local/bin/claude.pre-reinstall-20260726-214858"
-test ! -e "$HOME/.local/bin/tabby-claude-hook"
-test ! -e "$HOME/.local/bin/tabby-ws-add"
 # wezterm / ghostty / iterm2 configs must not be required on guest
 test ! -d "$HOME/.config/ghostty"
 test ! -d "$HOME/.config/iterm2"
@@ -1151,7 +1096,6 @@ test ! -d "$HOME/.config/iterm2"
 # config.toml should be a symlink into dotfiles
 readlink -f "$HOME/.config/herdr/config.toml" | grep -q '/dotfiles/herdr/config.toml'
 # auth files exist only if section 03 login was done - and must be mode 600
-if [ -f "$HOME/.grok/auth.json" ]; then stat -c '%a' "$HOME/.grok/auth.json" | grep -qx 600; fi
 if [ -f "$HOME/.claude/.credentials.json" ]; then stat -c '%a' "$HOME/.claude/.credentials.json" | grep -qx 600; fi
 echo NEGATIVE_OK
 EOS
@@ -1171,7 +1115,6 @@ Expected: `NEGATIVE_OK`.
    so plaintext keys do not remain only on the laptop.
 5. `chsh` password prompt if passwordless sudo path not used.
 6. First interactive nvim launch if Lazy plugins must download (optional).
-7. Re-trust grok project folders on guest paths (or accept prompts once).
 
 ---
 
@@ -1186,7 +1129,7 @@ All of V1-V6 pass. Then:
 - `~/.config` carries only herdr config.toml + starship + nvim links.
 - No Mac auth.json / credential files were copied.
 - npm gap `gnhf` installed; excluded axi packages still excluded.
-- uv + ruff + pyright + pytest present; Tabby/claude pre-reinstall debris absent.
+- uv + ruff + pyright + pytest present; claude pre-reinstall debris absent.
 
 Proceed to any remaining sections (06 persona if not done) or to day-to-day fleet
 use per section 05 morning commands.

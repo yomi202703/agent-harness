@@ -2,7 +2,7 @@
 
 Captured 2026-09-09. Authority for this round is **herdr 0.8.2 / protocol 20** (Homebrew cellar `/opt/homebrew/Cellar/herdr/0.8.2`, linked binary). This file cites the **v0.8.2 tag**, not live herdr.dev.
 
-Live probes must re-measure every numbered claim below. This worker did not run mutating herdr leaves, did not install/uninstall integrations, and did not open `~/.grok` (no `auth.json`, no hooks).
+Live probes must re-measure every numbered claim below. This worker did not run mutating herdr leaves, and did not install/uninstall integrations.
 
 ## Sources
 
@@ -62,7 +62,7 @@ That per-client TUI badge split is **not** in the v0.8.2 tag. Probes on 0.8.2 sh
 
 ## 2. Alt-screen history reads for idle agents; `agent_not_idle` while working; file-output as fallback
 
-**Re-measure:** idle grok `agent read --source recent --lines 400` should page alt-screen history and restore the viewport; the same read while `working` should return `agent_not_idle`. File-output is the documented fallback after that fails.
+**Re-measure:** idle agent `agent read --source recent --lines 400` should page alt-screen history and restore the viewport; the same read while `working` should return `agent_not_idle`. File-output is the documented fallback after that fails.
 
 **v0.8.2 agent-automation.mdx** — https://raw.githubusercontent.com/herdrdev/herdr/v0.8.2/docs/next/website/src/content/docs/agent-automation.mdx
 
@@ -146,7 +146,7 @@ That per-client TUI badge split is **not** in the v0.8.2 tag. Probes on 0.8.2 sh
 
 `agent start` still **never creates layout** (automation + skill). Layout must exist first.
 
-**Live herdr.dev** still has the interactive-ready paragraph. It does **not** add the changelog's "waits for new pane shells" wording. It **does** add `--kind` `muse`, which is absent from the v0.8.2 kind list (`pi`, `claude`, `codex`, `gemini`, `cursor`, `devin`, `agy`, `cline`, `omp`, `mastracode`, `opencode`, `copilot`, `kimi`, `kiro`, `droid`, `amp`, `grok`, `hermes`, `kilo`, `qodercli`, `qwen`, and `maki`).
+**Live herdr.dev** still has the interactive-ready paragraph. It does **not** add the changelog's "waits for new pane shells" wording. It **does** add `--kind` `muse`, which is absent from the v0.8.2 kind list (`pi`, `claude`, `codex`, `gemini`, `cursor`, `devin`, `agy`, `cline`, `omp`, `mastracode`, `opencode`, `copilot`, `kimi`, `kiro`, `droid`, `amp`, `hermes`, `kilo`, `qodercli`, `qwen`, and `maki`).
 
 ---
 
@@ -253,62 +253,7 @@ Role: **session identity only**. Resume command (session-state table): `claude -
 
 **Live https://herdr.dev/docs/integrations/** Claude section matches the v0.8.2 tag (same `~/.claude` / `hooks/herdr-agent-state.sh` / `settings.json` sentences).
 
----
-
-## 9. What `herdr integration install grok` would write (not installed; `~/.grok` not opened)
-
-**Do not install. Do not list or open `~/.grok`.** Docs only.
-
-**v0.8.2 integrations.mdx** — section "Grok CLI":
-
-> The hook reports session identity through Grok's `SessionStart` hook while Grok CLI runs inside a Herdr pane. Grok state comes from Herdr's screen manifest detection.
-
-> Herdr uses `~/.grok` by default, or `GROK_HOME` when set. The Grok config directory must already exist. Grok merges every `hooks/*.json` file in that directory, so install writes a self-contained `hooks/herdr.json` with the Herdr `SessionStart` entry next to `hooks/herdr-agent-state.sh` (`hooks/herdr-agent-state.ps1` on Windows), and never edits other hook files. Uninstall removes exactly those two Herdr-owned files.
-
-Resolved Unix paths (default home; not verified on disk):
-
-| Write | Path | Notes |
-| --- | --- | --- |
-| Hook config | `~/.grok/hooks/herdr.json` | self-contained `SessionStart` entry; does not edit other `hooks/*.json` |
-| Hook script | `~/.grok/hooks/herdr-agent-state.sh` | Windows: `herdr-agent-state.ps1` |
-
-Role: **session identity only**; state remains screen manifest (`agents.mdx`: "Grok CLI | screen manifest | session").
-
-**0.8.2 CLI:** `grok` is in `herdr integration install` possible values. `herdr integration status`: `grok: not installed (~/.grok/hooks/herdr-agent-state.sh)` — status reports the **expected** script path; this worker did not open that path.
-
-**Live https://herdr.dev/docs/integrations/** Grok section matches the v0.8.2 tag (same `hooks/herdr.json` + `herdr-agent-state.sh`, never edits other hook files).
-
-Prerequisite: "The Grok config directory must already exist." Install will not create `~/.grok`.
-
----
-
-## 10. Grok resume command and min integration version — cannot be measured without installing
-
-**v0.8.2 session-state.mdx** — https://raw.githubusercontent.com/herdrdev/herdr/v0.8.2/docs/next/website/src/content/docs/session-state.mdx
-
-Native restore table row:
-
-> | Grok CLI | `1` | `grok --resume <id>` |
-
-Surrounding contract:
-
-> Herdr only resumes panes that reported a native session reference through a current official Herdr integration.
-
-> Unsupported, missing, invalid, duplicated, or stale session references restore as normal shells in the saved pane directory.
-
-**v0.8.2 integrations.mdx**
-
-> After Grok emits a session start event, Herdr can use the reported session id to resume the pane with `grok --resume <id>`.
-
-> Native session restore requires current Herdr integrations: … Grok CLI version `1` …
-
-**v0.8.2 CHANGELOG 0.8.0 Added**
-
-> Added Grok CLI session reporting and native restore with `grok --resume <id>`. (#1800, #1807, thanks @carlesso)
-
-**Cannot be measured on this machine without `herdr integration install grok`.** Status shows grok **not installed**. This worker did not install it. A grok pane after `server stop` would restore as a normal shell until a current grok integration (min version `1`) has reported a session id. Live https://herdr.dev/docs/session-state/ still lists the same Grok row (`1` / `grok --resume <id>`).
-
-Internal v0.8.2 inconsistency (not grok, but restore-table related): session-state table says Hermes Agent min version `2`; integrations.mdx prose says "Hermes Agent version `5`". Probes should not assume those two pages agree.
+Internal v0.8.2 inconsistency (restore-table related): session-state table says Hermes Agent min version `2`; integrations.mdx prose says "Hermes Agent version `5`". Probes should not assume those two pages agree.
 
 ---
 
@@ -368,8 +313,7 @@ Live pages were fetched 2026-09-09. They have moved past 0.8.2. Use the tag for 
 | `agent prompt --wait` | any lifecycle change in 5s or `agent_prompt_stalled` | live: observe `working` or `blocked` after ordered delayed-Enter; Codex-on-Windows delay grows with size; timeout includes submission; stalled does not prove no input sent |
 | Live handoff | "Plain `herdr update` and plain `herdr --remote workbox` use the normal restart/stop flow by default." | https://herdr.dev/docs/session-state/ : "Plain `herdr update` installs the new client and keeps endpoint-generation-1 servers running…" |
 | Devin install | "Devin integration installation is not currently supported on Windows." | live: Windows `%APPDATA%\devin` now documented as supported |
-| Grok / Claude install paths | as quoted in §8–§9 | **agree** with the tag |
-| Grok resume table | `1` / `grok --resume <id>` | **agree** |
+| Claude install paths | as quoted in §8 | **agree** with the tag |
 | `truncated: true` | changelog + schema only | still **absent** from the four live pages |
 
 v0.8.2 agent-skill.mdx already fails to pin the skill to the tag (it points at `master`). Changelog 0.8.2 Fixed: "The bundled and installable Herdr agent skill now matches this stable release's CLI and lifecycle behavior. (#2847)" — so `herdr --skill` on this binary, or the v0.8.2 blob, is the release-matched copy. Do not install from live herdr.dev / v0.9.0 / master.
@@ -380,7 +324,7 @@ v0.8.2 agent-skill.mdx already fails to pin the skill to the tag (it points at `
 
 | # | Claim | Tagged source | Probe |
 | --- | --- | --- | --- |
-| 1 | `done` = unseen idle; focus marks seen; CLI reads do not | automation + cli-reference + SKILL | sample `agent get` through a grok turn; focus once, leave unfocused once |
+| 1 | `done` = unseen idle; focus marks seen; CLI reads do not | automation + cli-reference + SKILL | sample `agent get` through an agent turn; focus once, leave unfocused once |
 | 2 | alt-screen idle read; `agent_not_idle` while working; file fallback | automation + changelog 0.8.0 | idle `agent read --lines 400`; same read while working |
 | 3 | `agent prompt` → `agent_blocked`, no send | automation + cli-reference + socket-api + changelog 0.8.2 | blocked Claude + prompt |
 | 4 | `agent start` waits for shells / interactive ready | changelog 0.8.2 (shells); automation (ready) | immediate start after `tab create` / `pane split` |
@@ -388,8 +332,6 @@ v0.8.2 agent-skill.mdx already fails to pin the skill to the tag (it points at `
 | 6 | `truncated: true` | changelog 0.8.0 + schema only | socket/JSON read envelope |
 | 7 | `workspace.move_block` / `workspace.reordered` / `pane.input.set` | socket-api + changelog | schema + events; CLI has pane input, not move-block |
 | 8 | claude install writes | integrations.mdx | read-only; do not install |
-| 9 | grok install writes `hooks/herdr.json` + `herdr-agent-state.sh` | integrations.mdx | read-only; do not install; do not open `~/.grok` |
-| 10 | grok `--resume` / min v1 | session-state + integrations + changelog 0.8.0 | **cannot measure without installing the grok integration** |
 | 11 | wait default `{idle,done,blocked}`; closed pane → `agent_not_running` | automation + wait --help; changelog 0.7.5 for close | omit `--until`; wait then close owned pane |
 
 ## Gaps
@@ -399,4 +341,4 @@ v0.8.2 agent-skill.mdx already fails to pin the skill to the tag (it points at `
 - `workspace.move_block` has no CLI in 0.8.2.
 - Bundled SKILL.md under-describes automatic alt-screen paging that automation.mdx claims.
 - Hermes min integration version disagrees between session-state (`2`) and integrations prose (`5`) **inside the v0.8.2 tag**.
-- This worker did not inspect hook-script bodies (would require install or reading `~/.grok` / rewriting `~/.claude/settings.json`). Paths above are documentation claims for live probes to treat as unread until an owner-approved install.
+- This worker did not inspect hook-script bodies (would require install or rewriting `~/.claude/settings.json`). Paths above are documentation claims for live probes to treat as unread until an owner-approved install.

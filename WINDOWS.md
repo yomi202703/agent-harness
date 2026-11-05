@@ -53,11 +53,7 @@ Windows実機でのHook command quotingとClaude/Codexプロセス探索は引�
 
 mac の常用ターミナルは WezTerm + herdr。harness 側の設定は不要。
 
-Windows デスクトップに常用ターミナルの写像は無い。Tabby とその自作2プラグイン
-(注意インジケータ・日本語 IME 二重入力の修正)は 2026-07-30 に完全撤去した
-(`docs/decisions/units/d-ah-20260730-037.md`)。プラグインの記録は
-`docs/archive/tabby-retirement-2026-07/` に凍結してある。Windows へ新規に配置する
-物はもう無い。
+Windows デスクトップに常用ターミナルの写像は無い。
 
 写像表の一次記述だった `skills/transplant/reference/windows.md` は transplant 退役で
 失われた(`docs/decisions/2026-07-23-four-skill-retirement.md`。必要なら git 履歴から

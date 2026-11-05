@@ -1,6 +1,0 @@
-HERDR_BIN_PATH=/opt/homebrew/bin/herdr
-HERDR_ENV=1
-HERDR_PANE_ID=w8T:pS
-HERDR_SOCKET_PATH=~/.config/herdr/herdr.sock
-HERDR_TAB_ID=w8T:tP
-HERDR_WORKSPACE_ID=w8T

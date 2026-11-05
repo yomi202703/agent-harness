@@ -655,11 +655,8 @@ Buckets:
 | `~/escape-test.md` | symlink | DISCARD | Symlink to `/etc/hosts`; security-test artifact; do not copy |
 | `~/.agents` | 52K | RECREATE | Mostly symlinks into `harness/agent-harness/skills`; recreate links after harness lands |
 | `~/.bridgespace` | 184K | DISCARD | Local bridge history DB; Mac-session local |
-| `~/.cmux` | 24K | DISCARD | Mac terminal multiplexer hooks; guest uses Herdr |
-| `~/.cmuxterm` | 86M | DISCARD | Agent turn-diff snapshots for Mac terminal; regenerable / machine-local |
 | `~/.consult-cockpit` | 84K | DISCARD | Local session state for a Mac UI |
 | `~/.terminal_garden` | 12K | DISCARD | Decorative terminal assets |
-| `~/.tabby-claude-state` | 448K / 112 cwd entries | DISCARD | Per-cwd Tabby state on Mac terminals |
 | `~/.chrome-devtools-axi` | 12K | DISCARD | Deliberate guest omission (`00-README`); reinstall on demand |
 | `~/.lavish-axi` | 8K | DISCARD | Deliberate guest omission |
 | `~/.gemini` | 1.7G | CLIENT-SIDE / DISCARD | Gemini/Antigravity IDE state; not fleet runtime. Do not transfer 1.7G |
@@ -714,7 +711,7 @@ Leave on Mac; agent must not rsync these to the guest:
 3. `~/preprocessed/` (default; company-derived regenerable outputs)
 4. `~/.no-mistakes/` (section 04 recreate)
 5. `~/.treehouse` non-firstmate pools (recreate)
-6. `~/.cmux`, `~/.cmuxterm`, `~/.bridgespace`, `~/.consult-cockpit`, `~/.terminal_garden`, `~/.tabby-claude-state`
+6. `~/.bridgespace`, `~/.consult-cockpit`, `~/.terminal_garden`
 7. `~/.chrome-devtools-axi`, `~/.lavish-axi`
 8. `~/.gemini`, `~/.gemini-chrome`, `~/.ivy-app-chrome`, `~/.cursor`
 9. `~/Applications`, `~/chrome-for-testing`, `~/mineru-test`, `~/transplant-bundle`, `~/ivy-e2e-sandbox`, `~/ivy-worktrees`
@@ -985,7 +982,6 @@ READY="$HOME/migration/manifests/GUEST_READY_FOR_AUTHORITY.txt"
   test -f "$HOME/AGENTS.md" && echo "agents_md_ok"
   command -v herdr && echo "herdr_ok"
   command -v claude && echo "claude_ok"
-  command -v grok && echo "grok_ok"
   tailscale status >/dev/null && echo "tailscale_ok"
   df -h "$HOME" | tail -1
   echo READY_OK
@@ -1292,7 +1288,7 @@ CHECKLIST="$HOME/migration/manifests/discard-review-$STAMP.txt"
   echo "preprocessed (843M company manuals / course OCR)?"
   echo ".gemini / .cursor / Applications / chrome-for-testing?"
   echo "mineru-test / transplant-bundle / ivy-e2e-sandbox?"
-  echo "cmuxterm / tabby-claude-state / bridgespace?"
+  echo "bridgespace?"
 } | tee "$CHECKLIST"
 echo "OWNER ACTION: edit $CHECKLIST and write final line: OWNER_ACK_DISCARD_OK"
 ```

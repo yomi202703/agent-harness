@@ -57,7 +57,6 @@ The two adopted source texts below remain byte-for-byte unchanged.
 | `skills/herdr-ops/scripts/tests/` | 19 / 341 | Eleven new guards consolidate G1-G8 and Part 2 Q2(a)'s separate hooks/startup, destructive ownership, review/admission, judged-commit, evidence and safe-smoke-root boundaries. Old fake CLI/helpers and scenario ledger are deleted. `smoke_live.py` stays as the separate real-process boundary smoke. |
 | `skills/grill-run/scripts/tests/` including `seats/` | 9 / 223 | Four new guards for the four approved guarantees, using real Git/queue/checkpoints and constructed external agent/seat/integration results. Every legacy case and fixture is deleted. Dispatch intent/result is persisted in the existing checkpoint; unknown dispatch is blocked, and a completed sweep stays bound to its judged head. |
 | `skills/codex-ops/scripts/tests/` | 1 / 53 | One dispatch guard for depth zero and unused tool closure, d-ah-20260930-134221 and d-ah-20261005-000855. Version/effort strings and repeated stream shapes are dropped. Runtime admission and `remeasure.py` remain. |
-| `skills/grok-ops/scripts/tests/` | 1 / 18 | One tool restriction/depth-zero guard, d-ah-20261005-112114. Version/effort and output-shape enumerations are dropped; runtime admission remains. |
 | `skills/leak-check/tests/` | 1 / 4, plus 7 shell suites | Two new guards for published-history/alias enumeration (d-ah-20261014-163212) and index-byte scanning (d-ah-20260730-033 and d-ah-20260807-002). The seven shell matrices and old cleanup unit tests are deleted. The separately admitted `no_writes.py` OS-boundary smoke stays; `run_all.sh` runs the new guards and that smoke. |
 | `skills/leak-check/scripts/tests/` | 1 / 7 | Unchanged and explicitly deferred to a controller follow-up lane by answer 9cbd2d3a6db04b799a3888198d687b08. This suite is outside the lane contract and remains an open item. Once that lane supplies evidence, the guard runner binds it automatically. |
 | `skills/deadcode/scripts/tests/` | 1 / 18 | Zero guards. Detector captures, search combinations and formatting expectations have no independently admitted ongoing guard obligation. Runtime scan refusals, coverage reporting and the no-delete behavior remain. |
@@ -101,7 +100,6 @@ with their existing evidence and only the supporting fixtures they use. The
 shared harness guard environment also isolates Claude configuration, as main's
 later farm tests do. These are retained guards, not new guarantees.
 
-Main's retirement of grok-ops stands, so its source-lane guard is not restored.
 Under d-ah-20261016-171129, the legacy route-list suite is deleted with the
 sunset, and the separate leak-check no-writes smoke drops the retired seat
 profile while retaining its allow-default and deny-default boundaries. The

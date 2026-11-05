@@ -1,6 +1,6 @@
 # Herdr API investigation report
 
-Pinned: **herdr 0.7.5** / **protocol 17** (Homebrew bottle, this machine). Brew stable is **0.8.2**. Grok CLI in live probes: **1.0.13** (`grok-1.0.13-mac`). Grok detection: **bundled manifest 2026.07.16.2** (remote 2026.07.16.1 ignored as older). Restarted after incident `research/probes/incident-2026-09-02-server-stop.md`. Created tabs `w8T:t4`–`t8` closed before this file; `w8T:p1` and `w8T:p2` were not touched.
+Pinned: **herdr 0.7.5** / **protocol 17** (Homebrew bottle, this machine). Brew stable is **0.8.2**. Restarted after incident `research/probes/incident-2026-09-02-server-stop.md`. Created tabs `w8T:t4`–`t8` closed before this file; `w8T:p1` and `w8T:p2` were not touched.
 
 This report is the planning input for a house `herdr` skill. It is not the skill.
 
@@ -14,11 +14,11 @@ What runs it: one Rust binary (`/opt/homebrew/opt/herdr/bin/herdr`, Apache-2.0 o
 
 State it keeps: layout (workspaces/tabs/panes/cwd/focus) in `session.json`; plugin registry; detection manifests under `~/.local/state/herdr/agent-detection/`; optional `[experimental] pane_history` (off by default — pane output can hold secrets). `agent_session` (kind `id`|`path`) is the broker for native resume. Config: `~/.config/herdr/config.toml` (this machine: `onboarding=false`, `ui.agent_panel_sort=priority`, gruvbox, sound on).
 
-What it cannot see: vendor transcripts (`~/.grok/sessions/<url-encoded-cwd>/<id>/chat_history.jsonl`, `~/.claude/projects/<dash-encoded-cwd>/<uuid>.jsonl`) — recoverable by **named path only**, never glob `~/.grok` (`auth.json` lives there). Grok 1.0.13 draws an alt-screen: `scroll.max_offset_from_bottom` stays 0; `agent read` / `pane read` is the current PTY frame, not a turn. No schema method returns a finished turn. Subprocess internals, tmux nested inside a pane (sees `tmux` as the process), and anything behind a VM without `HERDR_AGENT=` are invisible. There is **no `agent.stop`**.
+What it cannot see: vendor transcripts (`~/.claude/projects/<dash-encoded-cwd>/<uuid>.jsonl`) — recoverable by **named path only**. For an alt-screen agent `scroll.max_offset_from_bottom` stays 0; `agent read` / `pane read` is the current PTY frame, not a turn. No schema method returns a finished turn. Subprocess internals, tmux nested inside a pane (sees `tmux` as the process), and anything behind a VM without `HERDR_AGENT=` are invisible. There is **no `agent.stop`**.
 
 IDs: pane ID carries workspace, not tab — ask `pane get`. Env injected into every pane child: `HERDR_ENV=1`, `HERDR_PANE_ID`, `HERDR_TAB_ID`, `HERDR_WORKSPACE_ID`, `HERDR_SOCKET_PATH`. Live file write on probe-g1 confirmed those three IDs (`w8T:p7` / `w8T:t6` / `w8T`).
 
-Detach (client) keeps processes. Server stop kills processes and restores structure. Conversation resume is the **agent’s**, only if an official integration reported a session reference. This machine: claude v7, codex v6, opencode v9 installed. **Grok has no 0.7.5 integration.** Incident 2026-09-02: Claude panes resumed; grok came back as bare zsh. 0.8.0 added `herdr integration install grok` + `grok --resume <id>` (not installed here).
+Detach (client) keeps processes. Server stop kills processes and restores structure. Conversation resume is the **agent’s**, only if an official integration reported a session reference. This machine: claude v7, codex v6, opencode v9 installed. Incident 2026-09-02: Claude panes resumed.
 
 Detail: `research/workers/object-model.md`.
 
@@ -39,7 +39,7 @@ agent wait NAME --until working --timeout 15000      # delivery
 close only panes/tabs this run created
 ```
 
-CLI `agent start` returns after `interactive_ready` (~3.2 s grok on this run). Socket `agent.start` returns immediately with `launch_pending: true`; prompting then is `agent_not_ready`. Stay on CLI for spawn.
+CLI `agent start` returns after `interactive_ready` (~3.2 s on this run). Socket `agent.start` returns immediately with `launch_pending: true`; prompting then is `agent_not_ready`. Stay on CLI for spawn.
 
 Without `--until`, `agent wait` already matches `idle, done, or blocked` (0.7.5 `--help`). Those defaults are the trap. Scripts must pass `--until` explicitly. Delivery wait is **only** `--until working`. Settled-state wait (if you need it at all) is `--until idle --until blocked --until done`, then still wait on the file.
 
@@ -53,7 +53,7 @@ Without `--until`, `agent wait` already matches `idle, done, or blocked` (0.7.5 
 
 | code | When | Branch |
 |---|---|---|
-| `agent_pane_busy` | new pane not at shell, **or** pane already has an agent | retry vs occupied via `process-info` **name/argv0**, not substring `grok` (PATH contains `~/.grok/bin`) |
+| `agent_pane_busy` | new pane not at shell, **or** pane already has an agent | retry vs occupied via `process-info` **name/argv0**, not a substring match (PATH entries can contain the agent name) |
 | `agent_not_ready` | start not interactive, or blocked during startup | do not prompt |
 | `agent_not_found` | addressed by kind, or pane not recognised | rename / use pane id |
 | `agent_prompt_stalled` | no lifecycle change in 5 s after prompt from non-working | re-prompt once, then fail |
@@ -69,11 +69,11 @@ Without `--until`, `agent wait` already matches `idle, done, or blocked` (0.7.5 
 
 ### Live spawn / prompt / file (this run, n noted)
 
-Immediate `agent start` after `tab create --no-focus`: **0/3** `agent_pane_busy` (g1 255 ms, fg=`path_helper`+zsh; g2 80 ms, fg=`brew shellenv`; g3 104 ms). Success after retry: g1 attempt 2 at +3.75 s (CLI start 3.22 s); g3 attempt 3 at +3.82 s (start 3.19 s). g2 aborted by a false `occupied` match on PATH `~/.grok/bin`; delayed start once the shell was ready: exit 0 in 3.34 s. **3/3** eventually.
+Immediate `agent start` after `tab create --no-focus`: **0/3** `agent_pane_busy` (g1 255 ms, fg=`path_helper`+zsh; g2 80 ms, fg=`brew shellenv`; g3 104 ms). Success after retry: g1 attempt 2 at +3.75 s (CLI start 3.22 s); g3 attempt 3 at +3.82 s (start 3.19 s). g2 aborted by a false `occupied` match on a PATH entry; delayed start once the shell was ready: exit 0 in 3.34 s. **3/3** eventually.
 
 Prompt delivery n=3 on probe-g3: prompt exit 0 with result `idle` (n=1) or leftover `done` (n=2,3). `wait --until working` exit 0 all three (3.96 s, 0.14 s, 0.22 s). **Prompt exit 0 is not delivery.**
 
-Report file `grok-rpt-result.md`: appeared while `get` still `working` (~12.5 s). Then `wait --until idle --until blocked --until done` returned **done** in 4.66 s. Follow-up without focusing the pane: `get=idle`, `explain.matched_rule=osc_title_idle`. On 0.7.5, `done` is a turn-end flash, not the 0.8.2 “unseen idle until focused” object. `max_offset_from_bottom=0`. File held all 20 `PROBE_LINE_*` rows; pane read was the TUI frame.
+Report file: appeared while `get` still `working` (~12.5 s). Then `wait --until idle --until blocked --until done` returned **done** in 4.66 s. Follow-up without focusing the pane: `get=idle`, `explain.matched_rule=osc_title_idle`. On 0.7.5, `done` is a turn-end flash, not the 0.8.2 “unseen idle until focused” object. `max_offset_from_bottom=0`. File held all 20 `PROBE_LINE_*` rows; pane read was the TUI frame.
 
 ### Socket-only methods (31 schema + live `pane.graphics.stream`)
 
@@ -101,17 +101,17 @@ Detail: `research/workers/socket-only-methods.md`, `research/workers/cli-socket-
 
 ## C. Strengths and weaknesses
 
-Versus subprocess (`grok -p` / `claude -p` / `codex exec`), in-session subagents, tmux, and this machine’s `seats` skill.
+Versus subprocess (`claude -p` / `codex exec`), in-session subagents, tmux, and this machine’s `seats` skill.
 
 | Dimension | herdr 0.7.5 | subprocess | in-session subagents | tmux | seats |
 |---|---|---|---|---|---|
 | Start | `tab create` ~110 ms + `agent_pane_busy` race + ~3.2 s `interactive_ready` | process exec | one tool call | PTY, then you start the agent | `ThreadPoolExecutor`, no PTY, 1800 s timeout |
 | Completion | **file**, not idle/done | process exit | parent tool result (parent can be idle while children run) | you invent a signal | process exit + dest JSON + ledger |
 | Observability | live PTY, `explain`, events, sidebar | envelope on stdout | parent panel | bytes | per-seat file, no TUI |
-| Cost | TUI session (hooks/skills unless stripped) + orchestrator tokens | one request | shares parent context | free mux | ledger `cost_usd`; SuperGrok notional |
-| Failure | **blast radius = whole server** (incident: `server stop` killed every pane). False idle. Grok unreadability. Zero-arg leaves execute. | permission cancel; `--tools` void; `--json-schema` kills tools on 1.0.5 | attribution is the parent’s | that tmux server | hole = hole, never retry |
+| Cost | TUI session (hooks/skills unless stripped) + orchestrator tokens | one request | shares parent context | free mux | ledger `cost_usd` |
+| Failure | **blast radius = whole server** (incident: `server stop` killed every pane). False idle. Zero-arg leaves execute. | permission cancel; `--tools` void | attribution is the parent’s | that tmux server | hole = hole, never retry |
 | HITL | `blocked` is first-class | none (always-approve here) | parent session | attach and type; no blocked bit | **no stop point** |
-| Resume | detach free; server stop: Claude/Codex yes, **grok no** on 0.7.5 | none | dies with parent | PTY persist, no `agent_session` | `session_id` for audit, not `--resume` |
+| Resume | detach free; server stop: Claude/Codex yes | none | dies with parent | PTY persist, no `agent_session` | `session_id` for audit, not `--resume` |
 | Layout | native splits/tabs/names; `layout.apply` measured | dest directory | no pane | windows/panes, no agent object | withhold + worktrees |
 | Remote | `--remote`, named sessions | SSH then CLI | wherever the parent is | `tmux attach` | local subprocess |
 
@@ -119,7 +119,7 @@ Versus subprocess (`grok -p` / `claude -p` / `codex exec`), in-session subagents
 
 **herdr is a different shape, not a better seats:** a one-shot measurement panel with withhold, depth 0, and a ledger is seats. herdr adds spawn race, false idle, alt-screen unreadability, and a server-shaped blast radius without buying isolation.
 
-**Incident rows (C, D, E):** one worker’s shell is the whole instance. Containment is `--deny 'Bash(herdr server *)'` (and `update*`, `session stop*`, `workspace close*`, `pane zoom*`) **at `agent start`**, plus the same sentence in the brief, because a pattern deny blocks a shape not an intent. Zero-arg leaves (`server stop`, `pane zoom`, `tab create`, `workspace create`, `update`, `server reload-config`, `server update-agent-manifests`) **execute**. `--help` is the only contract lookup. Grok workers do not survive a server bounce on this binary (`died: server bounce`).
+**Incident rows (C, D, E):** one worker’s shell is the whole instance. Containment is `--deny 'Bash(herdr server *)'` (and `update*`, `session stop*`, `workspace close*`, `pane zoom*`) **at `agent start`**, plus the same sentence in the brief, because a pattern deny blocks a shape not an intent. Zero-arg leaves (`server stop`, `pane zoom`, `tab create`, `workspace create`, `update`, `server reload-config`, `server update-agent-manifests`) **execute**. `--help` is the only contract lookup.
 
 Detail: `research/workers/comparisons.md`.
 
@@ -131,17 +131,17 @@ Detail: `research/workers/comparisons.md`.
 
 | Signal | What it actually means | False-positive prone? |
 |---|---|---|
-| `agent_status` `working` | a rule or lifecycle report says busy | OSC spinner / title; can miss grok background work |
-| `idle` | a rule says ready, **or** known-agent no-match fallback | grok 1.0.13 with `◎ N command still running` / Task panel; `--until idle` after a successful turn **hangs** because `get` is `done` |
+| `agent_status` `working` | a rule or lifecycle report says busy | OSC spinner / title; can miss background work |
+| `idle` | a rule says ready, **or** known-agent no-match fallback | an agent still running background commands; `--until idle` after a successful turn **hangs** because `get` is `done` |
 | `done` | engine write at turn end (`get`); **no** manifest rule, **no** `PaneAgentState` member | **not** “task finished”. This run: file already on disk while still `working`; `done` then flipped to `idle` without focus. 0.8.2 docs redefine `done` as unseen-idle — **do not copy onto 0.7.5** |
 | `blocked` | visible approval/question UI matched | unusual new prompts fall back to idle (`default_known_agent_idle_fallback`) |
 | `unknown` | present but unclassified, or skip-state screen | not completion |
 | `wait` return | `get` matched `--until`; **not** explain | using it as “the brief is done” |
 | `events` `pane_agent_status_changed` | same field `wait` sees | same |
-| `process-info` | ground truth of the foreground process | substring `grok` matches PATH |
+| `process-info` | ground truth of the foreground process | a substring match on the agent name also matches PATH |
 | report **file** (tmp-then-rename) | worker finished the protocol | none, if the brief named the path and the worker’s last act is replace |
-| vendor transcript | recoverable by named path | not a completion signal; never glob `~/.grok` |
-| `agent read` / `pane read` | current frame | grok alt-screen; this run `max_offset=0` |
+| vendor transcript | recoverable by named path | not a completion signal |
+| `agent read` / `pane read` | current frame | alt-screen; this run `max_offset=0` |
 
 `explain` on probe-g1 after the file: `manifest_source=bundled`, `manifest_version=2026.07.16.2`, `matched_rule=osc_title_idle` prio 1100, warning about ignored remote 2026.07.16.1. Several rules can `matched:true`; the winner is highest priority.
 
@@ -165,7 +165,7 @@ The brief names an absolute path. Worker last act: write full bytes to `PATH.tmp
 
 ## E. What a script can enforce vs what needs judgment
 
-Mechanical (scripts): pin check; spawn retry on `agent_pane_busy` with process-info **name/argv0** discriminator (not `grep grok`); delivery `wait --until working`; report-file poll + blocked/died/timeout/protocol_violation; created-set cleanup; containment flags at `agent start`; budget (max panes, wall clock).
+Mechanical (scripts): pin check; spawn retry on `agent_pane_busy` with process-info **name/argv0** discriminator (not a substring grep); delivery `wait --until working`; report-file poll + blocked/died/timeout/protocol_violation; created-set cleanup; containment flags at `agent start`; budget (max panes, wall clock).
 
 Judgment (SKILL.md / human): whether to use herdr vs seats vs `-p`; what to put in the brief; what to do on `blocked` (show owner, never auto-approve); whether a `protocol_violation` worker should be re-prompted; upgrade re-measure.
 
@@ -176,14 +176,14 @@ Exact contracts: `research/workers/skill-shape.md` §2. Summary:
 | Script | Inputs | Exit 0 means | Must not |
 |---|---|---|---|
 | `pin_check.py` | optional `--expect-version 0.7.5 --expect-protocol 17` | client+server match pin, `compatible` | call `herdr --skill` (absent; after upgrade prints **upstream** skill) |
-| `spawn.py` | `--kind --name --created-file`, optional cwd/workspace/tab/split | CLI start returned, record appended | create a workspace; `--focus`; socket `agent.start`; substring-match `grok` in process-info |
+| `spawn.py` | `--kind --name --created-file`, optional cwd/workspace/tab/split | CLI start returned, record appended | create a workspace; `--focus`; socket `agent.start`; substring-match the agent name in process-info |
 | `deliver.py` | `--target --text/--text-file --timeout-ms 15000` | `working` observed after prompt | `--wait`; treat prompt exit 0 as ack |
-| `wait_report.py` | `--target --report --timeout-ms 900000 --hold-ms 3000` | named file exists | open `.tmp`; glob `~/.grok`; treat idle/done as success |
+| `wait_report.py` | `--target --report --timeout-ms 900000 --hold-ms 3000` | named file exists | open `.tmp`; treat idle/done as success |
 | `cleanup.py` | `--created-file` | created set closed or already gone | close anything not in the ledger; `workspace/session/server` stop; close `$HERDR_PANE_ID` |
 | `flags.py` | imported by spawn | argv after `--` | `--permission-mode`; a `--tools` list that can void |
 | `budget.py` | `--created-file --max-panes 6 --max-wall-s 900` | room to spawn | kill running workers (`agent.stop` does not exist) |
 
-Grok after `--`: `-m grok-4.7 --effort high --always-approve --disallowed-tools Agent` plus `--deny 'Bash(herdr server *)'` / `update*` / `session stop*` / `workspace close*` / `workspace create*` / `pane zoom*`. Claude equivalents **unmeasured**. Codex: no per-tool deny; sandbox only.
+Containment deny flags after `--` for Claude are **unmeasured**. Codex: no per-tool deny; sandbox only.
 
 Do **not** ship `wait_settled.py`. A script named after idle/done will be used as completion.
 
@@ -197,15 +197,13 @@ Priority-ordered TOML screen-scrape per agent, plus optional lifecycle authority
 
 Pipeline: foreground process → if lifecycle authority installed and reporting, skip screen (`screen_detection_skipped`) → else evaluate rules on the detection snapshot (bottom buffer + OSC) → highest priority match wins → known agent with no match: public docs say `idle` + `fallback_reason=default_known_agent_idle_fallback` (not re-probed as a live no-match pane this run).
 
-This machine integrations: Claude v7 and Codex v6 **session identity only** (hook action `session`; never `pane.report_agent`). OpenCode v9 reports state. Grok: screen only; no integration.
+This machine integrations: Claude v7 and Codex v6 **session identity only** (hook action `session`; never `pane.report_agent`). OpenCode v9 reports state.
 
-Grok remote 13 rules; bundled 14. Extra bundled rule is the background-work chip (manual: `background_work_chip_working` prio 1170) and **does not match** Grok 1.0.13 chrome `◆ 1 │ 129K / 500K`. That is trap B.
-
-`min_engine_version` is **not** 2 on all 19 (manual claim false): 14 at 1, 4 at 2, codex remote at 3; bundled grok 3.
+`min_engine_version` is **not** 2 on all 19 (manual claim false): 14 at 1, 4 at 2, codex remote at 3.
 
 Brittleness: manifests update independently of the binary (already did). An agent point release moves OSC titles (Claude Braille → `◐`). Nested tmux hides the agent. `HERDR_AGENT=` is the wrapper hint.
 
-Skill defense: `pin_check.py`; record `explain` JSON (`manifest_source`, `manifest_version`, `matched_rule`, `warning`) with every measurement; a canary pane that `explain`s a known idle grok/claude and fails if `matched_rule` / version drifts; never `server update-agent-manifests` from a worker. `pane read --source detection` + `explain` is the debug loop. `--source detection` is in the schema; 0.7.5 CLI `--help` now lists it (manual §4.6 “undocumented” is stale vs current `--help`).
+Skill defense: `pin_check.py`; record `explain` JSON (`manifest_source`, `manifest_version`, `matched_rule`, `warning`) with every measurement; a canary pane that `explain`s a known idle claude and fails if `matched_rule` / version drifts; never `server update-agent-manifests` from a worker. `pane read --source detection` + `explain` is the debug loop. `--source detection` is in the schema; 0.7.5 CLI `--help` now lists it (manual §4.6 “undocumented” is stale vs current `--help`).
 
 Detail: `research/workers/detection.md`.
 
@@ -217,18 +215,18 @@ Manual §9 plus what this run added. For each: what it would take.
 
 | Item | What it would take |
 |---|---|
-| **0.8.2 upgrade** | Install, `pin_check` fail-closed, re-derive method count, `done`/seen-unseen, spawn race (changelog claims `agent start` waits for shells), `agent_blocked`, alt-screen paged reads, grok `--resume` after `integration install grok`, `herdr --skill` vs house SKILL.md |
-| Codex as spawned kind | Same spawn-retry + file-protocol n≥3 as grok/claude |
+| **0.8.2 upgrade** | Install, `pin_check` fail-closed, re-derive method count, `done`/seen-unseen, spawn race (changelog claims `agent start` waits for shells), `agent_blocked`, alt-screen paged reads, `herdr --skill` vs house SKILL.md |
+| Codex as spawned kind | Same spawn-retry + file-protocol n≥3 as claude |
 | Long-lived `events.subscribe` stream | Keep the socket open, create a pane, capture pushed lines (this run closed after `subscription_started`) |
 | `layout.apply` with existing `tab_id` | Only on a tab you created and intend to destroy; confirm PTY kill |
 | `pane.focus` / `workspace.move` / `tab.move` / `window_title` | Low value; would steal operator UI |
 | `agent.view.set` | Mutates the shared sidebar; skip on a human session |
 | Graphics success path | Requires `[experimental].kitty_graphics = true`; do not flip on the owner’s config to probe |
 | `pane.send_input` vs `agent.prompt` on a live agent | High risk; n≥3 queue/interrupt |
-| Fan-out unprompted resume | Isolate: grok with subagents, **no** extra prompt, see if it returns to `working` when they finish (manual n=1 with a prompt already sent) |
+| Fan-out unprompted resume | Isolate: an agent with subagents, **no** extra prompt, see if it returns to `working` when they finish (manual n=1 with a prompt already sent) |
 | No-match pane | Known agent whose screen matches nothing; read `fallback_reason` |
 | Detection under load / tiny panes | Separate from the alt-screen **report** failure |
-| Post-start lost prompt | Unreproduced 18/18 grok + 5/5 claude (manual); cold first launch |
+| Post-start lost prompt | Unreproduced 23/23 (manual); cold first launch |
 | Remote server | `--remote` to a second host; not this machine |
 | Claude/codex deny-flag equivalents at `agent start --` | Read those CLIs’ contracts; do not invent |
 | `events.wait` timeout path | Wait for a status that will not happen; expect `timeout` |
@@ -261,7 +259,7 @@ Drop the current bullets, especially **“Never wait on `done`. It validates and
 
 **Do not copy from 0.8.2 onto 0.7.5:** seen/unseen `done`/`idle` definitions; “`--wait` is enough”; “file-output is a fallback after alt-screen read”; “wait until idle before prompting” (idle appears before `interactive_ready`).
 
-Registry: `targets = ["claude", "codex"]` so a grok orchestrator inside herdr still sees it.
+Registry: `targets = ["claude", "codex"]` so an orchestrator inside herdr still sees it.
 
 After the skill lands, stub or delete `harness/global/reference/herdr-manual.md` so there is one home.
 
@@ -280,19 +278,18 @@ Detail: `research/workers/skill-shape.md`.
 | CLI vs socket gap (31/32) | `research/workers/cli-socket-gap.md` | read |
 | Incident `server stop` | `research/probes/incident-2026-09-02-server-stop.md` | measured |
 | Spawn 0/3 immediate busy; retry success | `research/probes/live/spawn-retry.json`, `followup.json` | measured |
-| False occupied via PATH `~/.grok/bin` | `spawn-retry.json` probe-g2 attempt 1 | measured |
+| False occupied via a PATH entry | `spawn-retry.json` probe-g2 attempt 1 | measured |
 | Prompt exit 0 ≠ delivery, n=3 | `research/probes/live/live-results.json` `delivery_n3` | measured |
-| File while still working; then get=done; later idle without focus | `live-results.json`, `grok-rpt-result.md`, `followup.json` | measured |
-| Grok alt-screen `max_offset=0` | `live-results.json` `scroll` | measured |
+| File while still working; then get=done; later idle without focus | `live-results.json`, `followup.json` | measured |
+| Alt-screen `max_offset=0` | `live-results.json` `scroll` | measured |
 | `layout.export/apply/set_split_ratio` | `live-results.json` | measured |
 | `events.subscribe` dotted vs underscored | `live-results.json` | measured |
 | `events.wait` pane-status only; matches current idle | `research/probes/live/events-wait.json` | measured |
 | `plugin.list` empty; graphics `feature_disabled`; `popup_not_open` | `live-results.json` | measured |
 | `pane.send_input` lost on unready shell | `live-results.json` + `followup.json` p4 read | measured |
-| Integrations claude v7 / codex v6 / opencode v9; no grok | `research/probes/live/integration-status.txt` | measured |
+| Integrations claude v7 / codex v6 / opencode v9 | `research/probes/live/integration-status.txt` | measured |
 | Claude hook session-only | `research/probes/docs/herdr-agent-state.sh` | read |
 | 19 manifests, 105 rules, 0 `done` rules | `research/workers/detection.md` | measured (two count routes) |
-| Grok bundled 2026.07.16.2 vs remote 2026.07.16.1 | `followup.json` explain; `detection-status.toml` | measured |
 | Object model | `research/workers/object-model.md` | read |
 | Manual claims C001–C189 | `research/workers/manual-claims.md` | read |
 | Comparisons | `research/workers/comparisons.md` | inferred from primary sources |
@@ -312,7 +309,7 @@ Full numbered extract: `research/workers/manual-claims.md` (C001–C189 plus G00
 |---|---|---|
 | C005 / C010 / G003 | `done` never emitted; never wait on `done`; wait idle only | **refuted** (2026-09-01 and this run). CLAUDE.md still asserts it. |
 | C027 | bare leaf prints usage exit 2 | **refuted** for zero-arg leaves (incident) |
-| C012 / C014 | idle/done ≠ task done; file is the report channel | **confirmed** this run (file while `working`; grok alt-screen) |
+| C012 / C014 | idle/done ≠ task done; file is the report channel | **confirmed** this run (file while `working`; alt-screen) |
 | C017–C019 | split/tab-create race, `agent_pane_busy`, retry | **confirmed** n=3 immediate fail; process-info discriminator needs name not substring |
 | C020 | prompt exit 0 ≠ delivery | **confirmed** n=3 |
 | C021 | socket `agent.start` does not wait | **unmeasured this run**; §8 1/1 stands |
@@ -334,6 +331,6 @@ Everything else in C001–C189: treat the worker file’s `§8-confirmed` / `sch
 - Codex spawn, socket `agent.start` re-measure, long-lived event stream, `layout.apply` replace-tab, graphics enabled path, `agent.view.set`, fan-out unprompted resume, live no-match fallback pane, remote, Claude/codex deny flags: see §G.
 - Three document workers (`cli-socket-gap`, `socket-only-methods`, `detection`) wrote their files; this report prefers live probes where those workers still said “schema-only” (`events.wait` success, `layout.set_split_ratio`, `pane.send_input` loss).
 - 0.8.2 was **not** installed. Public changelog and skill were read, not executed.
-- No second timing route beyond spawn n=3 + delivery n=3 + one file-protocol grok. Manual’s 2026-09-01 tables remain the larger n for wait-idle hang and background-work chip.
+- No second timing route beyond spawn n=3 + delivery n=3 + one file-protocol run. Manual’s 2026-09-01 tables remain the larger n for wait-idle hang and background-work chip.
 
 Cleanup: tabs `w8T:t4`–`t8` closed (`tab.close` ok). Remaining in `w8T`: `t1`/`p1` (pre-existing Claude, not ours) and `t2`/`p2` (this orchestrator).

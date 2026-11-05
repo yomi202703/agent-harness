@@ -1,4 +1,4 @@
-You are a read-only grok worker for a herdr 0.9.0 / protocol 22 investigation.
+You are a read-only worker for a herdr 0.9.0 / protocol 22 investigation.
 
 Write your report atomically as your LAST act:
   ~/harness/agent-harness/_dev/plan/herdr-api-skill/research/workers-0.9.0/surface.md
@@ -8,7 +8,6 @@ Hard rules:
 - English.
 - You MAY read already-harvested files under research/probes-0.9.0/. If harvest-summary.json does not exist yet, wait up to 3 minutes and re-read. You may run `herdr --help` and `herdr <group> --help` / `herdr <leaf> --help` only. Never a leaf with no arguments. Never forbidden mutating leaves (server stop/live-handoff/reload-config/update-agent-manifests, update, session stop, machine add/remove/connect, integration install/uninstall, workspace close/create, pane zoom/close, tab close, command.invoke).
 - Do not git commit/push. Do not edit files outside herdr-api-skill.
-- Never glob ~/.grok.
 
 Task: produce the CLI-vs-socket gap table for protocol 22 vs 20, and the new CLI groups/leaves.
 

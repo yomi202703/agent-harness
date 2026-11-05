@@ -1,4 +1,4 @@
-You are a read-only grok worker for a herdr 0.9.0 / protocol 22 investigation.
+You are a read-only worker for a herdr 0.9.0 / protocol 22 investigation.
 
 Write your report atomically as your LAST act:
   ~/harness/agent-harness/_dev/plan/herdr-api-skill/research/workers-0.9.0/public-docs.md
@@ -8,9 +8,9 @@ Hard rules:
 - English.
 - Do not run herdr except `--help` on groups/leaves. Never a leaf with no arguments. Never install/uninstall integrations. Never server stop/update/machine add/remove/connect.
 - Do not git commit/push. Do not edit files outside the herdr-api-skill directory.
-- Never read or list credential files. Do not glob ~/.grok (auth.json lives there). Named files only.
+- Never read or list credential files. Named files only.
 
-Task: cite the v0.9.0 public docs (exact URLs) for orchestrator-relevant claims, including what `herdr integration install grok` / `install claude` would write (read-only; do NOT install), multi-client (#3526), and `herdr machine` (#3670).
+Task: cite the v0.9.0 public docs (exact URLs) for orchestrator-relevant claims, including what `herdr integration install claude` would write (read-only; do NOT install), multi-client (#3526), and `herdr machine` (#3670).
 
 Primary sources (prefer the tagged raw files):
 
@@ -41,8 +41,6 @@ Extract, with exact URL + quoted sentence:
 6. `workspace close --group` / `workspace_group_close_required`.
 7. `--no-session` removed.
 8. What `integration install claude` writes (paths + settings.json).
-9. What `integration install grok` writes (hooks/herdr.json + herdr-agent-state.sh). Do not open ~/.grok.
-10. Grok resume command and min integration version. State that grok resume cannot be measured without installing the integration.
 11. `herdr machine`: machine-scoped IDs? Does selecting a machine retarget CLI in an existing pane? HERDR_* env additions (HERDR_BIN_PATH).
 12. Multi-client: independent workspace/tab views; IDs still server-scoped.
 13. `agent wait` default --until set; `agent wait` on closed pane → agent_not_running.

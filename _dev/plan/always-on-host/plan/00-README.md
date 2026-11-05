@@ -44,7 +44,7 @@ Android phone become clients. The MacBook remains a complete fallback workstatio
 │        └─ Ubuntu LTS guest "agent-fleet"
 │             ├─ Tailscale                                        ← normal entrance
 │             ├─ Herdr server (agent multiplexer)
-│             ├─ claude / grok / gh / treehouse / no-mistakes
+│             ├─ claude / gh / treehouse / no-mistakes
 │             └─ bare git repos for the PII line
 │
 ├ MacBook Air  ── client, and full fallback workstation
@@ -62,7 +62,7 @@ Sections are strictly ordered. Do not start a section until the previous one's v
 | 03 | Linux guest toolchain + auth | All three CLIs authenticated; Herdr server survives a guest reboot |
 | 04 | Moving the work across | 14 worktrees valid, PII repos round-trip, `bin/fm-session-start.sh` exits 0 |
 | 05 | Clients, phone, absence drills | All five acceptance drills pass |
-| 06 | Agent persona layer (`~/.claude` + agent-harness) | Skill library resolves through recreated symlinks; every configured hook runs without a dead Tabby or axi path; recall MCP registered; PII skill locals present on the guest and on no public remote |
+| 06 | Agent persona layer (`~/.claude` + agent-harness) | Skill library resolves through recreated symlinks; every configured hook runs without a dead axi path; recall MCP registered; PII skill locals present on the guest and on no public remote |
 | 07 | Shell, terminal, toolchain config | A fresh login shell starts clean; every intended tool on PATH; no API key readable outside a mode-600 file; git identity correct |
 | 08 | Untracked data, discard list, cutover | s08 manifest checksums match; V8.1-V8.5 pass; the guest is authoritative and the MacBook is still a working fallback |
 
@@ -123,7 +123,7 @@ Every section marks these `OWNER ACTION`. Count them with `grep -n "OWNER ACTION
 a run; the set grows as sections are added. The four categories:
 
 - BIOS/UEFI. Enabling "Restore on AC Power Loss" is section 01 and cannot be automated.
-- Browser logins. Claude Code, Grok, GitHub, and Tailscale all need a browser somewhere. The
+- Browser logins. Claude Code, GitHub, and Tailscale all need a browser somewhere. The
   server has none. Each is a paste-the-URL / paste-the-code flow.
 - Physical acts. Pulling the power cord for the drill in section 05. Plugging in a smart plug.
 - Buying things. The smart plug, and the wattmeter if you want the real electricity figure.
@@ -144,8 +144,7 @@ Not installed on the guest, on purpose:
 - WSL2. Rejected: it cannot start from session 0, so unattended boot requires auto-login with a
   plaintext password in the registry.
 
-Section 06 removes the SessionStart hooks that called the two axi tools, and removes Tabby status
-hooks (owner moved to WezTerm). Do not re-add them to satisfy a copied Mac `settings.json`.
+Section 06 removes the SessionStart hooks that called the two axi tools. Do not re-add them to satisfy a copied Mac `settings.json`.
 
 ## The SSH key does not exist yet
 
@@ -165,13 +164,10 @@ everything on it, from a laptop that leaves the country, so a passphrase-less pr
 file means whoever takes the laptop takes the fleet. The keychain makes the passphrase a
 one-time cost rather than a daily one.
 
-## Two configuration changes that are not migration
+## A configuration change that is not migration
 
-Both are in section 04 but are worth doing regardless of this project.
+It is in section 04 but is worth doing regardless of this project.
 
-- `config/crew-harness` is currently unset, which silently makes every worker run on claude. The
-  owner's own notes say grok is effectively unlimited and the Claude weekly window is the scarce
-  resource. Set it to grok.
 - `no-mistakes` is wired into nine repositories but has only ever run in three. Re-initialise the
   three that matter, not all nine.
 
@@ -235,7 +231,7 @@ State these plainly rather than discovering them later.
 - If Windows itself will not boot, nothing recovers until the owner is home.
 - Herdr is four months old and at 0.x. A version upgrade can require stopping the server, which
   kills the panes. There is no multi-week uptime guarantee from the vendor.
-- `no-mistakes` can only drive claude or codex, not grok, so its review step consumes the scarce
+- `no-mistakes` can only drive claude or codex, so its review step consumes the scarce
   Claude quota. Consider pinning it to codex.
 - Windows 11 Home cannot defer update restarts beyond a 35-day pause. A forced restart while the
   owner is abroad will interrupt running agents; the machine recovers, the in-flight work does not.

@@ -1,10 +1,10 @@
-# plan: Kun Chen ADE の agent 管理層吸収(cmux 置換)
+# plan: Kun Chen ADE の agent 管理層吸収
 
 出自: superpowers:brainstorming セッション(2026-07-23)。対象は Kun Chen(ex-Meta L8)の動画「L8 Principal's Agentic Dev Environment From Scratch」(youtube 5N-okeDdIuI)と彼の公開 repo 群。字幕全文 + firstmate/herdr README を一次情報として確認済み。
 
 ## 目的(生まれる、目に見える変化)
 
-cmux 運用の2痛みを機構で消す:
+端末運用の2痛みを機構で消す:
 
 - 各 agent が何の作業をしているか見えない ── Herdr のサイドパネルが working / blocked / done を harness 非依存で常時表示し、全ペインを自分でポーリングする作業を消す。
 - 複数体の agent を自分で同時管理し続ける認知負荷 ── firstmate の captain-and-crew で、話す相手を captain 1体に固定する。crewmate の起動・監視・回収は firstmate が bash watcher で行い、人間の仕事から外す。
@@ -13,15 +13,14 @@ owner の立場: 彼の環境設計(ADE 系譜)は top standard であり、自�
 
 ## 決まったこと(brainstorming 決着)
 
-- 吸収戦略 = agent 管理層を先行。Herdr + firstmate + treehouse + no-mistakes を今の環境に載せ cmux を置換。Nix 化は動いてから判断。
+- 吸収戦略 = agent 管理層を先行。Herdr + firstmate + treehouse + no-mistakes を今の環境に載せる。Nix 化は動いてから判断。
 - firstmate の位置づけ = 開発作業の主入口。コードを書く/出荷する作業は captain 経由に全面移行。catchup・stream・zeitgeist 等の非開発 flow は既存 ~/.claude harness に残す。orchestrate skill は残置するが開発では firstmate 優先。
-- 端末基盤 = WezTerm へ切替(導入済み・彼の公開 files repo の wezterm.lua を下敷きに最小構成)。owner の現用端末は cmux のみで Tabby 常用はなかった。
-- cmux = 当面残置。firstmate 経由の実運用が2週間安定したら引退し decisions に記録。
+- 端末基盤 = WezTerm へ切替(導入済み・彼の公開 files repo の wezterm.lua を下敷きに最小構成)。
 
 ## アーキテクチャ(5層・彼の構成そのまま)
 
 - 端末: WezTerm。フレームレス・Lua 設定。
-- 多重化: Herdr(brew install herdr・Rust 製 agent multiplexer)。各 agent に実ペイン、状態をサイドパネル表示、detach しても agent 生存、SSH reattach 可。cmux の直接置換。
+- 多重化: Herdr(brew install herdr・Rust 製 agent multiplexer)。各 agent に実ペイン、状態をサイドパネル表示、detach しても agent 生存、SSH reattach 可。
 - captain: firstmate(agent distro。git clone + gh auth login + そのディレクトリで Claude Code 起動、AGENTS.md が接収)。project mode は no-mistakes / direct-PR / local-only + 任意 +yolo。
 - 隔離: treehouse。crewmate ごとに使い捨て git worktree。
 - 品質ゲート: no-mistakes。merge/PR 前に別コンテキストの adversarial review + テスト実行。
@@ -34,7 +33,6 @@ owner の立場: 彼の環境設計(ADE 系譜)は top standard であり、自�
 - Agent model policy(subagent は opus/sonnet 固定・Fable NG)を crewmate にも適用する。firstmate の spawn 規約でモデル指定できるか確認し、できなければ settings 側で固定。
 - 非開発 flow(catchup / stream / zeitgeist / personal-ops ほか)の動線を壊さない。~/.claude harness はそのまま。
 - 彼の AGENTS.md 規則の CLAUDE.md への反映は提案ベース(owner 承認後に編集し decisions に記録)。
-- cmux は検収完了まで消さない。
 
 ## 受け入れ基準(目に見える形)
 
@@ -47,14 +45,14 @@ owner の立場: 彼の環境設計(ADE 系譜)は top standard であり、自�
 
 ## 段階(粗い骨子 ── 実装 plan は writing-plans で詳細化)
 
-- Phase 1: 土台 ── WezTerm 設定(彼の files repo を下敷き)+ Herdr 導入 + tmux 互換キーバインド。cmux と並走。
+- Phase 1: 土台 ── WezTerm 設定(彼の files repo を下敷き)+ Herdr 導入 + tmux 互換キーバインド。
 - Phase 2: firstmate ── clone + gh auth 確認 + Claude Code で captain 起動。herdr backend 設定。treehouse 導入。model 固定の確認。
 - Phase 3: 品質ゲート ── no-mistakes 導入。leak-check hooks との実行順検証。パイロット repo で「検知 → 修正」を1周。
-- Phase 4: 検収と引退 ── 受け入れ基準の全数確認。2週間安定後に cmux 引退を decisions に記録。
+- Phase 4: 検収と引退 ── 受け入れ基準の全数確認。
 
 ## repo 作成後のドキュメントへ記載する内容(plan の作業項目ではない)
 
-- 異種 harness crewmate の可能性: firstmate は Grok / Pi / Codex / OpenCode も crewmate にできる(Grok は co-primary 推奨)。定額 plan の CLI を crewmate に混ぜれば quota をそちらへ逃がして頭数を増やせる。経路は tmux/Herdr のペイン操縦(send-keys / capture-pane / Herdr socket API)・非対話モード(-p / exec 相当)・ACP(acpx)。owner は現時点で Grok 定額 plan 未加入のため未検証、加入時に試す。認証は事前の手動 login が前提。
+- 異種 harness crewmate の可能性: firstmate は Pi / Codex / OpenCode も crewmate にできる。定額 plan の CLI を crewmate に混ぜれば quota をそちらへ逃がして頭数を増やせる。経路は tmux/Herdr のペイン操縦(send-keys / capture-pane / Herdr socket API)・非対話モード(-p / exec 相当)・ACP(acpx)。認証は事前の手動 login が前提。
 
 ## 後段バックログ(今回やらない・順応の続き ── 上の段階番号とは別物)
 

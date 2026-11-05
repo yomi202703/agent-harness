@@ -11,7 +11,7 @@
 │   │    └─ Riot は Vanguard により Linux 不可。Windows 置き換えは選択肢から除外
 │   ├─ VirtualBox に Linux VM。VBoxAutostart で起動時に自動立ち上げ
 │   │    └─ Pro / Hyper-V は当面不要。Home のまま無料で組む
-│   └─ VM の中に Herdr サーバー + claude + grok + treehouse + no-mistakes
+│   └─ VM の中に Herdr サーバー + claude + treehouse + no-mistakes
 │
 ├ 経路  Tailscale
 │   ├─ Windows 本体（OpenSSH Server を有効化。VM が落ちた時の入口）
@@ -84,7 +84,6 @@ npm i -g gh-axi tasks-axi quota-axi
 
 - [ ] claude: `claude` を実行し、表示される URL を手元のブラウザで開いてコードを貼る
       `setup-token` は使わない。遠隔操作が張れなくなる
-- [ ] grok: `grok login --device-auth`
 - [ ] gh: 装置コード方式、または `GH_TOKEN`
 - [ ] `loginctl enable-linger $USER`（no-mistakes のデーモンがログアウトで死ぬのを防ぐ）
 
@@ -104,7 +103,6 @@ npm i -g gh-axi tasks-axi quota-axi
       現在9本繋がっているが、実際に走行があったのは agent-harness / firstmate / fm-pilot の3本。
       3本に絞ってよい。各 repo の git config に macOS 絶対パスが埋まっているため、全て貼り直しになる
 - [ ] `config/backend` は `herdr` のまま
-- [ ] `config/crew-harness` に grok を設定する（captain.md の方針が未実装のため）
 
 確認: `bin/fm-session-start.sh` が最後まで通ること。
 
@@ -155,6 +153,6 @@ npm i -g gh-axi tasks-axi quota-axi
 ## 未解決のまま残るもの
 
 - Herdr は公開4か月の 0.x。数週間の連続稼働の実績がない。版上げでペインが死ぬ場合がある
-- no-mistakes のレビュー役は claude か codex のみ。grok が選べず、Claude の週次上限を消費する
+- no-mistakes のレビュー役は claude か codex のみ。Claude の週次上限を消費する
 - 未コミットの変更はホストが死ぬと取り出せない
 - Windows 自体が起動不能になった場合、帰宅まで復旧できない

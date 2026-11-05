@@ -1,6 +1,6 @@
 # Surface delta 20 → 22 (harvest)
 
-Pinned: herdr 0.9.0 / protocol 22. Client and server compatible (`restart_needed: false`, `endpoint_compatible: true`). Grok CLI **1.0.24** (`grok 1.0.24 (68e414c661e3)`). Claude Code **2.1.266**. Measured 2026-09-09 via `research/probes-0.9.0/harvest.py` (`--help` only for contract lookup). Baseline: herdr 0.8.2 / protocol 20 (`research/probes-0.8.2/`, `REPORT-0.8.2.md` §1).
+Pinned: herdr 0.9.0 / protocol 22. Client and server compatible (`restart_needed: false`, `endpoint_compatible: true`). Claude Code **2.1.266**. Measured 2026-09-09 via `research/probes-0.9.0/harvest.py` (`--help` only for contract lookup). Baseline: herdr 0.8.2 / protocol 20 (`research/probes-0.8.2/`, `REPORT-0.8.2.md` §1).
 
 ## Conclusion
 

@@ -1,10 +1,10 @@
 # Surface delta 17 → 20 (harvest)
 
-Pinned: herdr 0.8.2 / protocol 20. Client and server compatible. Grok CLI **1.0.24** (`grok-1.0.24-mac`). Claude Code **2.1.266**. Grok detection still **bundled 2026.07.16.2** (remote 2026.07.16.1 ignored). Claude remote manifest **2026.09.04.1**. Qwen remote **2026.08.14.1**. Measured 2026-09-09 via `research/probes-0.8.2/harvest.py` ( `--help` only for contract lookup).
+Pinned: herdr 0.8.2 / protocol 20. Client and server compatible. Claude Code **2.1.266**. Claude remote manifest **2026.09.04.1**. Qwen remote **2026.08.14.1**. Measured 2026-09-09 via `research/probes-0.8.2/harvest.py` ( `--help` only for contract lookup).
 
 ## Conclusion
 
-Protocol 20 adds two schema methods (`pane.input.set`, `workspace.move_block`) and still accepts live `pane.graphics.stream` (schema 91, server 92). The CLI gained a `plugin` group, a `terminal` group (`title set/clear` covers the old socket-only window-title methods), and `herdr pane input`. `workspace.move` / `workspace.move_block` remain socket-only. `agent wait` default `--until` is still idle/done/blocked. `agent read` `--help` still does not mention `truncated`. `agent prompt --help` now documents `agent_blocked`. Integrations: claude v7<v8, codex v6<v8, opencode v9<v10, grok not installed. Events keep the dotted-subscribe vs underscored-wait split; `workspace.reordered` is a subscribe type.
+Protocol 20 adds two schema methods (`pane.input.set`, `workspace.move_block`) and still accepts live `pane.graphics.stream` (schema 91, server 92). The CLI gained a `plugin` group, a `terminal` group (`title set/clear` covers the old socket-only window-title methods), and `herdr pane input`. `workspace.move` / `workspace.move_block` remain socket-only. `agent wait` default `--until` is still idle/done/blocked. `agent read` `--help` still does not mention `truncated`. `agent prompt --help` now documents `agent_blocked`. Integrations: claude v7<v8, codex v6<v8, opencode v9<v10. Events keep the dotted-subscribe vs underscored-wait split; `workspace.reordered` is a subscribe type.
 
 ## Methods
 
@@ -27,7 +27,7 @@ From `herdr --help` and group `--help` (`harvest-summary.json`):
 - **`herdr terminal`**: attach, session control/observe, title set/clear. `terminal title set/clear` is the CLI for `client.window_title.*`.
 - **`herdr pane input`**: `--right-click herdr|pane` [PANE_ID]. Maps to `pane.input.set`.
 - **`herdr workspace`**: still no `move` / `move-block` leaves. `workspace.move` and `workspace.move_block` are socket-only.
-- **`herdr integration install`** possible values now include `qwen`, `antigravity-cli`, `grok` (absent on 0.7.5).
+- **`herdr integration install`** possible values now include `qwen`, `antigravity-cli` (absent on 0.7.5).
 - **`herdr agent start --kind`** includes `qwen` (and `maki`). Live herdr.dev automation page also lists `muse`; this 0.8.2 binary `--help` does not.
 - `agent attach` is present (was on 0.7.5 too).
 
@@ -66,13 +66,11 @@ Subscribe expected types (from underscored error) include `workspace.reordered` 
 - claude: outdated (v7 < v8) `~/.claude/hooks/herdr-agent-state.sh`
 - codex: outdated (v6 < v8) `~/.codex/herdr-agent-state.sh`
 - opencode: outdated (v9 < v10) `~/.config/opencode/plugins/herdr-agent-state.js`
-- grok: not installed (`~/.grok/hooks/herdr-agent-state.sh`)
 
-`herdr integration install --help` targets: pi, omp, claude, codex, copilot, devin, droid, kimi, opencode, kilo, hermes, qodercli, qwen, cursor, mastracode, antigravity-cli, grok.
+`herdr integration install --help` targets: pi, omp, claude, codex, copilot, devin, droid, kimi, opencode, kilo, hermes, qodercli, qwen, cursor, mastracode, antigravity-cli.
 
 What install would write (v0.8.2 integrations.mdx, not executed):
 
 - **claude**: writes `~/.claude/hooks/herdr-agent-state.sh` and updates `settings.json` hook entries. Session identity only; state from screen.
-- **grok**: writes `~/.grok/hooks/herdr.json` (SessionStart) and `~/.grok/hooks/herdr-agent-state.sh`; never edits other hook files. Resume `grok --resume <id>`, min integration version 1. **Not measured: grok is not installed and this run did not install it.**
 
 File: `cli/integration-status.txt`, `cli/integration-install-help.txt`, `docs/integrations.mdx`.

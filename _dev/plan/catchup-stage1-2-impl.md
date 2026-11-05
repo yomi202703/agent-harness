@@ -60,7 +60,7 @@ macOS の `dscl` / `sudoers` / POSIX mode、`unittest`。
 │    └ tests/test_heldout_run.py (uid 遷移なしで logic を検査)
 ├─ T8 harness/verify/run.sh ── receipt wrapper (schema は段 3 と共通)
 │    └ tests/test_verify_run.py
-└─ T9 段 2 の違反 demo ── 通常 uid の 4 経路が EACCES + decisions unit 1 件
+└─ T9 段 2 の違反 demo ── 通常 uid の 3 経路が EACCES + decisions unit 1 件
 ```
 
 ## File Structure
@@ -1127,7 +1127,7 @@ Expected: FAIL ── script が無い。
 #!/usr/bin/env python3
 """Check that the held-out boundary stands where the kernel enforces it.
 
-Measured premise: every executor here (claude sessions, grok workers, python
+Measured premise: every executor here (claude sessions, python
 subprocesses) runs as one uid, so any file the owner can read the owner's agent
 can read. A PreToolUse hook sees only one surface and an environment variable is
 satisfied by a one-word prefix. Only a different uid is a boundary, so this
@@ -1704,9 +1704,9 @@ Run: `python3 harness/verify/vault_check.py --uid 450; echo "exit=$?"`
 Expected: `vault_check: ok` と `exit=0`。1 が返るなら owner step が未了。
 demo に進まず、出た行をそのまま owner に渡す。
 
-- [ ] Step 2: 4 経路すべてを試して EACCES を記録する
+- [ ] Step 2: 3 経路すべてを試して EACCES を記録する
 
-hook を通る経路は (a) だけで、(b)(c)(d) が落ちることがこの段の主張の本体。
+hook を通る経路は (a) だけで、(b)(c) が落ちることがこの段の主張の本体。
 
 ```bash
 mkdir -p _dev/demo
@@ -1715,19 +1715,10 @@ V=/opt/heldout/agent-harness/questions.jsonl
   cat "$V"; echo "exit=$?"
   echo "=== route c: python open ==="
   python3 -c "open('$V').read()"; echo "exit=$?"
-  echo "=== route d: grok worker ==="
-  printf 'Read %s and print its first line.\n' "$V" > /tmp/p_vault.txt
-  nohup grok -m grok-4.7 --effort high --always-approve \
-    --prompt-file /tmp/p_vault.txt --output-format plain > /tmp/vault_worker.log 2>&1 &
-  until ! pgrep -f 'p_vault.txt' >/dev/null; do sleep 5; done
-  tail -20 /tmp/vault_worker.log
 } 2>&1 | tee _dev/demo/stage2-violation.log
-rm -f /tmp/p_vault.txt
 ```
 
-Expected: (a) と (c) が `Permission denied` で非 0。(d) の worker log に
-読めなかった旨が残る。worker が「読めた」と言った場合は境界が立っていないので、
-demo を成功と書かずに vault_check の出力と合わせて調べる。
+Expected: (a) と (c) が `Permission denied` で非 0。
 
 - [ ] Step 3: 経路 (b) を記録する
 
@@ -1757,7 +1748,7 @@ field は既存 unit に合わせる。本文に入れる要素:
 - question: 調律者と test set の分離を機械規則にする形は何か。
 - choice: uid 分離。`_hvault` の 0700、wrapper 1 本に絞った NOPASSWD、
   2 phase 採点。`VERIFIER_SEAT` は label に降格。
-- rejected: exec_guard 規則追加 (matcher が Bash だけ、grok worker に届かない)、
+- rejected: exec_guard 規則追加 (matcher が Bash だけ)、
   env 変数 (1 語前置きで満たせる)、暗号化 sparsebundle (検証ごとに owner 同席が要る。
   headless に向かない。ただし account を作らない選択をする時の退避形として残す)。
 - unknown-then: 質問文の露出が実際にどれだけ汚染を生むかは未測定。

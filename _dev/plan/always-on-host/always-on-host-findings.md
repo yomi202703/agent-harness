@@ -20,8 +20,7 @@ MacBook Air の上でエージェント群を走らせているため、蓋を�
 - ターミナルは WezTerm。セッション多重化は Herdr 0.7.5
 - firstmate の `config/backend` は `herdr`。走行中タスクの記録も全て `backend=herdr`
 - このセッション自体が Herdr 内で動作（`HERDR_ENV=1`, `HERDR_PANE_ID=w1B:p1`）
-- `config/crew-harness` は未設定 = 乗組員も claude で起動する。captain.md の「grok を既定に」という方針が実装されていない
-- Tabby は使用終了（`tabby-claude-status` は過去の環境）
+- `config/crew-harness` は未設定 = 乗組員も claude で起動する
 
 ### リポジトリの危険な状態
 
@@ -82,7 +81,7 @@ agent-harness 40 / firstmate 22 / lab_akatsuki_pipeline 19 / MSprimary 5 / fm-pi
 - 回線切断でサーバー側ペインは生存。クライアントだけが落ちる
 - ライセンスは Apache-2.0。firstmate の資料にある「AGPL/商用デュアル」は古い記述
 - Windows 版はプレビュー限定。`--remote` の接続先にはできない
-- エージェント状態の判定: claude / grok は画面下部のスナップショットを TOML 規則と突き合わせるヒューリスティック（フックではない）。
+- エージェント状態の判定: claude は画面下部のスナップショットを TOML 規則と突き合わせるヒューリスティック（フックではない）。
   確信が持てないと idle に倒す。つまり「待ちなのに気づかない」が起こりうる
 - 公開4か月、0.x、星21,341、未解決課題113件。数週間の連続稼働保証は公式にない
 - 版上げ時にサーバー停止が必要な場合があり、停止でペインが死ぬ。`herdr update --handoff` は実験的
@@ -116,7 +115,6 @@ VMware Workstation は 2024-11-11 から個人・商用とも無料。
 
 - Claude Code: `curl -fsSL https://claude.ai/install.sh | bash`。SSH 越しのログインは URL をコピーして
   手元のブラウザで開き、出たコードを貼る形。資格情報は `~/.claude/.credentials.json`
-- Grok: `curl -fsSL https://x.ai/cli/install.sh | bash`。`grok login --device-auth` で装置コード方式
 - treehouse: `herdr` 同様に Linux バイナリあり
 - no-mistakes: Linux バイナリあり。デーモンは systemd のユーザーサービス。
   `loginctl enable-linger $USER` を打たないとログアウトで死ぬ
@@ -214,7 +212,6 @@ CPU utilization for the 95th percentile is less than 20%" とあり、静かな�
 
 - ホストをどれにするか（今の Windows 機 + Pro / 小型機 / Mac mini / VPS）
 - no-mistakes のレビュー役が claude か codex しか選べない。captain.md は Claude 週次上限を守れとしている。
-  `acp:<target>` 経由で grok を挿せるかは未確認
 - Herdr の数週間連続稼働の実績が不明。版上げ時のペイン喪失をどう扱うか
 - 未コミットの変更は remote では守れない。ホストが死んだとき編集中のものは取り出せない
 - 個人データ線をどこに置くか。家一軒が失われた場合の複製

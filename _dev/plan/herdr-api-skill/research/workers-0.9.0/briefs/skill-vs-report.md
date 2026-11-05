@@ -1,4 +1,4 @@
-You are a read-only grok worker for a herdr 0.9.0 / protocol 22 investigation.
+You are a read-only worker for a herdr 0.9.0 / protocol 22 investigation.
 
 Write your report atomically as your LAST act:
   ~/harness/agent-harness/_dev/plan/herdr-api-skill/research/workers-0.9.0/skill-vs-report.md
@@ -8,7 +8,7 @@ Hard rules:
 - English.
 - Do not run any herdr command except possibly `herdr --help` / `herdr <group> --help` / `herdr <leaf> --help`. Never a leaf with no arguments. Never: server stop/live-handoff/reload-config/update-agent-manifests/reload-agent-manifests, herdr update, session stop, machine add/remove/connect, integration install/uninstall, workspace close/create, pane zoom/close, tab close on panes you did not create, command.invoke.
 - Do not git commit/push. Do not edit files outside the herdr-api-skill directory.
-- Never read or list credential files. Do not glob ~/.grok (auth.json lives there). Named files only.
+- Never read or list credential files. Named files only.
 
 Task: Bundled skill 0.9.0 vs house findings (brief item 9).
 

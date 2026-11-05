@@ -331,7 +331,7 @@ Observed in `~/.config/herdr/herdr-server.log` (UTC) during the 2026-09-02 01:04
 | `herdr workspace create` | `workspace.create` | no | **observed** stray workspace `w8V` / pane 140 | deny `herdr workspace create*` |
 | `herdr worktree create` | `worktree.create` | no | **observed** API error `not_git_worktree` (still executed) | deny `herdr worktree create*` |
 | `herdr worktree list` | `worktree.list` | no | **observed** same `not_git_worktree` | read; still not a usage-error |
-| `herdr server stop` | `server.stop` | no | **observed** shutdown; every pane child SIGHUP/SIGKILL; Claude resumed, grok came back as zsh | deny `herdr server *` at the dispatch site |
+| `herdr server stop` | `server.stop` | no | **observed** shutdown; every pane child SIGHUP/SIGKILL; Claude resumed | deny `herdr server *` at the dispatch site |
 | `herdr config reset-keys` | none (CLI-only) | no | **observed in bare capture, omitted from incident writeup**: backup + stripped keybindings | deny `herdr config reset-keys` |
 | `herdr update` | none (installer); `--handoff` related to `server.live_handoff` | no | not reached (walk died at `server stop`). Would download/install | deny `herdr update*` |
 | `herdr server reload-config` | `server.reload_config` | no | not reached. Would reload `config.toml` | deny `herdr server *` |
@@ -342,7 +342,7 @@ Observed in `~/.config/herdr/herdr-server.log` (UTC) during the 2026-09-02 01:04
 | `herdr pane split` | `pane.split` | no in Usage; `--direction` required in parser | bare usage-errors. With `--direction` it splits the current pane | do not run against panes you did not create |
 | `herdr` / `herdr server` | none | no | TUI attach / headless server. Not in the leaf walk but zero-arg executing | never spawn a bare `herdr` from a worker |
 
-Blast radius (from the incident file, not re-derived): one worker's `herdr server stop` takes down the whole instance, including panes it did not create. Claude panes resumed via the integration's session identity; grok did not (bare zsh). Layout restored from `session.json`.
+Blast radius (from the incident file, not re-derived): one worker's `herdr server stop` takes down the whole instance, including panes it did not create. Claude panes resumed via the integration's session identity. Layout restored from `session.json`.
 
 Skill consequences already stated in the incident file and confirmed by this table:
 

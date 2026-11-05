@@ -107,7 +107,6 @@ Do not copy the 3.1 GB tree. Reconstruct a thin persona layer on the guest (~20-
 | `telemetry/`, `cache/`, `paste-cache/`, `shell-snapshots/`, `session-env/`, `sessions/`, `backups/`, `tasks/`, `image-cache/`, `stats-cache.json` | small | Regenerable or useless on another OS. |
 | `plugins/` | 11M | Reinstall from marketplaces (6.6). Copying freezes stale versions and wrong paths. |
 | `~/.claude.json` project map (101 entries) | 198K file | All keys are macOS absolute paths. Start fresh (6.7). |
-| Tabby hooks / Tabby package | n/a | Owner abandoned Tabby for WezTerm. Dead. |
 | `chrome-devtools-axi` / `lavish-axi` SessionStart | n/a | Section 03 deliberately does not install them. |
 
 ## Size that actually crosses for this section
@@ -542,14 +541,13 @@ echo "WROTE $OUT"
 | Skill PII and private corpora | `local_defaults.json`, `corpus-private/`, any `*-private/`, `.leak-denylist` if present | Private only: rides agent-harness rsync over Tailscale; never `git push` to GitHub | Same confidentiality rule as section 04 Class B (no GitHub). Bare repo optional for ongoing sync; one-shot rsync is enough for cutover |
 | Skill `_dev/` history | `skills/*/_dev` especially search-methods ~1.5G | Private rsync via agent-harness tree | Gitignored; not PII by definition but contains research datasets and scaffolding that push will not save |
 | Machine settings safety | `settings.local.json` | Private rsync sidecar into `~/.claude/` | Deny-list must survive; not for GitHub |
-| Machine settings hooks map | `settings.json` | Do not copy; rebuild in 6.5 | Absolute paths and dead Tabby/axi hooks |
+| Machine settings hooks map | `settings.json` | Do not copy; rebuild in 6.5 | Absolute paths and dead axi hooks |
 | Herdr hook script | `hooks/herdr-agent-state.sh` | Private rsync, or reinstall with Herdr | Untracked; Herdr may overwrite |
 | Themes | `themes/shiny*.json` | Private rsync | Required for `custom:shiny` |
 | scar-dict | `~/.claude/scar-dict` | Optional private rsync | Unique teardown memory; small |
 | veins-lib / graft-lib | those dirs | Optional private rsync | Runtime state; re-run skills to rebuild |
 | Session / telemetry / plugins / projects | `projects/`, `file-history/`, `plugins/`, etc. | Discard on guest | Regenerable or Mac-path-bound |
 | onsen, ivy under ~/.claude | - | Nothing to move (missing) | Confirmed absent 2026-07-28 |
-| Dead Tabby integration | `tabby-claude-hook`, tabby packages | Discard | Owner moved to WezTerm |
 
 Private route for this section means: Tailscale SSH/rsync host-to-guest only, never GitHub, mode `600`/`700` on the guest for PII files. That matches section 04's transport for personal data. Creating `~/git-bare/claude-persona-private.git` is optional post-cutover if the owner wants ongoing Mac-guest commits of PII skill state; it is not required for day-one.
 
@@ -664,9 +662,6 @@ chmod 700 "$HOME/.claude/hooks" 2>/dev/null || true
 | PreToolUse `Bash` | `python3 ~/harness/agent-harness/harness/hooks/exec_guard.py` | Re-point | Hard-coded macOS path. Guest: `$HOME/harness/agent-harness/harness/hooks/exec_guard.py`. Keep; it is the concealed-execution guard while `permissions.allow` includes bare `Bash`. |
 | PostToolUse `Edit\|Write` | `$HOME/.claude/skills/xlsx-router/_dev/hook_check.sh` | Re-point (same `$HOME` form) | Path form is portable. Requires `_dev` present via harness rsync (gitignored). Keep. |
 | PostToolUse `Edit\|Write` | `$HOME/Projects/ai-wiki-skill/_dev/hook_check.sh` | Re-point | Section 04 rsyncs `ai-wiki-skill` into `~/Projects/`. Keep if that tree exists on guest; otherwise delete until the project is present. |
-| Notification `permission_prompt` | `tabby-claude-hook attention` | Delete | Owner abandoned Tabby for WezTerm. Dead tooling. |
-| Stop | `tabby-claude-hook attention` | Delete | Same. |
-| UserPromptSubmit | `tabby-claude-hook clear` | Delete | Same. |
 | SessionStart | `chrome-devtools-axi` | Delete | Direct conflict with section 03 deliberate omission (no Chrome/axi on guest). Do not install axi to satisfy a leftover hook. |
 | SessionStart | `lavish-axi` | Delete | Same conflict with section 03. One-artifact history; not fleet-critical. |
 | SessionStart `*` | `bash '~/.claude/hooks/herdr-agent-state.sh' session` | Re-point | Herdr integration is required (section 03 installs Herdr). Use `$HOME/.claude/hooks/herdr-agent-state.sh`. Prefer Herdr reinstall of the integration if a vendor command exists; otherwise rsynced script. |
@@ -998,7 +993,6 @@ bash /tmp/uv-install.sh
 | `scar-dict/` accumulation | Yes, cheap | Optional rsync (6.4) | teardown's failure-pattern fuel; 616K. Losing it resets scar memory. |
 | Per-project trust / allowed tools in `~/.claude.json` | No | Fresh | 101 macOS paths; re-trust once per repo on guest. |
 | Plugin data caches | No | Reinstall | Prefer clean marketplace installs. |
-| Tabby status hooks | No | Deleted | Tooling abandoned (WezTerm). |
 | chrome-devtools-axi / lavish-axi auto-start | No | Deleted | Section 03 omissions; avoid boot errors and scope creep. |
 | Unpushed claude-skills commits if 6.2 skipped | Catastrophic for persona history | Must not skip | Skills history and symlink farm stay only on Mac disk. |
 | agent-harness 69 local commits + `_dev` if neither rsync nor bundle | Catastrophic | Must not skip | GitHub is behind and lacks gitignored datasets/PII. |
@@ -1080,7 +1074,7 @@ python3 - <<'PY'
 import json
 s=json.load(open(__import__('os').path.expanduser('~/.claude/settings.json')))
 blob=json.dumps(s)
-for bad in ['tabby-claude-hook','chrome-devtools-axi','lavish-axi','~']:
+for bad in ['chrome-devtools-axi','lavish-axi','~']:
     assert bad not in blob, bad
 print('DEAD_HOOKS_ABSENT')
 PY

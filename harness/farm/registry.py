@@ -51,7 +51,7 @@ def store_path(path) -> str:
     is a home path in the repository's history. leak-check refuses that, and it
     is right to: the file is shared, the home directory is not. Every entry
     written before this function existed is already in the `~` form; one row
-    (lane grok-ops-1) was written with an absolute path after open_lane started
+    was written with an absolute path after open_lane started
     calling Path.resolve(), which is what made the inconsistency visible.
 
     Resolution still happens at the call site. Only the spelling is contracted,

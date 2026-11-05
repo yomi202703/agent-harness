@@ -272,9 +272,6 @@ class HarnessManager:
                 self.render_dir / "codex-hooks.json",
                 self.home / ".codex" / "hooks.json",
             ),
-            # The Tabby attention hook was declared here until 2026-07-30.
-            # Tabby is gone from this fleet; its records are in
-            # docs/archive/tabby-retirement-2026-07/.
         ]
         for source in sorted(
             (self.repo / "harness" / "agents" / "claude").glob("*.md")
@@ -424,8 +421,7 @@ class HarnessManager:
         state. Without it the roots came only from entries that still exist, so
         removing the last entry under a directory removed the authority to
         clean that directory: whatever the harness had installed there could
-        never be retired. `tabby/claude-hook` was the only entry under
-        ~/.local/bin and hit exactly that. Widening to what was managed before
+        never be retired. Widening to what was managed before
         keeps the guard's meaning, since the harness had to have placed a file
         there for it to be in the record at all.
         """

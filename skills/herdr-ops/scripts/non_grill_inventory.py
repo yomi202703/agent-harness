@@ -27,9 +27,9 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[3]
 # The adopted Spec names nine; investigate landed later (f-ah-20261025-175120).
-# Absent grok-ops stays visible in output. The owner removed work-report on 2026-11-03.
+# The owner removed work-report on 2026-11-03.
 SPEC_SKILLS = (
-    "adopt", "chatgpt-app", "codex-ops", "deadcode", "grok-ops", "herdr-ops",
+    "adopt", "chatgpt-app", "codex-ops", "deadcode", "herdr-ops",
     "investigate", "leak-check", "opencode-ops", "xlsx-router",
 )
 EXCLUDED = {"grill", "grill-run"}
@@ -45,12 +45,7 @@ def inventory(root: Path) -> dict:
         skill = root / "skills" / name
         review = skill / "scripts/script_ownership.json"
         if name not in actual:
-            if name != "grok-ops" or skill.exists():
-                raise ValueError(f"{name}: skill changed or disappeared; review the inventory")
-            records.append({"skill": name, "status": "absent", "remaining_rules": [],
-                            "note": "Named in the Spec; no directory or SKILL.md in this tree. "
-                                    "Do not recreate it as part of this task."})
-            continue
+            raise ValueError(f"{name}: skill changed or disappeared; review the inventory")
         record = json.loads(review.read_text(encoding="utf-8"))
         if record["skill"] != name:
             raise ValueError(f"{review.relative_to(root)}: wrong skill identity")

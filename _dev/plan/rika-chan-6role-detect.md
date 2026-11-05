@@ -391,7 +391,7 @@ print("MATCH")
 - test: なし
 
 **Interfaces**:
-- Consumes: この session の探索（TDF 済行、dotfiles cmux、入口ペア欠、P3、他）。実装しない。
+- Consumes: この session の探索（TDF 済行、入口ペア欠、P3、他）。実装しない。
 - Produces: 原因ごとの日本語 report。コード変更なし。入力は下の固定 quote（session 探索の一次ソース）。存在しない入力を探さない。
 
 固定 quote（Phase 5 がこの表だけを使う）:

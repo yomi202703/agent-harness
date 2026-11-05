@@ -535,37 +535,6 @@ Expected: version line; path `.../.local/bin/claude`.
 
 STOP CONDITION: `command not found` after install. Check `ls -la ~/.local/bin/claude` and PATH. If install failed with HTML error page, network blocked Anthropic; fix DNS/firewall and retry.
 
-### 3.4.5 Grok CLI (xAI Grok Build)
-
-Vendor one-liner: `curl -fsSL https://x.ai/cli/install.sh | bash`  
-Alt documented for locked-down nets: `npm install -g @xai-official/grok`
-
-Safer two-step (preferred). Shell: `guest-bash (agent)`:
-
-```bash
-cd /tmp
-curl -fsSL https://x.ai/cli/install.sh -o grok-install.sh
-head -n 40 grok-install.sh
-bash grok-install.sh
-# Installer places binary under ~/.local or ~/.grok - ensure PATH
-export PATH="$HOME/.local/bin:$PATH"
-hash -r
-```
-
-If `x.ai` is blocked (Cloudflare in some environments), use npm path instead:
-
-```bash
-npm install -g @xai-official/grok
-```
-
-VERIFY:
-```bash
-grok --version || grok -V || command -v grok
-```
-Expected: version or a path to `grok`.
-
-STOP CONDITION: both install paths fail. Report network error; owner may need to allow `x.ai` / `storage.googleapis.com` (documented by xAI for the curl installer).
-
 ### 3.4.6 Herdr
 
 Vendor one-liner: `curl -fsSL https://herdr.dev/install.sh | sh`  
@@ -716,30 +685,6 @@ stat -c '%a %n' ~/.claude/.credentials.json
 Expected: `~/.claude/.credentials.json` exists, mode `600`.
 
 STOP CONDITION: login loops or "Login expired". Run `/logout` then `/login` again. If stuck with a setup-token env, `unset CLAUDE_CODE_OAUTH_TOKEN` and re-login.
-
-### 3.5.2 Grok - device authorisation
-
-Shell: `guest-bash (agent)`:
-
-```bash
-export PATH="$HOME/.local/bin:$PATH"
-grok login --device-auth
-```
-
-What the human sees (OWNER ACTION):
-1. Terminal prints a URL (xAI / grok.com device login) and a short user code.
-2. On MacBook/phone browser, open the URL, sign into the SuperGrok / X Premium+ account that has Grok Build access, enter the user code, approve.
-3. Terminal transitions to success; session lands in `~/.grok/auth.json` (OAuth session; refreshable).
-
-VERIFY:
-```bash
-test -f ~/.grok/auth.json && echo GROK_AUTH_OK
-# Optional smoke (uses quota):
-# grok --no-auto-update -p "Reply with exactly: ok" 
-```
-Expected: `GROK_AUTH_OK`.
-
-STOP CONDITION: "not entitled" / subscription errors. Owner must use an account with Grok Build access. API-key-only (`XAI_API_KEY`) is a fallback for CI, not the preferred interactive fleet auth.
 
 ### 3.5.3 gh - device code flow
 
@@ -1009,7 +954,6 @@ git --version && jq --version && python3 --version && node -v && npm -v && gh --
 
 echo "=== agent CLIs present ==="
 claude --version
-grok --version 2>/dev/null || command -v grok
 herdr --version
 treehouse --version 2>/dev/null || command -v treehouse
 no-mistakes version 2>/dev/null || no-mistakes --version
@@ -1017,7 +961,6 @@ command -v gh-axi && command -v tasks-axi && command -v quota-axi
 
 echo "=== authentication ==="
 test -f "$HOME/.claude/.credentials.json" && stat -c '%a' "$HOME/.claude/.credentials.json"  # 600
-test -f "$HOME/.grok/auth.json" && echo GROK_AUTH_OK
 gh auth status
 # Claude full-scope proof: remote-control must not error on token scope
 # (start briefly if not already running under Herdr)
@@ -1051,7 +994,7 @@ Remote Control from phone (OWNER ACTION):
 - Push toggles set under `/config` (Push when Claude decides + Push when actions required).
 
 Section 3 complete only when:
-1. `claude` / `grok` / `gh` authenticated as above  
+1. `claude` / `gh` authenticated as above  
 2. Herdr server comes back after guest reboot without manual attach  
 3. Remote Control reachable from the Android phone  
 

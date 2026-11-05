@@ -10,20 +10,20 @@ plan 本体: `_dev/plan/herdr-ops-skill.md`。1 行 = 1 往復(検査役 / runti
 
 ## 自己監査(seats 投入前、2026-09-09)
 
-- coverage: 4 slot の各文を phase に対応付け。「新規タブ」→ Global Constraints + Phase 1 spawn。「pane の中でだけ」→ `require_herdr_env`。「委譲は grok」→ `flags.py`。「計測値だけ」→ Global Constraints 1 行目。out_of_scope 5 項目 → Global Constraints と「採らなかった案」。done_criteria 4 項目 → 完了条件表。
+- coverage: 4 slot の各文を phase に対応付け。「新規タブ」→ Global Constraints + Phase 1 spawn。「pane の中でだけ」→ `require_herdr_env`。「計測値だけ」→ Global Constraints 1 行目。out_of_scope 5 項目 → Global Constraints と「採らなかった案」。done_criteria 4 項目 → 完了条件表。
 - interface: `herdr pane process-info` の呼び方を positional から `--pane <id>` に訂正(live で exit 2 を確認)。`foreground_processes[].name/argv0` の形は自 pane で実測。
 - validation: `harnessctl audit` の行形式 `target=<t> name=<n> status=ok-link` を実測し、P2-AUDIT-OK を件数 2 の等値比較に変更。TODO 行は `- P<n>: herdr-ops: ` 接頭辞で数える形に変更(他 session の herdr 行に動かされない)。
 - placeholder scan: 禁止句なし。
 - 289 行、5 phase(Phase 0 は完了済みの確認のみ)。
-- frame_doubt(coldread、grok-4.7、`_dev/plan/herdr-ops-skill.frame-doubt/g1/00-coldread.json`): outcome の live-only 3 名(`skills/herdr-ops/SKILL.md` `~/.claude/skills/herdr-ops` `SKILL.md`)のみ差分。この 3 名は `set --ask` が産んだ q1–q3 で仮説として owner に出し、said #8「OK」で resolved(ledger に記録)。seat は said だけを読むので「OK」から名前を復元できない。constraint / out_of_scope / done_criteria は差分なし。seat の done_criteria 再構成も「global に herdr への言及がない」を含み、owner 逐語 #9 と一致。frame は保つ。
+- frame_doubt(coldread、`_dev/plan/herdr-ops-skill.frame-doubt/g1/00-coldread.json`): outcome の live-only 3 名(`skills/herdr-ops/SKILL.md` `~/.claude/skills/herdr-ops` `SKILL.md`)のみ差分。この 3 名は `set --ask` が産んだ q1–q3 で仮説として owner に出し、said #8「OK」で resolved(ledger に記録)。seat は said だけを読むので「OK」から名前を復元できない。constraint / out_of_scope / done_criteria は差分なし。seat の done_criteria 再構成も「global に herdr への言及がない」を含み、owner 逐語 #9 と一致。frame は保つ。
 
-## seats 第 1 世代(coldread / assumption / attacker / citation、grok-4.7 --effort high)
+## seats 第 1 世代(coldread / assumption / attacker / citation)
 
 - round 1 count: `seats-rounds herdr-ops-skill-b7e53ae0 round 1: 73 findings (coldread=26, assumption=20, attacker=18, citation=9), 73 without disposition — NOT ZERO. DO NOT STOP`
 - 処置: folded 71、refuted 2、owner 0。
   - refuted r1-assumption-14(process-info の positional は clap の「unexpected argument」だという主張)── 0.9.0 で 2 回計測、`unknown option: w8T:p1` exit 2。
   - refuted r1-attacker-1(空の tests でも `OK` が出る)── Python 3.14.6 で `NO TESTS RAN`。件数 gate も併せて残す。
-- 主な fold(plan の変更): Phase 2/4 の Produces から「CLAUDE.md の Herdr 節 4 行」「path を指す」を削除(out_of_scope と矛盾していた)/ Phase 0 の pin 書き換え・n=5 を廃し frame の穴として escalation / Phase 3 の fail-forward を廃し 3/3 まで Phase 4 に進まない / `hold_too_short` 60000 を廃し `subagents: true` は idle/done 無視 / `flags.grok_args` を R3 §2 の実測 argv(`--always-approve` + 12 deny)+ house 4 deny = 16 に / `cleanup.py` は tab list を前後に読み `already_gone` / `refused_self` / `leftover` を返す(`tab_not_found` の推測を除去)/ leftover_tabs を「ledger の tab_id が残っているか」に(他 session の tab を数えない)/ grok-manual の編集を Phase 4 から外し TODO (f) に / 必須 test を 33 件に列挙 / 契約表に result 列 / 一次資料に 2026-09-09 の live JSON 4 file(`agent get` 正常・不在、`tab list`、`process-info`)を追加 / Validation の判定を強化(validate は `VALID 1 skills` 完全一致、flags は import して検査、guard は file ごと、decisions は question 行で特定、TODO は trigger 逐語 6 本、porcelain は path ごと、realpath 比較、install log 捕捉)/ 引用の是正(sha の出典 skill-vs-report.md:3、§9 表 7 行、R3 冒頭 5 行目、REPORT.md:42 の launch_pending、Gaps 11 bullet、§1 本文 2 文、15000 と poll 500 は skill-shape の設計値)。
+- 主な fold(plan の変更): Phase 2/4 の Produces から「CLAUDE.md の Herdr 節 4 行」「path を指す」を削除(out_of_scope と矛盾していた)/ Phase 0 の pin 書き換え・n=5 を廃し frame の穴として escalation / Phase 3 の fail-forward を廃し 3/3 まで Phase 4 に進まない / `hold_too_short` 60000 を廃し `subagents: true` は idle/done 無視 / `flags.grok_args` を R3 §2 の実測 argv(`--always-approve` + 12 deny)+ house 4 deny = 16 に / `cleanup.py` は tab list を前後に読み `already_gone` / `refused_self` / `leftover` を返す(`tab_not_found` の推測を除去)/ leftover_tabs を「ledger の tab_id が残っているか」に(他 session の tab を数えない)/ 必須 test を 33 件に列挙 / 契約表に result 列 / 一次資料に 2026-09-09 の live JSON 4 file(`agent get` 正常・不在、`tab list`、`process-info`)を追加 / Validation の判定を強化(validate は `VALID 1 skills` 完全一致、flags は import して検査、guard は file ごと、decisions は question 行で特定、TODO は trigger 逐語 6 本、porcelain は path ごと、realpath 比較、install log 捕捉)/ 引用の是正(sha の出典 skill-vs-report.md:3、§9 表 7 行、R3 冒頭 5 行目、REPORT.md:42 の launch_pending、Gaps 11 bullet、§1 本文 2 文、15000 と poll 500 は skill-shape の設計値)。
 - 新規 evidence file: `_dev/plan/herdr-api-skill/research/probes-0.9.0/live/{agent-get-p1,agent-get-missing,tab-list-w8T,process-info-p1}-20260909.json`(この pane で取得、read-only command のみ)。
 - round 2 count: `seats-rounds herdr-ops-skill-b7e53ae0 round 2: 15 findings (coldread=4, assumption=4, attacker=7, citation=0), 15 without disposition — NOT ZERO. DO NOT STOP`(citation は零。4 席とも resume、実費 $9.44、wall 21 分)
 - 処置: folded 15、refuted 0、owner 0。round 1 の fold が開けた穴が主(9 件が round 1 の修正の取りこぼし)。

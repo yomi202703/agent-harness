@@ -1,5 +1,0 @@
-error: unexpected argument '--no-subagents' found
-
-Usage: grok inspect [OPTIONS]
-
-For more information, try '--help'.

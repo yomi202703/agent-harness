@@ -2,7 +2,7 @@
 
 Captured 2026-09-09. Authority for this round is **herdr 0.9.0 / protocol 22** (Homebrew cellar `/opt/homebrew/Cellar/herdr/0.9.0`, `herdr --version` = `herdr 0.9.0`). This file cites the **v0.9.0 tag**, not GitHub master.
 
-Live probes must re-measure every numbered claim below. This worker ran `herdr --help` on groups/leaves only. It did not install/uninstall integrations, did not run `herdr machine` add/remove/connect, did not stop or update the server, and did not open `~/.grok` (no `auth.json`, no hooks).
+Live probes must re-measure every numbered claim below. This worker ran `herdr --help` on groups/leaves only. It did not install/uninstall integrations, did not run `herdr machine` add/remove/connect, and did not stop or update the server.
 
 ## Sources
 
@@ -72,7 +72,7 @@ GitHub **master** has already moved past the tag on `connecting-machines.mdx` (s
 
 ## 2. Alt-screen history reads for idle agents; `agent_not_idle` while working; recent reads include not-yet-scrolled viewport (#3444)
 
-**Re-measure:** idle grok `agent read --source recent --lines 400` should page alt-screen history and restore the viewport; the same read while `working` should return `agent_not_idle`. Changelog #3444: a recent read of output that has not yet left the viewport must not return empty text (short turn, still on-screen).
+**Re-measure:** idle agent `agent read --source recent --lines 400` should page alt-screen history and restore the viewport; the same read while `working` should return `agent_not_idle`. Changelog #3444: a recent read of output that has not yet left the viewport must not return empty text (short turn, still on-screen).
 
 **v0.9.0 agent-automation.mdx** — https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/docs/next/website/src/content/docs/agent-automation.mdx
 
@@ -130,7 +130,7 @@ GitHub **master** has already moved past the tag on `connecting-machines.mdx` (s
 
 ## 4. `agent prompt --wait` requires observed working or blocked from a non-working agent (#3506 / #3685)
 
-**Re-measure:** `agent prompt --wait` a `done` grok pane with a short task. `--wait` must not complete on an unrelated `idle`/`done`/session change; it must observe `working` or `blocked` first. Still not a completion signal (returns on first settle).
+**Re-measure:** `agent prompt --wait` a `done` agent pane with a short task. `--wait` must not complete on an unrelated `idle`/`done`/session change; it must observe `working` or `blocked` first. Still not a completion signal (returns on first settle).
 
 **v0.9.0 CHANGELOG 0.9.0 Fixed** — `/opt/homebrew/Cellar/herdr/0.9.0/CHANGELOG.md`
 
@@ -249,58 +249,7 @@ Role: **session identity only**. Resume command (session-state table): `claude -
 
 **Live https://herdr.dev/docs/integrations/** Claude section matches the v0.9.0 tag (same `~/.claude` / `hooks/herdr-agent-state.sh` / `settings.json` sentences).
 
----
-
-## 9. What `herdr integration install grok` would write (do not install; `~/.grok` not opened)
-
-**Do not install. Do not list or open `~/.grok`.** Docs only.
-
-**v0.9.0 integrations.mdx** — section "Grok CLI":
-
-> The hook reports session identity through Grok's `SessionStart` hook while Grok CLI runs inside a Herdr pane. Grok state comes from Herdr's screen manifest detection.
-
-> Herdr uses `~/.grok` by default, or `GROK_HOME` when set. The Grok config directory must already exist. Grok merges every `hooks/*.json` file in that directory, so install writes a self-contained `hooks/herdr.json` with the Herdr `SessionStart` entry next to `hooks/herdr-agent-state.sh` (`hooks/herdr-agent-state.ps1` on Windows), and never edits other hook files. Uninstall removes exactly those two Herdr-owned files.
-
-Resolved Unix paths (default home; not verified on disk):
-
-| Write | Path | Notes |
-| --- | --- | --- |
-| Hook config | `~/.grok/hooks/herdr.json` | self-contained `SessionStart` entry; does not edit other `hooks/*.json` |
-| Hook script | `~/.grok/hooks/herdr-agent-state.sh` | Windows: `herdr-agent-state.ps1` |
-
-Role: **session identity only**; state remains screen manifest (`agents.mdx`: "Grok CLI | screen manifest | session").
-
-**0.9.0 CLI:** `grok` is in `herdr integration install` possible values. Prerequisite: "The Grok config directory must already exist." Install will not create `~/.grok`.
-
-**Live https://herdr.dev/docs/integrations/** Grok section matches the v0.9.0 tag (same `hooks/herdr.json` + `herdr-agent-state.sh`, never edits other hook files).
-
----
-
-## 10. Grok resume command and min integration version — cannot be measured without installing
-
-**v0.9.0 session-state.mdx** — https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/docs/next/website/src/content/docs/session-state.mdx
-
-Native restore table row:
-
-> | Grok CLI | `1` | `grok --resume <id>` |
-
-Surrounding contract:
-
-> Herdr only resumes panes that reported a native session reference through a current official Herdr integration.
-
-> Unsupported, missing, invalid, duplicated, or stale session references restore as normal shells in the saved pane directory.
-
-**v0.9.0 integrations.mdx**
-
-> After Grok emits a session start event, Herdr can use the reported session id to resume the pane with `grok --resume <id>`.
-
-> Native session restore requires current Herdr integrations: … Grok CLI version `1` …
-
-**Grok resume cannot be measured without installing the grok integration.** This worker did not run `herdr integration install grok`. A grok pane after `server stop` would restore as a normal shell until a current grok integration (min version `1`) has reported a session id.
-
-**Live https://herdr.dev/docs/session-state/** still lists the same Grok row (`1` / `grok --resume <id>`).
-
-Internal v0.9.0 inconsistency (not grok, but restore-table related): session-state table says Hermes Agent min version `2`; integrations.mdx prose says "Hermes Agent version `5`". Same disagreement as 0.8.2. Live session-state still shows Hermes `2`.
+Internal v0.9.0 inconsistency (restore-table related): session-state table says Hermes Agent min version `2`; integrations.mdx prose says "Hermes Agent version `5`". Same disagreement as 0.8.2. Live session-state still shows Hermes `2`.
 
 ---
 
@@ -403,7 +352,7 @@ New docs page at tag time (not present in the 0.8.2 docs tree): `connecting-mach
 
 > Herdr injects `HERDR_SOCKET_PATH`, `HERDR_BIN_PATH`, `HERDR_ENV=1`, `HERDR_PLUGIN_ID`, … (plugin action invoke)
 
-Live probes should dump `HERDR_*` from a pane this round created (named env vars only; do not glob `~/.grok`) and record whether `HERDR_BIN_PATH` is actually present.
+Live probes should dump `HERDR_*` from a pane this round created (named env vars only) and record whether `HERDR_BIN_PATH` is actually present.
 
 **Live herdr.dev agrees** with the tag on machine ID scope and non-retargeting (https://herdr.dev/docs/agent-automation/ and https://herdr.dev/docs/connecting-machines/).
 
@@ -490,7 +439,7 @@ Live pages were fetched 2026-09-09. The site version selector labels **Latest 0.
 | Surface | v0.9.0 tag | Live herdr.dev (2026-09-09) |
 | --- | --- | --- |
 | Version label | tag `v0.9.0` / changelog 2026-09-07 | "Documentation version **Latest 0.9.0**" |
-| Agent automation, session-state, integrations | tagged MDX | **agree** with the tag on every numbered claim they host (`done`/badges, `--wait` gate, `agent_blocked`, grok/claude install paths, grok resume `1` / `grok --resume <id>`, alt-screen, default wait set) |
+| Agent automation, session-state, integrations | tagged MDX | **agree** with the tag on every numbered claim they host (`done`/badges, `--wait` gate, `agent_blocked`, claude install paths, alt-screen, default wait set) |
 | Agent skill GitHub blob | agent-skill.mdx links [`skills/herdr/SKILL.md`](https://github.com/herdrdev/herdr/blob/master/skills/herdr/SKILL.md) **three times, all `master`** | https://herdr.dev/docs/agent-skill/ rewrites those three (plus the intro) to **https://github.com/herdrdev/herdr/blob/v0.9.0/skills/herdr/SKILL.md**. Live "Edit page" points at `master/docs/versions/0.9.0/website/src/content/docs/agent-skill.mdx`, a snapshot tree that **does not exist on the v0.9.0 tag** (404 on the tag; 200 on master) and whose source still says `master`. This is a site build transform, not a content move past 0.9.0. |
 | Connecting machines | tag text; no collapse/keyboard-preview paragraphs | **agrees with the tag.** Master adds "Click the arrow beside any machine…" and keyboard-nav paragraphs; live does not have them. |
 | Persistence / remote host | "Windows is not supported as the remote host." | **agrees with the tag.** Master now documents Windows x86_64 remote hosts that already have Herdr on `PATH`. |
@@ -506,7 +455,7 @@ Live pages were fetched 2026-09-09. The site version selector labels **Latest 0.
 
 | # | Claim | Tagged source | Probe |
 | --- | --- | --- | --- |
-| 1 | `done` = unseen idle; focus marks seen; CLI reads do not; TUI Done badges per client | automation + cli-reference + concepts + SKILL | sample `agent get` through a grok turn; focus once, leave unfocused once; do not treat TUI badge as socket `done` |
+| 1 | `done` = unseen idle; focus marks seen; CLI reads do not; TUI Done badges per client | automation + cli-reference + concepts + SKILL | sample `agent get` through an agent turn; focus once, leave unfocused once; do not treat TUI badge as socket `done` |
 | 2 | alt-screen idle read; `agent_not_idle` while working; #3444 viewport-still-visible recent read | automation + changelog 0.9.0 #3444 | idle `agent read --lines 400`; same read while working; short on-screen turn |
 | 3 | `agent prompt` → `agent_blocked`, no send | automation + cli-reference + socket-api | blocked Claude + prompt |
 | 4 | `--wait` requires observed `working` or `blocked` (#3506/#3685) | automation + cli-reference + changelog 0.9.0 | `prompt --wait` a `done` pane; confirm unrelated idle/done does not complete |
@@ -514,8 +463,6 @@ Live pages were fetched 2026-09-09. The site version selector labels **Latest 0.
 | 6 | `workspace close --group` / `workspace_group_close_required` | cli-reference + socket-api + changelog #2874 | only on layout the live-probe worker owns; CLI `--help` omits `--group` |
 | 7 | `--no-session` removed | changelog Removed + `herdr --help` | already confirmed absent from this binary's `--help` |
 | 8 | claude install writes `hooks/herdr-agent-state.sh` + `settings.json` | integrations.mdx | read-only; do not install |
-| 9 | grok install writes `hooks/herdr.json` + `herdr-agent-state.sh` | integrations.mdx | read-only; do not install; do not open `~/.grok` |
-| 10 | grok `--resume` / min v1 | session-state + integrations | **cannot measure without installing the grok integration** |
 | 11 | `herdr machine`: IDs server-scoped, not machine-scoped; selecting a machine does not retarget CLI; `HERDR_BIN_PATH` documented but not a 0.9.0 env-table addition | connecting-machines + cli-reference + automation + SKILL | `--help` only for machine leaves; dump `HERDR_*` from a created pane |
 | 12 | multi-client independent views; IDs still server-scoped (#3526) | changelog + concepts + connecting-machines | docs/`--help` only unless a second client is available |
 | 13 | wait default `{idle,done,blocked}`; closed pane → `agent_not_running` | automation + wait `--help`; changelog 0.7.5 for close | omit `--until`; wait then close owned pane |
@@ -532,5 +479,4 @@ Live pages were fetched 2026-09-09. The site version selector labels **Latest 0.
 - Hermes min integration version disagrees between session-state (`2`) and integrations prose (`5`) **inside the v0.9.0 tag**.
 - Tagged agent-skill.mdx still points the skill file at GitHub `master`; the live site rewrites those URLs to the v0.9.0 blob. `docs/versions/0.9.0/` exists on master, not on the tag.
 - GitHub master has moved past 0.9.0 on connecting-machines (keyboard/collapse) and persistence-remote (Windows remote hosts); live latest still matches the tag.
-- This worker did not inspect hook-script bodies (would require install or reading `~/.grok` / rewriting `~/.claude/settings.json`). Paths above are documentation claims for live probes to treat as unread until an owner-approved install.
-- Grok native restore **cannot be measured without `herdr integration install grok`**.
+- This worker did not inspect hook-script bodies (would require install or rewriting `~/.claude/settings.json`). Paths above are documentation claims for live probes to treat as unread until an owner-approved install.

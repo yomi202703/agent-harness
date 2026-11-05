@@ -246,8 +246,8 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
     _write(root / "agent-harness" / "docs" / "archive" / "old" / "decisions.md")
 
     # 陰性2: 統治ディレクトリの外の archive。grill 木と計画書の保管庫であって台帳ではない
-    _write(root / "agent-harness" / "_dev" / "archive" / "grill" / "cmux-migration.md")
-    _write(root / "agent-harness" / "_dev" / "archive" / "plan" / "cmux-migration.md")
+    _write(root / "agent-harness" / "_dev" / "archive" / "grill" / "terminal-migration.md")
+    _write(root / "agent-harness" / "_dev" / "archive" / "plan" / "terminal-migration.md")
 ```
 
 - [ ] **Step 2: 段2の失敗する試験を書く**
@@ -1144,6 +1144,6 @@ Expected: exit 0
 ## 範囲外(黙って落とさず明記する)
 
 - relation を corpus から外した結果、「この判断は後で覆されている」という信号は検索では出ない。hit の id で relation を引き直す仕組みは作らない。
-- 保留した 3 repo(`firstmate`、`requirements-agent`、`tabby-claude-status`)は対象外。再検討の条件は設計文書に記載済み。
+- 保留した repo(`firstmate`、`requirements-agent`)は対象外。再検討の条件は設計文書に記載済み。
 - 生成ツール(Graphify / agentmap 等)は入れない。
 - `MAX_GOVERNANCE_DEPTH = 2` は実測での最深値。3階層に置く repo が現れたら試験ごと更新する。

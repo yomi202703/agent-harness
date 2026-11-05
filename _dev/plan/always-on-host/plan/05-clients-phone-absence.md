@@ -222,7 +222,7 @@ What Remote Control is: the Claude Android app (or claude.ai/code) becomes a win
 
 What Remote Control does NOT cover (say this so nobody is surprised):
 - It only sees Claude Code sessions that have Remote Control enabled.
-- It does not show grok workers, Codex, plain shells, or other Herdr panes.
+- It does not show Codex, plain shells, or other Herdr panes.
 - It is not a Herdr fleet dashboard. Full fleet visibility is Collie / SSH (5.6).
 
 Requirements (from Anthropic docs, research preview):

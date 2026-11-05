@@ -8,7 +8,7 @@ Claim tags: **measured** = already measured on this 0.7.5 binary (manual §1/§5
 
 ## 1. Conclusion
 
-Herdr is a client/server terminal multiplexer whose durable object is the **server-owned session**, not a workspace. Inside a session the hierarchy is `workspace → tab → pane → (optional) agent`. IDs are composite and self-describing (`wN`, `wN:tN`, `wN:pN`, `term_<hex>`). An agent is **not** a fifth ID space: it is a recognised occupant of a pane, addressed by that pane's ID or by a unique live **assigned name**. Worktrees, popups, and plugin panes sit beside this tree rather than extending it. Detach is free (PTYs keep running). Server stop kills processes and restores structure; conversation resume is the agent's, brokered by an integration-reported `agent_session`. On 0.7.5 that broker list has no grok target. 0.8.0 added `herdr integration install grok` and native restore via `grok --resume <id>`.
+Herdr is a client/server terminal multiplexer whose durable object is the **server-owned session**, not a workspace. Inside a session the hierarchy is `workspace → tab → pane → (optional) agent`. IDs are composite and self-describing (`wN`, `wN:tN`, `wN:pN`, `term_<hex>`). An agent is **not** a fifth ID space: it is a recognised occupant of a pane, addressed by that pane's ID or by a unique live **assigned name**. Worktrees, popups, and plugin panes sit beside this tree rather than extending it. Detach is free (PTYs keep running). Server stop kills processes and restores structure; conversation resume is the agent's, brokered by an integration-reported `agent_session`.
 
 ---
 
@@ -174,7 +174,7 @@ Shared (both types): `pane_id`, `terminal_id`, `workspace_id`, `tab_id`, `focuse
 
 | Field | Meaning | Source |
 |---|---|---|
-| `agent` | Detected kind label (`claude`, `grok`, …) or null | read / measured |
+| `agent` | Detected kind label (`claude`, `codex`, …) or null | read / measured |
 | `name` | Assigned live handle, or null | read: schema, CHANGELOG 0.7.5 |
 | `display_agent` | Sidebar override from `pane report-metadata --display-agent` | read |
 | `agent_status` | `idle \| working \| blocked \| done \| unknown` | read: enum |
@@ -189,7 +189,7 @@ Shared (both types): `pane_id`, `terminal_id`, `workspace_id`, `tab_id`, `focuse
 | `launch_pending` | Occupant not yet ready; prompts fail `agent_not_ready` | measured: §8 |
 | `screen_detection_skipped` | Detection engine skipped the screen | read: schema; semantics otherwise unmeasured |
 | `tokens` / `state_labels` / `title` | Display-only metadata from `pane.report_metadata` | read: schema, `pane report-metadata --help` |
-| `scroll` (pane only) | `offset_from_bottom`, `max_offset_from_bottom`, `viewport_rows` | read; measured grok `max_offset=0` (manual §4.11) |
+| `scroll` (pane only) | `offset_from_bottom`, `max_offset_from_bottom`, `viewport_rows` | read; measured `max_offset=0` on an alt-screen pane (manual §4.11) |
 
 ### 6.5 `AgentSessionInfo` (required: `source, agent, kind, value`)
 
@@ -240,7 +240,7 @@ Event kinds that name objects: `workspace_*`, `worktree_*`, `tab_*`, `pane_*` (i
 
 `pi, omp, claude, codex, copilot, devin, droid, kimi, opencode, kilo, hermes, qodercli, cursor, mastracode`
 
-**No `grok` integration target on 0.7.5.** Live `herdr integration status` on this machine (**read:** `probes/cli/integration-status-bare.txt`):
+Live `herdr integration status` on this machine (**read:** `probes/cli/integration-status-bare.txt`):
 
 | Target | Status | Path |
 |---|---|---|
@@ -249,7 +249,6 @@ Event kinds that name objects: `workspace_*`, `worktree_*`, `tab_*`, `pane_*` (i
 | opencode | current (v9) | `~/.config/opencode/plugins/herdr-agent-state.js` |
 | pi, omp, copilot, devin, droid, kimi, kilo, hermes, qodercli, cursor, mastracode | not installed | (listed paths; not opened) |
 
-Detection manifests **are** present for grok (`~/.local/state/herdr/agent-detection/remote/grok.toml`, cached `2026.07.16.1`). That is screen-detection, not native restore. **read:** `detection-remote-ls.txt`, `detection-status.toml`. Manual §8 cites bundled grok manifest `2026.07.16.2` vs this status file's `2026.07.16.1` — version string mismatch is a **gap**, not resolved here.
 
 ---
 
@@ -325,11 +324,7 @@ Distinguish the two survival questions (manual §5.1, confirmed by 0.8 session-s
 
 Native restore is the agent's CLI (`claude --resume <id>`, `codex resume <id>`, …), using `agent_session` reported by a current official integration. `[session] resume_agents_on_restore` defaults true (0.8 docs). An agent **without** an integration cannot resume after server restart because herdr never learned its session id. **measured:** manual §5.2.
 
-On **this 0.7.5 machine**, grok has detection but no integration, so grok panes restore as shells after server stop. **inferred** from integration list + §5.2 rule.
-
-0.8.0 added grok native restore (`grok --resume <id>`, integration v1, session-identity tier: SessionStart hook reports id; state stays screen-detected). Also `agy --conversation <id>`. **read:** GitHub v0.8.0 notes; PR #1807; https://herdr.dev/docs/session-state/. 0.8 session-state table (public docs, i.e. current stable 0.8.2) lists grok CLI minimum integration `1`, resume `grok --resume <id>`. **That row does not apply to 0.7.5.**
-
-0.8.0 also: "Added automatic text history reads for idle alternate-screen agents, with the application viewport restored after collection." That is a **visibility** change vs 0.7.5 grok alt-screen (`max_offset_from_bottom: 0`). **read:** v0.8.0 notes. **unmeasured** whether it actually recovers grok turns.
+0.8.0 also: "Added automatic text history reads for idle alternate-screen agents, with the application viewport restored after collection." That is a **visibility** change vs 0.7.5 alt-screen reads (`max_offset_from_bottom: 0`). **read:** v0.8.0 notes. **unmeasured** whether it actually recovers finished turns.
 
 Live handoff does **not** preserve in-flight CLI/API requests, waits, subscriptions, client sockets, pane-to-pane messages. **read:** 0.8 session-state.
 
@@ -355,16 +350,15 @@ Do not glob `~/.config/herdr` or `~/.local/state/herdr`. Named files:
 | `plugins.json` | Plugin registry, alongside `session.json`; 0.7.5: user-global | read: 0.8 socket-api; CHANGELOG 0.7.5 |
 | `~/.config/herdr/herdr.log` (+ `herdr-client.log`, `herdr-server.log`) | Logs | read: `--help` |
 | `~/.local/state/herdr/agent-detection/status.toml` | Manifest fetch status | read: named capture |
-| `~/.local/state/herdr/agent-detection/remote/*.toml` | Fetched detection manifests (21 agents including grok) | read: `detection-remote-ls.txt` (directory listing already captured; not re-listed) |
+| `~/.local/state/herdr/agent-detection/remote/*.toml` | Fetched detection manifests (21 agents) | read: `detection-remote-ls.txt` (directory listing already captured; not re-listed) |
 | `~/.herdr/worktrees` | Default worktree checkout root (config `[worktrees].directory`) | read: 0.8 configuration |
-| Integration hooks | Claude/Codex/OpenCode installed as above; grok hook **not** in 0.7.5 install list | read |
+| Integration hooks | Claude/Codex/OpenCode installed as above | read |
 
 `herdr config check` validates config.toml; `herdr server reload-config` reloads without restart. **read:** `--help`; measured: manual §5.4.
 
-Vendor transcripts are **not** herdr state. They live in the agent's own directories and are recoverable from `agent_session.value` by **named path only** (never glob `~/.grok`, it holds `auth.json`):
+Vendor transcripts are **not** herdr state. They live in the agent's own directories and are recoverable from `agent_session.value` by **named path only**:
 
 - Claude: `~/.claude/projects/<dash-encoded-cwd>/<session-uuid>.jsonl`
-- Grok: `~/.grok/sessions/<url-encoded-cwd>/<session-id>/chat_history.jsonl`
 
 **measured:** manual §4.11. An orchestrator should not parse them to learn that a brief finished.
 
@@ -375,11 +369,11 @@ Vendor transcripts are **not** herdr state. They live in the agent's own directo
 | Blind spot | Detail | Source |
 |---|---|---|
 | Vendor transcripts | No method returns a finished turn's text. `agent read` / `pane read` return the current PTY frame. | measured: manual §4.11, §8 |
-| Alt-screen history (grok on 0.7.5) | Grok 1.0.13 draws an alt-screen: every sampled grok pane had `max_offset_from_bottom: 0`. After a turn the TUI keeps `Worked for Xs` plus whatever of the last message fits the viewport. All four `ReadSource`s at `--lines 400` returned that frame. Splitting a pane dropped `PROBE_LINE_01..23` from every source; the report file kept them. Claude 2.1.252 grew `max_offset` and `recent` recovered a 40-line probe (`visible` 33/40). | measured: manual §4.11 |
+| Alt-screen history (0.7.5) | An alt-screen TUI pane keeps `max_offset_from_bottom: 0`. After a turn the TUI keeps `Worked for Xs` plus whatever of the last message fits the viewport. All four `ReadSource`s at `--lines 400` returned that frame. Splitting a pane dropped `PROBE_LINE_01..23` from every source; the report file kept them. Claude 2.1.252 grew `max_offset` and `recent` recovered a 40-line probe (`visible` 33/40). | measured: manual §4.11 |
 | `--source scrollback` | Does not exist. Exit 1 `invalid read source`. Bound is `pane.scroll.max_offset_from_bottom`, not `scrollback_limit_bytes` / `pane_history`. | measured: §4.11 / §8 |
 | `pane_output_changed` | Carries `pane_id, workspace_id, revision` only — no text | read: schema; measured: §4.11 |
 | `session.snapshot` | Layout + occupancy, not conversation | read / measured |
-| Subprocess internals | `process-info` sees foreground argv/cwd/pid/name. Not agent memory, tool-call graphs, queued prompts' semantic content, or nested subagent transcripts. | read: `PaneProcessInfo`; measured: grok footer `7 subagents still running` while `done`/`idle` (manual §8) |
+| Subprocess internals | `process-info` sees foreground argv/cwd/pid/name. Not agent memory, tool-call graphs, queued prompts' semantic content, or nested subagent transcripts. | read: `PaneProcessInfo`; measured: footer `7 subagents still running` while `done`/`idle` (manual §8) |
 | Subagent lifecycle | Claude hook ignores `agent_id` and `SubagentStop`. Nested/ephemeral sessions must not replace the owning pane's resume id (0.8.0 fixed this for Codex). | read: hook; 0.8.0 notes |
 | Kind as identity | `agent get claude` is `agent_not_found` even with three Claude panes | measured: §1.2 |
 | Worktree from a non-git workspace | `not_git_worktree` even for `worktree list` | measured: §4.8 |
@@ -388,7 +382,7 @@ Vendor transcripts are **not** herdr state. They live in the agent's own directo
 | Detection under a wrapper | Without `HERDR_AGENT=<kind>`, a host-visible wrapper can hide the real agent from the screen manifest | read: CHANGELOG 0.7.5 |
 | Secrets in pane_history | If enabled, treat the session directory like terminal history | read: 0.8 session-state |
 
-0.8.x skill says file-output is a **fallback** after alt-screen read fails. 0.7.5 manual §4.11 treats the report file as the **primary** completion contract because grok's alt-screen is opaque. That policy split is a 0.8.x docs difference, not a 0.7.5 behaviour change. **read.**
+0.8.x skill says file-output is a **fallback** after alt-screen read fails. 0.7.5 manual §4.11 treats the report file as the **primary** completion contract because an alt-screen pane is opaque. That policy split is a 0.8.x docs difference, not a 0.7.5 behaviour change. **read.**
 
 ---
 
@@ -396,11 +390,10 @@ Vendor transcripts are **not** herdr state. They live in the agent's own directo
 
 | Topic | 0.7.5 on this machine | 0.8.0–0.8.2 docs |
 |---|---|---|
-| Grok native restore | No grok in `IntegrationTarget`. Detection only. After server stop, grok cannot resume via herdr. | `herdr integration install grok`; hook reports session id; restore `grok --resume <id>` (v0.8.0 #1800/#1807) |
 | Antigravity restore | `agy` is an `agent start --kind` only | `agy --conversation <id>` native restore |
 | Bundled skill | no `--skill` | `herdr --skill` |
 | Assigned-name grammar | schema: unconstrained string | skill: `[a-z][a-z0-9_-]{0,31}` |
-| Alt-screen reads | grok viewport-only | "automatic text history reads for idle alternate-screen agents" |
+| Alt-screen reads | viewport-only | "automatic text history reads for idle alternate-screen agents" |
 | File-report protocol | manual: primary completion contract | 0.8.2 skill: fallback after alt-screen read fails |
 | Events | no `workspace.reordered` | `workspace.move_block` + `workspace.reordered` |
 | `terminal attach` | not in 0.7.5 `--help`; `agent attach` exists | public docs: `herdr terminal attach`, observe, control |
@@ -408,7 +401,7 @@ Vendor transcripts are **not** herdr state. They live in the agent's own directo
 | License | cellar README AGPL; brew-info Apache-2.0 | relicensed Apache-2.0 |
 | Homebrew | this install 0.7.5 | stable 0.8.2 |
 
-Public 0.8 session-state restore table (for later upgrade planning): Pi `pi --session`, Antigravity `agy --conversation`, OMP `omp --resume=`, Claude `claude --resume`, Codex `codex resume`, Cursor `cursor-agent --resume`, **Grok `grok --resume`**, Copilot `copilot --resume=`, Devin `devin --resume`, Droid `droid --resume`, Kimi `kimi --session`, Qoder `qodercli --resume`, Qwen `qwen --resume`, OpenCode `opencode --session`, Kilo `kilo --session`, Hermes `hermes --resume`, MastraCode `mastracode --thread`. **read:** https://herdr.dev/docs/session-state/. Qwen is not a 0.7.5 `--kind`.
+Public 0.8 session-state restore table (for later upgrade planning): Pi `pi --session`, Antigravity `agy --conversation`, OMP `omp --resume=`, Claude `claude --resume`, Codex `codex resume`, Cursor `cursor-agent --resume`, Copilot `copilot --resume=`, Devin `devin --resume`, Droid `droid --resume`, Kimi `kimi --session`, Qoder `qodercli --resume`, Qwen `qwen --resume`, OpenCode `opencode --session`, Kilo `kilo --session`, Hermes `hermes --resume`, MastraCode `mastracode --thread`. **read:** https://herdr.dev/docs/session-state/. Qwen is not a 0.7.5 `--kind`.
 
 ---
 
@@ -423,13 +416,11 @@ Public 0.8 session-state restore table (for later upgrade planning): Pi `pi --se
 | Hierarchy, ID grammar, kind trap, HERDR_* pane env, AgentInfo sample | `harness/global/reference/herdr-manual.md` §1 | measured (manual) |
 | Detach vs server stop, resume brokered by agent_session, named sessions, files | manual §5; https://herdr.dev/docs/session-state/ | measured + read |
 | CLI contracts workspace/tab/pane/agent/session/worktree/integration | `research/probes/cli/*-help.txt` | read |
-| Agent start kinds; integration targets (no grok) | `agent-start-help.txt`, `integration-install-help.txt`, schema `IntegrationTarget` | read |
+| Agent start kinds; integration targets | `agent-start-help.txt`, `integration-install-help.txt`, schema `IntegrationTarget` | read |
 | Live integrations claude/codex/opencode only | `probes/cli/integration-status-bare.txt` | read |
-| Grok detection manifest present, no grok integration | `detection-remote-ls.txt`, `detection-status.toml`, integration status | read |
 | Claude hook reports session id/path only | `probes/docs/herdr-agent-state.sh` | read |
 | What herdr cannot see (alt-screen, transcripts, subprocesses) | manual §4.11, §8 | measured (manual) |
 | brew prefix / plist / cellar 0.7.5 | `brew-prefix.txt`, `brew-info.txt`, cellar plist, `cellar-CHANGELOG.md` | read |
-| 0.8.0 grok `--resume` | https://github.com/herdrdev/herdr/releases/tag/v0.8.0 ; PR #1807 | read |
 | 0.8 concepts / remote / config env | https://herdr.dev/docs/concepts/ , persistence-remote, configuration, socket-api, how-to-work | read |
 | 0.8.2 skill addressing + `--skill` | `probes/docs/upstream-skill-0.8.2.md` | read |
 | `pane split --current` = caller pane | cellar CHANGELOG 0.7.2 | read |
@@ -440,6 +431,5 @@ Public 0.8 session-state restore table (for later upgrade planning): Pi `pi --se
 - Cross-workspace `pane move` ID stability.
 - Whether 0.7.5 implements `HERDR_SESSION` / `terminal attach|observe|control` / headless 120×40.
 - Exact on-disk path of default `session.json` (inferred next to the default socket).
-- Grok manifest `2026.07.16.1` (status.toml) vs manual's `2026.07.16.2`.
 - Remote SSH, live handoff, pane_history replay: unmeasured on this machine.
 - 0.8.0 alt-screen history collection: unmeasured (this binary is 0.7.5).

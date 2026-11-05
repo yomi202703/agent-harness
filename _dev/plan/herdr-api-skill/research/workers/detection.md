@@ -2,7 +2,7 @@
 
 **Question:** How does herdr state detection work here, how brittle is it, and how should a skill defend against drift?
 
-**Conclusion.** Detection is a priority-ordered screen-scrape over per-agent TOML manifests. On this host (`herdr 0.7.5`, protocol 17) 19 agents are known; 105 rules are active (18 remotes + bundled grok); 0 rules produce `done`. Claude and Codex integrations report session identity only, so 100% of their state is scraped. OpenCode's plugin reports state. A known agent with no matching rule is documented to fall back to `idle` as `default_known_agent_idle_fallback` (public agents page + this binary + a 0.7.4 explain transcript); this worker did not reproduce a live no-match pane. Manifests update independently of the binary, already have, and already disagree with the operating manual's 2026-08-17 counts. A skill must pin versions, treat `explain` as the authority for *why*, treat `get` as the authority for `wait`, and never take `idle`/`done` as task completion.
+**Conclusion.** Detection is a priority-ordered screen-scrape over per-agent TOML manifests. On this host (`herdr 0.7.5`, protocol 17) 19 agents are known; 105 rules are active (18 remotes + one bundled manifest); 0 rules produce `done`. Claude and Codex integrations report session identity only, so 100% of their state is scraped. OpenCode's plugin reports state. A known agent with no matching rule is documented to fall back to `idle` as `default_known_agent_idle_fallback` (public agents page + this binary + a 0.7.4 explain transcript); this worker did not reproduce a live no-match pane. Manifests update independently of the binary, already have, and already disagree with the operating manual's 2026-08-17 counts. A skill must pin versions, treat `explain` as the authority for *why*, treat `get` as the authority for `wait`, and never take `idle`/`done` as task completion.
 
 This worker did not run `herdr server update-agent-manifests`.
 
@@ -18,9 +18,7 @@ This worker did not run `herdr server update-agent-manifests`.
 | Detection cache | `~/.local/state/herdr/agent-detection/status.toml` |
 | Last remote check | `last_check_unix = 1788293055` (2026-09-01 20:04:15Z / 2026-09-02 01:04:15 local), `last_result = "checked"`; every agent `last_result = "current"` |
 | Remote dir | 19 named files under `~/.local/state/herdr/agent-detection/remote/` |
-| Local override | `~/.config/herdr/agent-detection/grok.toml` does not exist (named-path probe; directory was not listed) |
-| Active grok source | bundled `2026.07.16.2` (remote `2026.07.16.1` is older; binary contains the ignore reason's versions) |
-| Installed integrations | claude v7, codex v6, opencode v9 (all `current`). 11 others not installed. 0.7.5 `integration install` enum has no `grok` / `qwen` / `antigravity-cli` |
+| Installed integrations | claude v7, codex v6, opencode v9 (all `current`). 11 others not installed. 0.7.5 `integration install` enum has no `qwen` / `antigravity-cli` |
 
 `AgentManifestInfo` in the schema exposes `active_version`, `cached_remote_version`, `source`, `source_kind`, `local_override_shadowing_remote`, `remote_update_result`, `warning`. `AgentInfo.screen_detection_skipped` is the lifecycle-authority flag.
 
@@ -63,7 +61,7 @@ Regions are named strings on each rule. Matchers compose: `contains`, `any`, `al
 
 ### 2.3 `done` is not a rule and not a report
 
-0.7.5 `CHANGELOG`: "Grok panes now preserve working and blocked state from terminal signals and pinned background-work status instead of falling back to idle mid-turn." That is the bundled extra rule in §6, which does **not** match Grok 1.0.13's chip. Turn-end `done` is a separate engine write (manual §4.1). Public 0.8.x skill text redefines `done` as "same underlying idle after unseen background work finishes, until the tab is focused"; that is newer than this binary and must not be copied into a 0.7.5 skill without re-measure.
+Turn-end `done` is a separate engine write (manual §4.1). Public 0.8.x skill text redefines `done` as "same underlying idle after unseen background work finishes, until the tab is focused"; that is newer than this binary and must not be copied into a 0.7.5 skill without re-measure.
 
 ---
 
@@ -130,29 +128,6 @@ Manual §2.2 still prints the 12-rule 2026-08-13 ladder. Current remote, by prio
 
 Five rules are new since the manual table: `live_turn_working`, `background_shell_working`, `background_agents_working`, `background_mcp_task_working`, `mcp_elicitation_prompt`. `last_non_empty_above_prompt_box` does not appear as a string in the 0.7.5 binary (bundled manifests do not use it). Whether the 0.7.5 region parser accepts it is **unmeasured**; if it rejects the rule, Claude "Waiting for N background agents" can fall through toward idle.
 
-### 3.2 Grok active ladder (bundled 2026.07.16.2, 14 rules)
-
-| Pri | Rule | State | Region |
-|---:|---|---|---|
-| 1300 | `osc_title_blocked` | blocked | `osc_title` |
-| 1200 | `option_dialog_blocked` | blocked | `whole_recent` |
-| 1190 | `permission_hints_blocked` | blocked | `bottom_non_empty_lines(2)` |
-| 1185 | `question_dialog_hints_blocked` | blocked | `bottom_non_empty_lines(2)` |
-| 1180 | `permission_scope_selector` | blocked | `whole_recent` |
-| **1170** | **`background_work_chip_working`** | working | **`top_non_empty_lines(1)`** |
-| 1150 | `osc_progress_working` | working | `osc_progress` |
-| 1100 | `osc_title_idle` | idle | `osc_title` |
-| 1000 | `osc_title_working` | working | `osc_title` |
-| 950 | `osc_progress_idle` | idle | `osc_progress` |
-| 200 | `spinner_status_working` | working | `whole_recent` |
-| 190 | `esc_cancel_hints_working` | working | `bottom_non_empty_lines(2)` |
-| 120 | `waiting_tool_working` | working | `whole_recent` |
-| 100 | `prompt_hints_idle` | idle | `bottom_non_empty_lines(2)` |
-
-Remote `2026.07.16.1` is this ladder minus the 1170 rule, `min_engine_version = 2` instead of 3.
-
----
-
 ## 4. Regions (active 105)
 
 Family rollup, two routes (sum of parsed `region` fields; family totals add to 105):
@@ -195,30 +170,6 @@ Nested occurrence counts on remotes (every dict/list, including inside `any`/`al
 
 ---
 
-## 6. Grok extra rule: `background_work_chip_working`
-
-Extracted from this binary at offset 12033096. Not in remote `grok.toml`.
-
-```toml
-[[rules]]
-id = "background_work_chip_working"
-state = "working"
-priority = 1170
-region = "top_non_empty_lines(1)"
-visible_working = true
-line_regex = ['[⋅:⸬⁙.·]\s+[1-9][0-9]*\s+│']
-```
-
-Comment in the bundled manifest: Grok clears OSC busy signals while background work runs; the first non-empty row is pinned chrome whose animated chip shows the running-task count.
-
-**It does not match Grok 1.0.13.** Manual §4.1, live: chrome is `◆ 1 │ 129K / 500K`, plus `◎ 1 command still running` and a `⁙ Task` panel. The regex wants a *centered-dot / colon / four-dots* spinner immediately before the count, not `◆`. Consequence: `osc_title_idle` (1100) wins on a spinner-less title; `get` flips `done` → `idle` while the command still runs; `wait --until idle` returns in 10 ms. Worse than the `done`/`idle` wait trap, because it succeeds wrongly.
-
-Same shape on fan-out: a grok worker went `done` then `idle` with `7 subagents still running` still in the frame. `wait` cannot see panel text. Completion is the tmp-then-renamed report file.
-
-0.7.5 CHANGELOG claimed this chip rule *fixed* mid-turn idle fallback. The rule shipped; the agent's chrome moved. That is the load-bearing brittleness example.
-
----
-
 ## 7. No-match behaviour (manual §9 was "unmeasured")
 
 Public agents page <https://herdr.dev/docs/agents/> (fetched 2026-09-02):
@@ -229,7 +180,7 @@ This 0.7.5 binary contains the literal `default_known_agent_idle_fallback` (offs
 
 **Not live-measured on a pane in this worker.** Treat the fallback as documented-and-present-in-binary, not as a 2026-09-02 pane observation. Cline is the exception that proves the rule is per-manifest: its catch-all working regex means a non-empty Cline screen will not reach fallback.
 
-Agents with **no idle rule at all** (idle, if it happens, is fallback or a lifecycle report): agy, cline, copilot, cursor, droid, gemini, kilo, kimi, opencode, pi, qodercli. Agents that *do* have idle rules: amp, claude, codex, devin, grok, hermes, kiro, maki.
+Agents with **no idle rule at all** (idle, if it happens, is fallback or a lifecycle report): agy, cline, copilot, cursor, droid, gemini, kilo, kimi, opencode, pi, qodercli. Agents that *do* have idle rules: amp, claude, codex, devin, hermes, kiro, maki.
 
 ---
 
@@ -243,7 +194,6 @@ Agents with **no idle rule at all** (idle, if it happens, is fallback or a lifec
 | codex | yes | v6 | **no** | **yes** (`SessionStart` only) |
 | opencode | yes | v9 | **yes** (`idle`/`working`/`blocked`; maps `session.status`, `permission.*`, `question.*`; drops child sessions) | **yes** |
 | pi, omp, copilot, devin, droid, kimi, kilo, hermes, qodercli, cursor, mastracode | no | — | n/a | n/a |
-| grok | not in 0.7.5 install enum | — | n/a | n/a |
 
 Claude hook path: `~/.claude/hooks/herdr-agent-state.sh` (copy also at `research/probes/docs/herdr-agent-state.sh`). Codex: `~/.codex/herdr-agent-state.sh`. OpenCode: `~/.config/opencode/plugins/herdr-agent-state.js`. All three refuse to run unless `HERDR_ENV=1` and the pane/socket vars are set.
 
@@ -258,11 +208,11 @@ For Claude and Codex on this machine, **100% of state is screen-scraped**. The i
 | Class | Agents | Effect |
 |---|---|---|
 | Lifecycle authority (state **and** session) when installed | Pi, OMP, Kimi, OpenCode, Kilo, MastraCode | Hooks own `idle`/`working`/`blocked`; **no** screen fallback for that authority |
-| Session identity only | Claude, Codex, Copilot, Devin, Droid, Qoder, Qwen, Cursor, Hermes, Antigravity (`agy`), **Grok** | State still from screen manifests |
+| Session identity only | Claude, Codex, Copilot, Devin, Droid, Qoder, Qwen, Cursor, Hermes, Antigravity (`agy`) | State still from screen manifests |
 | Screen only (no integration) | Amp, Kiro, Maki | Screen only |
 | Less tested | Gemini, Cline | Screen only |
 
-Public install list adds `grok`, `qwen`, `antigravity-cli` that **0.7.5 `integration install --help` does not accept**. Public Claude restore pin says integration version `6`; this machine has v7. A 0.7.5 skill must take authority from this binary's help enum and the installed files, not from herdr.dev.
+Public install list adds `qwen`, `antigravity-cli` that **0.7.5 `integration install --help` does not accept**. Public Claude restore pin says integration version `6`; this machine has v7. A 0.7.5 skill must take authority from this binary's help enum and the installed files, not from herdr.dev.
 
 ---
 
@@ -270,15 +220,15 @@ Public install list adds `grok`, `qwen`, `antigravity-cli` that **0.7.5 `integra
 
 Detection is a rendering contract. An upstream UI change moves observable state with no herdr release. Measured and read failure modes:
 
-1. **Glyph / chrome drift (grok chip, kimi moon+tip, claude spinner).** Claude ≥2.1.228 busy glyph is `◐` (U+25D0); ≤2.1.227 was Braille. The current claude rule already unions both. Grok 1.0.13 chip does not match the 1170 regex. Kimi tip-line moons do not match `moon_spinner_working`. Each miss looks like a calm idle.
+1. **Glyph / chrome drift (kimi moon+tip, claude spinner).** Claude ≥2.1.228 busy glyph is `◐` (U+25D0); ≤2.1.227 was Braille. The current claude rule already unions both. Kimi tip-line moons do not match `moon_spinner_working`. Each miss looks like a calm idle.
 2. **Remote manifests move under a pinned binary.** Claude 12→17, five new rules, one new region, between the manual's 2026-08-17 row and this cache. Codex remote is `min_engine_version = 3` while bundled was 2. Auto-check is on (`status.toml` `current`); `[update] manifest_check = false` is the only off switch (public page). `herdr server update-agent-manifests` reloads immediately — a skill must not run it.
 3. **Newer-wins can pick a remote the engine may not fully parse.** `last_non_empty_above_prompt_box` and `whole_recent_without_current_prompt_marker` are live in remotes and absent from this binary's bundled text. Unmeasured: invalid-region behaviour (drop rule / drop manifest / ignore field).
 4. **No-match is idle, not blocked, not unknown.** Strict blocked matching is deliberate (public page). New permission UIs wait as idle until a manifest learns them. Orchestrators that treat idle as "safe to prompt again" will type into a dialog the scraper did not see.
 5. **`explain` state ≠ `get` status at turn end.** `done` is written without a rule. A canary that asserts explain-state == get-status will false-fail on every clean turn.
-6. **Background work and subagents are invisible to wait.** Grok clears OSC busy, chip rule misses, frame still says `command still running` / `N subagents still running`. Hold-and-re-read the pane; complete on a file.
+6. **Background work and subagents are invisible to wait.** The frame can still say `command still running` / `N subagents still running`. Hold-and-re-read the pane; complete on a file.
 7. **Catch-alls and missing idle rules.** Cline is working if anything is on screen. Pi is working only if the literal `Working...` is visible; otherwise idle-fallback. Coverage is uneven by design.
 8. **`skip_state_update` freezes the previous state** on transcript viewers / model pickers. A wait can sit on stale `working` while the human is scrolling history.
-9. **Lifecycle vs screen split.** Installing OpenCode (already true here) *stops* using the 3-rule opencode manifest. Installing a future grok session hook (0.8.x) would **not** stop screen detection. A skill that assumes "integration installed ⇒ event-driven state" is wrong for Claude/Codex/Grok.
+9. **Lifecycle vs screen split.** Installing OpenCode (already true here) *stops* using the 3-rule opencode manifest. A skill that assumes "integration installed ⇒ event-driven state" is wrong for Claude/Codex.
 10. **Process identity ≠ state.** gVisor / wrappers / inner tmux make the pane look like a shell (`HERDR_AGENT`, `HERDR_PROCESS_DETECTION=child-groups` are the documented escapes; the latter is Linux-leaning and server-env). Wrong kind ⇒ wrong manifest ⇒ idle-fallback.
 
 The manual's 98-rule / 12-rule-claude / `min_engine_version=2` rows are already stale on this disk. That is the argument for a mechanical pin, not a paragraph in SKILL.md.
@@ -291,13 +241,12 @@ Do **not** wait on detection as completion. Detection is a *liveness classifier*
 
 ### 10.1 What to pin
 
-Ship a small pin file (not prose) recording, for every kind the skill will spawn (at least `grok` and `claude` here):
+Ship a small pin file (not prose) recording, for every kind the skill will spawn (at least `claude` here):
 
 - herdr version + protocol
 - active manifest `source_kind` + `active_version`
 - expected winning rule ids for three screens: idle, working, blocked
 - expected *absence* of `default_known_agent_idle_fallback` on those three screens
-- grok: assert bundled extra rule `background_work_chip_working` exists in explain's evaluated-rule list **and** that it is **not** trusted as a completion signal
 
 Read pins from `herdr agent explain --json` / text plus `AgentManifestInfo` if the socket returns it. The 0.7.5 schema does **not** define an explain-result object (method `agent.explain` is in the 89-method catalog; result shape is undocumented in `herdr-schema.json`). Parse the live CLI JSON; do not invent fields. Public page lists: agent, final state, screen-detection-skipped, manifest source/version, cached remote version, local-override shadowing, remote update status, matched rule, visible flags, matcher/region evidence, skip reason, idle fallback reason.
 
@@ -314,22 +263,21 @@ Pass if:
 
 - `agent` kind is the kind we started
 - a rule matched (`matched_rule` not null) **or** (only for agents whose pin says they idle via fallback, e.g. pi) fallback is `default_known_agent_idle_fallback`
-- for grok/claude idle start: rule is in the idle pin set (`osc_title_idle` / `live_prompt_box` / `prompt_hints_idle`), **not** fallback
+- for claude idle start: rule is in the idle pin set (`osc_title_idle` / `live_prompt_box` / `prompt_hints_idle`), **not** fallback
 - `active_version` equals the pin (or is in a short allow-list)
 - Claude/Codex: `screen_detection_skipped` is false (their hooks must not have become lifecycle authorities without a skill revision)
 
 Fail closed: do not prompt; write a diagnostic that includes explain text + `agent read --source detection --lines 40`.
 
-### 10.3 Mid-turn / end-turn canary (the one that catches chip drift)
+### 10.3 Mid-turn / end-turn canary (the one that catches chrome drift)
 
 When `wait --until idle --until blocked --until done` returns:
 
 1. `get` status. If `blocked`, stop for a human. Do not eat it.
 2. `explain --json`. Record rule id, evidence, fallback_reason.
 3. If `fallback_reason == default_known_agent_idle_fallback` **and** detection buffer contains permission/spinner/subagent chrome (gutter `┃`, `[stop]`, `esc:cancel`, `command still running`, `subagents still running`, `do you want to proceed`, moon+`Tip:`): treat as **misclassified working/blocked**, not completion. Re-wait or escalate.
-4. If grok and evidence is a spinner-less title while detection buffer has `◆ N │` / `◎ N command` / `Task` / `Subagents`: known chip miss. Hold ~3 s, `get` again; if `working` resumed, wait again. Either way, **do not complete**.
-5. If `get=done` and explain names an idle rule: expected turn-end split. Continue the hold loop; still wait on the file.
-6. `agent read --source detection` is diagnostic only. On grok it is an alt-screen (`max_offset_from_bottom` stays 0); it cannot replace the report file.
+4. If `get=done` and explain names an idle rule: expected turn-end split. Continue the hold loop; still wait on the file.
+5. `agent read --source detection` is diagnostic only; it cannot replace the report file.
 
 ### 10.4 Offline / CI check (no live pane)
 
@@ -338,9 +286,8 @@ A script the skill can run at install or in tests, against **named** files only:
 - parse `status.toml` + each `remote/<agent>.toml`
 - count `state = "done"` (expect 0)
 - count `[[rules]]` per agent and diff against the pin
-- for grok: remote version must be `2026.07.16.1` with 13 rules; binary (or a recorded bundled extract) must contain `background_work_chip_working` / `2026.07.16.2`
 - for claude: expect 17 rules including the five post-manual ids; flag `last_non_empty_above_prompt_box`
-- refuse to glob `~/.grok` or any credential dir
+- refuse to glob any credential dir
 
 Do not fetch remotes. Do not call `update-agent-manifests`.
 
@@ -364,12 +311,9 @@ Keep rule tables and version pins in a reference file the hot path loads only on
 |---|---|
 | Detection is screen-scraping, priority-ordered, per-agent TOML; 19 agents | **Confirmed** (19 remote files + 19 bundled headers) |
 | 98 rules on this machine | **Stale** — 105 active as of this cache |
-| Grok remote `2026.07.16.1` ignored; bundled `2026.07.16.2` used | **Confirmed** (status.toml + binary versions + extra rule extract) |
-| Grok extra rule `background_work_chip_working` at 1170, `top_non_empty_lines(1)`, regex `[⋅:⸬⁙.·]\s+[1-9][0-9]*\s+│` | **Confirmed** in binary; remote lacks it |
-| That rule does not match Grok 1.0.13 `◆ 1 │` | **Confirmed** by manual §4.1 live row (this worker did not re-spawn) |
 | 0 rules with `state = "done"` | **Confirmed** (parse + brackets + binary) |
 | Claude 12-rule ladder | **Stale** — remote 2026.08.29.1 has 17 |
-| `min_engine_version` 2 on all 19 | **Refuted** — remotes 1/2/3; bundled grok 3 |
+| `min_engine_version` 2 on all 19 | **Refuted** — remotes 1/2/3 |
 | Region frequencies in §2.2 | **Stale** — `bottom_non_empty_lines` 32→36; two new region names |
 | Claude/Codex integrations report identity not state | **Confirmed** by reading both hooks |
 | OpenCode plugin reports state | **Confirmed** (`reportState` → `pane.report_agent`) |
@@ -381,20 +325,18 @@ Keep rule tables and version pins in a reference file the hot path loads only on
 
 | Claim | File / URL | How |
 |---|---|---|
-| Mechanism, wait traps, chip miss | `harness/global/reference/herdr-manual.md` §2, §4.1, §9 | read |
+| Mechanism, wait traps | `harness/global/reference/herdr-manual.md` §2, §4.1, §9 | read |
 | Remote manifests, versions, rules | `~/.local/state/herdr/agent-detection/remote/*.toml` (19 named) | read + `tomllib` + `[[rules]]` |
 | Cache status | `~/.local/state/herdr/agent-detection/status.toml` | read |
-| Bundled grok 2026.07.16.2, extra rule, fallback string, 0 `state = "done"` | `/opt/homebrew/opt/herdr/bin/herdr` | byte extract |
+| Fallback string, 0 `state = "done"` | `/opt/homebrew/opt/herdr/bin/herdr` | byte extract |
 | Bundled vs remote version table | same binary headers vs remotes | compared |
 | Claude/Codex/OpenCode report split | `~/.claude/hooks/herdr-agent-state.sh`, `~/.codex/herdr-agent-state.sh`, `~/.config/opencode/plugins/herdr-agent-state.js`; probe copy `research/probes/docs/herdr-agent-state.sh` | read |
 | Installed integrations | `research/probes/live/integration-status.txt` | read |
-| 0.7.5 install enum (no grok) | `research/probes/cli/integration-install-help.txt` | read |
+| 0.7.5 install enum | `research/probes/cli/integration-install-help.txt` | read |
 | Enums, `PaneReportAgentParams`, `AgentManifestInfo`, `screen_detection_skipped` | `research/herdr-schema.json` | parse |
 | Idle fallback name | https://herdr.dev/docs/agents/ | fetch |
 | Lifecycle vs session table | https://herdr.dev/docs/integrations/ | fetch |
 | Fallback in explain JSON | https://github.com/ogulcancelik/herdr/issues/1631 | fetch |
-| Chip rule intent | Cellar `CHANGELOG.md` 0.7.5 ("pinned background-work status") | read |
-| No grok local override | `~/.config/herdr/agent-detection/grok.toml` | named miss |
 | herdr version | `research/probes/cli/version.txt` | read |
 
 ---
@@ -403,8 +345,6 @@ Keep rule tables and version pins in a reference file the hot path loads only on
 
 - Live no-match pane on this 0.7.5 server (to see explain JSON field names first-hand).
 - Whether 0.7.5 accepts `last_non_empty_above_prompt_box` / `whole_recent_without_current_prompt_marker`.
-- Whether bundled grok `min_engine_version = 3` is a hard reject on some engine builds; on this host the 2026-09-01 spawn used bundled 2026.07.16.2, so it loaded.
 - Codex as spawned kind (manual: unmeasured).
 - 0.8.0/0.8.2 detection after upgrade (Homebrew already there).
 - OpenCode live: confirm `screen_detection_skipped=true` while the plugin reports.
-- Grok 0.8.x session integration (not installable on 0.7.5).

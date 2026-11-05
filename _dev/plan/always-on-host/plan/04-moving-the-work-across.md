@@ -115,8 +115,6 @@ STATUS_FILE="$MANIFEST_DIR/preflight-status-$STAMP.txt"
     "$HOME/Projects/recall" \
     "$HOME/Projects/agent-swarm" \
     "$HOME/Projects/mcp_v2" \
-    "$HOME/Projects/tabby-claude-status" \
-    "$HOME/Projects/tabby-scroll-fix" \
     "$HOME/Projects/consult-cockpit" \
     "$HOME/Projects/ai-wiki-skill"
   do
@@ -298,8 +296,6 @@ cat > "$LIST" <<'EOF'
 ~/Projects/lab_akatsuki_pipeline
 ~/Projects/agent-swarm
 ~/Projects/mcp_v2
-~/Projects/tabby-claude-status
-~/Projects/tabby-scroll-fix
 ~/Projects/consult-cockpit
 ~/Projects/ai-wiki-skill
 ~/migration/manifests/bundles
@@ -493,8 +489,8 @@ fi
 
 # 4) Projects working copies
 for name in MSprimary TDF pdftomd personal-recommender recall ivy \
-            lab_akatsuki_pipeline agent-swarm mcp_v2 tabby-claude-status \
-            tabby-scroll-fix consult-cockpit ai-wiki-skill; do
+            lab_akatsuki_pipeline agent-swarm mcp_v2 \
+            consult-cockpit ai-wiki-skill; do
   "$RSYNC" "${RSYNC_FLAGS[@]}" \
     "$HOME/Projects/$name/" \
     "${REMOTE}:Projects/$name/" \
@@ -981,7 +977,7 @@ done
 # doctor must not report "not initialized"
 ```
 
-- STOP CONDITION: `no-mistakes init` wants a daemon or agent binary that is not installed. Install the pipeline agent (grok/claude CLI) per earlier tool-install section; historical stats are still not required.
+- STOP CONDITION: `no-mistakes init` wants a daemon or agent binary that is not installed. Install the pipeline agent (claude CLI) per earlier tool-install section; historical stats are still not required.
 
 ---
 
@@ -998,33 +994,8 @@ echo -n "herdr" > config/backend
 # Prefer exact:
 printf 'herdr\n' > config/backend
 
-# crew-harness: currently unset on Mac -> every worker silently uses claude and burns scarce Claude quota.
-# Set to grok as decided.
-printf 'grok\n' > config/crew-harness
-
-# Optional: align secondmate-harness if you want secondmates launched with grok too
-# (file is primary-only; not inherited into secondmate homes as their own launcher identity)
-# printf 'grok\n' > config/secondmate-harness
-
-chmod 644 config/backend config/crew-harness
+chmod 644 config/backend
 cat config/backend
-cat config/crew-harness
-```
-
-Also fix secondmate homes so their inherited copies are correct if they carry their own config files:
-
-```bash
-# SHELL: bash on GUEST
-for home in \
-  "$HOME/.treehouse/firstmate-7bab20/2/firstmate" \
-  "$HOME/.treehouse/firstmate-7bab20/4/firstmate"
-do
-  mkdir -p "$home/config"
-  # crew-harness is inherited as a literal file on secondmate homes for their crewmates
-  printf 'grok\n' > "$home/config/crew-harness"
-  # backend is NOT inherited into secondmate homes per AGENTS.md; secondmates use their own rules.
-  # Still ensure primary backend is herdr only on the primary home.
-done
 ```
 
 - VERIFY:
@@ -1032,7 +1003,6 @@ done
 ```bash
 # SHELL: bash on GUEST
 test "$(cat $HOME/harness/firstmate/config/backend)" = "herdr"
-test "$(cat $HOME/harness/firstmate/config/crew-harness)" = "grok"
 # If firstmate has a harness resolver script:
 if [ -x "$HOME/harness/firstmate/bin/fm-harness.sh" ]; then
   "$HOME/harness/firstmate/bin/fm-harness.sh" crew 2>/dev/null || true
@@ -1249,7 +1219,6 @@ Expected: five `roundtrip_ok` lines on Mac and `V4_OK` on guest.
 ```bash
 # SHELL: bash on GUEST
 grep -qx 'herdr' "$HOME/harness/firstmate/config/backend"
-grep -qx 'grok' "$HOME/harness/firstmate/config/crew-harness"
 echo V5_OK
 ```
 
@@ -1334,7 +1303,7 @@ If any V fails: execute 4.11 rollback posture (Mac authoritative), fix the faile
 | 4.3 | Mac -> Guest | Bulk rsync of firstmate, treehouse, Projects, manifests |
 | 4.4 | Guest | `git worktree repair` for 14 worktrees; secondmate private data |
 | 4.7 | Guest | no-mistakes re-init for 3 repos; history not migrated |
-| 4.8 | Guest | `config/backend=herdr`, `config/crew-harness=grok` |
+| 4.8 | Guest | `config/backend=herdr` |
 | 4.9 | All | Explicit do-not-bring list |
 | 4.10 | Guest | Tailscale sanity for remotes |
 | 4.11 | Mac | Rollback to Mac-only |

@@ -11,7 +11,7 @@ regression-read against it without spending a run.
   Question put to every seat: does the hook do what its own declaration says it
   does — no more and no less?
 - Seats: `enumerate`, `citation`, `reach`, `attacker`, `execute` (5 inspection
-  seats, `grok-4.7` at effort `high`). 5/5 landed, 0 holes.
+  seats). 5/5 landed, 0 holes.
 - Mode: judgment (no `--answer-key`), so `answer_key_sha256` is null and no
   accuracy is claimed.
 - Verification root: a detached worktree frozen at `5bb3c97`, cut before
