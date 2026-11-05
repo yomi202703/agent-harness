@@ -82,8 +82,8 @@ def route_commands() -> list[list[str]]:
         # that shaped it is its own unit). A plan citing a companion by line was
         # checked only by a session remembering to re-derive it, and the memory
         # failed: a record claimed round 57 audited all twelve citations in the
-        # exsource-jev plan, and n=7 of the n=8 re-derivable ones named an
-        # unrelated paragraph. Three mechanisms for deciding whether a cited line
+        # plan of the since-retired exsource skill, and n=7 of the n=8
+        # re-derivable ones named an unrelated paragraph. Three mechanisms for deciding whether a cited line
         # still carries its claim were measured against those n=7 and all three
         # failed, so what runs here decides existence, and the claim half is
         # decided only where a citation carries its own anchor.

@@ -4,7 +4,7 @@ Material that came from outside this repo: what it is, where it came from, and w
 
 ## Borrowed
 
-- `harness/quota/statusline.py` and `harness/quota/agent-quota.py` ── github.com/yzhao062/anywhere-agents (Apache-2.0). Arrived 2026-07-15 as a side effect of that project's bootstrap running against the live `~/.claude`, not as a choice. See `_dev/archive/decisions/2026-07-15-anywhere-agents-removal.md` and `_dev/archive/decisions/2026-07-15-statusline-consolidation.md`.
+- `harness/quota/statusline.py` ── github.com/yzhao062/anywhere-agents (Apache-2.0). Arrived 2026-07-15 as a side effect of that project's bootstrap running against the live `~/.claude`, not as a choice. See `_dev/archive/decisions/2026-07-15-anywhere-agents-removal.md` and `_dev/archive/decisions/2026-07-15-statusline-consolidation.md`.
 
 ## Passed over
 

@@ -1,13 +1,11 @@
-"""Shared reads for the two quota surfaces.
+"""Shared reads for the quota surface.
 
-statusline.py (the Claude Code statusLine) and agent-quota.py (a command usable
-from either agent's session) answer the same question from the same two places
-on disk. The reading lives here; the formatting stays with each caller, because
-they render at different widths for different readers.
+statusline.py (the Claude Code statusLine) reads quota from two places on disk.
+The reading lives here; the formatting stays with the caller.
 
-The Claude cache file is a writer/reader contract between exactly those two
-scripts, so both sides of it live in this module. Renaming a field cannot
-desync them, because there is only one place to rename it.
+Both sides of the Claude cache file, the writer and the reader, live in this
+module. Renaming a field cannot desync them, because there is only one place
+to rename it.
 """
 import glob
 import json

@@ -1,3 +1,0 @@
-Read ~/harness/agent-harness/_dev/plan/rika-chan-6role-detect.md whole, and the common brief beside this file. Open the cited sources.
-
-Your doubt is CITATION. Every quoted sentence, line number, file path, and "source lacks X" claim must exist as stated. Open skills/rika-chan/SKILL.md, repo-shape.md, doc-sync.md, check_entry_pair.py, doc-governance-detail.md, d-ah-20260916-001.md, d-ah-20260916-002.md, harness-architecture/TODO.md. Report paraphrase that changes the claim, a section that says something else, or a 逐語 that is not verbatim.

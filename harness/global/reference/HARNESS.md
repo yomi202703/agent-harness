@@ -150,7 +150,4 @@ These are what must stay true. Everything above is how, these are what.
 
 ## Where the reasoning is recorded
 
-- Design convictions: `~/.claude/DESIGN-OPINIONS.md`.
 - Working rules: `~/.claude/CLAUDE.md`; repositories do not need resident instruction files when their invariants are enforced or routed from ordinary documentation.
-- What has been studied from other harnesses, and the adoption boundary drawn
-  each time: `~/.claude/harvest-lib/ledger.jsonl`.

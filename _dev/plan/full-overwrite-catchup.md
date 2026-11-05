@@ -26,8 +26,7 @@ owner の決定事項は以下。設計中の対話で確定した。
 ├─ 0 pilot 面: worktree farm + agent-harness 自身
 │
 ├─ 1 [族C] 計測基盤 ── 半日
-│    ├ store-stats.py (凍結必須、per-field max 畳み、層別 + cell n)
-│    └ 門: --before 無しで exit 2。n 無し計測報告を gate_metrics.py が exit 1
+│    └ 門: n 無し計測報告を gate_metrics.py が exit 1
 │
 ├─ 2 [族B] 判定者の分離 ── 1-2日 (owner の password が要る step を含む)
 │    ├ vault は専用 uid _hvault の 0700 (project ごと subdir、横断 index なし)
@@ -87,22 +86,14 @@ pilot は農場 + agent-harness 自身。理由は 3 つ。
 
 ## 1. 段 1 [族C] 計測基盤
 
-作るものは 2 つ。
+作るもの:
 
-- `harness/metrics/store-stats.py`: kludgelog の script
-  (note nfc93706106c2 §7) を owner の store に合わせて移植する。
-  `--before <ISO8601>` を必須引数にし、無しで起動したら usage を出して exit 2 (これが門)。
-  重複排除は uuid 単位に加えて、同一 `message.id` の複数 content-block 行を
-  per-field max で畳む。これは kludgelog に無い処理で、42.1B 事故
-  (`distill-cache-first-2026-08-05.md` §9 NE-001) の再発防止として owner 側から持ち込む差分。
-  層別は model / cwd / effort / sidechain、cell の最小 n は 50。
-  出力に凍結時刻と cell ごとの n を必ず含める。
 - `harness/metrics/gate_metrics.py`: 数字を含む報告 (decisions unit、STATUS への計測値記載)
   を検査し、凍結時刻と n の無い数値主張を検出したら exit 1。
   適用点は報告を書く手順の中 (skill の手順に組み込む)。hook にはしない:
   数字はどこにでも書かれるため、hook で網を張ると誤検出が主になる。
 
-違反 demo: `--before` 無し起動 → exit 2。n 無しの計測報告を gate に食わせる → exit 1。
+違反 demo: n 無しの計測報告を gate に食わせる → exit 1。
 
 ## 2. 段 2 [族B] 判定者の分離
 
@@ -311,10 +302,6 @@ demo が落ちない展開先は導入済みと数えない。checklist 化を�
   形を明文化しないと打てない。
   → 解決: 境界を uid にしたので `VERIFIER_SEAT` は label に降格し、
   試行は通常 uid、記録は wrapper という分担で衝突が消えた (§2 末尾)。
-  → 実装済 (2026-08-05)。`harness/verify/heldout_run.py` の 3 相 (ingest / emit-questions
-  / score、6dce4e5 と 49073b3)。emit は問題文だけを返し、score は集計だけを返す。
-  投入は drop dir 0730 経由で、名前は呼び出し側が握るため path 区切り・親参照・symlink を
-  拒否する (drop dir が任意 file の読取原始になるのを防ぐ)。
 - R3 receipt が木に縛られていない。段 2 の receipt 欄は argv / exit / 時刻だけで commit も
   tree hash も持たないため、緑の commit で採った receipt を壊れた commit の統合に再利用できる。
   receipt に tree hash (または統合対象 commit ID) を含め、integrate 側で一致を見る。

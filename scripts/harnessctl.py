@@ -244,23 +244,13 @@ class HarnessManager:
                 self.repo / "harness" / "global" / "CLAUDE.md",
                 self.home / ".claude" / "CLAUDE.md",
             ),
-            # Both quota scripts import quota_common as a sibling, which resolves
+            # statusline.py imports quota_common as a sibling, which resolves
             # only because the dest is a symlink and Python takes sys.path[0] from
             # the resolved script dir. Keep the sources in one directory.
             SurfaceEntry(
                 "claude/statusline",
                 self.repo / "harness" / "quota" / "statusline.py",
                 self.home / ".claude" / "statusline.py",
-            ),
-            SurfaceEntry(
-                "claude/agent-quota",
-                self.repo / "harness" / "quota" / "agent-quota.py",
-                self.home / ".claude" / "agent-quota.py",
-            ),
-            SurfaceEntry(
-                "claude/governor",
-                self.repo / "harness" / "quota" / "governor.py",
-                self.home / ".claude" / "governor.py",
             ),
             SurfaceEntry(
                 "codex/global",

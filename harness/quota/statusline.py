@@ -9,7 +9,7 @@ Codex data: read off disk by quota_common, so it is only as fresh as the last
 Codex prompt; an elapsed window is flagged `(stale)`.
 
 Side effect: each render also persists the Claude `rate_limits` to the shared
-cache (best-effort, never fatal) so a Codex session or agent-quota.py can read
+cache (best-effort, never fatal) so a Codex session can read
 Claude's quota without a live Claude statusLine render. The cache holds the
 full model name rather than the shortened one, because it stores data and each
 surface formats for itself. Override the path with the CLAUDE_RL_CACHE env var.

@@ -5,9 +5,9 @@ A plan under ``_dev/plan/`` cites its companion directory by line --
 ``worker.md:54``, ``wiring.md:411-412`` -- so a reader can follow one sentence to
 the constraint behind it. Nothing checked those numbers. The cost was measured on
 2026-10-02: d-ah-20261001-040027 recorded that round 57 audited all twelve
-citations in the exsource-jev plan at once, and seven of the eight re-derivable
-ones named an unrelated paragraph (d-ah-20261002-003347). They were repaired
-twice, both times by a throwaway script in a scratchpad.
+citations in the plan of the since-retired exsource skill at once, and seven
+of the eight re-derivable ones named an unrelated paragraph
+(d-ah-20261002-003347). They were repaired twice, both times by a throwaway script in a scratchpad.
 
 What this file decides:
 

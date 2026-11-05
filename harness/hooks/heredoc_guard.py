@@ -5,7 +5,7 @@ backtick. stdlib only.
 The accident this closes: `python3 - <<PY` leaves the delimiter unquoted, so the
 shell expands the body before the interpreter ever sees it. A backtick pair in
 that body is command substitution, not prose. Writing a skip reason that quotes
-a command name -- ``graphify update .`` -- therefore RUNS it, the observation
+a command name -- ``some-tool update .`` -- therefore RUNS it, the observation
 target moves, and the blind sweep's snapshot guard refuses to finalize. The
 failure is silent: nothing appears in `git status` when the generated directory
 is already ignored, and the run simply never reaches a verdict.
