@@ -244,6 +244,18 @@ class Window:
             raise cdp.CDPError("the page did not answer")
         if js == "location.href":
             return self.snapshot()["href"]
+        if "const issue_module_urls = " in js:
+            return [self.module_resource] if self.module_resource else []
+        if "const ARGS = " in js and "tap.wrapper" in js:
+            args = json.loads(re.search(r"const ARGS = (\{.*?\});", js).group(1))
+            self.issue_token = args["token"]
+            self.issue_conversation_id = None
+            return True
+        if "const state = globalThis.__chatgptIssueObserver?.active" in js:
+            conv = getattr(self, "issue_conversation_id", None)
+            return {"conversation_id": conv, "message_id": "u"} if conv else None
+        if "tap?.active?.token" in js:
+            return None
         if "send_registered: true" in js:
             return json.dumps(dict(self.snapshot(), send_registered=True))
         self.hidden = False
@@ -378,6 +390,7 @@ class Window:
                 self.account.pending_user_timestamp = True
             else:
                 self.conv = self.account.create(self.composer)
+                self.issue_conversation_id = self.conv
             self.composer = ""
         self.hidden = lost == "late"
         self.unreadable = lost == "unreadable"

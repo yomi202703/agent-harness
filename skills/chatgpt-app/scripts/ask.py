@@ -132,9 +132,9 @@ CONVERSATION_ROW = "data-sidebar-chatgpt-conversation-key"
 CONVERSATION_PREFIX = "chatgpt:conversation:"
 # Since 26.1007.30912 a send first opens a conversation the server has not
 # saved, keyed by an id the app made itself: LOCAL_PREFIX and a client uuid,
-# on the sidebar row as CONVERSATION_PREFIX + that id. The app moves every
-# key to the server's id once the server sends it during the stream (its
-# local-to-server map in the bundle), and the graph route answers 400 for
+# on the sidebar row as CONVERSATION_PREFIX + that id. A collapsed sidebar
+# can supply no current row even after the server answered (26.1027.61615,
+# 2026-11-04); sends observe their own completion stream instead. The graph answers 400 for
 # the local form (an invented uuid answered 404, its local form 400,
 # 2026-10-11). So a local id names no conversation an issue or fetch can use.
 LOCAL_PREFIX = "local-chatgpt:"
@@ -2690,8 +2690,8 @@ def open_window(port=PORT, wait_s=25):
 def row_conversation(key):
     """What a sidebar row key names: (conversation id or None, unsaved).
 
-    `unsaved` is True for a conversation the server has not saved, whose
-    row carries the app's local id (LOCAL_PREFIX); it has no id yet.
+    The legacy `unsaved` flag means only that the row carries the app's
+    local id (LOCAL_PREFIX). It says nothing about server persistence.
     """
     if not isinstance(key, str):
         return None, False
@@ -2703,11 +2703,11 @@ def row_conversation(key):
 
 
 def conversation_id(ws):
-    """The id of the conversation this window has open, or None.
+    """The conversation id exposed by this window's UI, or None.
 
-    None for a clean chat, for a temporary chat, and for a first turn the
-    server has not saved yet: the first two have no sidebar row to point at,
-    and the last one's row carries the app's local id, which no route takes.
+    A clean/temporary chat has no row; a collapsed or stale sidebar can
+    also expose no server id even after registration. New sends use their
+    click-bound completion observer instead of this UI lookup.
     """
     key = ws.evaluate(r"""(() => {
       const c = document.querySelector('[%s] [aria-current="page"]');
@@ -2718,8 +2718,8 @@ def conversation_id(ws):
     if conv:
         return conv
     if unsaved:
-        # The window holds a conversation not saved yet; a route it was
-        # opened on names some other one.
+        # The current row is local; a route it was opened on names some
+        # other conversation, regardless of whether this one was saved.
         return None
     # The URL keeps the route the window was opened on, so it goes stale once
     # the owner clicks elsewhere in that window; the sidebar is asked first.
@@ -2730,11 +2730,10 @@ def conversation_id(ws):
 
 
 def saved_conversation_id(ws, wait_s=10):
-    """conversation_id(), given a first turn a few seconds to be saved.
+    """Give the UI a few seconds to expose a server id.
 
-    A reply can settle before the server has saved a first turn, and until
-    then the window has no id to give; the id is what a send prints, so it
-    is asked for more than once.
+    This remains a UI observation, not proof of registration or persistence.
+    It is not the discovery path for a new send.
     """
     for _ in range(max(int(wait_s * 2), 1)):
         conv = conversation_id(ws)
@@ -3612,6 +3611,10 @@ def click_once(ws, token, prompt, clock, refusals=None):
     if pending:
         clock.restart_pending = True
         return False, pending
+    if not clock.reply:
+        if not arm_issue_observer(ws, token):
+            return False, "the send's completion observer could not be armed"
+        clock.issue_token = token
     # Commit the conservative state before entering the remote evaluation.
     # The send's deadline still bounds this file I/O (SendClock.bounded).
     try:
@@ -4225,10 +4228,15 @@ def send_registered(ws):
     return isinstance(seen.get("row"), str)
 
 
-def wait_registered(ws, wait_s=REGISTER_WAIT_S):
+def wait_registered(ws, wait_s=REGISTER_WAIT_S, token=None):
     """send_registered(), asked until it holds or `wait_s` has passed, or
     the send's deadline did. True, or the last read's answer: False when the
-    page answered without the sign, None when it could not be read."""
+    page answered without the sign, None when it could not be read.
+
+    With `token`, a new send's click-bound stream identity (observed_issue)
+    is registration too: the server named a conversation for this click's
+    own outgoing message, so the wait ends True and the UI interval never
+    delays its check."""
     seen = False
     for _ in range(max(int(wait_s / REGISTER_EVERY_S), 1)):
         if late() or getattr(ws, "timed_out", False):
@@ -4236,6 +4244,8 @@ def wait_registered(ws, wait_s=REGISTER_WAIT_S):
         pause(REGISTER_EVERY_S)
         seen = send_registered(ws)
         if seen:
+            return True
+        if token and (observed_issue(ws, token) or (None,))[0]:
             return True
     return seen
 
@@ -4412,7 +4422,7 @@ def _snapshot_note(attempt, started, whys, passed):
           f"tries that failed: {kinds}", file=sys.stderr)
 
 
-def stored_prompt(ws, conv):
+def stored_prompt(ws, conv, message_id=None):
     """The first prompt stored on `conv`'s selected branch. (text, error).
 
     One read of the full graph, with no brackets: a reply may still be
@@ -4448,6 +4458,8 @@ def stored_prompt(ws, conv):
         if role != "user":
             return None, (f"message {msg['id']} ({role}) comes before the "
                           f"first prompt")
+        if message_id is not None and msg["id"] != message_id:
+            return None, "the first user message is not this click's outgoing message"
         if msg["status"] != FINISHED:
             return None, (f"prompt {msg['id']} is {msg['status']}, not "
                           f"{FINISHED}")
@@ -4458,7 +4470,7 @@ def stored_prompt(ws, conv):
     return None, "the selected branch holds no prompt yet"
 
 
-def issue(ws, conv, prompt, port, target_id, clock=None, window=True):
+def issue(ws, conv, prompt, port, target_id, clock=None, message_id=None):
     """Check that `conv` stores this send's prompt and record its id.
     None, or (exit, refusal).
 
@@ -4466,9 +4478,8 @@ def issue(ws, conv, prompt, port, target_id, clock=None, window=True):
     first prompt the conversation stores (stored_prompt) is exactly the
     prompt this send typed, whether or not the reply has settled; the
     session then waits for the reply by fetching, not the owner. The exit
-    is 9 only for a refusal made after the stored prompt was read (a stored
-    mismatch, or a conversation that is not this send's own), and 5 while
-    the stored prompt could not be read: the outcome is unknown, and the
+    is 9 for a stored text mismatch or an already issued id, and 5 while
+    this click's stored prompt could not be read: the outcome is unknown, and the
     send asks again within its deadline (d-ah-20261015-133924).
 
     The proof is the conversation's own graph, not the rendered page, which
@@ -4478,15 +4489,18 @@ def issue(ws, conv, prompt, port, target_id, clock=None, window=True):
     new-chat check refuse that too. No normalisation is applied (finding
     4:3): _send_input trims the input's ends as the app does before typing;
     any difference from that typed text, whitespace included, refuses.
-    `window` False skips the check that the window still shows `conv`, for
-    a conversation read by its id in a window that does not show it. The
+    `message_id` binds the first stored user message to the outgoing request;
+    the window's row and route are not consulted, so a stale one cannot
+    contradict or replace the stream's conversation. The
     record's lock is held across the issued check and the write, so two
     sends cannot both issue one id.
     """
     if not conv:
         return 5, ("the conversation has no saved id, so its stored prompt "
                    "could not be read")
-    text, err = stored_prompt(ws, conv)
+    if conv.startswith(LOCAL_PREFIX):
+        return 5, "a local conversation id cannot be issued"
+    text, err = stored_prompt(ws, conv, message_id=message_id)
     if err:
         return 5, (f"the first prompt of conversation {conv} could not be "
                    f"read ({err})")
@@ -4498,8 +4512,6 @@ def issue(ws, conv, prompt, port, target_id, clock=None, window=True):
         if conv in issued_ids():
             return 9, (f"conversation {conv} was issued before, so this send "
                        f"landed in an existing conversation")
-        if window and conversation_id(ws) != conv:
-            return 9, "the window changed conversation during the check"
         # From the append's open through its write, close and lock release,
         # expiry cannot prove that no record was written. Both timeout
         # handlers must retain that uncertainty before any of that I/O.
@@ -4525,6 +4537,115 @@ def issue(ws, conv, prompt, port, target_id, clock=None, window=True):
 ISSUE_EVERY_S = 3
 
 
+def arm_issue_observer(ws, token):
+    """Observe this click's native completion, before the click can happen.
+
+    Request.streamPost is the app's stream reader, above the shared HTTP
+    gate. Its callback sees native stream events that CDP Network cannot.
+    Keep only the outgoing user message id and the response's server id;
+    never retain resume tokens, headers or the stream's other contents.
+    The request's text is not compared here: the stored first prompt is,
+    in issue(), so a click that stored other text ends 9, not 5
+    (d-ah-20261015-133924). A page or listing that cannot be read is
+    False, so the send refuses before its click (exit 8), as for an
+    unsupported observer; the command's deadline still propagates.
+    """
+    try:
+        seen = ws.evaluate(r"""(() => {
+          const issue_module_urls = performance.getEntriesByType('resource').map(e => e.name);
+          for (const el of document.querySelectorAll('script[src], link[href]'))
+            issue_module_urls.push(el.src || el.href);
+          return issue_module_urls;
+        })()""")
+        urls = sorted({u for u in (seen or []) if isinstance(u, str)
+                       and re.search(REQUEST_MODULE, u)})
+        if not urls:
+            urls = sorted({u for u in ws.script_urls()
+                           if re.search(REQUEST_MODULE, u)})
+        if len(urls) != 1:
+            return False
+        ws._request_module_url = urls[0]
+        return ws.evaluate(ISSUE_OBSERVER_JS % json.dumps({
+            "url": urls[0], "token": token})) is True
+    except TimeoutError:
+        raise  # the command's deadline, not an observer failure
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+ISSUE_OBSERVER_JS = r"""(async () => {
+  const ARGS = %s;
+  const Request = (await import(ARGS.url)).Request;
+  if (typeof Request?.streamPost !== 'function') return false;
+  let tap = globalThis.__chatgptIssueObserver;
+  if (!tap) {
+    tap = globalThis.__chatgptIssueObserver = {active: null};
+    const original = Request.streamPost;
+    tap.wrapper = function(route, options, ...rest) {
+      const state = tap.active;
+      let body;
+      try { body = JSON.parse(options?.body); } catch {}
+      const messages = body?.messages;
+      const message = Array.isArray(messages) && messages.length === 1 ? messages[0] : null;
+      const parts = message?.content?.parts;
+      const own = state?.clicked && route === '/f/conversation'
+        && body?.action === 'next' && body.conversation_id == null
+        && message?.author?.role === 'user' && typeof message.id === 'string'
+        && message.content?.content_type === 'text' && Array.isArray(parts)
+        && parts.every(p => typeof p === 'string');
+      if (!own) return original.call(this, route, options, ...rest);
+      // Bind only the first matching dispatch after the guarded click.
+      // App retries of that message can still supply its missing id.
+      if (state.message_id && state.message_id !== message.id) state.conflict = true;
+      state.message_id ??= message.id;
+      const observe = event => {
+        const data = event?.data;
+        const candidate = data?.conversation_id ??
+          (event?.event === 'delta' && data?.v && !Array.isArray(data.v)
+            ? data.v.conversation_id : null);
+        if (typeof candidate !== 'string' || !candidate
+            || candidate.startsWith('local-chatgpt:')) return;
+        if (state.conversation_id && state.conversation_id !== candidate) state.conflict = true;
+        state.conversation_id ??= candidate;
+      };
+      return original.call(this, route, {...options, onEvent: event => {
+        // Observation must never interrupt the app's own event delivery.
+        try { observe(event); } catch { state.conflict = true; }
+        return options.onEvent?.(event);
+      }}, ...rest);
+    };
+    Request.streamPost = tap.wrapper;
+  }
+  if (Request.streamPost !== tap.wrapper) return false;
+  tap.active = {token: ARGS.token, clicked: false,
+                message_id: null, conversation_id: null, conflict: false};
+  return true;
+})()"""
+
+
+def observed_issue(ws, token):
+    """No row/route fallback: only the stream bound to this guarded click.
+
+    (conv, message_id), (None, None) when the observer holds no usable
+    identity, or None when the page could not be read at all.
+    """
+    try:
+        got = ws.evaluate(r"""(() => {
+          const state = globalThis.__chatgptIssueObserver?.active;
+          return state?.token === %s && state.clicked && !state.conflict
+            ? {conversation_id: state.conversation_id, message_id: state.message_id} : null;
+        })()""" % json.dumps(token))
+    except OSError:
+        return None
+    if not isinstance(got, dict):
+        return None, None
+    conv, message = got.get("conversation_id"), got.get("message_id")
+    if (not isinstance(conv, str) or not conv or conv.startswith(LOCAL_PREFIX)
+            or not isinstance(message, str) or not message):
+        return None, None
+    return conv, message
+
+
 def publish_id(clock, conv):
     if clock.printed_id == conv:
         return
@@ -4547,16 +4668,23 @@ def await_issue(ws, prompt, port, target_id, clock):
     """issue(), asked until it decides or the send's deadline passes.
     (conv, None) once issued, or (conv or None, (exit, refusal)).
 
-    The window's conversation id appears once the server saved the first
-    turn (conversation_id); until then, and while the stored prompt cannot
-    be read, the send asks again every ISSUE_EVERY_S. A page that shows the
+    The completion stream supplies the server id for the outgoing user
+    message observed after this guarded click. The graph must store that
+    message as its first user message, and its exact text must match before
+    issuance. Sidebar rows and routes are never candidates. While the
+    stream or stored prompt cannot be read, ask every ISSUE_EVERY_S. A page that shows the
     app's attestation challenge ends it: (conv, (1, ATTESTATION_TEXT)).
     """
-    conv, refused = None, (5, "the conversation has no saved id, so its "
-                              "stored prompt could not be read")
+    conv, message = None, None
+    refused = (5, "the conversation has no saved id, so its stored prompt "
+                  "could not be read")
     while not late() and not getattr(ws, "timed_out", False):
-        conv = clock.conversation_id = conversation_id(ws) or conv
-        refused = issue(ws, conv, prompt, port, target_id, clock=clock)
+        # An unreadable page keeps the identity already bound; a read that
+        # finds none (or a conflict) clears it.
+        conv, message = observed_issue(ws, clock.issue_token) or (conv, message)
+        clock.conversation_id = conv
+        refused = issue(ws, conv, prompt, port, target_id, clock=clock,
+                        message_id=message)
         if refused is None or refused[0] != 5:
             return conv, refused
         if attested(ws):
@@ -5098,6 +5226,8 @@ def click_send(ws, token, prompt, refusals=SEND_STEP_REFUSALS):
             const kept = clear(); drop();
             return out({ok: false, why: kept || 'no button'});
           }
+          const observer = globalThis.__chatgptIssueObserver?.active;
+          if (observer?.token === g.token) observer.clicked = true;
           b.click(); drop(); return out({ok: true, sent: true});"""
             % (SEND_LABEL, last), refusals)
         if lost:
@@ -6235,6 +6365,13 @@ def run_prompt(ws, target, prompt, clock, port=PORT, timeout=DEFAULT_TIMEOUT,
                            effort, clock)
     except TimeoutError:
         return timed_out(clock, _run_prompt.left, target.get("port", port))
+    finally:
+        if getattr(clock, "issue_token", None) and not ui_late(ws):
+            with contextlib.suppress(OSError):
+                ws.evaluate(r"""(() => {
+                  const tap = globalThis.__chatgptIssueObserver;
+                  if (tap?.active?.token === %s) tap.active = null;
+                })()""" % json.dumps(clock.issue_token))
 
 
 def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
@@ -6295,12 +6432,15 @@ def _run_prompt(ws, target, prompt, port, timeout, meta_path, effort, clock):
     if ui_late(ws):
         return timed_out(clock, "maybe", where)
     clock.enter("register")
-    seen = wait_registered(ws)
+    seen = wait_registered(ws, token=getattr(clock, "issue_token", None))
     if not seen:
-        report_error("the prompt may have been sent; no registration proof after the possible click; outcome unknown", file=sys.stderr)
-        return 5
+        print("chatgpt-app: the prompt may have been sent; no UI registration "
+              "yet; checking its completion stream within the deadline",
+              file=sys.stderr)
 
-    clock.left = _run_prompt.left = "sent"
+    # A non-rendered page is not evidence that the click failed. Its own
+    # completion stream and server graph can still establish registration.
+    clock.left = _run_prompt.left = "sent" if seen else "maybe"
     clock.enter("check")
     # d-ah-20261016-114849: issued at registration, once the stored first
     # prompt is the one typed; the reply is waited for afterwards.
