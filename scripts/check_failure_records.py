@@ -85,6 +85,7 @@ DECISION_TOKENS = (UNKNOWN, NONE)
 
 FAILURE_DIRS = ("docs/failures", "report/failures", "failures")
 LOG_NAME = "collected.jsonl"
+JSON_NAME = "failures.jsonl"
 SKIP_NAMES = frozenset({"README.md", LOG_NAME})
 
 # The collection log. One JSON object per line, appended by leak-check's
@@ -287,6 +288,7 @@ def staged_rewrites(directory: Path) -> list[Issue]:
         return []
     fields = result.stdout.split("\0")
     issues: list[Issue] = []
+    json_index = _git(root, "show", f":{directory.resolve().relative_to(root).as_posix()}/{JSON_NAME}")
     for status, rel in zip(fields[0::2], fields[1::2]):
         if not status or not rel:
             continue
@@ -310,6 +312,8 @@ def staged_rewrites(directory: Path) -> list[Issue]:
                         "for byte; events are appended, never edited or removed"))
             continue
         if path.suffix == ".md" and path.name not in SKIP_NAMES and status[0] in ("M", "D"):
+            if status[0] == "D" and ID_RE.fullmatch(path.stem) and json_index and json_index.returncode == 0:
+                continue
             issues.append(Issue(
                 path,
                 f"staged change {'deletes' if status[0] == 'D' else 'rewrites'} a committed "
