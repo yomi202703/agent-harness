@@ -46,7 +46,7 @@ Bring a repository into shape with `~/harness/agent-harness/scripts/setup_repo.p
 | always-loaded knowledge | root `AGENTS.md` | at every session start | when learning a fact from outside the tree | facts no command in the tree can reproduce (d-ah-20261001-214241) |
 | what is next | `docs/TODO.jsonl` | before choosing work and reporting completion | when deciding next work | one item per line with an observation showing completion |
 | why | `docs/decisions/units/` | before changing a settled rule, default or path | when reaching a decision | one append-only fixed-field record per decision, plus relations |
-| what went wrong | `docs/failures/failures.jsonl` here; markdown elsewhere | owner starts collection; read on red checks | main or lane files contradicted premises | `recorded`, or `enforced` with `check`, `tried`, `prevented`. A `stop` guard / `fix` test emits `protected <id>: read docs/failures/failures.jsonl id <id> for the reason`. `scripts/try_failure.py` writes proof; handwritten proof needs successful replay. Lost protection: set `recorded`, remove `prevented`. `scripts/check_failure_records.py` enforces shape and immutability. (d-ah-20261005-013713) |
+| what went wrong | `docs/failures/failures.jsonl` here; markdown elsewhere | owner's collect; red checks | main or lane files contradicted premises | premise, source, how it broke, decision it realised; never cause or fix. Status `recorded`, or `enforced` with `check`, `tried`, `prevented`. A `stop` guard / `fix` test emits `protected <id>: read docs/failures/failures.jsonl id <id> for the reason`. `scripts/try_failure.py` writes proof; handwritten proof needs replay. Lost protection: set `recorded`, drop `prevented`. (d-ah-20261005-013713) |
 
 ## Authoring a rule
 
