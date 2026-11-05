@@ -126,7 +126,7 @@ class Record:
     field_lines: dict[str, int]
 
 
-def parse_record(path: Path) -> tuple[Record, list[Issue]]:
+def parse_record(path: Path, text: str | None = None) -> tuple[Record, list[Issue]]:
     """A top-level markdown field list. Indented lines continue the field
     above them; prose at column 0 is not part of the form."""
     issues: list[Issue] = []
@@ -141,7 +141,7 @@ def parse_record(path: Path) -> tuple[Record, list[Issue]]:
             fields[current] = "\n".join(parts).strip()
         current, parts = None, []
 
-    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+    for number, line in enumerate((path.read_text(encoding="utf-8") if text is None else text).splitlines(), 1):
         if not line.strip() or line.startswith("#"):
             continue
         match = FIELD_LINE_RE.match(line)
@@ -238,6 +238,42 @@ def _repo_root(start: Path) -> Path | None:
     if result is None or result.returncode != 0:
         return None
     return Path(result.stdout.strip())
+
+
+def parse_json(text: str, path: Path) -> tuple[list[dict], list[Issue]]:
+    records, issues, seen = [], [], set()
+    lines = text.split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    for number, line in enumerate(lines, 1):
+        try:
+            def unique(pairs):
+                out = {}
+                for key, value in pairs:
+                    if key in out:
+                        raise ValueError(f"duplicate key {key}")
+                    out[key] = value
+                return out
+            record = json.loads(line, object_pairs_hook=unique)
+            if not isinstance(record, dict):
+                raise ValueError("record is not an object")
+        except ValueError as exc:
+            issues.append(Issue(path, f"not a JSON record: {exc}", number))
+            continue
+        record_id = record.get("id")
+        if isinstance(record_id, str):
+            if record_id in seen:
+                issues.append(Issue(path, f"id '{record_id}' is reused", number))
+            seen.add(record_id)
+        records.append(record)
+    return records, issues
+
+
+def immutable_changes(before: list[dict], after: list[dict]) -> list[str]:
+    current = {r.get("id"): r for r in after if isinstance(r.get("id"), str)}
+    return [f"{r.get('id')}: committed original fields cannot be changed or removed"
+            for r in before if r.get("id") not in current or any(
+                current[r["id"]].get(k) != r.get(k) for k in FIELDS)]
 
 
 def staged_rewrites(directory: Path) -> list[Issue]:
