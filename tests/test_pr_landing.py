@@ -418,6 +418,13 @@ if a[:2] == ['pr', 'merge']:
     path.write_text(json.dumps(s))
     sys.exit(1 if s.get('ambiguous') else 0)
 endpoint = next((x for x in a if x.startswith('repos/')), '')
+# Injected API errors: each entry fails the next call whose endpoint holds it.
+for fault in s.get('http_errors', []):
+    if fault['count'] and fault['match'] in endpoint:
+        fault['count'] -= 1
+        path.write_text(json.dumps(s))
+        print('gh: HTTP %d' % fault['code'], file=sys.stderr)
+        sys.exit(1)
 if '/statuses?' in endpoint:
     result = [[dict(context=s.get('context', 'farm/acceptance'), state=s.get('status', 'success'),
                     sha=s.get('status_sha', s['pr']['head']['sha']))]]
@@ -717,6 +724,41 @@ def test_status_reader_accepts_rest_shape_but_not_an_older_success(pr_env, monke
     monkeypatch.setattr(e.I, 'gh_json', lambda *a: [[{**status, 'state': 'failure'}, status]])
     with pytest.raises(ValueError, match='farm/acceptance'):
         e.I.pr_status(e.repo, P.settings(e.repo), e.head)
+
+
+def test_landing_retries_a_transient_5xx_on_reads_only(pr_env, monkeypatch, capsys):
+    # f-ah-20261106-011152: one HTTP 500 on the statuses read stopped a landing.
+    e = pr_env
+    monkeypatch.setattr(e.I.time, 'sleep', lambda seconds: None)
+    def requests(match):
+        return [a for a in json.loads(e.path.read_text())['calls'] if any(match in x for x in a)]
+    update_state(e, http_errors=[dict(match='/statuses?', code=500, count=1),
+                                 dict(match='/pulls/42', code=502, count=1)])
+    assert e.I.pr_land(e.repo, 'demo', e.args) == 0
+    assert e.closed and len([a for a in json.loads(e.path.read_text())['calls']
+                             if a[:2] == ['pr', 'merge']]) == 1
+    # A persistent 5xx stops after a bounded number of reads.
+    e.closed.clear()
+    update_state(e, calls=[], http_errors=[dict(match='/statuses?', code=503, count=99)])
+    e.I.save_pr_journal(e.I.pr_journal(e.repo, 'demo'), dict(repository='yomi202703/agent-harness',
+        lane='demo', number=42, head=e.head, stage='ready'))
+    state = update_state(e)
+    state['pr'].update(merged=False, state='open')
+    e.path.write_text(json.dumps(state))
+    assert e.I.pr_land(e.repo, 'demo', e.args) != 0
+    assert not e.closed and 1 < len(requests('/statuses?')) <= 5
+    assert 'HTTP 503' in capsys.readouterr().err
+    # A 4xx is never retried.
+    update_state(e, calls=[], http_errors=[dict(match='/statuses?', code=404, count=99)])
+    assert e.I.pr_land(e.repo, 'demo', e.args) != 0
+    assert len(requests('/statuses?')) == 1
+    # A write is never retried, even on a 5xx.
+    config = P.settings(e.repo)
+    update_state(e, calls=[], http_errors=[dict(match='/statuses/' + e.head, code=500, count=99)])
+    with pytest.raises(ValueError, match='HTTP 500'):
+        e.I.gh_json(e.repo, 'api', f"repos/{config['repository']}/statuses/{e.head}",
+                    '-f', 'state=success')
+    assert len(requests('/statuses/' + e.head)) == 1
 
 
 def test_already_published_answer_fast_forwards_local_and_uses_new_base(pr_env):
