@@ -406,16 +406,148 @@ def spec_path(root, name):
     return path
 
 
+ADMISSION_NOTE = re.compile(
+    r"(?:Owned paths re-derived on readmission|Linked as Next step of \S+ on readmission): \S[^\n]*")
+PATHS_BLOCK = re.compile(r"\n((?:- `[^`\n]+`\n)*- `[^`\n]+`)\n\n")
+SENTINEL = "\x00admitted-paths\x00"
+STRIPPED = ("", "\n", "\n\n", "\n\n\n")
+# Readmissions since the last round; each adds one note, and every spelling
+# of each multiplies the candidates.
+READMISSIONS = 4
+
+
+def admission_wrote(root, name, content):
+    """Whether content is HEAD's Spec, last written by a `todo_v3.py admit` commit."""
+    spec = f"docs/specs/{component(name)}.md"
+    head = subprocess.run(["git", "show", f"HEAD:{spec}"], cwd=root, capture_output=True)
+    if head.returncode or head.stdout != content:
+        return False
+    subject = subprocess.run(["git", "log", "-1", "--format=%s", "HEAD", "--", spec],
+                             cwd=root, capture_output=True, text=True).stdout.strip()
+    return subject.startswith((f"Admit {spec} as ", "Readmit "))
+
+
+def without_notes(text):
+    """(text before, notes added) for each count of trailing readmission notes
+    peeled off; add_note strips the whitespace it replaces, so each peel
+    offers the spellings that whitespace could have had."""
+    import todo_v3
+    found, pending = [], [(text, [])]
+    while pending:
+        current, notes = pending.pop()
+        found.append((current, notes))
+        if len(notes) == READMISSIONS:
+            continue
+        headers = todo_v3.header_positions(current)
+        for index, (heading, _, body) in enumerate(headers):
+            if heading != "Execution notes":
+                continue
+            end = headers[index + 1][1] if index + 1 < len(headers) else len(current)
+            note = current[body:end].rstrip("\n").rsplit("\n", 1)[-1]
+            added = "\n\n" + note + "\n\n"
+            if not ADMISSION_NOTE.fullmatch(note) or not current[:end].endswith(added):
+                break
+            before, rest = current[:end - len(added)], current[end:]
+            bases = [before]
+            if before.endswith("\n\n## Execution notes"):
+                bases.append(before[:-len("\n\n## Execution notes")])
+            pending += [(base + space + rest, [note, *notes]) for base in bases for space in STRIPPED]
+            break
+    return found
+
+
+def paths_block(text):
+    """(heading start, body, end, match) of the Owned paths section whose
+    bullets lead it as execution_header writes them, or None."""
+    import todo_v3
+    headers = todo_v3.header_positions(text)
+    for index, (heading, start, body) in enumerate(headers):
+        if heading == "Owned paths":
+            end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
+            match = PATHS_BLOCK.match(text[body:end])
+            return (start, body, end, match) if match else None
+    return None
+
+
+def without_paths(text, kept):
+    """(text before, bullet block) for each way execution_header could have
+    written the derived Owned paths bullets into text: into a Spec without
+    bullets, or over the bullets `kept` that the round was given."""
+    found = paths_block(text)
+    if found is None:
+        return []
+    start, body, end, match = found
+    rest = text[body + match.end():]
+    candidates = [(text[:body] + "\n" * blank + rest, match[1]) for blank in range(5)]
+    if kept is not None:
+        candidates.append((text[:body] + "\n" + kept + "\n\n" + rest, match[1]))
+    if body + match.end() == end:  # a section admission added whole
+        candidates.append((text[:start] + text[end:], match[1]))
+    if text.startswith("## Scope\n\n") and "\n\n## Source text\n\n" in text:
+        candidates.append((text.split("\n\n## Source text\n\n", 1)[1], match[1]))
+    return candidates
+
+
+def admitted(root, name, content, status):
+    """Whether content is exactly what admission made of the last published Spec.
+
+    Admission (`todo_v3.py admit`) only writes the derived Owned paths bullets,
+    and readmission an Execution note; nothing else may differ. A candidate
+    counts only if it has the published digest and admission's own functions,
+    rerun on it, give content byte for byte. A round after an admission is
+    given the admitted Spec, bullets included, so its published Spec may hold
+    the bullets of that snapshot, which readmission then replaces."""
+    import todo_v3
+    try:
+        text = content.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    if not admission_wrote(root, name, content):
+        return False
+    digest = status["spec_sha256"]
+    # The snapshot the published round was given; earlier statuses lack
+    # spec_commit, and their commit is that round's.
+    commit = status.get("spec_commit", status.get("commit"))
+    given = subprocess.run(["git", "show", f"{commit}:docs/specs/{component(name)}.md"],
+                           cwd=root, capture_output=True) if commit else None
+    try:
+        block = paths_block(given.stdout.decode("utf-8")) if given and not given.returncode else None
+    except UnicodeDecodeError:
+        block = None
+    kept = block[3][1] if block else None
+    for noted, notes in without_notes(text):
+        for published, block in without_paths(noted, kept):
+            data = published.encode("utf-8")
+            if hashlib.sha256(data).hexdigest() != digest:
+                continue
+            try:
+                acceptance = todo_v3.sections(noted).get("Acceptance")
+                again = todo_v3.execution_header(published, paths=[SENTINEL], acceptance=acceptance)
+                if again.count(f"- `{SENTINEL}`") != 1:
+                    continue
+                again = again.replace(f"- `{SENTINEL}`", block)
+                for note in notes:
+                    again = todo_v3.add_note(again, note)
+            except todo_v3.V3Error:
+                continue
+            if again == text:
+                return True
+    return False
+
+
 def expected_spec(root, name, status):
+    """The repository Spec, which must be the last published one or exactly
+    what admission made of it; any other state is refused."""
     path = spec_path(root, name)
     digest = status.get("spec_sha256")
     if digest is None:
         matches = not (path.exists() or path.is_symlink())
         content = None
     else:
-        matches = path.is_file() and not path.is_symlink()
-        content = path.read_bytes() if matches else None
-        matches = matches and hashlib.sha256(content).hexdigest() == digest
+        content = path.read_bytes() if path.is_file() and not path.is_symlink() else None
+        if content is not None and hashlib.sha256(content).hexdigest() != digest:
+            content = content if admitted(root, name, content, status) else None
+        matches = content is not None
     if not matches:
         raise Refused("repository Spec is not in the expected state")
     return content
@@ -439,6 +571,7 @@ def start_round(args, root, directory, previous, words, checked):
               "started_at": datetime.now(timezone.utc).isoformat()}
     if "spec_sha256" in previous:
         status["spec_sha256"] = previous["spec_sha256"]
+        status["spec_commit"] = previous.get("spec_commit", previous.get("commit"))
     write_json(directory / "status.json", status)
     if status["state"] == "running":
         try:
@@ -605,6 +738,7 @@ def run(directory, root):
             content = check_clone(clone, spec)
             publish_spec(root, directory.name, status, content)
             status["spec_sha256"] = hashlib.sha256(content).hexdigest()
+            status["spec_commit"] = status["commit"]
     except Exception as exc:
         failures["claude"] = str(exc)
     if results:
