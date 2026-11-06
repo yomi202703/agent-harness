@@ -140,7 +140,8 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
     queue = show(worktree, commit, "docs/TODO.jsonl") or ""
     rows = [json.loads(line) for line in queue.splitlines() if line.strip()]
     matches = [r for r in rows if isinstance(r, dict) and r.get("id") == row]
-    authority_path = (matches[0]["spec"] if len(matches) == 1 and "spec" in matches[0]
+    # An idea row has spec null; its authority is then the decision unit.
+    authority_path = (matches[0]["spec"] if len(matches) == 1 and matches[0].get("spec")
                       else f"docs/decisions/units/{unit}.md")
     decision = show(worktree, commit, authority_path)
     if len(matches) != 1 or decision is None:

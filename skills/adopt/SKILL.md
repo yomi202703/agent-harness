@@ -15,3 +15,8 @@ PATH is the current session transcript. The tool takes the owner's words from
 the latest human `/adopt NAME` command in it, the Spec from the investigation
 and the reason from the Spec's title. Report the row it prints, or its refusal
 unchanged.
+
+When the investigation was started for an `idea` row of the queue (status
+`idea`, no Spec), add `--row ID` naming that row. The same row then becomes
+open with the Spec, and no second row is made (owner, 2026-11-07:
+「todoってstatusがまだ構想段階ならspecなしでも受け入れるんじゃないの？」).
