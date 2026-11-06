@@ -631,3 +631,15 @@ def test_trial_rewrite_keeps_the_tracked_file_mode(repo):
     assert trial(repo).returncode == 0
     assert read(repo)[0]["status"] == "enforced"
     assert path.stat().st_mode & 0o777 == 0o644
+
+
+def test_staged_repair_of_a_committed_reused_id_or_malformed_line_is_allowed(repo):
+    other = "f-ah-20261103-000002"
+    path = repo / REL
+    write(repo, record(), record(other), record(other))
+    path.write_text(path.read_text() + "{not json\n")
+    commit(repo)
+    write(repo, record(), record(other))
+    git(repo, "add", "-A")
+    p = validate(repo)
+    assert p.returncode == 0, p.stdout + p.stderr

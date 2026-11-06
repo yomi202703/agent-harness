@@ -373,10 +373,18 @@ def check_json_records(records: list[dict], path: Path, root: Path, *, live=True
 
 
 def immutable_changes(before: list[dict], after: list[dict]) -> list[str]:
-    current = {r.get("id"): r for r in after if isinstance(r.get("id"), str)}
-    return [f"{r.get('id')}: committed original fields cannot be changed or removed"
-            for r in before if r.get("id") not in current or any(
-                current[r["id"]].get(k) != r.get(k) for k in FIELDS)]
+    # A committed id held twice (a merge where both sides changed it) is kept
+    # when every staged line with that id keeps one of its committed variants.
+    variants: dict = {}
+    for r in before:
+        variants.setdefault(r.get("id"), []).append(tuple(r.get(k) for k in FIELDS))
+    current: dict = {}
+    for r in after:
+        if isinstance(r.get("id"), str):
+            current.setdefault(r["id"], []).append(tuple(r.get(k) for k in FIELDS))
+    return [f"{i}: committed original fields cannot be changed or removed"
+            for i, kept in variants.items()
+            if i not in current or any(c not in kept for c in current[i])]
 
 
 def staged_json(directory: Path, root: Path) -> list[Issue]:
@@ -406,8 +414,9 @@ def staged_json(directory: Path, root: Path) -> list[Issue]:
     if unchanged:
         return [Issue(path, message) for message in immutable_changes(markdown, after)]
     issues.extend(check_json_records(after, path, root, live=False))
-    before, old_issues = parse_json(head.stdout, path) if head and head.returncode == 0 else ([], [])
-    issues.extend(old_issues)
+    # The committed copy's own defects (a reused id, a malformed line) are
+    # what a staged change repairs, so they do not refuse it.
+    before = parse_json(head.stdout, path)[0] if head and head.returncode == 0 else []
     before.extend(markdown)
     issues.extend(Issue(path, message) for message in immutable_changes(before, after))
     previous = {r.get("id"): r for r in before}
