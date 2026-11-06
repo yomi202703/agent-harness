@@ -104,4 +104,5 @@
 {"id": "t-ah-20261105-191010", "spec": "docs/specs/retire-tabby-cmux-grok.md", "status": "dropped", "p": 2, "depends_on": [], "reason": "Owner approved dropping this row: 4片付ける.", "session": "bfd9b992-cb62-431b-ab87-62862350b135", "hold": true}
 {"id": "t-ah-20261106-185058", "spec": "docs/specs/continue-outcome.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69", "hold": true}
 {"id": "t-ah-20261107-025822", "spec": "docs/specs/readmit-open-lane.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69", "hold": true}
+{"id": "t-ah-20261107-031413", "spec": "docs/specs/sleep-timeout-spent-retry.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69", "hold": true}
 {"id": "t-ah-20261001-233739", "spec": "docs/specs/t-ah-20261001-233739.md", "status": "done", "p": 3, "depends_on": [], "reason": "Reconciliation 306f3b0ee73ab5c7f46db0a8e170793acc2120ce t-ah-20261001-233739 DONE: Decision unit records that a committed record cannot be relativised; landed on the owner's word"}
