@@ -383,22 +383,29 @@ def staged_json(directory: Path, root: Path) -> list[Issue]:
     index = _git(root, "show", f":{rel}")
     if not index or index.returncode:
         return [Issue(path, "committed failure records cannot be deleted")] if head and head.returncode == 0 else []
-    if head and head.returncode == 0 and head.stdout == index.stdout:
-        return []
+    unchanged = bool(head and head.returncode == 0 and head.stdout == index.stdout)
     after, issues = parse_json(index.stdout, path)
-    issues.extend(check_json_records(after, path, root, live=False))
-    before, old_issues = parse_json(head.stdout, path) if head and head.returncode == 0 else ([], [])
-    issues.extend(old_issues)
-    # The single migration is permitted only when every old field survives.
+    # A committed markdown record leaves the index only when the staged JSON
+    # keeps every field, whether or not the JSON itself changed.
+    markdown = []
     listing = _git(root, "ls-tree", "--name-only", "HEAD", "--", directory.relative_to(root).as_posix() + "/")
     if listing and listing.returncode == 0:
         for name in listing.stdout.splitlines():
             if not re.fullmatch(r"f-[a-z][a-z0-9]*-\d{8}-\d{3,}\.md", Path(name).name):
                 continue
+            staged = _git(root, "cat-file", "-e", ":" + name) if unchanged else None
+            if staged and staged.returncode == 0:
+                continue
             blob = _git(root, "show", "HEAD:" + name)
             if blob and blob.returncode == 0:
                 # parse_record's markdown continuation rules remain authoritative.
-                before.append(parse_record(Path(name), blob.stdout)[0].fields)
+                markdown.append(parse_record(Path(name), blob.stdout)[0].fields)
+    if unchanged:
+        return [Issue(path, message) for message in immutable_changes(markdown, after)]
+    issues.extend(check_json_records(after, path, root, live=False))
+    before, old_issues = parse_json(head.stdout, path) if head and head.returncode == 0 else ([], [])
+    issues.extend(old_issues)
+    before.extend(markdown)
     issues.extend(Issue(path, message) for message in immutable_changes(before, after))
     previous = {r.get("id"): r for r in before}
     import try_failure

@@ -575,3 +575,21 @@ def test_single_item_fix_is_accepted_when_the_repository_adds_quiet(repo):
     write(repo, r)
     p = trial(repo)
     assert p.returncode == 0, p.stderr
+
+
+def test_staged_markdown_deletion_beside_unchanged_json_needs_its_record(repo):
+    other = "f-ah-20261103-000002"
+    r = record(other)
+    md = repo / f"docs/failures/{other}.md"
+    md.write_text(f"# {other}\n\n" + "".join(f"- {k}: {r[k]}\n" for k in form.FIELDS))
+    commit(repo)
+    md.unlink()
+    git(repo, "add", "-A")
+    refused = validate(repo)
+    assert refused.returncode != 0 and "cannot be changed or removed" in refused.stdout + refused.stderr
+    git(repo, "reset", "-q", "--hard")
+    write(repo, record(), r)
+    commit(repo)
+    md.unlink()
+    git(repo, "add", "-A")
+    assert validate(repo).returncode == 0
