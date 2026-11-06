@@ -250,11 +250,14 @@ def records(raw, name, root='.', before=b'', tree=None):
 def integrity(root, old, new):
     """Unconditional parent/index or current-main/candidate record guards."""
     changed = [p for p in paths(root, old, new) if p]
-    import check_failure_records as failures
     structured = blob(root, new, FAILURES)
     previous_json = blob(root, old, FAILURES) if old else None
     migrated = set()
     if structured is not None or previous_json is not None:
+        try:
+            import check_failure_records as failures
+        except ImportError:
+            raise PolicyError('required checker is missing: check_failure_records.py') from None
         after, issues = failures.parse_json((structured or b'').decode('utf-8'), Path(FAILURES))
         before, prior_issues = failures.parse_json((previous_json or b'').decode('utf-8'), Path(FAILURES))
         issues.extend(prior_issues)
