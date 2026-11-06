@@ -256,6 +256,62 @@ def test_answer_refusals_write_and_start_nothing(inv, case):
     assert inv.git('for-each-ref', '--format=%(refname):%(objectname)') == ref
 
 
+ADMITTABLE = ('# Topic\n\n## Scope\n\n`README.md` is {}.\n\n## Owned paths\n\n'
+              'Derived by `scripts/todo_v3.py admit`.\n\n## Acceptance\n\n`true`\n')
+
+
+def admission(inv, monkeypatch, paths, message, note=None):
+    """What todo_v3.py admit writes and commits: derived bullets, on readmission a note."""
+    monkeypatch.syspath_prepend(str(ROOT / 'scripts'))
+    import todo_v3
+    text = todo_v3.execution_header(inv.spec.read_text(), paths=paths)
+    inv.spec.write_text(todo_v3.add_note(text, note) if note else text)
+    inv.git('add', 'docs/specs/topic.md')
+    inv.git('commit', '-qm', message)
+
+
+@pytest.mark.parametrize('edit', ['none', 'prose', 'bullet', 'uncommitted', 'not-admission'])
+def test_an_admitted_spec_continues_and_a_hand_edit_is_refused(inv, monkeypatch, edit):
+    # Owner 2026-11-06 (f-ah-20261106-182753): an admitted Spec can be continued by a
+    # further /investigate round of the same investigation; any other difference is refused.
+    published = ADMITTABLE.format('read')
+    inv.start(config={'content': published})
+    if edit == 'not-admission':
+        admission(inv, monkeypatch, ['README.md'], 'Update docs/specs/topic.md')
+    else:
+        admission(inv, monkeypatch, ['README.md'], 'Admit docs/specs/topic.md as t-test-000001')
+    if edit == 'prose':
+        inv.spec.write_text(inv.spec.read_text().replace('is read.', 'is edited.'))
+        inv.commit('Readmit t-test-000001: a hand edit under an admission subject')
+    if edit == 'bullet':
+        inv.spec.write_text(inv.spec.read_text().replace('- `README.md`', '- `README.md`\n- `x.md`'))
+        inv.commit('Add a path by hand')
+    if edit == 'uncommitted':
+        inv.spec.write_text(inv.spec.read_text() + '\n')
+    if edit != 'none':
+        before, count = inv.files(), len(inv.calls())
+        result = inv.invoke('answer', words=['continue'])
+        assert result.returncode != 0 and 'expected state' in result.stderr
+        assert inv.files() == before and len(inv.calls()) == count
+        return
+    # The next round is given the Spec as admitted and keeps its bullets.
+    admitted = inv.spec.read_text()
+    assert admitted != published and '- `README.md`' in admitted
+    continued = admitted.replace('is read.', 'is reread.')
+    second = inv.start(2, words=['continue'], config={'content': continued})
+    assert second['state'] == 'completed'
+    assert inv.calls()[1]['initial'] == admitted
+    assert inv.spec.read_text() == continued
+    # Readmission re-derives those bullets in the new round's Spec and adds its note.
+    admission(inv, monkeypatch, ['.gitignore', 'README.md'], 'Readmit t-test-000001: round 2',
+              note='Owned paths re-derived on readmission: round 2')
+    readmitted = inv.spec.read_text()
+    assert '- `.gitignore`\n- `README.md`\n' in readmitted and 'is reread.' in readmitted
+    third = inv.start(3, words=['continue again'])
+    assert third['state'] == 'completed', third.get('failed')
+    assert inv.calls()[2]['initial'] == readmitted
+
+
 @pytest.mark.parametrize('tracked', [False, True])
 def test_brief_refuses_an_existing_spec_in_repository_or_head(inv, tracked):
     inv.spec.parent.mkdir(parents=True)
