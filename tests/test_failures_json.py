@@ -643,3 +643,19 @@ def test_staged_repair_of_a_committed_reused_id_or_malformed_line_is_allowed(rep
     git(repo, "add", "-A")
     p = validate(repo)
     assert p.returncode == 0, p.stdout + p.stderr
+
+
+def test_policy_integrity_lets_a_staged_change_repair_a_committed_reused_id(repo):
+    import repo_policy
+    other = "f-ah-20261103-000002"
+    path = repo / REL
+    write(repo, record(), record(other), record(other))
+    path.write_text(path.read_text() + "{not json\n")
+    before = commit(repo)
+    write(repo, record(), record(other))
+    git(repo, "add", "-A")
+    repo_policy.integrity(repo, before, git(repo, "write-tree"))
+    write(repo, record(), record(other), record(other))
+    git(repo, "add", "-A")
+    with pytest.raises(repo_policy.PolicyError, match="reused"):
+        repo_policy.integrity(repo, before, git(repo, "write-tree"))

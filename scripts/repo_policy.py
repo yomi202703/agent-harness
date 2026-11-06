@@ -259,8 +259,10 @@ def integrity(root, old, new):
         except ImportError:
             raise PolicyError('required checker is missing: check_failure_records.py') from None
         after, issues = failures.parse_json((structured or b'').decode('utf-8'), Path(FAILURES))
-        before, prior_issues = failures.parse_json((previous_json or b'').decode('utf-8'), Path(FAILURES))
-        issues.extend(prior_issues)
+        # The committed copy's own defects (a reused id from a merge, a
+        # malformed line) are what a staged change repairs; refuse only the
+        # judged tree's own.
+        before = failures.parse_json((previous_json or b'').decode('utf-8'), Path(FAILURES))[0]
         if issues:
             raise PolicyError('; '.join(i.message for i in issues))
         for path in changed:
