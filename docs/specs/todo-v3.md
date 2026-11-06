@@ -51,6 +51,12 @@ A new Spec admitted with `--hold` needs no investigation (owner, 2026-10-29:
 Readmission of an existing Spec is unchanged. The investigate skill fixes the
 order: investigate, wait for completion, read the report, then write the Spec.
 
+An owner's idea with no Spec yet is an `idea` row (section 3.7), recorded by
+`todo_v3.py idea` from the owner's typed words, never by a hand-written Spec.
+A session does not write `docs/specs/*.md` in the main checkout: the
+`spec-guard` PreToolUse hook (`harness/hooks/spec_guard.py`) refuses it, and
+only `investigate.py` and `todo_v3.py admit` write a Spec there (owner, 2026-11-07: 「todoってstatusがまだ構想段階ならspecなしでも受け入れるんじゃないの？違うのかいな？違うんだったらmainがそれを受け入れるように修正するべき、statusを追加するべきだと思う。そしてspecをmainが書くことを禁止するスクリプトを用意するべきだ。」, and on being offered an /investigate route instead, 「いやこれはあなたがやるべきだ.」).
+
 `_dev/plan/**` 内の既存ファイルは変更対象としない。
 
 ## Acceptance
@@ -382,15 +388,19 @@ JSONL 形式は変更しない。
 | Field | 用途 |
 |---|---|
 | `id` | 既存形式 `t-ah-YYYYMMDD-HHMMSS` の一意な行ID |
-| `spec` | 実行する Markdown Spec のリポジトリ相対パス |
-| `status` | `open` / `waiting_owner` / `blocked` / `done` / `dropped` |
+| `spec` | 実行する Markdown Spec のリポジトリ相対パス。`idea` row (and an idea row dropped as one) holds `null` |
+| `status` | `open` / `waiting_owner` / `blocked` / `done` / `dropped` / `idea` |
 | `p` | 優先度。1が最高、3が最低 |
 | `depends_on` | 実装上、本当に完了を待つ必要がある row ID の配列 |
 | `reason` | 停止・破棄などの理由。不要な場合は空文字 |
 | `session` | Optional nonempty string: the admitting `CLAUDE_CODE_SESSION_ID` |
 | `hold` | Optional boolean: `true` withholds the row from `ready_rows` |
+| `owner_words` | Optional nonempty string: the owner's verbatim words an `idea` row was recorded from; kept on adoption and drop |
+| `owner_date` | Optional `YYYY-MM-DD`: the local date of the human message holding `owner_words` |
 
-The first six fields are required; `session` and `hold` are optional.
+The first six fields are required; `session`, `hold`, `owner_words` and
+`owner_date` are optional. An `idea` row requires `owner_words` and
+`owner_date`, has `spec: null` and takes no `hold`.
 `admit` records `session` when `CLAUDE_CODE_SESSION_ID` is set. Rows without
 `session` retain their existing dispatch behaviour. A controller pass starts
 an assigned row only when its `session` matches the caller's environment.
@@ -428,7 +438,7 @@ Agent は期限更新のために作業を中断しない。
 不要になった row は Controller が `dropped` とし、理由を残す。
 
 `python3 scripts/todo_v3.py drop --row ROW --owner-words WORDS` drops one
-unfinished row and records WORDS verbatim in its reason. It accepts `--root PATH`,
+unfinished row, an `idea` row included, and records WORDS verbatim in its reason. It accepts `--root PATH`,
 uses the same validated, receipted queue writer as `admit`, and commits the queue
 change. It refuses empty or whitespace-only WORDS and rows already `done` or
 `dropped`; it changes only the selected row's status and reason.
@@ -520,6 +530,43 @@ Acceptance 成功だけでは `done` にしない。
 中止、置換、重複統合などによって、その row 自体を今後実行しない状態。
 
 部分実装後に残作業を別 Spec に移す場合も、元の Spec を満たしていなければ `done` ではなく `dropped` とする。
+
+**idea**
+
+An idea-stage row: the owner wants the work kept but no Spec exists yet
+(owner, 2026-11-07: 「todoってstatusがまだ構想段階ならspecなしでも受け入れるんじゃないの？違うのかいな？違うんだったらmainがそれを受け入れるように修正するべき、statusを追加するべきだと思う。そしてspecをmainが書くことを禁止するスクリプトを用意するべきだ。」, and on being offered an /investigate route instead, 「いやこれはあなたがやるべきだ.」). It has `spec: null` and carries the owner's verbatim words
+and their date in `owner_words` and `owner_date`. It is never handed to a
+lane: `ready_rows` returns only `open` rows, and `contract`, `brief`,
+`acceptance`, `reconcile` and `input` refuse it. No script or hand edit moves
+it to another status except the two below; validation refuses any other
+status with `spec: null`.
+
+`python3 scripts/todo_v3.py idea --transcript PATH [--owner-words WORDS] [--p N]`
+records one and commits the queue. PATH is the current session transcript;
+the words are taken from it as `admit --transcript` takes `/adopt` words:
+only a user record of human origin that is not a compact summary counts.
+WORDS must stand verbatim inside one such message, whose timestamp gives
+`owner_date`; without WORDS the latest human message is taken whole. Words
+no human message holds are refused before any write, so a row cannot be made
+from words the owner did not type. Recording the same words twice returns the
+existing idea row.
+
+An idea row leaves this status in one of two ways:
+
+- Adoption. The owner starts `/investigate` for the idea, and on `/adopt NAME`
+  `python3 scripts/todo_v3.py admit --investigation NAME --transcript PATH --row ID`
+  gives the investigated Spec to idea row ID in place: the same row becomes
+  `open` with that Spec, its reason empty, its `depends_on` kept and its
+  `owner_words`/`owner_date` kept as provenance; `session` becomes the
+  adopting session's. No second row is made. `--row` requires
+  `--investigation`, an `idea` row and a Spec no row holds; the decision unit
+  and commit are those of any admission, the subject ending "(idea row
+  adopted)". The commit guard accepts this one change of a row's `spec`.
+- Drop. `todo_v3.py drop --row ID --owner-words WORDS` drops it like any row;
+  it keeps `spec: null` and its owner words.
+
+Rows hand-admitted with a placeholder Spec before 2026-11-07 are left as they
+are; they are not migrated.
 
 #### 3.8 Row と Spec の対応
 
@@ -979,7 +1026,7 @@ v3 固有の構造検査は次の1つのプログラムに集約する。
 
 1. TODO row の必須6フィールドが存在する。
 2. `id` が一意である。
-3. `spec` が `docs/specs/` 以下の既存 `.md` ファイルを指す。
+3. `spec` が `docs/specs/` 以下の既存 `.md` ファイルを指す。`idea` row（および idea のまま dropped になった row）だけは `null` で、`owner_words` と `owner_date` を持つ。
 4. 同じ Spec を複数の row が指していない。
 5. The Spec contains Scope, Owned paths and Acceptance. Non-goals and Agent discretion are optional.
 6. 必須セクションが空でない。

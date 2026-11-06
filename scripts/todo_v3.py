@@ -32,8 +32,12 @@ CONSOLIDATED_SPEC = "docs/specs/todo-reconciliation-v02.md"
 INPUTS = "docs/human-input.jsonl"
 FAILURE_RECORDS = "docs/failures/f-*.md"
 FIELDS = {"id", "spec", "status", "p", "depends_on", "reason"}
-OPTIONAL_FIELDS = {"session", "hold"}
-STATUSES = {"open", "waiting_owner", "blocked", "done", "dropped"}
+OPTIONAL_FIELDS = {"session", "hold", "owner_words", "owner_date"}
+# `idea` is a row with no Spec yet: the owner's verbatim words and their date,
+# never handed to a lane. Owner, 2026-11-07: 「todoってstatusがまだ構想段階なら
+# specなしでも受け入れるんじゃないの？……statusを追加するべきだと思う。」
+IDEA = "idea"
+STATUSES = {"open", "waiting_owner", "blocked", "done", "dropped", IDEA}
 TERMINAL = {"done", "dropped"}
 INPUT_TYPES = {"LANDING", "IRREVERSIBLE", "RECURRENCE"}
 HEADINGS = ("Scope", "Owned paths", "Acceptance")
@@ -687,6 +691,21 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
             raise V3Error(f"{identity}: hold must be a boolean")
         if not isinstance(row["status"], str) or row["status"] not in STATUSES:
             raise V3Error(f"{identity}: invalid status")
+        if "owner_words" in row and (not isinstance(row["owner_words"], str)
+                                     or not row["owner_words"].strip()):
+            raise V3Error(f"{identity}: owner_words must be a nonempty string")
+        if "owner_date" in row and not valid_day(row["owner_date"]):
+            raise V3Error(f"{identity}: owner_date must be a YYYY-MM-DD date")
+        if row["status"] == IDEA or row["spec"] is None:
+            # An idea row has no Spec; dropping it keeps none (section 3.7).
+            if row["status"] not in {IDEA, "dropped"}:
+                raise V3Error(f"{identity}: only an idea row, or a dropped one, has no Spec")
+            if row["spec"] is not None:
+                raise V3Error(f"{identity}: an idea row has no Spec; adoption makes it open")
+            if "owner_words" not in row or "owner_date" not in row:
+                raise V3Error(f"{identity}: an idea row carries owner_words and owner_date")
+            if row.get("hold"):
+                raise V3Error(f"{identity}: an idea row is never ready, so it takes no hold")
         if type(row["p"]) is not int or row["p"] not in (1, 2, 3):
             raise V3Error(f"{identity}: p must be 1, 2 or 3")
         if not isinstance(row["reason"], str):
@@ -701,12 +720,15 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
             raise V3Error(f"{identity}: depends_on must be a list of row ids")
         if len(set(deps)) != len(deps):
             raise V3Error(f"{identity}: duplicate dependency")
+        if row["spec"] is None:
+            continue
         path = normal_path(row["spec"], spec=True)
         if path in specs:
             raise V3Error(f"multiple rows point to {path}")
         specs[path] = read_spec(root, path, texts)
     for row in rows:
-        check_next_step(next_step_of(specs[row["spec"]].text), rows, row["id"])
+        if row["spec"] is not None:
+            check_next_step(next_step_of(specs[row["spec"]].text), rows, row["id"])
     visiting, visited = set(), set()
 
     def visit(identity):
@@ -725,6 +747,23 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
     for identity in seen:
         visit(identity)
     return specs
+
+
+def valid_day(value) -> bool:
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        return False
+    try:
+        datetime.strptime(value, "%Y-%m-%d")
+    except ValueError:
+        return False
+    return True
+
+
+def spec_of(row: dict) -> str:
+    """The row's Spec path; an idea row has none to implement, brief or accept."""
+    if row["spec"] is None:
+        raise V3Error(f"{row['id']} is an idea row with no Spec; it is never handed to a lane")
+    return row["spec"]
 
 
 def dump_rows(rows: list[dict]) -> str:
@@ -1217,6 +1256,7 @@ def ready_rows(root: Path):
     by_id = {r["id"]: r for r in rows}
     lanes = active_contracts(root)
     busy = held_rows(rows, specs, lanes)
+    # Only open rows are ready: an idea row has no Spec and never is.
     return [r for r in sorted(rows, key=lambda r: (r["p"], r["id"]))
             if r["status"] == "open" and not r.get("hold") and r["id"] not in busy
             and all(by_id[d]["status"] == "done" for d in r["depends_on"])]
@@ -1262,7 +1302,7 @@ def worker_brief(root: Path, identity: str) -> str:
     row = next((r for r in rows if r["id"] == identity), None)
     if row is None:
         raise V3Error(f"no row {identity}")
-    spec = specs[row["spec"]]
+    spec = specs[spec_of(row)]
     brief = (f"Implement row {identity}. Its implementation instruction is {spec.path}, reproduced below.\n"
             "Read relevant code, decide unspecified technical details, implement, run Acceptance, and report "
             "results with concise Execution notes. Do not create Design, Phase, review-plan or questionnaire "
@@ -1408,7 +1448,7 @@ def validate_lane(root: Path, lane: str, rows, specs):
 def acceptance_command(root: Path, row: dict) -> str:
     # The checked line goes to the shell as written, as the v2 runner does, so
     # only unquoted patterns glob and a leading `!` stays the shell's negation.
-    return command_line(sections(read_spec(root, row["spec"]).text)["Acceptance"])
+    return command_line(sections(read_spec(root, spec_of(row)).text)["Acceptance"])
 
 
 def notes_only_issue(root: Path, spec: Spec) -> str | None:
@@ -1474,6 +1514,7 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
             return row  # only the published queue is completion evidence
         if row["status"] in TERMINAL:
             raise V3Error(f"{identity} is terminal")
+        spec_of(row)
         chain = next_steps(rows, specs, identity)
         direct = direct_next_steps(rows, specs, identity)
         if outcome == "DONE":
@@ -1685,6 +1726,9 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
         rows, _ = load(root)
         if not set(identities) <= {r["id"] for r in rows if r["status"] not in TERMINAL}:
             raise V3Error("human input must concern existing unfinished rows")
+        if ideas := sorted(r["id"] for r in rows if r["id"] in identities and r["status"] == IDEA):
+            raise V3Error(f"{', '.join(ideas)}: an idea row waits on no owner input; "
+                          "it becomes open only through admit --investigation NAME --row ID")
         records = input_records(root)
         inputs = root / INPUTS
         previous = inputs.read_bytes() if inputs.exists() else None
@@ -1921,6 +1965,88 @@ def drop(root: Path, identity: str, owner_words: str):
         return row
 
 
+def human_messages(transcript) -> list[tuple[str, str]]:
+    """(text, local YYYY-MM-DD) of each human-typed user message, in order.
+
+    The same records investigate.check_owner_words reads /adopt from: a user
+    entry of human origin that is not a compact summary. Tool results, the
+    compact summary and agent-written turns never count.
+    """
+    found = []
+    # JSON Lines records end at "\n" only; a record may hold U+2028 (f-ah-20261025-181815).
+    for line in Path(transcript).read_text(encoding="utf-8").split("\n"):
+        if not line.strip():
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError as error:
+            raise V3Error(f"{transcript}: unreadable transcript record: {error}") from error
+        if not isinstance(entry, dict):
+            continue
+        origin, message = entry.get("origin"), entry.get("message")
+        if (entry.get("type") != "user" or entry.get("isCompactSummary")
+                or not isinstance(origin, dict) or origin.get("kind") != "human"
+                or not isinstance(message, dict)):
+            continue
+        content = message.get("content")
+        if isinstance(content, list):
+            content = "\n".join(part.get("text", "") for part in content
+                                if isinstance(part, dict) and part.get("type") == "text")
+        if not isinstance(content, str) or not content.strip():
+            continue
+        try:
+            stamp = datetime.fromisoformat(str(entry.get("timestamp")).replace("Z", "+00:00"))
+        except ValueError:
+            raise V3Error(f"{transcript}: a human message carries no readable timestamp") from None
+        day = (stamp.astimezone() if stamp.tzinfo else stamp).strftime("%Y-%m-%d")
+        found.append((content, day))
+    return found
+
+
+def idea_words(transcript, words: str | None) -> tuple[str, str]:
+    """The owner's words and their date, only as a human message holds them.
+
+    WORDS must stand verbatim inside one human message, which dates them;
+    without WORDS the latest human message is taken whole."""
+    messages = human_messages(transcript)
+    if not messages:
+        raise V3Error("no human message in this transcript; an idea row takes only the owner's typed words")
+    if words is None:
+        return messages[-1]
+    if not words.strip():
+        raise V3Error("an idea row requires the owner's words")
+    held = [day for text, day in messages if words in text]
+    if not held:
+        raise V3Error("--owner-words must be the owner's verbatim words from one human message "
+                      "in this transcript; none holds them")
+    return words, held[-1]
+
+
+def idea(root: Path, transcript, *, words: str | None = None, priority: int = 2):
+    """Record an idea row from the owner's own typed words; no Spec, never ready."""
+    owner_words, day = idea_words(transcript, words)
+    queue = root / QUEUE
+    with queue_lock(root):
+        before = read_utf8(queue)
+        rows, _ = load(root)
+        same = next((r for r in rows if r["status"] == IDEA and r.get("owner_words") == owner_words), None)
+        if same is not None:
+            return same
+        identity = allocate_id(rows, root=root)
+        row = dict(id=identity, spec=None, status=IDEA, p=priority, depends_on=[], reason="",
+                   owner_words=owner_words, owner_date=day)
+        published = False
+        try:
+            publish(root, queue, before, [*rows, row])
+            published = True
+            commit_paths(root, [QUEUE], f"Record idea row {identity} in the owner's words")
+        except BaseException:
+            if published:
+                atomic_write(queue, before)
+            raise
+        return row
+
+
 def completed_investigation(root: Path, name: str | None):
     from investigate import run_path
     if not name:
@@ -1963,14 +2089,25 @@ def spec_title(root: Path, path: str) -> str:
 
 
 def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN", acceptance=None,
-          after=(), investigation=None, hold=False):
-    """Register an owner-adopted spec; no review or Design prerequisite."""
+          after=(), investigation=None, hold=False, idea_row=None):
+    """Register an owner-adopted spec; no review or Design prerequisite.
+
+    With idea_row, the adopted Spec goes to that idea row, which becomes open
+    in place, so adopting an idea makes no second row (section 3.7)."""
     if not why.strip():
         raise V3Error("admission requires a reason")
     normal_path(path, spec=True)
     # Refuse before even creating the queue lock. Recheck under the lock in
     # case another controller changed which Specs are registered meanwhile.
     registered = next((r for r in rows_from(read_utf8(root / QUEUE)) if r["spec"] == path), None)
+    if idea_row is not None:
+        if registered:
+            raise V3Error(f"{path} is already {registered['id']}'s Spec; --row adopts a new Spec only")
+        if not investigation:
+            raise V3Error("an idea row becomes open only with --investigation NAME")
+        target = next((r for r in rows_from(read_utf8(root / QUEUE)) if r["id"] == idea_row), None)
+        if target is None or target.get("status") != IDEA:
+            raise V3Error(f"{idea_row} is not an idea row")
     # A held new row may wait without an investigation; it starts nothing.
     if not registered and (investigation or not hold):
         completed_investigation(root, investigation)
@@ -2063,22 +2200,38 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
             completed_investigation(root, investigation)
         if not owner_words.strip():
             raise V3Error("a new row requires the owner's adoption words")
-        dependencies = list(dict.fromkeys([*after, *([parent] if parent else [])]))
+        idea = None
+        if idea_row is not None:
+            idea = next((r for r in rows if r["id"] == idea_row), None)
+            if idea is None or idea["status"] != IDEA:
+                raise V3Error(f"{idea_row} is not an idea row")
+        dependencies = list(dict.fromkeys([*(idea["depends_on"] if idea else []),
+                                           *after, *([parent] if parent else [])]))
         known = {r["id"] for r in rows}
         for dependency in dependencies:
             if dependency not in known:
                 raise V3Error(f"unknown dependency {dependency}")
-        # All dependencies already exist in the validated graph, so none
-        # can reach this new row. Check before claiming an id or writing files.
-        identity = allocate_id(rows, root=root)
+        if idea is None:
+            # All dependencies already exist in the validated graph, so none
+            # can reach this new row. Check before claiming an id or writing files.
+            identity = allocate_id(rows, root=root)
+            row = new_row(identity, path)
+        else:
+            # The idea row itself becomes open; validate_rows below refuses a
+            # dependency that would now reach it.
+            identity = idea["id"]
+            row = dict(idea, spec=path, status="open", reason="")
         prepared = bind_acceptance_placeholder(prepared, identity)
         spec = read_spec(root, path, {path: prepared})
-        row = new_row(identity, path)
         row["depends_on"] = dependencies
+        # The adopting session, as for a new row: the controller starts an
+        # assigned row only in its own session (section 3.2).
+        row.pop("session", None)
         if session := os.environ.get("CLAUDE_CODE_SESSION_ID"):
             row["session"] = session
         if hold:
             row["hold"] = True
+        rows = [r for r in rows if r is not idea]
         validate_rows(root, [*rows, row], {path: prepared})
         import new_decision
         directory = root / "docs/decisions/units"
@@ -2107,7 +2260,8 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
             published = True
             # Section 4.1 step 5: the row is dispatchable, so the controller
             # run admission triggers cuts a lane from a HEAD holding it.
-            commit_paths(root, [QUEUE, path, unit.relative_to(root).as_posix()], f"Admit {path} as {identity}")
+            commit_paths(root, [QUEUE, path, unit.relative_to(root).as_posix()],
+                         f"Admit {path} as {identity}" + (" (idea row adopted)" if idea else ""))
         except BaseException:
             # The unit is append-only once committed; uncommitted, it is this
             # call's own file. A refused publish leaves no record without its
@@ -2147,6 +2301,8 @@ def staged_issues(queue: Path, view) -> list[str]:
         rows = rows_from(view.staged_queue)
         texts = {}
         for row in rows:
+            if row.get("spec") is None:
+                continue  # an idea row, or one dropped as an idea, has no Spec
             path = normal_path(row.get("spec"), spec=True)
             blob = git(root, "show", f":{path}", check=False)
             if blob.returncode:
@@ -2193,7 +2349,9 @@ def staged_issues(queue: Path, view) -> list[str]:
                 after = by_id.get(row["id"])
                 if after is None:
                     raise V3Error(f"v3 retains row {row['id']}")
-                if after["spec"] != row["spec"]:
+                # Adoption gives an idea row its Spec in place (section 3.7).
+                if after["spec"] != row["spec"] and not (
+                        row["status"] == IDEA and row["spec"] is None and after["status"] != IDEA):
                     raise V3Error(f"{row['id']}: a changed spec takes a new row")
                 if row["status"] in TERMINAL and after != row:
                     raise V3Error(f"{row['id']}: terminal row is immutable")
@@ -2209,7 +2367,7 @@ def staged_issues(queue: Path, view) -> list[str]:
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="mode", required=True)
-    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "release", "after", "drop", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
+    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "release", "after", "drop", "idea", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
                  "acceptance-missing"):
         sub = subs.add_parser(name)
         sub.add_argument("--root", type=Path, default=Path.cwd())
@@ -2242,6 +2400,14 @@ def main(argv=None):
             sub.add_argument("--acceptance")
             sub.add_argument("--after", action="append", default=[], metavar="ROW",
                              help="row that must be done first (repeatable; new admissions only)")
+            sub.add_argument("--row", dest="idea_row", metavar="ID",
+                             help="the idea row this adopted Spec opens in place; needs --investigation")
+        if name == "idea":
+            sub.add_argument("--transcript", type=Path, required=True,
+                             help="the current session transcript; the words come only from its human messages")
+            sub.add_argument("--owner-words",
+                             help="verbatim words from one human message; default: the latest human message whole")
+            sub.add_argument("--p", type=int, choices=(1, 2, 3), default=2)
         if name == "reconcile":
             sub.add_argument("--outcome", choices=("DONE", "REMAINDER", "CONSOLIDATE", "CONTINUE"), required=True)
             sub.add_argument("--commit", required=True)
@@ -2304,7 +2470,8 @@ def main(argv=None):
                 owner_words = adoption_words(args.transcript, args.investigation)
             why = args.why or spec_title(root, spec)
             print(json.dumps(admit(root, spec, owner_words=owner_words, why=why, model=args.model,
-                                   acceptance=args.acceptance, after=args.after, investigation=args.investigation, hold=args.hold)))
+                                   acceptance=args.acceptance, after=args.after, investigation=args.investigation,
+                                   hold=args.hold, **({"idea_row": args.idea_row} if args.idea_row else {}))))
             if not args.hold:
                 trigger_controller(root)
         elif args.mode == "release":
@@ -2312,6 +2479,9 @@ def main(argv=None):
             trigger_controller(root)
         elif args.mode == "after":
             print(json.dumps(after(root, args.row, args.on)))
+        elif args.mode == "idea":
+            print(json.dumps(idea(root, args.transcript, words=args.owner_words, priority=args.p),
+                             ensure_ascii=False))
         elif args.mode == "drop":
             print(json.dumps(drop(root, args.row, args.owner_words), ensure_ascii=False))
         elif args.mode == "reconcile":
@@ -2332,6 +2502,7 @@ def main(argv=None):
             row = next((r for r in rows if r["id"] == args.row), None)
             if row is None:
                 raise V3Error(f"no row {args.row}")
+            spec_of(row)
             for item in [row, *lane_next_steps(root, rows, specs, row["id"])]:
                 issue = notes_only_issue(root, specs[item["spec"]])
                 if issue:

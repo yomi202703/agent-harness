@@ -127,6 +127,9 @@ V2_MARKERS = frozenset({"status", "acceptance", "reason", "origin"})
 V2_KEYS = frozenset({"id", "decision", "body", "p", "owned_paths",
                      "status", "acceptance", "depends_on", "origin", "reason",
                      "checked", "kept", "quote"})
+# The v2 statuses. A v3 queue is validated by todo_v3.validate_rows, whose
+# todo_v3.STATUSES adds `idea`, a row with no Spec yet (docs/specs/todo-v3.md 3.7);
+# v2 has no idea row, so this set stays as it was.
 STATUSES = ("open", "waiting_owner", "blocked", "done", "dropped")
 # Statuses a row never leaves and cannot be waited on.
 TERMINAL = ("done", "dropped")
