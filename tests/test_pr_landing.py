@@ -681,6 +681,23 @@ def test_readiness_posts_only_the_checked_head_and_opens_pr(pr_env, monkeypatch)
         e.I.publish_ready(e.repo, 'demo', record, reviewer)
 
 
+@pytest.mark.parametrize('wired', [True, False])
+def test_landing_scans_history_itself_only_when_the_pre_push_hook_is_unconfirmed(pr_env, monkeypatch, wired):
+    # The confirmed pre-push hook runs the full-history scan; a second scan
+    # by the landing cost one more pass over the whole history.
+    e = pr_env
+    scans = []
+    monkeypatch.setattr(P, 'publication_scan', lambda root, refs: scans.append(list(refs)) or [])
+    def wiring(root):
+        if not wired:
+            raise P.PolicyError('hook not installed')
+        return []
+    monkeypatch.setattr(P, 'wiring', wiring)
+    assert e.I.pr_land(e.repo, 'demo', e.args) == 0
+    assert git(e.repo, 'rev-parse', 'HEAD') == git(e.bare, 'rev-parse', 'refs/heads/main')
+    assert len(scans) == (0 if wired else 1)
+
+
 def test_readiness_publishes_nothing_without_a_passing_body_check(pr_env, monkeypatch):
     e = pr_env
     record = dict(verdict='ok', review_verdict='ok', done=True, judged_commit=e.head,
@@ -957,6 +974,27 @@ def test_a_clone_made_inside_a_checkout_does_not_judge_that_checkout(repo, insta
         '.', '_dev/farm/copy')
     stage(repo, 'outside.py', 'again\n')
     assert run(repo, 'git', 'commit', '-qm', 'No words', check=False).returncode
+
+
+def test_ledger_copy_reads_all_blobs_in_one_batch(repo, monkeypatch):
+    # A process per ledger file made each judged range cost about 40 s.
+    unit = (ROOT / 'docs/decisions/units/d-ah-20261028-172119.md').read_text()
+    for n in range(5):
+        identity = f'd-ah-20261028-17212{n}'
+        stage(repo, f'docs/decisions/units/{identity}.md', unit.replace('d-ah-20261028-172119', identity))
+    stage(repo, 'docs/decisions/relations/README.md', 'Relations\n')
+    base = commit(repo)
+    stage(repo, 'docs/specs/later.md', 'yes')
+    tip = commit(repo)
+    reads = []
+    real = P.git
+    def counting(root, *args, **kwargs):
+        if args[:1] == ('cat-file',):
+            reads.append(args)
+        return real(root, *args, **kwargs)
+    monkeypatch.setattr(P, 'git', counting)
+    P.checkers(repo, base, tip)
+    assert len(reads) == 2
 
 
 def test_numeric_claim_guard_reads_the_staged_unit_not_a_working_tree_repair(repo):

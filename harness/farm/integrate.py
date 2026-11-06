@@ -1187,8 +1187,14 @@ def publish_answer(repo, config, answer_commit, merged=False):
         updates = f"refs/heads/{branch} {local} refs/heads/{branch} {remote}\n"
         policy.push_updates(repo, config, updates, config['remote'])
         if local != remote:
-            policy.publication_scan(repo, [local])
-            git(repo, 'push', config['remote'], f'HEAD:refs/heads/{branch}')
+            # The installed pre-push hook scans the pushed history itself; scan
+            # here only when that hook cannot be confirmed, so the full-history
+            # scan runs once per push either way.
+            try:
+                policy.wiring(repo)
+            except policy.PolicyError:
+                policy.publication_scan(repo, [local])
+            git(repo, 'push', config['remote'], f'{local}:refs/heads/{branch}')
     elif _is_ancestor(repo, local, remote) and (answer_commit is None or _is_ancestor(repo, answer_commit, remote)):
         if merged:
             return remote

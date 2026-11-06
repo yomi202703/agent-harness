@@ -329,6 +329,23 @@ def authorize(config, changed, message, existing=()):
                           ' (in the message\'s last paragraph, after a blank line): ' + ', '.join(outside))
 
 
+def blobs(root, oids):
+    """Read blobs in order through one `git cat-file --batch`."""
+    if not oids:
+        return []
+    out = git(root, 'cat-file', '--batch', input=b''.join(o + b'\n' for o in oids)).stdout
+    result, at = [], 0
+    for oid in oids:
+        end = out.index(b'\n', at)
+        header = out[at:end].split()
+        if len(header) != 3 or header[0] != oid or header[1] != b'blob':
+            raise PolicyError(f'ledger blob unreadable: {oid.decode()}')
+        size = int(header[2])
+        result.append(out[end + 1:end + 1 + size])
+        at = end + 1 + size + 1
+    return result
+
+
 def checkers(root, old, new, staged=False):
     """Invoke the existing guards and validate the proposed blobs, not disk edits."""
     for name in ('governance_gate.py', 'check_decision_records.py', 'check_failure_records.py'):
@@ -360,6 +377,7 @@ def checkers(root, old, new, staged=False):
         def materialise(tree):
             shutil.rmtree(target / 'docs', ignore_errors=True)
             listing = git(root, 'ls-tree', '-r', '-z', tree, '--', 'docs/decisions', 'docs/failures').stdout
+            entries = []
             for entry in listing.split(b'\0'):
                 if not entry:
                     continue
@@ -367,9 +385,13 @@ def checkers(root, old, new, staged=False):
                 mode, kind, oid = meta.split()
                 if kind != b'blob' or mode not in (b'100644', b'100755'):
                     raise PolicyError('ledger entry must be a regular blob')
+                entries.append((raw_path, oid))
+            # One batch reader for the whole ledger: a process per file cost
+            # about 3000 spawns and 40 s per judged range.
+            for (raw_path, _), data in zip(entries, blobs(root, [oid for _, oid in entries])):
                 path = target / os.fsdecode(raw_path)
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(git(root, 'cat-file', 'blob', oid.decode()).stdout)
+                path.write_bytes(data)
             private('add', '-A')
         private('init', '-q')
         if old:
