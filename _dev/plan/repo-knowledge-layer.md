@@ -77,7 +77,7 @@
 判断が要る3本は初回では外す。理由と、再び検討する条件を書く。
 
 - `firstmate` ── 検出されたのは `data/arxiv2/STATUS.md` で、firstmate 自身の台帳ではなく成果物データ。かつ外部クローン。再検討の条件: firstmate 自身が統治記録を持った時。
-- `requirements-agent`、`tabby-claude-status` ── ディレクトリのみ検出され、STATUS/TODO を持たない。再検討の条件: どちらかに STATUS.md か TODO.md が現れた時。
+- `requirements-agent` ── ディレクトリのみ検出され、STATUS/TODO を持たない。再検討の条件: STATUS.md か TODO.md が現れた時。
 
 外した理由は記録に残す。黙って落とさない。
 

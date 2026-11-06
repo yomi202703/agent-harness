@@ -118,13 +118,6 @@ default_timeout = 5
 [hooks.matchers]
 PreToolUse = "Agent|Task"
 
-# The Tabby workspace attention indicator was registered here until
-# 2026-07-30 (d-ah-20260730-018). Tabby is not installed, cmux that replaced
-# it is retired, and the terminal is now WezTerm plus herdr, which carries its
-# own semantic per-agent state. The registration is dropped rather than scoped
-# to Tabby machines: there are none. The package itself was removed the same
-# day (d-ah-20260730-037); nothing under `packages/` carries a Tabby plugin now.
-
 # Session continuity (session-cut-watch on Stop, session-cut-sense on
 # SessionStart) was registered here until 2026-09-30 and is removed, scripts
 # and all. Its marker reached sessions that had nothing to do with the work it

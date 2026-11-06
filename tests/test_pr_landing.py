@@ -293,6 +293,36 @@ def test_push_main_ref_transitions(repo):
     P.push_updates(repo, config, f'refs/heads/lane/demo {bad} refs/heads/lane/demo {P.ZERO}\n', 'origin')
 
 
+def test_push_runs_external_guards_once_but_judges_each_commit(repo, monkeypatch):
+    config = P.settings(repo)
+    old = git(repo, 'rev-parse', 'HEAD')
+    confirm(repo)
+    stage(repo, 'outside.py', 'unauthorized')
+    bad = commit(repo)
+    stage(repo, 'docs/specs/later.md', 'yes')
+    tip = commit(repo)
+    calls = []
+    real = P.checkers
+    monkeypatch.setattr(P, 'checkers', lambda root, a, b, staged=False: (calls.append((a, b)), real(root, a, b, staged)))
+    with pytest.raises(P.PolicyError, match='Owner-words'):
+        P.push_updates(repo, config, f'refs/heads/main {tip} refs/heads/main {old}\n', 'origin')
+    assert calls == []
+    stage(repo, 'docs/specs/third.md', 'yes')
+    commit(repo)
+    stage(repo, 'docs/specs/fourth.md', 'yes')
+    last = commit(repo)
+    P.push_updates(repo, config, f'refs/heads/main {last} refs/heads/main {tip}\n', 'origin')
+    assert calls == [(tip, last)]
+
+
+def test_owner_words_refusal_names_the_blank_line_rule(repo):
+    # f-ah-20261106-004115: an Owner-words line glued to the body is no trailer.
+    config = P.settings(repo)
+    with pytest.raises(P.PolicyError, match='last paragraph, after a blank line'):
+        P.authorize(config, ['outside.py'], 'Fix the guard\nOwner-words: yes\n')
+    P.authorize(config, ['outside.py'], 'Fix the guard\n\nOwner-words: yes\n')
+
+
 def test_force_flag_is_not_in_hook_input_so_remote_main_is_judged_by_ancestry(repo, installation, tmp_path):
     # Git hands pre-push only the remote name/URL and old/new/ref lines, never
     # the literal --force flag: a forced fast-forward passes like any other,
@@ -388,6 +418,13 @@ if a[:2] == ['pr', 'merge']:
     path.write_text(json.dumps(s))
     sys.exit(1 if s.get('ambiguous') else 0)
 endpoint = next((x for x in a if x.startswith('repos/')), '')
+# Injected API errors: each entry fails the next call whose endpoint holds it.
+for fault in s.get('http_errors', []):
+    if fault['count'] and fault['match'] in endpoint:
+        fault['count'] -= 1
+        path.write_text(json.dumps(s))
+        print('gh: HTTP %d' % fault['code'], file=sys.stderr)
+        sys.exit(1)
 if '/statuses?' in endpoint:
     result = [[dict(context=s.get('context', 'farm/acceptance'), state=s.get('status', 'success'),
                     sha=s.get('status_sha', s['pr']['head']['sha']))]]
@@ -644,6 +681,23 @@ def test_readiness_posts_only_the_checked_head_and_opens_pr(pr_env, monkeypatch)
         e.I.publish_ready(e.repo, 'demo', record, reviewer)
 
 
+@pytest.mark.parametrize('wired', [True, False])
+def test_landing_scans_history_itself_only_when_the_pre_push_hook_is_unconfirmed(pr_env, monkeypatch, wired):
+    # The confirmed pre-push hook runs the full-history scan; a second scan
+    # by the landing cost one more pass over the whole history.
+    e = pr_env
+    scans = []
+    monkeypatch.setattr(P, 'publication_scan', lambda root, refs: scans.append(list(refs)) or [])
+    def wiring(root):
+        if not wired:
+            raise P.PolicyError('hook not installed')
+        return []
+    monkeypatch.setattr(P, 'wiring', wiring)
+    assert e.I.pr_land(e.repo, 'demo', e.args) == 0
+    assert git(e.repo, 'rev-parse', 'HEAD') == git(e.bare, 'rev-parse', 'refs/heads/main')
+    assert len(scans) == (0 if wired else 1)
+
+
 def test_readiness_publishes_nothing_without_a_passing_body_check(pr_env, monkeypatch):
     e = pr_env
     record = dict(verdict='ok', review_verdict='ok', done=True, judged_commit=e.head,
@@ -687,6 +741,41 @@ def test_status_reader_accepts_rest_shape_but_not_an_older_success(pr_env, monke
     monkeypatch.setattr(e.I, 'gh_json', lambda *a: [[{**status, 'state': 'failure'}, status]])
     with pytest.raises(ValueError, match='farm/acceptance'):
         e.I.pr_status(e.repo, P.settings(e.repo), e.head)
+
+
+def test_landing_retries_a_transient_5xx_on_reads_only(pr_env, monkeypatch, capsys):
+    # f-ah-20261106-011152: one HTTP 500 on the statuses read stopped a landing.
+    e = pr_env
+    monkeypatch.setattr(e.I.time, 'sleep', lambda seconds: None)
+    def requests(match):
+        return [a for a in json.loads(e.path.read_text())['calls'] if any(match in x for x in a)]
+    update_state(e, http_errors=[dict(match='/statuses?', code=500, count=1),
+                                 dict(match='/pulls/42', code=502, count=1)])
+    assert e.I.pr_land(e.repo, 'demo', e.args) == 0
+    assert e.closed and len([a for a in json.loads(e.path.read_text())['calls']
+                             if a[:2] == ['pr', 'merge']]) == 1
+    # A persistent 5xx stops after a bounded number of reads.
+    e.closed.clear()
+    update_state(e, calls=[], http_errors=[dict(match='/statuses?', code=503, count=99)])
+    e.I.save_pr_journal(e.I.pr_journal(e.repo, 'demo'), dict(repository='yomi202703/agent-harness',
+        lane='demo', number=42, head=e.head, stage='ready'))
+    state = update_state(e)
+    state['pr'].update(merged=False, state='open')
+    e.path.write_text(json.dumps(state))
+    assert e.I.pr_land(e.repo, 'demo', e.args) != 0
+    assert not e.closed and 1 < len(requests('/statuses?')) <= 5
+    assert 'HTTP 503' in capsys.readouterr().err
+    # A 4xx is never retried.
+    update_state(e, calls=[], http_errors=[dict(match='/statuses?', code=404, count=99)])
+    assert e.I.pr_land(e.repo, 'demo', e.args) != 0
+    assert len(requests('/statuses?')) == 1
+    # A write is never retried, even on a 5xx.
+    config = P.settings(e.repo)
+    update_state(e, calls=[], http_errors=[dict(match='/statuses/' + e.head, code=500, count=99)])
+    with pytest.raises(ValueError, match='HTTP 500'):
+        e.I.gh_json(e.repo, 'api', f"repos/{config['repository']}/statuses/{e.head}",
+                    '-f', 'state=success')
+    assert len(requests('/statuses/' + e.head)) == 1
 
 
 def test_already_published_answer_fast_forwards_local_and_uses_new_base(pr_env):
@@ -885,6 +974,27 @@ def test_a_clone_made_inside_a_checkout_does_not_judge_that_checkout(repo, insta
         '.', '_dev/farm/copy')
     stage(repo, 'outside.py', 'again\n')
     assert run(repo, 'git', 'commit', '-qm', 'No words', check=False).returncode
+
+
+def test_ledger_copy_reads_all_blobs_in_one_batch(repo, monkeypatch):
+    # A process per ledger file made each judged range cost about 40 s.
+    unit = (ROOT / 'docs/decisions/units/d-ah-20261028-172119.md').read_text()
+    for n in range(5):
+        identity = f'd-ah-20261028-17212{n}'
+        stage(repo, f'docs/decisions/units/{identity}.md', unit.replace('d-ah-20261028-172119', identity))
+    stage(repo, 'docs/decisions/relations/README.md', 'Relations\n')
+    base = commit(repo)
+    stage(repo, 'docs/specs/later.md', 'yes')
+    tip = commit(repo)
+    reads = []
+    real = P.git
+    def counting(root, *args, **kwargs):
+        if args[:1] == ('cat-file',):
+            reads.append(args)
+        return real(root, *args, **kwargs)
+    monkeypatch.setattr(P, 'git', counting)
+    P.checkers(repo, base, tip)
+    assert len(reads) == 2
 
 
 def test_numeric_claim_guard_reads_the_staged_unit_not_a_working_tree_repair(repo):

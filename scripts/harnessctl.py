@@ -244,23 +244,13 @@ class HarnessManager:
                 self.repo / "harness" / "global" / "CLAUDE.md",
                 self.home / ".claude" / "CLAUDE.md",
             ),
-            # Both quota scripts import quota_common as a sibling, which resolves
+            # statusline.py imports quota_common as a sibling, which resolves
             # only because the dest is a symlink and Python takes sys.path[0] from
             # the resolved script dir. Keep the sources in one directory.
             SurfaceEntry(
                 "claude/statusline",
                 self.repo / "harness" / "quota" / "statusline.py",
                 self.home / ".claude" / "statusline.py",
-            ),
-            SurfaceEntry(
-                "claude/agent-quota",
-                self.repo / "harness" / "quota" / "agent-quota.py",
-                self.home / ".claude" / "agent-quota.py",
-            ),
-            SurfaceEntry(
-                "claude/governor",
-                self.repo / "harness" / "quota" / "governor.py",
-                self.home / ".claude" / "governor.py",
             ),
             SurfaceEntry(
                 "codex/global",
@@ -272,9 +262,6 @@ class HarnessManager:
                 self.render_dir / "codex-hooks.json",
                 self.home / ".codex" / "hooks.json",
             ),
-            # The Tabby attention hook was declared here until 2026-07-30.
-            # Tabby is gone from this fleet; its records are in
-            # docs/archive/tabby-retirement-2026-07/.
         ]
         for source in sorted(
             (self.repo / "harness" / "agents" / "claude").glob("*.md")
@@ -424,8 +411,7 @@ class HarnessManager:
         state. Without it the roots came only from entries that still exist, so
         removing the last entry under a directory removed the authority to
         clean that directory: whatever the harness had installed there could
-        never be retired. `tabby/claude-hook` was the only entry under
-        ~/.local/bin and hit exactly that. Widening to what was managed before
+        never be retired. Widening to what was managed before
         keeps the guard's meaning, since the harness had to have placed a file
         there for it to be in the record at all.
         """

@@ -12,7 +12,7 @@
 
 マシン構成(owner 確定 2026-07-16): 常時稼働 desktop = Windows(server 役)。残り2台は MacBook(mac-main = この Mac と、もう1台)。WINDOWS.md の W1(Windows 実機検証)の実機は desktop がそれに当たる。
 
-- GitHub private(新規作成): agent-harness / tabby-claude-status / 産業関係論_試行問題集(git init から)
+- GitHub private(新規作成): agent-harness / 産業関係論_試行問題集(git init から)
 - GitHub/Bitbucket 済み(衛生のみ): consult-cockpit(同期済み) / mcp_v2(同期済み) / lab_akatsuki_pipeline(ahead 2 → push) / ai-wiki-skill(ahead 16, behind 19 の分岐 → 独立ステップで reconcile)
 - desktop 行き(個人データ線): ~/personal-ops(行動データの蒸留) / personal-recommender(owner の行動モデルの設計 doc) / recall(個人文書 corpus) / pdftomd(2026-07-16 再 routing: gate が第三者講師名義の講義スライドと受講文字起こしを検出。除去すると repo が空になるため plan の再 routing 分岐を適用)
 - 除外: なし(参照 clone は処分済み)
@@ -37,7 +37,7 @@
 
 ### Phase 1: GitHub private への一括新設(今すぐ・Mac だけで完結)
 
-- すること: 対象4 repo(agent-harness / tabby-claude-status / pdftomd / 産業関係論_試行問題集。後2者は `git init` + 初回 commit から)。各 repo で secret/PII 走査 → `gh repo create <name> --private --source . --push`。
+- すること: 対象3 repo(agent-harness / pdftomd / 産業関係論_試行問題集。後2者は `git init` + 初回 commit から)。各 repo で secret/PII 走査 → `gh repo create <name> --private --source . --push`。
 - 確かめ方: 各 repo `git status -sb` で ahead 0。agent-harness は fresh clone で render 確認。
 - うまくいかない時の代替: gh 作成失敗 → web で空 repo + remote add + push。名前衝突 → `<name>-canonical`。走査で secret/個人文書が出た → その repo は push を止めて desktop 行きに再 routing(条件: 履歴からの除去が一手で済まない時)。
 

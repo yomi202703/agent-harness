@@ -32,7 +32,6 @@ Discovery roots come from registry targets; native paths below come from CLIENTS
 | Claude | claude | `.claude/settings.json`; exact name, `skillOverrides`; applicable local settings | `merge_claude`, `owned_claude`, `clear_local_switches` |
 | Codex | codex | `.codex/config.toml`; file paths, `skills.config` | `merge_codex`, `owned_codex` |
 | Gemini | codex | `.gemini/settings.json`; case-folded names, `skills.disabled`; master-OFF conflict refused | `merge_gemini`, `owned_gemini` |
-| Grok | codex | `.grok/config.toml`; exact names, `skills.disabled` | `merge_grok`, `owned_grok` |
 | Pi | codex | `.pi/agent/settings.json`; signed source/discovery file or directory paths | `merge_pi`, `owned_pi` |
 | OpenCode | codex | Discovery only; no separate native settings written | Physical link install/audit and actual catalog probe |
 

@@ -1,10 +1,10 @@
-# ADE 吸収 実装 plan(cmux 置換: WezTerm + Herdr + firstmate)
+# ADE 吸収 実装 plan(WezTerm + Herdr + firstmate)
 
 > For agentic workers: REQUIRED SUB-SKILL: superpowers:executing-plans または superpowers:subagent-driven-development でタスク単位に実行。チェックボックスで進捗管理。対話型 harness の起動を伴うステップは「owner 操作」と明記してあり、agent は準備と検証だけを行う。
 
 設計: `_dev/plan/ade-absorption.md`(承認済み)。一次情報は動画字幕・firstmate clone(docs/configuration.md, docs/herdr-backend.md)・kunchenguid/dotfiles clone で確認済み。
 
-Goal: cmux を Herdr + firstmate の2層に置換し、開発作業の主入口を captain 1体にする。
+Goal: Herdr + firstmate の2層を入れ、開発作業の主入口を captain 1体にする。
 
 Architecture: WezTerm(端末)→ Herdr(agent 対応 multiplexer・brew core 0.7.4)→ firstmate(agent distro・clone = 導入)→ treehouse worktree(firstmate が同意の上で pinned installer により導入)→ no-mistakes(project mode)。
 
@@ -14,7 +14,6 @@ Tech stack: brew / zsh / Lua(wezterm)/ TOML(herdr)/ firstmate の config ファ�
 
 - leak-check の pre-commit / pre-push hook を無効化・迂回しない。
 - crewmate のモデルは opus / sonnet に固定(Fable 系 NG)。`config/crew-dispatch.json` で強制。
-- cmux.app は削除しない(検収完了 + 2週間安定まで残置)。
 - firstmate repo 本体(clone した tree)は改変しない。書くのは gitignored な `config/` 配下のみ。
 - ~/.claude/CLAUDE.md への Kun ルール反映は本 plan の範囲外(提案ベースで別途)。
 - 人向け doc は日本語・no em-dash・no bold(owner 家風)。
@@ -349,21 +348,17 @@ Files:
 `~/dotfiles/docs/ade.md` を作成し、以下を記載:
 
 - 本セットアップの構成(WezTerm + Herdr + firstmate + treehouse + no-mistakes)と各設定ファイルの所在。
-- 異種 harness crewmate の可能性: firstmate は Grok / Pi / Codex / OpenCode も crewmate にできる(Grok は co-primary 推奨)。定額 plan の CLI を crewmate に混ぜれば quota をそちらへ逃がして頭数を増やせる。経路は tmux/Herdr のペイン操縦(send-keys / capture-pane / Herdr socket API)・非対話モード・ACP(acpx)。owner は Grok 定額 plan 未加入のため未検証、加入時に `config/crew-dispatch.json` に grok profile を足して試す。認証は事前の手動 login が前提。
+- 異種 harness crewmate の可能性: firstmate は Pi / Codex / OpenCode も crewmate にできる。定額 plan の CLI を crewmate に混ぜれば quota をそちらへ逃がして頭数を増やせる。経路は tmux/Herdr のペイン操縦(send-keys / capture-pane / Herdr socket API)・非対話モード・ACP(acpx)。認証は事前の手動 login が前提。
 
 - [ ] Step 2: decisions 追記
 
-agent-harness の decisions 台帳(`docs/decisions/` に日付付きファイルで追加、例 `docs/decisions/2026-07-XX-ade-firstmate-adoption.md`)へ1エントリ: 「開発作業の主入口を orchestrate から firstmate captain に切替(設計 `_dev/plan/ade-absorption.md`)。cmux は2週間安定確認まで残置」。
+agent-harness の decisions 台帳(`docs/decisions/` に日付付きファイルで追加、例 `docs/decisions/2026-07-XX-ade-firstmate-adoption.md`)へ1エントリ: 「開発作業の主入口を orchestrate から firstmate captain に切替(設計 `_dev/plan/ade-absorption.md`)」。
 
-- [ ] Step 3: TODO へ Deferred 追記
-
-「cmux 引退(app 削除 + Brewfile から除去)[firstmate 実運用2週間安定後]」。
-
-- [ ] Step 4: commit
+- [ ] Step 3: commit
 
 ```bash
 cd ~/dotfiles && git add docs/ade.md && git commit -m "Document ADE setup and cross-harness crewmate option"
-cd ~/harness/agent-harness && git add -A && git commit -m "Record firstmate adoption decision and cmux retirement trigger"
+cd ~/harness/agent-harness && git add -A && git commit -m "Record firstmate adoption decision"
 # 注: _dev は gitignored。decisions/TODO が公開 tree 側にある場合のみ commit が発生する。
 ```
 

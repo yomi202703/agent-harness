@@ -21,7 +21,7 @@ Original reviews and reproductions remain under
   These ordinary-path observations do not cover the eight cases below.
 - One fresh herdr worker completed a skill-creation trial in isolation. It
   exercised the public lifecycle and an actual OpenCode catalog; native model
-  use by Claude, Codex, Gemini, Grok and Pi was not demonstrated. Its evidence
+  use by Claude, Codex, Gemini and Pi was not demonstrated. Its evidence
   commit is `c5550dc1c0120612a95254c8a4c37bbe7ed0a87d` on the isolated trial
   branch, not landed on main.
 - Implementation changes remain uncommitted in the main worktree. Inspect the

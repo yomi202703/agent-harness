@@ -3,7 +3,6 @@
 main = 指揮のみ。worker 実行、fresh review 後に done。
 
 - T1 done(main 検算済: PRIVATE / ahead 0 / fresh clone render exit 0。注意: branch 名が migrate-agent-skills のまま = default branch もそれ。rename は owner 判断待ち) [sonnet]
-- T2 done(main 検算済: PRIVATE / ahead 0 / dirty 4 温存。URL: github.com/yomi202703/tabby-claude-status) tabby-claude-status: secret 走査 → gh private 新設 + push(dirty 4 は触らない) [sonnet]
 - T3 rerouted: pdftomd は GitHub 行き中止 → desktop 行き(worker gate が第三者講師名義の講義スライド PDF + 受講文字起こしを検出。plan の再 routing 分岐を適用、main 判断 2026-07-16)。git init は Phase 4 で desktop 接続時に実施 [sonnet]
 - T4 done(main 検算済: PRIVATE / ahead 0 / initial import 7e2499e。remote 名 industrial-relations-problem-set) [sonnet]
 - T5 done: owner が AskUserQuestion で「hook を根治して通す」を承認 → canonical(rika-chan reference、commit b7f1b71)と installed copy 両方に --diff-filter=d、lab は gate を正規通過して push(GATE: pass、ahead 0、dirty 8 温存)。委譲原則の例外: 承認が main の transcript にしか無く worker からは権限層に見えないため、最終実行(1行編集 + commit + push)は main が直接行った [sonnet→main]

@@ -7,9 +7,8 @@ mcp = true
 # PreToolUse is declared for claude only. Codex's hook surface is not the same
 # shape and was not verified to carry this event, and declaring an event a
 # surface does not support is a render error rather than a silent no-op.
-# PostToolUse is claude only for the same reason: ~/.claude/settings.json
-# already carries a working PostToolUse Edit|Write hook (xlsx-router; ai-wiki's
-# was removed 2026-09-19), so the platform is known to support it; codex was not verified.
+# PostToolUse is claude only for the same reason: codex was not verified to
+# carry it.
 events = [
   "SessionStart",
   "UserPromptSubmit",

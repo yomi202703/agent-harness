@@ -1,3 +1,0 @@
-Read ~/harness/agent-harness/_dev/plan/rika-chan-6role-detect.md whole, and the common brief beside this file.
-
-Your doubt is INTERFACES. For every Consumes/Produces block, check names, JSON shapes, flags, paths, and exit codes used later match what earlier Phases declare. List assumptions the plan does not check: a script flag never specified, a git command form, an environment path that may not exist, JSON kind language (Japanese vs English headings).

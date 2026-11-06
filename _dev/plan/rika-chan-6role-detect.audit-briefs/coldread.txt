@@ -1,3 +1,0 @@
-Read ~/harness/agent-harness/_dev/plan/rika-chan-6role-detect.md whole, and the common brief beside this file.
-
-Your doubt is COVERAGE. Walk the four slots quoted in 入力 frame sentence by sentence. Assert every gap: a slot sentence no Phase carries, a Phase no slot justifies, a Global Constraint no Phase binds, a done_criteria item whose Validation does not test what the sentence says. Could an executor who reads only one Phase run it without guessing a name, path, or JSON key defined elsewhere?

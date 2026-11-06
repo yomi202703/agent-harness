@@ -29,7 +29,7 @@ Each item: skill quote, REPORT.md quote, why a house skill cannot follow the ven
 
 **Why it matters.** A house skill that treats `idle` as "ready / finished" and `done` as "task complete" is wrong on both binaries, but for different reasons. On 0.7.5, `done` did not persist. On 0.8.2, `done` is unseen idle: a `--no-focus` worker the orchestrator never looks at will sit in `done`, so `wait --until idle` hangs. Neither meaning is "the brief is done."
 
-**0.8.2 probe:** `research/probes-0.8.2/live/turn-end.json` **confirms the skill's 0.8.2 definition and refutes the 0.7.5 flash.** Unfocused grok `p082-g1`: file on disk at t=15.267 while `get=working`; `get=done` from t=19.47 through t=59.87 (`nofocus_status_end: "done"`, `focused:false`). `agent explain --json` at the same moment: `matched_rule.id=osc_title_idle`, `state=idle`. The focus run also ended `done` (`focus_status_end: "done"`); the brief restores focus to `w8T:t1`, so the probe tab is unseen again. Comparison of the *definitions* is therefore 0.8.2-live-confirmed; comparison of "is this completion?" remains REPORT.md's finding (file, not `done`).
+**0.8.2 probe:** `research/probes-0.8.2/live/turn-end.json` **confirms the skill's 0.8.2 definition and refutes the 0.7.5 flash.** Unfocused agent `p082-g1`: file on disk at t=15.267 while `get=working`; `get=done` from t=19.47 through t=59.87 (`nofocus_status_end: "done"`, `focused:false`). `agent explain --json` at the same moment: `matched_rule.id=osc_title_idle`, `state=idle`. The focus run also ended `done` (`focus_status_end: "done"`); the brief restores focus to `w8T:t1`, so the probe tab is unseen again. Comparison of the *definitions* is therefore 0.8.2-live-confirmed; comparison of "is this completion?" remains REPORT.md's finding (file, not `done`).
 
 ### 1.2 "`--wait` is enough"
 
@@ -49,7 +49,7 @@ Each item: skill quote, REPORT.md quote, why a house skill cannot follow the ven
 
 **Why it matters.** The house protocol is the opposite of the vendor fallback. Request the named path in the initial prompt. Last act is tmp-then-rename. Never discover completion by reading the PTY, then asking for a file. The skill's "temporary directory and reply only with the file path" is also a different protocol (worker-chosen path, not orchestrator-named path).
 
-**0.8.2 probe:** `turn-end.json` **confirms file-first, not read-first.** `file: true` at t=15.267 while `status=working`; `done` only at t=19.47. Read while `working` → `agent_not_idle` ("cannot read 400 lines while p082-g1 is working: its alternate-screen history can only be captured by scrolling while idle"). After `done`, `agent read --source recent --lines 400` recovered all 40 `MARK082_*` markers on this grok 1.0.24 viewport (`marker_count: 40`, `truncated: null`), and `pane get` still had `scroll.max_offset_from_bottom=0`. So host scrollback is still empty; this turn happened to fit. That does not make `agent read` a completion signal. The report file (`live/turn-nofocus.md`, 521 bytes, 40 markers) was already on disk.
+**0.8.2 probe:** `turn-end.json` **confirms file-first, not read-first.** `file: true` at t=15.267 while `status=working`; `done` only at t=19.47. Read while `working` → `agent_not_idle` ("cannot read 400 lines while p082-g1 is working: its alternate-screen history can only be captured by scrolling while idle"). After `done`, `agent read --source recent --lines 400` recovered all 40 `MARK082_*` markers on this viewport (`marker_count: 40`, `truncated: null`), and `pane get` still had `scroll.max_offset_from_bottom=0`. So host scrollback is still empty; this turn happened to fit. That does not make `agent read` a completion signal. The report file (`live/turn-nofocus.md`, 521 bytes, 40 markers) was already on disk.
 
 ### 1.4 Wait until idle before prompting
 
@@ -75,7 +75,7 @@ Each item: skill quote, REPORT.md quote, why a house skill cannot follow the ven
 
 **Skill (lines 147–154):** "Read the result through the resolved agent: `herdr agent get reviewer` / `herdr agent read reviewer --source recent-unwrapped --lines 120`. If a wait fails or returns `blocked`, inspect `agent get` and `agent read` before deciding what input to send."
 
-**REPORT.md §A (line 17) / §D (line 144) / §H (line 245):** "Grok 1.0.13 draws an alt-screen: `scroll.max_offset_from_bottom` stays 0; `agent read` / `pane read` is the current PTY frame, not a turn. No schema method returns a finished turn." And: "`agent read` / `pane read` | current frame | grok alt-screen; this run `max_offset=0`." And WRONG: wait then `agent read`; CORRECT: `wait_report.py`.
+**REPORT.md §A (line 17) / §D (line 144) / §H (line 245):** "For an alt-screen agent `scroll.max_offset_from_bottom` stays 0; `agent read` / `pane read` is the current PTY frame, not a turn. No schema method returns a finished turn." And: "`agent read` / `pane read` | current frame | alt-screen; this run `max_offset=0`." And WRONG: wait then `agent read`; CORRECT: `wait_report.py`.
 
 **Why it matters.** `get`/`read` are debug and blocked-HITL tools, not the completion channel. Pairing them with `--wait` (1.2) is the vendor happy path and the house WRONG pair.
 
@@ -119,9 +119,9 @@ The skill is silent on these, or mentions a weaker neighbour (alt-screen, `works
 
 ### 2.3 Blast radius: `server stop` kills everything
 
-**REPORT.md §C (line 112) / incident:** "blast radius = whole server (incident: `server stop` killed every pane). … Containment is `--deny 'Bash(herdr server *)'` … **at `agent start`**." Incident: orchestrator grok, launching Claude, three other Claude panes all died; layout restored; Claude resumed; grok came back as bare zsh.
+**REPORT.md §C (line 112) / incident:** "blast radius = whole server (incident: `server stop` killed every pane). … Containment is `--deny 'Bash(herdr server *)'` … **at `agent start`**." Incident: while the orchestrator was launching Claude, three other Claude panes all died; layout restored; Claude resumed.
 
-**Skill (line 193–194):** "stop the server and its pane processes" / "Never kill the main Herdr process. Use named test sessions for experiments that need an isolated server." No statement that the blast radius includes panes the worker did not create, no grok-resume gap, no "one shell is the instance."
+**Skill (line 193–194):** "stop the server and its pane processes" / "Never kill the main Herdr process. Use named test sessions for experiments that need an isolated server." No statement that the blast radius includes panes the worker did not create, no "one shell is the instance."
 
 **Why it matters.** A house skill that only says "don't, unless the user intends" will not contain a confused worker. The unit of failure is the server, not the pane.
 
@@ -129,13 +129,13 @@ The skill is silent on these, or mentions a weaker neighbour (alt-screen, `works
 
 ### 2.4 Deny flags at `agent start`
 
-**REPORT.md §C (line 122) / §E (line 186):** "Containment is `--deny 'Bash(herdr server *)'` (and `update*`, `session stop*`, `workspace close*`, `pane zoom*`) **at `agent start`**, plus the same sentence in the brief." "Grok after `--`: `-m grok-4.7 --effort high --always-approve --disallowed-tools Agent` plus `--deny 'Bash(herdr server *)'` / `update*` / `session stop*` / `workspace close*` / `workspace create*` / `pane zoom*`."
+**REPORT.md §C (line 122) / §E (line 186):** "Containment is `--deny 'Bash(herdr server *)'` (and `update*`, `session stop*`, `workspace close*`, `pane zoom*`) **at `agent start`**, plus the same sentence in the brief."
 
 **Skill (lines 116–117):** "Pass native agent arguments only after `--`:" with an empty `-- <agent-args...>` example. No deny flags, no `--disallowed-tools Agent`, no "pattern deny blocks a shape not an intent."
 
 **Why it matters.** Prose in SKILL.md is not containment. The 2026-09-02 worker was already inside herdr when it ran `server stop`.
 
-**0.8.2 probe:** `live/spawn-retry.json` argv of the live grok workers includes those `--deny` flags (house dispatch, not the vendor skill). The bundled skill still does not teach them.
+**0.8.2 probe:** `live/spawn-retry.json` argv of the live workers includes those `--deny` flags (house dispatch, not the vendor skill). The bundled skill still does not teach them.
 
 ### 2.5 Prompt exit 0 is not delivery
 
@@ -153,29 +153,29 @@ The skill is silent on these, or mentions a weaker neighbour (alt-screen, `works
 
 **Skill:** never mentions `agent explain`, never says `done` is not a manifest state, never says `wait` is a `get` matcher. It tells the agent to `agent get` and `agent read` after waits, which is inspection, not this split.
 
-**Why it matters.** On 0.8.2 an unfocused finished grok is `get=done` and `explain.state=idle` (`osc_title_idle`). Scripts that wait on explain-idle, or that treat explain as what `wait` saw, will mis-branch. `explain` is the debug record (`manifest_source`, `matched_rule`); `get` is what `wait` uses.
+**Why it matters.** On 0.8.2 an unfocused finished agent is `get=done` and `explain.state=idle` (`osc_title_idle`). Scripts that wait on explain-idle, or that treat explain as what `wait` saw, will mis-branch. `explain` is the debug record (`manifest_source`, `matched_rule`); `get` is what `wait` uses.
 
 **0.8.2 probe:** **confirmed.** `turn-end.json` `nofocus_get_end` `agent_status=done`; `nofocus_explain_end` `matched_rule.id=osc_title_idle`, `state=idle`. Sample rows store `matched_rule: null` while `status` follows `get`. Same split on the focus run.
 
 ### 2.7 Spawn race / `agent_pane_busy`
 
-**REPORT.md §B (lines 70–72) / C017–C019:** "Immediate `agent start` after `tab create --no-focus`: **0/3** `agent_pane_busy` (g1 255 ms, fg=`path_helper`+zsh; …). Success after retry. … retry vs occupied via `process-info` **name/argv0**, not substring `grok` (PATH contains `~/.grok/bin`)."
+**REPORT.md §B (lines 70–72) / C017–C019:** "Immediate `agent start` after `tab create --no-focus`: **0/3** `agent_pane_busy` (g1 255 ms, fg=`path_helper`+zsh; …). Success after retry. … retry vs occupied via `process-info` **name/argv0**, not a substring match (PATH entries can contain the agent name)."
 
 **Skill (lines 108–120):** "An available shell pane must be at its interactive prompt… Start a supported agent in that pane…" No `agent_pane_busy`, no retry, no `process-info` discriminator, no warning that immediate start after `tab create`/`pane split` races the shell.
 
-**Why it matters.** `spawn.py` must retry busy-and-empty, and must not treat PATH `~/.grok/bin` as occupied. Changelog "start waits for shells" does not remove the error.
+**Why it matters.** `spawn.py` must retry busy-and-empty, and must not treat a PATH entry containing the agent name as occupied. Changelog "start waits for shells" does not remove the error.
 
 **0.8.2 probe:** **confirmed still present.** `live/spawn-retry.json`: p082-g2 immediate start `since_create_s=0.1349`, exit 1, `error_code=agent_pane_busy`, stderr JSON, fg=`zsh`; retry at +3.96 s exit 0. p082-g1 and p082-g3 succeeded on the first CLI start (~4.4 s / ~3.9 s). Split variant `spawn-split.json` succeeded in 3.98 s. n=1 busy out of 3 tab-create immediates; race is not gone.
 
-### 2.8 Grok alt-screen unreadability
+### 2.8 Alt-screen unreadability
 
-**REPORT.md §A (line 17) / §C (line 120) / §D (line 144):** "Grok 1.0.13 draws an alt-screen: `scroll.max_offset_from_bottom` stays 0; `agent read` / `pane read` is the current PTY frame, not a turn." "herdr adds spawn race, false idle, alt-screen unreadability, and a server-shaped blast radius." First-round file held all 20 `PROBE_LINE_*` rows; pane read was the TUI frame.
+**REPORT.md §A (line 17) / §C (line 120) / §D (line 144):** "For an alt-screen agent `scroll.max_offset_from_bottom` stays 0; `agent read` / `pane read` is the current PTY frame, not a turn." "herdr adds spawn race, false idle, alt-screen unreadability, and a server-shaped blast radius." First-round file held all 20 `PROBE_LINE_*` rows; pane read was the TUI frame.
 
-**Skill (lines 183–185):** generic alt-screen + file fallback (1.3). No grok, no `max_offset_from_bottom=0`, no "current frame ≠ turn," no `agent_not_idle` while working.
+**Skill (lines 183–185):** generic alt-screen + file fallback (1.3). No `max_offset_from_bottom=0`, no "current frame ≠ turn," no `agent_not_idle` while working.
 
-**Why it matters.** Even when a short marker list is still on screen after idle (2.1 / 1.3), overflow is unrecoverable and working-state reads are rejected. File-primary is the defense; grok is the agent that forces it.
+**Why it matters.** Even when a short marker list is still on screen after idle (2.1 / 1.3), overflow is unrecoverable and working-state reads are rejected. File-primary is the defense.
 
-**0.8.2 probe:** mixed. `max_offset_from_bottom=0` still (`turn-end.json` `nofocus_scroll`). Working read → `agent_not_idle`. Idle read recovered 40 markers on grok **1.0.24** because they fit the viewport. That refutes "markers are never in `agent read`" for this grok version and this short payload; it does not refute alt-screen / no host scrollback / not-a-turn. 0.7.5 unreadability of the full report body remains `live-results.json` `scroll`.
+**0.8.2 probe:** mixed. `max_offset_from_bottom=0` still (`turn-end.json` `nofocus_scroll`). Working read → `agent_not_idle`. Idle read recovered 40 markers because they fit the viewport. That refutes "markers are never in `agent read`" for this agent version and this short payload; it does not refute alt-screen / no host scrollback / not-a-turn. 0.7.5 unreadability of the full report body remains `live-results.json` `scroll`.
 
 ### 2.9 No `agent.stop`
 
@@ -195,7 +195,7 @@ These are also absent; kept shorter because the brief's required set is 2.1–2.
 |---|---|---|---|
 | Pin client+server version/protocol; fail closed | §B recipe; §E `pin_check.py`; §H | No pin. Binary-in-PATH is authority. | `cli/version.txt` `herdr 0.8.2`; `harvest-summary.json` protocol 20. Document-vs-document for the house pin rule. |
 | Delivery wait is only `--until working` | §B line 45 | Opposite (`--wait` settled defaults) | `turn-end.json` and `orch2-wait-working.json` use `--until working` successfully. |
-| False occupied via PATH `~/.grok/bin`; match `process-info` name/argv0 | §B line 72; §E spawn | No process-info discriminator | Not re-measured this file; spawn-retry uses name/argv0 in the 0.8.2 script. Document-vs-document for the PATH trap. |
+| False occupied via a PATH entry; match `process-info` name/argv0 | §B line 72; §E spawn | No process-info discriminator | Not re-measured this file; spawn-retry uses name/argv0 in the 0.8.2 script. Document-vs-document for the PATH trap. |
 | Socket `agent.start` returns immediately (`launch_pending`); stay on CLI | §B line 42 | "A successful `agent start` returns only after … ready" — CLI only, no socket warning | Not in the 0.8.2 live files listed above. Document-vs-document. |
 | `events.subscribe` types dotted; delivered `EventKind` underscored | §B events row | Skill never mentions events | `probes-0.8.2/socket/events-name-form.json` exists (this worker did not re-parse it). |
 | herdr vs seats: different shape, not a better seats | §C line 120 | Description says do not use merely for background/delegation, but no seats contrast | Document-vs-document. |

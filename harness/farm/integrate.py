@@ -1049,19 +1049,41 @@ def repo_policy():
     return policy
 
 
+class GhError(ValueError):
+    def __init__(self, message, stderr):
+        super().__init__(message)
+        self.stderr = stderr
+
+
 def gh_json(repo, *argv):
     result = subprocess.run(['gh', *argv], cwd=repo, capture_output=True, text=True,
                             timeout=60)
     if result.returncode:
-        raise ValueError(f"gh {' '.join(argv)}: {result.stderr.strip()}")
+        raise GhError(f"gh {' '.join(argv)}: {result.stderr.strip()}", result.stderr)
     try:
         return json.loads(result.stdout)
     except ValueError as exc:
         raise ValueError('gh returned invalid JSON') from exc
 
 
+GH_READ_DELAYS = (2, 5)
+
+
+def gh_read(repo, *argv):
+    # Only for read-only GET requests: a transient server error (5xx) is retried
+    # a bounded number of times. A 4xx, any other failure and every write
+    # (which goes through gh_json directly) fail at once.
+    for delay in (*GH_READ_DELAYS, None):
+        try:
+            return gh_json(repo, *argv)
+        except GhError as exc:
+            if delay is None or not re.search(r'\bHTTP 5\d\d\b', exc.stderr):
+                raise
+        time.sleep(delay)
+
+
 def pr_read(repo, config, number):
-    return gh_json(repo, 'api', f"repos/{config['repository']}/pulls/{number}")
+    return gh_read(repo, 'api', f"repos/{config['repository']}/pulls/{number}")
 
 
 def pr_identity(pr, config, lane, head, number):
@@ -1080,7 +1102,7 @@ def pr_identity(pr, config, lane, head, number):
 def pr_status(repo, config, head):
     # Request the SHA-specific statuses, never the combined status. The API
     # lists newest first; an older success must not mask a newer failure.
-    statuses = gh_json(repo, 'api', '--paginate', '--slurp',
+    statuses = gh_read(repo, 'api', '--paginate', '--slurp',
                        f"repos/{config['repository']}/commits/{head}/statuses?per_page=100")
     if not isinstance(statuses, list):
         raise ValueError('invalid commit status response')
@@ -1165,8 +1187,14 @@ def publish_answer(repo, config, answer_commit, merged=False):
         updates = f"refs/heads/{branch} {local} refs/heads/{branch} {remote}\n"
         policy.push_updates(repo, config, updates, config['remote'])
         if local != remote:
-            policy.publication_scan(repo, [local])
-            git(repo, 'push', config['remote'], f'HEAD:refs/heads/{branch}')
+            # The installed pre-push hook scans the pushed history itself; scan
+            # here only when that hook cannot be confirmed, so the full-history
+            # scan runs once per push either way.
+            try:
+                policy.wiring(repo)
+            except policy.PolicyError:
+                policy.publication_scan(repo, [local])
+            git(repo, 'push', config['remote'], f'{local}:refs/heads/{branch}')
     elif _is_ancestor(repo, local, remote) and (answer_commit is None or _is_ancestor(repo, answer_commit, remote)):
         if merged:
             return remote
@@ -1436,7 +1464,7 @@ def _publish_ready(repo, lane, record, check_body):
     entry = registry.find(registry.registry_path(repo), lane)
     contract = _load('contract').load(repo / entry.contract)
     body = pr_body(repo, lane, entry, contract, record, head, config)
-    prs = gh_json(repo, 'api', '--method', 'GET', f"repos/{config['repository']}/pulls",
+    prs = gh_read(repo, 'api', '--method', 'GET', f"repos/{config['repository']}/pulls",
                   '-f', 'state=open', '-f', f"head={config['repository'].split('/')[0]}:{branch}",
                   '-f', f"base={config['main_branch']}")
     if len(prs) > 1:

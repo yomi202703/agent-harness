@@ -1,6 +1,6 @@
 # codex-ops design (2026-09-30)
 
-One place for what this repo knows about calling the OpenAI Codex CLI, on the pattern already used twice: `grok-ops` for the knowledge an LLM reads before calling a vendor CLI, and `chatgpt-app/scripts/client.py` for the code several skills share through a relative symlink and a `requires` edge (d-ah-20260930-020741). Settled with the owner in conversation on 2026-09-30, without a grill ledger.
+One place for what this repo knows about calling the OpenAI Codex CLI, on the pattern of `chatgpt-app/scripts/client.py`, the code several skills share through a relative symlink and a `requires` edge (d-ah-20260930-020741). Settled with the owner in conversation on 2026-09-30, without a grill ledger.
 
 ## Why
 
@@ -10,7 +10,7 @@ Codex facts live in five call sites and four prose locations, and they have drif
 - Effort is `medium` in seats and regen, `high` in exsource and herdr-ops. No decision moved the latter two. `regen.py:72-73` holds dead `high` constants beside the live `medium` Engine row.
 - Measured facts (`strict_schema`, resume refusing `--sandbox`/`-C`, the compaction key, context window) sit only in `seats/scripts/codex.py` comments, the `runtimes.py` note and `seats/reference/codex-json.md`, measured on 0.156.1 or earlier. The installed CLI is 0.159.0.
 - Docs claim containment codex does not have: `grill-exec/SKILL.md:60` (TODO row 29), `exsource/SKILL.md:13,19`, the `regen.py` docstring, herdr contract section 9. They claim "codex has no subagent primitive", false on 0.159.0 where `multi_agent` is stable and on.
-- `exsource/scripts/dispatch.py` runs codex under a temporary HOME holding only `~/.grok`, which very likely hides `~/.codex/auth.json`. Unmeasured; no positive test covers that path.
+- `exsource/scripts/dispatch.py` runs codex under a temporary HOME holding nothing but one symlink, which very likely hides `~/.codex/auth.json`. Unmeasured; no positive test covers that path.
 
 Raw research, 2026-09-30: scratchpad `codex-local.md` (local measurement, four live runs), `codex-repo.md` (call-site and decision inventory), `codex-web.md` (official docs at learn.chatgpt.com, openai/codex at `rust-v0.159.0`).
 
@@ -66,7 +66,7 @@ The client holds argv, schema and envelope knowledge; running the process stays 
 | caller | today | after |
 |---|---|---|
 | seats `codex.py`, `runtimes.py`, `probe_v2.py` | own argv, `strict_schema`, parsers | import `codex_client`; `runtimes.py` reads `MODEL`/`EFFORT` from it |
-| exsource `dispatch.py` | own constants at `high`, stdout scraping, HOME with only `.grok` | `exec_command`, `env_for`, `last_agent_message`; a positive test of the codex path |
+| exsource `dispatch.py` | own constants at `high`, stdout scraping, a near-empty temp HOME | `exec_command`, `env_for`, `last_agent_message`; a positive test of the codex path |
 | grill `regen.py` | Engine row plus dead constants, stdin left open | `exec_command`, stdin closed, dead constants removed |
 | herdr-ops `flags.py` | `codex_args(model, effort)`, default effort `high` | `tui_args`; codex effort default `medium` |
 

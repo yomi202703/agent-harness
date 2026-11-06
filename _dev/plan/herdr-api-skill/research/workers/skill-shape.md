@@ -24,7 +24,7 @@ House rules used: rika-chan `reference/skill-shape.md` (forward instruction; SKI
 | `harness/global/CLAUDE.md` | Every session | One bullet: read the skill before wiring herdr; never run `herdr server stop` / `herdr update` / a leaf with no arguments |
 | `harness/global/reference/herdr-manual.md` | Today: via the current CLAUDE.md bullets | After the skill lands: stub or delete. Do not keep two homes |
 
-Herdr operating knowledge is on-demand (rika-chan's skill-vs-ambient test). Grok dispatch policy stays in CLAUDE.md because every delegation fires it. Herdr wiring does not. The one exception that *is* every-session: any agent already inside a herdr pane can kill the instance with `herdr server stop` without ever matching the skill's description. The 2026-09-02 incident was exactly that (CLI inventory, skill not loaded). So the CLAUDE.md remainder is a trigger *plus* that one standing safety clause, not a second herdr section.
+Herdr operating knowledge is on-demand (rika-chan's skill-vs-ambient test). Herdr wiring does not fire in every session. The one exception that *is* every-session: any agent already inside a herdr pane can kill the instance with `herdr server stop` without ever matching the skill's description. The 2026-09-02 incident was exactly that (CLI inventory, skill not loaded). So the CLAUDE.md remainder is a trigger *plus* that one standing safety clause, not a second herdr section.
 
 Proposed CLAUDE.md replacement for the current four-bullet "Herdr manual" block:
 
@@ -37,7 +37,7 @@ Drop the other three current bullets. The second ("what herdr is") is a definiti
 
 ### 1.2 SKILL.md hot path (only this)
 
-Frontmatter: `name: herdr` plus a discriminative description. Triggers: user names herdr; the session must spawn/prompt/wait on another pane; the session must wait on an agent state. Explicit not-for: seats (subprocess grok/codex/opus with a JSON findings file), tmux, "a task that could use a background terminal," installing or teaching herdr (upstream's agent-guide job).
+Frontmatter: `name: herdr` plus a discriminative description. Triggers: user names herdr; the session must spawn/prompt/wait on another pane; the session must wait on an agent state. Explicit not-for: seats (subprocess codex/opus with a JSON findings file), tmux, "a task that could use a background terminal," installing or teaching herdr (upstream's agent-guide job).
 
 Body, in this order:
 
@@ -68,7 +68,7 @@ Keep each file one level deep, with a short TOC if it passes ~100 lines. Forward
 
 Do not add `vendor/` holding the 0.8.2 SKILL.md. A vendored body must stay byte-identical (AGENTS.md); this skill must diverge on completion and wait. Cite the upstream URL in a `NOTICE.md` as a source that was read and not vendored, with the reason.
 
-After the skill is installed, `harness/global/reference/herdr-manual.md` is a second home of the same facts. Stub it to a pointer at `skills/herdr/`, or delete it. The CLAUDE.md trigger then points at the skill, matching the grok pattern (manual lives next to the thing that uses it, one read-trigger in CLAUDE.md). Grok still needs a global manual because grok dispatch is ambient. Herdr does not.
+After the skill is installed, `harness/global/reference/herdr-manual.md` is a second home of the same facts. Stub it to a pointer at `skills/herdr/`, or delete it. The CLAUDE.md trigger then points at the skill (manual lives next to the thing that uses it, one read-trigger in CLAUDE.md).
 
 ### 1.4 Registry / surfaces
 
@@ -78,7 +78,7 @@ source = "skills/herdr"
 targets = ["claude", "codex"]
 ```
 
-Both surfaces: a grok orchestrator inside herdr must see it, and grok reads `~/.agents/skills` plus claude skills unless a dispatch stripped them. Not claude-only (that is seats' reason: claude opens grok seats; grok opening grok seats was not a designed shape). Occupying the name `herdr` on both install roots makes `npx skills add herdrdev/herdr` an unmanaged collision, which `harnessctl` refuses unless replacement is explicit.
+Both surfaces: an orchestrator inside herdr on either surface must see it. Occupying the name `herdr` on both install roots makes `npx skills add herdrdev/herdr` an unmanaged collision, which `harnessctl` refuses unless replacement is explicit.
 
 ---
 
@@ -129,20 +129,20 @@ A code the executor retries: none, except the spawn script's internal `agent_pan
 
 | Flag | Required | Default |
 |---|---|---|
-| `--kind` | yes | — (`grok`/`claude`/`codex`/…) |
+| `--kind` | yes | — (`claude`/`codex`/…) |
 | `--name` | yes | — (`[a-z][a-z0-9_-]{0,31}`, unique among live agents) |
 | `--cwd` | no | caller `$PWD` |
 | `--workspace` | no | `$HERDR_WORKSPACE_ID` |
 | `--from-pane` | no | `$HERDR_PANE_ID` (sibling split) |
 | `--direction` | no | `right` if the from-pane is wide, else `down` (caller may pass it; script may inspect `pane layout`) |
 | `--tab` | no | if set, `tab create --workspace … --cwd … --no-focus` instead of split |
-| `--timeout-ms` | no | `120000` (CLI `agent start` default is 30000, max 300000; give grok more than 30s) |
+| `--timeout-ms` | no | `120000` (CLI `agent start` default is 30000, max 300000) |
 | `--created-file` | yes | run-scoped JSON ledger this process appends to |
-| `--` + agent args | no | kind-specific; grok always `-- -m grok-4.7 --effort high` plus `flags.py` denials |
+| `--` + agent args | no | kind-specific, plus `flags.py` denials |
 
 Always `--no-focus`. Never `--focus`. Never creates a workspace. Never creates a worktree.
 
-**Retry (internal):** on `agent_pane_busy` after split/tab-create, retry `agent start` up to 8 times, 100–250 ms apart (manual §4.9: 0 ms 0/6, 100 ms 3/6, 250 ms 4/4). Between attempts, `pane process-info`: if the foreground is already `grok`/`claude`/`codex`/the requested kind, stop and return `occupied` (same error code as "not an available shell"; process-info is the discriminator). If still `path_helper`/`bash`/`zsh`, sleep and retry.
+**Retry (internal):** on `agent_pane_busy` after split/tab-create, retry `agent start` up to 8 times, 100–250 ms apart (manual §4.9: 0 ms 0/6, 100 ms 3/6, 250 ms 4/4). Between attempts, `pane process-info`: if the foreground is already `claude`/`codex`/the requested kind, stop and return `occupied` (same error code as "not an available shell"; process-info is the discriminator). If still `path_helper`/`bash`/`zsh`, sleep and retry.
 
 **Guarantees:** exit 0 means CLI `agent start` returned (interactive_ready on the CLI path). Prints `{pane_id, name, kind, tab_id}`. Appends that record to `--created-file` *before* returning, so a later crash still has something to clean. Does not prompt. Does not wait for work. Socket `agent.start` is not this script (socket returns with `launch_pending: true`; stay on CLI so the 3 s ready-wait is herdr's).
 
@@ -152,13 +152,13 @@ Always `--no-focus`. Never `--focus`. Never creates a workspace. Never creates a
 
 **Does:** `herdr agent prompt <target> <text>` (no `--wait`). Then `herdr agent wait <target> --until working --timeout <ms>`. Does not pass `--until idle/done/blocked` on this wait.
 
-**Guarantees:** exit 0 means a `working` state was observed after the prompt. That is delivery, not completion. Prompt exit 0 alone is not enough (18/18 delivered grok prompts still returned `agent_info` with `agent_status=idle`). On `agent_blocked` the prompt was not sent; return `blocked` without retry. On `agent_not_ready`, return that code (spawn should have blocked until ready). On no lifecycle change inside herdr's 5 s stall window, return `agent_prompt_stalled`; the executor may call deliver once more, then fail.
+**Guarantees:** exit 0 means a `working` state was observed after the prompt. That is delivery, not completion. Prompt exit 0 alone is not enough (18/18 delivered prompts still returned `agent_info` with `agent_status=idle`). On `agent_blocked` the prompt was not sent; return `blocked` without retry. On `agent_not_ready`, return that code (spawn should have blocked until ready). On no lifecycle change inside herdr's 5 s stall window, return `agent_prompt_stalled`; the executor may call deliver once more, then fail.
 
 ### 2.4 `scripts/wait_report.py` — primary completion
 
-**Inputs:** `--target`, `--report` (absolute path), `--timeout-ms` default `900000` (900 s; seats uses 1800 s for a grok worker — 900 s is the herdr-manual copy-paste; make the default 900000 and let the caller raise it). `--hold-ms` default `3000`. `--poll-ms` default `500`.
+**Inputs:** `--target`, `--report` (absolute path), `--timeout-ms` default `900000` (900 s, the herdr-manual copy-paste; let the caller raise it). `--hold-ms` default `3000`. `--poll-ms` default `500`.
 
-**Does not:** treat `idle`/`done` as success. Open the `.tmp`. Parse `~/.grok/sessions/**` or `~/.claude/projects/**` (named-path transcripts are a last-ditch human recovery, never this script; never glob `~/.grok`). Use `agent prompt --wait`.
+**Does not:** treat `idle`/`done` as success. Open the `.tmp`. Parse `~/.claude/projects/**` (named-path transcripts are a last-ditch human recovery, never this script). Use `agent prompt --wait`.
 
 **Does:**
 
@@ -168,7 +168,7 @@ Always `--no-focus`. Never `--focus`. Never creates a workspace. Never creates a
 4. If status is `idle` or `done`, hold `--hold-ms` in 0.5 s steps. If it returns to `working`, continue waiting on the file (trap B: background command / subagents). If it stays `idle`/`done` for the hold *and* the file is still absent, exit `protocol_violation`.
 5. Deadline → `timeout`.
 
-**Guarantees:** exit 0 means the named file exists on disk. The bytes were written by the worker's atomic tmp-then-rename; this script never writes the file. `agent read` is diagnostic-only and is not consulted for the success path. A grok alt-screen (`max_offset_from_bottom: 0`) cannot defeat this. A fan-out worker that goes `done` with `7 subagents still running` cannot defeat this: the file has not appeared yet, so the script keeps waiting.
+**Guarantees:** exit 0 means the named file exists on disk. The bytes were written by the worker's atomic tmp-then-rename; this script never writes the file. `agent read` is diagnostic-only and is not consulted for the success path. A fan-out worker that goes `done` with `7 subagents still running` cannot defeat this: the file has not appeared yet, so the script keeps waiting.
 
 **Taxonomy** (same table as manual §4.11, now an exit code):
 
@@ -203,26 +203,24 @@ Optional `scripts/explain.py` as a thin JSON wrapper if the executor cannot be t
 
 Not run by the executor as a recipe step. `spawn.py` imports it to build the argv after `--`.
 
-**Grok** (measured vocabulary is Claude's permission prefixes, not grok tool names; grok-manual / seats `grok.py`):
+Command shapes to deny (Claude's permission-prefix vocabulary):
 
 ```
---deny 'Bash(herdr server *)'
---deny 'Bash(herdr update*)'
---deny 'Bash(herdr session stop*)'
---deny 'Bash(herdr workspace close*)'
---deny 'Bash(herdr workspace create*)'
---deny 'Bash(herdr pane zoom*)'
+Bash(herdr server *)
+Bash(herdr update*)
+Bash(herdr session stop*)
+Bash(herdr workspace close*)
+Bash(herdr workspace create*)
+Bash(herdr pane zoom*)
 ```
 
 Plus seats' always-denies if the worker is a report-only orchestrator child (`Bash(rm *)`, `Bash(git push *)`, `Bash(git commit *)`, `Bash(mv *)`) — only when that child should not mutate the tree. Depth 0 for a herdr *worker* (the spawned agent doing a bounded task): `--disallowed-tools Agent`. Depth 0 is **not** for the orchestrator that is running this skill.
 
 A pattern deny blocks a shape, not an intent (incident file; seats limit 3: a worker denied `Bash(rm *)` used `unlink`). SKILL.md must also say in words: do not run `herdr server stop` / `herdr update` / zero-arg leaves. The deny is the naive-path kill; the sentence is the rest.
 
-**Claude:** pass the same command-shape denials through whatever the claude CLI takes at `agent start -- …` (permission deny / `disallowedTools`). Not measured in this investigation — treat as a planning gap, do not invent a flag. The 40 Claude permission rules already load on this machine and cannot be switched off from grok; do not assume they include `herdr server *`.
+**Claude:** pass the same command-shape denials through whatever the claude CLI takes at `agent start -- …` (permission deny / `disallowedTools`). Not measured in this investigation — treat as a planning gap, do not invent a flag. The 40 Claude permission rules already load on this machine and cannot be switched off; do not assume they include `herdr server *`.
 
-**Codex:** no per-tool allow list (seats already records this). Sandbox is the containment; it is over-granted relative to grok. Say so in SKILL.md; do not pretend `--deny` exists.
-
-`flags.py` also refuses to emit `--permission-mode` for grok (silently cancels, exit 0) and refuses a `--tools` list for a herdr-driving grok that needs the shell to run `herdr` itself.
+**Codex:** no per-tool allow list (seats already records this). Sandbox is the containment; it is over-granted. Say so in SKILL.md; do not pretend `--deny` exists.
 
 ### 2.8 `scripts/budget.py`
 
@@ -230,15 +228,13 @@ A pattern deny blocks a shape, not an intent (incident file; seats limit 3: a wo
 
 **Does:** spawn.py calls this before split. If `len(created) >= max-panes` or `now - started-at >= max-wall-s` → `budget_exceeded`.
 
-**Grok token cliff:** not observable from herdr. SKILL.md: keep a grok worker's request under 200K; that is the grok-manual rule, not a herdr script. Do not duplicate grok-manual cost tables here.
-
 **Guarantees:** no ninth pane, no silent run-on past the wall. Does not kill running workers (herdr has no `agent.stop`; killing is `pane close`, which is cleanup's job on the created set).
 
 ### 2.9 Recipe the executor actually runs
 
 ```
 python3 $S/pin_check.py
-python3 $S/spawn.py --kind grok --name <n> --cwd <cwd> --created-file $RUN/created.json -- -m grok-4.7 --effort high
+python3 $S/spawn.py --kind <kind> --name <n> --cwd <cwd> --created-file $RUN/created.json
 python3 $S/deliver.py --target <n> --text-file $RUN/prompt.txt
 python3 $S/wait_report.py --target <n> --report $RUN/worker.md --timeout-ms 900000
 python3 $S/cleanup.py --created-file $RUN/created.json
@@ -278,7 +274,7 @@ Keep (current-state, move into skill/reference/scripts):
 - No `agent.stop`.
 - Detection is screen-scraping; `agent explain` before disbelief.
 - Socket is larger than CLI; `params` required including `ping`.
-- Grok pane is an alt-screen; `agent read` is not a transcript.
+- `agent read` is not a transcript.
 
 ---
 
@@ -314,10 +310,10 @@ These are also in the house manual and the incident file. Keep as house invarian
 | Upstream 0.8.2 | House 0.7.5 measurement | Skill does |
 |---|---|---|
 | `idle` = ready for input **and** the tab has been seen in the focused Herdr UI. `done` = the same idle after unseen background work finishes. Focusing marks seen; CLI reads do not. | At turn end on `--no-focus` probes, `get=done` while `explain` names an idle rule; `--until idle` times out; `--until done` returns. Seen/unseen was not isolated as a focus flip. Manual §9 still lists `done` origin as an open item. 0.7.3 changelog already talks about marking a focused done agent seen, so the concept exists, but the 0.8.2 *definitions* are not a 0.7.5 measurement. | Wait `--until idle --until blocked --until done` so a `--no-focus` worker can return. Do **not** write the 0.8.2 seen/unseen definitions as fact. Re-derive on upgrade. |
-| `agent prompt --wait` is enough. It waits for the first settled idle/done/blocked. Do not also pass those as `--until`. | idle/done is not task completion: grok 1.0.13 clears OSC busy while `◎ 1 command still running` / `⁙ Task` is on screen; a fan-out worker went `done` +94 s / `idle` +115 s with `7 subagents still running` and no file. `--wait` tracks lifecycle state, not a turn, and "if already working, that turn's completion may satisfy it." | Never pass `--wait` as the completion step. `deliver.py` uses `--until working`. `wait_report.py` uses the file. |
-| File-output is a **fallback** after alt-screen read fails. "Do not request file output in the initial prompt." | Grok alt-screen: `max_offset_from_bottom` stays 0; `--lines` cannot reach a finished turn; a split dropped `PROBE_LINE_01..23` from every read source while the file kept all 40. Owner brief: report-file is **primary**. | Invert. Every spawned worker's brief names an absolute path. Existence is completion. `agent read` is diagnostic. |
+| `agent prompt --wait` is enough. It waits for the first settled idle/done/blocked. Do not also pass those as `--until`. | idle/done is not task completion: a fan-out worker went `done` +94 s / `idle` +115 s with `7 subagents still running` and no file. `--wait` tracks lifecycle state, not a turn, and "if already working, that turn's completion may satisfy it." | Never pass `--wait` as the completion step. `deliver.py` uses `--until working`. `wait_report.py` uses the file. |
+| File-output is a **fallback** after alt-screen read fails. "Do not request file output in the initial prompt." | A split dropped `PROBE_LINE_01..23` from every read source while the file kept all 40. Owner brief: report-file is **primary**. | Invert. Every spawned worker's brief names an absolute path. Existence is completion. `agent read` is diagnostic. |
 | Without `--until`, `agent wait` uses the same settled-state defaults as `prompt --wait`. | Those defaults are idle/done/blocked — the trap. | Scripts always pass `--until` explicitly. No bare `agent wait`. |
-| Startup blocked → `agent_not_ready` immediately, name still usable for read/send-keys; wait until idle before prompting. | CLI `start` returns after ready; prompting during `launch_pending` is `agent_not_ready`. After CLI start, immediate prompt delivered 18/18 grok, 5/5 claude. Socket start does *not* wait. | Stay on CLI spawn. Do not add "wait until idle before prompting" — idle appears before `interactive_ready` and is the wrong gate. |
+| Startup blocked → `agent_not_ready` immediately, name still usable for read/send-keys; wait until idle before prompting. | CLI `start` returns after ready; prompting during `launch_pending` is `agent_not_ready`. After CLI start, immediate prompt delivered 18/18 and 5/5 claude. Socket start does *not* wait. | Stay on CLI spawn. Do not add "wait until idle before prompting" — idle appears before `interactive_ready` and is the wrong gate. |
 
 Pin the binary. A future 0.8.2 (or 0.8.0) upgrade is `pin_check.py` failing, then a re-measure of: method count, `done` origin / seen-unseen, `--wait` vs file, `--skill` output vs house SKILL.md. Until that re-measure, house scripts keep 0.7.5 contracts.
 
@@ -325,7 +321,7 @@ Pin the binary. A future 0.8.2 (or 0.8.0) upgrade is `pin_check.py` failing, the
 
 Upstream skill: an agent already inside herdr, controlling neighboring panes and starting helper agents, with the PTY as the report channel and file-output as recovery.
 
-House skill: an orchestrator driving bounded workers with a disk completion protocol, spawn races, delivery confirmation, created-set cleanup, and dispatch-site containment — because this machine's default grok is always-approve and one worker's shell is the whole herdr instance.
+House skill: an orchestrator driving bounded workers with a disk completion protocol, spawn races, delivery confirmation, created-set cleanup, and dispatch-site containment — because one worker's shell is the whole herdr instance.
 
 That is why the house skill is original, why it has scripts, and why occupying the name is a safety property rather than branding.
 
@@ -338,7 +334,6 @@ That is why the house skill is original, why it has scripts, and why occupying t
 | `harness/global/CLAUDE.md` four Herdr bullets | One bullet (trigger + standing safety). The stale `done` bullet is deleted, not rewritten. |
 | `harness/global/reference/herdr-manual.md` (645 lines) | Rewritten into `skills/herdr/reference/*` + scripts. Stub or delete the global file so there is one home. |
 | `harness/global/reference/herdr-manual.md.bak-20260901` | Archive; not a runtime path. |
-| Grok manual unchanged | Unrelated. Grok dispatch stays ambient. |
 
 Do not bulk-copy the manual into the skill (rika-chan: no history, no provenance WHY, no session ids). Forward-only rewrite of the still-true current-state.
 
@@ -357,15 +352,13 @@ Do not bulk-copy the manual into the skill (rika-chan: no history, no provenance
 | 0.7.5 wait/prompt: without `--until`, idle/done/blocked; stall 5s; start default 30s | `research/probes/cli/agent-wait-help.txt`, `agent-prompt-help.txt`, `agent-start-help.txt` | read |
 | Upstream 0.8.2 skill: `--wait` enough; file-output fallback; idle=seen, done=unseen; `herdr --skill` | `research/probes/docs/upstream-skill-0.8.2.md`; https://github.com/herdrdev/herdr/blob/v0.8.2/skills/herdr/SKILL.md ; https://herdr.dev/docs/agent-skill/ | read |
 | Skill-shape house rules | `skills/rika-chan/reference/skill-shape.md`; `skills/grill/SKILL.md` "Scripts are the contract" | read |
-| One home, no sprawl | `~/.grok/bundled/skills/skill-design-principles/SKILL.md` (16 lines) | read |
 | Vendor = byte-identical; occupy one SKILL.md | `AGENTS.md`; `scripts/skillctl.py` validate | read |
-| Grok deny vocabulary, pattern-deny limit, always-approve | `skills/seats/scripts/grok.py` | read |
 | Registry targets pattern | `registry.toml` | read |
 | Pin 0.7.5 / protocol 17 live | `research/probes/cli/herdr-status.json` | read |
 
 ## Gaps this worker did not fill
 
-- Claude and Codex exact `agent start -- …` containment flags for `herdr server *` were not measured. `flags.py` can emit grok `--deny` now; the other two kinds are a planning gap.
+- Claude and Codex exact `agent start -- …` containment flags for `herdr server *` were not measured. They are a planning gap.
 - Whether focusing a 0.7.5 `done` pane flips it to `idle` (the 0.8.2 seen/unseen story) was not isolated. Do not encode it.
 - Socket-path orchestrator (31 CLI-less methods) is out of v1 script scope; `reference/surface.md` points at it.
 - This worker did not run live herdr probes (read-only assignment).

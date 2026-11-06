@@ -250,11 +250,14 @@ def records(raw, name, root='.', before=b'', tree=None):
 def integrity(root, old, new):
     """Unconditional parent/index or current-main/candidate record guards."""
     changed = [p for p in paths(root, old, new) if p]
-    import check_failure_records as failures
     structured = blob(root, new, FAILURES)
     previous_json = blob(root, old, FAILURES) if old else None
     migrated = set()
     if structured is not None or previous_json is not None:
+        try:
+            import check_failure_records as failures
+        except ImportError:
+            raise PolicyError('required checker is missing: check_failure_records.py') from None
         after, issues = failures.parse_json((structured or b'').decode('utf-8'), Path(FAILURES))
         before, prior_issues = failures.parse_json((previous_json or b'').decode('utf-8'), Path(FAILURES))
         issues.extend(prior_issues)
@@ -322,7 +325,25 @@ def authorize(config, changed, message, existing=()):
     outside = [p for p in changed if p and (p in existing or not any(in_scope(p, pattern)
                 for pattern in config['direct_commit_scope']))]
     if outside and not owner_words(message):
-        raise PolicyError('direct main change needs a nonempty trailing Owner-words: trailer: ' + ', '.join(outside))
+        raise PolicyError('direct main change needs a nonempty trailing Owner-words: trailer'
+                          ' (in the message\'s last paragraph, after a blank line): ' + ', '.join(outside))
+
+
+def blobs(root, oids):
+    """Read blobs in order through one `git cat-file --batch`."""
+    if not oids:
+        return []
+    out = git(root, 'cat-file', '--batch', input=b''.join(o + b'\n' for o in oids)).stdout
+    result, at = [], 0
+    for oid in oids:
+        end = out.index(b'\n', at)
+        header = out[at:end].split()
+        if len(header) != 3 or header[0] != oid or header[1] != b'blob':
+            raise PolicyError(f'ledger blob unreadable: {oid.decode()}')
+        size = int(header[2])
+        result.append(out[end + 1:end + 1 + size])
+        at = end + 1 + size + 1
+    return result
 
 
 def checkers(root, old, new, staged=False):
@@ -344,34 +365,6 @@ def checkers(root, old, new, staged=False):
     # ones, so every guard judges the proposed blobs rather than disk edits.
     # No GIT_* variable may reach it: the hook's own index stays untouched.
     clean = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
-    def keep_ledger(target):
-        if old and git(root, 'ls-tree', '--name-only', old, '--', 'docs/decisions').stdout.strip():
-            # The gate skips a repository with no ledger directory, so a
-            # proposal deleting the committed ledger keeps one for it to judge.
-            (target / 'docs/decisions').mkdir(parents=True, exist_ok=True)
-    if blob(root, new, FAILURES) is not None or (old and blob(root, old, FAILURES) is not None):
-        # Trials need the actual historical commits and the mechanism files,
-        # rather than the docs-only synthetic history used by legacy ledgers.
-        with tempfile.TemporaryDirectory(prefix='repo-policy-failures-') as temp:
-            target = Path(temp) / 'checkout'
-            clone = subprocess.run(['git', '-c', 'core.hooksPath=/dev/null',
-                                    'clone', '--quiet', '--shared', '--no-checkout',
-                                    '--', str(root), str(target)], env=clean, capture_output=True)
-            if clone.returncode:
-                raise PolicyError('cannot create failure validation checkout: ' +
-                                  clone.stderr.decode(errors='replace').strip())
-            def private(*args):
-                p = subprocess.run(['git', '-C', str(target), '-c', 'core.hooksPath=/dev/null', *args],
-                                   env=clean, capture_output=True)
-                if p.returncode:
-                    raise PolicyError(p.stderr.decode(errors='replace').strip())
-            if old:
-                private('checkout', '--quiet', '--detach', old)
-            private('read-tree', '--reset', '-u', new)
-            keep_ledger(target)
-            run('governance_gate.py', ['--root', str(target)], target, clean)
-            run('check_failure_records.py', ['--root', str(target)], target, clean)
-        return
     with tempfile.TemporaryDirectory(prefix='repo-policy-') as temp:
         target = Path(temp)
         def private(*args):
@@ -384,6 +377,7 @@ def checkers(root, old, new, staged=False):
         def materialise(tree):
             shutil.rmtree(target / 'docs', ignore_errors=True)
             listing = git(root, 'ls-tree', '-r', '-z', tree, '--', 'docs/decisions', 'docs/failures').stdout
+            entries = []
             for entry in listing.split(b'\0'):
                 if not entry:
                     continue
@@ -391,26 +385,52 @@ def checkers(root, old, new, staged=False):
                 mode, kind, oid = meta.split()
                 if kind != b'blob' or mode not in (b'100644', b'100755'):
                     raise PolicyError('ledger entry must be a regular blob')
+                entries.append((raw_path, oid))
+            # One batch reader for the whole ledger: a process per file cost
+            # about 3000 spawns and 40 s per judged range.
+            for (raw_path, _), data in zip(entries, blobs(root, [oid for _, oid in entries])):
                 path = target / os.fsdecode(raw_path)
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(git(root, 'cat-file', 'blob', oid.decode()).stdout)
+                path.write_bytes(data)
             private('add', '-A')
         private('init', '-q')
         if old:
             materialise(old)
         private('commit', '-q', '--allow-empty', '-m', 'baseline')
         materialise(new)
-        keep_ledger(target)
+        if old and git(root, 'ls-tree', '--name-only', old, '--', 'docs/decisions').stdout.strip():
+            # The gate skips a repository with no ledger directory, so a
+            # proposal deleting the committed ledger keeps one for it to judge.
+            (target / 'docs/decisions').mkdir(parents=True, exist_ok=True)
         run('governance_gate.py', ['--root', str(target)], target, clean)
         run('check_failure_records.py', ['--root', str(target)], target, clean)
 
 
-def evaluate(root, old, new, config, message=None, direct=False, staged=False):
+def evaluate(root, old, new, config, message=None, direct=False, staged=False, guards=True):
     changed = integrity(root, old, new)
-    checkers(root, old, new, staged)
+    if guards:
+        checkers(root, old, new, staged)
     if direct and message is not None:
         existing = [p for p in changed if p and failure_md(p) and old and blob(root, old, p) is not None]
         authorize(config, changed, message, existing)
+
+
+def evaluate_range(root, config, commits, direct):
+    """Judge introduced first-parent commits; the external guards run once.
+
+    Each commit keeps its own record integrity and Owner-words check. The
+    subprocess guards judge the range's net change from its base to its tip,
+    once, instead of once per commit (owner, 2026-11-06).
+    """
+    base = None
+    for index, commit in enumerate(commits):
+        parents = value(root, 'rev-list', '--parents', '-n', '1', commit).split()[1:]
+        if index == 0:
+            base = parents[0] if parents else None
+        evaluate(root, parents[0] if parents else None, commit, config,
+                 value(root, 'show', '-s', '--format=%B', commit), direct=direct(parents), guards=False)
+    if commits:
+        checkers(root, base, commits[-1])
 
 
 def staged(root, config, message=None):
@@ -595,15 +615,14 @@ def push_updates(root, config, text, remote, url=None):
         git(root, 'cat-file', '-e', f'{old}^{{commit}}')
         if git(root, 'merge-base', '--is-ancestor', old, new, check=False).returncode:
             raise PolicyError('remote main update must be fast-forward (history rewind/force replacement refused)')
-        for commit in value(root, 'rev-list', '--first-parent', '--reverse', f'{old}..{new}').splitlines():
+        commits = value(root, 'rev-list', '--first-parent', '--reverse', f'{old}..{new}').splitlines()
+        for commit in commits:
             parents = value(root, 'rev-list', '--parents', '-n', '1', commit).split()[1:]
             if not parents:
                 raise PolicyError('new root on main is refused')
-            previous = parents[0]
-            if len(parents) > 1 and not attested(root, commit, previous):
+            if len(parents) > 1 and not attested(root, commit, parents[0]):
                 raise PolicyError(f'unauthenticated local merge on main: {commit}')
-            evaluate(root, previous, commit, config,
-                     value(root, 'show', '-s', '--format=%B', commit), direct=len(parents) == 1)
+        evaluate_range(root, config, commits, lambda parents: len(parents) == 1)
 
 
 def private_home_hits(root, pairs, messages):
@@ -760,12 +779,11 @@ def hook(root, event, arguments):
                     continue
                 # A fast-forward to a local-only branch introduces each of its
                 # first-parent commits, not just the tip.
-                for commit in value(root, 'rev-list', '--first-parent', '--reverse', new,
-                                    '--not', *held(root, config, old, ref)).splitlines():
-                    parents = value(root, 'rev-list', '--parents', '-n', '1', commit).split()[1:]
-                    evaluate(root, parents[0] if parents else None, commit, config,
-                             value(root, 'show', '-s', '--format=%B', commit),
-                             direct=ref == 'refs/heads/' + config['main_branch'] and len(parents) < 2)
+                main = ref == 'refs/heads/' + config['main_branch']
+                evaluate_range(root, config,
+                               value(root, 'rev-list', '--first-parent', '--reverse', new,
+                                     '--not', *held(root, config, old, ref)).splitlines(),
+                               lambda parents: main and len(parents) < 2)
         if (Path(root) / 'contracts/lanes.jsonl').is_file():
             checker = INSTALL / 'harness/farm/hookcheck.py'
             if not checker.is_file():

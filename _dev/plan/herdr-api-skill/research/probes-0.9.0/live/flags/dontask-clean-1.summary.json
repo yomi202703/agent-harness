@@ -1,9 +1,0 @@
-{
-  "n": 1,
-  "exit": "exit=0",
-  "is_error": null,
-  "num_turns": 2,
-  "stop_reason": "end_turn",
-  "token_in_text": true,
-  "text_head": "I'll run that exact echo command now and return only its output.DONTASKCLEAN090_1"
-}

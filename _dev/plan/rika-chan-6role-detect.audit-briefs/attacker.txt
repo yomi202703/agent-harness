@@ -1,3 +1,0 @@
-Read ~/harness/agent-harness/_dev/plan/rika-chan-6role-detect.md whole, and the common brief beside this file.
-
-Your doubt is VALIDATIONS. Attack every Validation block: can the command print MATCH while the phase is not done, or fail while it is done? Look for reader-compared expected values, calendar-moving counts, BSD grep pitfalls, $? after a pipe, grep that matches the plan file, checks that pass on empty files, tokens echoed unconditionally.

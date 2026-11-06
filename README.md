@@ -172,35 +172,5 @@ catalogs reflect installation changes.
 
 ## Terminal
 
-The owner's terminal on macOS is cmux, a native app built on libghostty. This
-harness configures nothing for it. cmux integrates with Claude Code through
-`cmux-claude-wrapper`, which passes a `--settings` overlay at launch and never
-writes `~/.claude/settings.json`, so it does not collide with the settings this
-harness renders. The attention ring, pane flash, and notification reordering are
-all on by default.
-
-Terminal rendering, keybindings, fonts, and theme come from
-`~/.config/ghostty/config`; cmux's own behavior comes from
-`~/.config/cmux/cmux.json`. Neither is managed by `harnessctl`; carry them by
-hand when moving to another machine.
-
-Do not run `cmux hooks setup` with no argument. It installs hooks for every
-supported agent found on PATH, and its Codex integration writes
-`~/.codex/hooks.json` and `~/.codex/config.toml`, both of which this harness
-owns; the two installers would overwrite each other. Claude Code is not in that
-agent list, so there is no reason to run the bare command.
-
-### Tabby (removed)
-
-Tabby was the terminal before cmux, and this repo vendored the two hand-written
-plugins that made it usable: the workspace-tab attention indicator and the
-Japanese IME double-input fix. Both existed only to patch Electron and xterm.js
-defects that a native terminal does not have.
-
-Everything Tabby went out on 2026-07-30: the `packages/tabby-claude-status/`
-sources, the `tabby-claude-hook` attention hook and its `harnessctl` surface,
-and the `hooks.toml` registration. The terminal is now WezTerm plus herdr, which
-carries its own per-agent state and needs none of it. Reasoning is in
-`docs/decisions/units/d-ah-20260730-018.md` and `-037.md`; the plugins' own
-records, including nineteen bug write-ups on Electron plugin loading and CJK
-input, are kept in `_dev/archive/tabby-retirement-2026-07/`.
+The owner's terminal on macOS is WezTerm plus herdr. This harness configures
+nothing for it.
