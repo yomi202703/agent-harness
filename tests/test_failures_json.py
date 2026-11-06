@@ -659,3 +659,30 @@ def test_policy_integrity_lets_a_staged_change_repair_a_committed_reused_id(repo
     git(repo, "add", "-A")
     with pytest.raises(repo_policy.PolicyError, match="reused"):
         repo_policy.integrity(repo, before, git(repo, "write-tree"))
+
+
+def test_collect_reports_a_bad_json_repository_as_invalid_and_collects_the_rest(repo, tmp_path):
+    # Finished 9 with Finished 8: a merge may leave two lines with one id; collect
+    # reports that repository's records as invalid, as for markdown, and goes on.
+    other = tmp_path / "other"
+    other.mkdir()
+    git(other, "init", "-q")
+    git(other, "config", "user.name", "fixture")
+    git(other, "config", "user.email", "fixture@invalid")
+    git(other, "config", "core.hooksPath", str(tmp_path / "no-hooks"))
+    git(other, "config", "commit.gpgsign", "false")
+    write(other, record("f-ah-20261103-000002"))
+    commit(other)
+    good = record("f-ah-20261103-000003")
+    (repo / REL).write_text("".join(json.dumps(r) + "\n" for r in (record(), record(), good)) + "{not json\n")
+    commit(repo)
+    hub = tmp_path / "hub"
+    (hub / "docs/failures").mkdir(parents=True)
+    scanner = tmp_path / "scanner.sh"
+    scanner.write_text("#!/bin/sh\nexit 0\n")
+    p = run(repo, sys.executable, str(ROOT / "skills/leak-check/scripts/collect.py"), "--hub", str(hub),
+            "collect", "--repos", f"{repo},{other}", "--scanner", str(scanner))
+    assert p.returncode == 1, p.stdout + p.stderr
+    assert "ERROR: invalid:" in p.stdout and "is reused" in p.stdout and "not a JSON record" in p.stdout
+    log = [json.loads(line) for line in (hub / "docs/failures/collected.jsonl").read_text().splitlines()]
+    assert sorted(e["id"] for e in log if e["state"] == "collected") == ["f-ah-20261103-000002", "f-ah-20261103-000003"]

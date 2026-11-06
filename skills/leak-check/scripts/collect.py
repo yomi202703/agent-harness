@@ -171,21 +171,28 @@ def structured_storage(repo: Path) -> bool:
         repo, "cat-file", "-e", f"HEAD:{directory}/{form.JSON_NAME}").returncode == 0
 
 
-def committed_records(repo: Path) -> dict[str, bytes]:
-    """`{id: blob bytes}` for every failure record in HEAD."""
+def committed_records(repo: Path) -> tuple[dict[str, bytes], list[str]]:
+    """`{id: blob bytes}` for every valid failure record in HEAD, and one
+    message per record or line left out as invalid, so one bad repository is
+    reported as the markdown path reports it instead of ending the run."""
     directory = failure_directory(repo)
     if directory is None:
-        return {}
+        return {}, []
     structured = git(repo, "show", f"HEAD:{directory}/{form.JSON_NAME}")
     if structured.returncode == 0:
-        records, issues = form.parse_json(structured.stdout, repo / directory / form.JSON_NAME)
-        if issues:
-            raise ValueError("invalid committed failures JSON")
+        rel = f"{directory}/{form.JSON_NAME}"
+        records, issues = form.parse_json(structured.stdout, Path(rel))
+        invalid = [issue.format() for issue in issues]
+        ids = [r.get("id") for r in records]
         out = {}
         for record in records:
-            if form.record_shape(record):
-                raise ValueError("invalid committed failure record")
-            record_id = record["id"]
+            record_id = record.get("id")
+            if ids.count(record_id) > 1:
+                continue
+            problems = form.record_shape(record)
+            if problems:
+                invalid.append(f"{rel} id {record_id!r}: " + "; ".join(problems))
+                continue
             # The collection identity predates storage. Reuse the original
             # markdown bytes when history has them and all six fields agree.
             old_path = f"{directory}/{record_id}.md"
@@ -201,7 +208,7 @@ def committed_records(repo: Path) -> dict[str, bytes]:
                 value = record[key].replace("\n", "\n  ")
                 lines.append(f"- {key}: {value}")
             out[record_id] = ("\n".join(lines) + "\n").encode("utf-8")
-        return out
+        return out, invalid
     listing = git(repo, "ls-tree", "-r", "--name-only", "-z", f"HEAD:{directory}")
     out: dict[str, bytes] = {}
     for name in listing.stdout.split("\0"):
@@ -211,7 +218,7 @@ def committed_records(repo: Path) -> dict[str, bytes]:
                               capture_output=True, check=False)
         if blob.returncode == 0:
             out[name[:-3]] = blob.stdout
-    return out
+    return out, []
 
 
 def parse_blob(record_id: str, blob: bytes, scratch: Path) -> tuple[dict[str, str] | None, list[str]]:
@@ -305,7 +312,11 @@ def collect(args: argparse.Namespace) -> int:
                 continue
             policy = denylist_hash(repo, scanner)
             migrated = structured_storage(repo)
-            for record_id, blob in sorted(committed_records(repo).items()):
+            records, unreadable = committed_records(repo)
+            for problem in unreadable:
+                invalid.append(f"{label}/{problem}")
+                counts[label]["invalid"] += 1
+            for record_id, blob in sorted(records.items()):
                 sha = hashlib.sha256(blob).hexdigest()
                 key = (label, record_id, sha)
                 previous = verdicts.get(key)
@@ -497,7 +508,7 @@ def gate(args: argparse.Namespace) -> int:
     the committed records, like `collect`, so a record still being written is
     not counted."""
     repos = [Path(r).expanduser().resolve() for r in args.repos.split(",") if r.strip()]
-    counts = {locator(repo): len(committed_records(repo)) for repo in repos}
+    counts = {locator(repo): len(committed_records(repo)[0]) for repo in repos}
     total = sum(counts.values())
     with_records = sum(1 for n in counts.values() if n)
     for repo, n in counts.items():
