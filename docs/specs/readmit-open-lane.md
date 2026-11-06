@@ -1,0 +1,189 @@
+# Readmitting a Spec whose row has an open lane
+
+## Scope
+
+On 2026-11-07 the owner typed `/adopt agent-supervisor2` to readmit the Spec that the investigation had changed (round 28 removed item 15). `python3 scripts/todo_v3.py admit --investigation agent-supervisor2` refused with "ERROR: t-ah-20261103-150258 has an open lane or is carried by one; close it before readmission". Told that the lane was open and could only be closed by abandoning its work, the owner said: 「てかlaneがなんで開いていある状態なのか気になるな。そもそもadoptする前にlaneが閉じられるのも気になるが。本来adopt→lane閉じるtodostatus変更自動実行じゃないのかい？」, and then 「todoに入れておいて.」.
+
+Facts at main `39579b9b7` (2026-11-07):
+
+- `scripts/todo_v3.py` line 2034 raises that refusal when a changed Spec is readmitted while its row is held by an active contract. The comment above it says an open lane's Spec/contract pair is not extended, citing section 5.4 of `docs/specs/todo-v3.md`.
+- Lane 150258-1 (row t-ah-20261103-150258, opened 2026-11-03T06:05:48Z) is stopped at a left_behind finding (human-input item 212e290e890999f7cbbd) and holds commits that are not on main.
+- `python3 harness/farm/close_lane.py 150258-1 --check-only` reports those unlanded commits. The only close that accepts them is `--abandon`, which force-deletes the branch and is the owner's act.
+- Nothing in the tree carries a lane's work forward onto a readmitted Spec. The refusal message names no path other than closing the lane.
+
+Finished behaviour: not settled yet. What happens to an open lane and its commits when the owner readmits a changed Spec for its row is the owner's to decide through an investigation; the Acceptance stays the placeholder until then.
+
+## Owned paths
+
+- `docs/failures/f-ah-20261006-131848.md`
+- `docs/failures/f-ah-20261020-145429.md`
+- `docs/failures/f-ah-20261020-145431.md`
+- `docs/failures/f-ah-20261020-145432.md`
+- `docs/failures/f-ah-20261020-152026.md`
+- `docs/failures/f-ah-20261020-153052.md`
+- `docs/failures/f-ah-20261020-153702.md`
+- `docs/failures/f-ah-20261021-150809.md`
+- `docs/failures/f-ah-20261021-153846.md`
+- `docs/failures/f-ah-20261021-162334.md`
+- `docs/failures/f-ah-20261023-121134.md`
+- `docs/failures/f-ah-20261023-122558.md`
+- `docs/failures/f-ah-20261024-135345.md`
+- `docs/failures/f-ah-20261024-150249.md`
+- `docs/failures/f-ah-20261024-162726.md`
+- `docs/failures/f-ah-20261024-192320.md`
+- `docs/failures/f-ah-20261025-174022.md`
+- `docs/failures/f-ah-20261025-175647.md`
+- `docs/failures/f-ah-20261026-033626.md`
+- `docs/failures/f-ah-20261026-033934.md`
+- `docs/failures/f-ah-20261026-034030.md`
+- `docs/failures/f-ah-20261026-040049.md`
+- `docs/failures/f-ah-20261026-040513.md`
+- `docs/failures/f-ah-20261026-043204.md`
+- `docs/failures/f-ah-20261026-044342.md`
+- `docs/failures/f-ah-20261026-140945.md`
+- `docs/failures/f-ah-20261027-015100.md`
+- `docs/failures/f-ah-20261027-015247.md`
+- `docs/failures/f-ah-20261027-021848.md`
+- `docs/failures/f-ah-20261027-194832.md`
+- `docs/failures/f-ah-20261028-030007.md`
+- `docs/failures/f-ah-20261028-031544.md`
+- `docs/failures/f-ah-20261028-170710.md`
+- `docs/failures/f-ah-20261028-172424.md`
+- `docs/failures/f-ah-20261029-010650.md`
+- `docs/failures/f-ah-20261103-222539.md`
+- `docs/failures/f-ah-20261104-000002.md`
+- `docs/failures/f-ah-20261104-171318.md`
+- `docs/failures/f-ah-20261104-175634.md`
+- `docs/failures/f-ah-20261105-135632.md`
+- `docs/failures/f-ah-20261105-142423.md`
+- `docs/failures/f-ah-20261107-023547.md`
+- `docs/human-input.jsonl`
+- `docs/specs/abandon-live-lane.md`
+- `docs/specs/acceptance-rules.md`
+- `docs/specs/acceptance-scope-gate.md`
+- `docs/specs/admit-dropped-paths.md`
+- `docs/specs/admit-placeholder-id.md`
+- `docs/specs/agent-supervisor.md`
+- `docs/specs/agent-supervisor2.md`
+- `docs/specs/agent-whoami.md`
+- `docs/specs/away-mode.md`
+- `docs/specs/chatgpt-app-after-redesign.md`
+- `docs/specs/chatgpt-app-after-reply-last.md`
+- `docs/specs/chatgpt-app-helper-orphans.md`
+- `docs/specs/chatgpt-app-reply-contradicted.md`
+- `docs/specs/chatgpt-app-reply-last-message.md`
+- `docs/specs/chatgpt-app-uncertain-after-click.md`
+- `docs/specs/codex-prompt-stdin.md`
+- `docs/specs/commit-auto.md`
+- `docs/specs/continue-outcome.md`
+- `docs/specs/controller-exhausted-tabs.md`
+- `docs/specs/controller-placeholder-and-answers.md`
+- `docs/specs/controller-resume-exhausted.md`
+- `docs/specs/controller-terminal-resume.md`
+- `docs/specs/controller.md`
+- `docs/specs/cross-platform-compat.md`
+- `docs/specs/cross-platform-mac-linux.md`
+- `docs/specs/failure-auto-resolve.md`
+- `docs/specs/failures-json.md`
+- `docs/specs/farm-other-repo.md`
+- `docs/specs/farm-session-rows.md`
+- `docs/specs/followup-todo.md`
+- `docs/specs/git-gate-hookspath-override.md`
+- `docs/specs/herdr-agent-identity.md`
+- `docs/specs/herdr-ops-quotation-base.md`
+- `docs/specs/herdr-ops-review-roles.md`
+- `docs/specs/herdr-ops-reviewer-tests.md`
+- `docs/specs/herdr-ops-whole-tree-quotes.md`
+- `docs/specs/human-input-notify.md`
+- `docs/specs/human-input-stale.md`
+- `docs/specs/infra-failure-phase2.md`
+- `docs/specs/inv-ask-owner.md`
+- `docs/specs/inv-outside-codex4.md`
+- `docs/specs/inv-pr-landing6.md`
+- `docs/specs/investigate-answers-file.md`
+- `docs/specs/investigate-formal-spec.md`
+- `docs/specs/investigate-one-role.md`
+- `docs/specs/investigate-records-out-of-explore.md`
+- `docs/specs/investigate-spec-writer.md`
+- `docs/specs/investigate-tool.md`
+- `docs/specs/lane-owned-not-forbidden.md`
+- `docs/specs/leak-check-supervisor.md`
+- `docs/specs/outside-check-material-size.md`
+- `docs/specs/overlap-lanes.md`
+- `docs/specs/owned-paths-derived.md`
+- `docs/specs/retire-tabby-cmux-grok.md`
+- `docs/specs/retired-skill-live-names.md`
+- `docs/specs/script-owned-chatgpt-app.md`
+- `docs/specs/script-owned-codex-ops.md`
+- `docs/specs/script-owned-deadcode.md`
+- `docs/specs/script-owned-herdr-ops.md`
+- `docs/specs/script-owned-leak-check.md`
+- `docs/specs/script-owned-opencode-ops.md`
+- `docs/specs/script-owned-work-report.md`
+- `docs/specs/script-owned-xlsx-router.md`
+- `docs/specs/session-claim-unchecked.md`
+- `docs/specs/session-peer-identity.md`
+- `docs/specs/skill-doc-decision-ids.md`
+- `docs/specs/spec-format-behaviour.md`
+- `docs/specs/spec-writing.md`
+- `docs/specs/start-check-git-ref.md`
+- `docs/specs/start-check-path-guess.md`
+- `docs/specs/start-check-program-body.md`
+- `docs/specs/t-ah-20261001-233739.md`
+- `docs/specs/t-ah-20261009-162134.md`
+- `docs/specs/t-ah-20261013-124717.md`
+- `docs/specs/t-ah-20261013-210908.md`
+- `docs/specs/t-ah-20261014-133428.md`
+- `docs/specs/t-ah-20261014-163314.md`
+- `docs/specs/t-ah-20261015-132553.md`
+- `docs/specs/t-ah-20261015-182507.md`
+- `docs/specs/t-ah-20261015-182517.md`
+- `docs/specs/t-ah-20261015-213020.md`
+- `docs/specs/t-ah-20261016-122804.md`
+- `docs/specs/t-ah-20261016-182655.md`
+- `docs/specs/t-ah-20261017-022732.md`
+- `docs/specs/t-ah-20261017-032330.md`
+- `docs/specs/todo-drop.md`
+- `docs/specs/todo-order.md`
+- `docs/specs/todo-v3-after-landing.md`
+- `docs/specs/todo-v3-blocked-wording.md`
+- `docs/specs/todo-v3.md`
+- `harness/farm/close_lane.py`
+- `harness/farm/controller.py`
+- `harness/farm/integrate.py`
+- `harness/farm/open_lane.py`
+- `harness/farm/sim/differential.py`
+- `harness/farm/spec.py`
+- `harness/hooks/human_input_stale.py`
+- `harness/verify/receipt_run.py`
+- `scripts/check_repo_shape.py`
+- `scripts/check_superseded_citations.py`
+- `scripts/check_todo.py`
+- `scripts/investigate.py`
+- `scripts/new_todo.py`
+- `scripts/run_todo_done.py`
+- `scripts/todo_v3.py`
+- `skills/adopt/SKILL.md`
+- `skills/codex-ops/scripts/tests/EVIDENCE.jsonl`
+- `skills/herdr-ops/reference/ops/readers-writers.md`
+- `skills/herdr-ops/reference/ops/recipe-writer.md`
+- `skills/herdr-ops/scripts/_common.py`
+- `skills/herdr-ops/scripts/_spec.py`
+- `skills/herdr-ops/scripts/round.py`
+- `skills/herdr-ops/scripts/scratch.py`
+- `skills/herdr-ops/scripts/spawn.py`
+- `skills/herdr-ops/scripts/tests/EVIDENCE.jsonl`
+- `skills/herdr-ops/scripts/tests/test_guards.py`
+- `skills/herdr-ops/scripts/worktrees.py`
+- `skills/investigate/SKILL.md`
+- `skills/investigate/scripts/script_ownership.json`
+- `tests/EVIDENCE.jsonl`
+- `tests/test_failure_guards.py`
+- `tests/test_farm_close_lane.py`
+- `tests/test_harness_guards.py`
+- `tests/test_investigate_rounds.py`
+- `tests/test_pr_landing.py`
+
+## Acceptance
+
+`python3 scripts/todo_v3.py acceptance-missing --row t-ah-20261107-025822`
