@@ -24,6 +24,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -239,6 +240,8 @@ def replace_json(path: Path, records: list[dict]) -> None:
                 stream.write(json.dumps(record, ensure_ascii=False) + "\n")
             stream.flush()
             os.fsync(stream.fileno())
+        # NamedTemporaryFile creates 0600; keep the tracked file's own mode.
+        os.chmod(name, stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o644)
         os.replace(name, path)
     finally:
         if name and os.path.exists(name):

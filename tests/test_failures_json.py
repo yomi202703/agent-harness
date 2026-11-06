@@ -622,3 +622,12 @@ def test_staged_markdown_deletion_beside_unchanged_json_needs_its_record(repo):
     md.unlink()
     git(repo, "add", "-A")
     assert validate(repo).returncode == 0
+
+
+def test_trial_rewrite_keeps_the_tracked_file_mode(repo):
+    path = repo / "docs/failures/failures.jsonl"
+    stop(repo)
+    path.chmod(0o644)
+    assert trial(repo).returncode == 0
+    assert read(repo)[0]["status"] == "enforced"
+    assert path.stat().st_mode & 0o777 == 0o644
