@@ -425,6 +425,35 @@ def test_markdown_repository_collects_a_new_byte_revision_again(repo, tmp_path):
     assert len({e["sha256"] for e in log if e["state"] == "collected"}) == 2
 
 
+def test_migrated_rescan_follows_a_withheld_verdict_after_collection(repo, tmp_path):
+    # Without the markdown blob in history, the field bridge must still take
+    # the latest verdict, so a reverted policy rescans a withheld record.
+    (repo / REL).unlink()
+    r = record()
+    md = repo / f"docs/failures/{ID}.md"
+    md.write_text(f"# {ID}\n\n" + "".join(f"- {k}: {r[k]}\n" for k in form.FIELDS) + "\n")
+    commit(repo)
+    hub = tmp_path / "hub"
+    (hub / "docs/failures").mkdir(parents=True)
+    scanner = tmp_path / "scanner.sh"
+    passing = "#!/bin/sh\nexit 0\n"
+    scanner.write_text(passing)
+    args = [sys.executable, str(ROOT / "skills/leak-check/scripts/collect.py"), "--hub", str(hub),
+            "collect", "--repos", str(repo), "--scanner", str(scanner), "--rescan"]
+    assert run(repo, *args).returncode == 0
+    scanner.write_text("#!/bin/sh\necho '[DENY] x'\nexit 1\n")
+    assert run(repo, *args).returncode == 1
+    md.unlink()
+    write(repo, r)
+    git(repo, "checkout", "-q", "--orphan", "migrated")
+    commit(repo)
+    scanner.write_text(passing)
+    p = run(repo, *args)
+    assert p.returncode == 0, p.stdout + p.stderr
+    log = [json.loads(line) for line in (hub / "docs/failures/collected.jsonl").read_text().splitlines()]
+    assert [e["state"] for e in log] == ["collected", "withheld", "collected"]
+
+
 def test_main_and_two_worktrees_allocate_distinct_ids(repo, tmp_path):
     prepare_filer(repo)
     # Empty ledger directories do not survive checkout; pass their location

@@ -315,10 +315,15 @@ def collect(args: argparse.Namespace) -> int:
                     # and cleared immutable fields still identify the record.
                     # A markdown repository reconciles by sha256 alone.
                     fields, problems = parse_blob(record_id, blob, scratch)
+                    # A withheld verdict carries no fields, so the latest
+                    # verdict on any byte revision collected with these fields
+                    # decides, a later withheld one included.
                     if fields is not None:
+                        shas = {e["sha256"] for e in events if e["repo"] == label and e["id"] == record_id
+                                and e["state"] == "collected" and e["fields"] == fields}
                         previous = next((e for e in reversed(events) if e["repo"] == label and
-                                         e["id"] == record_id and e["state"] == "collected" and
-                                         e["fields"] == fields), None)
+                                         e["id"] == record_id and e["state"] in ("collected", "withheld")
+                                         and e["sha256"] in shas), None)
                 if previous is not None:
                     same_policy = previous["scanner"] == scanner_rev and previous["denylist"] == policy
                     if same_policy or not args.rescan:
