@@ -217,16 +217,33 @@ def has_marker(output: str, record_id: str) -> bool:
 
 @contextmanager
 def failure_lock(directory: Path):
-    """Both writers lock the same inode, including across linked worktrees."""
-    import fcntl
+    """Both writers lock the same file, including across linked worktrees."""
     common = _git(directory, "rev-parse", "--git-common-dir")
     base = (directory / common.stdout.strip()).resolve() if common and common.returncode == 0 else directory
-    with (base / "failures-json.lock").open("a") as stream:
-        fcntl.flock(stream, fcntl.LOCK_EX)
+    try:
+        import fcntl
+    except ImportError:  # native Windows
+        fcntl = None
+    with (base / "failures-json.lock").open("a+") as stream:
+        if fcntl is not None:
+            fcntl.flock(stream, fcntl.LOCK_EX)
+        else:
+            import msvcrt
+            stream.seek(0)
+            while True:
+                try:
+                    msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
+                    break
+                except OSError:  # LK_LOCK gives up after ten seconds
+                    continue
         try:
             yield
         finally:
-            fcntl.flock(stream, fcntl.LOCK_UN)
+            if fcntl is not None:
+                fcntl.flock(stream, fcntl.LOCK_UN)
+            else:
+                stream.seek(0)
+                msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 def replace_json(path: Path, records: list[dict]) -> None:

@@ -686,3 +686,18 @@ def test_collect_reports_a_bad_json_repository_as_invalid_and_collects_the_rest(
     assert "ERROR: invalid:" in p.stdout and "is reused" in p.stdout and "not a JSON record" in p.stdout
     log = [json.loads(line) for line in (hub / "docs/failures/collected.jsonl").read_text().splitlines()]
     assert sorted(e["id"] for e in log if e["state"] == "collected") == ["f-ah-20261103-000002", "f-ah-20261103-000003"]
+
+
+def test_failure_lock_falls_back_to_msvcrt_without_fcntl(tmp_path, monkeypatch):
+    # Native Windows has no fcntl; both writers must still take the lock.
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    calls = []
+    fake = type(sys)("msvcrt")
+    fake.LK_LOCK, fake.LK_UNLCK = 1, 0
+    fake.locking = lambda descriptor, mode, size: calls.append((mode, size))
+    monkeypatch.setitem(sys.modules, "fcntl", None)
+    monkeypatch.setitem(sys.modules, "msvcrt", fake)
+    with form.failure_lock(tmp_path):
+        assert calls == [(1, 1)]
+    assert calls == [(1, 1), (0, 1)]
+    assert (tmp_path / ".git" / "failures-json.lock").exists()
