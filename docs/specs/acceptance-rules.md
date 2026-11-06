@@ -39,8 +39,23 @@
   1. 「過去の EVIDENCE に載っていたことだけでは「意図して外した」とみなさない。それだと lane が誤って別の Spec のテストを消しても黙って通ってしまう。テストを外したことを明示的に記録し、その記録がある Spec の --spec を通す。記録の形と書き方はテスト管理の Spec で決め、この Spec には「外した記録がある Spec は通す」ことだけを書く。」
   2. 「check.py を全部走らせるのでも、テスト以外だけにするのでもなく、重複しているテストだけを除く。EVIDENCE に登録されたテストは先に走らせているので、check.py の側ではそれを飛ばし、登録されていないテストと、テスト以外の検査はそのまま走らせる。登録されていないテストが今どれだけあり、どれくらい時間がかかるかも数えて示してほしい。」
   3. 「Landing 前に lane の関連テストを走らせるときにも、1 件 2 分の上限を付ける。テストを走らせるのはマシン全体で同時に 1 つだけなので、終わらないテストが 1 件あると、他の lane も全件実行も待たされ続けるからだ。」
+- Round 10: 「関連テストが限度（全体 600 秒、1 本 120 秒）に収まらないときは、そのテストを限度に収まるように書き換えてよい。限度そのものは変えない。」
+- Round 11:
+  1. 「前回の「限度そのものは変えない」は取り消す。関連テストの全体の限度を 600 秒から 1200 秒にする。1 本 120 秒の限度は残す。限度に収まらないテストを書き換えることは求めない。どうせ消すテストなので、手間をかけない。」
+  2. 「lane 自身の Acceptance にも、1 本 120 秒の限度をかける。」
+  3. 「3 と 4 は今はやらない。」 (the investigators' round 10 questions 3 and 4: recording each `scripts/check.py` command's run time in `main_suite.py`, and moving chatgpt-app into guard execution)
+- Round 12:
+  1. 「B にする。止まったテストや回ってこなかったテストは失敗の記録と保留の行に残し、走ったテストが全部通っていれば取り込みは進める。同じテストは 1 件にまとめ、lane のたびに記録や行を増やさない。」 (option B of the investigators' round 11 question 1)
+  2. 「lane 自身の Acceptance の全体の限度も 1200 秒にする。」
 
 Where a later answer differs from an earlier one, the later one holds:
+round 12 item 1 replaces, for a related guard stopped at 120 seconds or not
+reached within 1200 seconds, item 4's handling of that guard as a failing
+Acceptance: it is recorded and held, and the landing goes ahead;
+round 12 item 2 replaces the 600-second total of the lane's own Acceptance;
+round 11 item 1 replaces round 10 as a whole: the related run's total limit
+is 1200 seconds, not 600, and no rewrite of a guard that does not fit is
+asked for;
 round 7 item 3 replaces round 4 item 2's 「controller が Landing を終えたときに裏で 1 回起動する」;
 the rest of round 4 item 2 (no launchd or other OS job, later moved to a
 supervisor or CI) still holds. Round 9 item 1 makes only an explicit removal
@@ -123,7 +138,12 @@ on purpose (round 8 item 3).
   the merge candidate together with the Acceptance of earlier rows that
   changed the same files. A heavy Acceptance is therefore paid at least twice
   per landing. Nothing runs the related existing tests of a lane's change,
-  and nothing runs the whole suite on main after a landing.
+  and nothing runs the whole suite on main after a landing. A landing
+  preparation that fails other than by `--check-only` exit 5 withdraws the
+  LANDING item and escalates to the session with no resume kind, so the
+  lane stays parked until the session fixes the Spec or the lane
+  (`docs/specs/controller.md` items 4 and 10); only exit 5 sends the lane
+  back to a fixing round with `--rejoin-main`.
 - Each lane is driven by its own detached `controller.py drive` process
   holding only that lane's lock, so the landing preparation of several lanes
   can run tests at the same time at normal priority. Only the landing itself
@@ -326,13 +346,20 @@ t-ah-20261020-022512 and t-ah-20261021-142655 with pending escalations.
    whole files, to pytest, so the other guards of the same file are neither
    run nor reported as "executed without an evidence record".
    The total budget stays 600 seconds unless the caller gives another one
-   (item 5 gives 1800). A per-guard limit may be given (items 4 and 5 give
-   120 seconds): a guard still running at that limit is stopped and reported as
-   a failing guard by its node id, and the guards after it still run within
-   the total budget. Stopping it does not depend on a pytest plugin, which
-   `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1` keeps out. The output names every guard
-   that failed or was stopped and every guard not reached when the total
-   budget ran out, so item 5 can record each of them.
+   (item 4 gives 1200, item 5 gives 1800). A per-guard limit may be given
+   (items 4 and 5 give 120 seconds). `--spec` always applies a total of
+   1200 seconds and 120 seconds per guard by itself, so the fixed command of
+   item 1 needs no further option (owner, round 11: 「lane 自身の Acceptance にも、1 本 120 秒の限度をかける。」;
+   round 12: 「lane 自身の Acceptance の全体の限度も 1200 秒にする。」).
+   A guard still running at the per-guard limit is stopped, the run fails,
+   and the guards after it still run within the total budget. A guard
+   running when the total budget runs out is stopped too. Stopping does not
+   depend on a pytest plugin, which `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1` keeps
+   out. The output names, by node id and in three separate lists, every
+   guard that ran and failed, every guard that was stopped, and every guard
+   not reached when the total budget ran out, so items 4 and 5 can tell
+   them apart and record each of them. A `--spec` run fails on a stopped or
+   unreached guard as on a failing one; only item 4 treats them otherwise.
    The total budget and the per-guard limit are measured with a clock that
    does not advance while the machine sleeps (Python's `time.monotonic()`
    is one on macOS and Linux), not with `time.time()`. A run the machine's
@@ -344,22 +371,41 @@ t-ah-20261020-022512 and t-ah-20261021-142655 with pending escalations.
    the others wait in turn; a lane's run waits behind a running full run of
    item 5 (owner, round 5: 「lane のテストが全件実行の後ろで待つのはそれでよい。」).
    When it is started by the `main_suite.py` run that already holds the
-   lock, it does not wait on that hold. The 600-second budget starts once
+   lock, it does not wait on that hold. The total budget starts once
    the lock is held. The pytest child runs at lowered scheduling priority, set with
    Python's own means and not an OS service (owner, round 4).
 4. `harness/farm/controller.py` `landing`, after the lane's Acceptance
    passes and before it marks the lane `landing`, runs
    `scripts/check_test_evidence.py` in the lane worktree with execution
-   limited to the change from the lane's base commit, the 600-second total
-   budget and a per-guard limit of 120 seconds (owner, round 9: 「Landing 前に
+   limited to the change from the lane's base commit, a total budget of 1200
+   seconds (owner, round 11: 「関連テストの全体の限度を 600 秒から 1200 秒にする。」)
+   and a per-guard limit of 120 seconds (owner, round 9: 「Landing 前に
    lane の関連テストを走らせるときにも、1 件 2 分の上限を付ける。」), so one
    guard that never ends is stopped, reported and releases the test lock
-   instead of keeping other lanes and the full run waiting. A failure,
-   including a stopped guard, is handled
-   as a failing Acceptance is today: the lane is not marked `landing` and
-   the failure is escalated. So Landing is proposed only after the related
-   existing tests have passed, and no agent runs them (owner, rounds 3 and
-   4: 「当面は controller の Landing 準備で走らせ」).
+   instead of keeping other lanes and the full run waiting. No agent runs
+   these tests (owner, rounds 3 and 4: 「当面は controller の Landing 準備で走らせ」).
+   `landing` reads item 3's three lists:
+   - A related guard that ran and failed is handled as a failing Acceptance
+     is today: the lane is not marked `landing` and the failure is escalated
+     naming those guards. So Landing is proposed only after every related
+     guard that ran has passed.
+   - A related guard stopped at 120 seconds, or not reached within the 1200
+     seconds, does not stop the landing (owner, round 12: 「止まったテストや回ってこなかったテストは失敗の記録と保留の行に残し、走ったテストが全部通っていれば取り込みは進める。」).
+     For those not already covered (item 5's rule), `landing` writes one
+     failure record with `actor=controller.py` and `decision: UNKNOWN`,
+     naming the lane's checked commit, the row and those guards as stopped
+     or not reached, and a derived Spec as item 5 does, adds it as a held row
+     through item 6 and commits both to main under the queue lock, as it
+     commits an escalation. It then marks the lane `landing` when no related
+     guard failed. A guard that is covered gets no new record or row, so a
+     guard stopped in one lane after another adds nothing (owner, round 12:
+     「同じテストは 1 件にまとめ、lane のたびに記録や行を増やさない。」).
+     When writing or committing the record or row fails, the lane is not
+     marked `landing` and that failure is escalated.
+   Neither limit is raised for any lane: `landing` passes the 1200 and 120
+   seconds itself and takes no other value from the Spec, the row or the
+   lane. Nothing in this Spec asks the lane, the session or another row to
+   rewrite such a guard so that it fits (owner, round 11: 「限度に収まらないテストを書き換えることは求めない。どうせ消すテストなので、手間をかけない。」).
 5. Create `scripts/main_suite.py`, the full run on main.
    - Requests. A landing does not run it. Where `harness/farm/integrate.py`
      `main` triggers the controller after a landing that returns 0, it
@@ -442,26 +488,30 @@ t-ah-20261020-022512 and t-ah-20261021-142655 with pending escalations.
      them to main in the main checkout under the queue lock, as
      `controller.py` commits an escalation (owner, rounds 3 and 4:
      「main_suite.py 自身が controller の ESCALATION と同じように main に commit してよい。」).
-     An item is covered while an earlier row `main_suite.py` added for it is
-     neither done nor dropped; when every failing item is covered it writes
+     An item is covered while an earlier row added through item 6 for the
+     same guard node id or `scripts/check.py` command, by `main_suite.py` or
+     by item 4, is neither done nor dropped; when every failing item is covered it writes
      and commits nothing (owner, round 5: 「同じテストの失敗について
      hold 行が開いている間は、新しい failure 記録も行も作らない。別のテストが新しく壊れたときは作る。」).
    - It stops at the held row; nothing in this Spec handles the failure
      further.
-6. Add `scripts/todo_v3.py hold-failure --spec SPEC --record RECORD`, the
-   entry through which `main_suite.py` adds its rows; `admit --hold` stays as
-   it is. It refuses a Spec that is already registered, a record that does
-   not exist under `docs/failures/` or that `check_failure_records.py`
-   refuses, and a Spec that does not name the record. It takes no owner
-   words and writes no decision unit, because the owner neither adopts nor
-   reviews these rows (owner, round 6: 「main_suite.py が自動で作る行に私の言葉を渡したり、私が採用したという決定記録を書いたりしてはいけない。」);
+6. Add `scripts/todo_v3.py hold-failure --by MAKER --spec SPEC --record RECORD`,
+   the entry through which `main_suite.py` (item 5) and `controller.py`
+   `landing` (item 4) add their rows; `admit --hold` stays as it is. `MAKER`
+   is `main_suite.py` or `controller.py`; any other value is refused, and
+   so is a record whose `actor=` is not `MAKER`. It refuses a Spec that is
+   already registered, a record that does not exist under `docs/failures/`
+   or that `check_failure_records.py` refuses, and a Spec that does not
+   name the record. It takes no owner words and writes no decision unit,
+   because the owner neither adopts nor reviews these rows (owner, round 6:
+   「main_suite.py が自動で作る行に私の言葉を渡したり、私が採用したという決定記録を書いたりしてはいけない。」);
    the row takes its authority from `docs/specs/acceptance-rules.md`, as a
    derived Spec does (`docs/specs/todo-v3.md` section 4.5). The row has
-   `hold: true`, no `session`, and the reason `main_suite.py: RECORD found
-   failing at COMMIT`, so it shows that `main_suite.py` made it. It writes
+   `hold: true`, no `session`, and the reason `MAKER: RECORD found failing
+   at COMMIT`, so it shows which program made it. It writes
    Owned paths as `admit` does, uses the same validated, receipted queue
    writer, commits only the queue, the Spec and the record with
-   `commit_paths` in a message naming `main_suite.py` and the record, and
+   `commit_paths` in a message naming `MAKER` and the record, and
    does not trigger the controller.
    `docs/specs/todo-v3.md` sections 3.6 and 3.9 say this command exists and
    is the only way a row is added without owner adoption outside
@@ -487,9 +537,20 @@ t-ah-20261020-022512 and t-ah-20261021-142655 with pending escalations.
    a rewrite, does not run or report another guard of the same file,
    refuses a Spec no line lists, and still refuses one whose every line an
    earlier commit had and a later commit removed together with its tests;
+   that `--spec` with no other option stops a listed guard that sleeps past
+   120 seconds, reports it by its node id as stopped and fails, and has a
+   total of 1200 seconds (the clock is replaced in the test);
    that `controller.py` `landing` runs the limited execution with a
-   per-guard limit, so a related guard that sleeps past it stops that
-   landing as a failure and the test lock is free afterwards; that
+   per-guard limit and passes 1200 and 120 seconds whatever the Spec or the
+   lane holds; that when a related guard sleeps past that limit and every
+   related guard that ran passed, the test lock is free afterwards, one
+   failure record with `actor=controller.py` and one held row through
+   `hold-failure --by controller.py` are committed to main, and the lane is
+   marked `landing`; that a second lane with the same stopped guard, while
+   that row is open, commits no new record or row and is marked `landing`;
+   that a related guard not reached within the total budget is recorded the
+   same way; and that a related guard that ran and failed leaves the lane
+   not marked `landing`, whatever else was stopped; that
    `scripts/check.py` with the option of item 7, in a temporary repository,
    does not run a registered guard of a covered directory and still runs an
    unregistered test of a directory with no EVIDENCE file and a check that
@@ -515,9 +576,10 @@ t-ah-20261020-022512 and t-ah-20261021-142655 with pending escalations.
    `hold-failure` adds a held row with no `session` and a reason naming
    `main_suite.py`, writes no file under `docs/decisions/`, commits only the
    queue, the Spec and the record, leaves `todo_v3.py validate` passing, and
-   refuses a missing record; that
-   `controller.py` `landing` does not mark a lane `landing` when that
-   limited run fails; that `main_suite.py` checks the given commit in
+   refuses a missing record, a `--by` other than `main_suite.py` or
+   `controller.py`, and a record whose `actor=` differs from `--by`; that
+   a failing guard `main_suite.py` finds while a row `controller.py` added
+   for the same guard is open gets no new record or row; that `main_suite.py` checks the given commit in
    a temporary worktree that is gone afterwards and leaves an uncommitted
    change in the main checkout untouched and uncommitted; that, given a
    failing guard, it commits an accepted failure record with
@@ -588,10 +650,15 @@ coming back. No progress is saved between away periods.
   row after this Spec lands, `docs/specs/hand-steps.md` first (owner,
   round 3).
 - Managing tests from EVIDENCE: what each guard protects, conditions for
-  removing duplicate, obsolete or long-quiet guards, rewriting heavy guards
-  (see above; owner, round 6), and the form and writing of the explicit
+  removing duplicate, obsolete or long-quiet guards, rewriting heavy guards,
+  including a related guard that does not fit item 4's limits (see above;
+  owner, rounds 6 and 11), and the form and writing of the explicit
   record that a Spec's guards were removed, with reading it in `--spec`
   (owner, round 9).
+- Recording how long each `scripts/check.py` command takes in
+  `main_suite.py`'s output, and moving `skills/chatgpt-app/scripts/tests`
+  into guard execution and out of `scripts/check.py` (owner, round 11:
+  「3 と 4 は今はやらない。」).
 - Moving the runs of items 4 and 5 to a supervisor, which does not exist
   yet, and running item 5 in CI after the repository is pushed (owner,
   round 4).
@@ -714,13 +781,32 @@ coming back. No progress is saved between away periods.
 - `docs/failures/f-ah-20261104-003132.md`
 - `docs/failures/f-ah-20261104-171318.md`
 - `docs/failures/f-ah-20261104-175634.md`
+- `docs/failures/f-ah-20261104-203317.md`
+- `docs/failures/f-ah-20261104-204419.md`
+- `docs/failures/f-ah-20261105-124447.md`
+- `docs/failures/f-ah-20261105-125945.md`
+- `docs/failures/f-ah-20261105-135020.md`
+- `docs/failures/f-ah-20261105-135632.md`
+- `docs/failures/f-ah-20261105-142423.md`
+- `docs/failures/f-ah-20261105-150445.md`
+- `docs/failures/f-ah-20261105-190804.md`
+- `docs/failures/f-ah-20261105-201323.md`
+- `docs/failures/f-ah-20261106-011112.md`
+- `docs/failures/f-ah-20261106-011152.md`
+- `docs/failures/f-ah-20261106-142749.md`
+- `docs/failures/f-ah-20261106-182753.md`
+- `docs/failures/f-ah-20261107-023547.md`
 - `docs/human-input.jsonl`
 - `docs/specs/abandon-live-lane.md`
+- `docs/specs/acceptance-rules.md`
+- `docs/specs/acceptance-scope-gate.md`
 - `docs/specs/admit-dropped-paths.md`
 - `docs/specs/admit-placeholder-id.md`
 - `docs/specs/agent-sleep-network.md`
 - `docs/specs/agent-supervisor.md`
 - `docs/specs/agent-supervisor2.md`
+- `docs/specs/agent-whoami.md`
+- `docs/specs/away-mode.md`
 - `docs/specs/chatgpt-app-after-redesign.md`
 - `docs/specs/chatgpt-app-after-reply-last.md`
 - `docs/specs/chatgpt-app-effort-record.md`
@@ -733,14 +819,18 @@ coming back. No progress is saved between away periods.
 - `docs/specs/chatgpt-app-windows-in-aerospace.md`
 - `docs/specs/chatgpt-issue-wait.md`
 - `docs/specs/codex-prompt-stdin.md`
+- `docs/specs/commit-auto.md`
+- `docs/specs/continue-outcome.md`
 - `docs/specs/controller-exhausted-tabs.md`
 - `docs/specs/controller-placeholder-and-answers.md`
 - `docs/specs/controller-resume-exhausted.md`
 - `docs/specs/controller-terminal-resume.md`
 - `docs/specs/controller.md`
 - `docs/specs/cross-platform-compat.md`
+- `docs/specs/cross-platform-mac-linux.md`
 - `docs/specs/failure-auto-resolve.md`
 - `docs/specs/failures-json.md`
+- `docs/specs/farm-other-repo.md`
 - `docs/specs/farm-session-rows.md`
 - `docs/specs/followup-todo.md`
 - `docs/specs/git-gate-hookspath-override.md`
@@ -758,15 +848,21 @@ coming back. No progress is saved between away periods.
 - `docs/specs/inv-outside-codex4.md`
 - `docs/specs/inv-pr-landing6.md`
 - `docs/specs/investigate-answers-file.md`
+- `docs/specs/investigate-formal-spec.md`
 - `docs/specs/investigate-one-role.md`
+- `docs/specs/investigate-records-out-of-explore.md`
 - `docs/specs/investigate-spec-writer.md`
 - `docs/specs/investigate-tool.md`
 - `docs/specs/lane-owned-not-forbidden.md`
+- `docs/specs/leak-check-supervisor.md`
 - `docs/specs/outside-check-material-size.md`
 - `docs/specs/outside-check-oversized-file.md`
 - `docs/specs/overlap-lanes.md`
 - `docs/specs/owned-paths-derived.md`
+- `docs/specs/readmit-open-lane.md`
+- `docs/specs/retire-tabby-cmux-grok.md`
 - `docs/specs/retired-skill-live-names.md`
+- `docs/specs/row-replacement.md`
 - `docs/specs/script-owned-chatgpt-app.md`
 - `docs/specs/script-owned-codex-ops.md`
 - `docs/specs/script-owned-deadcode.md`
@@ -775,8 +871,10 @@ coming back. No progress is saved between away periods.
 - `docs/specs/script-owned-opencode-ops.md`
 - `docs/specs/script-owned-work-report.md`
 - `docs/specs/script-owned-xlsx-router.md`
+- `docs/specs/session-claim-unchecked.md`
 - `docs/specs/session-peer-identity.md`
 - `docs/specs/skill-doc-decision-ids.md`
+- `docs/specs/sleep-timeout-spent-retry.md`
 - `docs/specs/spec-format-behaviour.md`
 - `docs/specs/spec-writing.md`
 - `docs/specs/start-check-git-ref.md`
@@ -801,6 +899,7 @@ coming back. No progress is saved between away periods.
 - `docs/specs/todo-v3-after-landing.md`
 - `docs/specs/todo-v3-blocked-wording.md`
 - `docs/specs/todo-v3.md`
+- `harness/config/hooks.toml`
 - `harness/config/infrastructure-monitor.md`
 - `harness/farm/attest.py`
 - `harness/farm/close_lane.py`
@@ -817,6 +916,7 @@ coming back. No progress is saved between away periods.
 - `harness/global/reference/governance-failures.md`
 - `harness/hooks/exec_guard.py`
 - `harness/hooks/human_input_stale.py`
+- `harness/hooks/spec_guard.py`
 - `harness/verify/receipt_run.py`
 - `scripts/check.py`
 - `scripts/check_failure_records.py`
@@ -836,6 +936,7 @@ coming back. No progress is saved between away periods.
 - `scripts/skillctl.py`
 - `scripts/todo_v3.py`
 - `skills/adopt/SKILL.md`
+- `skills/chatgpt-app/reference/ui-contract.md`
 - `skills/chatgpt-app/scripts/agent.py`
 - `skills/chatgpt-app/scripts/tests/EVIDENCE.jsonl`
 - `skills/chatgpt-app/scripts/tests/test_e2e_reply.py`
@@ -873,9 +974,15 @@ coming back. No progress is saved between away periods.
 - `tests/test_harness_guards.py`
 - `tests/test_investigate_rounds.py`
 - `tests/test_pr_landing.py`
+- `tests/test_todo_idea.py`
 
 Written by `scripts/todo_v3.py admit`.
 
 ## Acceptance
 
 `python3 scripts/check_test_evidence.py --spec docs/specs/acceptance-rules.md`
+
+## Execution notes
+
+Owned paths re-derived on readmission: A Spec's Acceptance checks only this work, in the lane, within the limit
+
