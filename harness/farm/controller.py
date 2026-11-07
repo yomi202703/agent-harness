@@ -86,12 +86,18 @@ def detach(root: Path, command: str = "run", *args: str):
                      cwd=root, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
     try:
+        # Registration precedes exec so the child's identity is known before
+        # it acts. Only a lane start needs it (Spec item 3): an unregistered
+        # pass still runs, and its lane starts are refused there.
         rpc(dict(op='controller_child', pid=child.pid, repository=str(root), ticket=os.environ.get('FARM_CONTROLLER_REQUEST')))
-        child.stdin.write(b'registered\n')
-        child.stdin.flush()
+    except (OSError, ValueError) as exc:
+        print(f"controller: {command} runs unregistered: {exc}", file=sys.stderr)
     finally:
-        # On registration failure EOF makes the gated shell exit before exec.
-        child.stdin.close()
+        try:
+            child.stdin.write(b'released\n')
+            child.stdin.close()
+        except BrokenPipeError:  # The shell is already gone; nothing to release.
+            pass
 
 
 def trigger(repo: Path):
@@ -491,8 +497,13 @@ class Controller:
         # lock. Publish each request before trying the lock, and retain the
         # session and herdr context for the pass that eventually consumes it.
         request = {name: os.environ.get(name) for name in ("CLAUDE_CODE_SESSION_ID", "HERDR_ENV")}
-        request['FARM_CONTROLLER_REQUEST'] = rpc(dict(op='controller_request',
-            ticket=os.environ.get('FARM_CONTROLLER_REQUEST')))['ticket']
+        try:
+            request['FARM_CONTROLLER_REQUEST'] = rpc(dict(op='controller_request',
+                ticket=os.environ.get('FARM_CONTROLLER_REQUEST')))['ticket']
+        except (OSError, ValueError) as exc:
+            # Without a ticket the pass has no caller identity; it still runs.
+            logging.warning("controller request has no Supervisor ticket: %s", exc)
+            request['FARM_CONTROLLER_REQUEST'] = None  # Never an inherited ticket.
         V.atomic_write(requests / f"{uuid.uuid4().hex}.json", json.dumps(request))
         failure = None
         while True:
