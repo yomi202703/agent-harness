@@ -225,6 +225,28 @@ default_timeout = 5
 [hooks.matchers]
 PreToolUse = "Bash"
 
+# Spec writes in the main checkout belong to their scripts. The main session
+# hand-wrote Specs to keep the owner's ideas as TODO rows, and such a Spec can
+# never be investigated under its own name (docs/failures/f-ah-20261107-033653.md).
+# An idea row now holds those words with no Spec (`todo_v3.py idea`), and this
+# refuses Write/Edit/MultiEdit and shell writes (redirection, tee, sed -i, cp,
+# mv and the like) onto docs/specs/*.md of the main worktree of the repository
+# holding the hook. investigate.py and todo_v3.py admit write from inside
+# Python and pass; lane worktrees and investigation clones are other paths and
+# pass. Owner, 2026-11-07: 「specをmainが書くことを禁止するスクリプトを用意するべきだ。」
+# Fails OPEN on an unreadable payload like git-gate (exec-guard already denies
+# that Bash case) and CLOSED on an identified write. Claude only: codex was not
+# verified to carry PreToolUse. The module docstring lists its known gaps.
+[[hooks]]
+id = "spec-guard"
+script = "harness/hooks/spec_guard.py"
+claude_events = ["PreToolUse"]
+codex_events = []
+default_timeout = 5
+
+[hooks.matchers]
+PreToolUse = "Bash|Write|Edit|MultiEdit"
+
 # Enroll and reconcile projects on first Claude use, then refuse native drift.
 [[hooks]]
 id = "claude-skill-policy"

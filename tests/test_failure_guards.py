@@ -317,7 +317,7 @@ def test_a_row_overlapping_a_waiting_lane_is_still_offered(monkeypatch):
     # paths overlapped an open lane, even the lane waiting for them to land.
     todo = load('scripts/todo_v3.py', 'todo_v3_ready_guard')
     rows = queue_rows('t-ah-20261020-120056')
-    specs = {'docs/specs/t-ah-20261020-120056.md': SimpleNamespace(owned_paths=['harness/farm/**'])}
+    specs = {'docs/specs/t-ah-20261020-120056.md': SimpleNamespace(owned_paths=['harness/farm/**'], text='')}
     monkeypatch.setattr(todo, 'load', lambda root: (rows, specs))
     monkeypatch.setattr(todo, 'active_contracts', lambda root: [
         dict(lane='210908-1', row_id='t-ah-20261020-210908', owned_paths=['harness/farm/controller.py'])])
@@ -339,7 +339,8 @@ def test_drop_closes_the_row_so_nothing_starts_it(monkeypatch):
     todo = load('scripts/todo_v3.py', 'todo_v3_drop_guard')
     rows = queue_rows('t-ah-20261014-163314')
     published = []
-    monkeypatch.setattr(todo, 'load', lambda root, queue=None: (rows, {}))
+    specs = {r['spec']: SimpleNamespace(text='') for r in rows}
+    monkeypatch.setattr(todo, 'load', lambda root, queue=None: (rows, specs))
     monkeypatch.setattr(todo, 'active_contracts', lambda root: [])
     monkeypatch.setattr(todo, 'queue_lock', lambda root: __import__('contextlib').nullcontext())
     monkeypatch.setattr(todo, 'read_utf8', lambda path: '')
@@ -597,7 +598,8 @@ def test_a_lane_may_file_a_new_failure_record(monkeypatch):
     spec = SimpleNamespace(path='docs/specs/t-ah-20261026-184406.md', owned_paths=['scripts/x.py'])
     monkeypatch.setattr(todo, 'load', lambda root: (rows, {spec.path: spec}))
     monkeypatch.setattr(todo, 'ready_rows', lambda root: rows)
-    monkeypatch.setattr(todo, 'next_steps', lambda rows, specs, identity: [])
+    monkeypatch.setattr(todo, 'next_steps', lambda rows, specs, identity, replaced: [])
+    monkeypatch.setattr(todo, 'replacement_holds', lambda root, rows, specs: set())
     import tomllib
     contract = tomllib.loads(todo.contract_for(ROOT, 't-ah-20261026-184406', '184406-1', committed=False))
     matcher = todo.farm_modules()[0]

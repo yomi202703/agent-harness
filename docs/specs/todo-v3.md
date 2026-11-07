@@ -51,6 +51,12 @@ A new Spec admitted with `--hold` needs no investigation (owner, 2026-10-29:
 Readmission of an existing Spec is unchanged. The investigate skill fixes the
 order: investigate, wait for completion, read the report, then write the Spec.
 
+An owner's idea with no Spec yet is an `idea` row (section 3.7), recorded by
+`todo_v3.py idea` from the owner's typed words, never by a hand-written Spec.
+A session does not write `docs/specs/*.md` in the main checkout: the
+`spec-guard` PreToolUse hook (`harness/hooks/spec_guard.py`) refuses it, and
+only `investigate.py` and `todo_v3.py admit` write a Spec there (owner, 2026-11-07: 「todoってstatusがまだ構想段階ならspecなしでも受け入れるんじゃないの？違うのかいな？違うんだったらmainがそれを受け入れるように修正するべき、statusを追加するべきだと思う。そしてspecをmainが書くことを禁止するスクリプトを用意するべきだ。」, and on being offered an /investigate route instead, 「いやこれはあなたがやるべきだ.」).
+
 `_dev/plan/**` 内の既存ファイルは変更対象としない。
 
 ## Acceptance
@@ -236,6 +242,13 @@ The optional hand-off section `## Next step of` contains exactly one existing
 TODO row id in backticks. `scripts/todo_v3.py validate` checks its syntax,
 that the row exists, and that it is not the Spec's own row (section 3.8).
 
+The optional `## Replaces` section starts with exactly one existing row id in
+backticks on its first nonblank line, followed by the owner's nonempty,
+verbatim words saying this row replaces it. `scripts/todo_v3.py validate`
+refuses malformed ids, missing words, unknown rows and self-replacement.
+A target that later becomes terminal remains valid. `admit` additionally
+refuses a done or dropped target, or one with an open lane or carried by one.
+
 `## Non-goals` is optional, for exclusions that need stating. New Specs omit
 `## Agent discretion`; existing Specs containing either section remain valid,
 and validation requires neither. Specs state the behaviour of the finished
@@ -382,15 +395,19 @@ JSONL 形式は変更しない。
 | Field | 用途 |
 |---|---|
 | `id` | 既存形式 `t-ah-YYYYMMDD-HHMMSS` の一意な行ID |
-| `spec` | 実行する Markdown Spec のリポジトリ相対パス |
-| `status` | `open` / `waiting_owner` / `blocked` / `done` / `dropped` |
+| `spec` | 実行する Markdown Spec のリポジトリ相対パス。`idea` row (and an idea row dropped as one) holds `null` |
+| `status` | `open` / `waiting_owner` / `blocked` / `done` / `dropped` / `idea` |
 | `p` | 優先度。1が最高、3が最低 |
 | `depends_on` | 実装上、本当に完了を待つ必要がある row ID の配列 |
 | `reason` | 停止・破棄などの理由。不要な場合は空文字 |
 | `session` | Optional nonempty string: the admitting `CLAUDE_CODE_SESSION_ID` |
 | `hold` | Optional boolean: `true` withholds the row from `ready_rows` |
+| `owner_words` | Optional nonempty string: the owner's verbatim words an `idea` row was recorded from; kept on adoption and drop |
+| `owner_date` | Optional `YYYY-MM-DD`: the local date of the human message holding `owner_words` |
 
-The first six fields are required; `session` and `hold` are optional.
+The first six fields are required; `session`, `hold`, `owner_words` and
+`owner_date` are optional. An `idea` row requires `owner_words` and
+`owner_date`, has `spec: null` and takes no `hold`.
 `admit` records `session` when `CLAUDE_CODE_SESSION_ID` is set. Rows without
 `session` retain their existing dispatch behaviour. A controller pass starts
 an assigned row only when its `session` matches the caller's environment.
@@ -428,7 +445,7 @@ Agent は期限更新のために作業を中断しない。
 不要になった row は Controller が `dropped` とし、理由を残す。
 
 `python3 scripts/todo_v3.py drop --row ROW --owner-words WORDS` drops one
-unfinished row and records WORDS verbatim in its reason. It accepts `--root PATH`,
+unfinished row, an `idea` row included, and records WORDS verbatim in its reason. It accepts `--root PATH`,
 uses the same validated, receipted queue writer as `admit`, and commits the queue
 change. It refuses empty or whitespace-only WORDS and rows already `done` or
 `dropped`; it changes only the selected row's status and reason.
@@ -450,6 +467,15 @@ Controller は次の順序で Lane を選択する。
 パス競合がある row は実行候補として残し、別の実行可能な row を進める。
 
 パス競合だけを理由に `waiting_owner` にしない。
+
+`scripts/todo_v3.py ready_rows` withholds a row named in `## Replaces`
+while the current replacing row is open, waiting_owner or blocked. A controller
+plan neither starts nor escalates it. A CONTINUE landing leaves this in place;
+REMAINDER and CONSOLIDATE pass the replacement to their surviving row.
+A row named in `## Replaces` whose replacement is not done is also never
+carried as another row's next step, so no lane implements it meanwhile;
+`admit` still counts a lane owning its Spec as carrying it.
+Section 3.8 defines completion and the case with no survivor.
 
 #### 3.6 依存関係
 
@@ -479,7 +505,14 @@ structure or other result another row builds. Do not use it for Design or
 Review completion, answers to questions, deadline updates, phases of one Spec,
 or file conflicts alone. A prerequisite is satisfied only when it is `done`.
 
-For a `dropped` dependency, the Controller does not re-evaluate or remove the
+When reconciliation drops a replaced row after its replacement is done,
+`scripts/todo_v3.py reconcile` moves every other unfinished row's dependency
+from the replaced row to the done row, deduplicated. Direct next steps lose
+`## Next step of` and become ordinary rows; their Execution notes name the
+old parent and the done dependency. These queue and Spec changes publish
+and roll back together.
+
+For other `dropped` dependencies, the Controller does not re-evaluate or remove the
 dependency by itself: it has the judge decide what happens to the waiting row,
 including a next step of the dropped row; the judge and its cancel or update
 answers are defined and built by admit-no-start.
@@ -520,6 +553,52 @@ Acceptance 成功だけでは `done` にしない。
 中止、置換、重複統合などによって、その row 自体を今後実行しない状態。
 
 部分実装後に残作業を別 Spec に移す場合も、元の Spec を満たしていなければ `done` ではなく `dropped` とする。
+
+A replacement closes the replaced row only when its current replacing row
+is done. `reconcile` changes only the old row's status and reason, leaving
+already done or dropped rows unchanged. The reason is
+`Replaced by ROW (SPEC), done in COMMIT: WORDS`, using the done row's own
+`Reconciliation COMMIT ROW DONE:` reason and the original `## Replaces`
+words verbatim. If a survivor took over, `, taking over from ORIGINAL_ROW`
+follows COMMIT. Every reconciliation that publishes a queue change applies
+this rule, including replacements already done before this feature landed.
+
+**idea**
+
+An idea-stage row: the owner wants the work kept but no Spec exists yet
+(owner, 2026-11-07: 「todoってstatusがまだ構想段階ならspecなしでも受け入れるんじゃないの？違うのかいな？違うんだったらmainがそれを受け入れるように修正するべき、statusを追加するべきだと思う。そしてspecをmainが書くことを禁止するスクリプトを用意するべきだ。」, and on being offered an /investigate route instead, 「いやこれはあなたがやるべきだ.」). It has `spec: null` and carries the owner's verbatim words
+and their date in `owner_words` and `owner_date`. It is never handed to a
+lane: `ready_rows` returns only `open` rows, and `contract`, `brief`,
+`acceptance`, `reconcile` and `input` refuse it. No script or hand edit moves
+it to another status except the two below; validation refuses any other
+status with `spec: null`.
+
+`python3 scripts/todo_v3.py idea --transcript PATH [--owner-words WORDS] [--p N]`
+records one and commits the queue. PATH is the current session transcript;
+the words are taken from it as `admit --transcript` takes `/adopt` words:
+only a user record of human origin that is not a compact summary counts.
+WORDS must stand verbatim inside one such message, whose timestamp gives
+`owner_date`; without WORDS the latest human message is taken whole. Words
+no human message holds are refused before any write, so a row cannot be made
+from words the owner did not type. Recording the same words twice returns the
+existing idea row.
+
+An idea row leaves this status in one of two ways:
+
+- Adoption. The owner starts `/investigate` for the idea, and on `/adopt NAME`
+  `python3 scripts/todo_v3.py admit --investigation NAME --transcript PATH --row ID`
+  gives the investigated Spec to idea row ID in place: the same row becomes
+  `open` with that Spec, its reason empty, its `depends_on` kept and its
+  `owner_words`/`owner_date` kept as provenance; `session` becomes the
+  adopting session's. No second row is made. `--row` requires
+  `--investigation`, an `idea` row and a Spec no row holds; the decision unit
+  and commit are those of any admission, the subject ending "(idea row
+  adopted)". The commit guard accepts this one change of a row's `spec`.
+- Drop. `todo_v3.py drop --row ID --owner-words WORDS` drops it like any row;
+  it keeps `spec: null` and its owner words.
+
+Rows hand-admitted with a placeholder Spec before 2026-11-07 are left as they
+are; they are not migrated.
 
 #### 3.8 Row と Spec の対応
 
@@ -577,6 +656,36 @@ given to the judge (section 3.6). A judge answering update for such a next step
 removes its `## Next step of` from the revised Spec, because `admit` refuses
 a hand-off naming a dropped row. The revised Spec is admitted as an ordinary
 row. The controller does not discover links or notify running workers.
+
+For `## Replaces`, `scripts/todo_v3.py` starts at the row holding that
+section and follows the survivor named in each dropped row's REMAINDER or
+CONSOLIDATE reason, repeatedly. No Spec is rewritten to transfer replacement;
+the owner words stay in the original section. If CONSOLIDATE reaches the
+replaced row itself, replacement ends and that row returns to normal without
+a question. If the current row becomes done, reconciliation closes the old
+row and moves dependants as described in sections 3.6 and 3.7; this also
+covers a replacing row completed as a carried next step.
+
+If the replacement ends unfinished without a surviving row, whatever landed
+before, `harness/farm/controller.py pass_once` records an owner-addressed
+ESCALATION for the replaced row with no lane. Its evidence names the current
+row, Spec, dropped reason, original replacing row if different, and original
+owner words. The pair of replaced row and original replacing row identifies
+the question across Spec changes, including answered or withdrawn items.
+The old row stays out of `ready_rows` while the question is unresolved.
+
+The owner answers with `controller.py answer --id ID --owner-words WORDS`.
+The controller acts on the whole answer after stripping surrounding whitespace:
+`drop` uses the same queue writer as `todo_v3.py drop`, retaining the answer
+in the reason; `戻す` releases the replacement hold without changing the row.
+Any other first answer, or a first item closed without an answer, changes no
+row and records one re-ask, whose evidence includes the first item and answer.
+Its answer is handled in the same way, except that when the re-ask is closed
+with neither `drop` nor `戻す`, answered or not, the hold is released as `戻す`
+does, so the old row is never left silently stopped. Only `--owner-words`
+answers a replacement question. There are at most two
+items per pair, including pending, answered and withdrawn items. Pending items
+keep the hold. The session takes no further step.
 
 #### 3.9 Row を追加できる主体
 
@@ -979,7 +1088,7 @@ v3 固有の構造検査は次の1つのプログラムに集約する。
 
 1. TODO row の必須6フィールドが存在する。
 2. `id` が一意である。
-3. `spec` が `docs/specs/` 以下の既存 `.md` ファイルを指す。
+3. `spec` が `docs/specs/` 以下の既存 `.md` ファイルを指す。`idea` row（および idea のまま dropped になった row）だけは `null` で、`owner_words` と `owner_date` を持つ。
 4. 同じ Spec を複数の row が指していない。
 5. The Spec contains Scope, Owned paths and Acceptance. Non-goals and Agent discretion are optional.
 6. 必須セクションが空でない。

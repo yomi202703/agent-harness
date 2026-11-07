@@ -111,6 +111,8 @@ state never stands for finished work or for a notice being understood.
 - 2026-11-03, answers on the slot of a notice stopped at the usage limit
   and on who walks the `show` process's parents:
   「agent-supervisor2 の続き。1 A が使用量の上限で止まったときも、戻る時刻での A の受け渡しが決着するまで A が順番待ちの席を持ち続ける。B はそのあとに渡す。2 show のプロセスの親をたどるのは Supervisor が自分で行う。show は呼ばれたことを伝えて返事を待つだけにし、show が報告する親のつながりは信じない。」
+- 2026-11-06, on the chatgpt-app TODO row:
+  「agent-supervisor2 15 の「chatgpt-app の要望を TODO の行として残す」項目は、この Spec から外す。」
 
 Where an earlier answer above differs from a later one, the later one holds
 and the Finished items below state only the current rule. In particular the
@@ -138,6 +140,9 @@ session admitted the row and arrived in a "Stop hook blocking error" frame.
 The last 2026-11-03 words replace the earlier rules that a stop at the usage
 limit settled A and freed the slot for B, and that `show` reported its own
 pid, start time and parent chain for the Supervisor to match.
+The 2026-11-06 words remove the earlier item that kept the 2026-10-28
+chatgpt-app request as its own TODO row: this Spec neither adds nor
+references that row.
 
 Earlier owner answers this Spec keeps (`docs/specs/human-input-notify.md`,
 2026-10-24): a session outside agent-harness reads the agent-harness queue
@@ -1156,10 +1161,6 @@ unconfirmed hand-off is repeated (items 8 and 9, 「二重はかまわない。�
     conversation text, prompts included, to judge state or confirmation.
     Review, owner approval
     and landing are unchanged, and no new result notices are added.
-15. **chatgpt-app row.** The 2026-10-28 request
-    (「todoにやると残しておいてほしい」) is kept as its own TODO row; if one
-    already exists, it is referenced, not duplicated. No chatgpt-app
-    behaviour is part of this Spec.
 
 The work is finished when the resident Supervisor runs and finds notices,
 holds their and the sessions' state, lists them in the audit command and
@@ -1329,9 +1330,7 @@ outside runtime start replaced by a fake. It checks:
 - no transcript path opened and no prompt or reply read; no new AI session, outside
   `claude -p --resume` or Agent SDK turn, `claude -p` with any prompt but
   `/usage`, app-server call other than `account/rateLimits/read`,
-  app-server `turn/start`, approval, kill or network probe;
-- the chatgpt-app row referenced, added only when missing, never
-  duplicated.
+  app-server `turn/start`, approval, kill or network probe.
 Create `tests/test_supervisor_integration.py`. It starts the real Supervisor
 as a subprocess with a local stand-in for herdr and the wake parts and real
 files, and checks that it starts, keeps running, finds a queue change both
@@ -1464,25 +1463,49 @@ session wakes.
 - `docs/failures/f-ah-20261031-021032.md`
 - `docs/failures/f-ah-20261031-040358.md`
 - `docs/failures/f-ah-20261102-123436.md`
+- `docs/failures/f-ah-20261103-222539.md`
+- `docs/failures/f-ah-20261103-225058.md`
+- `docs/failures/f-ah-20261104-000002.md`
+- `docs/failures/f-ah-20261104-171318.md`
+- `docs/failures/f-ah-20261104-175634.md`
+- `docs/failures/f-ah-20261105-124447.md`
+- `docs/failures/f-ah-20261105-125945.md`
+- `docs/failures/f-ah-20261105-135020.md`
+- `docs/failures/f-ah-20261105-135632.md`
+- `docs/failures/f-ah-20261105-142423.md`
+- `docs/failures/f-ah-20261105-151406.md`
+- `docs/failures/f-ah-20261106-021836.md`
+- `docs/failures/f-ah-20261107-023547.md`
 - `docs/human-input.jsonl`
 - `docs/specs/abandon-live-lane.md`
+- `docs/specs/acceptance-rules.md`
+- `docs/specs/acceptance-scope-gate.md`
 - `docs/specs/admit-dropped-paths.md`
 - `docs/specs/admit-placeholder-id.md`
 - `docs/specs/agent-sleep-network.md`
 - `docs/specs/agent-supervisor.md`
+- `docs/specs/agent-supervisor2.md`
+- `docs/specs/agent-whoami.md`
+- `docs/specs/away-mode.md`
 - `docs/specs/chatgpt-app-effort-record.md`
 - `docs/specs/chatgpt-app-fetch-429.md`
 - `docs/specs/chatgpt-app-helper-orphans.md`
 - `docs/specs/chatgpt-app-request-volume.md`
 - `docs/specs/chatgpt-app-windows-in-aerospace.md`
+- `docs/specs/chatgpt-issue-wait.md`
 - `docs/specs/codex-prompt-stdin.md`
+- `docs/specs/commit-auto.md`
+- `docs/specs/continue-outcome.md`
 - `docs/specs/controller-exhausted-tabs.md`
 - `docs/specs/controller-placeholder-and-answers.md`
 - `docs/specs/controller-resume-exhausted.md`
 - `docs/specs/controller-terminal-resume.md`
 - `docs/specs/controller.md`
 - `docs/specs/cross-platform-compat.md`
+- `docs/specs/cross-platform-mac-linux.md`
 - `docs/specs/failure-auto-resolve.md`
+- `docs/specs/failures-json.md`
+- `docs/specs/farm-other-repo.md`
 - `docs/specs/farm-session-rows.md`
 - `docs/specs/followup-todo.md`
 - `docs/specs/guard-removal.md`
@@ -1498,22 +1521,30 @@ session wakes.
 - `docs/specs/inv-outside-codex4.md`
 - `docs/specs/inv-pr-landing6.md`
 - `docs/specs/investigate-answers-file.md`
+- `docs/specs/investigate-formal-spec.md`
 - `docs/specs/investigate-one-role.md`
+- `docs/specs/investigate-records-out-of-explore.md`
 - `docs/specs/investigate-spec-writer.md`
 - `docs/specs/investigate-tool.md`
 - `docs/specs/lane-owned-not-forbidden.md`
+- `docs/specs/leak-check-supervisor.md`
 - `docs/specs/multiple-main-sessions.md`
 - `docs/specs/outside-check-oversized-file.md`
 - `docs/specs/overlap-lanes.md`
 - `docs/specs/owned-paths-derived.md`
+- `docs/specs/readmit-open-lane.md`
+- `docs/specs/retire-tabby-cmux-grok.md`
 - `docs/specs/retired-skill-live-names.md`
+- `docs/specs/row-replacement.md`
 - `docs/specs/script-owned-chatgpt-app.md`
 - `docs/specs/script-owned-codex-ops.md`
 - `docs/specs/script-owned-herdr-ops.md`
 - `docs/specs/script-owned-leak-check.md`
 - `docs/specs/script-owned-opencode-ops.md`
+- `docs/specs/session-claim-unchecked.md`
 - `docs/specs/session-peer-identity.md`
 - `docs/specs/skill-doc-decision-ids.md`
+- `docs/specs/sleep-timeout-spent-retry.md`
 - `docs/specs/spec-format-behaviour.md`
 - `docs/specs/spec-writing.md`
 - `docs/specs/start-check-git-ref.md`
@@ -1545,6 +1576,7 @@ session wakes.
 - `harness/global/reference/governance-failures.md`
 - `harness/hooks/human_input_stale.py`
 - `harness/hooks/render_guard.py`
+- `harness/hooks/spec_guard.py`
 - `harness/hooks/supervisor_signal.py`
 - `harness/hooks/supervisor_waiter.py`
 - `harness/infrastructure/monitor.py`
@@ -1560,12 +1592,14 @@ session wakes.
 - `scripts/git-hooks/pre-commit`
 - `scripts/harnessctl.py`
 - `scripts/hook_probe.py`
+- `scripts/investigate.py`
 - `scripts/new_todo.py`
 - `scripts/open_session.py`
 - `scripts/render_harness.py`
 - `scripts/repo_policy.py`
 - `scripts/run_todo_done.py`
 - `scripts/todo_v3.py`
+- `skills/adopt/SKILL.md`
 - `skills/codex-ops/SKILL.md`
 - `skills/codex-ops/reference/codex-manual.md`
 - `skills/codex-ops/scripts/client.py`
@@ -1615,10 +1649,12 @@ session wakes.
 - `tests/test_failure_guards.py`
 - `tests/test_harness_guards.py`
 - `tests/test_harnessctl.py`
+- `tests/test_investigate_rounds.py`
 - `tests/test_pr_landing.py`
 - `tests/test_supervisor.py`
 - `tests/test_supervisor_integration.py`
 - `tests/test_supervisor_launchd.py`
+- `tests/test_todo_idea.py`
 
 Derived by `scripts/todo_v3.py admit`.
 
@@ -1666,6 +1702,12 @@ Derived by `scripts/todo_v3.py admit`.
   「考えなくてよい例外とする。この Spec ではこの場面に決まりを置かず」).
 - A five-minute unacknowledged-notice report or a fifteen-minute
   unresolved-notice report (owner: 「これは考えなくていい」「消す。」).
-- chatgpt-app. The 2026-10-28 request to use the same idea for chatgpt-app
-  (「todoにやると残しておいてほしい」) becomes its own TODO row with its own
-  Spec (owner, 2026-10-29: 「chatgpt appは別の部分としてやる.」).
+- chatgpt-app, done apart (owner, 2026-10-29: 「chatgpt appは別の部分としてやる.」),
+  and keeping, adding or referencing a TODO row for the 2026-10-28 request
+  to use the same idea there (「todoにやると残しておいてほしい」) (owner,
+  2026-11-06: 「15 の「chatgpt-app の要望を TODO の行として残す」項目は、この Spec から外す。」).
+
+## Execution notes
+
+Owned paths re-derived on readmission: A resident Supervisor that watches agents through herdr and delivers each notice to its origin session
+
