@@ -267,6 +267,10 @@ def test_actual_worker_lane_binding_and_saved_status(view, repo):
 def test_later_investigation_round_supersedes_completed(view, repo):
     put(repo, '_dev/explore/example/status.json', {'state': 'completed', 'round': 1, 'owner_questions': 3})
     (repo / '_dev/explore/example/round-2').mkdir()
+    inv = view.collect(repo, now=NOW)['sections']['waiting_owner']['investigations']
+    # The later round hides only the questions; /adopt still waits (Finished 2).
+    assert [(i['name'], i['waits_for']) for i in inv] == [('example', ['adopt'])]
+    lines(repo, 'docs/TODO.jsonl', [{'id': 'r', 'status': 'open', 'spec': 'docs/specs/example.md'}])
     assert view.collect(repo, now=NOW)['sections']['waiting_owner']['investigations'] == []
 
 

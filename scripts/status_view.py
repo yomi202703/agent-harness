@@ -432,13 +432,12 @@ def collect(root, *, now=None):
             if not all(type(value) is int for value in (latest, questions)):
                 reader.error(path, 'round and owner_questions must be integers')
                 continue
-            # A started later round invalidates an older completed status.
+            # A started later round answers the older round's questions
+            # (Finished 2); it does not touch the /adopt wait.
             later = [p for p in reader.glob(directory, 'round-*')
                      if re.fullmatch(r'round-\d+', p.name) and int(p.name[6:]) > latest]
-            if later:
-                continue
             waits = []
-            if questions > 0:
+            if questions > 0 and not later:
                 waits.append('owner-questions')
             if not associated:
                 waits.append('adopt')
