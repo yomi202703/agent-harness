@@ -58,7 +58,10 @@ def local_reset(match, now):
 def parse(output, now=None):
     now = dt.datetime.now().timestamp() if now is None else now
     data = json.loads(output) if output.lstrip().startswith('{') else {'result': output}
-    windows = data.get('windows', [])
+    windows = data.get('windows') or [] if isinstance(data, dict) else None
+    if not isinstance(windows, list) or not all(isinstance(w, dict) for w in windows):
+        raise ValueError('unexpected /usage format')  # read() reports it as unreadable
+    windows = list(windows)
     if not windows and isinstance(data.get('result'), str):
         # Only usage output, never conversation material.
         for line in data['result'].splitlines():

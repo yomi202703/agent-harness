@@ -11,6 +11,7 @@ import ctypes
 import asyncio
 from contextlib import contextmanager
 import fcntl
+import functools
 import hashlib
 import importlib.util
 import json
@@ -163,6 +164,16 @@ def process_table():
             table[int(pid)] = dict(pid=int(pid), parent=int(parent),
                                   start=start, name=Path(rest[5]).name)
     return table
+
+
+@functools.lru_cache(maxsize=1)
+def current_boot_id():
+    """The monitor's boot identifier; a pid recorded under another boot is never evidence.
+    A reboot ends this process, so one read serves its lifetime."""
+    try:
+        return load_module('supervisor_monitor', ROOT / 'harness/infrastructure/monitor.py').boot_identifier()
+    except (OSError, ValueError, ImportError, subprocess.SubprocessError):
+        return None
 
 
 def ancestors(pid, table):
@@ -391,8 +402,28 @@ class Supervisor:
         if message.get('pane'):
             current['pane'] = message['pane']
         self.s['sessions'][key] = current
+        self.enroll(current.get('repository'))
         self.attach_workers()
         return {'session': key, 'identity': current['identity']}
+
+    def enroll(self, directory):
+        """Watch the queue of a registered session's or work's repository from
+        then on, so a request written there is detected without waiting for a
+        backup hook (items 3 and 5). The main checkout holds the queue a lane
+        or worker worktree only copies."""
+        if not directory:
+            return
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import todo_v3 as V
+        try:
+            common = V.git(Path(directory), 'rev-parse', '--path-format=absolute', '--git-common-dir', check=False)
+            if common.returncode:
+                return
+            root = Path(common.stdout.decode().strip()).parent.resolve()
+            if (root / V.INPUTS).is_file() and (root / V.QUEUE).is_file() and V.v3_queue(root / V.QUEUE):
+                self.s.setdefault('queues', {}).setdefault(str(root), dict(legacy_writer=False))
+        except (OSError, UnicodeError, V.V3Error):
+            return
 
     def join_launch(self, session):
         token = session.get('pending_token')
@@ -422,7 +453,9 @@ class Supervisor:
                             and native.get('value') == candidate['native'])
                 thread = candidate['runtime'] == 'codex' and work.get('codex_thread') == candidate['native']
                 process = work.get('runtime_pid') == candidate.get('pid') and work.get('runtime_start') == candidate.get('start')
-                shell = work.get('shell_pid') and any(p['pid'] == work['shell_pid'] for p in ancestors(candidate.get('pid'), table))
+                # A shell pid has no start time: it is evidence only under the boot it was recorded in.
+                shell = (work.get('shell_pid') and work.get('boot_id') and work['boot_id'] == current_boot_id()
+                         and any(p['pid'] == work['shell_pid'] for p in ancestors(candidate.get('pid'), table)))
                 if work.get('session') not in (None, candidate['key']) or not (explicit or thread or process or shell):
                     continue
                 work['session'] = candidate['key']
@@ -438,6 +471,8 @@ class Supervisor:
             record['lane'] = record['lane'].get('name')
         record.setdefault('registered_at', self.clock())
         self.s['work'][record['id']] = prior | record
+        if not prior and record.get('kind') == 'lane':  # A worker's origin session enrolls itself.
+            self.enroll(record.get('repository'))
         if attach:  # A batch attaches once: per record it is quadratic in work.
             self.attach_workers()
 
@@ -535,6 +570,10 @@ class Supervisor:
     def trigger(self, key, identity):
         for delivery in self.s['deliveries'].values():
             if delivery['session'] == key and not delivery.get('confirmed') and delivery['state'] not in {'not_acted', 'closed_origin'}:
+                # A repeat that ended as a wake fault was sent, not held unsent:
+                # a return to waiting is no trigger for it (items 9 and 10).
+                if delivery['state'] == 'wake_fault' and identity.startswith('waiting:'):
+                    continue
                 if identity not in delivery.setdefault('triggers', []):
                     delivery['triggers'].append(identity)
                     delivery['eligible'] = True
@@ -588,7 +627,9 @@ class Supervisor:
                     resolved=record.get('status') in {'answered', 'withdrawn'}, stale_reason=None)
                 if old and old.get('origin') != origin:
                     self.fault(key, 'origin', 'queue attempted to change fixed origin')
-                    notice['origin'] = old['origin']
+                    # The fixed origin, not the rewritten record, is the destination (item 2).
+                    origin = notice['origin'] = old['origin']
+                    notice['legacy'] = broadcast = old.get('legacy', False)
                 if record.get('rows') and all(rows.get(r, {}).get('status') in {'done', 'dropped'} for r in record['rows']):
                     notice['stale_reason'] = 'all rows done or dropped; request remains unresolved'
                 elif record['id'] in stale:
@@ -853,6 +894,10 @@ class Supervisor:
         return '\n'.join(lines)
 
     def controller_identity(self, pid, ticket=None):
+        # A ticket was minted for an authenticated caller; the pass serving it
+        # may run under another session's process tree.
+        if ticket in self.s.get('controller_requests', {}):
+            return self.s['controller_requests'][ticket]
         try:
             return self.identify(pid)['key']
         except ValueError:
@@ -1214,10 +1259,11 @@ class Resident:
             else:
                 module = load_module('usage_' + runtime, ROOT / f'harness/supervisor/usage_{runtime}.py')
                 read = await asyncio.to_thread(module.read)
-            if not isinstance(read, dict) or not isinstance(read.get('windows'), list):
+            if (not isinstance(read, dict) or not isinstance(read.get('windows'), list)
+                    or not all(isinstance(w, dict) for w in read['windows'])):
                 raise ValueError('unexpected usage format')
             return read
-        except (OSError, ValueError, asyncio.TimeoutError, ImportError) as error:
+        except Exception as error:  # Any part failure is an unreadable usage (item 11).
             return dict(runtime=runtime, windows=[], reason=str(error), how='usage part unavailable')
 
     def target(self, attempt):
@@ -1475,7 +1521,11 @@ class Resident:
                 gap = now - e.last_tick > max(2, e.settings['herdr_seconds'] * 3)
                 if gap or self.infrastructure():
                     await self.reconcile()
-                if self.changed.is_set() or now - self.last_files >= e.settings['reconcile_seconds']:
+                # Taken before this pass reads anything: a notification that
+                # arrives during the pass stays set and starts the next one.
+                changed = self.changed.is_set()
+                self.changed.clear()
+                if changed or now - self.last_files >= e.settings['reconcile_seconds']:
                     self.read_files()
                     self.last_files = now
                 if now - self.last_herdr >= e.settings['herdr_seconds']:
@@ -1499,7 +1549,6 @@ class Resident:
                             for f in ('report', 'status_file', 'status_path', 'ledger') if w.get(f)]
                 paths += [e.directory / 'inbox' / 'event.json']
                 self.files.watch(paths if self.config.get('file_notifications', True) else [])
-                self.changed.clear()
                 try:
                     await asyncio.wait_for(self.changed.wait(), min(.5, e.settings['herdr_seconds']))
                 except asyncio.TimeoutError:
