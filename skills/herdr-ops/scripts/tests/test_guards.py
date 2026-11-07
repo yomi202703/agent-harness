@@ -1782,3 +1782,14 @@ def test_farm_receipts_in_the_lane_worktree_do_not_make_a_round_unclean(monkeypa
     record = dict(round=3, paths=dict(directory=str(tmp_path)))
     ROUND.outside_check(args, record, lambda: None)
     assert record['clean_before_check'] is clean
+
+
+def test_a_codex_pause_runs_every_worker_and_outside_check_on_claude(monkeypatch, tmp_path):
+    # f-ah-20261107-225425: the Codex plan ran out of usage and stopped four lanes at the outside check.
+    import _common
+    monkeypatch.setattr(_common, 'CODEX_PAUSE', tmp_path / 'codex-paused')
+    assert [O.client_for(r) for r in (1, 2)] == ['opus', 'codex']
+    assert (_common.family('codex'), _common.family('claude')) == ('codex', 'claude')
+    (tmp_path / 'codex-paused').write_text('')
+    assert [O.client_for(r) for r in (1, 2)] == ['opus', 'opus']
+    assert (_common.family('codex'), _common.family('claude')) == ('claude', 'claude')
