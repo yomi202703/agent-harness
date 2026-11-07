@@ -395,8 +395,10 @@ def collect(root, *, now=None):
                 if not directory.is_dir():
                     continue
                 stopped_history.extend(round_records(reader, directory))
+        # Finished 2 lists rounds stopped as exhausted; a blocked stop shows
+        # through the lane's own state while it still waits.
         for number, path, record in stopped_history:
-            if record.get('stop_state') in ('blocked', 'exhausted'):
+            if record.get('stop_state') == 'exhausted':
                 stopped('round', record['stop_state'], record.get('stopped_at') or reader.mtime(path),
                         lane=name, row=state.get('row'), round=number, record=str(path))
     blocked_times = commit_times(root, {r['id'] for r in rows.values() if r.get('status') == 'blocked'},
