@@ -298,3 +298,20 @@ def test_closed_lane_rounds_are_not_stopped(view, repo):
     put(repo, '_dev/farm/rounds/123456-1/round-3.json', {'round': 3, 'stop_state': 'exhausted'})
     put(repo, '_dev/farm/rounds/123456-1-c1/round-1.json', {'round': 1, 'stop_state': 'exhausted'})
     assert view.collect(repo, now=NOW)['sections']['stopped']['items'] == []
+
+
+@pytest.mark.parametrize('status', [
+    {'state': 'completed', 'round': 1, 'owner_questions': None},
+    {'state': 'completed', 'round': None, 'owner_questions': 2},
+])
+def test_null_investigation_counts_are_unreadable_not_fatal(view, repo, status):
+    put(repo, '_dev/explore/bad/status.json', status)
+    put(repo, '_dev/explore/ok/status.json', {'state': 'running', 'round': 1})
+    result = view.collect(repo, now=NOW)
+    assert [i['name'] for i in result['sections']['moving']['investigations']] == ['ok']
+    assert any(e['path'].endswith('bad/status.json') for e in result['unreadable'])
+
+
+def test_null_evidence_does_not_stop_the_view(view, repo):
+    lines(repo, 'docs/human-input.jsonl', [dict(request(), evidence=None)])
+    assert [r['id'] for r in view.collect(repo, now=NOW)['sections']['waiting_main']['requests']] == ['question']

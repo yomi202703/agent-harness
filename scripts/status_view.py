@@ -133,8 +133,9 @@ def escalation_reasons(item, rows, states, registry, rounds, reader):
     reasons = []
     name = item.get('lane')
     state = states.get(name)
-    record = item.get('evidence', {}).get('record')
-    asked = reader.path(record) if record else None
+    evidence = item.get('evidence')
+    record = evidence.get('record') if isinstance(evidence, dict) else None
+    asked = reader.path(record) if isinstance(record, str) and record else None
     number = re.fullmatch(r'round-(\d+)\.json', asked.name) if asked else None
     if state is not None:
         later = number and any(n > int(number[1]) for n, _, _ in rounds.get(name, []))
@@ -337,13 +338,17 @@ def collect(root, *, now=None):
         if status.get('state') == 'running':
             sections['moving']['investigations'].append(shown)
         elif status.get('state') == 'completed':
+            latest, questions = status.get('round', 0), status.get('owner_questions', 0)
+            if not all(type(value) is int for value in (latest, questions)):
+                reader.error(path, 'round and owner_questions must be integers')
+                continue
             # A started later round invalidates an older completed status.
             later = [p for p in reader.glob(directory, 'round-*')
-                     if re.fullmatch(r'round-\d+', p.name) and int(p.name[6:]) > status.get('round', 0)]
+                     if re.fullmatch(r'round-\d+', p.name) and int(p.name[6:]) > latest]
             if later:
                 continue
             waits = []
-            if status.get('owner_questions', 0) > 0:
+            if questions > 0:
                 waits.append('owner-questions')
             if not associated:
                 waits.append('adopt')
