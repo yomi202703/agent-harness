@@ -280,7 +280,8 @@ def command_doc_errors(skill: Skill, skip_dirs: frozenset) -> list[str]:
                 segment = " ".join(segment.split()).lower().rstrip(".!?")
                 if len(segment.split()) < 8:
                     continue
-                number = paragraph[0][0] + text[:match.start()].count("\n")
+                start = match.start() + len(match[0]) - len(match[0].lstrip())
+                number = paragraph[0][0] + text[:start].count("\n")
                 if segment in segments:
                     first, first_line = segments[segment]
                     errors.append(f"{path}:{number}: duplicate segment (first at {first}:{first_line}): {segment}")
