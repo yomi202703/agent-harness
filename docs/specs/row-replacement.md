@@ -514,3 +514,7 @@ Round 12: the owner answered 「元に戻す」 to whether a re-ask closed witho
 answer keeps the hold, so it returns the row to normal as in round 10; the
 round 11 hold guard is retired. `controller.py answer` refuses `--text` on a
 replacement question, so only the owner's words act on it.
+
+Round 13: the guard file now holds eighteen tests covering 23 cases. All
+eighteen `tests/EVIDENCE.jsonl` records give GREEN as the committed guard and
+source blobs at `5b957a42a`, where 23 cases passed.
