@@ -425,3 +425,16 @@ def test_foreign_lane_round_dir_not_exposed(view, repo):
     target.unlink()
     target.parent.rmdir()
     assert 'PRIVATE' not in json.dumps(view.collect(repo, now=NOW))
+
+
+def test_foreign_unreadable_investigation_not_exposed(view, repo):
+    # An unreadable investigation owned by another session through its row
+    # feeds only that session's counts (4a), so its path is not listed.
+    lines(repo, 'docs/TODO.jsonl', [{'id': 'row', 'status': 'open', 'session': 'other',
+                                    'spec': 'docs/specs/PRIVATE.md'}])
+    target = repo / '_dev/explore/PRIVATE/status.json'
+    target.parent.mkdir(parents=True)
+    target.write_text('{broken')
+    assert 'PRIVATE' not in json.dumps(view.collect(repo, now=NOW))
+    lines(repo, 'docs/TODO.jsonl', [{'id': 'row', 'status': 'open', 'spec': 'docs/specs/PRIVATE.md'}])
+    assert any('PRIVATE' in e['path'] for e in view.collect(repo, now=NOW)['unreadable'])

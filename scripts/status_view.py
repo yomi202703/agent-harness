@@ -413,11 +413,15 @@ def collect(root, *, now=None):
         # Many disposable explorations are not investigations at all.
         if not path.exists():
             continue
-        status = reader.object(path)
+        # Ownership comes from the file itself or its rows, so read it before
+        # reporting it: another session's unreadable file stays unnamed (4a).
+        probe = Reader(root)
+        status = probe.object(path)
         spec = status.get('spec') or f'docs/specs/{directory.name}.md'
         associated = [r['id'] for r in rows.values() if r.get('spec') == spec]
         if not ours(status, associated):
             continue
+        reader.errors.extend(probe.errors)
         shown = dict(status, name=directory.name)
         if status.get('state') == 'running':
             sections['moving']['investigations'].append(shown)
