@@ -1743,12 +1743,16 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
         # The id hashes the request alone, as before origins were copied, so a
         # request registered before the upgrade is still found on a retry.
         item["id"] = hashlib.sha256(json.dumps(item, sort_keys=True).encode()).hexdigest()[:20]
-        origins = {(r.get("runtime"), r.get("session")) for r in rows if r["id"] in identities}
         # Copied from the row, like an ESCALATION.
         # A row admitted before runtimes were recorded got its session only
         # from CLAUDE_CODE_SESSION_ID, so its runtime is Claude Code (item 6).
-        if len(origins) == 1 and (origin := next(iter(origins)))[1]:
-            item.update(session=origin[1], runtime=origin[0] or "claude")
+        origins = {(r.get("runtime") or "claude", r["session"]) if r.get("session") else None
+                   for r in rows if r["id"] in identities}
+        if len(origins) > 1:
+            # One request has one destination (agent-supervisor2 items 3 and 6).
+            raise V3Error("rows have different origin sessions; register one request per origin")
+        if (origin := next(iter(origins))):
+            item.update(session=origin[1], runtime=origin[0])
         existing = next((r for r in records if r.get("id") == item["id"]), None)
         if existing and existing.get("status") == "answered":
             return existing
