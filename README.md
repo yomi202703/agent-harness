@@ -174,3 +174,42 @@ catalogs reflect installation changes.
 
 The owner's terminal on macOS is WezTerm plus herdr. This harness configures
 nothing for it.
+
+## Resident Supervisor
+
+`python3 harness/supervisor/supervisor.py serve` watches registered work and
+request queues. State defaults to `~/.local/state/agent-harness/supervisor`;
+`AGENT_SUPERVISOR_STATE_DIR` or `--state-dir` selects an isolated store.
+`audit` answers from the resident or explicitly labels the last stored state
+when it is unavailable. `show <absolute queue repository>#<queue id>` reads a
+request and confirms only a live, matching runtime caller after a hand-off.
+`whoami` reads that caller's recorded identity and session links without
+confirming a request. It fails when the resident cannot identify the caller.
+
+The SessionStart registration and backup hooks use local IPC. Failed reports
+remain in a private durable inbox. Claude owner sessions use an addressed-file
+`asyncRewake` waiter; herdr-ops Claude workers use checked `agent prompt`, and
+Codex workers use their recorded thread with `codex queue`. Route failure keeps
+the request available for the next input. `working` is wake evidence only;
+it never confirms a request or finishes background work.
+
+The launchd template is `harness/config/agent-supervisor.plist`. From the stable
+checkout, render its `@PYTHON@`, `@REPO_ROOT@` and `@STATE_DIR@` values to absolute
+paths, set `EnvironmentVariables.HERDR_SOCKET_PATH` to the local herdr socket,
+and place it in `~/Library/LaunchAgents/local.agent-harness.agent-supervisor.plist`.
+Bootstrap that file in `gui/<uid>` after landing. `RunAtLoad` starts it at login;
+`KeepAlive.SuccessfulExit=false` restarts abnormal exits. The template does not
+install itself. Runtime hooks are installed by the existing harness installer.
+The daemon's optional `serve --config FILE` JSON accepts `settings`
+(`reconcile_seconds`, `herdr_seconds`, `wake_seconds`, `stall_seconds`), `queues`,
+and `run_roots`. The `herdr_argv`, `usage_argv`, and `wake_argv` overrides accept
+argv arrays for isolated local stand-ins. No shell evaluates their arguments.
+
+Acceptance uses temporary stores and stand-ins, including a unique launchd job:
+
+```sh
+RUN_SUPERVISOR_LAUNCHD_TEST=1 python3 -m pytest -q tests/test_supervisor.py tests/test_supervisor_integration.py tests/test_supervisor_launchd.py
+python3 -m pytest -q tests/test_supervisor_whoami.py
+```
+
+These checks do not claim a real idle AI session woke, or a logout/login test.

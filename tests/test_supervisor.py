@@ -1,0 +1,636 @@
+"""Guards for the owner-adopted agent-supervisor2 delivery contract."""
+import asyncio
+import copy
+import fcntl
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from harness.supervisor import supervisor as S
+
+
+class Clock:
+    def __init__(self):
+        self.now = 1000.
+    def __call__(self):
+        return self.now
+    def advance(self, seconds=1):
+        self.now += seconds
+
+
+@pytest.fixture
+def engine(tmp_path):
+    clock = Clock()
+    table = {10: dict(pid=10, parent=1, start='runtime-1', name='claude'),
+             11: dict(pid=11, parent=10, start='shell-1', name='sh'),
+             12: dict(pid=12, parent=11, start='show-1', name='python'),
+             20: dict(pid=20, parent=1, start='runtime-2', name='codex')}
+    e = S.Supervisor(tmp_path / 'state', clock=clock, processes=lambda: table)
+    e.test_clock, e.test_table = clock, table
+    yield e
+    e.close()
+
+
+def session(e, runtime='claude', native='one', pid=10, pane='pane-1', worker=True):
+    key = S.session_key(runtime, native)
+    e.register(dict(runtime=runtime, session_id=native, pane=pane, repository='/repo'), pid)
+    if worker:
+        e.register_work(dict(id=('worker-' + native if runtime == 'claude' else 'worker-codex-' + native), kind='worker', runtime=runtime,
+            origin=key, pane_id=pane, runtime_pid=pid, runtime_start=e.test_table[pid]['start'], name='worker-' + native, row='row', codex_thread=native))
+    observe(e, key, 'idle')
+    return key
+
+
+def observe(e, key, status, **override):
+    s = e.s['sessions'][key]
+    e.observe(key, dict(binding=s['binding'], pane=s.get('pane'), pid=s.get('pid'),
+        start=s.get('start'), agent='agent-' + s['native'], ready=True, status=status, **override))
+
+
+def queue(tmp_path, records=()):
+    repo = tmp_path / 'queue'
+    (repo / 'docs').mkdir(parents=True, exist_ok=True)
+    (repo / 'docs/human-input.jsonl').write_text(''.join(json.dumps(r) + '\n' for r in records))
+    (repo / 'docs/TODO.jsonl').write_text('')
+    return repo
+
+
+def notice(e, tmp_path, key, identity='A', recipient='owner', **extra):
+    repo = tmp_path / 'queue'
+    path = repo / 'docs/human-input.jsonl'
+    records = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    runtime, native = key.split(':', 1)
+    record = dict(id=identity, type='ESCALATION', recipient=recipient, status='pending',
+                  runtime=runtime, session=native, rows=['row'], decision='Please inspect the result', **extra)
+    records.append(record)
+    queue(tmp_path, records)
+    e.read_queue(repo)
+    return str(repo) + '#' + identity
+
+
+def send(e, key, result='submitted'):
+    a = e.reserve(key)
+    assert a
+    assert e.dispatching(a['id'])
+    e.result(a['id'], dict(result=result))
+    return e.s['attempts'][a['id']]
+
+
+UNREADABLE = dict(windows=[], reason='cannot read')
+
+
+def test_single_writer_lock_and_restart_preserve_attempts(engine, tmp_path):
+    with pytest.raises(ValueError, match='another Supervisor'):
+        S.Supervisor(engine.directory)
+    key = session(engine)
+    n = notice(engine, tmp_path, key)
+    a = engine.reserve(key)
+    assert engine.dispatching(a['id'])
+    engine.close()
+    recovered = S.Supervisor(engine.directory, clock=engine.test_clock, processes=lambda: engine.test_table)
+    try:
+        assert recovered.s['attempts'][a['id']]['result'] == 'outcome_unknown'
+        assert recovered.s['notices'][n]['origin'] == key
+        assert recovered.s['sessions'][key]['response'] == 'unknown'
+        assert not recovered.s['deliveries'][a['delivery']]['confirmed']
+    finally:
+        recovered.close()
+    # fixture owns the replacement only to close it at teardown
+    engine.registry = S.Registry(engine.directory)
+    engine.lock = open(engine.directory / 'unused-test-lock', 'a')
+
+
+def test_runtime_queue_and_opener_are_distinct_identities(engine, tmp_path):
+    a = session(engine)
+    b = session(engine, 'codex', 'one', 20, 'pane-2')
+    engine.s['sessions'][b]['opener'] = a
+    n = notice(engine, tmp_path, b)
+    assert engine.reserve(a) is None
+    assert engine.reserve(b)['notice'] == n
+    other = tmp_path / 'other'
+    other.mkdir()
+    repo = queue(other, [dict(id='A', type='LANDING', status='pending', runtime='claude', session='one')])
+    engine.read_queue(repo)
+    assert len(engine.s['notices']) == 2
+    assert S.origin_of(dict(runtime='claude', session='one')) != S.origin_of(dict(runtime='codex', session='one'))
+
+
+def test_states_turn_end_and_background_work_are_independent(engine, tmp_path):
+    key = session(engine)
+    engine.register_work(dict(id='background', kind='background', origin=key, status='running'))
+    n = notice(engine, tmp_path, key)
+    for status in ('working', 'blocked', 'unknown'):
+        observe(engine, key, status)
+        assert engine.reserve(key) is None
+    observe(engine, key, 'done')
+    a = send(engine, key)
+    observe(engine, key, 'working')
+    for status in ('blocked', 'unknown'):
+        observe(engine, key, status)
+        assert a['phase'] == 'submitted'
+    observe(engine, key, 'done')
+    assert a['phase'] == 'ended'
+    assert engine.s['work']['background']['status'] == 'running'
+    del engine.test_table[10]
+    observe(engine, key, 'idle')
+    assert engine.s['sessions'][key]['liveness'] == 'closed'
+    assert engine.s['work']['background']['status'] == 'running'
+    assert not engine.s['notices'][n]['resolved']
+
+
+def test_bad_registration_and_old_binding_never_change_new_instance(engine):
+    key = session(engine)
+    before = copy.deepcopy(engine.s['sessions'][key])
+    engine.register(dict(runtime='claude', session_id='one', agent_id='child'), 12)
+    assert engine.s['sessions'][key] == before
+    engine.register(dict(runtime='claude', session_id='one', source='compact', pane='pane-1'), 12)
+    assert engine.s['sessions'][key]['response'] == 'waiting'
+    engine.observe(key, dict(binding=0, status='working'))
+    assert engine.s['sessions'][key]['response'] == 'waiting'
+    engine.test_table[10]['start'] = 'reused-pid'
+    engine.observe(key, dict(binding=1, status='idle'))
+    assert engine.s['sessions'][key]['liveness'] == 'closed'
+
+
+def test_migration_is_fixed_once_and_new_missing_origins_never_broadcast(engine, tmp_path):
+    key = session(engine)
+    repo = queue(tmp_path, [dict(id='legacy', type='LANDING', status='pending'),
+                           dict(id='old-claude', type='LANDING', session='one', status='pending')])
+    engine.read_queue(repo, legacy_writer=True, install=True)
+    assert engine.s['notices'][str(repo) + '#legacy']['legacy']
+    assert engine.s['notices'][str(repo) + '#old-claude']['origin'] == key
+    fixed = copy.deepcopy(engine.s['migrations'])
+    queue(tmp_path, [dict(id='new', type='LANDING', status='pending')])
+    engine.read_queue(repo, legacy_writer=True, install=True)
+    assert engine.s['migrations'] == fixed
+    assert not engine.s['notices'][str(repo) + '#new']['legacy']
+    later = tmp_path / 'later'
+    later.mkdir()
+    later_repo = queue(later, [dict(id='late', type='LANDING', status='pending')])
+    engine.read_queue(later_repo)
+    assert not engine.s['notices'][str(later_repo) + '#late']['legacy']
+
+
+def test_only_queue_answer_or_withdrawal_resolves_and_bad_reads_keep_last_state(engine, tmp_path):
+    key = session(engine)
+    n = notice(engine, tmp_path, key)
+    path = tmp_path / 'queue/docs/human-input.jsonl'
+    saved = path.read_text()
+    (path.parent / 'TODO.jsonl').write_text(json.dumps(dict(id='row', status='done')) + '\n')
+    engine.read_queue(path.parents[1])
+    assert engine.s['notices'][n]['stale_reason']
+    assert not engine.s['notices'][n]['resolved']
+    path.write_text('{')
+    engine.read_queue(path.parents[1])
+    assert not engine.s['notices'][n]['resolved']
+    path.unlink()
+    engine.read_queue(path.parents[1])
+    assert not engine.s['notices'][n]['resolved']
+    record = json.loads(saved)
+    record['status'] = 'withdrawn'
+    path.write_text(json.dumps(record))
+    engine.read_queue(path.parents[1])
+    assert engine.s['notices'][n]['resolved']
+
+
+@pytest.mark.parametrize('runtime,pid', [('claude', 10), ('codex', 20)])
+def test_show_alone_confirms_live_matching_peer_after_dispatch(engine, tmp_path, runtime, pid):
+    key = session(engine, runtime, 'one', pid)
+    n = notice(engine, tmp_path, key)
+    engine.show(n, pid)  # Before sending cannot confirm.
+    a = send(engine, key)
+    d = engine.s['deliveries'][a['delivery']]
+    assert not d['confirmed']
+    observe(engine, key, 'working')
+    assert not d['confirmed']
+    engine.show(n, None)  # Inbox use has no live chain.
+    assert not d['confirmed']
+    engine.show(n, 999)
+    assert not d['confirmed']
+    engine.test_table[pid]['start'] = 'other-start'
+    engine.show(n, pid)
+    assert not d['confirmed']
+    engine.test_table[pid]['start'] = 'runtime-1' if pid == 10 else 'runtime-2'
+    text = engine.show(n, 12 if runtime == 'claude' else pid)
+    assert 'Please inspect the result' in text
+    assert d['confirmed'] and not engine.s['notices'][n]['resolved']
+    assert engine.reserve(key) is None
+
+
+def test_serial_slot_survives_one_repeat_and_other_sessions_continue(engine, tmp_path):
+    key = session(engine)
+    n = notice(engine, tmp_path, key)
+    notice(engine, tmp_path, key, 'B')
+    a = send(engine, key)
+    observe(engine, key, 'working')
+    observe(engine, key, 'idle')
+    assert engine.reserve(key) is None
+    engine.finish_without_show(a['id'], UNREADABLE)
+    repeat = send(engine, key)
+    assert repeat['notice'] == n and repeat['text'] == a['text']
+    observe(engine, key, 'working')
+    observe(engine, key, 'idle')
+    engine.finish_without_show(repeat['id'], UNREADABLE)
+    assert engine.s['deliveries'][a['delivery']]['state'] == 'not_acted'
+    assert send(engine, key)['notice'].endswith('#B')
+    other = session(engine, 'codex', 'other', 20, 'pane-2')
+    notice(engine, tmp_path, other, 'C')
+    assert send(engine, other)['notice'].endswith('#C')
+
+
+def test_nothing_sent_frees_slot_and_new_notice_does_not_retry_old(engine, tmp_path):
+    key = session(engine)
+    notice(engine, tmp_path, key)
+    a = send(engine, key, 'nothing_sent')
+    assert not engine.s['deliveries'][a['delivery']]['slot']
+    for _ in range(3):
+        observe(engine, key, 'idle')
+        assert engine.reserve(key) is None
+    notice(engine, tmp_path, key, 'B')
+    assert send(engine, key)['notice'].endswith('#B')
+
+
+def test_wake_deadline_counts_only_watched_time_and_working_stops_it(engine, tmp_path):
+    key = session(engine)
+    notice(engine, tmp_path, key)
+    a = send(engine, key)
+    engine.test_clock.advance(600)
+    engine.tick()
+    assert a['watched'] == 0
+    for _ in range(60):
+        engine.test_clock.advance()
+        engine.tick()
+    assert a['phase'] == 'timed_out'
+    engine.finish_without_show(a['id'], UNREADABLE)
+    repeat = send(engine, key)
+    observe(engine, key, 'working')
+    for _ in range(100):
+        engine.test_clock.advance()
+        engine.tick()
+    assert repeat['phase'] == 'submitted'
+    assert not engine.s['sessions'][key].get('cannot_wake')
+
+
+@pytest.mark.parametrize('windows,expected', [
+    ([dict(used_percent=100, reset_at=2000)], 2000),
+    ([dict(used_percent=100, reset_at=None)], None),
+    ([dict(used_percent=None, reset_at=2000)], None),
+    ([dict(used_percent=99, reset_at=2000)], None),
+    ([], None),
+    ([dict(name='5h', used_percent=100, reset_at=2000), dict(name='weekly', used_percent=100, reset_at=3000)], 3000),
+    ([dict(used_percent=100, reset_at=2000), dict(used_percent=90, reset_at=9000)], 2000)])
+def test_usage_limit_requires_full_window_and_read_reset(windows, expected):
+    assert S.limit_reset(dict(windows=windows, limit_reached=True)) == expected
+
+
+def test_usage_limit_preserves_slot_and_repeat_budget(engine, tmp_path):
+    key = session(engine)
+    notice(engine, tmp_path, key)
+    notice(engine, tmp_path, key, 'B')
+    a = send(engine, key)
+    a['phase'] = 'timed_out'
+    engine.finish_without_show(a['id'], dict(windows=[dict(used_percent=100, reset_at=1100)]))
+    d = engine.s['deliveries'][a['delivery']]
+    assert d['slot'] and d['repeats'] == 0 and d['state'] == 'usage_limit'
+    assert engine.reserve(key) is None
+    engine.test_clock.advance(100)
+    retry = engine.reserve(key)
+    assert retry['notice'] == a['notice']
+    assert engine.usage('claude', dict(windows=[dict(used_percent=100, reset_at=1200)])) == 1200
+    engine.at_limit(engine.s['attempts'][retry['id']], 1200)
+    assert engine.reserve(key) is None
+    assert not any(f['kind'] == 'wake' and f['active'] for f in engine.s['faults'].values())
+
+
+def test_backup_reservation_is_distinct_deduplicated_and_uses_same_text(engine, tmp_path):
+    key = session(engine)
+    n = notice(engine, tmp_path, key)
+    a = send(engine, key)
+    backup = engine.handle(dict(op='backup', repository=str(tmp_path / 'queue'), event_id='prompt-1'), 12)
+    assert backup['text'] == a['text']
+    assert engine.handle(dict(op='backup', repository=str(tmp_path / 'queue'), event_id='prompt-1'), 12)['duplicate']
+    engine.handle(dict(op='printed', attempt=backup['attempt']), 12)
+    observe(engine, key, 'working')
+    engine.show(n, 12)
+    assert engine.s['deliveries'][a['delivery']]['confirmed']
+
+
+def test_routes_waiter_lock_and_handoff_text(engine, tmp_path):
+    key = session(engine, worker=False)
+    n = notice(engine, tmp_path, key)
+    assert engine.route(engine.s['sessions'][key]) == 'waiter'
+    assert engine.reserve(key) is None
+    assert engine.s['sessions'][key]['cannot_wake']
+    lock_path = S.addressed_path(engine.directory, key, '.lock')
+    lock_path.parent.mkdir(exist_ok=True)
+    with lock_path.open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        engine.check_waiter(engine.s['sessions'][key])
+        a = engine.reserve(key)
+        assert a['route'] == 'waiter'
+        result = asyncio.run(S.Resident(engine).wake(a))
+        assert result['result'] == 'submitted'
+        assert S.addressed_path(engine.directory, key, '.notice').read_text() == a['text']
+    text = a['text']
+    for word in ('Supervisor', 'This session admitted', n, 'ESCALATION', 'recipient: owner',
+                 'In this turn', 'show', 'If it arrives inside', 'not an error'):
+        assert word in text
+    legacy = dict(engine.s['notices'][n], origin=None)
+    assert 'This session admitted' not in S.handoff(legacy, key)
+
+
+def test_usage_and_queue_builders_are_unchecked_without_changing_checked_api(monkeypatch):
+    from harness.supervisor.wake_codex import client
+    c = client()
+    def refused(*a, **k):
+        raise c.CodexOpsError('version', 'unadmitted build')
+    monkeypatch.setattr(c, 'check_version', refused)
+    assert c.queue_argv_unchecked('thread', 'text') == ['codex', 'queue', '--thread', 'thread', '--message', 'text']
+    assert c.usage_argv_unchecked() == ['codex', 'app-server']
+    with pytest.raises(c.CodexOpsError):
+        c.queue_argv('thread', 'text')
+    with pytest.raises(c.CodexOpsError):
+        c.queue_argv_unchecked('', 'text')
+
+
+def test_usage_parsers_and_cost_fault(engine):
+    from harness.supervisor import usage_claude, usage_codex
+    assert usage_claude.parse('100% used resets 2030-01-01T00:00:00Z')['windows'][0]['used_percent'] == 100
+    windows = usage_codex.parse({'rateLimits': {'primary': {'usedPercent': 100, 'resetsAt': 2000}}})['windows']
+    assert S.limit_reset(dict(windows=windows)) == 2000
+    assert engine.usage('claude', dict(windows=windows, num_turns=1, cost=.01)) is None
+    assert any(f['kind'] == 'usage-part' and f['active'] for f in engine.s['faults'].values())
+
+
+def test_hook_manifest_has_only_registration_waiter_and_backup(monkeypatch, tmp_path):
+    import tomllib
+    hooks = tomllib.loads((ROOT / 'harness/config/hooks.toml').read_text())['hooks']
+    signal = next(h for h in hooks if h['id'] == 'supervisor-signal')
+    assert signal['claude_events'] == signal['codex_events'] == ['SessionStart']
+    waiter = next(h for h in hooks if h['id'] == 'supervisor-waiter')
+    assert waiter['claude_events'] == ['SessionStart', 'Stop'] and waiter['asyncRewake']
+    assert not waiter['codex_events'] and waiter['default_timeout'] > 86400
+    spec = importlib.util.spec_from_file_location('supervisor_renderer', ROOT / 'scripts/render_harness.py')
+    renderer = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = renderer
+    spec.loader.exec_module(renderer)
+    context = renderer.machine_context(None)
+    claude, codex = renderer.render_hooks(context)
+    assert any(h.get('asyncRewake') for group in claude['hooks']['Stop'] for h in group['hooks'])
+    assert all('supervisor_signal.py' not in h['command'] for event, groups in codex['hooks'].items()
+               if event != 'SessionStart' for group in groups for h in group['hooks'])
+    real_load = renderer.load_toml
+    def altered(path):
+        data = real_load(path)
+        if path.name == 'hooks.toml':
+            data['hooks'] = [dict(waiter, codex_events=['Stop'])]
+        return data
+    monkeypatch.setattr(renderer, 'load_toml', altered)
+    with pytest.raises(ValueError, match='asyncRewake'):
+        renderer.render_hooks(context)
+
+
+def test_progress_heartbeat_and_worker_verdicts(engine, tmp_path):
+    status, report = tmp_path / 'status', tmp_path / 'report'
+    status.write_text('activity: unit 1\nheartbeat: 1\n')
+    report.write_text('one unit')
+    work = dict(id='lane', kind='lane', status='running', status_file=str(status), report=str(report))
+    resident = S.Resident(engine)
+    resident.read_work(work)
+    first = work['progress_at']
+    engine.test_clock.advance(901)
+    status.write_text('activity: unit 1\nheartbeat: 2\n')
+    resident.read_work(work)
+    assert work['heartbeat'] == 'heartbeat: 2' and work['progress_at'] == first and work['stalled_suspect']
+    report.write_text('two units')
+    resident.read_work(work)
+    assert not work['stalled_suspect']
+    work.update(kind='worker', stalled_suspect=False, infrastructure_hold=True)
+    engine.test_clock.advance(901)
+    resident.read_work(work)
+    assert not work['stalled_suspect'] and work['infrastructure_hold']
+
+
+def test_launch_tokens_join_only_their_verified_session(engine):
+    opener = session(engine)
+    token = engine.handle(dict(op='launch', record=dict(name='child')), 12)['token']
+    engine.handle(dict(op='launch_target', token=token, target=dict(pane='new-pane', tab='tab')), 12)
+    engine.test_table[30] = dict(pid=30, parent=1, start='new', name='claude')
+    foreign = engine.register(dict(runtime='claude', session_id='new', token=token, pane='wrong'), 30)
+    assert 'ignored' in foreign and not engine.s['launches'][token].get('session')
+    joined = engine.register(dict(runtime='claude', session_id='new', token=token, pane='new-pane'), 30)
+    assert joined['session'] == 'claude:new' and not engine.s['launches'][token].get('session')
+    observe(engine, 'claude:new', 'idle')
+    assert engine.s['sessions']['claude:new']['opener'] == opener
+    reused = engine.register(dict(runtime='claude', session_id='foreign', token=token, pane='new-pane'), 30)
+    assert 'ignored' in reused and 'claude:foreign' not in engine.s['sessions']
+    missing = engine.handle(dict(op='launch', record={}), 12)['token']
+    assert missing in S.audit_sections(engine.s, engine.directory)['incomplete_launches']
+
+
+def test_new_binding_cannot_receive_old_result_or_reused_worker_pane(engine, tmp_path):
+    key = session(engine)
+    notice(engine, tmp_path, key)
+    attempt = send(engine, key)
+    engine.test_table[10]['start'] = 'new-generation'
+    engine.register(dict(runtime='claude', session_id='one', pane='pane-1'), 12)
+    new = copy.deepcopy(engine.s['sessions'][key])
+    engine.result(attempt['id'], dict(result='nothing_sent', reason='late failure'))
+    assert engine.s['sessions'][key] == new
+    assert attempt['phase'] == 'old_binding'
+    engine.test_table[30] = dict(pid=30, parent=1, start='other-runtime', name='claude')
+    engine.register(dict(runtime='claude', session_id='different', pane='pane-1'), 30)
+    assert engine.s['sessions']['claude:different'].get('worker') is None
+
+
+def test_confirmation_of_one_key_never_confirms_unsent_other_key(engine, tmp_path):
+    key = session(engine)
+    a_key = notice(engine, tmp_path, key)
+    b_key = notice(engine, tmp_path, key, 'B')
+    attempt = send(engine, key)
+    engine.show(b_key, 12)
+    assert not any(d['confirmed'] for d in engine.s['deliveries'].values())
+    engine.show(a_key, 20)
+    assert not engine.s['deliveries'][attempt['delivery']]['confirmed']
+    engine.show(a_key, 12)
+    assert engine.s['deliveries'][attempt['delivery']]['confirmed']
+
+
+def test_same_idle_never_retries_but_return_from_blocked_is_a_trigger(engine, tmp_path):
+    key = session(engine)
+    notice(engine, tmp_path, key)
+    attempt = send(engine, key, 'nothing_sent')
+    for _ in range(3):
+        observe(engine, key, 'idle')
+        assert engine.reserve(key) is None
+    observe(engine, key, 'blocked')
+    observe(engine, key, 'idle')
+    assert engine.reserve(key)['notice'] == attempt['notice']
+    assert engine.reserve(key) is None
+
+
+def test_repeat_wake_fault_gets_no_more_repeat_and_late_working_clears_fault(engine, tmp_path):
+    key = session(engine)
+    notice(engine, tmp_path, key)
+    first = send(engine, key)
+    first['phase'] = 'timed_out'
+    engine.finish_without_show(first['id'], UNREADABLE)
+    second = send(engine, key)
+    second['phase'] = 'timed_out'
+    engine.finish_without_show(second['id'], UNREADABLE)
+    assert engine.reserve(key) is None
+    assert engine.s['sessions'][key]['cannot_wake']
+    observe(engine, key, 'working')
+    assert not engine.s['sessions'][key].get('cannot_wake')
+
+
+def test_durable_registration_and_show_inbox_recovery_never_forges_confirmation(engine, tmp_path):
+    key = session(engine)
+    n = notice(engine, tmp_path, key)
+    attempt = send(engine, key)
+    S.submit(dict(op='show', key=n, event_id='offline-show'), engine.directory)
+    S.Resident(engine, dict(run_roots=[])).read_files()
+    assert not engine.s['deliveries'][attempt['delivery']]['confirmed']
+    assert engine.s['show_uses'][-1]['process_chain_walked'] is False
+    assert not list((engine.directory / 'inbox').glob('*.json'))
+
+
+def test_parts_receive_usage_before_each_wake_and_never_switch_routes(engine, tmp_path):
+    key = session(engine)
+    notice(engine, tmp_path, key)
+    resident = S.Resident(engine)
+    called = []
+    async def usage(runtime):
+        called.append('usage')
+        return dict(windows=[])
+    async def wake(attempt):
+        called.append(attempt['route'])
+        return dict(result='nothing_sent', reason='unsupported')
+    resident.usage, resident.wake = usage, wake
+    attempt = engine.reserve(key)
+    asyncio.run(resident.dispatch(attempt))
+    assert called == ['usage', 'herdr']
+    assert engine.reserve(key) is None
+    # A full usage window prevents all outside sends and retains the slot.
+    engine.trigger(key, 'route-return-1')
+    async def full(runtime):
+        called.append('usage-full')
+        return dict(windows=[dict(used_percent=100, reset_at=2000)])
+    resident.usage = full
+    asyncio.run(resident.dispatch(engine.reserve(key)))
+    assert called[-1] == 'usage-full' and len(called) == 3
+    assert next(iter(engine.s['deliveries'].values()))['slot']
+
+
+def test_waiter_consumes_only_its_address_and_duplicate_waiter_exits(engine, tmp_path):
+    key = session(engine, worker=False)
+    lock_path = S.addressed_path(engine.directory, key, '.lock')
+    lock_path.parent.mkdir(exist_ok=True)
+    script = ROOT / 'harness/hooks/supervisor_waiter.py'
+    env = dict(os.environ, AGENT_SUPERVISOR_STATE_DIR=str(engine.directory))
+    with lock_path.open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        result = subprocess.run([sys.executable, str(script)], input=json.dumps(dict(session_id='one')),
+                                capture_output=True, text=True, env=env, timeout=5)
+        assert result.returncode == 0 and not result.stdout and not result.stderr
+    other = S.addressed_path(engine.directory, 'claude:other', '.notice')
+    other.write_text('other only')
+    own = S.addressed_path(engine.directory, key, '.notice')
+    own.write_text('own request')
+    result = subprocess.run([sys.executable, str(script)], input=json.dumps(dict(session_id='one')),
+                            capture_output=True, text=True, env=env, timeout=5)
+    assert result.returncode == 2 and result.stderr.strip() == 'own request'
+    assert other.read_text() == 'other only' and not own.exists()
+
+
+def test_resolved_notice_cancels_reserved_dispatch(engine, tmp_path):
+    """A queue answer arriving during the usage read must prevent a send."""
+    key = session(engine)
+    n = notice(engine, tmp_path, key)
+    attempt = engine.reserve(key)
+    path = tmp_path / 'queue/docs/human-input.jsonl'
+    record = json.loads(path.read_text())
+    record['status'] = 'answered'
+    path.write_text(json.dumps(record))
+    engine.read_queue(path.parents[1])
+    assert not engine.dispatching(attempt['id'])
+    assert engine.s['notices'][n]['resolved']
+    assert not engine.s['deliveries'][attempt['delivery']]['slot']
+
+
+def test_backup_confirmation_does_not_heal_failed_routine_route(engine, tmp_path):
+    key = session(engine)
+    n = notice(engine, tmp_path, key)
+    first = send(engine, key)
+    first['phase'] = 'timed_out'
+    engine.finish_without_show(first['id'], UNREADABLE)
+    backup = engine.handle(dict(op='backup', repository=str(tmp_path / 'queue'), event_id='owner-input'), 12)
+    engine.handle(dict(op='printed', attempt=backup['attempt']), 12)
+    # Reloaded JSON object key order must not decide which handoff was latest.
+    engine.s['attempts'] = dict(reversed(list(engine.s['attempts'].items())))
+    observe(engine, key, 'working')
+    engine.show(n, 12)
+    assert engine.s['deliveries'][first['delivery']]['confirmed']
+    assert engine.s['sessions'][key].get('cannot_wake') == 'wake fault'
+
+
+def test_content_notifications_watch_existing_files_and_replacements(tmp_path):
+    if not hasattr(S.select, 'kqueue'):
+        pytest.skip('vnode content notifications require macOS')
+    import threading
+    changed = threading.Event()
+    path = tmp_path / 'queue.jsonl'
+    path.write_text('first')
+    watcher = S.FileNotifications(changed.set)
+    try:
+        watcher.watch([path])
+        deadline = time.monotonic() + 3
+        while str(path) not in watcher.descriptors and time.monotonic() < deadline:
+            time.sleep(.02)
+        assert str(path) in watcher.descriptors, 'watch the file itself, as well as its directory'
+        changed.clear()
+        path.write_text('second')
+        assert changed.wait(2), 'an in-place content write must notify immediately'
+        changed.clear()
+        replacement = tmp_path / 'replacement'
+        replacement.write_text('third')
+        replacement.replace(path)
+        assert changed.wait(2)
+        time.sleep(.4)
+        changed.clear()
+        path.write_text('fourth')
+        assert changed.wait(2), 're-arm the content watch after atomic replacement'
+    finally:
+        watcher.close()
+
+
+def test_closed_binding_ends_handoff_without_later_timeout_or_repeat(engine, tmp_path):
+    key = session(engine)
+    notice(engine, tmp_path, key)
+    attempt = send(engine, key)
+    del engine.test_table[10]
+    observe(engine, key, 'unknown')
+    assert attempt['phase'] == 'closed_origin'
+    delivery = engine.s['deliveries'][attempt['delivery']]
+    assert not delivery['slot'] and delivery.get('active') is None
+    for _ in range(61):
+        engine.test_clock.advance()
+        engine.tick()
+    assert attempt['phase'] == 'closed_origin' and delivery['repeats'] == 0
+    assert S.audit_sections(engine.s, engine.directory)['closed_origins']
+
+
+def test_unreadable_process_identity_is_unknown_instead_of_closed(engine):
+    key = session(engine)
+    engine.test_table[10]['start'] = None
+    observe(engine, key, 'idle')
+    assert engine.s['sessions'][key]['liveness'] == 'unknown'
+    assert engine.s['sessions'][key]['response'] == 'unknown'

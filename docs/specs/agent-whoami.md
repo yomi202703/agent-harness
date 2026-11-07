@@ -339,3 +339,4 @@ Written by `scripts/todo_v3.py admit`.
 
 Linked as Next step of t-ah-20261103-150258 on readmission: A herdr worker asks the Supervisor who it is
 
+- 2026-11-07: Added the read-only whoami IPC query using kernel peer ancestry and the current runtime pid/start binding; it reports recorded worker metadata and labelled session links, and fails without a verified caller. Round role and round numbers flow through spawn into the run ledger; the global discovery bullet was rendered. Acceptance: 12 passed. No brief identity headers were added.

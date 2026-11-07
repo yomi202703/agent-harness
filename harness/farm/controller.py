@@ -24,6 +24,8 @@ import todo_v3 as V
 sys.path.insert(0, str(HERE.parents[1] / "skills/herdr-ops/scripts"))
 import _common as H
 import _reports as P
+sys.path.insert(0, str(HERE.parents[1]))
+from harness.supervisor.supervisor import caller_identity, origin_of, rpc
 
 LANE = re.compile(r"[a-z0-9]+(?:[-.][a-z0-9]+)*\Z")
 RUNTIME = Path("_dev/farm/controller")
@@ -79,17 +81,24 @@ def detach(root: Path, command: str = "run", *args: str):
         return
     # The shell execs Python, so $$ is the child's pid: its output and its own
     # log share the one file Spec item 1 names.
-    script = 'export FARM_CONTROLLER_LOG="$0$$.log"; exec "$@" >>"$FARM_CONTROLLER_LOG" 2>&1'
-    subprocess.Popen(["/bin/sh", "-c", script, log_stem(root, command), sys.executable, str(path), command, *args],
-                     cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+    script = 'read -r supervisor_gate || exit 1; export FARM_CONTROLLER_LOG="$0$$.log"; exec "$@" >>"$FARM_CONTROLLER_LOG" 2>&1'
+    child = subprocess.Popen(["/bin/sh", "-c", script, log_stem(root, command), sys.executable, str(path), command, *args],
+                     cwd=root, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+    try:
+        rpc(dict(op='controller_child', pid=child.pid, repository=str(root), ticket=os.environ.get('FARM_CONTROLLER_REQUEST')))
+        child.stdin.write(b'registered\n')
+        child.stdin.flush()
+    finally:
+        # On registration failure EOF makes the gated shell exit before exec.
+        child.stdin.close()
 
 
 def trigger(repo: Path):
     # The caller's own work is already done; a failed trigger must not undo its exit status.
     try:
         detach(main_root(repo))
-    except (V.V3Error, OSError) as exc:
+    except (V.V3Error, OSError, ValueError) as exc:
         print(f"controller: run not triggered: {exc}", file=sys.stderr)
 
 
@@ -131,7 +140,13 @@ def recorded_answer(stdout):
 
 def session_matches(item):
     """Unassigned legacy records remain visible to every caller."""
-    return not item.get("session") or item["session"] == os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if not item.get("session"):
+        return True
+    try:
+        identity = rpc(dict(op='controller_identity', ticket=os.environ.get('FARM_CONTROLLER_REQUEST')))
+    except (OSError, ValueError):
+        return False
+    return origin_of(item) == identity['key']
 
 
 @contextmanager
@@ -208,6 +223,8 @@ class Controller:
                 records.append(item)
             if source.get("session"):
                 item["session"] = source["session"]
+                if source.get("runtime"):
+                    item["runtime"] = source["runtime"]
             V.atomic_write(self.root / V.INPUTS, "".join(json.dumps(i, ensure_ascii=False) + "\n"
                                                         for i in records))
             try:
@@ -383,6 +400,14 @@ class Controller:
                                   stdout=opened.stdout, stderr=opened.stderr))
                     return
                 entry = next(r for r in self.registry() if r["lane"] == lane)
+            source = self.queue_row(row)
+            origin = origin_of(source)
+            if not origin:
+                raise ValueError("lane has no runtime-qualified origin")
+            # A failed registry transaction prevents the driver from starting.
+            rpc(dict(op="work", record=dict(id="lane:" + lane, kind="lane", lane=lane,
+                repository=str(self.root), origin=origin, status="running",
+                status_path=str(self.directory / f"{lane}.json"))))
             state.update(state="running", base=entry["base_commit"],
                          round_dir=str(self.root / "_dev/farm/rounds" / lane), offset=0, continued=False)
             self.save(lane, state)
@@ -463,8 +488,10 @@ class Controller:
         # A shared flag loses the caller when a different session owns the
         # lock. Publish each request before trying the lock, and retain the
         # session and herdr context for the pass that eventually consumes it.
-        V.atomic_write(requests / f"{uuid.uuid4().hex}.json", json.dumps({
-            name: os.environ.get(name) for name in ("CLAUDE_CODE_SESSION_ID", "HERDR_ENV")}))
+        request = {name: os.environ.get(name) for name in ("CLAUDE_CODE_SESSION_ID", "HERDR_ENV")}
+        request['FARM_CONTROLLER_REQUEST'] = rpc(dict(op='controller_request',
+            ticket=os.environ.get('FARM_CONTROLLER_REQUEST')))['ticket']
+        V.atomic_write(requests / f"{uuid.uuid4().hex}.json", json.dumps(request))
         failure = None
         while True:
             with lock(common / "farm-controller.lock") as free:
@@ -928,18 +955,16 @@ class Controller:
         detach(self.root)
 
     def wait(self):
-        def pending():
-            return [i for i in V.input_records(self.root) if i.get("status") == "pending"
-                    and i.get("type") in ("ESCALATION", "LANDING") and session_matches(i)]
-        seen = {i["id"] for i in pending()}
-        V.atomic_write(self.directory / "wait-seen.txt", json.dumps(sorted(seen)) + "\n")
+        # Each wait is a backup attempt in the same delivery ledger as hooks.
+        # It neither consumes another session's notices nor confirms stdout.
+        caller_identity()  # Refuse before waiting when there is no live binding.
         while True:
-            time.sleep(30)
-            new = [i for i in pending() if i["id"] not in seen]
-            if new:
-                for item in new:
-                    print(json.dumps(item, ensure_ascii=False), flush=True)
+            result = rpc(dict(op="backup", repository=str(self.root), event_id=uuid.uuid4().hex))
+            if result.get("text"):
+                print(result["text"], flush=True)
+                rpc(dict(op="printed", attempt=result["attempt"]))
                 return
+            time.sleep(1)
 
 
 def main(argv=None):

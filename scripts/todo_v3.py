@@ -7,6 +7,10 @@ Validation checks the stored queue. --root makes copied-queue rehearsals explici
 """
 from __future__ import annotations
 
+import sys as _supervisor_sys
+from pathlib import Path as _SupervisorPath
+_supervisor_sys.path.insert(0, str(_SupervisorPath(__file__).resolve().parents[1]))
+
 import argparse
 from collections import Counter
 from contextlib import contextmanager
@@ -32,7 +36,7 @@ CONSOLIDATED_SPEC = "docs/specs/todo-reconciliation-v02.md"
 INPUTS = "docs/human-input.jsonl"
 FAILURE_RECORDS = "docs/failures/f-*.md"
 FIELDS = {"id", "spec", "status", "p", "depends_on", "reason"}
-OPTIONAL_FIELDS = {"session", "hold", "owner_words", "owner_date"}
+OPTIONAL_FIELDS = {"runtime", "session", "hold", "owner_words", "owner_date"}
 # `idea` is a row with no Spec yet: the owner's verbatim words and their date,
 # never handed to a lane. Owner, 2026-11-07: 「todoってstatusがまだ構想段階なら
 # specなしでも受け入れるんじゃないの？……statusを追加するべきだと思う。」
@@ -687,6 +691,8 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
         seen[identity] = row
         if "session" in row and (not isinstance(row["session"], str) or not row["session"].strip()):
             raise V3Error(f"{identity}: session must be a nonempty string")
+        if "runtime" in row and (row["runtime"] not in {"claude", "codex"} or not row.get("session")):
+            raise V3Error(f"{identity}: runtime needs a supported runtime and session")
         if "hold" in row and type(row["hold"]) is not bool:
             raise V3Error(f"{identity}: hold must be a boolean")
         if not isinstance(row["status"], str) or row["status"] not in STATUSES:
@@ -1734,6 +1740,10 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
         previous = inputs.read_bytes() if inputs.exists() else None
         item = dict(rows=sorted(set(identities)), type=kind, recipient="owner", decision=decision,
                     recommendation=recommendation, evidence=evidence, status="pending")
+        origins = {(r.get("runtime"), r.get("session")) for r in rows if r["id"] in identities}
+        if len(origins) != 1 or not all(next(iter(origins))):
+            raise V3Error("request rows must have one runtime-qualified origin")
+        item["runtime"], item["session"] = next(iter(origins))
         item["id"] = hashlib.sha256(json.dumps(item, sort_keys=True).encode()).hexdigest()[:20]
         existing = next((r for r in records if r.get("id") == item["id"]), None)
         if existing and existing.get("status") == "answered":
@@ -2096,6 +2106,13 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     in place, so adopting an idea makes no second row (section 3.7)."""
     if not why.strip():
         raise V3Error("admission requires a reason")
+    # The resident checks the live peer's ancestry; inherited session variables
+    # cannot attribute a new row to another conversation.
+    try:
+        from harness.supervisor.supervisor import caller_identity
+        admitting = caller_identity()
+    except (OSError, ValueError) as error:
+        raise V3Error(f"cannot establish admitting session: {error}") from error
     normal_path(path, spec=True)
     # Refuse before even creating the queue lock. Recheck under the lock in
     # case another controller changed which Specs are registered meanwhile.
@@ -2227,8 +2244,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         # The adopting session, as for a new row: the controller starts an
         # assigned row only in its own session (section 3.2).
         row.pop("session", None)
-        if session := os.environ.get("CLAUDE_CODE_SESSION_ID"):
-            row["session"] = session
+        row.update(session=admitting["session"], runtime=admitting["runtime"])
         if hold:
             row["hold"] = True
         rows = [r for r in rows if r is not idea]

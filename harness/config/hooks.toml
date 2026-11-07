@@ -1,6 +1,6 @@
 version = 1
 
-# Surface new requests once per checkout and stale requests on each owner turn.
+# Backup for requests reserved by the resident Supervisor.
 [[hooks]]
 id = "human-input-stale"
 script = "harness/hooks/human_input_stale.py"
@@ -258,3 +258,21 @@ default_timeout = 30
 [hooks.matchers]
 PreToolUse = "Skill"
 ConfigChange = "user_settings|project_settings|local_settings"
+
+# Registration reports facts only; delivery and turn state belong to the resident.
+[[hooks]]
+id = "supervisor-signal"
+script = "harness/hooks/supervisor_signal.py"
+claude_events = ["SessionStart"]
+codex_events = ["SessionStart"]
+args = ["{surface}"]
+default_timeout = 5
+
+# One addressed-file waiter per session, rearmed after each response.
+[[hooks]]
+id = "supervisor-waiter"
+script = "harness/hooks/supervisor_waiter.py"
+claude_events = ["SessionStart", "Stop"]
+codex_events = []
+asyncRewake = true
+default_timeout = 2147483

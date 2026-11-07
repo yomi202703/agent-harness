@@ -56,6 +56,7 @@ def test_an_idea_row_is_accepted_and_never_ready(tmp_path, monkeypatch):
     import todo_v3
     import check_todo
     monkeypatch.delenv('CLAUDE_CODE_SESSION_ID', raising=False)
+    existing_ideas = {r['id'] for r in queue(clone) if r['status'] == 'idea'}
     transcript = transcript_file(
         tmp_path,
         human(f'これはTODOとして残して。{WORDS}'),
@@ -66,7 +67,7 @@ def test_an_idea_row_is_accepted_and_never_ready(tmp_path, monkeypatch):
     for words in ('agent-written words', 'a summary', 'not owner', 'invented'):
         with pytest.raises(todo_v3.V3Error, match='verbatim'):
             todo_v3.idea(clone, transcript, words=words)
-    assert not any(r['status'] == 'idea' for r in queue(clone))
+    assert {r['id'] for r in queue(clone) if r['status'] == 'idea'} == existing_ideas
     row = todo_v3.idea(clone, transcript, words=WORDS)
     assert {k: row[k] for k in ('spec', 'status', 'owner_words', 'owner_date')} == {
         'spec': None, 'status': 'idea', 'owner_words': WORDS,
@@ -100,6 +101,11 @@ def test_an_idea_row_is_accepted_and_never_ready(tmp_path, monkeypatch):
 def test_an_adopted_idea_row_becomes_open_with_its_spec_and_a_dropped_one_keeps_none(tmp_path, monkeypatch):
     clone = clone_of_root(tmp_path)
     import todo_v3
+    from harness.supervisor import supervisor
+    # This guard exercises idea adoption; the live peer check has its own
+    # resident integration guard. Supply that external service's answer here.
+    monkeypatch.setattr(supervisor, 'caller_identity', lambda: {
+        'runtime': 'codex', 'session': 'idea-fixture', 'key': 'codex:idea-fixture'})
     monkeypatch.delenv('CLAUDE_CODE_SESSION_ID', raising=False)
     monkeypatch.setattr(todo_v3, 'trigger_controller', lambda root: None)
     transcript = transcript_file(tmp_path, human(WORDS), human('もう一つ'))

@@ -1711,3 +1711,4 @@ Derived by `scripts/todo_v3.py admit`.
 
 Owned paths re-derived on readmission: A resident Supervisor that watches agents through herdr and delivers each notice to its origin session
 
+- 2026-11-07: Implemented the resident SQLite registry, durable fact inbox, herdr observation and recovery, origin-only delivery, serialized handoffs and usage holds, runtime wake and usage parts, registration and backup hooks, start-path registration, launchd template and audit/show commands. Acceptance: 46 passed with the isolated launchd bootstrap/crash/restart check enabled; final unit rerun: 38 passed. Real idle runtime wakes and logout/login were not tested. The production job is not installed by this lane. Focused failure records: f-ah-20261107-153626, -153627, -153628, -153854 and -153855. New guards have RED/GREEN evidence in tests/EVIDENCE.jsonl.
