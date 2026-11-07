@@ -494,3 +494,7 @@ Round 8: an item closed without an answer no longer counts as an answer of
 neither word, because Finished 7 restores the row only on owner words; two such
 items keep the hold with no third item. A `drop` answer applied in a pass now
 stops that pass from asking about the same replaced row for another pair.
+
+Round 9: a re-ask answered with neither word restores the row only when the
+first item was also answered with neither word; after an unanswered first item
+it keeps the hold with no third item.
