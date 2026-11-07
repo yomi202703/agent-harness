@@ -509,3 +509,8 @@ Round 11: only owner words release the hold, as Finished 7 says. A re-ask
 answered with neither `drop` nor `戻す` returns the row to normal. A re-ask
 closed without an answer changes no row and keeps the hold, with no third item.
 This withdraws the round 10 release of unanswered closes.
+
+Round 12: the owner answered 「元に戻す」 to whether a re-ask closed without an
+answer keeps the hold, so it returns the row to normal as in round 10; the
+round 11 hold guard is retired. `controller.py answer` refuses `--text` on a
+replacement question, so only the owner's words act on it.
