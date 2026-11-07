@@ -625,7 +625,10 @@ class Supervisor:
                 origin = origin_of(record)
                 legacy = record['id'] in migration['ids']
                 reason = None
-                if not origin and record.get('session') and legacy and migration['legacy_writer']:
+                # Only a session with no runtime came from the old writer (item 6);
+                # an invalid runtime is an invalid origin, never Claude Code.
+                if (not origin and record.get('session') and not (record.get('runtime') or record.get('provider'))
+                        and legacy and migration['legacy_writer']):
                     origin = session_key('claude', record['session'])
                     reason = 'legacy writer used CLAUDE_CODE_SESSION_ID'
                 broadcast = legacy and not record.get('session')
@@ -649,7 +652,7 @@ class Supervisor:
                 if notice['resolved']:
                     for delivery in self.s['deliveries'].values():
                         if delivery['notice'] == key:
-                            delivery.update(slot=False, state='resolved', eligible=False)
+                            delivery.update(slot=False, state='resolved', eligible=False, reset_at=None)
             self.fault(repository, 'queue')
             self.registry.save()
 
@@ -870,7 +873,8 @@ class Supervisor:
                     # is evidence that that route has recovered.
                     latest = matching[-1]
                     routine_reaction = not latest['backup']
-                    delivery.update(confirmed=True, evidence=evidence, state='confirmed', slot=False, active=None)
+                    delivery.update(confirmed=True, evidence=evidence, state='confirmed', slot=False, active=None,
+                                    reset_at=None)
                     for attempt in matching:
                         attempt.update(phase='confirmed', evidence=evidence)
                     if routine_reaction:
@@ -1347,6 +1351,12 @@ class Resident:
     async def reset_delivery(self, delivery):
         e = self.engine
         try:
+            if delivery['confirmed'] or e.s['notices'][delivery['notice']]['resolved']:
+                # A reset time is only a trigger to try again (item 10); a
+                # settled notice has nothing left to try.
+                delivery.update(reset_at=None)
+                e.registry.save()
+                return
             runtime = e.s['sessions'][delivery['session']]['runtime']
             reset = e.usage(runtime, await self.usage(runtime))
             if reset is not None:
