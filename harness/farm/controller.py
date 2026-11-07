@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE.parents[1] / "skills/herdr-ops/scripts"))
 import _common as H
 import _reports as P
 sys.path.insert(0, str(HERE.parents[1]))
-from harness.supervisor.supervisor import caller_identity, origin_of, rpc
+from harness.supervisor.supervisor import caller_identity, origin_of, rpc, session_key
 
 LANE = re.compile(r"[a-z0-9]+(?:[-.][a-z0-9]+)*\Z")
 RUNTIME = Path("_dev/farm/controller")
@@ -138,6 +138,14 @@ def recorded_answer(stdout):
     return failure.get("code") == "delivery_unconfirmed" and bool(record) and Path(record).expanduser().is_file()
 
 
+def row_origin(row):
+    """A row's origin; a session-only row came from the old admit, which read
+    only CLAUDE_CODE_SESSION_ID, so its runtime is Claude Code (Spec item 6)."""
+    if row.get("session") and not (row.get("runtime") or row.get("provider")):
+        return session_key("claude", row["session"])
+    return origin_of(row)
+
+
 def session_matches(item):
     """Unassigned legacy records remain visible to every caller."""
     if not item.get("session"):
@@ -146,7 +154,7 @@ def session_matches(item):
         identity = rpc(dict(op='controller_identity', ticket=os.environ.get('FARM_CONTROLLER_REQUEST')))
     except (OSError, ValueError):
         return False
-    return origin_of(item) == identity['key']
+    return row_origin(item) == identity['key']
 
 
 @contextmanager
@@ -401,7 +409,7 @@ class Controller:
                     return
                 entry = next(r for r in self.registry() if r["lane"] == lane)
             source = self.queue_row(row)
-            origin = origin_of(source)
+            origin = row_origin(source)
             if not origin:
                 raise ValueError("lane has no runtime-qualified origin")
             # A failed registry transaction prevents the driver from starting.
