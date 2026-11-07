@@ -1075,7 +1075,7 @@ def test_a_worker_stopped_by_an_api_error_is_an_outage_not_a_stall(monkeypatch, 
 
 
 def test_a_recorded_dispatch_on_a_cleaned_ledger_is_refused_as_the_cleaned_ledger(monkeypatch, tmp_path):
-    """G2: a cleaned ledger refuses every spawn as report_in_use, as refusals.md and recipes.md say."""
+    """G2: a cleaned ledger refuses every spawn as report_in_use, as spawn.py's ERROR line says."""
     path = tmp_path / 'run' / 'ledger.json'
 
     class Interrupted(BaseException):
