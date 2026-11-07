@@ -584,6 +584,9 @@ class Supervisor:
             and not self.s['notices'][d['notice']]['resolved'] and d['state'] not in {'not_acted', 'closed_origin', 'resolved'}]
         choices.sort(key=lambda d: (self.s['notices'][d['notice']]['detected'], d['notice']))
         if not backup_event:
+            # A legacy record without origin is shown to a session reading the
+            # queue, never woken for (item 6): routine routes serve origins only.
+            choices = [d for d in choices if self.s['notices'][d['notice']].get('origin') == key]
             slots = [d for d in choices if d['slot']]
             if slots:
                 choices = slots
