@@ -583,7 +583,6 @@ class Supervisor:
             event_key = json.dumps([key, backup_event])
             if event_key in self.s['events']:
                 return None
-            self.s['events'][event_key] = self.clock()
         if not backup_event and session.get('response') != 'waiting':
             return None
         choices = [d for d in self.s['deliveries'].values() if d['session'] == key and not d['confirmed']
@@ -613,7 +612,11 @@ class Supervisor:
             before=session.get('observation'), watched=0, working=False, result=None,
             text=handoff(self.s['notices'][delivery['notice']], key), backup=bool(backup_event))
         self.s['attempts'][attempt['id']] = attempt
-        if not backup_event:
+        if backup_event:
+            # Only an input that reserved something is remembered: an idle
+            # poll (controller.py wait) adds nothing to the registry.
+            self.s['events'][event_key] = self.clock()
+        else:
             delivery.update(slot=True, active=attempt['id'], eligible=False, state='attempted')
         self.registry.save()  # Reservation always precedes outside execution.
         return dict(attempt)
@@ -884,7 +887,7 @@ class Supervisor:
                 legacy_writer=bool(message.get('legacy_writer')))
         else:
             raise ValueError('unsupported operation')
-        if event:
+        if event and not (op == 'backup' and not result):
             self.s['events'][event] = self.clock()
         self.registry.save()
         return result
@@ -1058,6 +1061,13 @@ class Resident:
                     if message.get('op') == 'show':
                         e.s.setdefault('show_uses', []).append(dict(key=message['key'],
                             at=message.get('observed_at'), process_chain_walked=False, session=None))
+                        e.s['events'][message['event_id']] = e.clock()
+                        e.registry.save()
+                    elif message.get('op') == 'printed':
+                        # Its executor cannot be authenticated afterwards; the
+                        # attempt is settled by recovery as outcome_unknown.
+                        e.s.setdefault('deferred_printed', []).append(dict(attempt=message.get('attempt'),
+                            at=message.get('observed_at'), executor_verified=False))
                         e.s['events'][message['event_id']] = e.clock()
                         e.registry.save()
                     else:
