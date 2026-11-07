@@ -699,9 +699,10 @@ class Supervisor:
                 or self.s['sessions'][attempt['session']].get('liveness') == 'closed'
                 or self.s['sessions'][attempt['session']].get('binding') != attempt['binding']):
             return
-        if attempt['backup']:
-            # A backup is a separate attempt (item 8): its turn ending never
-            # takes the routine slot or uses up the one repeat of item 9.
+        if delivery.get('active') != attempt['id']:
+            # Only the hand-off holding the slot settles it. A backup (a
+            # separate attempt, item 8) or a routine attempt superseded after
+            # recovery never takes the slot or uses up item 9's one repeat.
             attempt.update(phase='ended_without_show')
             self.registry.save()
             return
