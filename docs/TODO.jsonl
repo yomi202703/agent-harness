@@ -97,7 +97,7 @@
 {"id": "t-ah-20261104-211852", "spec": "docs/specs/agent-whoami.md", "status": "open", "p": 2, "depends_on": ["t-ah-20261103-150258"], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
 {"id": "t-ah-20261105-115329", "spec": "docs/specs/investigate-records-out-of-explore.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "e5c9b087-e5ca-4696-98a6-487857b94ff8", "hold": true}
 {"id": "t-ah-20261105-120618", "spec": "docs/specs/session-claim-unchecked.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69", "hold": true}
-{"id": "t-ah-20261105-141932", "spec": "docs/specs/investigate-formal-spec.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69", "hold": true}
+{"id": "t-ah-20261105-141932", "spec": "docs/specs/investigate-formal-spec.md", "status": "dropped", "p": 2, "depends_on": [], "reason": "Owner approved dropping this row: 1 investigate-formal-spec の行は捨てる。", "session": "cede492a-9589-4c60-9387-989009236d69", "hold": true}
 {"id": "t-ah-20261105-145656", "spec": "docs/specs/farm-other-repo.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69", "hold": true}
 {"id": "t-ah-20261105-154437", "spec": "docs/specs/leak-check-supervisor.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69", "hold": true}
 {"id": "t-ah-20261105-190743", "spec": "docs/specs/cross-platform-mac-linux.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
@@ -108,4 +108,6 @@
 {"id": "t-ah-20261107-042628", "spec": "docs/specs/row-replacement.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
 {"id": "t-ah-20261107-043749", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "planのdropを起点に全てが自動的に処理される仕組みが欲しいな。に関してはtodoにして", "owner_date": "2026-11-07"}
 {"id": "t-ah-20261107-163346", "spec": "docs/specs/spec-bare-check.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
+{"id": "t-ah-20261107-170738", "spec": "docs/specs/status-view.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
+{"id": "t-ah-20261107-171848", "spec": "docs/specs/skill-commands.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
 {"id": "t-ah-20261001-233739", "spec": "docs/specs/t-ah-20261001-233739.md", "status": "done", "p": 3, "depends_on": [], "reason": "Reconciliation 306f3b0ee73ab5c7f46db0a8e170793acc2120ce t-ah-20261001-233739 DONE: Decision unit records that a committed record cannot be relativised; landed on the owner's word"}
