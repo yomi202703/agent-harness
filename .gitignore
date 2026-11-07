@@ -17,8 +17,9 @@ __pycache__/
 /skills/*/local_defaults.json
 /runs/
 /baseline/
-# Farm runtime records: integrate.py candidate receipts and one-use landing attestations
+# Farm runtime records: integrate.py candidate receipts, the controller's lane acceptance receipts and one-use landing attestations
 /_dev/farm/candidates/
+/_dev/farm/receipts/
 /_dev/farm/attest/
 /_dev/farm/controller/
 /_dev/farm/rounds/
