@@ -229,7 +229,9 @@ def limit_reset(read):
 
 def handoff(notice, destination):
     record = notice['record']
-    ownership = ' This session admitted the row.' if notice.get('origin') == destination else ''
+    # Only a recorded origin naming this destination is an admission (item 11).
+    origin = notice.get('origin')
+    ownership = ' This session admitted the row.' if origin is not None and origin == destination else ''
     command = f'python3 {ROOT}/harness/supervisor/supervisor.py show {notice["key"]}'
     return (f'The agent-harness Supervisor sends this request to this session.{ownership}\n'
             f'Notice key: {notice["key"]}; type: {record.get("type")}; recipient: {record.get("recipient", "owner")}.\n'
@@ -394,6 +396,7 @@ class Supervisor:
                                binding=prior.get('binding', 0) + int(changed or not prior),
                                liveness='open', response='unknown' if changed else prior.get('response', 'unknown'))
                 if changed:
+                    current.pop('known_response', None)
                     self.trigger(key, 'binding:' + str(current['binding']))
         else:
             current.update(identity='identity_pending', liveness='unknown', response='unknown')
@@ -478,7 +481,9 @@ class Supervisor:
 
     def observe(self, key, facts):
         session = self.s['sessions'][key]
-        previous_response = session.get('response')
+        # An unknown read between two waitings is the same waiting fetched
+        # again; only a response or blocked before it is a return (item 10).
+        previous_response = session.get('known_response')
         if facts.get('binding') != session.get('binding'):
             self.fault(key, 'observation', 'older or unmatched binding generation')
             return
@@ -514,7 +519,9 @@ class Supervisor:
                         and attempt['phase'] in {'reserved', 'dispatching', 'submitted', 'ended', 'timed_out'}):
                     attempt.update(phase='closed_origin', ended_at=self.clock())
             return
-        if session['response'] == 'waiting' and previous_response in {'working', 'blocked', 'unknown'}:
+        if session['response'] != 'unknown':
+            session['known_response'] = session['response']
+        if session['response'] == 'waiting' and previous_response in {'working', 'blocked'}:
             session['response_epoch'] = session.get('response_epoch', 0) + 1
             self.trigger(key, 'waiting:' + str(session['response_epoch']))
         matching_attempts = [a for a in self.s['attempts'].values() if a['session'] == key
@@ -678,6 +685,13 @@ class Supervisor:
             return None
         delivery = choices[0]
         route = 'backup' if backup_event else self.route(session)
+        if route == 'unsupported':
+            # Outside herdr, another runtime or no fixed target: recorded with
+            # the reason and reached only by the backup path (item 8).
+            session['cannot_wake'] = 'no wake route for this runtime or target'
+            self.fault(key, 'route', session['cannot_wake'])
+            self.registry.save()
+            return None
         if route == 'waiter' and not waiter_running(self.directory, key):
             self.check_waiter(session)
             self.registry.save()
@@ -895,9 +909,25 @@ class Supervisor:
 
     def controller_identity(self, pid, ticket=None):
         # A ticket was minted for an authenticated caller; the pass serving it
-        # may run under another session's process tree.
-        if ticket in self.s.get('controller_requests', {}):
-            return self.s['controller_requests'][ticket]
+        # may run under another session's process tree. The environment value
+        # alone proves nothing (item 3): the ticket is bound to the first
+        # process presenting it, the serving pass (its children are held at a
+        # gate until it registers them), and holds only for a caller that
+        # reaches that process before any registered session runtime.
+        requests = self.s.get('controller_requests', {})
+        if ticket in requests:
+            table = self.processes()
+            chain = list(ancestors(pid, table))
+            serving = self.s.setdefault('controller_serving', {})
+            if ticket not in serving and chain:
+                serving[ticket] = dict(pid=chain[0]['pid'], start=chain[0]['start'])
+                self.registry.save()
+            for process in chain:
+                if (process['pid'], process['start']) == (serving.get(ticket, {}).get('pid'), serving.get(ticket, {}).get('start')):
+                    return requests[ticket]
+                if any(s.get('pid') == process['pid'] and s.get('start') == process['start']
+                       and s.get('liveness') != 'closed' for s in self.s['sessions'].values()):
+                    break
         try:
             return self.identify(pid)['key']
         except ValueError:
@@ -906,7 +936,7 @@ class Supervisor:
                 for work in self.s['work'].values():
                     if (work.get('kind') == 'controller' and work.get('pid') == process['pid']
                             and work.get('start') == process['start']):
-                        return self.s.get('controller_requests', {}).get(ticket, work['origin'])
+                        return work['origin']
             raise ValueError('no registered controller process matches the caller')
 
     def handle(self, message, pid=None):
