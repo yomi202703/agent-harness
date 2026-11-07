@@ -1744,13 +1744,11 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
         # request registered before the upgrade is still found on a retry.
         item["id"] = hashlib.sha256(json.dumps(item, sort_keys=True).encode()).hexdigest()[:20]
         origins = {(r.get("runtime"), r.get("session")) for r in rows if r["id"] in identities}
-        # Copied from the row, like an ESCALATION. A row admitted before
-        # runtimes were recorded still gets its request; the Supervisor lists
-        # a record without a valid origin instead of broadcasting it.
+        # Copied from the row, like an ESCALATION.
+        # A row admitted before runtimes were recorded got its session only
+        # from CLAUDE_CODE_SESSION_ID, so its runtime is Claude Code (item 6).
         if len(origins) == 1 and (origin := next(iter(origins)))[1]:
-            item["session"] = origin[1]
-            if origin[0]:
-                item["runtime"] = origin[0]
+            item.update(session=origin[1], runtime=origin[0] or "claude")
         existing = next((r for r in records if r.get("id") == item["id"]), None)
         if existing and existing.get("status") == "answered":
             return existing

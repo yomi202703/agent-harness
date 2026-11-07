@@ -51,7 +51,7 @@ import _reports as P
 import scratch  # noqa: E402
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from harness.supervisor.supervisor import caller_identity, origin_of, submit, rpc
+from harness.supervisor.supervisor import row_origin, submit, rpc
 
 VERB = "spawn"
 NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
@@ -334,9 +334,11 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
         origin = None
         try:
             rows = [json.loads(line) for line in (Path(cwd) / 'docs/TODO.jsonl').read_text().splitlines() if line.strip()]
-            origin = next((origin_of(row) for row in rows if row.get('id') == args.task_id), None)
+            origin = next((row_origin(row) for row in rows if row.get('id') == args.task_id), None)
         except (OSError, ValueError):
             pass
+        # Work outside a row has the session that started the run as origin.
+        origin = origin or started_by
         entry = {
             "tab_id": tab_id,
             "pane_id": pane_id,

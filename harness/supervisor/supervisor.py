@@ -117,6 +117,17 @@ def origin_of(record):
     return None
 
 
+def row_origin(row):
+    """A TODO row's origin. A session-only row came from the old admit, which
+    read only CLAUDE_CODE_SESSION_ID, so its runtime is Claude Code (item 6)."""
+    if row.get('session') and not (row.get('runtime') or row.get('provider')):
+        try:
+            return session_key('claude', row['session'])
+        except ValueError:
+            return None
+    return origin_of(row)
+
+
 def precise_start(pid):
     """Kernel start identity, including subsecond precision (never ps's display time)."""
     if sys.platform == 'darwin':
@@ -470,14 +481,20 @@ class Supervisor:
                 latest.update(phase='submitted', working=True, late_working_at=self.clock())
                 self.route_healthy(key)
         for attempt in self.s['attempts'].values():
-            if attempt['session'] != key or attempt['binding'] != session.get('binding') or attempt['phase'] != 'submitted':
+            # A wake call may still be returning when the woken turn starts or
+            # even ends; what herdr shows meanwhile belongs to that attempt.
+            if (attempt['session'] != key or attempt['binding'] != session.get('binding')
+                    or attempt['phase'] not in {'dispatching', 'submitted'}):
                 continue
             if session['response'] == 'working':
                 attempt['working'] = True
                 if not attempt['backup']:
                     self.route_healthy(key)
             elif attempt.get('working') and facts.get('status') in {'idle', 'done'} and session['response'] == 'waiting':
-                attempt.update(phase='ended', ended_at=self.clock())
+                if attempt['phase'] == 'submitted':
+                    attempt.update(phase='ended', ended_at=self.clock())
+                else:
+                    attempt['turn_ended_at'] = self.clock()
         self.join_launch(session)
         self.check_waiter(session)
 
@@ -536,6 +553,11 @@ class Supervisor:
                     legacy_writer=legacy_writer, at=self.clock())
             migration = self.s['migrations'][repository]
             try:
+                # The queue writer's own stale rule, overlapping requests included.
+                stale = {i['id']: i['reason'] for i in V.stale_inputs(Path(repository))}
+            except (V.V3Error, OSError, ValueError, KeyError, TypeError):
+                stale = {}
+            try:
                 rows = {r['id']: r for r in (json.loads(line) for line in
                     (Path(repository) / 'docs/TODO.jsonl').read_text().splitlines() if line.strip())}
             except (OSError, ValueError, KeyError):
@@ -558,6 +580,8 @@ class Supervisor:
                     notice['origin'] = old['origin']
                 if record.get('rows') and all(rows.get(r, {}).get('status') in {'done', 'dropped'} for r in record['rows']):
                     notice['stale_reason'] = 'all rows done or dropped; request remains unresolved'
+                elif record['id'] in stale:
+                    notice['stale_reason'] = stale[record['id']]
                 self.s['notices'][key] = notice
                 if not origin and not broadcast:
                     self.fault(key, 'origin', 'new record has no valid runtime-qualified origin')
@@ -691,6 +715,8 @@ class Supervisor:
             if result.get('reason') == 'agent_blocked':
                 session['response'] = 'blocked'
                 self.fault(session['key'], 'route')
+        elif attempt.get('turn_ended_at'):
+            attempt.update(phase='ended', ended_at=attempt['turn_ended_at'])
         else:
             attempt['phase'] = 'submitted'
         self.registry.save()
@@ -903,7 +929,17 @@ def load_module(name, path):
 def herdr_call(*args):
     result = subprocess.run([os.environ.get('HERDR_BIN_PATH', 'herdr'), *args],
                             capture_output=True, text=True, timeout=10)
-    data = json.loads(result.stdout)
+    # An API error such as agent_blocked can come on stderr with an empty
+    # stdout (skills/herdr-ops/reference/contract-0.9.0.md section 5).
+    data = None
+    for stream in (result.stdout, result.stderr):
+        try:
+            data = json.loads(stream)
+            break
+        except ValueError:
+            continue
+    if not isinstance(data, dict):
+        raise ValueError(f'herdr exit {result.returncode}: unparseable answer {result.stderr[:300]!r}')
     if result.returncode or data.get('error'):
         raise ValueError(str(data.get('error', 'herdr failed')))
     return data.get('result', {})
@@ -1015,9 +1051,13 @@ class Resident:
                     str(Path.home() / '.local/state/herdr-ops/runs')), str(ROOT / '_dev/farm/rounds')])
         paths = set(self.config.get('ledgers', []))
         for root in roots:
+            # A ledger sits at <run>/ (herdr-ops runs root) or <lane>/round-N/
+            # (farm rounds). A deeper walk reaches copied repositories, whose
+            # fixtures are not ledgers, and held the loop for tens of seconds.
             path = Path(root)
             if path.exists():
-                paths.update(str(p) for pattern in ('created.json', 'created.jsonl', 'ledger.json') for p in path.rglob(pattern))
+                paths.update(str(p) for depth in ('*', '*/*') for name in ('created.json', 'created.jsonl', 'ledger.json')
+                             for p in path.glob(f'{depth}/{name}'))
         for work in list(e.s['work'].values()):
             if work.get('ledger'):
                 paths.add(work['ledger'])
@@ -1313,7 +1353,8 @@ class Resident:
                 message = json.loads(line)
                 if message.get('error'):
                     raise ValueError(str(message['error']))
-                # No text fields or screens are consumed. A status event triggers a fresh structured read.
+                self.status_event(message)
+                # A status event also triggers a fresh structured read.
                 self.last_herdr = 0
                 self.changed.set()
         except (OSError, ValueError) as error:
@@ -1323,6 +1364,20 @@ class Resident:
                 self.subscription.close()
                 self.subscription = None
             self.engine.watching = False
+
+    def status_event(self, message):
+        """A pushed status is an observation of the binding its pane was last
+        confirmed for; no text fields or screens are consumed."""
+        data = message.get('data') if message.get('event') == 'pane.agent_status_changed' else None
+        if not isinstance(data, dict) or data.get('agent_status') is None:
+            return
+        e = self.engine
+        for key, session in list(e.s['sessions'].items()):
+            last = session.get('observation') or {}
+            if (data.get('pane_id') and data['pane_id'] == session.get('pane') == last.get('pane')
+                    and last.get('ready') and last.get('binding') == session.get('binding')):
+                e.observe(key, dict(last, status=data['agent_status'], how='pane.agent_status_changed event'))
+        e.registry.save()
 
     async def reconcile(self):
         e = self.engine

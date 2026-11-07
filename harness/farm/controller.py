@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE.parents[1] / "skills/herdr-ops/scripts"))
 import _common as H
 import _reports as P
 sys.path.insert(0, str(HERE.parents[1]))
-from harness.supervisor.supervisor import caller_identity, origin_of, rpc, session_key
+from harness.supervisor.supervisor import caller_identity, row_origin, rpc
 
 LANE = re.compile(r"[a-z0-9]+(?:[-.][a-z0-9]+)*\Z")
 RUNTIME = Path("_dev/farm/controller")
@@ -138,14 +138,6 @@ def recorded_answer(stdout):
     return failure.get("code") == "delivery_unconfirmed" and bool(record) and Path(record).expanduser().is_file()
 
 
-def row_origin(row):
-    """A row's origin; a session-only row came from the old admit, which read
-    only CLAUDE_CODE_SESSION_ID, so its runtime is Claude Code (Spec item 6)."""
-    if row.get("session") and not (row.get("runtime") or row.get("provider")):
-        return session_key("claude", row["session"])
-    return origin_of(row)
-
-
 def session_matches(item):
     """Unassigned legacy records remain visible to every caller."""
     if not item.get("session"):
@@ -231,8 +223,10 @@ class Controller:
                 records.append(item)
             if source.get("session"):
                 item["session"] = source["session"]
-                if source.get("runtime"):
-                    item["runtime"] = source["runtime"]
+                # Spec item 3: a new request carries its row's runtime too; a
+                # session-only row's runtime is Claude Code (row_origin).
+                if origin := row_origin(source):
+                    item["runtime"] = origin.split(":", 1)[0]
             V.atomic_write(self.root / V.INPUTS, "".join(json.dumps(i, ensure_ascii=False) + "\n"
                                                         for i in records))
             try:
