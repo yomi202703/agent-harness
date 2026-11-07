@@ -198,7 +198,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
     with R.lock(R.run_dir(args.created_file) / "ledger.lock"):
         R.admit_ledger(args.created_file, load_admission_ledger(args.created_file))
     with C.stage("pin_check"):
-        pin_check.check()
+        pin_check.check(verb=VERB)
     codex_update = None
     if agent_args is None and args.kind == "codex":
         # Update before the pane starts, never from the TUI's own prompt

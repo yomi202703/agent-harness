@@ -13,4 +13,4 @@ import pin_check
 
 @pytest.fixture(autouse=True)
 def isolated_herdr_pin(monkeypatch):
-    monkeypatch.setattr(pin_check, 'check', lambda *args: {'pin': 'synthetic-test-boundary'})
+    monkeypatch.setattr(pin_check, 'check', lambda *args, **kwargs: {'pin': 'synthetic-test-boundary'})

@@ -33,17 +33,17 @@ def main(argv: list[str] | None = None) -> None:
     C.emit_result(VERB, check(args.expect_version, args.expect_protocol, args.expect_generation))
 
 
-def check(expect_version="0.9.0", expect_protocol=22, expect_generation=1):
-    """Check the pin without emitting a success envelope; callers own their result."""
+def check(expect_version="0.9.0", expect_protocol=22, expect_generation=1, verb=VERB):
+    """Check the pin without emitting a success envelope; errors carry the caller's verb."""
     C.require_herdr_env()
 
     call = C.run_herdr(["status", "--json"], STATUS_TIMEOUT_S)
     if call["exit"] != 0 or "client" not in call["json"]:
-        C.emit_error(VERB, "server_down", f"herdr status --json failed: {call['json']}")
+        C.emit_error(verb, "server_down", f"herdr status --json failed: {call['json']}")
     client = call["json"].get("client") or {}
     server = call["json"].get("server") or {}
     if not server.get("running"):
-        C.emit_error(VERB, "server_down", f"server.running={server.get('running')!r}")
+        C.emit_error(verb, "server_down", f"server.running={server.get('running')!r}")
 
     expected = {
         "client.version": expect_version,
@@ -69,7 +69,7 @@ def check(expect_version="0.9.0", expect_protocol=22, expect_generation=1):
     try:
         pong = C.socket_call("ping", {}, SOCKET_TIMEOUT_S)
     except (OSError, ValueError) as exc:
-        C.emit_error(VERB, "socket_error", f"ping failed: {exc}")
+        C.emit_error(verb, "socket_error", f"ping failed: {exc}")
     result = pong.get("result") or {}
     caps = result.get("capabilities") or {}
     expected.update(
@@ -89,7 +89,7 @@ def check(expect_version="0.9.0", expect_protocol=22, expect_generation=1):
 
     mismatches = [f"{k}: expected {expected[k]!r}, observed {observed[k]!r}" for k in expected if observed[k] != expected[k]]
     if mismatches:
-        C.emit_error(VERB, "pin_mismatch", "; ".join(mismatches))
+        C.emit_error(verb, "pin_mismatch", "; ".join(mismatches))
     return {
             "client": {
                 "version": client.get("version"),
