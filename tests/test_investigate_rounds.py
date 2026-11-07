@@ -13,16 +13,54 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / 'scripts/investigate.py'
 
 FAKE = r'''
-import json, os, sys
+import json, os, sys, time
 from pathlib import Path
 config = json.loads(Path(os.environ['FAKE_CONFIG']).read_text())
 text = sys.stdin.read()
 spec = Path('docs/specs/topic.md')
+bare = sys.argv[sys.argv.index('--tools') + 1] == 'Read,Glob,WebSearch,WebFetch'
+logfile = Path(os.environ['FAKE_LOG'])
+previous = [json.loads(line) for line in logfile.read_text().splitlines()] if logfile.exists() else []
 with Path(os.environ['FAKE_LOG']).open('a') as log:
     log.write(json.dumps({'argv': sys.argv[1:], 'stdin': text, 'cwd': os.getcwd(),
+                          'bare': bare,
+                          'words': Path('_dev/owner-words/topic.md').read_text()
+                          if Path('_dev/owner-words/topic.md').exists() else None,
                           'initial': spec.read_bytes().decode('utf-8'),
                           'legacy': Path('_dev/owner-words/legacy.md').read_text()
                           if Path('_dev/owner-words/legacy.md').exists() else None}) + '\n')
+if bare:
+    attempts = config.get('bare', [{}])
+    index = sum(c['bare'] for c in previous)
+    attempt = attempts[min(index, len(attempts) - 1)]
+    if attempt.get('gate'):
+        until = time.monotonic() + 60
+        while not Path(attempt['gate']).exists() and time.monotonic() < until:
+            time.sleep(.01)
+    if attempt.get('refuse_next'):
+        import subprocess
+        subprocess.run(['git', 'update-ref', 'refs/heads/investigate/topic', 'HEAD'],
+                       cwd=Path(os.environ['REPOSITORY_SPEC']).parents[2], check=True)
+    mode = attempt.get('mode')
+    if mode == 'nonzero':
+        sys.exit(9)
+    if mode == 'error':
+        print(json.dumps({'is_error': True}))
+        sys.exit(0)
+    if mode == 'malformed':
+        print('not JSON')
+        sys.exit(0)
+    if mode == 'change':
+        Path('README.md').write_text('bare wrote a file')
+    if mode == 'change-spec':
+        spec.write_text('bare changed the Spec')
+    answer = attempt.get('answer', {'findings': attempt.get('findings', [])})
+    print(json.dumps({'type': 'result', 'is_error': False, 'structured_output': answer}))
+    sys.exit(0)
+rounds = config.get('rounds')
+if rounds:
+    index = sum(not c['bare'] for c in previous)
+    config = {**config, **rounds[min(index, len(rounds) - 1)]}
 mode = config.get('mode', 'valid')
 spec.write_text(config.get('content', '# Spec\n'))
 if mode == 'other':
@@ -88,8 +126,9 @@ class Investigation:
         self.git('commit', '-qm', message)
         return self.git('rev-parse', 'HEAD')
 
-    def calls(self):
-        return [json.loads(line) for line in self.log.read_text().splitlines()] if self.log.exists() else []
+    def calls(self, bare=False):
+        calls = [json.loads(line) for line in self.log.read_text().splitlines()] if self.log.exists() else []
+        return [c for c in calls if c['bare'] == bare]
 
     def status(self):
         return json.loads((self.directory / 'status.json').read_text())
@@ -110,7 +149,7 @@ class Investigation:
         return subprocess.run([*argv, *extra], cwd=self.repo, env=self.env, text=True, capture_output=True)
 
     def finish(self, number):
-        end = time.monotonic() + 15
+        end = time.monotonic() + 60
         while time.monotonic() < end:
             status = self.status()
             if status['state'] != 'running':
@@ -157,7 +196,8 @@ def test_round_one_investigates_and_publishes_with_one_role(inv):
     assert str(ROOT / 'docs/specs/spec-writing.md') in calls[0]['stdin']
     assert not Path(calls[0]['cwd']).exists()
     assert set(p.name for p in (inv.directory / 'round-1').iterdir()) == {
-        'brief.md', 'claude.json', 'report.md', 'runner.log'}
+        'brief.md', 'claude.json', 'report.md', 'runner.log', 'status.json'}
+    assert status['bare'] == {'state': 'skipped'} and inv.calls(bare=True) == []
 
 
 def test_later_rounds_keep_words_questions_draft_and_current_head(inv):
@@ -201,6 +241,7 @@ def test_failed_round_preserves_last_publication(inv, mode, condition):
     first = inv.start(config={'content': '# Published\n'})
     failed = inv.start(2, config={'mode': mode, 'content': '# Rejected\n'})
     assert failed['state'] == 'failed' and failed['owner_questions'] == 0
+    assert 'bare' not in failed
     assert failed['spec_sha256'] == first['spec_sha256']
     assert condition in json.dumps(failed['failed'])
     assert inv.spec.read_text() == ('external edit\n' if mode == 'race' else '# Published\n')
@@ -468,3 +509,196 @@ def test_repository_inventory_and_skill_validation():
     for path in [SCRIPT, ROOT / 'skills/investigate/SKILL.md']:
         text = path.read_text()
         assert all(removed not in text for removed in ['write-spec', '_run-spec', 'SPEC_INSTRUCTIONS'])
+        assert all(word not in text for word in ['.tla', 'TLC', 'Quint', 'Alloy'])
+    assert not (ROOT / 'scripts/spec_model_check.py').exists()
+    rows = [json.loads(line) for line in (ROOT / 'docs/TODO.jsonl').read_text().splitlines()]
+    row = next(row for row in rows if row['id'] == 't-ah-20261105-141932')
+    assert row['status'] == 'dropped'
+    assert '1 investigate-formal-spec の行は捨てる。' in row['reason']
+
+
+def bare_finding(kind='design-gap', text='Missing recovery case\nwith detail.'):
+    return {'kind': kind, 'finding': text,
+            'spec': {'path': 'docs/specs/topic.md', 'line': 1, 'text': '# Spec'},
+            'sources': [{'path': 'README.md', 'line': 1, 'text': 'checked baseline'},
+                        {'path': 'README.md', 'line': 1, 'text': 'not present'},
+                        {'url': 'https://docs.example.invalid/cli', 'quote': 'official text\nverbatim'}]}
+
+
+def test_bare_reads_only_the_published_spec_and_repository(inv):
+    status = inv.start(words=['PRIVATE OWNER WORDS'], config={'content': '# Spec\r\n'})
+    assert status['bare'] == {'state': 'completed', 'findings': 0, 'attempts': 1}
+    assert status['auto_round'] == 0
+    investigator, bare = inv.calls()[0], inv.calls(bare=True)[0]
+    assert bare['cwd'] != investigator['cwd'] and bare['initial'] == '# Spec\r\n'
+    assert not Path(bare['cwd']).exists() and not Path(investigator['cwd']).exists()
+    argv, other = bare['argv'], investigator['argv']
+    assert argv[argv.index('--tools') + 1] == 'Read,Glob,WebSearch,WebFetch'
+    assert argv[argv.index('--allowedTools') + 1:argv.index('--permission-mode')] == [
+        'Read', 'Glob', 'WebSearch', 'WebFetch']
+    assert all(rule not in ' '.join(argv) for rule in ['Edit', 'Write', 'Bash'])
+    for option in ['--model', '--output-format', '--permission-mode', '--setting-sources']:
+        assert argv[argv.index(option) + 1] == other[other.index(option) + 1]
+    for flag in ['--safe-mode', '--strict-mcp-config', '--disable-slash-commands', '--no-session-persistence']:
+        assert flag in argv and flag in other
+    sys.path.insert(0, str(ROOT / 'scripts'))
+    import investigate
+    assert json.loads(argv[argv.index('--json-schema') + 1]) == investigate.BARE_SCHEMA
+    text = bare['stdin']
+    assert text == investigate.BARE_BRIEF.replace('{spec}', 'docs/specs/topic.md')
+    assert text == (inv.directory / 'round-1/bare-brief.md').read_text()
+    for word in ['contradiction', 'unworkable', 'design-gap', 'latest official documentation', 'WebFetch']:
+        assert word in text
+    for word in ['PRIVATE OWNER WORDS', 'checked baseline', 'owner_questions', 'looked_at', 'report.md']:
+        assert word not in text
+    assert not (inv.directory / 'round-2').exists()
+
+
+def test_bare_keeps_the_round_running_and_answer_refused(inv):
+    gate = inv.path / 'release-bare'
+    result = inv.invoke(config={'bare': [{'gate': str(gate)}]})
+    assert result.returncode == 0, result.stderr
+    until = time.monotonic() + 60
+    while not inv.calls(bare=True) and time.monotonic() < until:
+        time.sleep(.02)
+    try:
+        assert inv.calls(bare=True) and inv.status()['state'] == 'running'
+        assert inv.status()['spec_sha256'] == hashlib.sha256(inv.spec.read_bytes()).hexdigest()
+        before = inv.files()
+        refused = inv.invoke('answer', words=['too early'])
+        assert refused.returncode == 1 and 'only a completed or failed' in refused.stderr
+        assert inv.files() == before
+    finally:
+        gate.touch()
+    assert inv.finish(1)['bare']['state'] == 'completed'
+
+
+@pytest.mark.parametrize('bad', [
+    {'findings': [{k: v for k, v in bare_finding().items() if k != 'kind'}]},
+    {'findings': [bare_finding('unknown')]},
+    {'findings': [{k: v for k, v in bare_finding().items() if k != 'spec'}]},
+    {'findings': [{**bare_finding(), 'sources': [{'url': 'file:///tmp/no', 'quote': 'no'}]}]},
+    {'findings': [], 'extra': True},
+])
+def test_invalid_bare_answers_are_retried(inv, bad):
+    status = inv.start(config={'bare': [{'answer': bad}, {}]})
+    assert status['state'] == 'completed'
+    assert status['bare'] == {'state': 'completed', 'findings': 0, 'attempts': 2}
+    assert len(inv.calls(bare=True)) == 2
+    assert json.loads((inv.directory / 'round-1/bare-1.json').read_text()) == bad
+
+
+@pytest.mark.parametrize('modes', [
+    ['nonzero'], ['invalid'], ['change'], ['change-spec'], ['error'], ['malformed'],
+    ['nonzero', 'change'], ['change', 'nonzero'],
+])
+def test_bare_failures_retry_fresh_clones_without_republishing(inv, modes):
+    attempts = [{'answer': {'findings': 'invalid'}} if mode == 'invalid' else {'mode': mode}
+                for mode in modes] + [{}]
+    status = inv.start(config={'content': '# Published\n', 'bare': attempts})
+    assert status['bare'] == {'state': 'completed', 'findings': 0, 'attempts': len(attempts)}
+    assert inv.spec.read_text() == '# Published\n'
+    assert status['spec_sha256'] == hashlib.sha256(inv.spec.read_bytes()).hexdigest()
+    calls = inv.calls(bare=True)
+    assert len(calls) == len(attempts) and len({c['cwd'] for c in calls}) == len(attempts)
+    assert all(c['initial'] == '# Published\n' and not Path(c['cwd']).exists() for c in calls)
+
+
+def test_three_failed_bare_attempts_block_admission_only(inv):
+    status = inv.start(config={'content': '# Published\n', 'bare': [
+        {'mode': 'nonzero'}, {'answer': {}}, {'mode': 'change'}]})
+    assert status['state'] == 'completed' and status['bare']['state'] == 'failed'
+    assert status['bare']['attempts'] == 3 and len(status['bare']['failed']) == 3
+    assert 'exited 9' in status['bare']['failed'][0]
+    assert 'findings list' in status['bare']['failed'][1]
+    assert 'modify no file' in status['bare']['failed'][2]
+    assert len(inv.calls(bare=True)) == 3
+    assert inv.spec.read_text() == '# Published\n'
+    assert status['spec_sha256'] == hashlib.sha256(inv.spec.read_bytes()).hexdigest()
+    sys.path.insert(0, str(ROOT / 'scripts'))
+    import todo_v3
+    with pytest.raises(todo_v3.V3Error, match='topic.*failed bare'):
+        todo_v3.completed_investigation(inv.repo, 'topic')
+    following = inv.start(2, config={'questions': ['Owner?']})
+    assert following['bare'] == {'state': 'skipped'}
+    todo_v3.completed_investigation(inv.repo, 'topic')
+    completed = inv.start(3)
+    assert completed['bare']['state'] == 'completed'
+    todo_v3.completed_investigation(inv.repo, 'topic')
+
+
+def test_findings_start_a_round_without_owner_words_or_a_completed_gap(inv):
+    finding = bare_finding()
+    gate = inv.path / 'release-round-two'
+    assert inv.invoke(words=['original words'], config={'bare': [
+        {'findings': [finding]}, {'gate': str(gate)}]}).returncode == 0
+    until = time.monotonic() + 60
+    observed = []
+    while time.monotonic() < until:
+        observed.append(inv.status())
+        if len(inv.calls(bare=True)) == 2:
+            break
+        time.sleep(.005)
+    try:
+        assert len(inv.calls(bare=True)) == 2
+        assert all(s['state'] == 'running' for s in observed)
+        status = inv.status()
+        assert status['round'] == 2 and status['auto_round'] == 1 and status['state'] == 'running'
+        first = json.loads((inv.directory / 'round-1/status.json').read_text())
+        assert first['state'] == 'completed' and first['bare']['findings'] == 1
+        words = (inv.directory / 'owner-words.md').read_text()
+        assert words == "# Owner's words (verbatim)\n\n## Round 1\n\noriginal words\n"
+        assert inv.calls(bare=True)[1]['words'] == words
+        brief = inv.calls()[1]['stdin']
+        assert '# Findings of the bare checks\n\n## Round 1\n\n1. ' in brief
+        assert brief.index('# Questions the investigators asked') < brief.index('# Findings of the bare checks')
+        saved = json.loads((inv.directory / 'round-1/bare-findings.json').read_text())[0]
+        assert saved['kind'] == finding['kind'] and saved['finding'] == finding['finding']
+        assert {k: v for k, v in saved['spec'].items() if k != 'status'} == finding['spec']
+        assert saved['spec']['status'] == 'source-match'
+        assert [s['status'] for s in saved['sources']] == ['source-match', 'source-mismatch', 'web-unchecked']
+        assert json.dumps(saved, ensure_ascii=False) in brief
+        assert "## Round 2\n\noriginal words" not in brief
+    finally:
+        gate.touch()
+    status = inv.finish(2)
+    sys.path.insert(0, str(ROOT / 'scripts'))
+    import investigate
+    assert investigate.round_summary(inv.repo, inv.directory, status)['owner_words_unquoted'] == []
+
+
+def test_findings_stop_after_three_automatic_rounds_and_can_be_admitted(inv):
+    status = inv.start(config={'bare': [{'findings': [bare_finding()]}]})
+    assert status['round'] == 4 and status['auto_round'] == 3 and status['state'] == 'completed'
+    assert status['next_round'] == {'limit': 3} and status['bare']['findings'] == 1
+    assert len(inv.calls()) == len(inv.calls(bare=True)) == 4
+    assert not (inv.directory / 'round-5').exists()
+    for n in range(1, 5):
+        saved = json.loads((inv.directory / f'round-{n}/status.json').read_text())
+        assert saved['round'] == n and saved['auto_round'] == n - 1
+    sys.path.insert(0, str(ROOT / 'scripts'))
+    import todo_v3
+    todo_v3.completed_investigation(inv.repo, 'topic')
+    status = inv.start(5, words=['new owner words'])
+    assert status['auto_round'] == 0 and status['round'] == 5
+
+
+def test_refused_automatic_start_preserves_the_completed_round(inv):
+    status = inv.start(config={'bare': [{'findings': [bare_finding()], 'refuse_next': True}]})
+    assert status['state'] == 'completed' and status['round'] == 1
+    assert 'investigation ref' in status['next_round']['failed']
+    assert len(inv.calls()) == 1 and len(inv.calls(bare=True)) == 1
+
+
+def test_later_briefs_show_every_bare_outcome(inv):
+    inv.start()
+    inv.start(2, config={'bare': [{'mode': 'nonzero'}]})
+    inv.start(3, config={'questions': ['Owner?']})
+    inv.start(4, config={'mode': 'invalid'})
+    inv.start(5)
+    brief = inv.calls()[-1]['stdin'].split('# Findings of the bare checks\n\n', 1)[1]
+    for expected in ['## Round 1\n\n(none)',
+                     '## Round 2\n\n(no findings: the bare check of round 2 failed)',
+                     '## Round 3\n\n(no bare check: round 3 asked the owner)',
+                     '## Round 4\n\n(no bare check: round 4 failed)']:
+        assert expected in brief
