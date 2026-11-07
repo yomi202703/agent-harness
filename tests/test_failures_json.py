@@ -730,3 +730,21 @@ def test_trial_and_validation_run_where_the_launcher_is_not_python3(repo, tmp_pa
     assert read(repo)[0]["status"] == "enforced"
     v = validate(repo)
     assert v.returncode == 0, v.stdout + v.stderr
+
+
+def test_collect_hands_the_hub_json_fields_verbatim(repo, tmp_path):
+    # Finished 9: collect reads committed records from failures.jsonl; a blank
+    # line or indentation inside a field must not be folded through markdown.
+    r = record()
+    r.update(premise="first\n\nsecond", broke="line one\n    indented two")
+    write(repo, r)
+    commit(repo)
+    hub = tmp_path / "hub"
+    (hub / "docs/failures").mkdir(parents=True)
+    scanner = tmp_path / "scanner.sh"
+    scanner.write_text("#!/bin/sh\nexit 0\n")
+    p = run(repo, sys.executable, str(ROOT / "skills/leak-check/scripts/collect.py"), "--hub", str(hub),
+            "collect", "--repos", str(repo), "--scanner", str(scanner))
+    assert p.returncode == 0, p.stdout + p.stderr
+    fields = json.loads((hub / "docs/failures/collected.jsonl").read_text())["fields"]
+    assert (fields["premise"], fields["broke"]) == (r["premise"], r["broke"])

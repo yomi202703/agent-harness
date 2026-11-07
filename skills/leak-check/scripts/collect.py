@@ -171,10 +171,13 @@ def structured_storage(repo: Path) -> bool:
         repo, "cat-file", "-e", f"HEAD:{directory}/{form.JSON_NAME}").returncode == 0
 
 
-def committed_records(repo: Path) -> tuple[dict[str, bytes], list[str]]:
-    """`{id: blob bytes}` for every valid failure record in HEAD, and one
-    message per record or line left out as invalid, so one bad repository is
-    reported as the markdown path reports it instead of ending the run."""
+def committed_records(repo: Path) -> tuple[dict[str, tuple[bytes, dict[str, str] | None]], list[str]]:
+    """`{id: (blob bytes, fields)}` for every valid failure record in HEAD, and
+    one message per record or line left out as invalid, so one bad repository
+    is reported as the markdown path reports it instead of ending the run.
+    A JSON record's fields are its own values, never reparsed from markdown,
+    which would fold blank lines and indentation; a markdown record's fields
+    are None until its blob is parsed."""
     directory = failure_directory(repo)
     if directory is None:
         return {}, []
@@ -193,6 +196,7 @@ def committed_records(repo: Path) -> tuple[dict[str, bytes], list[str]]:
             if problems:
                 invalid.append(f"{rel} id {record_id!r}: " + "; ".join(problems))
                 continue
+            fields = {k: record[k] for k in FIELDS}
             # The collection identity predates storage. Reuse the original
             # markdown bytes when history has them and all six fields agree.
             old_path = f"{directory}/{record_id}.md"
@@ -201,27 +205,30 @@ def committed_records(repo: Path) -> tuple[dict[str, bytes], list[str]]:
                 old = git(repo, "show", f"{revision.stdout.strip()}:{old_path}")
                 parsed, problems = form.parse_record(Path(record_id + ".md"), old.stdout)
                 if old.returncode == 0 and not problems and all(parsed.fields.get(k) == record.get(k) for k in form.FIELDS):
-                    out[record_id] = old.stdout.encode("utf-8")
+                    out[record_id] = old.stdout.encode("utf-8"), fields
                     continue
             lines = [f"# {record_id}", ""]
             for key in form.FIELDS:
                 value = record[key].replace("\n", "\n  ")
                 lines.append(f"- {key}: {value}")
-            out[record_id] = ("\n".join(lines) + "\n").encode("utf-8")
+            out[record_id] = ("\n".join(lines) + "\n").encode("utf-8"), fields
         return out, invalid
     listing = git(repo, "ls-tree", "-r", "--name-only", "-z", f"HEAD:{directory}")
-    out: dict[str, bytes] = {}
+    out: dict[str, tuple[bytes, dict[str, str] | None]] = {}
     for name in listing.stdout.split("\0"):
         if not name.endswith(".md") or name in form.SKIP_NAMES or "/" in name:
             continue
         blob = subprocess.run(("git", "-C", str(repo), "show", f"HEAD:{directory}/{name}"),
                               capture_output=True, check=False)
         if blob.returncode == 0:
-            out[name[:-3]] = blob.stdout
+            out[name[:-3]] = blob.stdout, None
     return out, []
 
 
-def parse_blob(record_id: str, blob: bytes, scratch: Path) -> tuple[dict[str, str] | None, list[str]]:
+def parse_blob(record_id: str, blob: bytes, scratch: Path,
+               known: dict[str, str] | None = None) -> tuple[dict[str, str] | None, list[str]]:
+    if known is not None:
+        return known, []
     path = scratch / f"{record_id}.md"
     path.write_bytes(blob)
     record, issues = form.parse_record(path)
@@ -316,7 +323,7 @@ def collect(args: argparse.Namespace) -> int:
             for problem in unreadable:
                 invalid.append(f"{label}/{problem}")
                 counts[label]["invalid"] += 1
-            for record_id, blob in sorted(records.items()):
+            for record_id, (blob, known) in sorted(records.items()):
                 sha = hashlib.sha256(blob).hexdigest()
                 key = (label, record_id, sha)
                 previous = verdicts.get(key)
@@ -325,7 +332,7 @@ def collect(args: argparse.Namespace) -> int:
                     # a shallow origin may no longer hold the markdown blob,
                     # and cleared immutable fields still identify the record.
                     # A markdown repository reconciles by sha256 alone.
-                    fields, problems = parse_blob(record_id, blob, scratch)
+                    fields, problems = parse_blob(record_id, blob, scratch, known)
                     # A withheld verdict carries no fields, so the latest
                     # verdict on any byte revision collected with these fields
                     # decides, a later withheld one included.
@@ -340,7 +347,7 @@ def collect(args: argparse.Namespace) -> int:
                     if same_policy or not args.rescan:
                         counts[label]["unchanged"] += 1
                         continue
-                fields, problems = parse_blob(record_id, blob, scratch)
+                fields, problems = parse_blob(record_id, blob, scratch, known)
                 if fields is None:
                     invalid.append(f"{label}/{record_id}: " + "; ".join(problems))
                     counts[label]["invalid"] += 1
