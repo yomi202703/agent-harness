@@ -10,6 +10,8 @@ from types import SimpleNamespace
 
 import pytest
 
+# Sibling guards are imported by name, also under --import-mode=importlib.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_supervisor import engine, session, ROOT
 from harness.supervisor import supervisor as S
 

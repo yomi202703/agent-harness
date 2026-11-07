@@ -40,11 +40,18 @@ def test_a_clone_never_starts_a_controller(tmp_path, monkeypatch, capsys):
     clone = git_repo(tmp_path / 'clone')
     started, popen = [], subprocess.Popen
 
+    class Gated:  # detach's gated shell; it registers with the Supervisor before exec
+        pid = 0
+        stdin = SimpleNamespace(write=lambda data: None, flush=lambda: None, close=lambda: None)
+
     def fake_popen(argv, *args, **kwargs):
         if argv[0] == '/bin/sh':  # detach's shell; git and other calls run for real
-            return started.append(argv)
+            started.append(argv)
+            return Gated()
         return popen(argv, *args, **kwargs)
     monkeypatch.setattr(controller.subprocess, 'Popen', fake_popen)
+    # The Supervisor's registration answer is an external service's; supply it.
+    monkeypatch.setattr(controller, 'rpc', lambda message: {'key': 'claude:clone-guard'})
     monkeypatch.delenv('FARM_CONTROLLER_ANY_CHECKOUT', raising=False)
     monkeypatch.setenv('FARM_CONTROLLER_HOME', str(tmp_path / 'farm-checkout'))
     controller.trigger(clone)
@@ -470,18 +477,38 @@ def test_rounds_judge_a_lane_from_where_it_last_joined_main(tmp_path, monkeypatc
 
 def test_each_prompt_names_requests_not_yet_shown(tmp_path):
     # f-ah-20261024-183301: a finished round's request reached nobody until the owner asked.
-    hook = load('harness/hooks/human_input_stale.py', 'human_input_stale_guard')
-    repo = tmp_path / 'repo'
-    repo.mkdir()
-    subprocess.run(['git', 'init', '-q', str(repo)], check=True)
-    items = [dict(id='a', status='pending', recipient='session')]
-    v3 = SimpleNamespace(
-        git=lambda root, *argv, check=True: subprocess.run(['git', *argv], cwd=root, capture_output=True, check=check),
-        input_records=lambda root: list(items))
-    assert [i['id'] for i in hook.new_inputs(repo, v3)[0]] == ['a']
-    assert hook.new_inputs(repo, v3)[0] == []
-    items.append(dict(id='b', status='pending', recipient='session'))
-    assert [i['id'] for i in hook.new_inputs(repo, v3)[0]] == ['b']
+    # agent-supervisor2 item 11: the backup hook prints what the Supervisor
+    # reserves for this session's prompt; a confirmed request is not named again.
+    from harness.supervisor import supervisor as S
+    table = {10: dict(pid=10, parent=1, start='runtime', name='claude'),
+             12: dict(pid=12, parent=10, start='hook', name='python')}
+    engine = S.Supervisor(tmp_path / 'state', processes=lambda: table)
+    try:
+        engine.register(dict(runtime='claude', session_id='one', repository='/repo'), 10)
+        key = 'claude:one'
+        engine.observe(key, dict(binding=engine.s['sessions'][key]['binding'], pid=10, start='runtime',
+                                 ready=True, status='idle'))
+        repo = tmp_path / 'repo'
+        (repo / 'docs').mkdir(parents=True)
+        (repo / 'docs/TODO.jsonl').write_text('')
+        items = [dict(id='a', type='LANDING', status='pending', recipient='owner', runtime='claude',
+                      session='one', rows=['r'], decision='land')]
+        queue = lambda: (repo / 'docs/human-input.jsonl').write_text(
+            ''.join(json.dumps(i) + '\n' for i in items))
+        def prompt(n):
+            result = engine.handle(dict(op='backup', repository=str(repo), event_id=f'prompt-{n}'), 12)
+            if result.get('attempt'):
+                engine.handle(dict(op='printed', attempt=result['attempt']), 12)
+                engine.show(engine.s['attempts'][result['attempt']]['notice'], 12)
+            return result.get('text', '')
+        queue()
+        assert '#a' in prompt(1)
+        assert prompt(2) == ''
+        items.append(dict(items[0], id='b'))
+        queue()
+        assert '#b' in prompt(3)
+    finally:
+        engine.close()
 
 
 def test_a_pointer_into_this_repository_resolves_inside_the_checked_tree(tmp_path):
@@ -629,6 +656,10 @@ def test_a_held_new_spec_needs_no_investigation(tmp_path, monkeypatch):
         '## Scope\n\n- `scripts/todo_v3.py` is unchanged; this is a probe.\n\n'
         '## Owned paths\n\n## Acceptance\n\n`python3 scripts/todo_v3.py validate`\n')
     import todo_v3
+    from harness.supervisor import supervisor
+    # The admitting session is the Supervisor's answer, an external service here.
+    monkeypatch.setattr(supervisor, 'caller_identity', lambda: {
+        'runtime': 'claude', 'session': 'hold-probe', 'key': 'claude:hold-probe'})
     committed = []
     monkeypatch.setattr(todo_v3, 'commit_paths', lambda root, paths, message: committed.append(message))
     kwargs = dict(owner_words='w', why='probe')

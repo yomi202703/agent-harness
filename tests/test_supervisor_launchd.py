@@ -8,6 +8,9 @@ import sys
 import uuid
 
 import pytest
+# Sibling guards are imported by name, also under --import-mode=importlib.
+# Sibling guards are imported by name, also under --import-mode=importlib.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_supervisor_integration import ROOT, environment, eventually
 from harness.supervisor import supervisor as S
 
