@@ -456,3 +456,68 @@ Create `tests/test_row_replacement.py`, with one line per test in
 ## Acceptance
 
 `python3 -m pytest -q tests/test_row_replacement.py`
+
+## Execution notes
+
+Lane `042628-1` implements optional `## Replaces` validation and admission,
+replacement dispatch holds, and survivor traversal from recorded REMAINDER and
+CONSOLIDATE reasons. Reconciliation closes completed replacements, preserves
+verbatim owner words and the done row's integration commit, and moves unfinished
+dependencies and next-step Specs in the same rollback boundary. Next-step notes
+carry the reconciliation marker so farm landing commits those Spec changes too.
+The controller owns the pair-identified question, one re-ask and direct answer
+execution; answered and withdrawn items count toward the two-item limit.
+
+Added the two existing replacement sections and updated the queue and Spec-writing
+contracts. Seventeen registered guards cover 22 cases, all failing against base
+`6efb21fb586bddfa41518113db8f393888482ba9` and passing after implementation.
+`python3 scripts/todo_v3.py acceptance --row t-ah-20261107-042628` passed
+(22 cases); `python3 scripts/todo_v3.py validate` passed (110 rows).
+
+Related regression run: 155 passed and three failed. Two incomplete Spec fixtures
+in `tests/test_failure_guards.py` were updated and both passed on recheck. The
+remaining `tests/test_todo_idea.py::test_an_idea_row_is_accepted_and_never_ready`
+failure reproduces on the unchanged base: its cloned queue already contains an
+idea row before the test adds one. That unrelated fixture remains unchanged.
+No TODO or decision records were changed, and this lane does not land itself.
+
+Round 3: a row named in `## Replaces` whose replacement is not done is no
+longer carried as another row's next step (contract, brief, held rows and DONE
+carry), and `validate --spec` now refuses unknown and self `## Replaces`
+targets. `admit` keeps its structural lane-carry refusal. The herdr-ops
+answer-resume guard stubs the new pass step, because its fixture has no queue.
+
+Round 4: a replacement question closed without an answer (withdrawn or closed
+by hand) leads to the one re-ask when it is the first item.
+
+Round 8: an item closed without an answer no longer counts as an answer of
+neither word, because Finished 7 restores the row only on owner words; two such
+items keep the hold with no third item. A `drop` answer applied in a pass now
+stops that pass from asking about the same replaced row for another pair.
+
+Round 9: a re-ask answered with neither word restores the row only when the
+first item was also answered with neither word; after an unanswered first item
+it keeps the hold with no third item.
+
+Round 10: once the re-ask is closed with neither `drop` nor `戻す`, whether
+answered with other words or closed unanswered, the row returns to normal, so
+no state holds it forever after the two-item limit (round-2 answer 2). This
+replaces the round 8 and round 9 holds; their two exploration guards now assert
+the release.
+
+Round 11: only owner words release the hold, as Finished 7 says. A re-ask
+answered with neither `drop` nor `戻す` returns the row to normal. A re-ask
+closed without an answer changes no row and keeps the hold, with no third item.
+This withdraws the round 10 release of unanswered closes.
+
+Round 12: the owner answered 「元に戻す」 to whether a re-ask closed without an
+answer keeps the hold, so it returns the row to normal as in round 10; the
+round 11 hold guard is retired. `controller.py answer` refuses `--text` on a
+replacement question, so only the owner's words act on it.
+
+Round 13: the guard file now holds eighteen tests covering 23 cases. All
+eighteen `tests/EVIDENCE.jsonl` records give GREEN as the committed guard and
+source blobs at `5b957a42a`, where 23 cases passed.
+
+Reconciliation a3e04fe0c7c4c86ea69802940f5061cc9fdbd3a3 t-ah-20261107-042628 DONE: Landed PR #4 for 042628-1 at 8bf2843816a334cc1e4a2467dad816250d935520
+

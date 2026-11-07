@@ -174,6 +174,12 @@ starts through `spawn.py`.
 
 `t-ah-20261103-150258`
 
+## Replaces
+
+`t-ah-20261021-142655`
+
+3 一本化
+
 ## Owned paths
 
 - `AGENTS.md`

@@ -84,6 +84,12 @@ What is shown where: Acceptance shows only the local behaviour above. That the w
 - Adopting the standing repair row; the owner does that once after this lane lands.
 - GitHub branch protection or required checks; the judgement stays in the farm's landing.
 
+## Replaces
+
+`t-ah-20261020-022512`
+
+4 t-ah-20261020-022512 を置き換える。
+
 ## Owned paths
 
 - `.agent-harness.json`
