@@ -1740,6 +1740,9 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
         previous = inputs.read_bytes() if inputs.exists() else None
         item = dict(rows=sorted(set(identities)), type=kind, recipient="owner", decision=decision,
                     recommendation=recommendation, evidence=evidence, status="pending")
+        # The id hashes the request alone, as before origins were copied, so a
+        # request registered before the upgrade is still found on a retry.
+        item["id"] = hashlib.sha256(json.dumps(item, sort_keys=True).encode()).hexdigest()[:20]
         origins = {(r.get("runtime"), r.get("session")) for r in rows if r["id"] in identities}
         # Copied from the row, like an ESCALATION. A row admitted before
         # runtimes were recorded still gets its request; the Supervisor lists
@@ -1748,7 +1751,6 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
             item["session"] = origin[1]
             if origin[0]:
                 item["runtime"] = origin[0]
-        item["id"] = hashlib.sha256(json.dumps(item, sort_keys=True).encode()).hexdigest()[:20]
         existing = next((r for r in records if r.get("id") == item["id"]), None)
         if existing and existing.get("status") == "answered":
             return existing
@@ -2110,13 +2112,6 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     in place, so adopting an idea makes no second row (section 3.7)."""
     if not why.strip():
         raise V3Error("admission requires a reason")
-    # The resident checks the live peer's ancestry; inherited session variables
-    # cannot attribute a new row to another conversation.
-    try:
-        from harness.supervisor.supervisor import caller_identity
-        admitting = caller_identity()
-    except (OSError, ValueError) as error:
-        raise V3Error(f"cannot establish admitting session: {error}") from error
     normal_path(path, spec=True)
     # Refuse before even creating the queue lock. Recheck under the lock in
     # case another controller changed which Specs are registered meanwhile.
@@ -2216,7 +2211,15 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                         atomic_write(queue, before)
                     raise
             return existing
-        # Readmission only re-derives; a new row needs the owner's adoption.
+        # Readmission only re-derives and writes no origin; a new row needs
+        # the owner's adoption and its admitting session. The resident checks
+        # the live peer's ancestry; inherited session variables cannot
+        # attribute a new row to another conversation.
+        try:
+            from harness.supervisor.supervisor import caller_identity
+            admitting = caller_identity()
+        except (OSError, ValueError) as error:
+            raise V3Error(f"cannot establish admitting session: {error}") from error
         if investigation or not hold:
             completed_investigation(root, investigation)
         if not owner_words.strip():

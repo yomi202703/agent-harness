@@ -208,10 +208,15 @@ def test_admit_and_request_writers_keep_runtime_qualified_origin(tmp_path, monke
         escalation = Controller(root).escalate(row['id'], 'fixture-lane', ['fixture'], 'Inspect fixture', {})
         records = V.input_records(root)
         assert any(r['type'] == 'ESCALATION' and r.get('runtime') == 'codex' and r.get('session') == 'fixture' for r in records)
+    # A new row without an established session is refused and nothing is written.
+    other = root / 'docs/specs/supervisor-fixture-new.md'
+    other.write_text(spec.read_text().replace('# Supervisor fixture', '# Supervisor fixture new'))
     before = (root / V.QUEUE).read_bytes()
     with pytest.raises(V.V3Error, match='cannot establish admitting session'):
-        V.admit(root, 'docs/specs/supervisor-fixture.md', owner_words='fixture', why='fixture', hold=True)
+        V.admit(root, 'docs/specs/supervisor-fixture-new.md', owner_words='fixture', why='fixture', hold=True)
     assert (root / V.QUEUE).read_bytes() == before
+    # A readmission writes no origin, so it needs no Supervisor.
+    assert V.admit(root, 'docs/specs/supervisor-fixture.md', owner_words='', why='fixture')['id'] == row['id']
 
 
 def test_controller_registers_lane_before_driver_and_refuses_when_unavailable(tmp_path, monkeypatch):
