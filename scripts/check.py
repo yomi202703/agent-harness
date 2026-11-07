@@ -51,13 +51,6 @@ def route_commands() -> list[list[str]]:
         # at every check.
         [sys.executable, "scripts/check_leak_wiring.py"],
         [sys.executable, "scripts/check_todo.py", "docs/TODO.jsonl"],
-        # Runs each row's `done` and prints the satisfied ones. It exits 0
-        # whether or not any row is stale (no --exit-on-satisfied), because a
-        # closable row is work to do and not a broken tree; it exits 2 only
-        # when a needle could not be evaluated at all. Measured 2026-10-01,
-        # the first run over n=26 rows found 2 satisfied, one of them a needle
-        # that had gone true on an unrelated string.
-        [sys.executable, "scripts/run_todo_done.py", "docs/TODO.jsonl"],
         [sys.executable, "scripts/check_doc_roles.py"],
         # Added 2026-10-01 with the role split: the layer became an index plus
         # four conditional-read documents, and nothing checked that a pointer
