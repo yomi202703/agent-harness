@@ -7,6 +7,7 @@ stay unknown. Worker states are the last saved observations, not live probes.
 from __future__ import annotations
 
 import argparse
+import hashlib
 from collections import Counter
 from datetime import datetime, timezone
 import json
@@ -26,6 +27,14 @@ def instant(value):
         return value if value.tzinfo else None
     except (ValueError, AttributeError, TypeError):
         return None
+
+
+def attempt_key(entry):
+    """The key wait_any saves a worker under: skills/herdr-ops/scripts/_run_state.py::attempt."""
+    if entry.get('attempt_id'):
+        return entry['attempt_id']
+    identity = {k: entry.get(k) for k in ('name', 'pane_id', 'tab_id', 'created_at', 'report')}
+    return 'legacy-' + hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:16]
 
 
 class Reader:
@@ -457,7 +466,7 @@ def collect(root, *, now=None):
             # pane is this session. Lane and TODO ownership remains usable.
             if not ownership.get('session') and lane_state.get('session'):
                 ownership['session'] = lane_state['session']
-            worker = saved.get('workers', {}).get(entry.get('attempt_id'), {})
+            worker = saved.get('workers', {}).get(attempt_key(entry), {})
             # pane_status is wait_any's last saved observation of the pane.
             # wait_any keeps an unheld pane error (WORKER_BLOCKED, ...) in
             # error and leaves pane_status at its last good observation.
