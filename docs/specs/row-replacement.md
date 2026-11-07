@@ -486,3 +486,8 @@ longer carried as another row's next step (contract, brief, held rows and DONE
 carry), and `validate --spec` now refuses unknown and self `## Replaces`
 targets. `admit` keeps its structural lane-carry refusal. The herdr-ops
 answer-resume guard stubs the new pass step, because its fixture has no queue.
+
+Round 4: a replacement question closed without an answer (withdrawn or closed
+by hand) now counts as an answer that is neither word. The first triggers the
+one re-ask, and the second returns the replaced row to normal, so no closed
+item leaves the row held with nothing pending.

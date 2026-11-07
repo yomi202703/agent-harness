@@ -485,8 +485,6 @@ class Controller:
                 continue
             if action == "restore" or any(i.get("status") == "pending" for i in items) or len(items) >= 2:
                 continue
-            if items and items[-1].get("status") != "answered":
-                continue  # Only an invalid answer causes the one re-ask.
             evidence = dict(replacement_pair=replacement["pair"], replacement_attempt=len(items) + 1,
                             replacing_row=current["id"], spec=current["spec"],
                             dropped_reason=current["reason"], owner_words=replacement["words"])

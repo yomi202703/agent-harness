@@ -711,13 +711,12 @@ def replacement_inputs(records, replacement):
 
 
 def replacement_answer(items):
-    """An unanswered/withdrawn request cannot authorize a queue change."""
+    """Only an answered `drop` drops; a closed item without that word counts as
+    neither word, so the second one returns the row to normal."""
     if not items or any(i.get("status") == "pending" for i in items):
         return None
     last = items[-1]
-    if last.get("status") != "answered":
-        return None
-    answer = last.get("answer", "").strip()
+    answer = last.get("answer", "").strip() if last.get("status") == "answered" else None
     if answer == "drop":
         return "drop"
     if answer == "戻す" or len(items) >= 2:
