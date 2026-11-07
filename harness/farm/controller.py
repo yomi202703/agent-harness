@@ -31,7 +31,7 @@ RUNTIME = Path("_dev/farm/controller")
 # the driver retries it on its own after this pause, like a died round.
 INFRASTRUCTURE_PAUSE_S = 60
 # Waits whose answer resumes the lane; any other kind stays parked.
-RESUMABLE = (12, 14, "blocked", "reboot", "exhausted", "terminal")
+RESUMABLE = (12, 14, "blocked", "reboot", "exhausted", "terminal", "landing")
 # Only the owner's checkout opens lanes and starts workers. A clone or a
 # temporary copy made to rehearse admit or an Acceptance would otherwise open
 # real lanes and real herdr workers (f-ah-20261021-162334, f-ah-20261025-181913).
@@ -414,6 +414,9 @@ class Controller:
         if (kind is None and evidence.get("exit_code") == 2
                 and (refusal.get("error") or {}).get("stop_state") == "terminal"):
             return "terminal"
+        # A landing preparation stop saved before it had a kind of its own.
+        if kind is None and refusal.get("code") == "landing-preparation":
+            return "landing"
         return kind
 
     def actionable(self, state):
@@ -584,6 +587,10 @@ class Controller:
             # no round to follow and stays parked.
             if record and code == 2 and record.get("stop_state") == "terminal":
                 resume_kind = "terminal"
+            # A failed landing preparation follows a done round; its answer
+            # prepares the landing again (f-ah-20261107-203132).
+            if not record and refusal.get("code") == "landing-preparation":
+                resume_kind = "landing"
         item = self.escalate(state["row"], lane, condition, text, evidence, recipient)
         state.update(state="waiting", input=item["id"], resume_kind=resume_kind)
         self.save(lane, state)
@@ -703,6 +710,9 @@ class Controller:
                 flags = ["--resume"]
             elif kind == "exhausted":
                 self.continue_lane(lane, state, self.history(state)[-1]["round"])
+                flags = []
+            elif kind == "landing":
+                # A plain pass finds the done round and prepares its landing again.
                 flags = []
             elif kind == "terminal":
                 # A stopped terminal round is followed by a plain next round.
