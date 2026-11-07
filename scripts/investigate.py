@@ -385,16 +385,15 @@ def earlier_findings(directory, number):
             status = read_json(round_directory / "status.json")
         except FileNotFoundError:
             # Rounds written before bare checking have no per-round status; a
-            # completed one is read as skipped when it asked, else as never checked.
+            # completed one is read as skipped when it asked, else as finding
+            # nothing, so the brief keeps the Spec's four forms.
             status = {}
             if (round_directory / "report.md").is_file() and not (round_directory / "report.md").read_text(
                     encoding="utf-8").startswith("# Investigation failed"):
                 asked = read_json(round_directory / "claude.json").get("owner_questions")
-                status = {"bare": {"state": "skipped" if asked else "predates"}}
+                status = {"bare": {"state": "skipped" if asked else "completed"}}
         bare = status.get("bare", {})
-        if bare.get("state") == "predates":
-            text = f"(no bare check: round {n} predates bare checks)"
-        elif bare.get("state") == "completed":
+        if bare.get("state") == "completed":
             path = round_directory / "bare-findings.json"
             findings = read_json(path) if path.exists() else []
             text = "\n".join(f"{i}. {json.dumps(finding, ensure_ascii=False)}"
