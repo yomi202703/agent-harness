@@ -341,3 +341,23 @@ def test_text_audit_drops_other_session_blocks(view, repo):
                     "session unseen\\n  lane PRIVATE2\\nsessions:\\n  peer: PRIVATE3\\n  mine: idle')\n")
     state = view.collect(repo, now=NOW)['supervisor']
     assert state['text'] == ['supervisor: running', 'sessions:', '  mine: idle']
+
+
+def test_workers_found_under_owner_named_ledger_and_run_rounds(view, repo):
+    # run-owner.json names a ledger of any --created-file name (_run_state.py),
+    # and round.py --round-dir "$RUN/rounds" keeps one in RUN/rounds/round-N/.
+    ledger = put(repo, 'workers/run/custom-run.json', {'run_id': 'r', 'created': [
+        {'name': 'custom', 'spawn_state': 'running'}]})
+    put(repo, 'workers/run/run-owner.json', {'run_id': 'r', 'created_file': str(ledger)})
+    put(repo, 'workers/other/rounds/round-1/ledger.json', {'run_id': 's', 'created': [
+        {'name': 'writer', 'spawn_state': 'running'}]})
+    workers = view.collect(repo, now=NOW)['sections']['moving']['workers']
+    assert sorted(w['name'] for w in workers) == ['custom', 'writer']
+
+
+def test_worker_without_session_shows_only_name_and_state(view, repo):
+    put(repo, 'workers/run/ledger.json', {'run_id': 'r', 'created': [
+        {'name': 'loose', 'spawn_state': 'running', 'cwd': 'PRIVATE'}]})
+    result = view.collect(repo, now=NOW)
+    assert [w['name'] for w in result['sections']['moving']['workers']] == ['loose']
+    assert 'PRIVATE' not in json.dumps(result)

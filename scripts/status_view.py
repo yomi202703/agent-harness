@@ -421,24 +421,35 @@ def collect(root, *, now=None):
 
     # Farm ledgers can live outside the normal herdr runs root. Scan the
     # checkout's own round tree as well, deduplicating by resolved ledger path.
-    # A run keeps its ledger in RUN/ (pending.py), RUN/round-N/ (round.py) or
-    # another RUN/<dir>/ run; deeper copies in worker scratch or outside
-    # material are not workers.
+    # A run keeps its ledger in RUN/ (pending.py), RUN/round-N/ (round.py),
+    # another RUN/<dir>/ run, or RUN/<dir>/round-N/ when round.py is given
+    # --round-dir "$RUN/rounds" (recipe-writer.md); deeper copies in worker
+    # scratch or outside material are not workers. A ledger under any
+    # --created-file name is named by its run-owner.json (_run_state.py).
     workers_root = Path(os.environ.get('HERDR_OPS_RUNS_ROOT', Path.home() / '.local/state/herdr-ops/runs'))
     ledgers = set()
+
+    def subdirectories(directory):
+        return [p for p in reader.glob(directory, '*') if p.is_dir()]
+
     for base in (workers_root, root / '_dev/farm/rounds'):
         if not base.exists():
             if base == workers_root:
                 reader.error(base, 'directory is missing')
             continue
-        for run in reader.glob(base, '*'):
-            if not run.is_dir():
-                continue
+        for run in subdirectories(base):
             # RUN/<dir>/ also holds a separate run (multiwait.md: $RUN/reviewer/).
-            for directory in [run, *(p for p in reader.glob(run, '*') if p.is_dir())]:
+            children = subdirectories(run)
+            rounds_below = [p for child in children for p in subdirectories(child)
+                            if re.fullmatch(r'round-\d+', p.name)]
+            for directory in [run, *children, *rounds_below]:
                 for file in reader.glob(directory, '*'):
                     if file.name == 'ledger.json' or file.name.endswith(('-ledger.json', '.ledger')):
                         ledgers.add(file.resolve())
+                    elif file.name == 'run-owner.json':
+                        named = reader.object(file).get('created_file')
+                        if isinstance(named, str) and named:
+                            ledgers.add((directory / named).resolve())
     for path in sorted(ledgers):
         ledger = reader.object(path)
         if ledger.get('cleaned_at'):
@@ -487,7 +498,12 @@ def collect(root, *, now=None):
                     if kind in ('needs-decision', 'blocked', 'paused'):
                         state = kind
             short = {'name': entry.get('name'), 'state': state}
-            if ours(ownership, [row_id]):
+            # A worker with no recorded session may be another session's
+            # (agent-whoami.md: ledgers hold no starting session), so only its
+            # name and state are shown (status-view.md 4a).
+            if session(ownership, [row_id]) in (None, ''):
+                sections['moving']['workers'].append(dict(short, source='stored', session=None))
+            elif ours(ownership, [row_id]):
                 sections['moving']['workers'].append(dict(entry, **short, source='stored', last_status=last_status, ledger=str(path)))
             else:
                 peer(session(ownership, [row_id]))['workers'].append(short)
