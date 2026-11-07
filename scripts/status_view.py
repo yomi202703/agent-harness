@@ -49,11 +49,12 @@ class Reader:
     def error(self, path, error):
         self.errors.append({'path': str(path), 'error': str(error)})
 
-    def text(self, path):
+    def text(self, path, quiet=False):
         try:
             return path.read_text(encoding='utf-8')
         except (OSError, UnicodeError) as exc:
-            self.error(path, exc)
+            if not quiet:
+                self.error(path, exc)
             return None
 
     def object(self, path):
@@ -503,10 +504,15 @@ def collect(root, *, now=None):
             state = (worker.get('terminal') or ('paused' if worker.get('paused') else None)
                      or error or worker.get('pane_status') or worker.get('state')
                      or entry.get('spawn_state') or 'unknown')
+            owner = session(ownership, [row_id])
+            mine = owner not in (None, '') and ours(ownership, [row_id])
             status_path = entry.get('status_file') or (entry.get('report', '') + '.status' if entry.get('report') else None)
             last_status = None
             if status_path and not worker.get('terminal'):
-                text = reader.text(reader.path(status_path))
+                # Another session's (or an unassigned) worker shows only its
+                # name and state (status-view.md 4a), so its status file's
+                # path never reaches the unreadable list.
+                text = reader.text(reader.path(status_path), quiet=not mine)
                 lines = (text or '').split('\n')
                 last_status = next((line for line in reversed(lines) if line.strip()), None)
                 if last_status:
@@ -517,12 +523,12 @@ def collect(root, *, now=None):
             # A worker with no recorded session may be another session's
             # (agent-whoami.md: ledgers hold no starting session), so only its
             # name and state are shown (status-view.md 4a).
-            if session(ownership, [row_id]) in (None, ''):
+            if owner in (None, ''):
                 sections['moving']['workers'].append(dict(short, source='stored', session=None))
-            elif ours(ownership, [row_id]):
+            elif mine:
                 sections['moving']['workers'].append(dict(entry, **short, source='stored', last_status=last_status, ledger=str(path)))
             else:
-                peer(session(ownership, [row_id]))['workers'].append(short)
+                peer(owner)['workers'].append(short)
     return dict(generated_at=now.isoformat(), session=current_session, sections=sections,
                 other_sessions=others, supervisor=supervisor_state(reader, current_session, others), unreadable=reader.errors)
 

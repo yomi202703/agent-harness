@@ -395,3 +395,14 @@ def test_foreign_repo_lane_binding_not_ours(view, repo):
     assert result['sections']['moving']['workers'] == [
         {'name': 'foreign', 'state': 'running', 'source': 'stored', 'session': None}]
     assert 'PRIVATE' not in json.dumps(result)
+
+
+def test_foreign_worker_status_path_not_exposed(view, repo):
+    # Another session's or an unassigned worker shows only name and state
+    # (4a), so its missing status file is not listed as unreadable.
+    put(repo, 'workers/run/ledger.json', {'created': [
+        {'name': 'peer', 'spawn_state': 'running', 'session': 'other', 'report': str(repo / 'PRIVATE/a.md')},
+        {'name': 'loose', 'spawn_state': 'running', 'status_file': str(repo / 'PRIVATE/b.status')}]})
+    result = view.collect(repo, now=NOW)
+    assert result['other_sessions']['other']['workers'] == [{'name': 'peer', 'state': 'running'}]
+    assert 'PRIVATE' not in json.dumps(result)
