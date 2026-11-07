@@ -4,8 +4,11 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 
@@ -88,7 +91,12 @@ def route_commands() -> list[list[str]]:
         # failed, so what runs here decides existence, and the claim half is
         # decided only where a citation carries its own anchor.
         [sys.executable, "scripts/check_plan_citations.py"],
-        [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
+        # pytest, not unittest discover: discover ran only the TestCase classes,
+        # so every pytest-style test under tests/ was on no route (2026-11-08).
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"],
+        # Added 2026-11-08: two misplaced ledger lines reached main because the
+        # evidence checker was on no route.
+        [sys.executable, "scripts/check_test_evidence.py", "--static"],
         # Added 2026-10-02: d-ah-20261002-123208 measured the gap and
         # d-ah-20261002-133327 decided the shape. The route ran this
         # repository's own `tests/` and no skill's suite, so a change
@@ -97,23 +105,38 @@ def route_commands() -> list[list[str]]:
         # suite, not one pytest over all of them: codex-ops and chatgpt-app
         # both hold a `tests/test_client.py` importing `client`, and one
         # process would resolve the name once.
-        *([sys.executable, "-m", "pytest", "-q",
+        *([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
            str(suite.relative_to(ROOT))] for suite in skill_test_suites()),
     ]
+
+
+def run(command: list[str]) -> tuple[list[str], int, str, float]:
+    start = time.monotonic()
+    completed = subprocess.run(command, cwd=ROOT, check=False, stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    return command, completed.returncode, completed.stdout, time.monotonic() - start
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--list", action="store_true", help="list registered commands without running them")
+    parser.add_argument("--jobs", type=int, default=min(8, os.cpu_count() or 1),
+                        help="commands run at once; every command runs and every failure is shown")
     args = parser.parse_args(argv)
-    for command in route_commands():
-        print("CHECK " + " ".join(command), flush=True)
-        if args.list:
-            continue
-        completed = subprocess.run(command, cwd=ROOT, check=False)
-        if completed.returncode:
-            return completed.returncode
-    return 0
+    commands = route_commands()
+    if args.list:
+        for command in commands:
+            print("CHECK " + " ".join(command))
+        return 0
+    failed = 0
+    with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+        for command, code, output, seconds in pool.map(run, commands):
+            print(f"CHECK {'ok  ' if code == 0 else 'FAIL'} {seconds:6.1f}s " + " ".join(command), flush=True)
+            if code:
+                failed += 1
+                print(output.rstrip(), flush=True)
+    print(f"CHECK-SUMMARY {len(commands) - failed}/{len(commands)} passed")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
