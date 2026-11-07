@@ -1345,7 +1345,8 @@ def ready_rows(root: Path):
     rows, specs = load(root)
     by_id = {r["id"]: r for r in rows}
     lanes = active_contracts(root)
-    busy = held_rows(rows, specs, lanes) | replacement_holds(root, rows, specs)
+    holds = replacement_holds(root, rows, specs)
+    busy = held_rows(rows, specs, lanes, holds) | holds
     # Only open rows are ready: an idea row has no Spec and never is.
     return [r for r in sorted(rows, key=lambda r: (r["p"], r["id"]))
             if r["status"] == "open" and not r.get("hold") and r["id"] not in busy
@@ -1360,7 +1361,8 @@ def contract_for(root: Path, identity: str, lane: str, *, committed=True) -> str
     if row is None or row not in ready_rows(root):
         raise V3Error(f"{identity} is not executable (state, dependency or active lane)")
     spec = specs[row["spec"]]
-    carried = [specs[r["spec"]] for r in next_steps(rows, specs, identity)]
+    carried = [specs[r["spec"]] for r in next_steps(rows, specs, identity,
+                                                    replacement_holds(root, rows, specs))]
     if committed:
         for item in [spec, *carried]:
             result = git(root, "show", f"HEAD:{item.path}", check=False)
@@ -1400,24 +1402,17 @@ def worker_brief(root: Path, identity: str) -> str:
             "Report a need for a file outside Owned paths with needs-decision: "
             "[key=outside-owned-<slug>] <question>, and continue independent work. "
             "The controller writes TODO and decisions; acceptance success does not authorize landing.\n\n" + spec.text)
-    for child in next_steps(rows, specs, identity):
+    for child in next_steps(rows, specs, identity, replacement_holds(root, rows, specs)):
         brief += (f"\n\nImplement next-step row {child['id']} in this same lane after its earlier row. "
                   f"Its Spec is {child['spec']}, reproduced below.\n\n" + specs[child["spec"]].text)
     return brief
 
 
-def replaced_rows(rows, specs):
-    """Rows a replacement still names: never carried as another row's next step."""
-    return {r["target"]["id"] for r in replacements(rows, specs)
-            if r["current"]["id"] != r["target"]["id"] and r["current"]["status"] != "done"}
-
-
-def direct_next_steps(rows, specs, identity, replaced=None):
+def direct_next_steps(rows, specs, identity, replaced):
     # A held row, one another session admitted, or one a replacement still
-    # names is not carried: it waits for its parent to finish and then starts
-    # on its own once nothing withholds it.
+    # withholds (`replacement_holds`) is not carried: it waits for its parent
+    # to finish and then starts on its own once nothing withholds it.
     session = next((r.get("session") for r in rows if r["id"] == identity), None)
-    replaced = replaced_rows(rows, specs) if replaced is None else replaced
     return sorted((r for r in rows if r["status"] == "open" and not r.get("hold")
                    and r["id"] not in replaced
                    and r.get("session", session) == session
@@ -1425,10 +1420,9 @@ def direct_next_steps(rows, specs, identity, replaced=None):
                    and next_step_of(specs[r["spec"]].text) == identity), key=lambda r: r["id"])
 
 
-def next_steps(rows, specs, identity, replaced=None):
+def next_steps(rows, specs, identity, replaced):
     """Breadth first, with each parent's direct steps ordered by row id."""
     result, pending, seen = [], [identity], {identity}
-    replaced = replaced_rows(rows, specs) if replaced is None else replaced
     for parent in pending:
         for row in direct_next_steps(rows, specs, parent, replaced):
             if row["id"] not in seen:
@@ -1438,11 +1432,11 @@ def next_steps(rows, specs, identity, replaced=None):
     return result
 
 
-def carried_rows(rows, specs, identity, owned_paths, replaced=None):
+def carried_rows(rows, specs, identity, owned_paths, replaced):
     return [r for r in next_steps(rows, specs, identity, replaced) if r["spec"] in owned_paths]
 
 
-def held_rows(rows, specs, lanes, replaced=None):
+def held_rows(rows, specs, lanes, replaced):
     """Rows an open lane implements: its own row and the next steps it carries."""
     held = {c["row_id"] for c in lanes if c["row_id"] is not None}
     for lane in lanes:
@@ -1458,13 +1452,16 @@ def lane_next_steps(root: Path, rows, specs, identity):
     A late next step on main is not the running lane's work, so its
     Acceptance is not that lane's either (section 3.8)."""
     lane = next((c for c in active_contracts(root) if c["row_id"] == identity), None)
+    replaced = replacement_holds(root, rows, specs)
     if lane is None:
-        return next_steps(rows, specs, identity)
-    return carried_rows(rows, specs, identity, lane["contract"].get("owned_paths", []))
+        return next_steps(rows, specs, identity, replaced)
+    return carried_rows(rows, specs, identity, lane["contract"].get("owned_paths", []), replaced)
 
 
 def late_next_steps(root: Path, identity: str, owned_paths):
-    return [r for r in sorted(next_steps(*load(root), identity), key=lambda r: r["id"])
+    rows, specs = load(root)
+    return [r for r in sorted(next_steps(rows, specs, identity, replacement_holds(root, rows, specs)),
+                              key=lambda r: r["id"])
             if r["spec"] not in owned_paths]
 
 
@@ -1477,7 +1474,7 @@ def unfinished_dependencies(rows, chain):
 
 def next_step_issues(root: Path, identity: str, owned_paths):
     rows, specs = load(root)
-    chain = next_steps(rows, specs, identity)
+    chain = next_steps(rows, specs, identity, replacement_holds(root, rows, specs))
     blocked = {r for r, dep in unfinished_dependencies(rows, [
         next(r for r in rows if r["id"] == identity), *chain])}
     return [r for r in sorted(chain, key=lambda r: r["id"])
@@ -1509,7 +1506,8 @@ def validate_lane(root: Path, lane: str, rows, specs):
         raise V3Error(f"lane {lane} has no bound row and spec")
     spec = specs[row["spec"]]
     carried = [specs[r["spec"]] for r in carried_rows(rows, specs, row["id"],
-                                                     current["contract"]["owned_paths"])]
+                                                     current["contract"]["owned_paths"],
+                                                     replacement_holds(root, rows, specs))]
     lane_specs = [spec, *carried]
     # The contract is the lane's ownership, as the farm grants it; a contract
     # opened before derivation may be narrower than the Spec's Owned paths, so
@@ -1645,8 +1643,9 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
         if row["status"] in TERMINAL:
             raise V3Error(f"{identity} is terminal")
         spec_of(row)
-        chain = next_steps(rows, specs, identity)
-        direct = direct_next_steps(rows, specs, identity)
+        holds = replacement_holds(root, rows, specs)
+        chain = next_steps(rows, specs, identity, holds)
+        direct = direct_next_steps(rows, specs, identity, holds)
         if outcome == "DONE":
             unmet = unfinished_dependencies(rows, [row, *chain])
             if unmet:
@@ -2312,7 +2311,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
             if (parent or prepared != original) and existing["status"] in TERMINAL:
                 raise V3Error(f"{existing['id']} is terminal; returning work needs another spec")
             if (parent or prepared != original) and existing["id"] in held_rows(
-                    rows, specs, active_contracts(root)):
+                    rows, specs, active_contracts(root), replacement_holds(root, rows, specs)):
                 raise V3Error(f"{existing['id']} has an open lane or is carried by one; close it before readmission")
             committed = git(root, "show", f"HEAD:{path}", check=False)
             previous_parent = (next_step_of(committed.stdout.decode())
