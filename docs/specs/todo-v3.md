@@ -682,7 +682,9 @@ Any other first answer changes no row and records one re-ask, whose evidence
 includes the first item and answer. Its answer is handled in the same way,
 except that another invalid answer releases the hold as `戻す` does. There
 are at most two items per pair, including pending, answered and withdrawn
-items. Pending items keep the hold. The session takes no further step.
+items. Pending items keep the hold. An item closed without an answer
+changes no row and keeps the hold; after a first such item the pass records
+the re-ask. The session takes no further step.
 
 #### 3.9 Row を追加できる主体
 
