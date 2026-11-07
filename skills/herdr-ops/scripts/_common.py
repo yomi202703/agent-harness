@@ -257,7 +257,7 @@ NEXT = {
     "not_in_herdr": "Run this from inside a herdr pane (HERDR_ENV=1); nothing here works outside one.",
     "pin_mismatch": "Stop and report the pin mismatch. Run smoke_live.py --help for the live measurement interface before proposing a pin change.",
     "server_down": "Tell the owner the herdr server is not running; do not start, stop or reload it yourself.",
-    "socket_error": "Check HERDR_SOCKET_PATH in this pane, then retry spawn.py; if it still fails, show the owner.",
+    "socket_error": "Check HERDR_SOCKET_PATH in this pane, then rerun the command that failed; if it still fails, show the owner.",
     "occupied": "Run cleanup.py --created-file --attempt-id <its attempt_id>; a close_failed TERMINAL_REFUSAL there "
                 "goes to the owner with the tab id. Then spawn once more under another --name.",
     "timeout": "spawn: cleanup.py --created-file FILE --attempt-id ID, then use the next --attempt-number. wait_report: inspect herdr agent explain TARGET and the saved screen.",
