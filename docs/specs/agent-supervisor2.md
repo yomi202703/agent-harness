@@ -279,7 +279,7 @@ unconfirmed hand-off is repeated (items 8 and 9, 「二重はかまわない。�
   only for a WebSocket address. Today herdr-ops starts Codex workers as that
   terminal UI in a herdr pane, with `tui_args` from
   `skills/codex-ops/scripts/client.py`, not through an app-server.
-- herdr (`skills/herdr-ops/reference/contract-0.9.0.md`) shows each pane
+- herdr (`skills/herdr-ops/SKILL.md`) shows each pane
   agent as `working`, `done`, `idle` or `blocked`; for Claude the state comes
   from the screen. `agent prompt` exiting 0 is not delivery (measured n=3;
   herdr-ops follows it with `agent wait --until working`), and `agent get` on an agent whose tab has closed returns
@@ -1607,19 +1607,6 @@ session wakes.
 - `skills/codex-ops/scripts/tests/EVIDENCE.jsonl`
 - `skills/deadcode/scripts/deadcode.py`
 - `skills/herdr-ops/SKILL.md`
-- `skills/herdr-ops/reference/contract-0.9.0.md`
-- `skills/herdr-ops/reference/model.md`
-- `skills/herdr-ops/reference/operations.md`
-- `skills/herdr-ops/reference/ops/hot-path.md`
-- `skills/herdr-ops/reference/ops/mid-task-restart.md`
-- `skills/herdr-ops/reference/ops/multiwait.md`
-- `skills/herdr-ops/reference/ops/orchestra.md`
-- `skills/herdr-ops/reference/ops/read-next-full.md`
-- `skills/herdr-ops/reference/ops/readers-writers.md`
-- `skills/herdr-ops/reference/ops/recipe-kinds.md`
-- `skills/herdr-ops/reference/ops/recipe-writer.md`
-- `skills/herdr-ops/reference/ops/refusals.md`
-- `skills/herdr-ops/reference/recipes.md`
 - `skills/herdr-ops/scripts/_common.py`
 - `skills/herdr-ops/scripts/_reports.py`
 - `skills/herdr-ops/scripts/_spec.py`

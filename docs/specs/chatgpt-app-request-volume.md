@@ -70,7 +70,6 @@ Do not add kept tests.
 - `skills/chatgpt-app/scripts/tests/EVIDENCE.jsonl`
 - `skills/chatgpt-app/scripts/tests/test_e2e_two_cases.py`
 - `skills/chatgpt-app/scripts/tests/test_send_guards.py`
-- `skills/herdr-ops/reference/ops/hot-path.md`
 - `skills/herdr-ops/scripts/outside_check.py`
 - `skills/herdr-ops/scripts/round.py`
 - `skills/herdr-ops/scripts/tests/EVIDENCE.jsonl`

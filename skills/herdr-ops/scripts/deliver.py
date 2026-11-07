@@ -5,8 +5,7 @@
 --writer requires an isolated assigned worktree; --reviewer adds the report
 format, with --fixing for a reviewer that fixes and commits within scope.
 For a Spec row the supplied Spec is the implementation instruction; legacy
-row/unit instructions remain supported. For parallel assignments use
-reference/ops/multiwait.md (wait_any batches, re-arm and acknowledgement).
+row/unit instructions remain supported. For parallel assignments use wait_any.py --help for batches, re-arm and acknowledgement.
 
 --resolve-key records the question revision, per-question sequence, stable
 answer id and exact text before sending. Recording failure sends nothing;

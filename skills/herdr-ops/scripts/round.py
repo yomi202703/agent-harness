@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Run one round of the writer-once, fixing-reviewer loop on an existing lane.
 
-d-ah-20261010-161500 (R1 to R8) as amended by d-ah-20261013-124703. The loop
-round is --round-offset plus the directory's round number. Loop round 1
+The loop round is --round-offset plus the directory's round number. Loop round 1
 spawns a writer on the row; every round then spawns a fixing reviewer as a
 writer in the lane worktree, only after the previous pane is closed, handed
 the previous round's open items. No round after the first spawns a writer.
@@ -35,8 +34,7 @@ Spec rows name the Spec as the sole implementation instruction. Legacy/v2
 briefs name the queue and units. Both include unclosed earlier findings and
 recorded needs_decision answers. A legacy row carrying `quote` puts its file and
 text in both briefs, with the reviewer's duty to raise every change whose
-basis is not in it and every citation too vague to decide that
-(d-ah-20261007-111159). Caller-written task files are not accepted.
+basis is not in it and every citation too vague to decide that. Caller-written task files are not accepted.
 Findings retain review_summary's text in `finding`; `prior` lists R:I references
 (1-based indices) at the exact same path and line. Reviewers append the optional
 `same_theme_as: R:I <label>` suffix; the validator admits only earlier ids and
@@ -46,9 +44,7 @@ left_behind by the script. Ids are <loop round>:<index> over the open items.
 An item is followed to its root through left_behind and moved marks. Each left_behind on a root goes to the orchestrator (exit 14): the next round
 is refused until the session passes --approach-brief FILE, a JSON array of
 handed item ids and verbatim quotations from any file tracked at the lane's base,
-or the owner's own words as {item_id, owner_words} (owner, 2026-10-29)
-(d-ah-20261017-022706, superseded by d-ah-20261017-183604; a split or a proposed decision change happens outside
-this script and starts no writer). Repeated left_behind on the same root uses
+or the owner's own words as {item_id, owner_words} (owner, 2026-10-29). Repeated left_behind on the same root uses
 the same session approach-brief requirement. The owner decides Spec changes, undelegated
 acts and landing. An introduced or moved repeat is an ordinary open item.
 
@@ -64,19 +60,14 @@ Questions preserve tabs for the caller; only recorded answers are replayed.
 Use --resume after the caller records the question's answer with
 --resolve-key. Use --retry once for a died round, keeping its number and commits, and for an
 infrastructure_hold round without spending that retry; a failed retry is
-exhausted and the session handles it. Use --resume for a blocked worker once its
+exhausted and the session handles it; neither --resume nor --retry is allowed in that directory. Use --resume for a blocked worker once its
 input or approval was given outside this script. Terminal refusals permit
 neither recovery flag; after resolving the cause, a plain call closes the stopped
 round's tabs and starts the next round in the same directory. Each worker has a 60-minute deadline.
 Completed reviews clean up only that round's ledger tabs, never the worktree.
 Nothing lands a branch.
 
-Example (reuse the round directory for subsequent rounds):
-  python3 round.py --lane LANE --worktree WORKTREE --branch BRANCH --base BASE_COMMIT --row ROW --round-dir RUN
-For parallel assignments or recovery outside a completed round, use
-spawn.py / deliver.py / wait_any.py / cleanup.py; see reference/ops/multiwait.md.
-wait_report.py is diagnostic only. On restart, inspect pending.py first and
-read reference/ops/mid-task-restart.md before choosing recovery.
+For recovery, inspect pending.py --help before choosing --resume or --retry.
 """
 from __future__ import annotations
 

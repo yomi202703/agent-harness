@@ -172,10 +172,10 @@ def policy(event, retry_count=0):
 
 
 NEXT = {
-    "blocked": "Resolve input or approval externally, never automatically; inspect pending.py and "
-               "reference/ops/mid-task-restart.md, then use --resume.",
+    "blocked": "Resolve input or approval externally, never automatically; inspect pending.py --help and "
+               "round.py --help, then use --resume.",
     "infrastructure_hold": "Failure overlaps a recorded outage or sleep; after recovery use --retry to recheck existing work without spending the normal retry.",
-    "needs_decision": "Inspect pending.py and reference/ops/mid-task-restart.md; record an answer for the "
+    "needs_decision": "Inspect pending.py --help and round.py --help; record an answer for the "
                       "question key with deliver.py --resolve-key, then use --resume.",
     "died": "Retry this round once with --retry, preserving its number and commits.",
     "exhausted": "The session handles the exhausted row; no resume or retry is allowed in this round directory.",
