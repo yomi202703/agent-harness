@@ -136,6 +136,16 @@ def commit_times(root, identities, path="docs/human-input.jsonl", *, status=None
     return found
 
 
+def round_records(reader, directory):
+    """(number, path, record) for each round-N.json in a round directory."""
+    found = []
+    for path in reader.glob(directory, 'round-*.json'):
+        match = re.fullmatch(r'round-(\d+)\.json', path.name)
+        if match:
+            found.append((int(match[1]), path, reader.object(path)))
+    return found
+
+
 def lane_number(lane):
     match = re.fullmatch(r'(.+)-(\d+)', lane or '')
     return (match[1], int(match[2])) if match else (lane, -1)
@@ -282,11 +292,7 @@ def collect(root, *, now=None):
     for name, state in states.items():
         history = []
         if state.get('round_dir'):
-            for path in reader.glob(reader.path(state['round_dir']), 'round-*.json'):
-                match = re.fullmatch(r'round-(\d+)\.json', path.name)
-                if match:
-                    record = reader.object(path)
-                    history.append((int(match[1]), path, record))
+            history = round_records(reader, reader.path(state['round_dir']))
         rounds[name] = sorted(history)
 
     def session(item, row_ids=()):
@@ -383,10 +389,7 @@ def collect(root, *, now=None):
                     continue
                 if not directory.is_dir():
                     continue
-                for path in reader.glob(directory, 'round-*.json'):
-                    match = re.fullmatch(r'round-(\d+)\.json', path.name)
-                    if match:
-                        stopped_history.append((int(match[1]), path, reader.object(path)))
+                stopped_history.extend(round_records(reader, directory))
         for number, path, record in stopped_history:
             if record.get('stop_state') in ('blocked', 'exhausted'):
                 stopped('round', record['stop_state'], record.get('stopped_at') or reader.mtime(path),
