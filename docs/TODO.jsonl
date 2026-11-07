@@ -105,7 +105,7 @@
 {"id": "t-ah-20261106-185058", "spec": "docs/specs/continue-outcome.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69", "hold": true}
 {"id": "t-ah-20261107-025822", "spec": "docs/specs/readmit-open-lane.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69", "hold": true}
 {"id": "t-ah-20261107-031413", "spec": "docs/specs/sleep-timeout-spent-retry.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69", "hold": true}
-{"id": "t-ah-20261107-042628", "spec": "docs/specs/row-replacement.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
+{"id": "t-ah-20261107-042628", "spec": "docs/specs/row-replacement.md", "status": "waiting_owner", "p": 2, "depends_on": [], "reason": "LANDING: Land PR #4 lane 042628-1 at 8bf2843816a334cc1e4a2467dad816250d935520", "session": "cede492a-9589-4c60-9387-989009236d69"}
 {"id": "t-ah-20261107-043749", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "planのdropを起点に全てが自動的に処理される仕組みが欲しいな。に関してはtodoにして", "owner_date": "2026-11-07"}
 {"id": "t-ah-20261107-163346", "spec": "docs/specs/spec-bare-check.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
 {"id": "t-ah-20261107-170738", "spec": "docs/specs/status-view.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
