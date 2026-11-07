@@ -1741,9 +1741,13 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
         item = dict(rows=sorted(set(identities)), type=kind, recipient="owner", decision=decision,
                     recommendation=recommendation, evidence=evidence, status="pending")
         origins = {(r.get("runtime"), r.get("session")) for r in rows if r["id"] in identities}
-        if len(origins) != 1 or not all(next(iter(origins))):
-            raise V3Error("request rows must have one runtime-qualified origin")
-        item["runtime"], item["session"] = next(iter(origins))
+        # Copied from the row, like an ESCALATION. A row admitted before
+        # runtimes were recorded still gets its request; the Supervisor lists
+        # a record without a valid origin instead of broadcasting it.
+        if len(origins) == 1 and (origin := next(iter(origins)))[1]:
+            item["session"] = origin[1]
+            if origin[0]:
+                item["runtime"] = origin[0]
         item["id"] = hashlib.sha256(json.dumps(item, sort_keys=True).encode()).hexdigest()[:20]
         existing = next((r for r in records if r.get("id") == item["id"]), None)
         if existing and existing.get("status") == "answered":
