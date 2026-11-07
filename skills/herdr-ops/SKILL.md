@@ -17,7 +17,7 @@ hooks:
 
 | Caller choice | Selection |
 | --- | --- |
-| When to use | Visible, resumable delegation for repository inspection, implementation, retries and tests; keep task judgment and reporting in the session. Choose a reader or a writer and independent workers or an orchestra according to scope and the extra pane and report hop. |
+| When to use | Visible, resumable delegation for repository inspection, implementation, retries and tests; keep task judgment and reporting in the session. |
 | Worker family | Claude is the default; its model is optional and effort is refused. Codex uses codex-ops' model and effort pin and updates before starting. Other kinds take explicit argv after `--`. |
 | Owner authority | Reserve Spec changes, undelegated acts, landing on main and irreversible acts for the owner. Resolve input and approval externally; handle worker questions, exhausted rows and repeated findings within session authority. |
 
