@@ -690,6 +690,12 @@ class Supervisor:
                 or self.s['sessions'][attempt['session']].get('liveness') == 'closed'
                 or self.s['sessions'][attempt['session']].get('binding') != attempt['binding']):
             return
+        if attempt['backup']:
+            # A backup is a separate attempt (item 8): its turn ending never
+            # takes the routine slot or uses up the one repeat of item 9.
+            attempt.update(phase='ended_without_show')
+            self.registry.save()
+            return
         reset = self.usage(self.s['sessions'][attempt['session']]['runtime'], read)
         if reset is not None:
             self.at_limit(attempt, reset)
