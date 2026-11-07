@@ -371,8 +371,13 @@ def check_json_records(records: list[dict], path: Path, root: Path, *, live=True
             # Imported lazily because the runner shares this module's schema.
             import try_failure
             try:
+                # Finished 3: a bad trial history makes the record invalid; it
+                # is not a lost mechanism (Finished 5), so no reproduce warning.
                 try_failure.validate_history(root, record)
-                if live:
+            except (OSError, ValueError) as exc:
+                problems.append(f"invalid enforced trial history: {exc}")
+            try:
+                if live and not problems:
                     check = root / record["check"]
                     tracked = _git(root, "ls-files", "--error-unmatch", "--", record["check"])
                     if (not check.is_file() or not tracked or tracked.returncode or
