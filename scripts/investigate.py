@@ -384,19 +384,23 @@ def earlier_findings(directory, number):
         try:
             status = read_json(round_directory / "status.json")
         except FileNotFoundError:
-            # Rounds written before bare checking have no per-round status.
+            # Rounds written before bare checking have no per-round status; a
+            # completed one is read as skipped when it asked, else as finding nothing.
             status = {}
+            if (round_directory / "report.md").is_file() and not (round_directory / "report.md").read_text(
+                    encoding="utf-8").startswith("# Investigation failed"):
+                asked = read_json(round_directory / "claude.json").get("owner_questions")
+                status = {"bare": {"state": "skipped" if asked else "completed"}}
         bare = status.get("bare", {})
         if bare.get("state") == "completed":
-            findings = read_json(round_directory / "bare-findings.json")
+            path = round_directory / "bare-findings.json"
+            findings = read_json(path) if path.exists() else []
             text = "\n".join(f"{i}. {json.dumps(finding, ensure_ascii=False)}"
                              for i, finding in enumerate(findings, 1)) or "(none)"
         elif bare.get("state") == "failed":
             text = f"(no findings: the bare check of round {n} failed)"
         elif bare.get("state") == "skipped" or status.get("owner_questions"):
             text = f"(no bare check: round {n} asked the owner)"
-        elif not status:
-            text = f"(no bare check: round {n} has no recorded bare outcome)"
         else:
             text = f"(no bare check: round {n} failed)"
         sections.append(f"## Round {n}\n\n{text}")
