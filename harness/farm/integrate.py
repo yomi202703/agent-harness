@@ -1405,7 +1405,10 @@ def pr_body(repo, lane, entry, contract, record, head, config):
                    or [f'Row `{contract.row_id}` depends on no other row.'])
     parts = [
         section('Why', [f'Row `{contract.row_id}`; Spec `{contract.spec}`.']
-                + [f'Decision `{d}`' for d in decisions]
+                # Named, not claimed as support: the Spec may say this work
+                # supersedes some of them (lane 163346-1).
+                + ([f'Decisions the Spec names, as it describes them: {", ".join(f"`{d}`" for d in decisions)}.']
+                   if decisions else [])
                 # Owner words are cited by place, not lifted: a lifted quote was cut
                 # at a nested 「」 and lost which words later answers replaced, so
                 # the body check refused it (lanes 223933-1, 202951-1).
