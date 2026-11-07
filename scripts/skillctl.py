@@ -305,7 +305,8 @@ def command_doc_errors(skill: Skill, skip_dirs: frozenset) -> list[str]:
             links += re.findall(r"^\s*\[[^]]+\]:\s*(\S+)", line)
             links += re.findall(r"`([^`\s]+/[^`\s]+\.(?:md|py))`", line)
             for target in links:
-                target = target.split()[0].strip("<>").split("#", 1)[0]
+                angle = re.match(r"\s*<([^>]*)>", target)
+                target = (angle[1] if angle else target.split()[0]).split("#", 1)[0]
                 if not target or re.match(r"(?:[a-z]+:|/|~|\$)", target, re.I):
                     continue
                 if not (path.parent / target).exists():
