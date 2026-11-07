@@ -203,6 +203,8 @@ def verify(answer, root):
 
 
 def verify_bare(answer, root):
+    def file_citation(source):
+        return {**source, "status": "source-match" if source_matches(root, source) else "source-mismatch"}
     if (not isinstance(answer, dict) or set(answer) != {"findings"}
             or not isinstance(answer["findings"], list)):
         raise Refused("bare answer must contain only a findings list")
@@ -214,8 +216,6 @@ def verify_bare(answer, root):
                 or not isinstance(finding["finding"], str) or not source_shape(finding["spec"])
                 or not isinstance(finding["sources"], list)):
             raise Refused("invalid bare finding: kind, finding, spec and sources are required")
-        def file_citation(source):
-            return {**source, "status": "source-match" if source_matches(root, source) else "source-mismatch"}
         sources = []
         for source in finding["sources"]:
             if source_shape(source):
@@ -673,7 +673,9 @@ def start_round(args, root, directory, previous, words, checked, *, auto_round=0
             status["pid"] = child.pid
             # The worker owns subsequent status updates; do not race its completion.
         except OSError as exc:
-            write_json(directory / "status.json", {**status, "state": "failed", "failed": {"runner": str(exc)}})
+            failed = {**status, "state": "failed", "failed": {"runner": str(exc)}}
+            write_json(round_directory / "status.json", failed)
+            write_json(directory / "status.json", failed)
             raise Refused(f"could not start investigator: {exc}") from exc
     return {"directory": str(directory), **status}
 
