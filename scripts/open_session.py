@@ -20,7 +20,10 @@ import sys
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from harness.supervisor.supervisor import rpc
+try:
+    from harness.supervisor.supervisor import rpc
+except ImportError:  # A copy of this script alone has no Supervisor to record the opener with.
+    rpc = None
 
 
 class SessionError(Exception):
@@ -114,10 +117,12 @@ def open_session(root: Path, name: str, role: str) -> dict:
     if worktree.exists() or worktree.is_symlink():
         raise SessionError(f"Session worktree already exists: {worktree}")
     base = git(root, "rev-parse", "--verify", "refs/heads/main^{commit}").stdout.strip()
-    try:
-        launch = rpc(dict(op="launch", record=dict(name=name, repository=str(worktree))))
-    except (OSError, ValueError) as error:
-        raise SessionError(f"Supervisor cannot register opener: {error}") from error
+    launch = None
+    if rpc is not None:
+        try:
+            launch = rpc(dict(op="launch", record=dict(name=name, repository=str(worktree))))
+        except (OSError, ValueError) as error:
+            raise SessionError(f"Supervisor cannot register opener: {error}") from error
     git(root, "worktree", "add", "-b", branch, str(worktree), base)
     try:
         created = herdr(root, "tab", "create", "--cwd", str(worktree),
@@ -126,11 +131,12 @@ def open_session(root: Path, name: str, role: str) -> dict:
         pane = created.get("root_pane", {}).get("pane_id")
         if not result["tab"] or not pane:
             raise SessionError("herdr tab create returned no tab or pane ID")
-        rpc(dict(op="launch_target", token=launch['token'], target=dict(tab=result["tab"], pane=pane)))
-        # Only a generated token enters the shell, before the runtime starts.
-        # The SessionStart hook reports it; the Supervisor owns the join.
-        herdr(root, "pane", "run", pane,
-              "export AGENT_SUPERVISOR_LAUNCH_TOKEN=" + launch['token'])
+        if launch:
+            rpc(dict(op="launch_target", token=launch['token'], target=dict(tab=result["tab"], pane=pane)))
+            # Only a generated token enters the shell, before the runtime starts.
+            # The SessionStart hook reports it; the Supervisor owns the join.
+            herdr(root, "pane", "run", pane,
+                  "export AGENT_SUPERVISOR_LAUNCH_TOKEN=" + launch['token'])
         herdr(root, "agent", "start", name, "--kind", "claude", "--pane", pane,
               "--", "--name", name)
     except (OSError, ValueError, SessionError) as exc:
