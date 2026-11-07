@@ -1688,6 +1688,10 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
             row.update(status="dropped", reason=f"{marker} Consolidated into {target}; {note}")
         texts = {}
         if outcome in {"REMAINDER", "CONSOLIDATE"}:
+            # A replacement hold only withholds dispatch and DONE carry; every
+            # direct next step still moves with its parent (section 3.8).
+            chain = next_steps(rows, specs, identity, set())
+            direct = direct_next_steps(rows, specs, identity, set())
             for other in rows:
                 if other["id"] != identity and other["status"] not in TERMINAL:
                     other["depends_on"] = list(dict.fromkeys(
