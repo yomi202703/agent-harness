@@ -10,7 +10,8 @@ report or in its parent directory. Unbound or ambiguous reports are refused.
 Status questions still interrupt waiting, using --status-from on resume.
 An idle/done pane without a valid report is a protocol violation after the
 settle bound; pane state alone does not complete work. There is no default
-deadline. For run-level events and background work use wait_any.py.
+deadline. A died result requires the agent to be gone and its launch line no
+longer running; agent_not_found alone does not prove death. For run-level events and background work use wait_any.py.
 """
 from __future__ import annotations
 

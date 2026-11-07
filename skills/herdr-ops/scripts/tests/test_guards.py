@@ -1013,8 +1013,6 @@ def test_delivery_without_the_ledger_of_a_spawned_report_is_refused_and_multiwai
                                         '--report', entry['report']])
     assert (code, value['error']['code']) == (2, 'report_identity_missing'), value
     assert not (Path(entry['report']).parent / 'brief.txt').exists(), 'no unpublishable brief is written'
-    text = (Path(deliver.__file__).parent.parent / 'reference' / 'ops' / 'multiwait.md').read_text()
-    assert 'publication alone' not in text and 'a final report' not in text, 'completion is the sealed report'
 
 
 def test_a_published_unregistered_launch_ends_both_waits_and_a_corrupt_ledger_is_one_envelope(monkeypatch, tmp_path):
@@ -1048,9 +1046,6 @@ def test_a_published_unregistered_launch_ends_both_waits_and_a_corrupt_ledger_is
     (corrupt / 'ledger.json').write_text('{not json')
     code, value = invoke(A_REPORT.main, ['--target', 'w', '--report', corrupt / 'report.md'])
     assert (code, value['error']['code']) == (2, 'local_state_failed'), value
-    text = (Path(A_REPORT.__file__).parent.parent / 'reference' / 'ops' / 'refusals.md').read_text()
-    row = next(line for line in text.splitlines() if line.startswith('| `wait_report.py`'))
-    assert '`died` (`agent get` says `agent_not_found`)' not in row, 'died names the launch line it waits on'
 
 
 def test_a_worker_stopped_by_an_api_error_is_an_outage_not_a_stall(monkeypatch, tmp_path):
@@ -1080,7 +1075,7 @@ def test_a_worker_stopped_by_an_api_error_is_an_outage_not_a_stall(monkeypatch, 
 
 
 def test_a_recorded_dispatch_on_a_cleaned_ledger_is_refused_as_the_cleaned_ledger(monkeypatch, tmp_path):
-    """G2: a cleaned ledger refuses every spawn as report_in_use, as refusals.md and recipes.md say."""
+    """G2: a cleaned ledger refuses every spawn as report_in_use, as spawn.py's ERROR line says."""
     path = tmp_path / 'run' / 'ledger.json'
 
     class Interrupted(BaseException):
@@ -1121,9 +1116,6 @@ def test_an_unanswered_process_info_is_no_died_verdict_and_recipes_name_the_laun
     code, value = invoke(A_REPORT.main, ['--target', entry['name'], '--report', entry['report'],
                                          '--created-file', ledger, '--timeout-ms', '5000'])
     assert (code, value['error']['code']) == (1, 'timeout'), value
-    text = (Path(A_REPORT.__file__).parent.parent / 'reference' / 'recipes.md').read_text()
-    row = next(line for line in text.splitlines() if line.startswith('| wait_report | `died`'))
-    assert 'launch line' in row, 'recipes.md died names the launch line it waits on'
 
 
 def test_a_corrupt_idle_marker_restarts_its_hold_and_a_spawn_timeout_names_its_attempt(monkeypatch, tmp_path):
