@@ -470,7 +470,7 @@ New requests receive `created_at` after identity calculation; retries preserve
 the stored record, and existing records receive no timestamp backfill.
 Section 7.3 of todo-v3 now allows the optional creation time.
 
-Acceptance: `python3 -m pytest -q tests/test_status_view.py` — 33 passed.
+Acceptance: `python3 -m pytest -q tests/test_status_view.py` — 34 passed.
 Additional regression run with `tests/test_todo_idea.py` and
 `tests/test_failure_guards.py`: 62 passed, one unrelated failure at
 `tests/test_todo_idea.py:69`, which assumes the committed queue contains no

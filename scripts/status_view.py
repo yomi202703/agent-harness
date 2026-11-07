@@ -289,11 +289,6 @@ def collect(root, *, now=None):
         state = reader.object(path)
         if state:
             states[path.stem] = state
-    for name, state in states.items():
-        history = []
-        if state.get('round_dir'):
-            history = round_records(reader, reader.path(state['round_dir']))
-        rounds[name] = sorted(history)
 
     def session(item, row_ids=()):
         if item.get('session'):
@@ -303,6 +298,16 @@ def collect(root, *, now=None):
 
     def ours(item, row_ids=()):
         return session(item, row_ids) in (None, '', current_session)
+
+    # Another session's lane feeds only its counts (status-view.md 4a), so
+    # its unreadable round records never reach the unreadable list.
+    quiet = Reader(root)
+    for name, state in states.items():
+        history = []
+        if state.get('round_dir'):
+            source = reader if ours(state, [state.get('row')]) else quiet
+            history = round_records(source, source.path(state['round_dir']))
+        rounds[name] = sorted(history)
 
     others = {}
 

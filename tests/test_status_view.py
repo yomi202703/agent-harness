@@ -406,3 +406,22 @@ def test_foreign_worker_status_path_not_exposed(view, repo):
     result = view.collect(repo, now=NOW)
     assert result['other_sessions']['other']['workers'] == [{'name': 'peer', 'state': 'running'}]
     assert 'PRIVATE' not in json.dumps(result)
+
+
+def test_foreign_lane_round_dir_not_exposed(view, repo):
+    # Another session's lane feeds only its counts (4a), so its unreadable
+    # or missing round directory is not listed as unreadable.
+    lines(repo, 'docs/TODO.jsonl', [{'id': 'row', 'status': 'open', 'session': 'other'}])
+    asked = request()
+    asked['evidence'] = {'record': '_dev/farm/rounds/PRIVATE-1/round-1.json'}
+    lines(repo, 'docs/human-input.jsonl', [asked])
+    lane(repo, round_dir='_dev/farm/rounds/PRIVATE-1')
+    target = repo / '_dev/farm/rounds/PRIVATE-1/round-1.json'
+    target.parent.mkdir(parents=True)
+    target.write_text('{broken')
+    result = view.collect(repo, now=NOW)
+    assert result['other_sessions']['other']['pending_requests'] == 1
+    assert 'PRIVATE' not in json.dumps(result)
+    target.unlink()
+    target.parent.rmdir()
+    assert 'PRIVATE' not in json.dumps(view.collect(repo, now=NOW))
