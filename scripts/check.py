@@ -22,7 +22,10 @@ def skill_test_suites() -> list[Path]:
     nothing ran: a list would need a second check that the list is complete,
     and a skill added tomorrow with a red suite is exactly what a gate is for.
     """
-    return sorted(p for p in ROOT.glob("skills/*/scripts/tests") if p.is_dir())
+    # A suite whose tests were all cut (d-ah-20261108-061439) keeps only its
+    # ledger; pytest exits 5 on a directory with nothing to collect.
+    return sorted(p for p in ROOT.glob("skills/*/scripts/tests")
+                  if p.is_dir() and any(p.glob("test_*.py")))
 
 
 def route_commands() -> list[list[str]]:

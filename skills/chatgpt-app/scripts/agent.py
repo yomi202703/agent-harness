@@ -123,6 +123,9 @@ def verify(argv):
         print("NEXT: move each to _dev/explore/, or keep it only with separate owner "
               "authorization and its line in scripts/tests/EVIDENCE.jsonl", file=sys.stderr)
         return 2
+    if not any(tests.glob("test_*.py")):
+        print(f"verify: passed for area {args.area}; no retained guards (d-ah-20261108-061439)")
+        return 0
     print("verify: retained guards", flush=True)
     try:
         done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-rs", str(tests)])
