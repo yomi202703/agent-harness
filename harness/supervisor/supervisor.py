@@ -513,7 +513,7 @@ class Supervisor:
         if session['liveness'] == 'closed':
             for delivery in self.s['deliveries'].values():
                 if delivery['session'] == key and delivery.get('slot'):
-                    delivery.update(slot=False, active=None, eligible=False, state='closed_origin')
+                    delivery.update(slot=False, active=None, eligible=False, state='closed_origin', reset_at=None)
             for attempt in self.s['attempts'].values():
                 if (attempt['session'] == key and attempt['binding'] == session.get('binding')
                         and attempt['phase'] in {'reserved', 'dispatching', 'submitted', 'ended', 'timed_out'}):
@@ -1351,9 +1351,11 @@ class Resident:
     async def reset_delivery(self, delivery):
         e = self.engine
         try:
-            if delivery['confirmed'] or e.s['notices'][delivery['notice']]['resolved']:
+            if (delivery['confirmed'] or e.s['notices'][delivery['notice']]['resolved']
+                    or delivery['state'] == 'closed_origin'):
                 # A reset time is only a trigger to try again (item 10); a
-                # settled notice has nothing left to try.
+                # settled notice has nothing left to try, and a closed
+                # origin's notice is only listed.
                 delivery.update(reset_at=None)
                 e.registry.save()
                 return
