@@ -302,7 +302,7 @@ def command_doc_errors(skill: Skill, skip_dirs: frozenset) -> list[str]:
             if re.match(r"\s*\d+[.)]\s", line):
                 errors.append(f"{path}:{number}: ordered list")
             links = re.findall(r"\[[^]]*\]\(([^)]+)\)", line)
-            links += re.findall(r"^\s*\[[^]]+\]:\s*(\S+)", line)
+            links += re.findall(r"^\s*\[[^]]+\]:\s*(<[^>]*>|\S+)", line)
             links += re.findall(r"`([^`\s]+/[^`\s]+\.(?:md|py))`", line)
             for target in links:
                 angle = re.match(r"\s*<([^>]*)>", target)
