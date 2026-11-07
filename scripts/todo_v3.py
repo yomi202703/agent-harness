@@ -1408,7 +1408,7 @@ def worker_brief(root: Path, identity: str) -> str:
     return brief
 
 
-def direct_next_steps(rows, specs, identity, replaced):
+def direct_next_steps(rows, specs, identity, replaced=frozenset()):
     # A held row, one another session admitted, or one a replacement still
     # withholds (`replacement_holds`) is not carried: it waits for its parent
     # to finish and then starts on its own once nothing withholds it.
@@ -1420,7 +1420,7 @@ def direct_next_steps(rows, specs, identity, replaced):
                    and next_step_of(specs[r["spec"]].text) == identity), key=lambda r: r["id"])
 
 
-def next_steps(rows, specs, identity, replaced):
+def next_steps(rows, specs, identity, replaced=frozenset()):
     """Breadth first, with each parent's direct steps ordered by row id."""
     result, pending, seen = [], [identity], {identity}
     for parent in pending:
