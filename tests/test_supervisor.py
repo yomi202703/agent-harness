@@ -331,14 +331,22 @@ def test_routes_waiter_lock_and_handoff_text(engine, tmp_path):
     assert engine.s['sessions'][key]['cannot_wake']
     lock_path = S.addressed_path(engine.directory, key, '.lock')
     lock_path.parent.mkdir(exist_ok=True)
-    with lock_path.open('a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    # A waiter is another process; a record lock reads as free to its owner.
+    holder = subprocess.Popen([sys.executable, '-c', 'import fcntl, sys\n'
+        'stream = open(sys.argv[1], "a"); fcntl.lockf(stream, fcntl.LOCK_EX)\n'
+        'print("held", flush=True); sys.stdin.read()', str(lock_path)],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    assert holder.stdout.readline().strip() == 'held'
+    try:
         engine.check_waiter(engine.s['sessions'][key])
         a = engine.reserve(key)
         assert a['route'] == 'waiter'
         result = asyncio.run(S.Resident(engine).wake(a))
         assert result['result'] == 'submitted'
         assert S.addressed_path(engine.directory, key, '.notice').read_text() == a['text']
+    finally:
+        holder.stdin.close()
+        holder.wait(timeout=5)
     text = a['text']
     for word in ('Supervisor', 'This session admitted', n, 'ESCALATION', 'recipient: owner',
                  'In this turn', 'show', 'If it arrives inside', 'not an error'):
@@ -537,7 +545,7 @@ def test_waiter_consumes_only_its_address_and_duplicate_waiter_exits(engine, tmp
     script = ROOT / 'harness/hooks/supervisor_waiter.py'
     env = dict(os.environ, AGENT_SUPERVISOR_STATE_DIR=str(engine.directory))
     with lock_path.open('a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        fcntl.lockf(lock, fcntl.LOCK_EX)
         result = subprocess.run([sys.executable, str(script)], input=json.dumps(dict(session_id='one')),
                                 capture_output=True, text=True, env=env, timeout=5)
         assert result.returncode == 0 and not result.stdout and not result.stderr

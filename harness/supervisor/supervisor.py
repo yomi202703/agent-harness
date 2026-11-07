@@ -187,17 +187,27 @@ def addressed_path(directory, key, suffix):
     return Path(directory) / 'waiters' / (hashlib.sha256(key.encode()).hexdigest() + suffix)
 
 
+# struct flock (sys/fcntl.h). A POSIX record lock can be read with F_GETLK
+# without being taken, so a probe never turns an arming waiter away.
+FLOCK = '@qqihh' if sys.platform == 'darwin' else '@hhqqi4x'
+
+
+def take_waiter_lock(stream):
+    """Raises BlockingIOError or PermissionError while another waiter holds it."""
+    fcntl.lockf(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
 def waiter_running(directory, key):
     path = addressed_path(directory, key, '.lock')
-    if not path.exists():
+    try:
+        stream = path.open('rb')
+    except FileNotFoundError:
         return False
-    with path.open('a') as stream:
-        try:
-            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            fcntl.flock(stream, fcntl.LOCK_UN)
-            return False
-        except BlockingIOError:
-            return True
+    with stream:
+        query = (struct.pack(FLOCK, 0, 0, 0, fcntl.F_WRLCK, 0) if sys.platform == 'darwin'
+                 else struct.pack(FLOCK, fcntl.F_WRLCK, 0, 0, 0, 0))
+        answer = struct.unpack(FLOCK, fcntl.fcntl(stream, fcntl.F_GETLK, query))
+        return (answer[3] if sys.platform == 'darwin' else answer[0]) != fcntl.F_UNLCK
 
 
 def limit_reset(read):
@@ -705,6 +715,21 @@ class Supervisor:
             attempt['phase'] = 'closed_origin'
             if delivery.get('active') == attempt_id:
                 delivery.update(active=None, slot=False, eligible=False, state='closed_origin')
+        elif attempt['result'] == 'nothing_sent' and (
+                result.get('reason') == 'agent_blocked'
+                or (result.get('observation') or {}).get('status') in {'working', 'blocked'}):
+            # A busy or blocked target is a normal wait, not a broken route
+            # (item 10): its observed state is read as herdr's, and the notice
+            # waits as when the session was not waiting before dispatch.
+            # nothing_sent ends the hand-off and frees the slot (item 8).
+            blocked = result.get('reason') == 'agent_blocked'
+            attempt['phase'] = 'deferred_blocked' if blocked else 'deferred'
+            if not attempt['backup'] and delivery.get('active') == attempt_id:
+                delivery.update(slot=False, active=None, eligible=True, state='nothing_sent')
+            if result.get('observation'):
+                self.observe(session['key'], dict(result['observation'], binding=attempt['binding']))
+            elif blocked:
+                session['response'] = 'blocked'
         elif attempt['result'] == 'nothing_sent':
             attempt['phase'] = 'nothing_sent'
             if not attempt['backup']:
@@ -712,9 +737,6 @@ class Supervisor:
             reason = result.get('reason', 'route sent nothing')
             session['cannot_wake'] = reason
             self.fault(session['key'], 'route', reason)
-            if result.get('reason') == 'agent_blocked':
-                session['response'] = 'blocked'
-                self.fault(session['key'], 'route')
         elif attempt.get('turn_ended_at'):
             attempt.update(phase='ended', ended_at=attempt['turn_ended_at'])
         else:

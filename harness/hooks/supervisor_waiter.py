@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """One addressed-file wait. A held per-session lock excludes duplicate waiters."""
-import fcntl
 import json
 from pathlib import Path
 import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness.supervisor.supervisor import addressed_path, private_directory, session_key, state_directory
+from harness.supervisor.supervisor import (addressed_path, private_directory, session_key, state_directory,
+                                           take_waiter_lock)
 
 
 def wait(directory, key):
@@ -15,8 +15,8 @@ def wait(directory, key):
     private_directory(path.parent)
     with addressed_path(directory, key, '.lock').open('a') as lock:
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+            take_waiter_lock(lock)
+        except (BlockingIOError, PermissionError):
             return 0
         while True:
             try:

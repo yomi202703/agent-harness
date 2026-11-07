@@ -16,9 +16,9 @@ def wake(target):
         if len(match) != 1:
             return dict(result='nothing_sent', accepted=False, reason='worker target replaced or unobservable')
         if match[0]['status'] == 'blocked':
-            return dict(result='nothing_sent', accepted=False, reason='agent_blocked')
+            return dict(result='nothing_sent', accepted=False, reason='agent_blocked', observation=match[0])
         if match[0]['status'] not in {'idle', 'done'}:
-            return dict(result='nothing_sent', accepted=False, reason='worker not ready')
+            return dict(result='nothing_sent', accepted=False, reason='worker not ready', observation=match[0])
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         return dict(result='nothing_sent', accepted=False, reason=str(error))
     try:
