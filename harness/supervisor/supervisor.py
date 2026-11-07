@@ -429,7 +429,7 @@ class Supervisor:
                 work['runtime_pid'], work['runtime_start'] = candidate.get('pid'), candidate.get('start')
                 candidate['worker'] = work['id']
 
-    def register_work(self, record):
+    def register_work(self, record, attach=True):
         record = dict(record)
         prior = self.s['work'].get(record['id'], {})
         if prior and prior.get('origin') != record.get('origin'):
@@ -438,7 +438,8 @@ class Supervisor:
             record['lane'] = record['lane'].get('name')
         record.setdefault('registered_at', self.clock())
         self.s['work'][record['id']] = prior | record
-        self.attach_workers()
+        if attach:  # A batch attaches once: per record it is quadratic in work.
+            self.attach_workers()
 
     def observe(self, key, facts):
         session = self.s['sessions'][key]
@@ -1105,10 +1106,11 @@ class Resident:
                             infrastructure_hold=bool(verdict.get('infra_held') or verdict.get('reboot_held')),
                             status=verdict.get('terminal', verdict.get('pane_status', 'unknown')),
                             worker_verdict_source=str(wait_path))
-                    e.register_work(record)
+                    e.register_work(record, attach=False)
                 e.fault(path, 'ledger')
             except (OSError, ValueError, KeyError, TypeError) as error:
                 e.fault(path, 'ledger', str(error))
+        e.attach_workers()
         for work in e.s['work'].values():
             self.read_work(work)
         inbox = e.directory / 'inbox'
