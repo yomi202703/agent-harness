@@ -1765,6 +1765,25 @@ def test_a_round_is_clean_only_when_both_outside_families_found_nothing(monkeypa
         assert asked == [4]
 
 
+@pytest.mark.parametrize('untracked, clean', [
+    ('_dev/farm/receipts/lane-1/spec-acceptance.json', True),
+    ('stray.txt', False),
+])
+def test_farm_receipts_in_the_lane_worktree_do_not_make_a_round_unclean(monkeypatch, tmp_path, untracked, clean):
+    # f-ah-20261107-222005: the controller's landing receipt kept lane 170738-1 changes-needed.
+    subprocess.run(['git', 'init', '-q', str(tmp_path)], check=True)
+    (tmp_path / untracked).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / untracked).write_text('{}\n')
+    monkeypatch.setattr(ROUND, 'call', lambda *a: dict(complete=True, commit='same', client='opus',
+                                                        findings=['- [minor] a.py:1 finding.']))
+    monkeypatch.setattr(ROUND, 'head_of', lambda worktree: 'same')
+    monkeypatch.setattr(ROUND, 'judged_base', lambda worktree, base: 'base')
+    args = SimpleNamespace(worktree=str(tmp_path), base='base', row='row', unit='', outside_timeout_ms=1000)
+    record = dict(round=3, paths=dict(directory=str(tmp_path)))
+    ROUND.outside_check(args, record, lambda: None)
+    assert record['clean_before_check'] is clean
+
+
 def test_a_codex_pause_runs_every_worker_and_outside_check_on_claude(monkeypatch, tmp_path):
     # f-ah-20261107-225425: the Codex plan ran out of usage and stopped four lanes at the outside check.
     import _common
