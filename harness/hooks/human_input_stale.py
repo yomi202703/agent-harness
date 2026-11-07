@@ -18,7 +18,8 @@ def queue_root(directory, v3):
         if result.returncode:
             continue
         root = Path(result.stdout.decode().strip())
-        if (root / v3.INPUTS).is_file():
+        # As before: the session's own queue only when it is a v3 queue, else agent-harness's.
+        if (root / v3.QUEUE).is_file() and v3.v3_queue(root / v3.QUEUE) and (root / v3.INPUTS).is_file():
             return root
     return None
 
