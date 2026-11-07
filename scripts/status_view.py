@@ -170,7 +170,24 @@ def other_reasons(item, previous, rows):
     return reasons
 
 
-def supervisor_state(reader):
+SESSION_KEYS = ('session', 'session_id', 'session_key', 'origin_session')
+
+
+def own_part(value, current):
+    """Drop another session's details from audit data (status-view.md 4a)."""
+    def foreign(item):
+        return isinstance(item, dict) and any(
+            item.get(key) not in (None, '', current) for key in SESSION_KEYS)
+    if isinstance(value, list):
+        return [own_part(v, current) for v in value if not foreign(v)]
+    if isinstance(value, dict):
+        return {k: (own_part({s: v[s] for s in v if s == current}, current)
+                    if k == 'sessions' and isinstance(v, dict) else own_part(v, current))
+                for k, v in value.items() if not foreign(v)}
+    return value
+
+
+def supervisor_state(reader, current):
     path = reader.root / 'harness/supervisor/supervisor.py'
     if not path.exists():
         return {'state': 'not-installed', 'path': str(path)}
@@ -184,10 +201,12 @@ def supervisor_state(reader):
         try:
             data = json.loads(result.stdout)
         except ValueError:
-            # The agreed audit interface does not yet promise JSON output.
-            data = result.stdout.strip()
+            # Unstructured audit text cannot be split by session, so it is not
+            # shown (other sessions get only counts and workers, 4a).
+            return {'state': 'readable', 'source': 'audit',
+                    'data': None, 'withheld': 'audit output is not JSON'}
         source = data.get('source', 'audit') if isinstance(data, dict) else 'audit'
-        return {'state': 'readable', 'source': source, 'data': data}
+        return {'state': 'readable', 'source': source, 'data': own_part(data, current)}
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         reader.error(path, exc)
         return {'state': 'unreadable', 'path': str(path), 'error': str(exc)}
@@ -423,7 +442,7 @@ def collect(root, *, now=None):
             else:
                 peer(session(ownership, [row_id]))['workers'].append(short)
     return dict(generated_at=now.isoformat(), session=current_session, sections=sections,
-                other_sessions=others, supervisor=supervisor_state(reader), unreadable=reader.errors)
+                other_sessions=others, supervisor=supervisor_state(reader, current_session), unreadable=reader.errors)
 
 
 def render(result):
