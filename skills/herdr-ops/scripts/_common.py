@@ -281,7 +281,7 @@ NEXT = {
     "worktree_without_write": "Add --write, or drop --worktree: a reader runs in your cwd.",
     "review_malformed": "Ask the reviewer to rewrite the report in the required shape within 1500 bytes; do not read its raw body.",
     "report_not_absolute": "Pass --report as an absolute path.",
-    "blocked": "Resolve input or permission externally; never automate approval. Inspect pending.py --help and round.py --help before resuming.",
+    "blocked": "Resolve input or permission externally; never automate approval. Run pending.py to inspect the stopped attempt before resuming; see round.py --help.",
     "agent_not_ready": "The worker has not reached interactive_ready; wait a few seconds and deliver once more.",
     "agent_prompt_stalled": "One re-prompt already went; do not send a third. Inspect herdr agent read TARGET --source visible and pending.py before choosing recovery.",
     "launched_unregistered": "The worker runs this launch but herdr has not named it: wait on its report by "

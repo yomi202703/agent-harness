@@ -67,7 +67,7 @@ round's tabs and starts the next round in the same directory. Each worker has a 
 Completed reviews clean up only that round's ledger tabs, never the worktree.
 Nothing lands a branch.
 
-For recovery, inspect pending.py --help before choosing --resume or --retry.
+For recovery, run pending.py to inspect the stopped attempt before choosing --resume or --retry.
 """
 from __future__ import annotations
 
