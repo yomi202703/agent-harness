@@ -1054,13 +1054,6 @@ def head_of(worktree):
     return W.git(worktree, "rev-parse", "HEAD").stdout.strip()
 
 
-def worktree_clean(worktree):
-    """No change in the lane worktree except the farm's records under
-    _dev/farm/, which the controller writes there untracked by design
-    (close_lane.py, f-ah-20261107-222005)."""
-    return not W.git(worktree, "status", "--porcelain", "--", ".", ":(exclude)_dev/farm/").stdout.strip()
-
-
 def judged_base(worktree, base):
     """Where the lane last joined main, when at or after its base, else the base.
 
@@ -1087,7 +1080,7 @@ def outside_check(args, record, save):
     """
     commit = head_of(args.worktree)
     record["judged_commit"] = commit
-    record["clean_before_check"] = worktree_clean(args.worktree)
+    record["clean_before_check"] = not W.git(args.worktree, "status", "--porcelain").stdout.strip()
     save()
     checks = [c for c in record.get("outside_checks", []) if c.get("complete") and c.get("commit") == commit]
     previous = record.get("outside") or {}
@@ -1324,7 +1317,7 @@ def acceptance(args, record, save, previous=None):
         code = 1
     record["acceptance"] = {"command": command, "commit": commit, "passed": code == 0, "exit": code,
                             "output": str(path), "failed": failed}
-    record["clean"] = record["clean_before_check"] and worktree_clean(args.worktree)
+    record["clean"] = record["clean_before_check"] and not W.git(args.worktree, "status", "--porcelain").stdout.strip()
     save()
 
 
