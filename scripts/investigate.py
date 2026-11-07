@@ -615,18 +615,26 @@ def brief(args, root):
     if directory.exists() or directory.is_symlink():
         raise Refused("investigation NAME already exists")
     path = spec_path(root, args.name)
-    if path.exists() or path.is_symlink():
-        raise Refused("the investigation Spec already exists in the repository")
-    in_head = subprocess.run(["git", "cat-file", "-e", f"HEAD:docs/specs/{args.name}.md"],
-                             cwd=root, capture_output=True)
-    if in_head.returncode == 0:
-        raise Refused("the investigation Spec already exists in HEAD")
+    # An existing Spec is refined under its own name (d-ah-20261105-124214):
+    # round 1 is given it and may publish over it only while it is unchanged.
+    previous = {}
+    if path.is_symlink():
+        raise Refused("the investigation Spec must be a regular file")
+    if path.exists():
+        if not path.is_file():
+            raise Refused("the investigation Spec must be a regular file")
+        previous["spec_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    else:
+        in_head = subprocess.run(["git", "cat-file", "-e", f"HEAD:docs/specs/{args.name}.md"],
+                                 cwd=root, capture_output=True)
+        if in_head.returncode == 0:
+            raise Refused("the investigation Spec is in HEAD but missing from the working tree")
     investigation_ref(root, args.name, "")
     given = owner_words(args, root)
     items = observations(args.observations, root)
     words = owner_words_text("", given, 1)
     directory.mkdir(parents=True, exist_ok=False)
-    return start_round(args, root, directory, {}, words, json.dumps(items, ensure_ascii=False, indent=2))
+    return start_round(args, root, directory, previous, words, json.dumps(items, ensure_ascii=False, indent=2))
 
 
 def claude_answer(text, clone, spec):
