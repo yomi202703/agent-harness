@@ -711,13 +711,15 @@ def replacement_inputs(records, replacement):
 
 
 def replacement_answer(items):
-    """`drop` drops and `戻す` restores. Once both items are closed without
-    `drop`, no further question can be asked, so the row returns to normal
-    rather than staying silently stopped (round-2 answer 2, round-4 answer 2)."""
+    """Only owner words change the queue: `drop` drops, `戻す` restores, and a
+    re-ask answered with neither word restores; an item closed unanswered
+    decides nothing (row-replacement Finished 7)."""
     if not items or any(i.get("status") == "pending" for i in items):
         return None
     last = items[-1]
-    answer = last.get("answer", "").strip() if last.get("status") == "answered" else None
+    if last.get("status") != "answered":
+        return None
+    answer = last.get("answer", "").strip()
     if answer == "drop":
         return "drop"
     if answer == "戻す" or len(items) >= 2:

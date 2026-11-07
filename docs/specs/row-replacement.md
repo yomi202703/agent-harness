@@ -504,3 +504,8 @@ answered with other words or closed unanswered, the row returns to normal, so
 no state holds it forever after the two-item limit (round-2 answer 2). This
 replaces the round 8 and round 9 holds; their two exploration guards now assert
 the release.
+
+Round 11: only owner words release the hold, as Finished 7 says. A re-ask
+answered with neither `drop` nor `戻す` returns the row to normal. A re-ask
+closed without an answer changes no row and keeps the hold, with no third item.
+This withdraws the round 10 release of unanswered closes.

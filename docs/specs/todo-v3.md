@@ -680,9 +680,9 @@ The controller acts on the whole answer after stripping surrounding whitespace:
 in the reason; `戻す` releases the replacement hold without changing the row.
 Any other first answer, or a first item closed without an answer, changes no
 row and records one re-ask, whose evidence includes the first item and answer.
-Its answer is handled in the same way, except that when the re-ask is closed
-with neither `drop` nor `戻す`, answered or not, the hold is released as `戻す`
-does, so the old row is never left silently stopped. There are at most two
+Its answer is handled in the same way, except that a re-ask answered with
+neither `drop` nor `戻す` releases the hold as `戻す` does. An item closed
+without an answer changes no row and keeps the hold. There are at most two
 items per pair, including pending, answered and withdrawn items. Pending items
 keep the hold. The session takes no further step.
 
