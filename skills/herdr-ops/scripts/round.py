@@ -938,7 +938,7 @@ def run(args, previous, record, save, resume=False):
         if not resume or role != first_role or record["stage"] in ("allocated", "spawn_" + role):
             record["stage"] = "spawn_" + role
             save()
-            kind = record[role]["kind"]
+            kind = C.family(record[role]["kind"])
             lane = re.sub(r"[^a-z0-9_-]", "-", args.lane.lower())[:8]
             name = record[role].setdefault(dispatch_name_key(record),
                 f"{role[0]}-{lane}-r{record['round']}-{uuid.uuid4().hex[:12]}")
@@ -1659,8 +1659,9 @@ def drive(args, directory):
                       "left_behind": False,
                       **({"approach_change": change} if change else {}),
                       **({"rejoin": rejoin} if rejoin else {}),
-                      "writer": {"kind": args.writer_kind, "model": None},
-                      "reviewer": {"kind": "claude" if args.writer_kind == "codex" else "codex", "model": None},
+                      "writer": {"kind": C.family(args.writer_kind), "model": None},
+                      "reviewer": {"kind": C.family("claude" if args.writer_kind == "codex" else "codex"),
+                                   "model": None},
                       "paths": {"record": str(path), "directory": str(directory / f"round-{number}")}}
             def save():
                 R.atomic_json(path, record)

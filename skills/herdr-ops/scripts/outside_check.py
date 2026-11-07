@@ -100,8 +100,9 @@ class Unreadable(Exception):
 
 
 def client_for(loop_round):
-    """The loop round alone fixes the client."""
-    return "opus" if loop_round % 2 == 1 else "codex"
+    """The loop round alone fixes the client, except that Opus runs every
+    round while Codex is paused (_common.CODEX_PAUSE)."""
+    return "opus" if loop_round % 2 == 1 or C.CODEX_PAUSE.exists() else "codex"
 
 
 def run_process(argv, *, stdin=None, timeout, cwd=None, env=None):
