@@ -478,7 +478,12 @@ def collect(root, *, now=None):
             ownership = {**ledger, **entry}
             lane_binding = entry.get('lane') or {}
             lane_name = lane_binding.get('name') if isinstance(lane_binding, dict) else lane_binding
-            if not lane_name:
+            # A lane name is unique only within its checkout (_worktree.py
+            # binds name and repo), so a binding to another repo is not ours.
+            bound_repo = lane_binding.get('repo') if isinstance(lane_binding, dict) else None
+            if bound_repo and reader.path(bound_repo).resolve() != root.resolve():
+                lane_name = None
+            elif not lane_name:
                 lane_name = next((name for name, state in states.items()
                                   if state.get('round_dir') and reader.path(state['round_dir']).resolve()
                                   in path.parents), None)

@@ -384,3 +384,14 @@ def test_non_round_evidence_record_not_recreated(view, repo):
     put(repo, '_dev/farm/rounds/123456-1/round-1.json', {'round': 1})
     section = view.collect(repo, now=NOW)['sections']['waiting_main']
     assert section['requests'][0]['stale_reasons'] == []
+
+
+def test_foreign_repo_lane_binding_not_ours(view, repo):
+    lines(repo, 'docs/TODO.jsonl', [{'id': 'row', 'status': 'open', 'session': 'mine'}])
+    lane(repo, session='mine')
+    put(repo, 'workers/run/ledger.json', {'created': [{'name': 'foreign', 'spawn_state': 'running',
+        'cwd': 'PRIVATE', 'lane': {'name': '123456-1', 'repo': str(repo / 'elsewhere')}}]})
+    result = view.collect(repo, now=NOW)
+    assert result['sections']['moving']['workers'] == [
+        {'name': 'foreign', 'state': 'running', 'source': 'stored', 'session': None}]
+    assert 'PRIVATE' not in json.dumps(result)
