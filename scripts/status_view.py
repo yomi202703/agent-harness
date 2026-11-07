@@ -159,7 +159,7 @@ def escalation_reasons(item, rows, states, registry, rounds, reader):
     identities = item.get('rows', [])
     recreated = any(s.get('row') in identities and lane_number(other)[0] == prefix
                     and lane_number(other)[1] > sequence for other, s in states.items())
-    if state and state.get('round_dir') and asked:
+    if state and state.get('round_dir') and asked and number:
         recreated |= reader.path(state['round_dir']).resolve() != asked.parent.resolve()
     if recreated:
         reasons.append('lane-recreated')

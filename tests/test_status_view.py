@@ -374,3 +374,13 @@ def test_foreign_overlap_id_not_named(view, repo):
     assert shown['requests'][0]['stale_reasons'] == ['overlaps pending input(s): 1 of another session']
     assert shown['stale_counts'] == {'overlaps pending input(s)': 1}
     assert 'THEIRS' not in json.dumps(result['sections']), 'another session request id was in the output'
+
+
+def test_non_round_evidence_record_not_recreated(view, repo):
+    lines(repo, 'docs/TODO.jsonl', [{'id': 'row', 'status': 'open'}])
+    item = request(); item['evidence'] = {'record': '_dev/farm/rounds/123456-1/round-1/r-x/report.md'}
+    lines(repo, 'docs/human-input.jsonl', [item])
+    lane(repo)
+    put(repo, '_dev/farm/rounds/123456-1/round-1.json', {'round': 1})
+    section = view.collect(repo, now=NOW)['sections']['waiting_main']
+    assert section['requests'][0]['stale_reasons'] == []
