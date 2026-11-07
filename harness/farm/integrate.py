@@ -1188,8 +1188,8 @@ def publish_answer(repo, config, answer_commit, merged=False):
         policy.push_updates(repo, config, updates, config['remote'])
         if local != remote:
             # The installed pre-push hook scans the pushed history itself; scan
-            # here only when that hook cannot be confirmed, so the full-history
-            # scan runs once per push either way.
+            # here only when that hook cannot be confirmed, so the publication
+            # scan runs once per push either way (d-ah-20261108-052025 narrows it).
             try:
                 policy.wiring(repo)
             except policy.PolicyError:
