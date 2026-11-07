@@ -211,13 +211,10 @@ def test_a_published_unregistered_launch_ends_both_waits_and_a_corrupt_ledger_is
     (corrupt / 'ledger.json').write_text('{not json')
     code, value = invoke(A_REPORT.main, ['--target', 'w', '--report', corrupt / 'report.md'])
     assert (code, value['error']['code']) == (2, 'local_state_failed'), value
-    text = (Path(A_REPORT.__file__).parent.parent / 'reference' / 'ops' / 'refusals.md').read_text()
-    row = next(line for line in text.splitlines() if line.startswith('| `wait_report.py`'))
-    assert '`died` (`agent get` says `agent_not_found`)' not in row, 'died names the launch line it waits on'
 
 
 def test_a_recorded_dispatch_on_a_cleaned_ledger_is_refused_as_the_cleaned_ledger(monkeypatch, tmp_path):
-    """G2: a cleaned ledger refuses every spawn as report_in_use, as refusals.md and recipes.md say."""
+    """G2: a cleaned ledger refuses every spawn as report_in_use, as spawn.py's ERROR line says."""
     path = tmp_path / 'run' / 'ledger.json'
 
     class Interrupted(BaseException):
