@@ -45,8 +45,10 @@ records the lane on its entry, and scratch.py removes its scratch when the
 lane closes.
 
 `--write` makes the worker a writer: it runs in a worktree of its own
-(`_worktree.py`), cut here from HEAD on a `deleg/*` branch, or passed in with
-`--worktree` (a farm lane, which this script never cuts). The worktree
+(`_worktree.py`), passed in with `--worktree` (a farm lane, which this script
+never cuts), or cut here from HEAD on a `deleg/*` branch only in a repository
+without contracts/lanes.jsonl; in a farm repository `--write` without
+`--worktree` fails with farm_lane_required. The worktree
 outlives the tab; cleanup.py never removes it, worktrees.py does. Without
 `--write` the worker is a reader in `--cwd`, and the tree's status is recorded
 so cleanup.py can tell whether it wrote.
