@@ -190,12 +190,22 @@ class Controller:
         with V.queue_lock(self.root):
             source = self.queue_row(row)
             records = V.input_records(self.root)
+            # Replacement questions have a lifetime limit, independent of the
+            # Spec blob and of whether an earlier item was answered/withdrawn.
+            if isinstance(evidence, dict) and "replacement_pair" in evidence:
+                previous_item = next((i for i in records if i.get("type") == "ESCALATION"
+                    and i.get("evidence", {}).get("replacement_pair") == evidence["replacement_pair"]
+                    and i.get("evidence", {}).get("replacement_attempt") == evidence["replacement_attempt"]), None)
+                if previous_item is not None:
+                    return previous_item
             known = {i.get("id"): i for i in records}
             # Only an unresolved condition is reused; once its item is
             # answered or withdrawn, the same condition again is a new item.
             occurrence = 0
             while True:
-                key = [rows, lane, condition, blob] + ([occurrence] if occurrence else [])
+                key = (["replacement", evidence["replacement_pair"], evidence["replacement_attempt"]]
+                       if isinstance(evidence, dict) and "replacement_pair" in evidence else
+                       [rows, lane, condition, blob] + ([occurrence] if occurrence else []))
                 identity = hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:20]
                 item = known.get(identity)
                 if item is None or item.get("status") == "pending":
@@ -456,6 +466,37 @@ class Controller:
             state = dict(state="starting", row=row["id"])
             self.save(lane, state)
             self.starting(lane, state)
+        # Last, so a failing question or drop cannot stop lane handling; the
+        # replaced row stays out of ready_rows until its question resolves.
+        self.replacement_questions()
+
+    def replacement_questions(self):
+        rows, specs = V.load(self.root)
+        dropped = set()  # Rows this loop dropped; the snapshot still shows them open.
+        for replacement in V.replacements(rows, specs):
+            old, current = replacement["target"], replacement["current"]
+            if (old["id"] in dropped or old["status"] not in {"open", "waiting_owner", "blocked"}
+                    or current["id"] == old["id"] or current["status"] != "dropped"
+                    or not session_matches(old)):
+                continue
+            items = V.replacement_inputs(V.input_records(self.root), replacement)
+            action = V.replacement_answer(items)
+            if action == "drop":
+                V.drop(self.root, old["id"], items[-1]["answer"])
+                dropped.add(old["id"])
+                continue
+            if action == "restore" or any(i.get("status") == "pending" for i in items) or len(items) >= 2:
+                continue
+            evidence = dict(replacement_pair=replacement["pair"], replacement_attempt=len(items) + 1,
+                            replacing_row=current["id"], spec=current["spec"],
+                            dropped_reason=current["reason"], owner_words=replacement["words"])
+            if current is not replacement["source"]:
+                evidence["original_replacing_row"] = replacement["source"]["id"]
+            if items:
+                evidence.update(first_item=items[0]["id"], first_answer=items[0].get("answer", ""))
+            self.escalate(old["id"], "", ["replacement-ended", replacement["source"]["id"], len(items) + 1],
+                          "Replacement ended unfinished. Answer drop to drop this row too, "
+                          "or 戻す to return it to normal.", evidence, recipient="owner")
 
     def run(self):
         common = Path(V.git(self.root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.decode().strip())
@@ -894,6 +935,9 @@ class Controller:
         # lane can still see the old question record.
         current = bool(state) and state["state"] == "waiting" and state.get("input") == identity
         evidence = item.get("evidence", {})
+        if "replacement_pair" in evidence and not owner:
+            # The pass acts on this answer itself (row-replacement Finished 7).
+            raise ValueError("a replacement question takes only --owner-words")
         question = (evidence.get("exit_code") == 12
                     or current and state.get("resume_kind") == 12)
         question_wait = False
