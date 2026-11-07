@@ -427,7 +427,10 @@ class Supervisor:
             return
         table = self.processes()
         process = table.get(session.get('pid'))
-        if process is not None and process.get('start') is None:
+        if session.get('pid') is None or session.get('start') is None:
+            # No running instance was ever bound, so no end can be confirmed (item 4).
+            session.update(liveness='unknown', response='unknown')
+        elif process is not None and process.get('start') is None:
             session.update(liveness='unknown', response='unknown')
         elif process is None or process.get('start') != session.get('start'):
             # A readable process table proving the instance ended is stronger than agent_not_found.
