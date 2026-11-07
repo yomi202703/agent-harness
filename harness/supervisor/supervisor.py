@@ -355,6 +355,9 @@ class Supervisor:
                             active = self.s['attempts'][delivery['active']]
                             active['phase'] = 'old_binding'
                             delivery.update(active=None, eligible=True, slot=False)
+                        # Item 10: the owner resuming the same session manages it as open again.
+                        if delivery['session'] == key and delivery['state'] == 'closed_origin':
+                            delivery.update(state='resumed', slot=False)
                 current.update(pid=process['pid'], start=process['start'], identity='confirmed',
                                binding=prior.get('binding', 0) + int(changed or not prior),
                                liveness='open', response='unknown' if changed else prior.get('response', 'unknown'))
