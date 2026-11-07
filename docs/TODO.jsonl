@@ -105,9 +105,12 @@
 {"id": "t-ah-20261106-185058", "spec": "docs/specs/continue-outcome.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69", "hold": true}
 {"id": "t-ah-20261107-025822", "spec": "docs/specs/readmit-open-lane.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69", "hold": true}
 {"id": "t-ah-20261107-031413", "spec": "docs/specs/sleep-timeout-spent-retry.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69", "hold": true}
-{"id": "t-ah-20261107-042628", "spec": "docs/specs/row-replacement.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
+{"id": "t-ah-20261107-042628", "spec": "docs/specs/row-replacement.md", "status": "done", "p": 2, "depends_on": [], "reason": "Reconciliation a3e04fe0c7c4c86ea69802940f5061cc9fdbd3a3 t-ah-20261107-042628 DONE: Landed PR #4 for 042628-1 at 8bf2843816a334cc1e4a2467dad816250d935520", "session": "cede492a-9589-4c60-9387-989009236d69"}
 {"id": "t-ah-20261107-043749", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "planのdropを起点に全てが自動的に処理される仕組みが欲しいな。に関してはtodoにして", "owner_date": "2026-11-07"}
 {"id": "t-ah-20261107-163346", "spec": "docs/specs/spec-bare-check.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
 {"id": "t-ah-20261107-170738", "spec": "docs/specs/status-view.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
 {"id": "t-ah-20261107-171848", "spec": "docs/specs/skill-commands.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
+{"id": "t-ah-20261107-193145", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "そもそも行で拾っているのって設計的に間違いなんじゃないの？", "owner_date": "2026-11-07"}
+{"id": "t-ah-20261107-194134", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "globについてはでも全適応で良さそうだけど", "owner_date": "2026-11-07"}
+{"id": "t-ah-20261107-202951", "spec": "docs/specs/direct-fix.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
 {"id": "t-ah-20261001-233739", "spec": "docs/specs/t-ah-20261001-233739.md", "status": "done", "p": 3, "depends_on": [], "reason": "Reconciliation 306f3b0ee73ab5c7f46db0a8e170793acc2120ce t-ah-20261001-233739 DONE: Decision unit records that a committed record cannot be relativised; landed on the owner's word"}

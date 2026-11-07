@@ -30,6 +30,31 @@ done or dropped earlier row is refused. A running lane is not extended;
 a late next step is carried by its following CONTINUE lane, as described in
 `docs/specs/todo-v3.md` section 3.8.
 
+When the owner says this work replaces an existing row, add `## Replaces`.
+Its first nonblank line is exactly that row's id in backticks; the following
+text is the owner's nonempty words, copied verbatim.
+`scripts/todo_v3.py validate` checks syntax, existence and self-replacement;
+`admit` also refuses a terminal target or one with an open lane or carried by one. Terminal targets
+remain valid after reconciliation. The section does not create a dependency.
+
+`ready_rows` withholds the old row while its current replacement is unfinished.
+REMAINDER and CONSOLIDATE transfer replacement through their recorded survivors
+without rewriting the section. Consolidating back into the old row releases it.
+When the replacement is done, `reconcile` drops the old row with the original
+words and the done row's integration commit in its reason, moves unfinished
+dependants to that done row, and makes direct next steps ordinary rows with
+Execution notes naming their origin. This includes carried and previously done
+replacements; queue and Spec changes roll back together on failure.
+
+When replacement ends unfinished without a survivor, the controller asks the
+owner once to answer `drop` or `戻す`, retaining the original words and current
+row's evidence. It acts on the stripped whole answer itself: drop the old row
+through the queue writer, or release it to normal. Another answer leaves it
+withheld and asks once more; another invalid answer to that re-ask releases it.
+Questions are identified by the old and original replacing rows across Spec
+changes and never exceed two items per pair. See `docs/specs/todo-v3.md`
+sections 3.5–3.8 for the complete dispatch and reconciliation behavior.
+
 The harness-wide behaviour rule in `docs/specs/todo-v3.md` applies to every
 spec. Implementation choices stay within the behaviour led to by the spec or
 an existing contract.
