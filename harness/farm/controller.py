@@ -935,6 +935,9 @@ class Controller:
         # lane can still see the old question record.
         current = bool(state) and state["state"] == "waiting" and state.get("input") == identity
         evidence = item.get("evidence", {})
+        if "replacement_pair" in evidence and not owner:
+            # The pass acts on this answer itself (row-replacement Finished 7).
+            raise ValueError("a replacement question takes only --owner-words")
         question = (evidence.get("exit_code") == 12
                     or current and state.get("resume_kind") == 12)
         question_wait = False
