@@ -2202,7 +2202,8 @@ def adoption_words(transcript, name: str) -> str:
     """The owner's latest human `/adopt NAME ...` command, as typed."""
     from investigate import check_owner_words
     try:
-        found = check_owner_words(transcript, [], command="adopt")
+        found = check_owner_words(transcript, [], command="adopt",
+                                  until=lambda found: any(w.split()[:1] == [name] for w in found))
     except ValueError as error:  # a refusal or an unreadable record
         raise V3Error(str(error)) from error
     named = [words for words in found if words.split()[:1] == [name]]
