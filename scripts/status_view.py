@@ -293,7 +293,9 @@ def collect(root, *, now=None):
         status = state.get('state')
         if status not in ('blocked', 'exhausted'):
             status = state.get('resume_kind')
-        if status in ('blocked', 'exhausted') and state.get('state') != 'closed':
+        if state.get('state') == 'closed':
+            continue  # a closed lane and its rounds are no longer stopped
+        if status in ('blocked', 'exhausted'):
             stopped('lane', status, state.get('stopped_at') or moved or reader.mtime(
                 root / f'_dev/farm/controller/{name}.json'), lane=name, row=state.get('row'))
         stopped_history = list(history)
@@ -350,6 +352,8 @@ def collect(root, *, now=None):
 
     # Farm ledgers can live outside the normal herdr runs root. Scan the
     # checkout's own round tree as well, deduplicating by resolved ledger path.
+    # A run keeps its ledger in RUN/ (pending.py) or RUN/round-N/ (round.py);
+    # deeper copies in worker scratch or outside material are not workers.
     workers_root = Path(os.environ.get('HERDR_OPS_RUNS_ROOT', Path.home() / '.local/state/herdr-ops/runs'))
     ledgers = set()
     for base in (workers_root, root / '_dev/farm/rounds'):
@@ -357,12 +361,13 @@ def collect(root, *, now=None):
             if base == workers_root:
                 reader.error(base, 'directory is missing')
             continue
-        def walk_error(exc):
-            reader.error(exc.filename or base, exc)
-        for directory, _, files in os.walk(base, onerror=walk_error):
-            for file in files:
-                if file == 'ledger.json' or file.endswith(('-ledger.json', '.ledger')):
-                    ledgers.add((Path(directory) / file).resolve())
+        for run in reader.glob(base, '*'):
+            if not run.is_dir():
+                continue
+            for directory in [run, *(p for p in reader.glob(run, 'round-*') if p.is_dir())]:
+                for file in reader.glob(directory, '*'):
+                    if file.name == 'ledger.json' or file.name.endswith(('-ledger.json', '.ledger')):
+                        ledgers.add(file.resolve())
     for path in sorted(ledgers):
         ledger = reader.object(path)
         if ledger.get('cleaned_at'):

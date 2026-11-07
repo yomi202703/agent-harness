@@ -276,3 +276,25 @@ def test_exhausted_round_remains_visible_after_continuation(view, repo):
     result = view.collect(repo, now=NOW)
     assert result['sections']['moving']['lanes'][0]['round'] == 4
     assert result['sections']['stopped']['items'][0]['round'] == 3
+
+
+def test_ledgers_nested_inside_a_run_are_not_workers(view, repo):
+    # A run keeps its ledger in RUN/ (pending.py) or RUN/round-N/ (round.py);
+    # copies in worker scratch or outside-check material are not workers.
+    put(repo, 'workers/run/ledger.json', {'created': [{'name': 'real', 'spawn_state': 'running'}]})
+    put(repo, 'workers/lane/round-1/ledger.json', {'created': [{'name': 'round', 'spawn_state': 'running'}]})
+    put(repo, 'workers/run/round-1/w-x/scratch/pytest/test0/ledger.json',
+        {'created': [{'name': 'fixture', 'spawn_state': 'running'}]})
+    put(repo, '_dev/farm/rounds/123456-1/round-1/ledger.json',
+        {'created': [{'name': 'farm', 'spawn_state': 'running'}]})
+    put(repo, '_dev/farm/rounds/123456-1/round-1/outside-1/part-001/work/_dev/plan/g1/ledger.json',
+        {'created': [{'name': 'copy', 'spawn_state': 'running'}]})
+    names = sorted(w['name'] for w in view.collect(repo, now=NOW)['sections']['moving']['workers'])
+    assert names == ['farm', 'real', 'round']
+
+
+def test_closed_lane_rounds_are_not_stopped(view, repo):
+    lane(repo, state='closed', round_dir='_dev/farm/rounds/123456-1-c1')
+    put(repo, '_dev/farm/rounds/123456-1/round-3.json', {'round': 3, 'stop_state': 'exhausted'})
+    put(repo, '_dev/farm/rounds/123456-1-c1/round-1.json', {'round': 1, 'stop_state': 'exhausted'})
+    assert view.collect(repo, now=NOW)['sections']['stopped']['items'] == []
