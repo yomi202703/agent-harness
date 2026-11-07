@@ -1273,6 +1273,8 @@ def test_controller_answers_resume_the_same_round_and_reach_the_worker(monkeypat
     words = 'Use the approved mode.' if recipient == 'session' else 'Owner chose another mode.'
     driver.answer(item['id'], words)
     monkeypatch.setattr(controller.V, 'ready_rows', lambda root: [])
+    # This fixture has no queue; replacement questions are guarded elsewhere.
+    monkeypatch.setattr(driver, 'replacement_questions', lambda: None)
     driver.pass_once()
     assert (driver.root, 'drive', 'guard-1') in detached
     prompts, calls = [], []
@@ -1761,3 +1763,33 @@ def test_a_round_is_clean_only_when_both_outside_families_found_nothing(monkeypa
         record['outside_checks'] = record['outside_checks'][:1]
         ROUND.outside_check(args, record, lambda: None)
         assert asked == [4]
+
+
+@pytest.mark.parametrize('untracked, clean', [
+    ('_dev/farm/receipts/lane-1/spec-acceptance.json', True),
+    ('stray.txt', False),
+])
+def test_farm_receipts_in_the_lane_worktree_do_not_make_a_round_unclean(monkeypatch, tmp_path, untracked, clean):
+    # f-ah-20261107-222005: the controller's landing receipt kept lane 170738-1 changes-needed.
+    subprocess.run(['git', 'init', '-q', str(tmp_path)], check=True)
+    (tmp_path / untracked).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / untracked).write_text('{}\n')
+    monkeypatch.setattr(ROUND, 'call', lambda *a: dict(complete=True, commit='same', client='opus',
+                                                        findings=['- [minor] a.py:1 finding.']))
+    monkeypatch.setattr(ROUND, 'head_of', lambda worktree: 'same')
+    monkeypatch.setattr(ROUND, 'judged_base', lambda worktree, base: 'base')
+    args = SimpleNamespace(worktree=str(tmp_path), base='base', row='row', unit='', outside_timeout_ms=1000)
+    record = dict(round=3, paths=dict(directory=str(tmp_path)))
+    ROUND.outside_check(args, record, lambda: None)
+    assert record['clean_before_check'] is clean
+
+
+def test_a_codex_pause_runs_every_worker_and_outside_check_on_claude(monkeypatch, tmp_path):
+    # f-ah-20261107-225425: the Codex plan ran out of usage and stopped four lanes at the outside check.
+    import _common
+    monkeypatch.setattr(_common, 'CODEX_PAUSE', tmp_path / 'codex-paused')
+    assert [O.client_for(r) for r in (1, 2)] == ['opus', 'codex']
+    assert (_common.family('codex'), _common.family('claude')) == ('codex', 'claude')
+    (tmp_path / 'codex-paused').write_text('')
+    assert [O.client_for(r) for r in (1, 2)] == ['opus', 'opus']
+    assert (_common.family('codex'), _common.family('claude')) == ('claude', 'claude')

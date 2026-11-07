@@ -230,13 +230,35 @@ def verify_bare(answer, root):
     return findings
 
 
-def check_owner_words(transcript, words, command="investigate"):
+def newest_first(transcript, chunk=1 << 20):
+    """The transcript's lines from the last one back. JSON Lines records end at
+    "\n" only; a record may hold U+2028 (f-ah-20261025-181815)."""
+    with open(transcript, "rb") as stream:
+        position, rest = stream.seek(0, 2), b""
+        while position > 0:
+            step = min(chunk, position)
+            position -= step
+            stream.seek(position)
+            lines = (stream.read(step) + rest).split(b"\n")
+            rest = lines[0]
+            for line in reversed(lines[1:]):
+                yield line.decode("utf-8")
+        yield rest.decode("utf-8")
+
+
+def check_owner_words(transcript, words, command="investigate", until=None):
     """The human /COMMAND arguments in the transcript, in order; refuses
-    any value of words that is not one of them."""
+    any value of words that is not one of them. The read runs from the end
+    and stops once every value of words is found, or else once until(found)
+    holds, by default at the latest command, so only the newest part of a long
+    transcript is read."""
     found, bare_command, plain_mention = [], False, False
     tag, slash = f"<command-name>/{command}</command-name>", f"/{command}"
-    # JSON Lines records end at "\n" only; a record may hold U+2028 (f-ah-20261025-181815).
-    for line in Path(transcript).read_text(encoding="utf-8").split("\n"):
+    if until is None:
+        until = (lambda found: all(word in found for word in words)) if words else bool
+    for line in newest_first(transcript):
+        if found and until(found):
+            break
         if not line.strip():
             continue
         entry = json.loads(line)
@@ -251,7 +273,7 @@ def check_owner_words(transcript, words, command="investigate"):
         matches = re.finditer(re.escape(tag) +
                               r"(?:(?!<command-name>).)*?<command-args>(.*?)</command-args>",
                               message["content"], re.S)
-        found.extend(match[1] for match in matches)
+        found[:0] = [match[1] for match in matches]
         # Only to explain a refusal; neither case admits anything.
         content = message["content"]
         if tag in content:

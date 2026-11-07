@@ -31,7 +31,7 @@ RUNTIME = Path("_dev/farm/controller")
 # the driver retries it on its own after this pause, like a died round.
 INFRASTRUCTURE_PAUSE_S = 60
 # Waits whose answer resumes the lane; any other kind stays parked.
-RESUMABLE = (12, 14, "blocked", "reboot", "exhausted", "terminal")
+RESUMABLE = (12, 14, "blocked", "reboot", "exhausted", "terminal", "landing")
 # Only the owner's checkout opens lanes and starts workers. A clone or a
 # temporary copy made to rehearse admit or an Acceptance would otherwise open
 # real lanes and real herdr workers (f-ah-20261021-162334, f-ah-20261025-181913).
@@ -190,12 +190,22 @@ class Controller:
         with V.queue_lock(self.root):
             source = self.queue_row(row)
             records = V.input_records(self.root)
+            # Replacement questions have a lifetime limit, independent of the
+            # Spec blob and of whether an earlier item was answered/withdrawn.
+            if isinstance(evidence, dict) and "replacement_pair" in evidence:
+                previous_item = next((i for i in records if i.get("type") == "ESCALATION"
+                    and i.get("evidence", {}).get("replacement_pair") == evidence["replacement_pair"]
+                    and i.get("evidence", {}).get("replacement_attempt") == evidence["replacement_attempt"]), None)
+                if previous_item is not None:
+                    return previous_item
             known = {i.get("id"): i for i in records}
             # Only an unresolved condition is reused; once its item is
             # answered or withdrawn, the same condition again is a new item.
             occurrence = 0
             while True:
-                key = [rows, lane, condition, blob] + ([occurrence] if occurrence else [])
+                key = (["replacement", evidence["replacement_pair"], evidence["replacement_attempt"]]
+                       if isinstance(evidence, dict) and "replacement_pair" in evidence else
+                       [rows, lane, condition, blob] + ([occurrence] if occurrence else []))
                 identity = hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:20]
                 item = known.get(identity)
                 if item is None or item.get("status") == "pending":
@@ -404,6 +414,9 @@ class Controller:
         if (kind is None and evidence.get("exit_code") == 2
                 and (refusal.get("error") or {}).get("stop_state") == "terminal"):
             return "terminal"
+        # A landing preparation stop saved before it had a kind of its own.
+        if kind is None and refusal.get("code") == "landing-preparation":
+            return "landing"
         return kind
 
     def actionable(self, state):
@@ -456,6 +469,37 @@ class Controller:
             state = dict(state="starting", row=row["id"])
             self.save(lane, state)
             self.starting(lane, state)
+        # Last, so a failing question or drop cannot stop lane handling; the
+        # replaced row stays out of ready_rows until its question resolves.
+        self.replacement_questions()
+
+    def replacement_questions(self):
+        rows, specs = V.load(self.root)
+        dropped = set()  # Rows this loop dropped; the snapshot still shows them open.
+        for replacement in V.replacements(rows, specs):
+            old, current = replacement["target"], replacement["current"]
+            if (old["id"] in dropped or old["status"] not in {"open", "waiting_owner", "blocked"}
+                    or current["id"] == old["id"] or current["status"] != "dropped"
+                    or not session_matches(old)):
+                continue
+            items = V.replacement_inputs(V.input_records(self.root), replacement)
+            action = V.replacement_answer(items)
+            if action == "drop":
+                V.drop(self.root, old["id"], items[-1]["answer"])
+                dropped.add(old["id"])
+                continue
+            if action == "restore" or any(i.get("status") == "pending" for i in items) or len(items) >= 2:
+                continue
+            evidence = dict(replacement_pair=replacement["pair"], replacement_attempt=len(items) + 1,
+                            replacing_row=current["id"], spec=current["spec"],
+                            dropped_reason=current["reason"], owner_words=replacement["words"])
+            if current is not replacement["source"]:
+                evidence["original_replacing_row"] = replacement["source"]["id"]
+            if items:
+                evidence.update(first_item=items[0]["id"], first_answer=items[0].get("answer", ""))
+            self.escalate(old["id"], "", ["replacement-ended", replacement["source"]["id"], len(items) + 1],
+                          "Replacement ended unfinished. Answer drop to drop this row too, "
+                          "or 戻す to return it to normal.", evidence, recipient="owner")
 
     def run(self):
         common = Path(V.git(self.root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.decode().strip())
@@ -543,6 +587,10 @@ class Controller:
             # no round to follow and stays parked.
             if record and code == 2 and record.get("stop_state") == "terminal":
                 resume_kind = "terminal"
+            # A failed landing preparation follows a done round; its answer
+            # prepares the landing again (f-ah-20261107-203132).
+            if not record and refusal.get("code") == "landing-preparation":
+                resume_kind = "landing"
         item = self.escalate(state["row"], lane, condition, text, evidence, recipient)
         state.update(state="waiting", input=item["id"], resume_kind=resume_kind)
         self.save(lane, state)
@@ -662,6 +710,9 @@ class Controller:
                 flags = ["--resume"]
             elif kind == "exhausted":
                 self.continue_lane(lane, state, self.history(state)[-1]["round"])
+                flags = []
+            elif kind == "landing":
+                # A plain pass finds the done round and prepares its landing again.
                 flags = []
             elif kind == "terminal":
                 # A stopped terminal round is followed by a plain next round.
@@ -894,6 +945,9 @@ class Controller:
         # lane can still see the old question record.
         current = bool(state) and state["state"] == "waiting" and state.get("input") == identity
         evidence = item.get("evidence", {})
+        if "replacement_pair" in evidence and not owner:
+            # The pass acts on this answer itself (row-replacement Finished 7).
+            raise ValueError("a replacement question takes only --owner-words")
         question = (evidence.get("exit_code") == 12
                     or current and state.get("resume_kind") == 12)
         question_wait = False
