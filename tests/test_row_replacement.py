@@ -369,3 +369,21 @@ def test_restore_answer_returns_old_to_ready(repo):
     assert rows(repo) == before and OLD in ready(repo)
     pass_once(repo)
     assert len(questions(repo)) == 1
+
+
+def test_failed_replacement_question_still_drives_lanes(repo, monkeypatch):
+    # Recording a question runs last, so its failure cannot stop lane handling.
+    V.drop(repo, NEW, 'Stop')
+    driven = []
+    monkeypatch.setattr(C, 'detach', lambda root, kind, lane: driven.append(lane))
+    monkeypatch.setattr(C.Controller, 'registry', lambda self: [])
+    monkeypatch.setattr(C.Controller, 'files', lambda self: [('190743-9', dict(state='running', row=OTHER))])
+    monkeypatch.setattr(C.Controller, 'actionable', lambda self, state: True)
+    monkeypatch.setattr(C.Controller, 'idle', lambda self, lane: True)
+
+    def broken(self, *a, **k):
+        raise RuntimeError('commit failed')
+    monkeypatch.setattr(C.Controller, 'escalate', broken)
+    with pytest.raises(RuntimeError):
+        pass_once(repo)
+    assert driven == ['190743-9']

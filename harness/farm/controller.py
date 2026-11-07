@@ -432,7 +432,6 @@ class Controller:
             return free
 
     def pass_once(self):
-        self.replacement_questions()
         registry = {r["lane"]: r for r in self.registry()}
         for lane, state in self.files():
             if state["state"] == "closed":
@@ -467,6 +466,9 @@ class Controller:
             state = dict(state="starting", row=row["id"])
             self.save(lane, state)
             self.starting(lane, state)
+        # Last, so a failing question or drop cannot stop lane handling; the
+        # replaced row stays out of ready_rows until its question resolves.
+        self.replacement_questions()
 
     def replacement_questions(self):
         rows, specs = V.load(self.root)
