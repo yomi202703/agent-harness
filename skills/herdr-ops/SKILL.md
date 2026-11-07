@@ -17,9 +17,9 @@ hooks:
 
 | Caller choice | Selection |
 | --- | --- |
-| When to use | Visible, resumable delegation for repository inspection, implementation, retries and tests; keep task judgment and reporting in the session. |
+| When to use | Visible, resumable delegation for repository inspection, implementation, retries and tests. |
 | Worker family | Claude is the default; its model is optional and effort is refused. Codex uses codex-ops' model and effort pin and updates before starting. Other kinds take explicit argv after `--`. |
-| Owner authority | Reserve Spec changes, undelegated acts, landing on main and irreversible acts for the owner. Resolve input and approval externally; handle worker questions, exhausted rows and repeated findings within session authority. |
+| Owner authority | Reserve Spec changes, undelegated acts, landing on main and irreversible acts for the owner. |
 
 <!-- skillctl commands:start -->
 
@@ -319,7 +319,7 @@ round's tabs and starts the next round in the same directory. Each worker has a 
 Completed reviews clean up only that round's ledger tabs, never the worktree.
 Nothing lands a branch.
 
-For recovery, inspect pending.py --help before choosing --resume or --retry.
+For recovery, run pending.py to inspect the stopped attempt before choosing --resume or --retry.
 
 options:
   -h, --help            show this help message and exit

@@ -1,11 +1,11 @@
 {
   "skill": "herdr-ops",
   "status": "reviewed-clear",
-  "reviewed_sha256": "dc98685adc3389086db9855b203865a67ae0f279263922038eba6e426139c7dd",
+  "reviewed_sha256": "1f98ce2dc382f10d845ec54620abbd4ba5cd94f8c3124d1faa8fd86e8c4ca320",
   "caller_choices": [
-    "| When to use | Visible, resumable delegation for repository inspection, implementation, retries and tests; keep task judgment and reporting in the session. |",
+    "| When to use | Visible, resumable delegation for repository inspection, implementation, retries and tests. |",
     "| Worker family | Claude is the default; its model is optional and effort is refused. Codex uses codex-ops' model and effort pin and updates before starting. Other kinds take explicit argv after `--`. |",
-    "| Owner authority | Reserve Spec changes, undelegated acts, landing on main and irreversible acts for the owner. Resolve input and approval externally; handle worker questions, exhausted rows and repeated findings within session authority. |"
+    "| Owner authority | Reserve Spec changes, undelegated acts, landing on main and irreversible acts for the owner. |"
   ],
   "remaining_rules": [],
   "entrypoints": [
