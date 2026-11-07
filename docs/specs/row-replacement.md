@@ -456,3 +456,27 @@ Create `tests/test_row_replacement.py`, with one line per test in
 ## Acceptance
 
 `python3 -m pytest -q tests/test_row_replacement.py`
+
+## Execution notes
+
+Lane `042628-1` implements optional `## Replaces` validation and admission,
+replacement dispatch holds, and survivor traversal from recorded REMAINDER and
+CONSOLIDATE reasons. Reconciliation closes completed replacements, preserves
+verbatim owner words and the done row's integration commit, and moves unfinished
+dependencies and next-step Specs in the same rollback boundary. Next-step notes
+carry the reconciliation marker so farm landing commits those Spec changes too.
+The controller owns the pair-identified question, one re-ask and direct answer
+execution; answered and withdrawn items count toward the two-item limit.
+
+Added the two existing replacement sections and updated the queue and Spec-writing
+contracts. Seventeen registered guards cover 22 cases, all failing against base
+`6efb21fb586bddfa41518113db8f393888482ba9` and passing after implementation.
+`python3 scripts/todo_v3.py acceptance --row t-ah-20261107-042628` passed
+(22 cases); `python3 scripts/todo_v3.py validate` passed (110 rows).
+
+Related regression run: 155 passed and three failed. Two incomplete Spec fixtures
+in `tests/test_failure_guards.py` were updated and both passed on recheck. The
+remaining `tests/test_todo_idea.py::test_an_idea_row_is_accepted_and_never_ready`
+failure reproduces on the unchanged base: its cloned queue already contains an
+idea row before the test adds one. That unrelated fixture remains unchanged.
+No TODO or decision records were changed, and this lane does not land itself.

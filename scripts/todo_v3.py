@@ -650,6 +650,95 @@ def check_next_step(parent, rows, identity=None):
         raise V3Error(f"{identity}: a Spec cannot be its own next step")
 
 
+def replaces(text: str) -> tuple[str, str] | None:
+    if "Replaces" not in sections(text):
+        return None
+    # Section boundaries are Markdown layout; preserve spaces in the actual
+    # words, including trailing spaces, instead of sections()' stripped copy.
+    headers = header_positions(text)
+    index = next(i for i, (name, _, _) in enumerate(headers) if name == "Replaces")
+    end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
+    body = text[headers[index][2]:end].strip("\r\n")
+    first, _, words = body.partition("\n")
+    if not re.fullmatch(r"`t-ah-\d{8}-\d{6}`", first):
+        raise V3Error("## Replaces needs exactly one row id in backticks on its first line")
+    words = words.strip("\r\n")
+    if not words.strip():
+        raise V3Error("## Replaces needs nonempty owner words after the row id")
+    return first[1:-1], words
+
+
+def check_replaces(replacement, rows, identity=None):
+    if replacement is None:
+        return
+    target, _ = replacement
+    if not any(r["id"] == target for r in rows):
+        raise V3Error(f"unknown replaced row {target}")
+    if target == identity:
+        raise V3Error(f"{identity}: a Spec cannot replace its own row")
+
+
+def replacements(rows, specs):
+    """Follow recorded reconciliation survivors, retaining the original words."""
+    by_id = {r["id"]: r for r in rows}
+    for source in rows:
+        section = replaces(specs[source["spec"]].text) if source["spec"] else None
+        if section is None:
+            continue
+        target, words = section
+        current, seen = source, set()
+        while current["status"] == "dropped" and current["id"] != target:
+            if current["id"] in seen:
+                raise V3Error(f"replacement survivor cycle at {current['id']}")
+            seen.add(current["id"])
+            prefix = rf"Reconciliation \S+ {re.escape(current['id'])} "
+            match = re.match(prefix + r"(?:REMAINDER: Partial landing; remainder |"
+                             r"CONSOLIDATE: Consolidated into )(t-ah-\d{8}-\d{6})\b",
+                             current["reason"])
+            if match is None:
+                break
+            survivor = match.group(1)
+            if survivor not in by_id:
+                raise V3Error(f"unknown replacement survivor {survivor}")
+            current = by_id[survivor]
+        yield dict(source=source, target=by_id[target], current=current, words=words,
+                   pair=[target, source["id"]])
+
+
+def replacement_inputs(records, replacement):
+    return [item for item in records if item.get("type") == "ESCALATION"
+            and item.get("evidence", {}).get("replacement_pair") == replacement["pair"]]
+
+
+def replacement_answer(items):
+    """An unanswered/withdrawn request cannot authorize a queue change."""
+    if not items or any(i.get("status") == "pending" for i in items):
+        return None
+    last = items[-1]
+    if last.get("status") != "answered":
+        return None
+    answer = last.get("answer", "").strip()
+    if answer == "drop":
+        return "drop"
+    if answer == "戻す" or len(items) >= 2:
+        return "restore"
+    return None
+
+
+def replacement_holds(root, rows, specs):
+    records = input_records(root)
+    held = set()
+    for replacement in replacements(rows, specs):
+        current = replacement["current"]
+        if current["id"] == replacement["target"]["id"]:
+            continue
+        if current["status"] in {"open", "waiting_owner", "blocked"} or (
+                current["status"] == "dropped" and
+                replacement_answer(replacement_inputs(records, replacement)) != "restore"):
+            held.add(replacement["target"]["id"])
+    return held
+
+
 def read_spec(root: Path, path: str, texts: dict[str, str] | None = None) -> Spec:
     normal_path(path, spec=True)
     if not (root / path).resolve().is_relative_to(root.resolve()):
@@ -660,6 +749,7 @@ def read_spec(root: Path, path: str, texts: dict[str, str] | None = None) -> Spe
         raise V3Error(f"{path}: cannot read spec: {error}") from error
     parts = sections(text)
     next_step_of(text)
+    replaces(text)
     for heading in HEADINGS:
         if not parts.get(heading, "").strip():
             raise V3Error(f"{path}: missing or empty ## {heading}")
@@ -729,6 +819,7 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
     for row in rows:
         if row["spec"] is not None:
             check_next_step(next_step_of(specs[row["spec"]].text), rows, row["id"])
+            check_replaces(replaces(specs[row["spec"]].text), rows, row["id"])
     visiting, visited = set(), set()
 
     def visit(identity):
@@ -1255,7 +1346,7 @@ def ready_rows(root: Path):
     rows, specs = load(root)
     by_id = {r["id"]: r for r in rows}
     lanes = active_contracts(root)
-    busy = held_rows(rows, specs, lanes)
+    busy = held_rows(rows, specs, lanes) | replacement_holds(root, rows, specs)
     # Only open rows are ready: an idea row has no Spec and never is.
     return [r for r in sorted(rows, key=lambda r: (r["p"], r["id"]))
             if r["status"] == "open" and not r.get("hold") and r["id"] not in busy
@@ -1496,6 +1587,35 @@ def landed(root: Path, commit: str) -> str:
     return revision
 
 
+def close_replaced_rows(root, rows, texts, marker):
+    specs = {r["spec"]: read_spec(root, r["spec"], texts) for r in rows if r["spec"]}
+    for replacement in replacements(rows, specs):
+        old, done = replacement["target"], replacement["current"]
+        if old["status"] not in {"open", "waiting_owner", "blocked"} or done["status"] != "done":
+            continue
+        match = re.match(rf"Reconciliation (\S+) {re.escape(done['id'])} DONE:", done["reason"])
+        if match is None:
+            raise V3Error(f"{done['id']}: done replacement has no integration commit")
+        takeover = (f", taking over from {replacement['source']['id']}"
+                    if done is not replacement["source"] else "")
+        old.update(status="dropped", reason=(
+            f"Replaced by {done['id']} ({done['spec']}), done in {match.group(1)}"
+            f"{takeover}: {replacement['words']}"))
+        for other in rows:
+            if other is old or other["status"] in TERMINAL:
+                continue
+            other["depends_on"] = list(dict.fromkeys(
+                done["id"] if dep == old["id"] else dep for dep in other["depends_on"]))
+            if other["spec"] is None:
+                continue
+            text = texts.get(other["spec"], specs[other["spec"]].text)
+            if next_step_of(text) == old["id"]:
+                text = replace_next_step(text, None)
+                texts[other["spec"]] = add_note(
+                    text, f"{marker} Was a next step of {old['id']}; now depends on {done['id']} "
+                    "after replacement completed; continues as an ordinary row.")
+
+
 def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str,
               target: str | None = None, remainder_path: str | None = None):
     """Apply one controller judgement after landing; never perform a merge."""
@@ -1581,6 +1701,7 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
         entry = f"{marker} {note}" + (f" Target: {target}." if target else "")
         text = spec.text if entry in spec.text else add_note(spec.text, entry)
         texts[spec.path] = text
+        close_replaced_rows(root, rows, texts, marker)
         validate_rows(root, rows, texts)
         if read_utf8(queue) != before:
             raise V3Error("queue changed during reconciliation")
@@ -1614,9 +1735,9 @@ def add_note(text: str, note: str) -> str:
     for index, (name, start, body) in enumerate(headers):
         if name == "Execution notes":
             end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
-            return text[:end].rstrip() + "\n\n" + note + "\n\n" + text[end:]
+            return text[:end].rstrip("\r\n") + "\n\n" + note + "\n\n" + text[end:]
     source = next((start for name, start, body in headers if name == "Source text"), len(text))
-    return text[:source].rstrip() + "\n\n## Execution notes\n\n" + note + "\n\n" + text[source:]
+    return text[:source].rstrip("\r\n") + "\n\n## Execution notes\n\n" + note + "\n\n" + text[source:]
 
 
 def reply_scope(text: str) -> str:
@@ -2156,6 +2277,14 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         check_next_step(parent, rows, existing["id"] if existing else None)
         if parent and next(r for r in rows if r["id"] == parent)["status"] in TERMINAL:
             raise V3Error(f"next-step row {parent} is done or dropped")
+        replacement = replaces(prepared)
+        check_replaces(replacement, rows, existing["id"] if existing else None)
+        if replacement:
+            replaced = next(r for r in rows if r["id"] == replacement[0])
+            if replaced["status"] in TERMINAL:
+                raise V3Error(f"replaced row {replaced['id']} is done or dropped")
+            if replaced["id"] in held_rows(rows, specs, active_contracts(root)):
+                raise V3Error(f"replaced row {replaced['id']} has an open lane or is carried by one")
         if existing:
             if hold:
                 raise V3Error(f"{existing['id']} is already admitted; --hold is for new admissions only")
