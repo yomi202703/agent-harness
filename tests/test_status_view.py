@@ -324,3 +324,20 @@ def test_line_separator_inside_a_string_keeps_the_record(view, repo):
     result = view.collect(repo, now=NOW)
     assert result['unreadable'] == []
     assert [r['id'] for r in result['sections']['waiting_main']['requests']] == ['i1']
+
+
+def test_saved_worker_error_overrides_last_pane_status(view, repo):
+    # wait_any.py scan stores WORKER_BLOCKED in error and leaves pane_status.
+    put(repo, 'workers/run/ledger.json', {'created': [{'name': 'w', 'attempt_id': 'a', 'spawn_state': 'running'}]})
+    put(repo, 'workers/run/wait-state.json', {'workers': {'a': {'pane_status': 'working', 'error': 'WORKER_BLOCKED'}}})
+    assert [w['state'] for w in view.collect(repo, now=NOW)['sections']['moving']['workers']] == ['blocked']
+
+
+def test_text_audit_drops_other_session_blocks(view, repo):
+    lines(repo, 'docs/human-input.jsonl', [dict(request(), session='other')])
+    path = repo / 'harness/supervisor/supervisor.py'
+    path.parent.mkdir(parents=True)
+    path.write_text("print('supervisor: running\\nsession other\\n  notice PRIVATE1\\n"
+                    "session unseen\\n  lane PRIVATE2\\nsessions:\\n  peer: PRIVATE3\\n  mine: idle')\n")
+    state = view.collect(repo, now=NOW)['supervisor']
+    assert state['text'] == ['supervisor: running', 'sessions:', '  mine: idle']

@@ -189,6 +189,37 @@ def own_part(value, current):
     return value
 
 
+def own_lines(text, current, foreign=()):
+    """Drop another session's block from a text audit (status-view.md 4a).
+
+    A block starts at a line naming a known other session, a line
+    `session X` whose X is not this session, or any child of a `sessions`
+    header that does not name this session; it takes every following line
+    indented deeper than it, so details under it go too.
+    """
+    keys = [key for key in foreign if key and key != current]
+    kept, block, header = [], None, None
+    for line in text.split('\n'):
+        if not line.strip():
+            continue
+        indent = len(line) - len(line.lstrip())
+        if block is not None and indent > block:
+            continue
+        block = None
+        if header is not None and indent <= header:
+            header = None
+        named = re.findall(r'\bsession(?:[ _-]?(?:id|key))?\b\W*([\w.-]+)', line, re.I)
+        mine = bool(current) and current in line
+        if (any(key in line for key in keys) or any(n != current for n in named)
+                or (header is not None and not mine)):
+            block = indent
+            continue
+        if re.search(r'\bsessions\b', line, re.I):
+            header = indent
+        kept.append(line)
+    return kept
+
+
 def supervisor_state(reader, current, foreign=()):
     path = reader.root / 'harness/supervisor/supervisor.py'
     if not path.exists():
@@ -203,11 +234,9 @@ def supervisor_state(reader, current, foreign=()):
         try:
             data = json.loads(result.stdout)
         except ValueError:
-            # Text audit (agent-supervisor2.md 13 fixes no format) is shown,
-            # without lines naming a known other session (4a).
-            keys = [key for key in foreign if key and key != current]
-            text = [line for line in result.stdout.split('\n')
-                    if line.strip() and not any(key in line for key in keys)]
+            # Text audit (agent-supervisor2.md 13 fixes no format) is shown
+            # without another session's lines (4a).
+            text = own_lines(result.stdout, current, foreign)
             return {'state': 'readable', 'source': 'audit', 'text': text,
                     'last_stored': 'last stored' in result.stdout.lower()}
         source = data.get('source', 'audit') if isinstance(data, dict) else 'audit'
@@ -430,8 +459,13 @@ def collect(root, *, now=None):
                 ownership['session'] = lane_state['session']
             worker = saved.get('workers', {}).get(entry.get('attempt_id'), {})
             # pane_status is wait_any's last saved observation of the pane.
+            # wait_any keeps an unheld pane error (WORKER_BLOCKED, ...) in
+            # error and leaves pane_status at its last good observation.
+            error = worker.get('error')
+            error = {'WORKER_BLOCKED': 'blocked', 'NEEDS_DECISION': 'needs-decision'}.get(
+                error, str(error).lower().replace('_', '-')) if error else None
             state = (worker.get('terminal') or ('paused' if worker.get('paused') else None)
-                     or worker.get('pane_status') or worker.get('state')
+                     or error or worker.get('pane_status') or worker.get('state')
                      or entry.get('spawn_state') or 'unknown')
             status_path = entry.get('status_file') or (entry.get('report', '') + '.status' if entry.get('report') else None)
             last_status = None
