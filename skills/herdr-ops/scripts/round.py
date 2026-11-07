@@ -1069,20 +1069,6 @@ def judged_base(worktree, base):
     return joined
 
 
-RECEIPT_ROOT = "_dev/farm/receipts/"
-
-
-def is_clean(worktree):
-    """No uncommitted change but the lane's receipts, which landing writes untracked by design.
-
-    integrate.py and close_lane.py exempt `_dev/farm/receipts/<lane>/` the same
-    way; untracked files are listed one by one so a stray file beside the
-    receipts still counts.
-    """
-    lines = W.git(worktree, "status", "--porcelain", "--untracked-files=all").stdout.splitlines()
-    return not [line for line in lines if line.strip() and not line[3:].strip('"').startswith(RECEIPT_ROOT)]
-
-
 def outside_check(args, record, save):
     """R2 on the reviewer's last commit; a machinery error stops without spending a round.
 
@@ -1094,7 +1080,7 @@ def outside_check(args, record, save):
     """
     commit = head_of(args.worktree)
     record["judged_commit"] = commit
-    record["clean_before_check"] = is_clean(args.worktree)
+    record["clean_before_check"] = not W.git(args.worktree, "status", "--porcelain").stdout.strip()
     save()
     checks = [c for c in record.get("outside_checks", []) if c.get("complete") and c.get("commit") == commit]
     previous = record.get("outside") or {}
@@ -1331,7 +1317,7 @@ def acceptance(args, record, save, previous=None):
         code = 1
     record["acceptance"] = {"command": command, "commit": commit, "passed": code == 0, "exit": code,
                             "output": str(path), "failed": failed}
-    record["clean"] = record["clean_before_check"] and is_clean(args.worktree)
+    record["clean"] = record["clean_before_check"] and not W.git(args.worktree, "status", "--porcelain").stdout.strip()
     save()
 
 
