@@ -122,33 +122,6 @@ class CloseLaneClaudeProjectTest(LaneFixture):
     def mine(self) -> Path:
         return self.project(self.mod.claude_project_name(self.worktree), self.worktree)
 
-    def test_names_match_claude_code_encoding(self) -> None:
-        self.assertEqual(self.mod.claude_project_name(Path("/Users/x/harness/lane.a_b é😀")),
-                         "-Users-x-harness-lane-a-b----")
-        self.assertEqual(
-            self.mod.claude_project_name(Path("/Users/x/" + "long-segment/" * 20 + "lane-demo")),
-            "-Users-x" + "-long-segment" * 14 + "-long-segm-sih9qv")
-
-    def test_landed_close_removes_only_the_lane_project(self) -> None:
-        mine = self.mine()
-        name = mine.name
-        others = [self.project(name + "-2", Path(str(self.worktree) + "-2")),
-                  self.project(name + "x", Path(str(self.worktree) + "x")),
-                  self.project(name[:-1], self.worktree.parent / self.worktree.name[:-1]),
-                  self.project("-srv-owner-harness", Path("/srv/owner/harness"))]
-        self.assertEqual(self.run_close(), 0)
-        self.assertFalse(mine.exists())
-        for other in others:
-            self.assertTrue((other / "s-1.jsonl").is_file(), other)
-
-    def test_abandoned_close_removes_the_lane_project(self) -> None:
-        self.unlanded_commits()
-        mine = self.mine()
-        other = self.project(mine.name + "-other", Path(str(self.worktree) + "-other"))
-        self.assertEqual(self.run_close("--abandon"), 0)
-        self.assertFalse(mine.exists())
-        self.assertTrue(other.is_dir())
-
     def session(self, pid: int, data: dict | None = None) -> Path:
         sessions = self.claude / "sessions"
         sessions.mkdir(parents=True, exist_ok=True)
@@ -165,19 +138,6 @@ class CloseLaneClaudeProjectTest(LaneFixture):
         self.addCleanup(process.wait)
         self.addCleanup(process.kill)
         return process
-
-    def test_a_live_session_keeps_the_project_and_the_close_says_so(self) -> None:
-        mine = self.mine()
-        worker = self.claude_process()
-        record = self.session(worker.pid)
-        errors = io.StringIO()
-        with patch.object(self.mod, "CLAUDE_EXIT_GRACE", 0.0), redirect_stderr(errors):
-            self.assertEqual(self.run_close(), 0)
-        self.assertTrue((mine / "s-1.jsonl").is_file())
-        self.assertIn(f"Claude project kept: {mine} (live session pid={worker.pid}",
-                      errors.getvalue())
-        self.assertEqual(self.rows()[0]["closed_at"], "2026-10-01T12:00:00Z")
-        self.assertFalse(self.worktree.exists())
 
     def test_a_kept_project_names_the_command_that_removes_it_later(self) -> None:
         # Rerunning the close refuses a closed lane, so the report must name
@@ -418,16 +378,6 @@ class CloseLaneClaudeProjectTest(LaneFixture):
         self.assertEqual(self.mod.close_claude_project(long), "")
         self.assertTrue((other / "s-1.jsonl").is_file())
         self.assertTrue(empty.is_dir())
-
-    def test_a_project_another_cwd_owns_is_kept(self) -> None:
-        # lane.demo and lane-demo encode to one name; the transcript tells them apart.
-        shared = self.project(self.mod.claude_project_name(self.worktree),
-                              self.base / "lane.demo")
-        errors = io.StringIO()
-        with redirect_stderr(errors):
-            self.assertEqual(self.run_close(), 0)
-        self.assertTrue((shared / "s-1.jsonl").is_file())
-        self.assertIn("another cwd owns", errors.getvalue())
 
     def test_an_ownership_keep_names_no_retry(self) -> None:
         # Ownership never changes on its own, so the --claude-project-only

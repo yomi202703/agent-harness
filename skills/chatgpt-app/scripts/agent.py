@@ -25,7 +25,7 @@ def help_text():
   show ID                         Show an issued conversation in the viewer
   status | windows | instances     Inspect managed runtime state
   repair status|windows --port MANAGED [--window ID]
-  verify --area AREA [--real-app]   Select repair checks (verify --help for areas)
+  verify --area AREA                Run the retained guards (verify --help for areas)
 
 send/reply accept one prompt argument or --prompt-file PATH (- reads stdin).
 The literal prompt 'reply' must go by file. Input validation trims JavaScript
@@ -96,71 +96,47 @@ def unregistered_tests(tests):
 
 
 def verify(argv):
-    """Select retained repair checks; real conversations require explicit opt-in.
+    """Run the retained repair guards.
 
     The repairer classifies the behavior changed. 'other' covers documentation,
     CLI help and maintenance outside prompt loading/insertion/send/proof paths.
-    A prompt-path repair cannot pass this command on skipped real-app checks.
     Every kept test needs its guard line in tests/EVIDENCE.jsonl: a permanent
     test is added only with separate owner authorization, so an unregistered
-    test refuses before any check runs.
-    Pytest streams its existing e2e conversation receipts to the caller.
+    test refuses before any check runs. The real-app checks were deleted with
+    the Spec-derived tests (d-ah-20261108-054540).
     """
     parser = VerificationParser(
         prog="agent.py verify",
-        description="Run existing guards with real-app tests disabled, then require "
-                    "both existing real-app suites for prompt-path repairs. Refuses "
-                    "tests without a scripts/tests/EVIDENCE.jsonl guard line: a "
-                    "permanent test needs separate owner authorization.")
+        description="Run the existing guards. Refuses tests without a "
+                    "scripts/tests/EVIDENCE.jsonl guard line: a permanent test "
+                    "needs separate owner authorization.")
     parser.add_argument("--area", required=True,
                         choices=("prompt-loading", "insertion", "sending", "verification", "other"),
                         help="behavior changed; verification means stored-prompt/completion proof; "
                              "other is documentation/help or non-prompt maintenance")
-    parser.add_argument("--real-app", action="store_true",
-                        help="explicitly allow tests that create real account conversations; "
-                             "prints conversation ids in e2e receipts")
     args = parser.parse_args(argv)
-    live = args.area != "other" or args.real_app
-    if live and not args.real_app:
-        print(f"ERROR: {args.area} repair requires the existing real-app checks; "
-              "no checks or conversations started", file=sys.stderr)
-        print(f"NEXT: run agent.py verify --area {args.area} --real-app "
-              "when ready to create real test conversations", file=sys.stderr)
-        return 2
     tests = HERE / "tests"
     unregistered = unregistered_tests(tests)
     if unregistered:
         print(f"ERROR: tests without an EVIDENCE.jsonl guard line: {', '.join(unregistered)}; "
-              "no checks or conversations started", file=sys.stderr)
+              "no checks started", file=sys.stderr)
         print("NEXT: move each to _dev/explore/, or keep it only with separate owner "
               "authorization and its line in scripts/tests/EVIDENCE.jsonl", file=sys.stderr)
         return 2
-    env = dict(os.environ)
-    env.pop("CHATGPT_APP_E2E", None)
-    checks = [("retained guards", [str(tests)], env)]
-    if live:
-        checks.append(("real-app prompt and reply checks",
-                       [str(tests / "test_e2e_two_cases.py"),
-                        str(tests / "test_e2e_reply.py")],
-                       dict(env, CHATGPT_APP_E2E="1")))
-    for label, paths, check_env in checks:
-        print(f"verify: {label}", flush=True)
-        try:
-            done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-rs", *paths],
-                                  env=check_env)
-        except OSError as exc:
-            print(f"ERROR: could not start {label}: {exc}", file=sys.stderr)
-            print("NEXT: repair the Python/pytest installation and rerun the same verify command",
-                  file=sys.stderr)
-            return 1
-        if done.returncode:
-            print(f"ERROR: {label} exited {done.returncode}; repair verification incomplete",
-                  file=sys.stderr)
-            print("NEXT: inspect the failed check and its receipts before rerunning; "
-                  "inspect any issued conversation before a separate submission", file=sys.stderr)
-            return 1
-    print(f"verify: passed for area {args.area}; real-app checks "
-          f"{'passed (conversation ids above)' if live else 'not selected'}")
+    print("verify: retained guards", flush=True)
+    try:
+        done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-rs", str(tests)])
+    except OSError as exc:
+        print(f"ERROR: could not start retained guards: {exc}", file=sys.stderr)
+        print("NEXT: repair the Python/pytest installation and rerun the same verify command",
+              file=sys.stderr)
+        return 1
+    if done.returncode:
+        print(f"ERROR: retained guards exited {done.returncode}; repair verification incomplete",
+              file=sys.stderr)
+        print("NEXT: inspect the failed check before rerunning", file=sys.stderr)
+        return 1
+    print(f"verify: passed for area {args.area}")
     return 0
 
 

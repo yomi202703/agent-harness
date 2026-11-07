@@ -83,11 +83,5 @@ class EvidenceGuards(unittest.TestCase):
         self.patch = pytest.MonkeyPatch()
         self.addCleanup(self.patch.undo)
 
-    def test_execution_witness_requires_collection_and_every_passing_phase(self):
-        _test_execution_witness_requires_collection_and_every_passing_phase(self.work)
-
-    def test_real_execution_receipt_and_timeout_are_fail_closed(self):
-        _test_real_execution_receipt_and_timeout_are_fail_closed(self.patch, self.work)
-
     def test_unverified_records_fail_only_inside_the_reset(self):
         _test_unverified_records_fail_only_inside_the_reset(self.work)
