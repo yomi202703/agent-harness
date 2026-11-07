@@ -62,7 +62,9 @@ class Reader:
     def records(self, path):
         text = self.text(path)
         records = []
-        for number, line in enumerate((text or '').splitlines(), 1):
+        # JSONL records end at '\n' only; splitlines() would also split
+        # inside strings holding U+2028/U+2029 (f-ah-20261025-181815).
+        for number, line in enumerate((text or '').split('\n'), 1):
             if not line.strip():
                 continue
             try:
@@ -107,7 +109,7 @@ def commit_times(root, identities, path="docs/human-input.jsonl", *, status=None
     except (OSError, subprocess.SubprocessError):
         return {}
     found, stamp = {}, None
-    for line in result.stdout.splitlines():
+    for line in result.stdout.split('\n'):
         if line.startswith('STATUS_VIEW_COMMIT:'):
             stamp = line.split(':', 1)[1]
         elif line.startswith('+') and not line.startswith('+++') and stamp:
@@ -187,7 +189,7 @@ def own_part(value, current):
     return value
 
 
-def supervisor_state(reader, current):
+def supervisor_state(reader, current, foreign=()):
     path = reader.root / 'harness/supervisor/supervisor.py'
     if not path.exists():
         return {'state': 'not-installed', 'path': str(path)}
@@ -201,10 +203,13 @@ def supervisor_state(reader, current):
         try:
             data = json.loads(result.stdout)
         except ValueError:
-            # Unstructured audit text cannot be split by session, so it is not
-            # shown (other sessions get only counts and workers, 4a).
-            return {'state': 'readable', 'source': 'audit',
-                    'data': None, 'withheld': 'audit output is not JSON'}
+            # Text audit (agent-supervisor2.md 13 fixes no format) is shown,
+            # without lines naming a known other session (4a).
+            keys = [key for key in foreign if key and key != current]
+            text = [line for line in result.stdout.split('\n')
+                    if line.strip() and not any(key in line for key in keys)]
+            return {'state': 'readable', 'source': 'audit', 'text': text,
+                    'last_stored': 'last stored' in result.stdout.lower()}
         source = data.get('source', 'audit') if isinstance(data, dict) else 'audit'
         return {'state': 'readable', 'source': source, 'data': own_part(data, current)}
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
@@ -430,7 +435,7 @@ def collect(root, *, now=None):
             last_status = None
             if status_path and not worker.get('terminal'):
                 text = reader.text(reader.path(status_path))
-                lines = (text or '').splitlines()
+                lines = (text or '').split('\n')
                 last_status = next((line for line in reversed(lines) if line.strip()), None)
                 if last_status:
                     kind = last_status.split(':', 1)[0]
@@ -442,7 +447,7 @@ def collect(root, *, now=None):
             else:
                 peer(session(ownership, [row_id]))['workers'].append(short)
     return dict(generated_at=now.isoformat(), session=current_session, sections=sections,
-                other_sessions=others, supervisor=supervisor_state(reader, current_session), unreadable=reader.errors)
+                other_sessions=others, supervisor=supervisor_state(reader, current_session, others), unreadable=reader.errors)
 
 
 def render(result):

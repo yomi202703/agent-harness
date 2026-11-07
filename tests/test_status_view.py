@@ -315,3 +315,12 @@ def test_null_investigation_counts_are_unreadable_not_fatal(view, repo, status):
 def test_null_evidence_does_not_stop_the_view(view, repo):
     lines(repo, 'docs/human-input.jsonl', [dict(request(), evidence=None)])
     assert [r['id'] for r in view.collect(repo, now=NOW)['sections']['waiting_main']['requests']] == ['question']
+
+
+def test_line_separator_inside_a_string_keeps_the_record(view, repo):
+    item = {'id': 'i1', 'type': 'ESCALATION', 'recipient': 'session', 'status': 'pending',
+            'rows': [], 'lane': 'x-1', 'decision': 'a b c'}
+    (repo / 'docs/human-input.jsonl').write_text(json.dumps(item, ensure_ascii=False) + '\n', encoding='utf-8')
+    result = view.collect(repo, now=NOW)
+    assert result['unreadable'] == []
+    assert [r['id'] for r in result['sections']['waiting_main']['requests']] == ['i1']
