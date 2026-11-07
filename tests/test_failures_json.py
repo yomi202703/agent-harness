@@ -713,3 +713,20 @@ def test_policy_judges_a_root_commit_against_an_empty_baseline(repo):
     side = commit(repo)
     git(repo, "checkout", "-q", home)
     repo_policy.checkers(repo, None, side)
+
+
+@pytest.mark.parametrize("kind", ["stop", "fix"])
+def test_trial_and_validation_run_where_the_launcher_is_not_python3(repo, tmp_path, monkeypatch, kind):
+    # Finished 3 fixes the stored argv's leading `python3`; WINDOWS.md reads it
+    # as `python` / `py`, so the runner must not need a python3 on PATH.
+    import shutil
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    os.symlink(os.path.realpath(shutil.which("git")), bin_dir / "git")
+    monkeypatch.setenv("PATH", str(bin_dir))
+    (stop if kind == "stop" else fix)(repo)
+    p = trial(repo)
+    assert p.returncode == 0, p.stderr
+    assert read(repo)[0]["status"] == "enforced"
+    v = validate(repo)
+    assert v.returncode == 0, v.stdout + v.stderr

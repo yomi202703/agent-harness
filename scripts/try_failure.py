@@ -44,11 +44,20 @@ def checkout(root: Path, commit: str):
         yield path
 
 
+def interpreter(command: list[str]) -> list[str]:
+    """The stored argv with its fixed leading `python3` run as this interpreter.
+
+    The record's form keeps the literal `python3`; a machine whose launcher is
+    `python` or `py` (WINDOWS.md) has no such executable on PATH.
+    """
+    return [sys.executable, *command[1:]] if command[:1] == ["python3"] else list(command)
+
+
 def run_command(root: Path, record: dict) -> dict:
     tried = record["tried"]
     # Bytes, decoded here: text mode would turn a lone "\r" into "\n" and so
     # split one longer line into a separate marker line.
-    result = subprocess.run(tried["command"], cwd=root, input=tried.get("input", "").encode("utf-8"),
+    result = subprocess.run(interpreter(tried["command"]), cwd=root, input=tried.get("input", "").encode("utf-8"),
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=clean_env())
     return dict(exit_code=result.returncode, output=result.stdout.decode("utf-8", errors="replace"))
 
@@ -69,7 +78,7 @@ COUNT_ITEMS = (
 
 def one_item(root: Path, record: dict) -> None:
     node = record["tried"]["command"][5]
-    result = subprocess.run(["python3", "-c", COUNT_ITEMS, node],
+    result = subprocess.run([sys.executable, "-c", COUNT_ITEMS, node],
                             cwd=root, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, env=clean_env())
     counts = re.findall(r"^collected-items=(\d+)$", result.stdout, re.MULTILINE)
