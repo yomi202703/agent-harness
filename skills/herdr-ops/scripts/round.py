@@ -929,7 +929,7 @@ def run(args, previous, record, save, resume=False):
         if not resume or role != first_role or record["stage"] in ("allocated", "spawn_" + role):
             record["stage"] = "spawn_" + role
             save()
-            kind = record[role]["kind"]
+            kind = C.family(record[role]["kind"])
             lane = re.sub(r"[^a-z0-9_-]", "-", args.lane.lower())[:8]
             name = record[role].setdefault(dispatch_name_key(record),
                 f"{role[0]}-{lane}-r{record['round']}-{uuid.uuid4().hex[:12]}")
@@ -1045,6 +1045,13 @@ def head_of(worktree):
     return W.git(worktree, "rev-parse", "HEAD").stdout.strip()
 
 
+def worktree_clean(worktree):
+    """No change in the lane worktree except the farm's records under
+    _dev/farm/, which the controller writes there untracked by design
+    (close_lane.py, f-ah-20261107-222005)."""
+    return not W.git(worktree, "status", "--porcelain", "--", ".", ":(exclude)_dev/farm/").stdout.strip()
+
+
 def judged_base(worktree, base):
     """Where the lane last joined main, when at or after its base, else the base.
 
@@ -1071,7 +1078,7 @@ def outside_check(args, record, save):
     """
     commit = head_of(args.worktree)
     record["judged_commit"] = commit
-    record["clean_before_check"] = not W.git(args.worktree, "status", "--porcelain").stdout.strip()
+    record["clean_before_check"] = worktree_clean(args.worktree)
     save()
     checks = [c for c in record.get("outside_checks", []) if c.get("complete") and c.get("commit") == commit]
     previous = record.get("outside") or {}
@@ -1308,7 +1315,7 @@ def acceptance(args, record, save, previous=None):
         code = 1
     record["acceptance"] = {"command": command, "commit": commit, "passed": code == 0, "exit": code,
                             "output": str(path), "failed": failed}
-    record["clean"] = record["clean_before_check"] and not W.git(args.worktree, "status", "--porcelain").stdout.strip()
+    record["clean"] = record["clean_before_check"] and worktree_clean(args.worktree)
     save()
 
 
@@ -1650,8 +1657,9 @@ def drive(args, directory):
                       "left_behind": False,
                       **({"approach_change": change} if change else {}),
                       **({"rejoin": rejoin} if rejoin else {}),
-                      "writer": {"kind": args.writer_kind, "model": None},
-                      "reviewer": {"kind": "claude" if args.writer_kind == "codex" else "codex", "model": None},
+                      "writer": {"kind": C.family(args.writer_kind), "model": None},
+                      "reviewer": {"kind": C.family("claude" if args.writer_kind == "codex" else "codex"),
+                                   "model": None},
                       "paths": {"record": str(path), "directory": str(directory / f"round-{number}")}}
             def save():
                 R.atomic_json(path, record)

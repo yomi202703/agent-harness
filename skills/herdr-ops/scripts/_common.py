@@ -854,3 +854,13 @@ def ledger_entry(ledger: dict, name: str) -> dict | None:
         if entry.get("name") == name:
             return entry
     return None
+
+
+# While this file exists in the harness checkout, every worker and outside
+# check runs on Claude: the Codex plan is out of usage (f-ah-20261107-225425).
+CODEX_PAUSE = Path(__file__).resolve().parents[3] / "_dev/farm/codex-paused"
+
+
+def family(kind):
+    """The worker kind to start: codex becomes claude while Codex is paused."""
+    return "claude" if kind == "codex" and CODEX_PAUSE.exists() else kind
