@@ -316,7 +316,9 @@ def collect(root, *, now=None):
             sections['moving']['lanes'].append(dict(lane=name, row=state.get('row'),
                 state=state['state'], round=latest[0] if latest else None, last_moved_at=moved))
         status = state.get('state')
-        if status not in ('blocked', 'exhausted'):
+        # resume_kind outlives a resume until round.py returns
+        # (controller.py), so it marks a stop only while the lane waits.
+        if status == 'waiting':
             status = state.get('resume_kind')
         if state.get('state') == 'closed':
             continue  # a closed lane and its rounds are no longer stopped
