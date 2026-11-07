@@ -108,7 +108,11 @@ class Investigation:
         self.observations.write_text('[{"path":"README.md","line":1,"text":"checked baseline"}]')
         self.env = {**os.environ, 'PATH': str(self.bin) + os.pathsep + os.environ['PATH'],
                     'FAKE_CONFIG': str(self.config), 'FAKE_LOG': str(self.log),
-                    'REPOSITORY_SPEC': str(self.spec), 'PYTHONDONTWRITEBYTECODE': '1'}
+                    'REPOSITORY_SPEC': str(self.spec), 'PYTHONDONTWRITEBYTECODE': '1',
+                    # The disposable clones of this temporary repository keep its
+                    # disabled hooks rather than the machine's global ones.
+                    'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'core.hooksPath',
+                    'GIT_CONFIG_VALUE_0': '/dev/null'}
 
     @property
     def directory(self):
