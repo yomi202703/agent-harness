@@ -204,7 +204,8 @@ class Controller:
             previous = (self.root / V.INPUTS).read_bytes() if (self.root / V.INPUTS).exists() else None
             if item is None:
                 item = dict(id=identity, type="ESCALATION", recipient=recipient, status="pending",
-                            rows=rows, lane=lane, decision=shared(decision), evidence=shared(evidence))
+                            rows=rows, lane=lane, decision=shared(decision), evidence=shared(evidence),
+                            created_at=datetime.now().astimezone().isoformat())
                 records.append(item)
             if source.get("session"):
                 item["session"] = source["session"]
