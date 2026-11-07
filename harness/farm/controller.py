@@ -472,9 +472,10 @@ class Controller:
 
     def replacement_questions(self):
         rows, specs = V.load(self.root)
+        dropped = set()  # Rows this loop dropped; the snapshot still shows them open.
         for replacement in V.replacements(rows, specs):
             old, current = replacement["target"], replacement["current"]
-            if (old["status"] not in {"open", "waiting_owner", "blocked"}
+            if (old["id"] in dropped or old["status"] not in {"open", "waiting_owner", "blocked"}
                     or current["id"] == old["id"] or current["status"] != "dropped"
                     or not session_matches(old)):
                 continue
@@ -482,6 +483,7 @@ class Controller:
             action = V.replacement_answer(items)
             if action == "drop":
                 V.drop(self.root, old["id"], items[-1]["answer"])
+                dropped.add(old["id"])
                 continue
             if action == "restore" or any(i.get("status") == "pending" for i in items) or len(items) >= 2:
                 continue
