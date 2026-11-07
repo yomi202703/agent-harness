@@ -168,16 +168,21 @@ def escalation_reasons(item, rows, states, registry, rounds, reader):
     return reasons
 
 
-def other_reasons(item, previous, rows):
-    # The two reasons, including overlap ids and ordering, match stale_inputs.
+def other_reasons(item, previous, rows, mine=lambda other: True):
+    # The two reasons and their ordering match stale_inputs; an overlapped
+    # request of another session is counted, not named (status-view.md 4a).
     reasons = []
     identities = set(item.get('rows', []))
     if identities and all(rows.get(row, {}).get('status') in ('done', 'dropped') for row in identities):
         reasons.append('all rows are done or dropped')
-    duplicates = [other['id'] for other in previous if other.get('type') == item.get('type')
+    duplicates = [other for other in previous if other.get('type') == item.get('type')
                   and identities.intersection(other.get('rows', []))]
     if duplicates:
-        reasons.append('overlaps pending input(s): ' + ', '.join(duplicates))
+        named = [other['id'] for other in duplicates if mine(other)]
+        hidden = len(duplicates) - len(named)
+        if hidden:
+            named.append(f'{hidden} of another session')
+        reasons.append('overlaps pending input(s): ' + ', '.join(named))
     return reasons
 
 
@@ -311,7 +316,8 @@ def collect(root, *, now=None):
             continue
         is_escalation = item.get('type') == 'ESCALATION'
         reasons = (escalation_reasons(item, rows, states, registry, rounds, reader) if is_escalation
-                   else other_reasons(item, previous, rows))
+                   else other_reasons(item, previous, rows,
+                                     lambda other: ours(other, other.get('rows', []))))
         if not is_escalation and item.get('recipient', 'owner') == 'owner':
             previous.append(item)
         if not ours(item, item.get('rows', [])):
