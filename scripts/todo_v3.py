@@ -1407,21 +1407,31 @@ def worker_brief(root: Path, identity: str) -> str:
     return brief
 
 
-def direct_next_steps(rows, specs, identity):
-    # A held row, or one another session admitted, is not carried: it waits
-    # for its parent to finish and then starts on its own.
+def replaced_rows(rows, specs):
+    """Rows a replacement still names: never carried as another row's next step."""
+    return {r["target"]["id"] for r in replacements(rows, specs)
+            if r["current"]["id"] != r["target"]["id"] and r["current"]["status"] != "done"}
+
+
+def direct_next_steps(rows, specs, identity, replaced=None):
+    # A held row, one another session admitted, or one a replacement still
+    # names is not carried: it waits for its parent to finish and then starts
+    # on its own once nothing withholds it.
     session = next((r.get("session") for r in rows if r["id"] == identity), None)
+    replaced = replaced_rows(rows, specs) if replaced is None else replaced
     return sorted((r for r in rows if r["status"] == "open" and not r.get("hold")
+                   and r["id"] not in replaced
                    and r.get("session", session) == session
                    and identity in r["depends_on"]
                    and next_step_of(specs[r["spec"]].text) == identity), key=lambda r: r["id"])
 
 
-def next_steps(rows, specs, identity):
+def next_steps(rows, specs, identity, replaced=None):
     """Breadth first, with each parent's direct steps ordered by row id."""
     result, pending, seen = [], [identity], {identity}
+    replaced = replaced_rows(rows, specs) if replaced is None else replaced
     for parent in pending:
-        for row in direct_next_steps(rows, specs, parent):
+        for row in direct_next_steps(rows, specs, parent, replaced):
             if row["id"] not in seen:
                 seen.add(row["id"])
                 result.append(row)
@@ -1429,16 +1439,17 @@ def next_steps(rows, specs, identity):
     return result
 
 
-def carried_rows(rows, specs, identity, owned_paths):
-    return [r for r in next_steps(rows, specs, identity) if r["spec"] in owned_paths]
+def carried_rows(rows, specs, identity, owned_paths, replaced=None):
+    return [r for r in next_steps(rows, specs, identity, replaced) if r["spec"] in owned_paths]
 
 
-def held_rows(rows, specs, lanes):
+def held_rows(rows, specs, lanes, replaced=None):
     """Rows an open lane implements: its own row and the next steps it carries."""
     held = {c["row_id"] for c in lanes if c["row_id"] is not None}
     for lane in lanes:
         held.update(r["id"] for r in carried_rows(rows, specs, lane["row_id"],
-                                                  lane.get("contract", {}).get("owned_paths", [])))
+                                                  lane.get("contract", {}).get("owned_paths", []),
+                                                  replaced))
     return held
 
 
@@ -2283,7 +2294,9 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
             replaced = next(r for r in rows if r["id"] == replacement[0])
             if replaced["status"] in TERMINAL:
                 raise V3Error(f"replaced row {replaced['id']} is done or dropped")
-            if replaced["id"] in held_rows(rows, specs, active_contracts(root)):
+            # Structural carry: a lane owning its Spec counts even when an
+            # earlier replacement already stops that lane carrying it.
+            if replaced["id"] in held_rows(rows, specs, active_contracts(root), replaced=set()):
                 raise V3Error(f"replaced row {replaced['id']} has an open lane or is carried by one")
         if existing:
             if hold:
@@ -2561,11 +2574,12 @@ def main(argv=None):
         if args.mode == "validate":
             if args.spec:
                 spec = read_spec(root, args.spec)
-                parent = next_step_of(spec.text)
-                if parent:
+                parent, replacement = next_step_of(spec.text), replaces(spec.text)
+                if parent or replacement:
                     rows, _ = load(root)
                     row = next((r for r in rows if r["spec"] == args.spec), None)
                     check_next_step(parent, rows, row["id"] if row else None)
+                    check_replaces(replacement, rows, row["id"] if row else None)
                 validate_owned_paths(root, spec.owned_paths, ownership_scope(spec.text))
                 print(f"SPEC-OK {args.spec}")
             else:

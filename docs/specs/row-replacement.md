@@ -480,3 +480,9 @@ remaining `tests/test_todo_idea.py::test_an_idea_row_is_accepted_and_never_ready
 failure reproduces on the unchanged base: its cloned queue already contains an
 idea row before the test adds one. That unrelated fixture remains unchanged.
 No TODO or decision records were changed, and this lane does not land itself.
+
+Round 3: a row named in `## Replaces` whose replacement is not done is no
+longer carried as another row's next step (contract, brief, held rows and DONE
+carry), and `validate --spec` now refuses unknown and self `## Replaces`
+targets. `admit` keeps its structural lane-carry refusal. The herdr-ops
+answer-resume guard stubs the new pass step, because its fixture has no queue.

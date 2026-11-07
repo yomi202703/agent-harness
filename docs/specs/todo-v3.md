@@ -472,6 +472,9 @@ Controller は次の順序で Lane を選択する。
 while the current replacing row is open, waiting_owner or blocked. A controller
 plan neither starts nor escalates it. A CONTINUE landing leaves this in place;
 REMAINDER and CONSOLIDATE pass the replacement to their surviving row.
+A row named in `## Replaces` whose replacement is not done is also never
+carried as another row's next step, so no lane implements it meanwhile;
+`admit` still counts a lane owning its Spec as carrying it.
 Section 3.8 defines completion and the case with no survivor.
 
 #### 3.6 依存関係
