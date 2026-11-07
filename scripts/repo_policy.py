@@ -393,6 +393,12 @@ def checkers(root, old, new, staged=False):
                     raise PolicyError(p.stderr.decode(errors='replace').strip())
             if old:
                 private('checkout', '--quiet', '--detach', old)
+            else:
+                # A root commit has an empty baseline: an unborn HEAD, not the
+                # source repository's default branch the clone points at.
+                unborn = 'refs/heads/repo-policy-empty-baseline'
+                private('update-ref', '-d', unborn)
+                private('symbolic-ref', 'HEAD', unborn)
             private('read-tree', '--reset', '-u', new)
             keep_ledger(target)
             run('governance_gate.py', ['--root', str(target)], target, clean)

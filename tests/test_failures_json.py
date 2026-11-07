@@ -701,3 +701,15 @@ def test_failure_lock_falls_back_to_msvcrt_without_fcntl(tmp_path, monkeypatch):
         assert calls == [(1, 1)]
     assert calls == [(1, 1), (0, 1)]
     assert (tmp_path / ".git" / "failures-json.lock").exists()
+
+
+def test_policy_judges_a_root_commit_against_an_empty_baseline(repo):
+    # Finished 7: the staged guard compares with the committed baseline; a root
+    # commit has none, so the source repository's own HEAD must not stand in.
+    import repo_policy
+    home = git(repo, "symbolic-ref", "--short", "HEAD")
+    git(repo, "checkout", "-q", "--orphan", "side")
+    write(repo, record("f-ah-20261103-000002"))
+    side = commit(repo)
+    git(repo, "checkout", "-q", home)
+    repo_policy.checkers(repo, None, side)
