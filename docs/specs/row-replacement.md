@@ -498,3 +498,9 @@ stops that pass from asking about the same replaced row for another pair.
 Round 9: a re-ask answered with neither word restores the row only when the
 first item was also answered with neither word; after an unanswered first item
 it keeps the hold with no third item.
+
+Round 10: once the re-ask is closed with neither `drop` nor `戻す`, whether
+answered with other words or closed unanswered, the row returns to normal, so
+no state holds it forever after the two-item limit (round-2 answer 2). This
+replaces the round 8 and round 9 holds; their two exploration guards now assert
+the release.

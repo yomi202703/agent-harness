@@ -678,14 +678,13 @@ The owner answers with `controller.py answer --id ID --owner-words WORDS`.
 The controller acts on the whole answer after stripping surrounding whitespace:
 `drop` uses the same queue writer as `todo_v3.py drop`, retaining the answer
 in the reason; `戻す` releases the replacement hold without changing the row.
-Any other first answer changes no row and records one re-ask, whose evidence
-includes the first item and answer. Its answer is handled in the same way,
-except that another invalid answer, after an invalid first answer, releases
-the hold as `戻す` does. There
-are at most two items per pair, including pending, answered and withdrawn
-items. Pending items keep the hold. An item closed without an answer
-changes no row and keeps the hold; after a first such item the pass records
-the re-ask. The session takes no further step.
+Any other first answer, or a first item closed without an answer, changes no
+row and records one re-ask, whose evidence includes the first item and answer.
+Its answer is handled in the same way, except that when the re-ask is closed
+with neither `drop` nor `戻す`, answered or not, the hold is released as `戻す`
+does, so the old row is never left silently stopped. There are at most two
+items per pair, including pending, answered and withdrawn items. Pending items
+keep the hold. The session takes no further step.
 
 #### 3.9 Row を追加できる主体
 
