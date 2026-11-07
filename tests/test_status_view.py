@@ -147,10 +147,11 @@ def test_all_reasons_owner_marks_and_other_session_privacy(view, repo):
 
 def test_non_escalation_stale_reasons(view, repo):
     lines(repo, 'docs/TODO.jsonl', [{'id': 'row', 'status': 'dropped'}])
-    items = [dict(request(str(n)), type='LANDING', recipient='owner') for n in range(2)]
+    items = [dict(request(str(n)), type='LANDING', recipient='owner') for n in range(3)]
     lines(repo, 'docs/human-input.jsonl', items)
     section = view.collect(repo, now=NOW)['sections']['waiting_owner']
-    assert section['stale_counts']['all rows are done or dropped'] == 2
+    assert section['stale_counts'] == {'all rows are done or dropped': 3, 'overlaps pending input(s)': 2}
+    assert section['requests'][2]['stale_reasons'][1] == 'overlaps pending input(s): 0, 1'
     assert section['requests'][1]['stale_reasons'][1] == 'overlaps pending input(s): 0'
 
 

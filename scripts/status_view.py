@@ -181,6 +181,11 @@ def other_reasons(item, previous, rows):
     return reasons
 
 
+def counted(reasons):
+    """Count each reason once by its kind, without the overlap ids (status-view.md 3)."""
+    return Counter(reason.split(':', 1)[0] for reason in reasons)
+
+
 SESSION_KEYS = ('session', 'session_id', 'session_key', 'origin_session')
 
 
@@ -312,7 +317,7 @@ def collect(root, *, now=None):
         if not ours(item, item.get('rows', [])):
             summary = peer(session(item, item.get('rows', [])))
             summary['pending_requests'] += 1
-            summary['stale_counts'] = dict(Counter(summary['stale_counts']) + Counter(reasons))
+            summary['stale_counts'] = dict(Counter(summary['stale_counts']) + counted(reasons))
             continue
         section = ('waiting_owner' if item.get('type') == 'LANDING' or item.get('recipient', 'owner') == 'owner'
                    else 'waiting_main' if is_escalation and item.get('recipient') == 'session' else None)
@@ -327,7 +332,7 @@ def collect(root, *, now=None):
                      waited_seconds=max(0, (now - created).total_seconds()) if created else None,
                      time_source=origin, wait_started_at=created.isoformat() if created else None)
         sections[section]['requests'].append(shown)
-        sections[section]['stale_counts'] = dict(Counter(sections[section]['stale_counts']) + Counter(reasons))
+        sections[section]['stale_counts'] = dict(Counter(sections[section]['stale_counts']) + counted(reasons))
 
     monitor = Path(os.environ.get('AGENT_HARNESS_INFRA_STATE_DIR',
                                   Path.home() / '.local/state/agent-harness/infrastructure'))
