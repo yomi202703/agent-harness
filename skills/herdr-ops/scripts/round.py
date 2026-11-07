@@ -946,7 +946,6 @@ def run(args, previous, record, save, resume=False):
         if not resume or role != first_role or record["stage"] in ("allocated", "spawn_" + role):
             record["stage"] = "spawn_" + role
             save()
-            kind = record[role]["kind"]
             lane = re.sub(r"[^a-z0-9_-]", "-", args.lane.lower())[:8]
             name = record[role].setdefault(dispatch_name_key(record),
                 f"{role[0]}-{lane}-r{record['round']}-{uuid.uuid4().hex[:12]}")
