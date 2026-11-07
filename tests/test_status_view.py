@@ -362,3 +362,15 @@ def test_worker_without_session_shows_only_name_and_state(view, repo):
     result = view.collect(repo, now=NOW)
     assert [w['name'] for w in result['sections']['moving']['workers']] == ['loose']
     assert 'PRIVATE' not in json.dumps(result)
+
+
+def test_foreign_overlap_id_not_named(view, repo):
+    lines(repo, 'docs/TODO.jsonl', [{'id': 'row', 'status': 'ready'}])
+    theirs = dict(request('THEIRS'), type='LANDING', recipient='owner', session='other')
+    mine = dict(request('mine-1'), type='LANDING', recipient='owner', session='mine')
+    lines(repo, 'docs/human-input.jsonl', [theirs, mine])
+    result = view.collect(repo, now=NOW)
+    shown = result['sections']['waiting_owner']
+    assert shown['requests'][0]['stale_reasons'] == ['overlaps pending input(s): 1 of another session']
+    assert shown['stale_counts'] == {'overlaps pending input(s)': 1}
+    assert 'THEIRS' not in json.dumps(result['sections']), 'another session request id was in the output'
