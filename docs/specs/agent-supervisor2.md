@@ -279,7 +279,7 @@ unconfirmed hand-off is repeated (items 8 and 9, 「二重はかまわない。�
   only for a WebSocket address. Today herdr-ops starts Codex workers as that
   terminal UI in a herdr pane, with `tui_args` from
   `skills/codex-ops/scripts/client.py`, not through an app-server.
-- herdr (`skills/herdr-ops/SKILL.md`) shows each pane
+- herdr shows each pane
   agent as `working`, `done`, `idle` or `blocked`; for Claude the state comes
   from the screen. `agent prompt` exiting 0 is not delivery (measured n=3;
   herdr-ops follows it with `agent wait --until working`), and `agent get` on an agent whose tab has closed returns
