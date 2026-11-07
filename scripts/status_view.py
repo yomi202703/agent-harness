@@ -357,8 +357,9 @@ def collect(root, *, now=None):
 
     # Farm ledgers can live outside the normal herdr runs root. Scan the
     # checkout's own round tree as well, deduplicating by resolved ledger path.
-    # A run keeps its ledger in RUN/ (pending.py) or RUN/round-N/ (round.py);
-    # deeper copies in worker scratch or outside material are not workers.
+    # A run keeps its ledger in RUN/ (pending.py), RUN/round-N/ (round.py) or
+    # another RUN/<dir>/ run; deeper copies in worker scratch or outside
+    # material are not workers.
     workers_root = Path(os.environ.get('HERDR_OPS_RUNS_ROOT', Path.home() / '.local/state/herdr-ops/runs'))
     ledgers = set()
     for base in (workers_root, root / '_dev/farm/rounds'):
@@ -369,7 +370,8 @@ def collect(root, *, now=None):
         for run in reader.glob(base, '*'):
             if not run.is_dir():
                 continue
-            for directory in [run, *(p for p in reader.glob(run, 'round-*') if p.is_dir())]:
+            # RUN/<dir>/ also holds a separate run (multiwait.md: $RUN/reviewer/).
+            for directory in [run, *(p for p in reader.glob(run, '*') if p.is_dir())]:
                 for file in reader.glob(directory, '*'):
                     if file.name == 'ledger.json' or file.name.endswith(('-ledger.json', '.ledger')):
                         ledgers.add(file.resolve())
@@ -401,8 +403,10 @@ def collect(root, *, now=None):
             if not ownership.get('session') and lane_state.get('session'):
                 ownership['session'] = lane_state['session']
             worker = saved.get('workers', {}).get(entry.get('attempt_id'), {})
+            # pane_status is wait_any's last saved observation of the pane.
             state = (worker.get('terminal') or ('paused' if worker.get('paused') else None)
-                     or worker.get('state') or entry.get('spawn_state') or 'unknown')
+                     or worker.get('pane_status') or worker.get('state')
+                     or entry.get('spawn_state') or 'unknown')
             status_path = entry.get('status_file') or (entry.get('report', '') + '.status' if entry.get('report') else None)
             last_status = None
             if status_path and not worker.get('terminal'):
