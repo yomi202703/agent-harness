@@ -281,3 +281,7 @@ This reverses the "command list generated from --help" part of `docs/specs/skill
 - `tests/test_pr_landing.py`
 - `tests/test_skill_lifecycle.py`
 
+
+## Execution notes
+
+Implemented in d06cb776b. Without `refs/heads/investigate/NAME` the snapshot commit is reachable from no ref, so `snapshot` now fetches it by id into an empty clone (`git fetch --upload-pack "git -c uploadpack.allowAnySHA1InWant=true upload-pack"`); a disposable three-round run against a stub `claude` completed every round, carried the Spec forward, wrote no `report.md` and created no ref. herdr-ops `round.py` `refuse` lost its `next` argument (33 calls), stopped-round validation no longer requires `error.next`, and `harness/farm/controller.py` no longer reads it for `reboot_recovery`. The orchestrator hand-off `record["next"]` on a successful exit-14 round result is not an error object and stays. `C.ArgumentParser` keeps its default `--help`, since `pin_check.py`, `outside_check.py` and `review_summary.py` use it; the entrypoints pass `add_help=False`. `scripts/check_skill_policy.py` now expects skillctl's public commands to be `inventory` and `validate` only. Item 9 (deleting the `investigate/*` branches) is the owner's act after landing and was not done here. `python3 scripts/check.py` passed 20/20.
