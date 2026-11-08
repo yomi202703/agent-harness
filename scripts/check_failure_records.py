@@ -386,9 +386,11 @@ def denies(output: str) -> bool:
             answer = json.loads(text)
         except ValueError:
             continue
-        if isinstance(answer, dict) and (
-                answer.get("decision") == "block" or answer.get("continue") is False or
-                (answer.get("hookSpecificOutput") or {}).get("permissionDecision") == "deny"):
+        if not isinstance(answer, dict):
+            continue
+        specific = answer.get("hookSpecificOutput")
+        if (answer.get("decision") == "block" or answer.get("continue") is False or
+                isinstance(specific, dict) and specific.get("permissionDecision") == "deny"):
             return True
     return False
 
