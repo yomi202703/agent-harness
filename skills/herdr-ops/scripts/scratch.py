@@ -30,8 +30,9 @@ path a worker declared, one per line, in `<report>.scratch`, when that path
 lies inside a temporary directory (/tmp or the system's). Records are kept in
 every case: the run directory's own files (ledger, events, trace, wait state,
 answers, locks) and each attempt's report, status and trace files. A run with a live
-worker or an open question is never touched by either way; anything this
-cannot read about a run counts as a reason to keep it.
+worker is never touched by either way, nor is a run with an open question
+unless its lanes are closed; anything this cannot read about a run counts as a
+reason to keep it.
 """
 from __future__ import annotations
 
