@@ -25,6 +25,43 @@ sys.path.insert(0, str(HERE.parents[1] / "skills/herdr-ops/scripts"))
 import _common as H
 import _reports as P
 
+# integrate.py --check-only: the configured remote's main could not be fetched.
+INTEGRATE_FETCH_FAILED = 8
+
+
+class MainFetchFailed(RuntimeError):
+    """The configured remote's main could not be fetched or read."""
+
+
+def fetched_main(root: Path) -> str:
+    """The main commit a send-back saves: the configured remote's, fetched now.
+
+    Without `.agent-harness.json` there is no remote main, and the local main
+    stays the target (docs/specs/main-sync.md item 6).
+    """
+    import repo_policy
+    config = repo_policy.settings(root)
+    if not config:
+        return V.git(root, "rev-parse", V.main_ref(root)).stdout.decode().strip()
+    remote, branch = config["remote"], config["main_branch"]
+    tracking = f"refs/remotes/{remote}/{branch}"
+    fetched = V.git(root, "fetch", "--no-tags", remote, f"+refs/heads/{branch}:{tracking}", check=False)
+    if fetched.returncode:
+        raise MainFetchFailed(f"git fetch {remote} {branch}: {fetched.stderr.decode(errors='replace').strip()}")
+    read = V.git(root, "rev-parse", "--verify", tracking + "^{commit}", check=False)
+    commit = read.stdout.decode().strip()
+    if read.returncode or len(commit) != 40:
+        raise MainFetchFailed(f"{tracking} cannot be read after the fetch")
+    return commit
+
+
+def fetch_stopped(lane, detail):
+    # Only a stop and a log line: no escalation, no withdrawal, no commit, and
+    # the lane keeps its state. A later retry is deliberately left open.
+    logging.error("lane %s: GitHub's main could not be fetched; stopped without a verdict: %s",
+                  lane, detail)
+
+
 LANE = re.compile(r"[a-z0-9]+(?:[-.][a-z0-9]+)*\Z")
 RUNTIME = Path("_dev/farm/controller")
 # round.py refuses an infrastructure_hold retry while the outage is still open;
@@ -545,6 +582,9 @@ class Controller:
         if result.returncode == 0:
             result = self.call(["bash", self.root / "harness/farm/integrate.sh", lane,
                                 "--repo", self.root, "--check-only"])
+            if result.returncode == INTEGRATE_FETCH_FAILED:
+                fetch_stopped(lane, f"{result.stdout} {result.stderr}")
+                return
             passed = result.returncode in (0, 3)
             combine_failed = result.returncode == 5
         else:
@@ -568,22 +608,31 @@ class Controller:
             V.withdraw_input(self.root, item["id"], shared(failure))
 
     def rejoin(self, lane, state, failure):
-        # Save a commit, never a moving branch name, for the next round.
-        main = V.git(self.root, "rev-parse", V.main_ref(self.root)).stdout.decode().strip()
+        """Send the lane back to rejoin main; False when main cannot be fetched."""
+        # Save a commit, never a moving branch name, for the next round: the
+        # remote's main as fetched now, which the lane's landing is judged on.
+        try:
+            main = fetched_main(self.root)
+        except MainFetchFailed as exc:
+            fetch_stopped(lane, str(exc))
+            return False
         self.withdraw_landing(state, failure)
         state.update(state="running", flags=["--rejoin-main", main])
         state.pop("input", None)
         state.pop("resume_kind", None)
         self.save(lane, state)
+        return True
 
     def recheck(self, lane, state):
         """Recheck an idle landing lane; True means its driver must restart."""
         result = self.call(["bash", self.root / "harness/farm/integrate.sh", lane,
                             "--repo", self.root, "--check-only"])
+        if result.returncode == INTEGRATE_FETCH_FAILED:
+            fetch_stopped(lane, f"{result.stdout} {result.stderr}")
+            return False
         if result.returncode != 5:
             return False
-        self.rejoin(lane, state, f"Landing no longer combines with main: {result.stdout} {result.stderr}")
-        return True
+        return self.rejoin(lane, state, f"Landing no longer combines with main: {result.stdout} {result.stderr}")
 
     def drive_loop(self, lane, state):
         entry = next(r for r in self.registry() if r["lane"] == lane)
