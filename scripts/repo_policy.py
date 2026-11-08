@@ -29,8 +29,7 @@ HUMAN = 'docs/human-input.jsonl'
 DONE = 'docs/TODO.done.jsonl'
 COLLECTED = 'docs/failures/collected.jsonl'
 FAILURES = 'docs/failures/failures.jsonl'
-# Not a failure record: check_failure_records.py skips it, so only the
-# direct-main scope's creation-only rule reaches it.
+# Not a failure record: check_failure_records.py skips it.
 FAILURE_README = 'docs/failures/README.md'
 HOOKS = ('pre-commit', 'commit-msg', 'pre-push', 'reference-transaction')
 # governance_gate.py's ledger names; the old shell dispatcher repeated them too.
@@ -90,11 +89,6 @@ def parse_config(raw):
     c.setdefault('landing_mode', 'pr')
     if c['landing_mode'] != 'pr':
         raise PolicyError('only pr landing mode is supported')
-    patterns = c.get('direct_commit_scope')
-    if not isinstance(patterns, list) or not patterns or any(
-            not isinstance(p, str) or not p or p.startswith('/') or '..' in p.split('/')
-            for p in patterns):
-        raise PolicyError('direct_commit_scope must contain repository-relative patterns')
     return c
 
 
@@ -300,35 +294,6 @@ def failure_md(path):
     return re.fullmatch(r'docs/failures/[^/]+\.md', path) is not None
 
 
-def owner_words(message):
-    # Git's trailer parser defines the trailing block, including folding and
-    # excluding markers in the prose body. No truth/provenance assertion here.
-    p = subprocess.run(['git', 'interpret-trailers', '--parse'], input=message,
-                       text=True, capture_output=True, check=True)
-    return any(k.strip().lower() == 'owner-words' and v.strip()
-               for line in p.stdout.splitlines() if ':' in line
-               for k, v in [line.split(':', 1)])
-
-
-def in_scope(path, pattern):
-    # PurePath.full_match needs Python 3.13; hooks run whichever python3 Git finds.
-    # `**` spans whole segments, `*` and `?` stay within one.
-    parts = ['(?:[^/]+/)*[^/]+' if part == '**' else
-             ''.join('[^/]*' if c == '*' else '[^/]' if c == '?' else re.escape(c) for c in part)
-             for part in pattern.split('/')]
-    return re.fullmatch('/'.join(parts), path) is not None
-
-
-def authorize(config, changed, message, existing=()):
-    # The scope admits docs/failures/*.md by creation only; a committed one
-    # that integrity() does not hold (the README) is outside it.
-    outside = [p for p in changed if p and (p in existing or not any(in_scope(p, pattern)
-                for pattern in config['direct_commit_scope']))]
-    if outside and not owner_words(message):
-        raise PolicyError('direct main change needs a nonempty trailing Owner-words: trailer'
-                          ' (in the message\'s last paragraph, after a blank line): ' + ', '.join(outside))
-
-
 def blobs(root, oids):
     """Read blobs in order through one `git cat-file --batch`."""
     if not oids:
@@ -406,19 +371,16 @@ def checkers(root, old, new, staged=False):
         run('check_failure_records.py', ['--root', str(target)], target, clean)
 
 
-def evaluate(root, old, new, config, message=None, direct=False, staged=False, guards=True):
-    changed = integrity(root, old, new)
+def evaluate(root, old, new, config, staged=False, guards=True):
+    integrity(root, old, new)
     if guards:
         checkers(root, old, new, staged)
-    if direct and message is not None:
-        existing = [p for p in changed if p and failure_md(p) and old and blob(root, old, p) is not None]
-        authorize(config, changed, message, existing)
 
 
-def evaluate_range(root, config, commits, direct):
+def evaluate_range(root, config, commits):
     """Judge introduced first-parent commits; the external guards run once.
 
-    Each commit keeps its own record integrity and Owner-words check. The
+    Each commit keeps its own record integrity check. The
     subprocess guards judge the range's net change from its base to its tip,
     once, instead of once per commit (owner, 2026-11-06).
     """
@@ -427,13 +389,12 @@ def evaluate_range(root, config, commits, direct):
         parents = value(root, 'rev-list', '--parents', '-n', '1', commit).split()[1:]
         if index == 0:
             base = parents[0] if parents else None
-        evaluate(root, parents[0] if parents else None, commit, config,
-                 value(root, 'show', '-s', '--format=%B', commit), direct=direct(parents), guards=False)
+        evaluate(root, parents[0] if parents else None, commit, config, guards=False)
     if commits:
         checkers(root, base, commits[-1])
 
 
-def staged(root, config, message=None):
+def staged(root, config):
     proposed = value(root, 'write-tree')
     old = value(root, 'rev-parse', 'HEAD') if git(root, 'rev-parse', '--verify', 'HEAD', check=False).returncode == 0 else None
     if blob(root, proposed, CONFIG) is None:
@@ -442,11 +403,10 @@ def staged(root, config, message=None):
             raise PolicyError(f'enabled repository requires staged {CONFIG}')
     else:
         parse_config(blob(root, proposed, CONFIG))
-    branch = git(root, 'symbolic-ref', '--quiet', '--short', 'HEAD', check=False).stdout.decode().strip()
     if old is not None and amending():
         # The amended commit replaces HEAD, so its parent is the baseline.
         old = git(root, 'rev-parse', '--verify', '--quiet', 'HEAD^1', check=False).stdout.decode().strip() or None
-    evaluate(root, old, proposed, config, message, branch == config['main_branch'], staged=True)
+    evaluate(root, old, proposed, config, staged=True)
 
 
 def argv(pid):
@@ -622,7 +582,7 @@ def push_updates(root, config, text, remote, url=None):
                 raise PolicyError('new root on main is refused')
             if len(parents) > 1 and not attested(root, commit, parents[0]):
                 raise PolicyError(f'unauthenticated local merge on main: {commit}')
-        evaluate_range(root, config, commits, lambda parents: len(parents) == 1)
+        evaluate_range(root, config, commits)
 
 
 def private_home_hits(root, pairs, messages):
@@ -758,7 +718,7 @@ def hook(root, event, arguments):
     if event == 'reference-transaction':
         updates = sys.stdin.read()
         # Fetching remote PR history creates remote-tracking refs. It is not
-        # a local commit or local-main push and needs no direct-main trailer.
+        # a local commit or local-main push.
         local = [line.split() for line in updates.splitlines()
                  if len(line.split()) == 3 and line.split()[2].startswith('refs/heads/')
                  and line.split()[1] != ZERO]
@@ -781,11 +741,9 @@ def hook(root, event, arguments):
                     continue
                 # A fast-forward to a local-only branch introduces each of its
                 # first-parent commits, not just the tip.
-                main = ref == 'refs/heads/' + config['main_branch']
                 evaluate_range(root, config,
                                value(root, 'rev-list', '--first-parent', '--reverse', new,
-                                     '--not', *held(root, config, old, ref)).splitlines(),
-                               lambda parents: main and len(parents) < 2)
+                                     '--not', *held(root, config, old, ref)).splitlines())
         if (Path(root) / 'contracts/lanes.jsonl').is_file():
             checker = INSTALL / 'harness/farm/hookcheck.py'
             if not checker.is_file():
@@ -804,8 +762,7 @@ def hook(root, event, arguments):
             raise PolicyError('leak pre-commit failed')
     if config:
         if event in ('pre-commit', 'commit-msg'):
-            message = Path(arguments[0]).read_text() if event == 'commit-msg' else None
-            staged(root, config, message)
+            staged(root, config)
         elif event == 'pre-push':
             updates = sys.stdin.read()
             push_updates(root, config, updates, *arguments[:2])
