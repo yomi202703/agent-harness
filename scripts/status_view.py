@@ -525,6 +525,11 @@ def collect(root, *, now=None):
                      or entry.get('spawn_state') or 'unknown')
             owner = session(ownership, [row_id])
             mine = owner not in (None, '') and ours(ownership, [row_id])
+            # A worker wait_any saved as terminal has stopped, so it is not
+            # moving (status-view.md Finished 2); another session still gets
+            # its workers' names and states (4a).
+            if worker.get('terminal') and (owner in (None, '') or mine):
+                continue
             status_path = entry.get('status_file') or (entry.get('report', '') + '.status' if entry.get('report') else None)
             last_status = None
             if status_path and not worker.get('terminal'):
