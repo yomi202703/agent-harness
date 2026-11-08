@@ -263,7 +263,7 @@ def sweep_runs(ledger_path: str) -> dict | None:
         ledger = C.load_ledger(ledger_path)
     except (OSError, ValueError):
         ledger = None
-    repos = [lane["repo"] for lane in scratch.lanes_of(ledger if isinstance(ledger, dict) else {})]
+    repos = [lane["repo"] for lane in scratch.lanes_of(ledger if isinstance(ledger, dict) else {}) if lane.get("repo")]
     if not os.path.realpath(ledger_path).startswith(root + os.sep) and not repos:
         return None
     try:

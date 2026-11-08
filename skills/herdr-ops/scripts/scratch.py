@@ -344,8 +344,8 @@ def lanes_closed(lanes: list[dict], registries: dict[str, list[dict]]) -> bool:
     return True
 
 
-def indexed_ledgers(repos) -> list[str]:
-    """Every ledger listed in the lane indexes of these repositories."""
+def indexed_ledgers(repos, kept: list[dict]) -> list[str]:
+    """Every ledger listed in the lane indexes of these repositories; an unreadable index is named in `kept`."""
     found: list[str] = []
     for repo in dict.fromkeys(str(r) for r in repos):
         try:
@@ -354,7 +354,10 @@ def indexed_ledgers(repos) -> list[str]:
             continue
         if index.is_dir():
             for path in sorted(index.glob("*.txt")):
-                found.extend(line for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+                try:
+                    found.extend(line for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+                except (OSError, ValueError) as exc:
+                    kept.append({"run": str(path), "reason": f"unreadable: {exc}"})
     return found
 
 
@@ -374,7 +377,7 @@ def sweep(root: str | Path, now: _dt.datetime | None = None, repos=()) -> dict:
     candidates: list[tuple[Path, str | None, bool]] = []
     if root.is_dir():
         candidates += [(p, None, True) for p in sorted(root.iterdir()) if p.is_dir() and not p.is_symlink()]
-    candidates += [(R.run_dir(path), path, False) for path in indexed_ledgers(repos)]
+    candidates += [(R.run_dir(path), path, False) for path in indexed_ledgers(repos, kept)]
     seen: set[str] = set()
     for run_dir, ledger_path, under_root in candidates:
         try:
