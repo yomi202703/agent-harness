@@ -14,6 +14,11 @@ exists to remove, so its branch goes too when its commits are in the target.
 the branch is force-deleted only at its recorded tip, then the registry and close
 commit retain full hashes and subjects for recovery. Uncommitted changes still
 refuse the close, as do --no-commit and a lane with no unlanded commits.
+--readmit is the close `scripts/todo_v3.py admit` makes when the owner's
+/adopt readmits a Spec its open lane holds: it abandons unlanded commits as
+--abandon does, closes a lane without them as an ordinary close, and discards
+uncommitted changes with the worktree; every other refusal stands. It does not
+trigger the controller; admit does, once the readmission is written.
 
 Opening a lane was scripted from the first day; closing one never was. So every
 lane ever opened read as open, and a worktree sitting next to the repository
@@ -331,8 +336,11 @@ def has_receipts(worktree: Path) -> bool:
                if line.strip())
 
 
-def worktree_issues(worktree: Path, target: str, abandon: bool = False) -> list[str]:
-    """Why this worktree cannot be removed, or an empty list."""
+def worktree_issues(worktree: Path, target: str, abandon: bool = False,
+                    discard: bool = False) -> list[str]:
+    """Why this worktree cannot be removed, or an empty list.
+
+    discard, for a readmission's close, lets uncommitted changes go with it."""
     issues: list[str] = []
     unmerged = _git(worktree, "rev-list", "--count", f"{target}..HEAD")
     if unmerged.returncode != 0:
@@ -350,7 +358,7 @@ def worktree_issues(worktree: Path, target: str, abandon: bool = False) -> list[
         return issues + [f"cannot read status: {status.stderr.strip()}"]
     dirty = [line for line in status.stdout.splitlines()
              if line.strip() and not _is_receipt_path(line)]
-    if dirty:
+    if dirty and not discard:
         issues.append("uncommitted changes outside the receipt tree:\n"
                       + "\n".join(f"    {line}" for line in dirty))
     return issues
@@ -733,6 +741,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--abandon", action="store_true",
                         help="on the owner's word for this lane, record unlanded "
                              "commits, remove the worktree and force-delete its branch")
+    parser.add_argument("--readmit", action="store_true",
+                        help="the close admit makes on the owner's /adopt readmitting "
+                             "this lane's Spec: abandon unlanded commits, discard "
+                             "uncommitted changes, do not trigger the controller")
     parser.add_argument("--no-commit", action="store_true",
                         help="record the close without committing it (legacy behaviour)")
     parser.add_argument("--commit-only", action="store_true",
@@ -749,6 +761,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.abandon and (args.keep_worktree or args.commit_only or args.no_commit):
         parser.error("--abandon cannot be combined with --keep-worktree, "
                      "--commit-only or --no-commit")
+    if args.readmit and (args.abandon or args.keep_worktree or args.commit_only
+                         or args.no_commit or args.claude_project_only):
+        parser.error("--readmit cannot be combined with --abandon, --keep-worktree, "
+                     "--commit-only, --no-commit or --claude-project-only")
     if args.commit_only and (args.no_commit or args.check_only or args.keep_worktree):
         parser.error("--commit-only cannot be combined with --no-commit, "
                      "--check-only or --keep-worktree")
@@ -826,7 +842,19 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     worktree = registry_mod.worktree_path(entry)
-    if args.abandon:
+    branch = f"lane/{args.lane}"
+    if args.readmit:
+        # The owner's /adopt is the word for this lane: unlanded commits are
+        # abandoned, and a lane without them closes as an ordinary close.
+        tip = _git(repo, "rev-parse", "--verify", f"refs/heads/{branch}")
+        unlanded = (_git(repo, "rev-list", "--count", f"{args.target}..{tip.stdout.strip()}")
+                    if not tip.returncode else tip)
+        if unlanded.returncode:
+            print(f"close-lane: cannot read lane branch against {args.target}: "
+                  f"{unlanded.stderr.strip()}", file=sys.stderr)
+            return 1
+        args.abandon = unlanded.stdout.strip() != "0"
+    if args.abandon or args.readmit:
         try:
             tabs = live_worker_tabs(repo, args.lane, herdr_cleanup_script(worktree))
         except OSError as exc:
@@ -838,7 +866,7 @@ def main(argv: list[str] | None = None) -> int:
             return 1
     present = worktree.is_dir()
     if present:
-        issues = worktree_issues(worktree, args.target, args.abandon)
+        issues = worktree_issues(worktree, args.target, args.abandon, args.readmit)
         if issues:
             print(f"close-lane: refusing {args.lane} ── {len(issues)} reason(s):",
                   file=sys.stderr)
@@ -848,7 +876,6 @@ def main(argv: list[str] | None = None) -> int:
     else:
         print(f"close-lane: no worktree at {worktree}; recording the close only")
 
-    branch = f"lane/{args.lane}"
     abandoned = None
     abandoned_tip = ""
     if args.abandon:
@@ -913,7 +940,8 @@ def main(argv: list[str] | None = None) -> int:
         # what `worktree_issues` above just did, so --force is passed only for
         # the state that check certified: receipts present and nothing else
         # uncommitted. With no receipts, git's own refusal stays the guard.
-        force = ["--force"] if has_receipts(worktree) else []
+        # A readmission's close discards uncommitted changes with the worktree.
+        force = ["--force"] if args.readmit or has_receipts(worktree) else []
         removed = _git(repo, "worktree", "remove", *force, str(worktree))
         if removed.returncode != 0:
             print(f"close-lane: git worktree remove failed, and the registry is "
@@ -960,7 +988,7 @@ def main(argv: list[str] | None = None) -> int:
           + (f" commit={commit}" if commit else "")
           + ("" if args.keep_worktree or not present else f" worktree removed: {worktree}")
           + (f" {branch_status}" if branch_status else ""))
-    if not args.abandon:
+    if not args.abandon and not args.readmit:
         _trigger_controller(repo)
     if runs_problem:
         return 1

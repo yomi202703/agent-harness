@@ -1451,6 +1451,33 @@ def held_rows(rows, specs, lanes, replaced):
     return held
 
 
+def holding_lanes(rows, specs, lanes, replaced, identity):
+    """The open lanes that hold a row, as held_rows counts them."""
+    return [lane for lane in lanes
+            if lane["row_id"] == identity
+            or identity in {r["id"] for r in carried_rows(
+                rows, specs, lane["row_id"], lane.get("contract", {}).get("owned_paths", []),
+                replaced)}]
+
+
+def close_for_readmission(root: Path, lane: str, *, check: bool):
+    """Close a lane the owner's /adopt readmits a Spec over, or only check it can be.
+
+    close_lane.py --readmit abandons unlanded commits and discards uncommitted
+    changes; every other refusal it makes, a working worker tab among them,
+    refuses the readmission before anything is written."""
+    command = [sys.executable, str(INSTALL_ROOT / "harness/farm/close_lane.py"), lane,
+               "--repo", str(root), "--target", main_ref(root), "--readmit",
+               *(["--check-only"] if check else [])]
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.stderr:
+        print(result.stderr, end="", file=sys.stderr)
+    if "CLOSE-LANE-OK" not in result.stdout:
+        reason = " ".join(result.stderr.split()) or f"close_lane.py exited {result.returncode}"
+        raise V3Error(f"lane {lane} cannot be closed for readmission; nothing written: {reason}")
+    print(result.stdout, end="", file=sys.stderr)
+
+
 def lane_next_steps(root: Path, rows, specs, identity):
     """The next steps the row's open lane carries, or the whole chain without one.
 
@@ -2320,32 +2347,65 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
             # A done or dropped row is terminal (section 3.7); its Spec stays.
             if (parent or prepared != original) and existing["status"] in TERMINAL:
                 raise V3Error(f"{existing['id']} is terminal; returning work needs another spec")
-            if (parent or prepared != original) and existing["id"] in held_rows(
-                    rows, specs, active_contracts(root), replacement_holds(root, rows, specs)):
-                raise V3Error(f"{existing['id']} has an open lane or is carried by one; close it before readmission")
+            # The owner's /adopt is the word for closing the lane that holds
+            # the row: the readmission closes it, then a fresh lane opens from
+            # main on the readmitted Spec. The lane is closed, not extended.
+            closing = (holding_lanes(rows, specs, active_contracts(root),
+                                     replacement_holds(root, rows, specs), existing["id"])
+                       if parent or prepared != original else [])
+            for lane in closing:
+                close_for_readmission(root, lane["lane"], check=True)
+            for lane in closing:
+                close_for_readmission(root, lane["lane"], check=False)
+            records, withdrawn, reopened = input_records(root), [], False
+            if closing:
+                names = ", ".join(lane["lane"] for lane in closing)
+                for item in records:
+                    if (item.get("status") == "pending" and item.get("type") == "LANDING"
+                            and existing["id"] in item.get("rows", [])):
+                        item.update(status="withdrawn", closed_at=datetime.now().astimezone().isoformat(),
+                                    withdrawn=f"readmission of {path} as {existing['id']} closed lane "
+                                              f"{names}: " + " ".join(why.split()))
+                        withdrawn.append(item)
+                # withdraw-input's rule, unchanged, for every row the requests name.
+                reopened = reopen_unwaited(rows, records, withdrawn)
+                # An IRREVERSIBLE or RECURRENCE request only the owner closes still holds it.
+                waited = {i for r in records if r.get("status") == "pending"
+                          and r.get("type") in INPUT_TYPES for i in r.get("rows", [])}
+                if existing["id"] not in waited and (existing["status"] != "open" or "hold" in existing):
+                    existing.update(status="open", reason="")
+                    existing.pop("hold", None)
+                    reopened = True
             committed = git(root, "show", f"HEAD:{path}", check=False)
             previous_parent = (next_step_of(committed.stdout.decode())
                                if not committed.returncode else None)
             linking = parent is not None and (parent not in existing["depends_on"]
                                               or parent != previous_parent)
-            if prepared != original or linking:
+            if prepared != original or linking or reopened or withdrawn:
                 # Section 2.6: the reason for the re-derivation is recorded.
                 note = (f"Linked as Next step of {parent} on readmission: " if linking
                         else "Owned paths re-derived on readmission: ") + " ".join(why.split())
-                text = add_note(prepared, note)
+                text = add_note(prepared, note) if prepared != original or linking else original
                 if linking and parent not in existing["depends_on"]:
                     existing["depends_on"].append(parent)
                 validate_rows(root, rows, {path: text})
+                inputs = root / INPUTS
+                previous = inputs.read_bytes() if withdrawn else b""
+                paths = ([QUEUE] if linking or reopened else []) + ([INPUTS] if withdrawn else []) + [path]
                 try:
                     atomic_write(root / path, text)
-                    if linking:
+                    if withdrawn:
+                        atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n"
+                                                     for r in records))
+                    if linking or reopened:
                         publish(root, queue, before, rows)
                     # Dispatch reads the committed Spec (section 4.1 step 5).
-                    commit_paths(root, [QUEUE, path] if linking else [path],
-                                 f"Readmit {existing['id']}: {why}")
+                    commit_paths(root, paths, f"Readmit {existing['id']}: {why}")
                 except BaseException:
                     atomic_write(root / path, original)
-                    if linking:
+                    if withdrawn:
+                        atomic_write(inputs, previous)
+                    if linking or reopened:
                         atomic_write(queue, before)
                     raise
             return existing
