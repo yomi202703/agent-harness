@@ -891,6 +891,8 @@ def test_controller_starts_one_worker_per_group_and_at_most_two(tmp_path, monkey
         json.dumps(dict(record("f-ah-20261103-00000%d" % n), premise=w)) + "\n"
         for n, w in enumerate(["the resume runs in its directory", "a heredoc reaches the shell",
                                "timeouts stop the probe"], 1)))
+    for c in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x", "--no-verify"]):
+        subprocess.run(["git", *c], cwd=root, check=True)
     admitted = []
     monkeypatch.setattr(C.V, "admit", lambda root, path, **kw: admitted.append(path) or dict(id=path))
     monkeypatch.setattr(C.V, "release", lambda root, identity: None)

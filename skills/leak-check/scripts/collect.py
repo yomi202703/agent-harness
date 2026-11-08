@@ -552,10 +552,14 @@ def candidate_groups(records: list[dict], links: list[dict]) -> list[list[str]]:
 
 
 def hub_records(hub: Path) -> tuple[list[dict], list[dict]]:
-    """agent-harness's own failure records and same-failure links, as tracked."""
-    directory = hub / "docs/failures"
+    """agent-harness's own failure records and same-failure links, as tracked:
+    read from HEAD, since a worker lane is cut from it."""
+    directory = Path("docs/failures")
     path = directory / form.JSON_NAME
-    records, issues = form.parse_json(path.read_text(encoding="utf-8"), path)
+    shown = git(hub, "show", f"HEAD:{path}")
+    if shown.returncode:
+        return [], []
+    records, issues = form.parse_json(shown.stdout, path)
     if issues:
         raise ValueError("; ".join(i.format() for i in issues))
     for number, record in enumerate(records, 1):
@@ -563,11 +567,11 @@ def hub_records(hub: Path) -> tuple[list[dict], list[dict]]:
                 or record.get("status") not in ("recorded", "enforced"):
             raise ValueError(f"{path}:{number}: a failure record needs its six original fields "
                              "as non-empty strings and status recorded or enforced")
-    links = []
-    if (directory / form.RELATIONS_NAME).is_file():
-        links = form.parse_links((directory / form.RELATIONS_NAME).read_text(encoding="utf-8"),
-                                 directory / form.RELATIONS_NAME, [r["id"] for r in records])[0]
-    return records, links
+    links = git(hub, "show", f"HEAD:{directory / form.RELATIONS_NAME}")
+    if links.returncode:
+        return records, []
+    return records, form.parse_links(links.stdout, directory / form.RELATIONS_NAME,
+                                     [r["id"] for r in records])[0]
 
 
 def groups_command(args: argparse.Namespace) -> int:
