@@ -1412,7 +1412,7 @@ def pr_body(repo, lane, entry, contract, record, head, config):
                 # Owner words are cited by place, not lifted: a lifted quote was cut
                 # at a nested 「」 and lost which words later answers replaced, so
                 # the body check refused it (lanes 223933-1, 202951-1).
-                + ([f'Owner words: verbatim in `{contract.spec}`, which also says which later answers replace them.']
+                + ([f'Owner words: verbatim in `{contract.spec}`.']
                    if '「' in spec_text else [])),
         section('Change', [f'Lane `{lane}`; contract `{entry.contract}`; head `{head}`; base `{base}`.',
                            '', '```', diffstat, '```']),
@@ -1426,8 +1426,7 @@ def pr_body(repo, lane, entry, contract, record, head, config):
         # The source is the round's findings alone; an empty list says that,
         # not that no record anywhere states a limitation.
         section('Limitations', [f'- {f}' for f in findings],
-                "The round's record holds no finding left unfixed. Other limits, if any, are in the Spec's "
-                "Execution notes."),
+                "The round's record holds no finding left unfixed."),
         section('Depends on', depends),
     ]
     return _shared_pr_record('\n\n'.join(parts))
