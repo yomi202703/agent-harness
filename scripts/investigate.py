@@ -30,6 +30,9 @@ business repository content, or private material unrelated to the owner's reques
 Write and refine the Spec only by editing the prepared file {spec}, following
 the Spec-writing rules at {rules}.
 Put in the Spec only what the owner's words, a checked source or existing behaviour leads to.
+Write no test case in the Spec: no Acceptance section, test runner, test file or
+test name. A lane is judged by the repository's common check, and a Spec that
+names a test is refused.
 Modify no other file, run no writing command and delegate nothing.
 Do not read another investigator's work or answers, or a live checkout in place
 of the supplied commit snapshot. Choose where to look yourself; no suspected
@@ -637,8 +640,7 @@ def admitted(root, name, content, status):
             if hashlib.sha256(data).hexdigest() != digest:
                 continue
             try:
-                acceptance = todo_v3.sections(noted).get("Acceptance")
-                again = todo_v3.execution_header(published, paths=[SENTINEL], acceptance=acceptance)
+                again = todo_v3.execution_header(published, paths=[SENTINEL])
                 if again.count(f"- `{SENTINEL}`") != 1:
                     continue
                 again = again.replace(f"- `{SENTINEL}`", block)
@@ -829,6 +831,10 @@ def check_clone(clone, spec):
 
 
 def publish_spec(root, name, status, content):
+    import check_spec_tests
+    # A Spec names no test case (d-ah-20261108-054540).
+    if found := check_spec_tests.test_cases(content.decode("utf-8", errors="replace")):
+        raise Refused("the Spec carries test cases: " + "; ".join(found))
     destination = spec_path(root, name)
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = None

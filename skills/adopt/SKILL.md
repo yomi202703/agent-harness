@@ -18,8 +18,7 @@ description: Admit an investigated Spec to the TODO queue, only when the owner t
 usage: todo_v3.py admit [-h] [--root ROOT] [--spec SPEC]
                         [--investigation NAME] [--hold]
                         [--owner-words OWNER_WORDS] [--transcript TRANSCRIPT]
-                        [--why WHY] [--model MODEL] [--acceptance ACCEPTANCE]
-                        [--after ROW] [--row ID]
+                        [--why WHY] [--model MODEL] [--after ROW] [--row ID]
 
 options:
   -h, --help            show this help message and exit
@@ -34,7 +33,6 @@ options:
                         in this transcript
   --why WHY             default: the Spec's title
   --model MODEL
-  --acceptance ACCEPTANCE
   --after ROW           row that must be done first (repeatable; new
                         admissions only)
   --row ID              the idea row this adopted Spec opens in place; needs

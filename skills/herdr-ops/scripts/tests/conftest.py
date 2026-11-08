@@ -3,8 +3,7 @@
 Only `herdr status --json` and the socket `ping` that pin_check.py makes are
 answered here, and only for spawn: spawn gets its own copy of pin_check.py,
 so its real gate runs, while a guard that imports pin_check sees the herdr it
-installs on _common. Every other herdr call reaches that too. The mismatch case
-is exercised by tests/test_skill_commands.py.
+installs on _common. Every other herdr call reaches that too.
 """
 import importlib.util
 import sys

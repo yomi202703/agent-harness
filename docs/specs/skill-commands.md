@@ -418,3 +418,5 @@ Done when items 1 to 9 hold and the acceptance passes.
 ## Execution notes
 
 Implemented generated command blocks from the entrypoints in each skill's ownership record, stale-help and documentation validation, spawn pin enforcement, and investigation NEXT messages. Removed all 16 herdr-ops reference documents and their active pointers; herdr-ops-md1.md was already absent at the lane base. Updated the reviewer Spec and all three ownership fingerprints. The acceptance command passed (126 tests); the investigation suite passed (34 tests). Controlled faults made all 16 new cases fail before restoration; the six guards have RED/GREEN records in tests/EVIDENCE.jsonl. An intermediate run with temporary fixtures inside the checkout inherited repository policy and failed seven existing guards; the rerun used a recorded external temporary directory and passed. See f-ah-20261107-174045.
+
+Rejoined main at 306f35517 without conflicts; the 042628-1 spec acceptance passed (23 tests), the row acceptance passed (129 tests), and `skillctl validate --all` and `non_grill_inventory.py` exit 0.
