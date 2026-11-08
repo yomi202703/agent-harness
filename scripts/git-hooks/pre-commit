@@ -94,8 +94,7 @@ if ! quiet python3 "$top/scripts/check_doc_roles.py"; then
 fi
 
 # 7. skills gate, only when the staged set touches skills/ or scripts/
-# (fail-closed). scripts/ holds declared entrypoints outside skills/ and the
-# command-list generator, so a --help change there can stale a SKILL.md.
+# (fail-closed). scripts/ holds skillctl.py, the validator itself.
 # A pathspec rather than a filtered name list: it sees every change type,
 # type changes included, and never meets git's quoted path output.
 if ! git diff --cached --quiet --no-ext-diff -- skills/ scripts/; then
