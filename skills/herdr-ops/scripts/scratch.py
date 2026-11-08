@@ -351,7 +351,8 @@ def indexed_ledgers(repos, kept: list[dict]) -> list[str]:
     for repo in dict.fromkeys(str(r) for r in repos):
         try:
             index = W.common_dir(repo) / LANE_INDEX
-        except (W.WorktreeError, OSError):
+        except (W.WorktreeError, OSError) as exc:
+            kept.append({"run": repo, "reason": f"unreadable: {exc}"})
             continue
         if index.is_dir():
             for path in sorted(index.glob("*.txt")):
