@@ -919,10 +919,8 @@ def main(argv: list[str] | None = None) -> int:
         if extra:
             abandoned = (abandoned or []) + extra
 
-    if args.check_only:
-        print(f"CLOSE-LANE-OK {args.lane} (check-only, nothing written)")
-        return 0
-
+    # These refusals come before --check-only answers, so a check that passes
+    # is not followed by a refusal it could have named.
     paths = None
     if not args.no_commit:
         try:
@@ -931,13 +929,17 @@ def main(argv: list[str] | None = None) -> int:
         except CommitError as exc:
             print(f"close-lane: {exc}", file=sys.stderr)
             return 1
-
-    when = args.now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     try:
         cleanup_script = herdr_cleanup_script(worktree)
     except OSError as exc:
         print(f"close-lane: {exc}", file=sys.stderr)
         return 1
+
+    if args.check_only:
+        print(f"CLOSE-LANE-OK {args.lane} (check-only, nothing written)")
+        return 0
+
+    when = args.now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     branch_status = ""
     if present and not args.keep_worktree:
         # open_lane.py creates exactly this ref. Do not delete a different
