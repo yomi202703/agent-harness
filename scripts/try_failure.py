@@ -115,8 +115,8 @@ def validate_history(root: Path, record: dict, proof: str | None = None) -> None
             one_item(after, record)
 
 
-def declared_hooks(tree: Path, operation: str) -> list[tuple[str, str]]:
-    """(id, command) of each Claude Code hook tree's hooks.toml declares for
+def declared_hooks(tree: Path, operation: str) -> list[tuple[str, str, float]]:
+    """(id, command, timeout) of each Claude Code hook tree's hooks.toml declares for
     the operation's event and tool, rendered as that commit installs them:
     scripts and external scripts alike, with their arguments."""
     try:
@@ -136,7 +136,7 @@ def declared_hooks(tree: Path, operation: str) -> list[tuple[str, str]]:
             continue
         for hook in group["hooks"]:
             hook_id = shlex.split(hook["command"])[0].split("=", 1)[1]
-            hooks.append((hook_id, hook["command"]))
+            hooks.append((hook_id, hook["command"], hook["timeout"]))
     return hooks
 
 
@@ -147,15 +147,16 @@ def replay_before(tree: Path, record: dict, proof: str) -> list[dict]:
     happened before; a stop by any hook, related or not, refuses the trial."""
     operation = record["tried"]["input"]
     results = []
-    for hook_id, command in declared_hooks(tree, operation):
+    for hook_id, command, timeout in declared_hooks(tree, operation):
         try:
             result = subprocess.run(command, shell=True, cwd=tree, input=operation.encode("utf-8"),
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=clean_env(),
-                                    timeout=120)
-        except subprocess.TimeoutExpired:
-            raise ValueError(f"hook {hook_id} did not finish at tried.before; nothing recorded")
-        entry = dict(hook=hook_id, exit_code=result.returncode,
-                     output=result.stdout.decode("utf-8", errors="replace"))
+                                    timeout=timeout)
+            code, output = result.returncode, result.stdout
+        except subprocess.TimeoutExpired as exc:
+            # Claude Code lets the operation through a hook past its timeout.
+            code, output = -9, exc.output or b""
+        entry = dict(hook=hook_id, exit_code=code, output=output.decode("utf-8", errors="replace"))
         if not form.lets_through(entry, proof):
             raise ValueError(f"hook {hook_id} stopped the operation at tried.before; "
                              "the failure is not shown to have happened before, nothing recorded")
