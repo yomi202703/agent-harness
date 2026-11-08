@@ -646,9 +646,16 @@ def staged_rewrites(directory: Path) -> list[Issue]:
         if path.name == RELATIONS_NAME:
             if status[0] == "D":
                 issues.append(Issue(path, "staged deletion of the failure links; they are append-only"))
-            elif status[0] == "M":
+                continue
+            staged = _git(root, "show", f":{rel}")
+            if staged and staged.returncode == 0:
+                # The index is what is committed, so its links are judged
+                # against the staged records, whatever the working tree holds.
+                ids = ([r.get("id") for r in parse_json(json_index.stdout, directory / JSON_NAME)[0]]
+                       if json_index and json_index.returncode == 0 else [])
+                issues.extend(parse_links(staged.stdout, path, ids)[1])
+            if status[0] == "M":
                 head = _git(root, "show", f"HEAD:{rel}")
-                staged = _git(root, "show", f":{rel}")
                 if head and staged and head.returncode == 0 and staged.returncode == 0:
                     import collections
                     kept = collections.Counter(staged.stdout.splitlines())
