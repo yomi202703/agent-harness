@@ -233,99 +233,13 @@ class Controller:
         return item
 
     def start_check(self, row):
-        acceptance = V.acceptance_command(self.root, row).strip()
-        detail = dict(spec=row["spec"], acceptance=acceptance)
-        placeholder = f"python3 scripts/todo_v3.py acceptance-missing --row {row['id']}"
-        # Quote characters separate tokens rather than being parsed, so text shlex
-        # cannot tokenise still reaches the checks and a nested `bash -c "..."` is seen.
-        tokens = re.findall(r'''[^\s'"`]+''', acceptance)
-        # A Python -c program is code, not a command: it may quote the
-        # placeholder as a string (f-ah-20261027-021848).
-        commands = tokens
-        # Each word is kept with its raw text, so words outside an interpreter
-        # program yield the same tokens as before, escapes included.
-        lexer = shlex.shlex(acceptance, posix=True)
-        lexer.whitespace_split, lexer.commenters = True, ""
-        argv, start = [], 0
-        try:
-            for word in lexer:
-                argv.append((word, acceptance[start:lexer.instream.tell()]))
-                start = lexer.instream.tell()
-        except ValueError:
-            pass  # Keep the existing checks when shell quoting is incomplete.
-        else:
-            tokens = []
-            # `interpreter` holds only while the interpreter's own options are read:
-            # a script, `-m` or any other operand ends it, so a later `-c` such as
-            # `python3 -m pytest -c x.ini` belongs to that program and stays checked.
-            # It holds the options that take a value: python `-O` is a bare flag.
-            interpreter = ()
-            program = value = python = False
-            commands = []
-            for word, raw in argv:
-                if program:
-                    program = False
-                    if not python:
-                        commands.extend(re.findall(r'''[^\s'"`]+''', raw))
-                    continue
-                if value:
-                    value = False
-                elif interpreter:
-                    program = word == "-c"
-                    value = word in interpreter
-                    if not word.startswith(("-", "+")) or word in ("-c", "-m"):
-                        interpreter = ()
-                name = Path(word).name
-                if re.fullmatch(r"python(?:\d+(?:\.\d+)*)?", name):
-                    interpreter, python = ("-W", "-X"), True
-                elif name in ("bash", "sh", "zsh"):
-                    interpreter, python = ("-o", "-O", "+o", "+O"), False
-                # Preserve the existing path heuristics for all other argv words.
-                tokens.extend(re.findall(r'''[^\s'"`]+''', raw))
-                commands.extend(re.findall(r'''[^\s'"`]+''', raw))
-        if any(Path(script).name == "todo_v3.py" and command == "acceptance-missing"
-               for script, command in zip(commands, commands[1:])):
-            return dict(reason="acceptance-missing", detail={**detail, "placeholder": placeholder})
-        scope = V.sections(V.read_spec(self.root, row["spec"]).text)["Scope"]
-        for token in tokens:
-            # The value side of `key=value` is judged as its own token.
-            token = token.split("=", 1)[-1]
-            # A sum of dotted names such as c.stdout+c.stderr is an expression;
-            # missing+file.py and docs/c++.md stay path tokens.
-            if (not token or token.startswith(("/", "~", "$", "-"))
-                    or re.search(r"[;|&<>(){}\[\]*?!$\\=]", token)
-                    or re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+(?:\+[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+)+", token)
-                    or not ("/" in token or re.search(r"\.[A-Za-z0-9]*[A-Za-z][A-Za-z0-9]*$", token))
-                    or "/" not in token and self.dotted_module(token)):
-                continue
-            name = token.removeprefix("./")
-            if token in scope or name in scope:
-                continue
-            exists = V.git(self.root, "cat-file", "-e", f"HEAD:{name}", check=False)
-            if exists.returncode == 0:
-                continue
-            # Slash-delimited git refs such as origin/main are not file paths.
-            ref = V.git(self.root, "rev-parse", "--verify", "--quiet", "--end-of-options", token,
-                        check=False)
-            if ref.returncode:
-                return dict(reason="missing-path", detail={**detail, "missing": token})
+        """Every row is judged by the common check (d-ah-20261108-054540);
+        a row starts only when its Spec reads and that check is at HEAD."""
+        acceptance = V.acceptance_command(self.root, row)
+        script = shlex.split(acceptance)[1]
+        if V.git(self.root, "cat-file", "-e", f"HEAD:{script}", check=False).returncode:
+            return dict(reason="missing-path", detail=dict(spec=row["spec"], acceptance=acceptance, missing=script))
         return None
-
-    def dotted_module(self, token):
-        """A module or test name such as `harness.farm.sim.runner` naming a file at HEAD.
-
-        An unresolved dotted name stays a path token, so a missing module is escalated.
-        """
-        if not re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+", token):
-            return False
-        parts = token.split(".")
-        # The whole name is a module or package; a shorter prefix of two or
-        # more parts only as a module file whose attributes follow
-        # (`tests.test_x.Case.test_y`), so `data.json` beside `data.py` stays a path.
-        names = ["/".join(parts) + "/__init__.py"] + ["/".join(parts[:end]) + ".py"
-                                                       for end in range(len(parts), 1, -1)]
-        return any(V.git(self.root, "cat-file", "-e", f"HEAD:{name}", check=False).returncode == 0
-                   for name in names)
 
     def lane_name(self, row, used):
         stem = row["id"].rsplit("-", 1)[-1]
