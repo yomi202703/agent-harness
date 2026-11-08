@@ -1474,7 +1474,10 @@ def close_for_readmission(root: Path, lane: str, *, check: bool):
         print(result.stderr, end="", file=sys.stderr)
     if "CLOSE-LANE-OK" not in result.stdout:
         reason = " ".join(result.stderr.split()) or f"close_lane.py exited {result.returncode}"
-        raise V3Error(f"lane {lane} cannot be closed for readmission; nothing written: {reason}")
+        raise V3Error(f"lane {lane} cannot be closed for readmission; "
+                      + ("nothing written" if check else
+                         "the readmission is not written, and the lane's close may be "
+                         "partly done (see close-lane above)") + f": {reason}")
     print(result.stdout, end="", file=sys.stderr)
 
 
@@ -2355,8 +2358,6 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                        if parent or prepared != original else [])
             for lane in closing:
                 close_for_readmission(root, lane["lane"], check=True)
-            for lane in closing:
-                close_for_readmission(root, lane["lane"], check=False)
             records, withdrawn, reopened = input_records(root), [], False
             if closing:
                 names = ", ".join(lane["lane"] for lane in closing)
@@ -2381,7 +2382,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                                if not committed.returncode else None)
             linking = parent is not None and (parent not in existing["depends_on"]
                                               or parent != previous_parent)
-            if prepared != original or linking or reopened or withdrawn:
+            if prepared != original or linking or reopened or withdrawn or closing:
                 # Section 2.6: the reason for the re-derivation is recorded.
                 note = (f"Linked as Next step of {parent} on readmission: " if linking
                         else "Owned paths re-derived on readmission: ") + " ".join(why.split())
@@ -2389,6 +2390,9 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                 if linking and parent not in existing["depends_on"]:
                     existing["depends_on"].append(parent)
                 validate_rows(root, rows, {path: text})
+                # Last before the writes: a lane removed cannot be put back.
+                for lane in closing:
+                    close_for_readmission(root, lane["lane"], check=False)
                 inputs = root / INPUTS
                 previous = inputs.read_bytes() if withdrawn else b""
                 paths = ([QUEUE] if linking or reopened else []) + ([INPUTS] if withdrawn else []) + [path]
