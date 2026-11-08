@@ -424,7 +424,7 @@ class Controller:
         at_work, covered = set(), set()
         busy = 0
         for row in rows:
-            if not FAILURE_SPEC_RE.fullmatch(row.get("spec", "")):
+            if not FAILURE_SPEC_RE.fullmatch(row.get("spec") or ""):
                 continue
             blob = V.git(self.root, "show", f"HEAD:{row['spec']}", check=False)
             named = set(FAILURE_ID_RE.findall(blob.stdout.decode())) if blob.returncode == 0 else set()
