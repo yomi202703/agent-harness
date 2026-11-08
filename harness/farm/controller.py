@@ -449,9 +449,15 @@ class Controller:
             if not FAILURE_SPEC_RE.fullmatch(row.get("spec") or ""):
                 continue
             blob = V.git(self.root, "show", f"HEAD:{row['spec']}", check=False)
-            listed = FAILURE_LISTED_RE.findall(blob.stdout.decode()) if blob.returncode == 0 else []
+            # Only the generated listing names records; Execution notes may
+            # name others the worker judged a different failure.
+            listing = blob.stdout.decode().partition("\n## Execution notes")[0]
+            listed = FAILURE_LISTED_RE.findall(listing) if blob.returncode == 0 else []
             named = {i for i, _ in listed}
             if row["status"] not in V.TERMINAL:
+                if row.get("hold"):
+                    # An earlier pass admitted it but its release failed.
+                    V.release(self.root, row["id"])
                 busy += 1
                 at_work |= named
             elif not any(was != "enforced" and by_id.get(i, {}).get("status") == "enforced"
