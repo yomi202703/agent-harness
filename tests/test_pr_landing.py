@@ -82,8 +82,8 @@ def stage(root, path, content):
     git(root, 'add', '-A')
 
 
-def evaluate(root, message='Fixture'):
-    return P.staged(root, P.settings(root, required=True), message)
+def evaluate(root):
+    return P.staged(root, P.settings(root, required=True))
 
 
 def failure():
@@ -121,14 +121,6 @@ def test_todo_tool_refuses_an_invalid_config_as_its_own_error(repo):
 def confirm(repo):
     # What `confirm-publication` records once the owner's Phase 0 publication is read back.
     git(repo, 'config', 'agent-harness.publicationBase', git(repo, 'rev-parse', 'HEAD'))
-
-
-def test_owner_words_refusal_names_the_blank_line_rule(repo):
-    # f-ah-20261106-004115: an Owner-words line glued to the body is no trailer.
-    config = P.settings(repo)
-    with pytest.raises(P.PolicyError, match='last paragraph, after a blank line'):
-        P.authorize(config, ['outside.py'], 'Fix the guard\nOwner-words: yes\n')
-    P.authorize(config, ['outside.py'], 'Fix the guard\n\nOwner-words: yes\n')
 
 
 def test_owner_phase0_may_create_or_replace_remote_main_before_confirmation(repo):

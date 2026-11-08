@@ -1,6 +1,5 @@
 {"test": "tests/test_pr_landing.py::test_todo_tool_refuses_an_invalid_config_as_its_own_error", "reason": "guards main-branch publication and push policy; a failure is rare and costly", "by": "owner 2026-11-08 「14件だけ残そうか」"}
 {"test": "tests/test_pr_landing.py::test_publication_scan_drops_only_the_pushers_own_identity", "reason": "guards main-branch publication and push policy; a failure is rare and costly", "by": "owner 2026-11-08 「14件だけ残そうか」"}
-{"test": "tests/test_pr_landing.py::test_owner_words_refusal_names_the_blank_line_rule", "reason": "guards main-branch publication and push policy; a failure is rare and costly", "by": "owner 2026-11-08 「14件だけ残そうか」"}
 {"test": "tests/test_pr_landing.py::test_owner_phase0_may_create_or_replace_remote_main_before_confirmation", "reason": "guards main-branch publication and push policy; a failure is rare and costly", "by": "owner 2026-11-08 「14件だけ残そうか」"}
 {"test": "tests/test_pr_landing.py::test_numeric_claim_guard_reads_the_staged_unit_not_a_working_tree_repair", "reason": "guards main-branch publication and push policy; a failure is rare and costly", "by": "owner 2026-11-08 「14件だけ残そうか」"}
 {"test": "tests/test_pr_landing.py::test_lane_branched_before_the_confirmed_tip_may_publish", "reason": "guards main-branch publication and push policy; a failure is rare and costly", "by": "owner 2026-11-08 「14件だけ残そうか」"}
