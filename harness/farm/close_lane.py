@@ -340,13 +340,14 @@ def worktree_issues(worktree: Path, target: str, abandon: bool = False,
                     discard: bool = False) -> list[str]:
     """Why this worktree cannot be removed, or an empty list.
 
-    discard, for a readmission's close, lets uncommitted changes go with it."""
+    discard, for a readmission's close, lets unlanded commits and uncommitted
+    changes go with it."""
     issues: list[str] = []
     unmerged = _git(worktree, "rev-list", "--count", f"{target}..HEAD")
     if unmerged.returncode != 0:
         return [f"cannot compare against {target}: {unmerged.stderr.strip()}"]
     count = unmerged.stdout.strip()
-    if count != "0" and not abandon:
+    if count != "0" and not abandon and not discard:
         log = _git(worktree, "log", "--oneline", f"{target}..HEAD").stdout
         issues.append(
             f"{count} commit(s) are not in {target}; removing the worktree "
@@ -845,15 +846,16 @@ def main(argv: list[str] | None = None) -> int:
     branch = f"lane/{args.lane}"
     if args.readmit:
         # The owner's /adopt is the word for this lane: unlanded commits are
-        # abandoned, and a lane without them closes as an ordinary close.
-        tip = _git(repo, "rev-parse", "--verify", f"refs/heads/{branch}")
-        unlanded = (_git(repo, "rev-list", "--count", f"{args.target}..{tip.stdout.strip()}")
-                    if not tip.returncode else tip)
-        if unlanded.returncode:
-            print(f"close-lane: cannot read lane branch against {args.target}: "
-                  f"{unlanded.stderr.strip()}", file=sys.stderr)
-            return 1
-        args.abandon = unlanded.stdout.strip() != "0"
+        # abandoned, and a lane without them, or without a branch, closes as
+        # an ordinary close.
+        tip = _git(repo, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}")
+        if not tip.returncode:
+            unlanded = _git(repo, "rev-list", "--count", f"{args.target}..{tip.stdout.strip()}")
+            if unlanded.returncode:
+                print(f"close-lane: cannot compare lane branch against {args.target}: "
+                      f"{unlanded.stderr.strip()}", file=sys.stderr)
+                return 1
+            args.abandon = unlanded.stdout.strip() != "0"
     if args.abandon or args.readmit:
         try:
             tabs = live_worker_tabs(repo, args.lane, herdr_cleanup_script(worktree))
