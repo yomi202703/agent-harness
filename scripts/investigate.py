@@ -86,8 +86,9 @@ Return only JSON: {"findings": []}, with one entry per finding:
              {"url": "https://official.example/page", "quote": "text relied on"}]}.
 Use one-based file line numbers. Return an empty findings list when none are found.
 """
+WEB_URL = r"^https?://[^/\s]+"
 WEB_SCHEMA = {"type": "object", "properties": {
-    "url": {"type": "string", "pattern": "^https?://[^/\\s]+"},
+    "url": {"type": "string", "pattern": WEB_URL},
     "quote": {"type": "string"}}, "required": ["url", "quote"], "additionalProperties": False}
 BARE_SCHEMA = {"type": "object", "properties": {
     "findings": {"type": "array", "items": {"type": "object", "properties": {
@@ -222,7 +223,7 @@ def verify_bare(answer, root):
                 sources.append(file_citation(source))
             elif (isinstance(source, dict) and set(source) == {"url", "quote"}
                   and isinstance(source["url"], str) and isinstance(source["quote"], str)
-                  and re.match(r"^https?://[^/\s]+", source["url"])):
+                  and re.match(WEB_URL, source["url"])):
                 sources.append({**source, "status": "web-unchecked"})
             else:
                 raise Refused("bare source must be a file citation or an http/https web citation")
