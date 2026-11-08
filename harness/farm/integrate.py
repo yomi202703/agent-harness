@@ -1322,8 +1322,10 @@ def pr_land(repo, lane, args):
                     break
                 pr_status(repo, config, head)
                 if _is_ancestor(repo, main_head(repo), base):
-                    # A send-back from this base reaches the worker through
-                    # local main, which rejoin and --check-only read.
+                    # Keep local main at the fetched base: rejoin and
+                    # --check-only fetch it themselves, but the controller's
+                    # registry and contract reads stay on local main
+                    # (docs/specs/main-sync.md item 5).
                     fast_forward_remote(repo, base)
                 checked = pr_candidate(repo, lane, base, head, contract)
                 journal['checked'] = checked
