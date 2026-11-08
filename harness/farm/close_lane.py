@@ -905,6 +905,19 @@ def main(argv: list[str] | None = None) -> int:
             print(f"close-lane: no commits outside {args.target}; "
                   "close this lane without --abandon", file=sys.stderr)
             return 1
+    if args.readmit and present:
+        # The worktree's HEAD may hold commits off the lane branch; they are
+        # discarded with the worktree, so their hashes are kept too.
+        log = _git(worktree, "log", "--format=%H %s", f"{args.target}..HEAD")
+        if log.returncode:
+            print(f"close-lane: cannot compare against {args.target}: "
+                  f"{log.stderr.strip()}", file=sys.stderr)
+            return 1
+        known = {c["hash"] for c in abandoned or []}
+        extra = [dict(zip(("hash", "subject"), line.split(" ", 1)))
+                 for line in log.stdout.splitlines() if line.split(" ", 1)[0] not in known]
+        if extra:
+            abandoned = (abandoned or []) + extra
 
     if args.check_only:
         print(f"CLOSE-LANE-OK {args.lane} (check-only, nothing written)")
@@ -950,10 +963,10 @@ def main(argv: list[str] | None = None) -> int:
                   f"left open so the lane and the worktree stay in step: "
                   f"{removed.stderr.strip()}", file=sys.stderr)
             return 1
+    for commit in abandoned or []:
+        print(f"close-lane: abandoning {commit['hash']} {commit['subject']}",
+              file=sys.stderr, flush=True)
     if args.abandon:
-        for commit in abandoned:
-            print(f"close-lane: abandoning {commit['hash']} {commit['subject']}",
-                  file=sys.stderr, flush=True)
         try:
             branch_status = delete_lane_branch(repo, branch, args.target, abandoned_tip)
         except BranchDeleteError as exc:
