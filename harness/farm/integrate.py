@@ -1389,7 +1389,6 @@ def pr_body(repo, lane, entry, contract, record, head, config):
         spec_text = (repo / contract.spec).read_text(encoding='utf-8') if contract.spec else ''
     except OSError:
         spec_text = ''
-    words = re.findall(r'「[^」]+」', spec_text.split('\n## ', 2)[1] if '\n## ' in spec_text else '')
     decisions = sorted(set(re.findall(r'd-[a-z]+-\d{8}-\d{3,6}', spec_text)))
     base = git(repo, 'merge-base', 'refs/heads/' + config['main_branch'], head).strip()
     diffstat = git(repo, 'diff', '--stat', base, head).rstrip()
@@ -1406,19 +1405,29 @@ def pr_body(repo, lane, entry, contract, record, head, config):
                    or [f'Row `{contract.row_id}` depends on no other row.'])
     parts = [
         section('Why', [f'Row `{contract.row_id}`; Spec `{contract.spec}`.']
-                + [f'Decision `{d}`' for d in decisions] + [f'Owner: {w}' for w in words]),
+                # Named, not claimed as support: the Spec may say this work
+                # supersedes some of them (lane 163346-1).
+                + ([f'Decisions the Spec names, as it describes them: {", ".join(f"`{d}`" for d in decisions)}.']
+                   if decisions else [])
+                # Owner words are cited by place, not lifted: a lifted quote was cut
+                # at a nested 「」 and lost which words later answers replaced, so
+                # the body check refused it (lanes 223933-1, 202951-1).
+                + ([f'Owner words: verbatim in `{contract.spec}`, which also says which later answers replace them.']
+                   if '「' in spec_text else [])),
         section('Change', [f'Lane `{lane}`; contract `{entry.contract}`; head `{head}`; base `{base}`.',
                            '', '```', diffstat, '```']),
         section('Verification', [
             f'Reviewer verdict: {record["verdict"]} (review summary: {record.get("review_verdict")}).',
             f'Acceptance at `{head}`: '
             f'{json.dumps(_shared_pr_record(record["acceptance"]), ensure_ascii=False)}',
-            f'Checks: {json.dumps(_shared_pr_record(record.get("checks", [])), ensure_ascii=False)}',
-            f'Reviewer diffstat: {record.get("diffstat", "not recorded")}']),
+            # The reviewer's own diffstat counts every round, reverted work
+            # included, and contradicted the Change diffstat (lane 171848-1).
+            f'Checks: {json.dumps(_shared_pr_record(record.get("checks", [])), ensure_ascii=False)}']),
         # The source is the round's findings alone; an empty list says that,
         # not that no record anywhere states a limitation.
         section('Limitations', [f'- {f}' for f in findings],
-                "The round's record holds no finding left unfixed; this section lists only such findings."),
+                "The round's record holds no finding left unfixed. Other limits, if any, are in the Spec's "
+                "Execution notes."),
         section('Depends on', depends),
     ]
     return _shared_pr_record('\n\n'.join(parts))
