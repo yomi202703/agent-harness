@@ -39,7 +39,7 @@ RESUMABLE = (12, 14, "blocked", "reboot", "exhausted", "terminal", "landing")
 # Failure-group workers (docs/specs/failure-auto-resolve.md): one generated
 # Spec and row per candidate same-failure group, at most this many at work.
 FAILURE_SPEC = "docs/specs/failure-group-{}.md"
-FAILURE_SPEC_RE = re.compile(r"docs/specs/failure-group-(f-[a-z][a-z0-9]*-\d{8}-\d{3,})\.md\Z")
+FAILURE_SPEC_RE = re.compile(r"docs/specs/failure-group-(f-[a-z][a-z0-9]*-\d{8}-\d{3,})(?:-\d+)?\.md\Z")
 FAILURE_WORKERS = 2
 FAILURE_ID_RE = re.compile(r"`(f-[a-z][a-z0-9]*-\d{8}-\d{3,})`")
 # The owner's adoption of every failure-group row, from Finished 6 of the
@@ -420,6 +420,8 @@ class Controller:
         if not (self.root / "docs/failures/failures.jsonl").is_file():
             return
         import collect
+        records, links = collect.hub_records(self.root)
+        by_id = {r["id"]: r for r in records}
         rows = V.rows_from(V.read_utf8(self.root / V.QUEUE))
         at_work, covered = set(), set()
         busy = 0
@@ -428,24 +430,26 @@ class Controller:
                 continue
             blob = V.git(self.root, "show", f"HEAD:{row['spec']}", check=False)
             named = set(FAILURE_ID_RE.findall(blob.stdout.decode())) if blob.returncode == 0 else set()
-            covered |= named
             if row["status"] not in V.TERMINAL:
                 busy += 1
                 at_work |= named
-        records, links = collect.hub_records(self.root)
-        by_id = {r["id"]: r for r in records}
+            elif not any(by_id.get(i, {}).get("status") == "enforced" for i in named):
+                # A finished worker that resolved nothing is not restarted;
+                # one that resolved part of its group judged the rest a
+                # different failure, which gets a worker of its own (Finished 1, 2, 5).
+                covered |= named
         for group in collect.candidate_groups(records, links):
             if busy >= FAILURE_WORKERS:
                 return
             targets = {i for i in group if by_id[i]["status"] == "recorded"}
-            # One failure is never worked on by two fixes at once, and a
-            # group whose records all had a worker is not started again.
+            # One failure is never worked on by two fixes at once.
             if targets & at_work or targets <= covered:
                 continue
             text, first = failure_group_spec(group, by_id)
-            path = FAILURE_SPEC.format(first)
-            if (self.root / path).exists():
-                continue
+            path, n = FAILURE_SPEC.format(first), 1
+            while (self.root / path).exists():
+                n += 1
+                path = FAILURE_SPEC.format(f"{first}-{n}")
             V.atomic_write(self.root / path, text)
             try:
                 row = V.admit(self.root, path, owner_words=FAILURE_ADOPTION,
