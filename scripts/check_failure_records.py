@@ -51,6 +51,13 @@ LOG_NAME = "collected.jsonl"
 JSON_NAME = "failures.jsonl"
 SKIP_NAMES = frozenset({"README.md", LOG_NAME})
 
+# Links between failure records, kept apart from the records like decision
+# relations: one link per line, append-only. "Same failure as" is the only
+# meaning; records joined by links form one group proved by one trial.
+RELATIONS_NAME = "relations.jsonl"
+LINK_TYPE = "same-failure"
+LINK_KEYS = ("subject", "type", "object", "provenance")
+
 # The collection log. One JSON object per line, appended by leak-check's
 # `collect` and `review`, never edited. Every event names the record it is
 # about and the policy it passed under; the states carry different payloads.
@@ -294,8 +301,111 @@ def parse_json(text: str, path: Path) -> tuple[list[dict], list[Issue]]:
     return records, issues
 
 
-def record_shape(record: dict) -> list[str]:
-    """Validate data without running anything, also for pending recorded trials."""
+def parse_links(text: str, path: Path, ids) -> tuple[list[dict], list[Issue]]:
+    """The valid same-failure links, and an issue for every other line."""
+    links, issues = [], []
+    lines = text.split("\n")
+    if lines[-1] == "":
+        lines.pop()
+    ids = set(ids)
+    for number, line in enumerate(lines, 1):
+        try:
+            link = json.loads(line)
+        except ValueError as exc:
+            issues.append(Issue(path, f"not a JSON link: {exc}", number))
+            continue
+        if not isinstance(link, dict) or set(link) != set(LINK_KEYS) or any(
+                not isinstance(link[k], str) or not link[k] for k in LINK_KEYS):
+            issues.append(Issue(path, "a link holds exactly subject, type, object and provenance "
+                                      "as non-empty strings", number))
+            continue
+        if link["type"] != LINK_TYPE:
+            issues.append(Issue(path, f"link type '{link['type']}' is not {LINK_TYPE}; "
+                                      "no other relation between failures is recorded", number))
+            continue
+        if link["subject"] == link["object"]:
+            issues.append(Issue(path, "a link joins two different failures", number))
+            continue
+        absent = [x for x in (link["subject"], link["object"]) if x not in ids]
+        if absent:
+            issues.append(Issue(path, f"link names {', '.join(absent)}, absent from {JSON_NAME}", number))
+            continue
+        links.append(link)
+    return links, issues
+
+
+def append_link(directory: Path, subject: str, object_: str, provenance: str) -> dict:
+    """Append one same-failure link under the failure lock; refuse an invalid one."""
+    path = directory / RELATIONS_NAME
+    link = dict(subject=subject, type=LINK_TYPE, object=object_, provenance=provenance)
+    line = json.dumps(link, ensure_ascii=False) + "\n"
+    with failure_lock(directory):
+        records, _ = parse_json((directory / JSON_NAME).read_text(encoding="utf-8"), directory / JSON_NAME)
+        _, issues = parse_links(line, path, [r.get("id") for r in records])
+        if issues:
+            raise ValueError("; ".join(i.message for i in issues))
+        existing = path.read_text(encoding="utf-8") if path.exists() else ""
+        if existing and not existing.endswith("\n"):
+            raise ValueError(f"{path} does not end with a newline")
+        with path.open("a", encoding="utf-8") as stream:
+            stream.write(line)
+    return link
+
+
+def groups(ids, links) -> dict[str, frozenset[str]]:
+    """Each id's same-failure group: the ids its links join, transitively."""
+    parent = {i: i for i in ids}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    for link in links:
+        a, b = link.get("subject"), link.get("object")
+        if a in parent and b in parent:
+            parent[find(a)] = find(b)
+    members: dict[str, set[str]] = {}
+    for i in parent:
+        members.setdefault(find(i), set()).add(i)
+    return {i: frozenset(members[find(i)]) for i in parent}
+
+
+def proof_id(record: dict, ids) -> str | None:
+    """The group member whose marker the record's proof carries."""
+    output = record.get("prevented", {}).get("output") if isinstance(record.get("prevented"), dict) else None
+    if not isinstance(output, str):
+        return None
+    return next((i for i in sorted(ids) if has_marker(output, i)), None)
+
+
+def denies(output: str) -> bool:
+    """A Claude Code hook's JSON answer that stops the operation."""
+    for text in (output.strip(), *output.splitlines()):
+        try:
+            answer = json.loads(text)
+        except ValueError:
+            continue
+        if isinstance(answer, dict) and (
+                answer.get("decision") == "block" or answer.get("continue") is False or
+                (answer.get("hookSpecificOutput") or {}).get("permissionDecision") == "deny"):
+            return True
+    return False
+
+
+def lets_through(result: dict, record_id: str) -> bool:
+    """A hook result at tried.before: neither a block (exit 2 or a deny
+    answer) nor the marker."""
+    return (result["exit_code"] != 2 and not denies(result["output"])
+            and not has_marker(result["output"], record_id))
+
+
+def record_shape(record: dict, ids=None) -> list[str]:
+    """Validate data without running anything, also for pending recorded trials.
+
+    ids is the record's same-failure group; its proof may carry the marker of
+    any member, since one trial proves the whole group."""
+    ids = set(ids or ()) | {record.get("id", "")}
     problems = []
     if set(record) - set(FIELDS) - {"status", "check", "tried", "prevented"}:
         problems.append("unknown fields in failure record")
@@ -322,10 +432,10 @@ def record_shape(record: dict) -> list[str]:
             problems.append("tried.kind must be stop or fix")
         else:
             kind = tried["kind"]
-            keys = {"kind", "command", "commit", "input" if kind == "stop" else "before"}
+            keys = {"kind", "command", "commit", "before"} | ({"input"} if kind == "stop" else set())
             if set(tried) != keys:
                 problems.append(f"tried {kind} requires exactly {sorted(keys)}")
-            for key in ("commit", "before") if kind == "fix" else ("commit",):
+            for key in ("commit", "before"):
                 if not isinstance(tried.get(key), str) or not re.fullmatch(r"[0-9a-f]{40}", tried[key]):
                     problems.append(f"tried.{key} must be a full git commit")
             command = tried.get("command")
@@ -343,50 +453,78 @@ def record_shape(record: dict) -> list[str]:
     if "prevented" in record:
         proof = record["prevented"]
         kind = tried.get("kind") if isinstance(tried, dict) else None
-        keys = {"exit_code", "output"} | ({"before"} if kind == "fix" else set())
+        keys = {"exit_code", "output", "before"}
         def result_ok(value):
             return (isinstance(value, dict) and type(value.get("exit_code")) is int
                     and isinstance(value.get("output"), str))
         if not result_ok(proof) or set(proof) != keys:
             problems.append("prevented must hold exactly the structured run results")
         else:
-            record_id = record.get("id", "")
-            if not has_marker(proof["output"], record_id):
-                problems.append("prevented.output lacks the whole marker line")
-            if kind == "fix":
+            record_id = proof_id(record, ids)
+            if record_id is None:
+                problems.append("prevented.output lacks the whole marker line of this failure or its group")
+            elif kind == "fix":
                 before = proof["before"]
                 if not result_ok(before) or set(before) != {"exit_code", "output"}:
                     problems.append("prevented.before must hold exit_code and output")
                 elif (proof["exit_code"] != 0 or before["exit_code"] == 0 or has_marker(before["output"], record_id)):
                     problems.append("fix proof must be red without marker before and green with marker after")
+            elif kind == "stop":
+                hooks = proof["before"]
+                if not isinstance(hooks, list) or any(
+                        not result_ok(h) or set(h) != {"hook", "exit_code", "output"} or
+                        not isinstance(h["hook"], str) for h in hooks):
+                    problems.append("prevented.before must list each declared hook's hook, exit_code and output")
+                elif not all(lets_through(h, record_id) for h in hooks):
+                    problems.append("stop proof needs every hook declared at tried.before to let the operation through")
     return problems
 
 
-def check_json_records(records: list[dict], path: Path, root: Path, *, live=True) -> list[Issue]:
+def trial_key(record: dict, proof: str | None) -> str:
+    return json.dumps([record.get("check"), record.get("tried"), proof], sort_keys=True)
+
+
+def check_json_records(records: list[dict], path: Path, root: Path, *, live=True, links=()) -> list[Issue]:
     issues = []
+    group_of = groups([r["id"] for r in records if isinstance(r.get("id"), str)], links)
+    # One check and one trial serve a whole group: each is judged once.
+    history: dict[str, str | None] = {}
+    current: dict[str, str | None] = {}
     for number, record in enumerate(records, 1):
-        problems = record_shape(record)
         record_id = record.get("id", "?")
+        ids = group_of.get(record_id, frozenset({record_id}))
+        problems = record_shape(record, ids)
         if not problems and record["status"] == "enforced":
             # Imported lazily because the runner shares this module's schema.
             import try_failure
-            try:
-                # Finished 3: a bad trial history makes the record invalid; it
-                # is not a lost mechanism (Finished 5), so no reproduce warning.
-                try_failure.validate_history(root, record)
-            except (OSError, ValueError) as exc:
-                problems.append(f"invalid enforced trial history: {exc}")
+            proof = proof_id(record, ids)
+            key = trial_key(record, proof)
+            if key not in history:
+                try:
+                    # Finished 3: a bad trial history makes the record invalid; it
+                    # is not a lost mechanism (Finished 5), so no reproduce warning.
+                    try_failure.validate_history(root, record, proof)
+                    history[key] = None
+                except (OSError, ValueError) as exc:
+                    history[key] = f"invalid enforced trial history: {exc}"
+            if history[key]:
+                problems.append(history[key])
             try:
                 if live and not problems:
-                    check = root / record["check"]
-                    tracked = _git(root, "ls-files", "--error-unmatch", "--", record["check"])
-                    if (not check.is_file() or not tracked or tracked.returncode or
-                            record_id not in check.read_text(encoding="utf-8")):
-                        raise ValueError("check is missing, untracked or no longer contains its id")
-                    result = try_failure.run_command(root, record)
-                    if not has_marker(result["output"], record_id) or (
-                            record["tried"]["kind"] == "fix" and result["exit_code"] != 0):
-                        raise ValueError("check no longer confirms protection")
+                    if key not in current:
+                        current[key] = None
+                        check = root / record["check"]
+                        tracked = _git(root, "ls-files", "--error-unmatch", "--", record["check"])
+                        if (not check.is_file() or not tracked or tracked.returncode or
+                                proof not in check.read_text(encoding="utf-8")):
+                            current[key] = "check is missing, untracked or no longer contains its id"
+                        else:
+                            result = try_failure.run_command(root, record)
+                            if not has_marker(result["output"], proof) or (
+                                    record["tried"]["kind"] == "fix" and result["exit_code"] != 0):
+                                current[key] = "check no longer confirms protection"
+                    if current[key]:
+                        raise ValueError(current[key])
             except (OSError, ValueError) as exc:
                 problems.append(f"{record['check']}: {exc}; failure may reproduce and must be checked again; "
                                 "set status to recorded and remove prevented")
@@ -435,7 +573,11 @@ def staged_json(directory: Path, root: Path) -> list[Issue]:
                 markdown.append(parse_record(Path(name), blob.stdout)[0].fields)
     if unchanged:
         return [Issue(path, message) for message in immutable_changes(markdown, after)]
-    issues.extend(check_json_records(after, path, root, live=False))
+    staged_links = _git(root, "show", f":{(directory / RELATIONS_NAME).relative_to(root).as_posix()}")
+    links = parse_links(staged_links.stdout, directory / RELATIONS_NAME,
+                        [r.get("id") for r in after])[0] if staged_links and staged_links.returncode == 0 else []
+    group_of = groups([r["id"] for r in after if isinstance(r.get("id"), str)], links)
+    issues.extend(check_json_records(after, path, root, live=False, links=links))
     # The committed copy's own defects (a reused id, a malformed line) are
     # what a staged change repairs, so they do not refuse it.
     before = parse_json(head.stdout, path)[0] if head and head.returncode == 0 else []
@@ -443,23 +585,38 @@ def staged_json(directory: Path, root: Path) -> list[Issue]:
     issues.extend(Issue(path, message) for message in immutable_changes(before, after))
     previous = {r.get("id"): r for r in before}
     import try_failure
+    replayed: dict[str, str | None] = {}
     for record in after:
-        if record_shape(record):
+        ids = group_of.get(record.get("id"), frozenset({record.get("id")}))
+        if record_shape(record, ids):
             continue
         # prevented proves the trial named beside it, so a kept proof under a
         # changed check or tried is a new claim and is replayed as well.
         prior = previous.get(record.get("id"), {})
         if "prevented" not in record or all(record.get(k) == prior.get(k) for k in ("check", "tried", "prevented")):
             continue
-        try:
-            actual = try_failure.run_trial(root, record)
-            expected = record["prevented"]
-            def equal(a, b):
-                return a["exit_code"] == b["exit_code"] and has_marker(a["output"], record["id"]) == has_marker(b["output"], record["id"])
-            if not equal(actual, expected) or ("before" in actual and not equal(actual["before"], expected["before"])):
-                raise ValueError("trial exit code or marker presence differs from prevented")
-        except (OSError, ValueError) as exc:
-            issues.append(Issue(path, f"{record['id']}: staged prevented trial refused: {exc}"))
+        proof = proof_id(record, ids)
+        # A group's records share one trial, replayed once.
+        key = json.dumps([record["check"], record["tried"], record["prevented"], proof], sort_keys=True)
+        if key not in replayed:
+            replayed[key] = None
+            try:
+                actual = try_failure.run_trial(root, record, proof)
+                expected = record["prevented"]
+                def equal(a, b):
+                    return a["exit_code"] == b["exit_code"] and has_marker(a["output"], proof) == has_marker(b["output"], proof)
+                if not equal(actual, expected):
+                    raise ValueError("trial exit code or marker presence differs from prevented")
+                if record["tried"]["kind"] == "fix" and not equal(actual["before"], expected["before"]):
+                    raise ValueError("trial exit code or marker presence differs from prevented")
+                if record["tried"]["kind"] == "stop" and [(h["hook"], h["exit_code"], lets_through(h, proof))
+                        for h in actual["before"]] != [(h["hook"], h["exit_code"], lets_through(h, proof))
+                                                     for h in expected["before"]]:
+                    raise ValueError("earlier hook results differ from prevented.before")
+            except (OSError, ValueError) as exc:
+                replayed[key] = str(exc)
+        if replayed[key]:
+            issues.append(Issue(path, f"{record['id']}: staged prevented trial refused: {replayed[key]}"))
     return issues
 
 
@@ -485,6 +642,20 @@ def staged_rewrites(directory: Path) -> list[Issue]:
         if path.parent != directory.resolve():
             continue
         if path.name == JSON_NAME:
+            continue
+        if path.name == RELATIONS_NAME:
+            if status[0] == "D":
+                issues.append(Issue(path, "staged deletion of the failure links; they are append-only"))
+            elif status[0] == "M":
+                head = _git(root, "show", f"HEAD:{rel}")
+                staged = _git(root, "show", f":{rel}")
+                if head and staged and head.returncode == 0 and staged.returncode == 0:
+                    import collections
+                    kept = collections.Counter(staged.stdout.splitlines())
+                    kept.subtract(collections.Counter(head.stdout.splitlines()))
+                    if any(n < 0 for n in kept.values()):
+                        issues.append(Issue(path, "staged change rewrites or removes a committed failure link; "
+                                                  "links are appended, never edited or removed"))
             continue
         if path.name == LOG_NAME:
             if status[0] == "D":
@@ -568,7 +739,12 @@ def validate_dir(directory: Path, *, staged_only: bool = True) -> tuple[list[Iss
     if json_path.is_file():
         records, issues = parse_json(json_path.read_text(encoding="utf-8"), json_path)
         root = _repo_root(directory) or directory.parent.parent
-        issues.extend(check_json_records(records, json_path, root))
+        links = []
+        if (directory / RELATIONS_NAME).is_file():
+            links, link_issues = parse_links((directory / RELATIONS_NAME).read_text(encoding="utf-8"),
+                                             directory / RELATIONS_NAME, [r.get("id") for r in records])
+            issues.extend(link_issues)
+        issues.extend(check_json_records(records, json_path, root, links=links))
         if not records:
             issues.append(Issue(json_path, "failures file holds no record"))
         if any(directory.glob("f-*.md")):

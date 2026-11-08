@@ -86,12 +86,14 @@ def trial(repo):
 
 
 def stop(repo, output=None, code=2):
+    before = git(repo, "rev-parse", "HEAD")
     (repo / "hook.py").write_text(
         "import sys\noperation = sys.stdin.read()\n"
         f"if operation == 'danger':\n    print({(output or marker())!r})\n    sys.exit({code})\n")
     sha = commit(repo)
     r = record()
-    r.update(check="hook.py", tried=dict(kind="stop", command=["python3", "hook.py"], input="danger", commit=sha))
+    r.update(check="hook.py", tried=dict(kind="stop", command=["python3", "hook.py"], input="danger", commit=sha,
+                                         before=before))
     write(repo, r)
     return r
 
@@ -117,7 +119,7 @@ def test_stop_uses_stdin_and_marker_not_exit_code(repo, code):
     assert p.returncode == 0, p.stderr
     r = read(repo)[0]
     assert r["status"] == "enforced"
-    assert r["prevented"] == dict(exit_code=code, output=marker() + "\n")
+    assert r["prevented"] == dict(exit_code=code, output=marker() + "\n", before=[])
     # The runner must never print the proof itself.
     assert marker() not in p.stdout + p.stderr
     assert validate(repo).returncode == 0
@@ -221,7 +223,7 @@ def test_fix_selects_one_collected_item_including_class_and_parameter(repo, node
 def test_staged_handwritten_prevented_requires_successful_retrial(repo):
     r = stop(repo)
     r["tried"]["input"] = "harmless"
-    r.update(status="enforced", prevented=dict(exit_code=0, output=marker() + "\n"))
+    r.update(status="enforced", prevented=dict(exit_code=0, output=marker() + "\n", before=[]))
     write(repo, r)
     git(repo, "add", REL)
     # A valid working copy must not hide a forged staged proof.
@@ -332,7 +334,9 @@ def test_filing_during_trial_and_two_parallel_filings_keep_every_change(repo):
         "import time, sys\nfrom pathlib import Path\nassert sys.stdin.read() == 'danger'\n"
         f"Path({str(ready)!r}).touch()\ntime.sleep(1)\nprint({marker()!r})\n")
     r = record()
-    r.update(check="hook.py", tried=dict(kind="stop", command=["python3", "hook.py"], input="danger", commit=commit(repo)))
+    before = git(repo, "rev-parse", "HEAD")
+    r.update(check="hook.py", tried=dict(kind="stop", command=["python3", "hook.py"], input="danger",
+                                         commit=commit(repo), before=before))
     write(repo, r)
     with subprocess.Popen([sys.executable, str(ROOT / "scripts/try_failure.py"), ID], cwd=repo,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as p:

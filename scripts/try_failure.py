@@ -4,17 +4,26 @@
 Usage: python3 scripts/try_failure.py <id>
 Runs from the repository being proved. Historical trials run in disposable,
 clean clones; the current tree is never substituted for either commit.
+
+One trial proves the id's whole same-failure group (docs/failures/
+relations.jsonl): on success every record of the group becomes enforced with
+the same check, tried and prevented. A stop trial also replays tried.input at
+tried.before through the Claude Code hooks that commit's
+harness/config/hooks.toml declares for the input's event and tool; it is
+refused unless every one of them lets the operation through.
 """
 from __future__ import annotations
 
 from contextlib import contextmanager
 import argparse
+import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
 import tempfile
+import tomllib
 
 import check_failure_records as form
 
@@ -86,35 +95,90 @@ def one_item(root: Path, record: dict) -> None:
         raise ValueError("fix command must collect exactly one test item")
 
 
-def validate_history(root: Path, record: dict) -> None:
+def validate_history(root: Path, record: dict, proof: str | None = None) -> None:
+    """proof is the group member whose id the check carries; default the record's own."""
+    proof = proof or record["id"]
     tried = record["tried"]
-    for key in ("commit", "before") if tried["kind"] == "fix" else ("commit",):
+    for key in ("commit", "before"):
         sha = tried[key]
         result = git(root, "cat-file", "-t", sha)
         if result.returncode or result.stdout.strip() != "commit":
             raise ValueError(f"tried.{key} is not an existing commit")
     blob = git(root, "show", tried["commit"] + ":" + record["check"])
-    if blob.returncode or record["id"] not in blob.stdout:
+    if blob.returncode or proof not in blob.stdout:
         raise ValueError("check must be tracked at tried.commit and contain the failure id")
+    if tried["before"] == tried["commit"] or git(
+            root, "merge-base", "--is-ancestor", tried["before"], tried["commit"]).returncode:
+        raise ValueError("tried.before must be a strict ancestor of tried.commit")
     if tried["kind"] == "fix":
-        if tried["before"] == tried["commit"] or git(
-                root, "merge-base", "--is-ancestor", tried["before"], tried["commit"]).returncode:
-            raise ValueError("tried.before must be a strict ancestor of tried.commit")
         with checkout(root, tried["commit"]) as after:
             one_item(after, record)
 
 
-def run_trial(root: Path, record: dict) -> dict:
-    problems = form.record_shape(record)
+def declared_hooks(tree: Path, operation: str) -> list[dict]:
+    """The Claude Code hooks tree's hooks.toml declares for the operation's
+    event and tool, in declaration order."""
+    try:
+        call = json.loads(operation)
+    except ValueError:
+        call = None
+    config = tree / "harness/config/hooks.toml"
+    if not isinstance(call, dict) or not isinstance(call.get("hook_event_name"), str) or not config.is_file():
+        return []
+    event, tool = call["hook_event_name"], call.get("tool_name") or ""
+    hooks = []
+    for spec in tomllib.loads(config.read_text(encoding="utf-8")).get("hooks", []):
+        if "script" not in spec or event not in spec.get("claude_events", []):
+            continue
+        matcher = spec.get("matchers", {}).get(event, "")
+        if matcher not in ("", "*") and tool and not re.fullmatch(matcher, tool):
+            continue
+        hooks.append(spec)
+    return hooks
+
+
+def replay_before(tree: Path, record: dict, proof: str) -> list[dict]:
+    """Each declared hook's result for the failing operation at tried.before.
+
+    Only a replay that every hook lets through shows that the failure
+    happened before; a stop by any hook, related or not, refuses the trial."""
+    operation = record["tried"]["input"]
+    results = []
+    for spec in declared_hooks(tree, operation):
+        env = clean_env()
+        env["AGENT_HARNESS_HOOK"] = spec["id"]
+        try:
+            result = subprocess.run([sys.executable, str(tree / spec["script"])], cwd=tree,
+                                    input=operation.encode("utf-8"), stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, env=env, timeout=120)
+        except subprocess.TimeoutExpired:
+            raise ValueError(f"hook {spec['id']} did not finish at tried.before; nothing recorded")
+        entry = dict(hook=spec["id"], exit_code=result.returncode,
+                     output=result.stdout.decode("utf-8", errors="replace"))
+        if not form.lets_through(entry, proof):
+            raise ValueError(f"hook {spec['id']} stopped the operation at tried.before; "
+                             "the failure is not shown to have happened before, nothing recorded")
+        results.append(entry)
+    return results
+
+
+def run_trial(root: Path, record: dict, proof: str | None = None) -> dict:
+    """proof is the id whose marker the trial must show: the record's own, or
+    for a member of a same-failure group, the id the group was tried under."""
+    proof = proof or record["id"]
+    problems = form.record_shape(record, {proof})
     if problems:
         raise ValueError("; ".join(problems))
     if "check" not in record or "tried" not in record:
         raise ValueError("trial requires check and tried")
     # Collection has its own checkout: importing a test while collecting it
     # must not leave files or other state in either actual trial checkout.
-    validate_history(root, record)
+    validate_history(root, record, proof)
     tried = record["tried"]
     with checkout(root, tried["commit"]) as after:
+        if tried["kind"] == "stop":
+            with checkout(root, tried["before"]) as before:
+                hooks = replay_before(before, record, proof)
         if tried["kind"] == "fix":
             test = (after / record["check"]).read_bytes()
             with checkout(root, tried["before"]) as before:
@@ -122,15 +186,17 @@ def run_trial(root: Path, record: dict) -> dict:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(test)
                 red = run_command(before, record)
-            if red["exit_code"] == 0 or form.has_marker(red["output"], record["id"]):
+            if red["exit_code"] == 0 or form.has_marker(red["output"], proof):
                 raise ValueError("before trial must fail without the marker")
         result = run_command(after, record)
-    if not form.has_marker(result["output"], record["id"]):
+    if not form.has_marker(result["output"], proof):
         raise ValueError("trial did not output the whole protection marker line")
     if tried["kind"] == "fix":
         if result["exit_code"] != 0:
             raise ValueError("after trial must pass")
         result["before"] = red
+    else:
+        result["before"] = hooks
     return result
 
 
@@ -155,12 +221,22 @@ def main(argv=None) -> int:
                 raise ValueError("trial requires exactly one matching record")
             record = matches[0]
             proof = run_trial(root, record)
-            record.update(status="enforced", prevented=proof)
+            links = []
+            if (directory / form.RELATIONS_NAME).is_file():
+                links = form.parse_links((directory / form.RELATIONS_NAME).read_text(encoding="utf-8"),
+                                         directory / form.RELATIONS_NAME, [r.get("id") for r in records])[0]
+            group = form.groups([r["id"] for r in records if isinstance(r.get("id"), str)], links)[args.id]
+            # Finished 8: the one trial resolves every record of the group.
+            for member in records:
+                if member.get("id") in group:
+                    member.update(status="enforced", check=record["check"], tried=record["tried"],
+                                  prevented=proof)
             form.replace_json(path, records)
     except (OSError, ValueError) as exc:
         print(f"failure trial refused: {exc}", file=sys.stderr)
         return 1
-    print(f"failure trial recorded for {args.id}")
+    members = sorted(group - {args.id})
+    print(f"failure trial recorded for {args.id}" + (f" and its group {', '.join(members)}" if members else ""))
     return 0
 
 

@@ -13,6 +13,7 @@ Design: `_dev/plan/failures-design.md`; the role: `governance-failures.md`.
     collect.py review  f-ah-20261005-012844 --became check=skills/codex-ops/scripts/remeasure.py
     collect.py reject  f-ah-20261005-013019 --reason "a fix in epistemic language"
     collect.py digest
+    collect.py groups [--json]
 
 What `collect` does, and the reasons that are not obvious from the code:
 
@@ -41,6 +42,11 @@ What `collect` does, and the reasons that are not obvious from the code:
 failure turned into, never a prose lesson (owner, 2026-10-05). `digest` prints
 the review's worklist: unreviewed records by repository with their premises,
 the `open` shapes, and the records whose `source` or `decision` is UNKNOWN.
+`groups` reads agent-harness's own `failures.jsonl` and `relations.jsonl` and
+prints the candidate same-failure groups that hold a `recorded` record: records
+already linked as the same failure, joined with records whose premise, as
+digest presents it, has the same shape. A candidate is not a decision; the
+worker started for the group decides which records are the same failure.
 Review requires a current collected verdict displayed by digest and refuses a
 second answer for the same record revision unless the earlier answer is `open`. Digest receipts are local state in
 the hub's Git directory (or .leak-check/ for a standalone --hub directory).
@@ -51,6 +57,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -187,12 +194,15 @@ def committed_records(repo: Path) -> tuple[dict[str, tuple[bytes, dict[str, str]
         records, issues = form.parse_json(structured.stdout, Path(rel))
         invalid = [issue.format() for issue in issues]
         ids = [r.get("id") for r in records]
+        links = git(repo, "show", f"HEAD:{directory}/{form.RELATIONS_NAME}")
+        group_of = form.groups([i for i in ids if isinstance(i, str)], form.parse_links(
+            links.stdout, Path(directory) / form.RELATIONS_NAME, ids)[0] if links.returncode == 0 else [])
         out = {}
         for record in records:
             record_id = record.get("id")
             if ids.count(record_id) > 1:
                 continue
-            problems = form.record_shape(record)
+            problems = form.record_shape(record, group_of.get(record_id))
             if problems:
                 invalid.append(f"{rel} id {record_id!r}: " + "; ".join(problems))
                 continue
@@ -509,6 +519,73 @@ def digest(args: argparse.Namespace) -> int:
     return 0
 
 
+# Words that carry no shape: a premise's shape is what is left of it.
+SHAPE_STOPWORDS = frozenset(
+    "the a an and or of to in is are be by for on at as it its that this with from not no was were "
+    "has have had so but when which than then into only one any each also every does do can".split())
+# Two premises whose shapes share this much of their words are candidates.
+SHAPE_OVERLAP = 0.4
+
+
+def premise_shape(premise: str) -> frozenset[str]:
+    """The premise's words, with quoted spans (commands, paths, ids) as one
+    placeholder, so two premises about different lanes or files still match."""
+    text = re.sub(r"`[^`]*`", " code ", premise.lower())
+    return frozenset(w for w in re.findall(r"[a-z][a-z_-]{2,}", text) if w not in SHAPE_STOPWORDS)
+
+
+def candidate_groups(records: list[dict], links: list[dict]) -> list[list[str]]:
+    """Groups that hold a recorded record, each as its sorted ids, ordered by
+    their first id. Linked records stay together; records of any status join
+    by premise shape, so a recorded failure meets an enforced one it repeats."""
+    ids = [r["id"] for r in records]
+    shapes = {r["id"]: premise_shape(r["premise"]) for r in records}
+    edges = list(links)
+    for i, a in enumerate(ids):
+        for b in ids[i + 1:]:
+            if shapes[a] and shapes[b] and \
+                    len(shapes[a] & shapes[b]) / len(shapes[a] | shapes[b]) >= SHAPE_OVERLAP:
+                edges.append(dict(subject=a, object=b))
+    status = {r["id"]: r.get("status") for r in records}
+    found = {g for g in form.groups(ids, edges).values() if any(status[i] == "recorded" for i in g)}
+    return sorted((sorted(g) for g in found), key=lambda g: g[0])
+
+
+def hub_records(hub: Path) -> tuple[list[dict], list[dict]]:
+    """agent-harness's own failure records and same-failure links, as tracked."""
+    directory = hub / "docs/failures"
+    path = directory / form.JSON_NAME
+    records, issues = form.parse_json(path.read_text(encoding="utf-8"), path)
+    if issues:
+        raise ValueError("; ".join(i.format() for i in issues))
+    links = []
+    if (directory / form.RELATIONS_NAME).is_file():
+        links = form.parse_links((directory / form.RELATIONS_NAME).read_text(encoding="utf-8"),
+                                 directory / form.RELATIONS_NAME, [r["id"] for r in records])[0]
+    return records, links
+
+
+def groups_command(args: argparse.Namespace) -> int:
+    hub = Path(args.hub).expanduser().resolve()
+    records, links = hub_records(hub)
+    found = candidate_groups(records, links)
+    if args.json:
+        for group in found:
+            print(json.dumps(group))
+        return 0
+    by_id = {r["id"]: r for r in records}
+    print("# Candidate same-failure groups\n")
+    print(f"groups {len(found)}, recorded {sum(r['status'] == 'recorded' for r in records)}\n")
+    for group in found:
+        print(f"## {group[0]}\n")
+        for record_id in group:
+            record = by_id[record_id]
+            print(f"- {record_id} ({record['status']}): {record['premise']}")
+            print(f"  broke: {record['broke']}")
+        print()
+    return 0
+
+
 def gate(args: argparse.Namespace) -> int:
     """Phase 1 of the design ends when enough records exist across enough
     repositories for the form to have been shaped by real cases. Counted from
@@ -548,6 +625,8 @@ def main(argv: list[str] | None = None) -> int:
     j.add_argument("--reason", required=True, help="why this is not a failure, at least 20 characters")
     j.add_argument("--repo", default=None, help="origin repository, required when the id is ambiguous")
     sub.add_parser("digest", help="the review's worklist, as markdown")
+    gr = sub.add_parser("groups", help="candidate same-failure groups holding a recorded record")
+    gr.add_argument("--json", action="store_true", help="one JSON array of ids per line")
     g = sub.add_parser("gate", help="whether the fleet holds enough committed records for phase 1 to end")
     g.add_argument("--repos", required=True)
     g.add_argument("--min-records", type=int, default=10)
@@ -556,6 +635,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "gate":
             return gate(args)
+        if args.command == "groups":
+            return groups_command(args)
         if args.command == "collect":
             return collect(args)
         if args.command == "review":
