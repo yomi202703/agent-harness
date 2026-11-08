@@ -459,7 +459,7 @@ class Controller:
     def escalate_once(self, condition, decision, evidence):
         """A failure-worker refusal the owner has seen, answered or not, is not
         asked again on every later pass while it recurs unchanged."""
-        if any(i.get("type") == "ESCALATION" and i.get("evidence") == evidence
+        if any(i.get("type") == "ESCALATION" and i.get("evidence") == shared(evidence)
                for i in V.input_records(self.root)):
             return
         self.escalate("", "", condition, decision, evidence)
