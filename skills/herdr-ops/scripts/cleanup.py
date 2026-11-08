@@ -12,8 +12,11 @@ pending.py's list. A `close_failed` run keeps no mark and stays listed.
 the next spawn: round.py closes a finished writer's pane this way before its
 fixing reviewer starts.
 
-Closing a run under the runs root also runs scratch.py's age sweep, which
-removes the scratch of runs tied to no lane a week after their cleanup; the result counts it under `sweep`.
+Closing a run under the runs root, or a run tied to a farm lane, also runs
+scratch.py's age sweep, which removes the scratch of runs tied to no lane a week
+after their cleanup, and retries the runs of closed lanes whose scratch
+close_lane.py kept, in the runs root and in the lane indexes of the closed run's
+repositories; the result counts it under `sweep`.
 
 A worker that is still alive and has published no report is not closed: its
 unfinished state would be lost before anyone read it (f-ah-20261021-151831,
@@ -254,12 +257,17 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def sweep_runs(ledger_path: str) -> dict | None:
-    """Run the age sweep after closing a run under the runs root; never fails the close."""
+    """Run the age sweep after closing a run under the runs root or in a lane; never fails the close."""
     root = os.path.realpath(C.runs_root())
-    if not os.path.realpath(ledger_path).startswith(root + os.sep):
+    try:
+        ledger = C.load_ledger(ledger_path)
+    except (OSError, ValueError):
+        ledger = None
+    repos = [lane["repo"] for lane in scratch.lanes_of(ledger if isinstance(ledger, dict) else {})]
+    if not os.path.realpath(ledger_path).startswith(root + os.sep) and not repos:
         return None
     try:
-        found = scratch.sweep(root)
+        found = scratch.sweep(root, repos=repos)
     except (OSError, ValueError) as exc:
         return {"error": str(exc)}
     return {"swept": len(found["swept"]), "kept": len(found["kept"])}
