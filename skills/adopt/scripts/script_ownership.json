@@ -1,7 +1,7 @@
 {
   "skill": "adopt",
   "status": "reviewed-clear",
-  "reviewed_sha256": "166a971c17f6238bf0824c072bd06c474079e5c39223934f009c0a83bc4320ec",
+  "reviewed_sha256": "e96a456372cdb069e90f969aac8ae6968789c50f0e9db411b4f39a81af39fa09",
   "caller_choices": [
     "| When to use | Admit a completed investigation after the owner types `/adopt NAME`. |",
     "| Owner authority | Only the owner adopts a Spec; never initiate admission on the session's judgment. |"
