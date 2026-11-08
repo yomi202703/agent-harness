@@ -1476,7 +1476,7 @@ def close_for_readmission(root: Path, lane: str, *, check: bool):
         reason = " ".join(result.stderr.split()) or f"close_lane.py exited {result.returncode}"
         raise V3Error(f"lane {lane} cannot be closed for readmission; "
                       + ("nothing written" if check else
-                         "the readmission is not written, and the lane's close may be "
+                         "the readmission is committed, and the lane's close may be "
                          "partly done (see close-lane above)") + f": {reason}")
     print(result.stdout, end="", file=sys.stderr)
 
@@ -2390,9 +2390,6 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                 if linking and parent not in existing["depends_on"]:
                     existing["depends_on"].append(parent)
                 validate_rows(root, rows, {path: text})
-                # Last before the writes: a lane removed cannot be put back.
-                for lane in closing:
-                    close_for_readmission(root, lane["lane"], check=False)
                 inputs = root / INPUTS
                 previous = inputs.read_bytes() if withdrawn else b""
                 paths = ([QUEUE] if linking or reopened else []) + ([INPUTS] if withdrawn else []) + [path]
@@ -2412,6 +2409,10 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                     if linking or reopened:
                         atomic_write(queue, before)
                     raise
+                # Last, after the readmission is committed: a lane removed
+                # cannot be put back, so a refused commit leaves it open.
+                for lane in closing:
+                    close_for_readmission(root, lane["lane"], check=False)
             return existing
         # Readmission only re-derives; a new row needs the owner's adoption.
         if investigation or not hold:

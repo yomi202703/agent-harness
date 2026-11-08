@@ -258,11 +258,12 @@ ordinary close when there are none, and removes the worktree with `--force` so
 uncommitted changes go with it. A working worker tab and every other refusal still
 stand, and it does not trigger the controller. `scripts/todo_v3.py admit` finds
 the holding lanes with `holding_lanes` (the `held_rows` rule). Under the queue
-lock it runs `--readmit --check-only` for each lane, then closes them, then
-withdraws pending LANDING requests naming the row through `reopen_unwaited`. The
-row is set `open` without `hold` unless a pending owner input still names it.
-Spec, queue and inputs go in one `Readmit` commit, and the CLI's existing
-trigger then starts the controller. Disposable trials in a clone covered
+lock it runs `--readmit --check-only` for each lane, then withdraws pending
+LANDING requests naming the row through `reopen_unwaited`. The row is set `open`
+without `hold` unless a pending owner input still names it. Spec, queue and
+inputs go in one `Readmit` commit; only after it lands are the lanes closed, so
+a refused commit leaves them open for a retry. The CLI's existing trigger then
+starts the controller. Disposable trials in a clone covered
 unlanded commits, none, IRREVERSIBLE pending, a working tab (refused, nothing
 written), a carried next step and a no-rewrite readmission (no close, no write).
 Acceptance: 20/20 passed. Not fixed, outside this Spec: `check_spec_tests`
