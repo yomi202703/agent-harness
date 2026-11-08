@@ -38,8 +38,9 @@ RESUMABLE = (12, 14, "blocked", "reboot", "exhausted", "terminal", "landing")
 FAILURE_SPEC = "docs/specs/failure-group-{}.md"
 FAILURE_SPEC_RE = re.compile(r"docs/specs/failure-group-(f-[a-z][a-z0-9]*-\d{8}-\d{3,})(?:-\d+)?\.md\Z")
 FAILURE_WORKERS = 2
-# A listed id with the status it had when its worker Spec was written.
-FAILURE_LISTED_RE = re.compile(r"`(f-[a-z][a-z0-9]*-\d{8}-\d{3,})`(?: \((\w+)\))?")
+# A listed record's id with the status it had when its worker Spec was
+# written; an id a premise or source merely quotes is not listed.
+FAILURE_LISTED_RE = re.compile(r"^[ \t]*- `(f-[a-z][a-z0-9]*-\d{8}-\d{3,})`(?: \((\w+)\))?", re.M)
 # The owner's adoption of every failure-group row, from Finished 6 of the
 # Spec that starts them; the row waits for the owner only at its merge.
 FAILURE_ADOPTION = ("docs/specs/failure-auto-resolve.md Finished 6: A worker is an ordinary lane: "
@@ -177,6 +178,8 @@ def failure_group_spec(group: list[str], records: dict) -> str:
 1. The worker decides which listed records are the same failure. Each
    decision is one link appended with
    `python3 scripts/new_decision.py failure-link --subject <id> --object <id> --actor <lane>`;
+   when no link exists yet, `docs/failures/relations.jsonl` will be created
+   by the first one;
    a listed record judged a different failure gets no link and is not
    changed here, and the report names it.
 2. When a listed `enforced` record is the same failure and that failure
@@ -475,6 +478,12 @@ class Controller:
             try:
                 row = V.admit(self.root, path, owner_words=FAILURE_ADOPTION,
                               why=f"Resolve failure group {first}", hold=True)
+            except (V.V3Error, OSError, ValueError) as exc:
+                # A refused group must not keep the later groups from starting.
+                (self.root / path).unlink(missing_ok=True)
+                logging.exception("failure group %s not admitted", first)
+                self.escalate("", "", ["failure-workers", first, str(exc)], str(exc), {"refusal": str(exc)})
+                continue
             except BaseException:
                 (self.root / path).unlink(missing_ok=True)
                 raise
@@ -505,7 +514,7 @@ class Controller:
         try:
             self.failure_workers()
         except (V.V3Error, OSError, ValueError) as exc:
-            # A refused failure admission must not stop the lanes below.
+            # Unreadable failure records must not stop the lanes below.
             logging.exception("failure workers not started")
             self.escalate("", "", ["failure-workers", str(exc)], str(exc), {"refusal": str(exc)})
         seen = set()
