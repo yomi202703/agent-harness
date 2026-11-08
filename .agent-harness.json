@@ -12,6 +12,7 @@
     "docs/specs/**",
     "harness/farm/lanes.jsonl",
     "docs/failures/*.md",
+    "docs/failures/failures.jsonl",
     "docs/failures/collected.jsonl",
     "docs/human-input.jsonl",
     "docs/TODO.done.jsonl"

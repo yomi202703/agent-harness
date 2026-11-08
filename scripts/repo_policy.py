@@ -259,8 +259,10 @@ def integrity(root, old, new):
         except ImportError:
             raise PolicyError('required checker is missing: check_failure_records.py') from None
         after, issues = failures.parse_json((structured or b'').decode('utf-8'), Path(FAILURES))
-        before, prior_issues = failures.parse_json((previous_json or b'').decode('utf-8'), Path(FAILURES))
-        issues.extend(prior_issues)
+        # The committed copy's own defects (a reused id from a merge, a
+        # malformed line) are what a staged change repairs; refuse only the
+        # judged tree's own.
+        before = failures.parse_json((previous_json or b'').decode('utf-8'), Path(FAILURES))[0]
         if issues:
             raise PolicyError('; '.join(i.message for i in issues))
         for path in changed:
@@ -365,6 +367,43 @@ def checkers(root, old, new, staged=False):
     # ones, so every guard judges the proposed blobs rather than disk edits.
     # No GIT_* variable may reach it: the hook's own index stays untouched.
     clean = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+    def keep_ledger(target):
+        if old and git(root, 'ls-tree', '--name-only', old, '--', 'docs/decisions').stdout.strip():
+            # The gate skips a repository with no ledger directory, so a
+            # proposal deleting the committed ledger keeps one for it to judge.
+            (target / 'docs/decisions').mkdir(parents=True, exist_ok=True)
+    def holds_failures(tree):
+        # ls-tree, not cat-file: the ledger's blobs are read in one batch below.
+        return bool(git(root, 'ls-tree', '--name-only', tree, '--', FAILURES).stdout.strip())
+    if holds_failures(new) or (old and holds_failures(old)):
+        # Trials need the actual historical commits and the mechanism files,
+        # rather than the docs-only synthetic history used by legacy ledgers.
+        with tempfile.TemporaryDirectory(prefix='repo-policy-failures-') as temp:
+            target = Path(temp) / 'checkout'
+            clone = subprocess.run(['git', '-c', 'core.hooksPath=/dev/null',
+                                    'clone', '--quiet', '--shared', '--no-checkout',
+                                    '--', str(root), str(target)], env=clean, capture_output=True)
+            if clone.returncode:
+                raise PolicyError('cannot create failure validation checkout: ' +
+                                  clone.stderr.decode(errors='replace').strip())
+            def private(*args):
+                p = subprocess.run(['git', '-C', str(target), '-c', 'core.hooksPath=/dev/null', *args],
+                                   env=clean, capture_output=True)
+                if p.returncode:
+                    raise PolicyError(p.stderr.decode(errors='replace').strip())
+            if old:
+                private('checkout', '--quiet', '--detach', old)
+            else:
+                # A root commit has an empty baseline: an unborn HEAD, not the
+                # source repository's default branch the clone points at.
+                unborn = 'refs/heads/repo-policy-empty-baseline'
+                private('update-ref', '-d', unborn)
+                private('symbolic-ref', 'HEAD', unborn)
+            private('read-tree', '--reset', '-u', new)
+            keep_ledger(target)
+            run('governance_gate.py', ['--root', str(target)], target, clean)
+            run('check_failure_records.py', ['--root', str(target)], target, clean)
+        return
     with tempfile.TemporaryDirectory(prefix='repo-policy-') as temp:
         target = Path(temp)
         def private(*args):
@@ -398,10 +437,7 @@ def checkers(root, old, new, staged=False):
             materialise(old)
         private('commit', '-q', '--allow-empty', '-m', 'baseline')
         materialise(new)
-        if old and git(root, 'ls-tree', '--name-only', old, '--', 'docs/decisions').stdout.strip():
-            # The gate skips a repository with no ledger directory, so a
-            # proposal deleting the committed ledger keeps one for it to judge.
-            (target / 'docs/decisions').mkdir(parents=True, exist_ok=True)
+        keep_ledger(target)
         run('governance_gate.py', ['--root', str(target)], target, clean)
         run('check_failure_records.py', ['--root', str(target)], target, clean)
 
