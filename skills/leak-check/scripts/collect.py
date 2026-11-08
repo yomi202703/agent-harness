@@ -558,6 +558,11 @@ def hub_records(hub: Path) -> tuple[list[dict], list[dict]]:
     records, issues = form.parse_json(path.read_text(encoding="utf-8"), path)
     if issues:
         raise ValueError("; ".join(i.format() for i in issues))
+    for number, record in enumerate(records, 1):
+        if any(not isinstance(record.get(k), str) or not record[k] for k in form.FIELDS) \
+                or record.get("status") not in ("recorded", "enforced"):
+            raise ValueError(f"{path}:{number}: a failure record needs its six original fields "
+                             "as non-empty strings and status recorded or enforced")
     links = []
     if (directory / form.RELATIONS_NAME).is_file():
         links = form.parse_links((directory / form.RELATIONS_NAME).read_text(encoding="utf-8"),
