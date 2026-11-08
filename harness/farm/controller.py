@@ -379,11 +379,13 @@ class Controller:
         with lock(self.directory / f"{lane}.lock") as free:
             return free
 
-    def pass_once(self):
+    def pass_once(self, skip=()):
         registry = {r["lane"]: r for r in self.registry()}
         for lane, state in self.files():
             if state["state"] == "closed":
                 continue
+            if lane in skip and state["state"] in ("running", "landing"):
+                continue  # stopped on a failed fetch by the driver that started this run
             if registry.get(lane, {}).get("closed_at"):
                 state["state"] = "closed"
                 self.save(lane, state)
@@ -446,14 +448,17 @@ class Controller:
                           "Replacement ended unfinished. Answer drop to drop this row too, "
                           "or 戻す to return it to normal.", evidence, recipient="owner")
 
-    def run(self):
+    def run(self, skip=()):
         common = Path(V.git(self.root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.decode().strip())
         requests = common / "farm-controller.requests"
         # A shared flag loses the caller when a different session owns the
         # lock. Publish each request before trying the lock, and retain the
         # session and herdr context for the pass that eventually consumes it.
-        V.atomic_write(requests / f"{uuid.uuid4().hex}.json", json.dumps({
-            name: os.environ.get(name) for name in ("CLAUDE_CODE_SESSION_ID", "HERDR_ENV")}))
+        # "skip" names lanes this pass leaves alone; every other key is environment.
+        request = {name: os.environ.get(name) for name in ("CLAUDE_CODE_SESSION_ID", "HERDR_ENV")}
+        if skip:
+            request["skip"] = list(skip)
+        V.atomic_write(requests / f"{uuid.uuid4().hex}.json", json.dumps(request))
         failure = None
         while True:
             with lock(common / "farm-controller.lock") as free:
@@ -462,13 +467,14 @@ class Controller:
                 for path in sorted(requests.glob("*.json")):
                     request = json.loads(path.read_text())
                     path.unlink()
+                    skipped = request.pop("skip", [])
                     try:
                         with request_environment(request):
                             if os.environ.get("HERDR_ENV") != "1":
                                 self.escalate("", "", "not-in-herdr", "HERDR_ENV=1 is missing",
                                               dict(code="not_in_herdr", recovery="run controller.py run from a herdr pane"))
                             else:
-                                self.pass_once()
+                                self.pass_once(skipped)
                     except Exception as exc:
                         # A failed pass must still serve other queued callers.
                         logging.exception("controller pass failed")
@@ -568,9 +574,9 @@ class Controller:
 
     def fetch_stopped(self, lane, detail):
         # Only a stop and a log line: no escalation, no withdrawal, no commit,
-        # and the lane keeps its state. drive() then skips its closing run,
-        # which would find the running lane idle and drive it again at once.
-        # A later retry is deliberately left open.
+        # and the lane keeps its state. drive()'s closing run skips this lane,
+        # which it would find idle and drive again at once, and still serves
+        # the other lanes and ready rows. A later retry is deliberately left open.
         self.fetch_stops.add(lane)
         logging.error("lane %s: GitHub's main could not be fetched; stopped without a verdict: %s",
                       lane, detail)
@@ -891,8 +897,7 @@ class Controller:
                 self.save(lane, state)
                 self.waiting(lane, state, 2, None, None, dict(code="controller-driver", message=str(exc)))
             finally:
-                if lane not in self.fetch_stops:
-                    detach(self.root)
+                detach(self.root, "run", *(["--skip", lane] if lane in self.fetch_stops else []))
 
     def answer_item(self, identity):
         item = next((i for i in V.input_records(self.root) if i.get("id") == identity), None)
@@ -966,8 +971,10 @@ class Controller:
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("run", "plan", "wait"):
+    for name in ("plan", "wait"):
         sub.add_parser(name)
+    sub.add_parser("run").add_argument("--skip", action="append", default=[], metavar="LANE",
+                                       help=argparse.SUPPRESS)
     sub.add_parser("drive").add_argument("lane")
     answer = sub.add_parser("answer")
     answer.add_argument("--id", required=True)
@@ -976,6 +983,8 @@ def main(argv=None):
     words.add_argument("--owner-words", help="the owner's own words, verbatim; sent marked as the owner's")
     args = parser.parse_args(argv)
     if args.command == "drive" and not LANE.fullmatch(args.lane):
+        parser.error("invalid lane name")
+    if args.command == "run" and not all(LANE.fullmatch(lane) for lane in args.skip):
         parser.error("invalid lane name")
     try:
         root = main_root(Path.cwd())
@@ -998,6 +1007,8 @@ def main(argv=None):
                               owner=args.text is None)
         elif args.command == "drive":
             controller.drive(args.lane)
+        elif args.command == "run":
+            controller.run(args.skip)
         else:
             getattr(controller, args.command)()
         return 0
