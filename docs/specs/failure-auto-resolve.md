@@ -281,4 +281,5 @@ Implemented in lane 161110-1 (worker c29c5ac7):
 - Round 5: a worker Spec's ids are read only above its `## Execution notes`, so ids a worker names in its notes are not counted; a non-terminal worker row still held (its release failed after admission) is released on the next pass.
 - Round 7: a finished worker counts as having resolved something when a record it listed as `recorded` is `enforced` now or was made `enforced` in a commit after its Spec was added, so a resolved group set back to `recorded` gets a new worker.
 - Round 9: only `open` worker rows count toward the two at work; a worker waiting on its LANDING merge or blocked on an escalation keeps its records but not a slot. A `tried.before` hooks.toml is rendered by the current renderer; the reference says so.
+- Round 14: a parked worker that pass_once sends back to work counts as at work in the same pass's failure_workers, so its free slot is not also given to a new group.
 - Owner notice for a reopened `enforced` record (Finished 4) goes through the worker's report and Execution notes, which its PR carries; no new notice channel was added.
