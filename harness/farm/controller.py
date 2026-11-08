@@ -33,9 +33,6 @@ RUNTIME = Path("_dev/farm/controller")
 INFRASTRUCTURE_PAUSE_S = 60
 # Waits whose answer resumes the lane; any other kind stays parked.
 RESUMABLE = (12, 14, "blocked", "reboot", "exhausted", "terminal", "landing")
-# Only the owner's checkout opens lanes and starts workers. A clone or a
-# temporary copy made to rehearse admit or an Acceptance would otherwise open
-# real lanes and real herdr workers (f-ah-20261021-162334, f-ah-20261025-181913).
 # Failure-group workers (docs/specs/failure-auto-resolve.md): one generated
 # Spec and row per candidate same-failure group, at most this many at work.
 FAILURE_SPEC = "docs/specs/failure-group-{}.md"
@@ -48,6 +45,9 @@ FAILURE_ADOPTION = ("docs/specs/failure-auto-resolve.md Finished 6: A worker is 
                     "its row is admitted, its worktree opened and its rounds run without waiting "
                     "for the owner. 2026-11-09: 「2 mainではなくworkerの方が良い。controllerが失敗ごとに"
                     "workerを立てる。」「3 私が決めるのはPRのmergeだけ。」")
+# Only the owner's checkout opens lanes and starts workers. A clone or a
+# temporary copy made to rehearse admit or an Acceptance would otherwise open
+# real lanes and real herdr workers (f-ah-20261021-162334, f-ah-20261025-181913).
 HOME_ENV = "FARM_CONTROLLER_HOME"
 ANY_CHECKOUT_ENV = "FARM_CONTROLLER_ANY_CHECKOUT"
 
