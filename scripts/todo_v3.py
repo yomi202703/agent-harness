@@ -2253,10 +2253,6 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     if not registered and (investigation or not hold):
         completed_investigation(root, investigation)
     original = file_text(root, path)
-    import check_spec_tests
-    if found := check_spec_tests.test_cases(original):
-        raise V3Error(f"{path} carries test cases; a Spec names none (d-ah-20261108-054540): "
-                      + "; ".join(found))
     try:
         paths, underived = derived_owned_paths(root, ownership_text(original)), None
     except V3Error as error:
