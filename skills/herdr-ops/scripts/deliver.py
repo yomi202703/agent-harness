@@ -5,7 +5,7 @@
 --writer requires an isolated assigned worktree; --reviewer adds the report
 format, with --fixing for a reviewer that fixes and commits within scope.
 For a Spec row the supplied Spec is the implementation instruction; legacy
-row/unit instructions remain supported. For parallel assignments use wait_any.py --help for batches, re-arm and acknowledgement.
+row/unit instructions remain supported. For parallel assignments wait_any.py handles batches, re-arm and acknowledgement.
 
 --resolve-key records the question revision, per-question sequence, stable
 answer id and exact text before sending. Recording failure sends nothing;
@@ -19,7 +19,6 @@ send-keys. Recovery reads sealed reports before replaying unfinished work.
 """
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 import time
@@ -257,35 +256,29 @@ def main(argv: list[str] | None = None) -> None:
 def deliver(argv: list[str] | None = None, delivery=None) -> None:
     delivery = delivery or Delivery()
     error = delivery.error
-    parser = C.ArgumentParser(prog="deliver.py", description=__doc__,
-                              formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = C.ArgumentParser(prog="deliver.py", add_help=False)
     parser.add_argument("--target", required=True)
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--text")
     group.add_argument("--text-file")
     group.add_argument("--task-file")
-    group.add_argument("--answer-id", help="replay an existing durable answer without changing its text")
+    group.add_argument("--answer-id")
     parser.add_argument("--report")
     parser.add_argument("--created-file")
     parser.add_argument("--attempt-id")
     parser.add_argument("--resolve-key")
-    parser.add_argument("--owner-answer", action="store_true",
-                        help="with --resolve-key: send the owner's exact words, marked as the owner's")
+    parser.add_argument("--owner-answer", action="store_true")
     role = parser.add_mutually_exclusive_group()
     role.add_argument("--writer", action="store_true")
     role.add_argument("--reviewer", action="store_true")
-    parser.add_argument("--prior-report", action="append", default=[], metavar="PATH",
-                        help="earlier attempt report to read in the writer brief (repeatable)")
+    parser.add_argument("--prior-report", action="append", default=[], metavar="PATH")
     parser.add_argument("--prior-findings")
-    parser.add_argument("--fixing", action="store_true",
-                        help="with --reviewer: the reviewer is a writer that fixes what it finds (round.py)")
+    parser.add_argument("--fixing", action="store_true")
     parser.add_argument("--base")
-    parser.add_argument("--quotation-base", help="pin this attempt's quotation sources to the lane base commit")
+    parser.add_argument("--quotation-base")
     parser.add_argument("--branch")
-    parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS,
-                        help="bound on `agent wait --until working` after each prompt")
-    parser.add_argument("--prompt-timeout-ms", type=int, default=DEFAULT_PROMPT_TIMEOUT_MS,
-                        help="bound on the `agent prompt` call that carries the brief (default 30000)")
+    parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
+    parser.add_argument("--prompt-timeout-ms", type=int, default=DEFAULT_PROMPT_TIMEOUT_MS)
     args = parser.parse_args(argv)
     replaying = bool(args.answer_id)
     if args.prior_report and not (args.writer and args.task_file):

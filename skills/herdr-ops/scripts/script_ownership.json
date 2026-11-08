@@ -1,50 +1,11 @@
 {
   "skill": "herdr-ops",
   "status": "reviewed-clear",
-  "reviewed_sha256": "1f98ce2dc382f10d845ec54620abbd4ba5cd94f8c3124d1faa8fd86e8c4ca320",
+  "reviewed_sha256": "3edd16ef95b93c1ce332e394142861b94403a48eb814d4fd80c55e3d96f2c77a",
   "caller_choices": [
     "| When to use | Visible, resumable delegation for repository inspection, implementation, retries and tests. |",
     "| Worker family | Claude is the default; its model is optional and effort is refused. Codex uses codex-ops' model and effort pin and updates before starting. Other kinds take explicit argv after `--`. |",
     "| Owner authority | Reserve Spec changes, undelegated acts, landing on main and irreversible acts for the owner. |"
   ],
-  "remaining_rules": [],
-  "entrypoints": [
-    {
-      "path": "skills/herdr-ops/scripts/spawn.py",
-      "display": "\"$HOME/.claude/skills/herdr-ops/scripts/spawn.py\""
-    },
-    {
-      "path": "skills/herdr-ops/scripts/deliver.py",
-      "display": "\"$HOME/.claude/skills/herdr-ops/scripts/deliver.py\""
-    },
-    {
-      "path": "skills/herdr-ops/scripts/wait_any.py",
-      "display": "\"$HOME/.claude/skills/herdr-ops/scripts/wait_any.py\""
-    },
-    {
-      "path": "skills/herdr-ops/scripts/wait_report.py",
-      "display": "\"$HOME/.claude/skills/herdr-ops/scripts/wait_report.py\""
-    },
-    {
-      "path": "skills/herdr-ops/scripts/cleanup.py",
-      "display": "\"$HOME/.claude/skills/herdr-ops/scripts/cleanup.py\""
-    },
-    {
-      "path": "skills/herdr-ops/scripts/pending.py",
-      "display": "\"$HOME/.claude/skills/herdr-ops/scripts/pending.py\""
-    },
-    {
-      "path": "skills/herdr-ops/scripts/round.py",
-      "display": "\"$HOME/.claude/skills/herdr-ops/scripts/round.py\"",
-      "label": "Resume a stopped round only"
-    },
-    {
-      "path": "skills/herdr-ops/scripts/worktrees.py",
-      "display": "\"$HOME/.claude/skills/herdr-ops/scripts/worktrees.py\""
-    },
-    {
-      "path": "skills/herdr-ops/scripts/smoke_live.py",
-      "display": "\"$HOME/.claude/skills/herdr-ops/scripts/smoke_live.py\""
-    }
-  ]
+  "remaining_rules": []
 }

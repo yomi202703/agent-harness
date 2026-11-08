@@ -488,7 +488,7 @@ class Controller:
             condition = ["left_behind", evidence["left_behind_items"]]
             resume_kind = 14
         elif record and record.get("error", {}).get("code") == "reboot_recovery":
-            text = record["error"]["message"] + "; " + record["error"]["next"]
+            text = record["error"]["message"]
             condition = ["reboot-recovery", record["round"]]
             resume_kind = "reboot"
         else:

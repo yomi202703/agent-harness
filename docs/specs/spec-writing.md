@@ -18,9 +18,9 @@ derives Owned paths from those names and their direct tracked referrers;
 `scripts/todo_v3.py admit` writes that list into the spec. Do not supply a
 hand-written ownership list. A spec names no test case: no Acceptance
 section, test runner, test file or test name. Every lane is judged by the
-repository's common check, `python3 scripts/check.py`, and
-`scripts/check_spec_tests.py` makes `investigate` and `admit` refuse a spec
-that names a test (d-ah-20261108-054540). Non-goals is included only
+repository's common check, `python3 scripts/check.py`
+(d-ah-20261108-054540). No script looks for test names in a spec; the rule
+is kept by the spec's writer. Non-goals is included only
 when a particular exclusion needs stating. New specs omit Agent discretion;
 existing specs containing either optional section remain valid.
 
