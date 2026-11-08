@@ -434,6 +434,28 @@ class Controller:
         with lock(self.directory / f"{lane}.lock") as free:
             return free
 
+    def resolved_since(self, spec, ids, by_id):
+        """Whether any of ids is enforced now or was made enforced in a commit
+        after spec was added, so a group set back to recorded is reopened."""
+        if any(by_id.get(i, {}).get("status") == "enforced" for i in ids):
+            return True
+        added = V.git(self.root, "log", "-1", "--diff-filter=A", "--format=%H", "--", spec, check=False)
+        start = added.stdout.decode().strip()
+        if not ids or added.returncode or not start:
+            return False
+        diff = V.git(self.root, "log", "-p", "-U0", "--format=", f"{start}..HEAD", "--",
+                     "docs/failures/failures.jsonl", check=False)
+        for line in diff.stdout.decode(errors="replace").splitlines():
+            if not line.startswith("+{"):
+                continue
+            try:
+                record = json.loads(line[1:])
+            except ValueError:
+                continue
+            if isinstance(record, dict) and record.get("id") in ids and record.get("status") == "enforced":
+                return True
+        return False
+
     def failure_workers(self):
         """Finished 5: one worker row per candidate same-failure group on
         every run, with at most FAILURE_WORKERS groups at work."""
@@ -460,8 +482,7 @@ class Controller:
                     V.release(self.root, row["id"])
                 busy += 1
                 at_work |= named
-            elif not any(was != "enforced" and by_id.get(i, {}).get("status") == "enforced"
-                         for i, was in listed):
+            elif not self.resolved_since(row["spec"], {i for i, was in listed if was != "enforced"}, by_id):
                 # A finished worker that resolved nothing is not restarted;
                 # one that resolved part of its group judged the rest a
                 # different failure, which gets a worker of its own (Finished 1, 2, 5).
