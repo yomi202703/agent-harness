@@ -260,12 +260,12 @@ stand, and it does not trigger the controller. `scripts/todo_v3.py admit` finds
 the holding lanes with `holding_lanes` (the `held_rows` rule). Under the queue
 lock it runs `--readmit --check-only` for each lane, then withdraws pending
 LANDING requests naming the row through `reopen_unwaited`. The row is set `open`
-without `hold` unless a pending owner input still names it. Spec, queue and
-inputs go in one `Readmit` commit; only after it lands are the lanes closed, so
-a refused commit leaves them open for a retry. The CLI's existing trigger then
-starts the controller. If a close is refused after that commit, the same
-admit rerun closes each holding lane opened before the row's last `Readmit`
-commit (`unclosed_by_readmission`), though it rewrites nothing. Disposable trials in a clone covered
+without `hold` unless a pending owner input still names it. After `validate_rows`
+the lanes are closed for real, and only then are Spec, queue and inputs written
+and committed in one `Readmit` commit, so a refused close writes nothing. A
+commit refused after the close is left unhandled (first principle). The CLI's
+existing trigger then starts the controller. A readmission that rewrites nothing
+closes no lane. Disposable trials in a clone covered
 unlanded commits, none, IRREVERSIBLE pending, a working tab (refused, nothing
 written), a carried next step and a no-rewrite readmission (no close, no write).
 Acceptance: 20/20 passed. Not fixed, outside this Spec: `check_spec_tests`

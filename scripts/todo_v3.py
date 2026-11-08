@@ -1460,19 +1460,6 @@ def holding_lanes(rows, specs, lanes, replaced, identity):
                 replaced)}]
 
 
-def unclosed_by_readmission(root: Path, path: str, identity: str, lanes):
-    """Holding lanes opened before the row's last Readmit commit of its Spec.
-
-    That commit closes them only after it lands, so a close refused then leaves
-    them open; rerunning the same /adopt finishes those closes."""
-    last = git(root, "log", "-1", "--format=%H", "-F", f"--grep=Readmit {identity}: ",
-               "HEAD", "--", path, check=False)
-    commit = last.stdout.decode().strip() if not last.returncode else ""
-    return [lane for lane in lanes if commit and git(
-        root, "merge-base", "--is-ancestor", commit, lane.get("base_commit") or "",
-        check=False).returncode]
-
-
 def close_for_readmission(root: Path, lane: str, *, check: bool):
     """Close a lane the owner's /adopt readmits a Spec over, or only check it can be.
 
@@ -1489,9 +1476,8 @@ def close_for_readmission(root: Path, lane: str, *, check: bool):
         reason = " ".join(result.stderr.split()) or f"close_lane.py exited {result.returncode}"
         raise V3Error(f"lane {lane} cannot be closed for readmission; "
                       + ("nothing written" if check else
-                         "the readmission is committed, and the lane's close may be "
-                         "partly done (see close-lane above); rerun the same admit to "
-                         "finish the close") + f": {reason}")
+                         "the readmission is not written, and the lane's close may be "
+                         "partly done (see close-lane above)") + f": {reason}")
     print(result.stdout, end="", file=sys.stderr)
 
 
@@ -2369,8 +2355,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
             # main on the readmitted Spec. The lane is closed, not extended.
             holding = holding_lanes(rows, specs, active_contracts(root),
                                     replacement_holds(root, rows, specs), existing["id"])
-            closing = (holding if parent or prepared != original
-                       else unclosed_by_readmission(root, path, existing["id"], holding))
+            closing = holding if parent or prepared != original else []
             for lane in closing:
                 close_for_readmission(root, lane["lane"], check=True)
             records, withdrawn, reopened = input_records(root), [], False
@@ -2405,6 +2390,10 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                 if linking and parent not in existing["depends_on"]:
                     existing["depends_on"].append(parent)
                 validate_rows(root, rows, {path: text})
+                # The lane is closed, then the readmission written (the Spec's
+                # order): a close refused here leaves everything unwritten.
+                for lane in closing:
+                    close_for_readmission(root, lane["lane"], check=False)
                 inputs = root / INPUTS
                 previous = inputs.read_bytes() if withdrawn else b""
                 paths = ([QUEUE] if linking or reopened else []) + ([INPUTS] if withdrawn else []) + [path]
@@ -2424,10 +2413,6 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                     if linking or reopened:
                         atomic_write(queue, before)
                     raise
-                # Last, after the readmission is committed: a lane removed
-                # cannot be put back, so a refused commit leaves it open.
-                for lane in closing:
-                    close_for_readmission(root, lane["lane"], check=False)
             return existing
         # Readmission only re-derives; a new row needs the owner's adoption.
         if investigation or not hold:
