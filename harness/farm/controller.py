@@ -55,13 +55,6 @@ def fetched_main(root: Path) -> str:
     return commit
 
 
-def fetch_stopped(lane, detail):
-    # Only a stop and a log line: no escalation, no withdrawal, no commit, and
-    # the lane keeps its state. A later retry is deliberately left open.
-    logging.error("lane %s: GitHub's main could not be fetched; stopped without a verdict: %s",
-                  lane, detail)
-
-
 LANE = re.compile(r"[a-z0-9]+(?:[-.][a-z0-9]+)*\Z")
 RUNTIME = Path("_dev/farm/controller")
 # round.py refuses an infrastructure_hold retry while the outage is still open;
@@ -194,6 +187,7 @@ class Controller:
     def __init__(self, root: Path):
         self.root = root
         self.directory = root / RUNTIME
+        self.fetch_stops = set()  # lanes this process stopped on a failed fetch
 
     def registry(self):
         path = self.root / "contracts/lanes.jsonl"
@@ -572,6 +566,15 @@ class Controller:
             args.append("--owner-answer")
         return self.call(args)
 
+    def fetch_stopped(self, lane, detail):
+        # Only a stop and a log line: no escalation, no withdrawal, no commit,
+        # and the lane keeps its state. drive() then skips its closing run,
+        # which would find the running lane idle and drive it again at once.
+        # A later retry is deliberately left open.
+        self.fetch_stops.add(lane)
+        logging.error("lane %s: GitHub's main could not be fetched; stopped without a verdict: %s",
+                      lane, detail)
+
     def landing(self, lane, state, record, entry):
         worktree = Path(entry["worktree"]).expanduser()
         receipt = f"_dev/farm/receipts/{lane}/spec-acceptance.json"
@@ -583,7 +586,7 @@ class Controller:
             result = self.call(["bash", self.root / "harness/farm/integrate.sh", lane,
                                 "--repo", self.root, "--check-only"])
             if result.returncode == INTEGRATE_FETCH_FAILED:
-                fetch_stopped(lane, f"{result.stdout} {result.stderr}")
+                self.fetch_stopped(lane, f"{result.stdout} {result.stderr}")
                 return
             passed = result.returncode in (0, 3)
             combine_failed = result.returncode == 5
@@ -614,7 +617,7 @@ class Controller:
         try:
             main = fetched_main(self.root)
         except MainFetchFailed as exc:
-            fetch_stopped(lane, str(exc))
+            self.fetch_stopped(lane, str(exc))
             return False
         self.withdraw_landing(state, failure)
         state.update(state="running", flags=["--rejoin-main", main])
@@ -628,7 +631,7 @@ class Controller:
         result = self.call(["bash", self.root / "harness/farm/integrate.sh", lane,
                             "--repo", self.root, "--check-only"])
         if result.returncode == INTEGRATE_FETCH_FAILED:
-            fetch_stopped(lane, f"{result.stdout} {result.stderr}")
+            self.fetch_stopped(lane, f"{result.stdout} {result.stderr}")
             return False
         if result.returncode != 5:
             return False
@@ -888,7 +891,8 @@ class Controller:
                 self.save(lane, state)
                 self.waiting(lane, state, 2, None, None, dict(code="controller-driver", message=str(exc)))
             finally:
-                detach(self.root)
+                if lane not in self.fetch_stops:
+                    detach(self.root)
 
     def answer_item(self, identity):
         item = next((i for i in V.input_records(self.root) if i.get("id") == identity), None)
