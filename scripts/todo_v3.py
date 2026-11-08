@@ -2193,7 +2193,10 @@ def completed_investigation(root: Path, name: str | None):
         raise V3Error(f"investigation {name!r} is unavailable: {exc}") from exc
     if not isinstance(status, dict) or status.get("state") != "completed":
         raise V3Error(f"investigation {name!r} must be completed")
-    if status.get("bare", {}).get("state") == "failed":
+    bare = status.get("bare", {})
+    if not isinstance(bare, dict):
+        raise V3Error(f"investigation {name!r} has a malformed bare check")
+    if bare.get("state") == "failed":
         raise V3Error(f"investigation {name!r} has a failed bare check")
 
 
