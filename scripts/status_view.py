@@ -146,6 +146,10 @@ def commit_times(reader, identities, path="docs/human-input.jsonl", *, status=No
 def round_records(reader, directory):
     """(number, path, record) for each round-N.json in a round directory."""
     found = []
+    # The controller saves a round_dir before round.py creates it (start,
+    # continue_lane), so a missing one holds no round yet (Finished 2).
+    if not directory.exists():
+        return found
     for path in reader.glob(directory, 'round-*.json'):
         match = re.fullmatch(r'round-(\d+)\.json', path.name)
         if match:
