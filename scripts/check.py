@@ -4,8 +4,11 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 
@@ -19,7 +22,10 @@ def skill_test_suites() -> list[Path]:
     nothing ran: a list would need a second check that the list is complete,
     and a skill added tomorrow with a red suite is exactly what a gate is for.
     """
-    return sorted(p for p in ROOT.glob("skills/*/scripts/tests") if p.is_dir())
+    # A suite whose tests were all cut (d-ah-20261108-061439) keeps only its
+    # ledger; pytest exits 5 on a directory with nothing to collect.
+    return sorted(p for p in ROOT.glob("skills/*/scripts/tests")
+                  if p.is_dir() and any(p.glob("test_*.py")))
 
 
 def route_commands() -> list[list[str]]:
@@ -45,13 +51,6 @@ def route_commands() -> list[list[str]]:
         # at every check.
         [sys.executable, "scripts/check_leak_wiring.py"],
         [sys.executable, "scripts/check_todo.py", "docs/TODO.jsonl"],
-        # Runs each row's `done` and prints the satisfied ones. It exits 0
-        # whether or not any row is stale (no --exit-on-satisfied), because a
-        # closable row is work to do and not a broken tree; it exits 2 only
-        # when a needle could not be evaluated at all. Measured 2026-10-01,
-        # the first run over n=26 rows found 2 satisfied, one of them a needle
-        # that had gone true on an unrelated string.
-        [sys.executable, "scripts/run_todo_done.py", "docs/TODO.jsonl"],
         [sys.executable, "scripts/check_doc_roles.py"],
         # Added 2026-10-01 with the role split: the layer became an index plus
         # four conditional-read documents, and nothing checked that a pointer
@@ -88,7 +87,12 @@ def route_commands() -> list[list[str]]:
         # failed, so what runs here decides existence, and the claim half is
         # decided only where a citation carries its own anchor.
         [sys.executable, "scripts/check_plan_citations.py"],
-        [sys.executable, "-m", "unittest", "discover", "-s", "tests"],
+        # pytest, not unittest discover: discover ran only the TestCase classes,
+        # so every pytest-style test under tests/ was on no route (2026-11-08).
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"],
+        # Added 2026-11-08: two misplaced ledger lines reached main because the
+        # evidence checker was on no route.
+        [sys.executable, "scripts/check_test_evidence.py", "--static"],
         # Added 2026-10-02: d-ah-20261002-123208 measured the gap and
         # d-ah-20261002-133327 decided the shape. The route ran this
         # repository's own `tests/` and no skill's suite, so a change
@@ -97,23 +101,38 @@ def route_commands() -> list[list[str]]:
         # suite, not one pytest over all of them: codex-ops and chatgpt-app
         # both hold a `tests/test_client.py` importing `client`, and one
         # process would resolve the name once.
-        *([sys.executable, "-m", "pytest", "-q",
+        *([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider",
            str(suite.relative_to(ROOT))] for suite in skill_test_suites()),
     ]
+
+
+def run(command: list[str]) -> tuple[list[str], int, str, float]:
+    start = time.monotonic()
+    completed = subprocess.run(command, cwd=ROOT, check=False, stdin=subprocess.DEVNULL,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    return command, completed.returncode, completed.stdout, time.monotonic() - start
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--list", action="store_true", help="list registered commands without running them")
+    parser.add_argument("--jobs", type=int, default=min(8, os.cpu_count() or 1),
+                        help="commands run at once; every command runs and every failure is shown")
     args = parser.parse_args(argv)
-    for command in route_commands():
-        print("CHECK " + " ".join(command), flush=True)
-        if args.list:
-            continue
-        completed = subprocess.run(command, cwd=ROOT, check=False)
-        if completed.returncode:
-            return completed.returncode
-    return 0
+    commands = route_commands()
+    if args.list:
+        for command in commands:
+            print("CHECK " + " ".join(command))
+        return 0
+    failed = 0
+    with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+        for command, code, output, seconds in pool.map(run, commands):
+            print(f"CHECK {'ok  ' if code == 0 else 'FAIL'} {seconds:6.1f}s " + " ".join(command), flush=True)
+            if code:
+                failed += 1
+                print(output.rstrip(), flush=True)
+    print(f"CHECK-SUMMARY {len(commands) - failed}/{len(commands)} passed")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

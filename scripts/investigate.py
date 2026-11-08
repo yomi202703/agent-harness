@@ -30,6 +30,9 @@ business repository content, or private material unrelated to the owner's reques
 Write and refine the Spec only by editing the prepared file {spec}, following
 the Spec-writing rules at {rules}.
 Put in the Spec only what the owner's words, a checked source or existing behaviour leads to.
+Write no test case in the Spec: no Acceptance section, test runner, test file or
+test name. A lane is judged by the repository's common check, and a Spec that
+names a test is refused.
 Modify no other file, run no writing command and delegate nothing.
 Do not read another investigator's work or answers, or a live checkout in place
 of the supplied commit snapshot. Choose where to look yourself; no suspected
@@ -543,8 +546,7 @@ def admitted(root, name, content, status):
             if hashlib.sha256(data).hexdigest() != digest:
                 continue
             try:
-                acceptance = todo_v3.sections(noted).get("Acceptance")
-                again = todo_v3.execution_header(published, paths=[SENTINEL], acceptance=acceptance)
+                again = todo_v3.execution_header(published, paths=[SENTINEL])
                 if again.count(f"- `{SENTINEL}`") != 1:
                     continue
                 again = again.replace(f"- `{SENTINEL}`", block)
@@ -615,18 +617,26 @@ def brief(args, root):
     if directory.exists() or directory.is_symlink():
         raise Refused("investigation NAME already exists")
     path = spec_path(root, args.name)
-    if path.exists() or path.is_symlink():
-        raise Refused("the investigation Spec already exists in the repository")
-    in_head = subprocess.run(["git", "cat-file", "-e", f"HEAD:docs/specs/{args.name}.md"],
-                             cwd=root, capture_output=True)
-    if in_head.returncode == 0:
-        raise Refused("the investigation Spec already exists in HEAD")
+    # An existing Spec is refined under its own name (d-ah-20261105-124214):
+    # round 1 is given it and may publish over it only while it is unchanged.
+    previous = {}
+    if path.is_symlink():
+        raise Refused("the investigation Spec must be a regular file")
+    if path.exists():
+        if not path.is_file():
+            raise Refused("the investigation Spec must be a regular file")
+        previous["spec_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    else:
+        in_head = subprocess.run(["git", "cat-file", "-e", f"HEAD:docs/specs/{args.name}.md"],
+                                 cwd=root, capture_output=True)
+        if in_head.returncode == 0:
+            raise Refused("the investigation Spec is in HEAD but missing from the working tree")
     investigation_ref(root, args.name, "")
     given = owner_words(args, root)
     items = observations(args.observations, root)
     words = owner_words_text("", given, 1)
     directory.mkdir(parents=True, exist_ok=False)
-    return start_round(args, root, directory, {}, words, json.dumps(items, ensure_ascii=False, indent=2))
+    return start_round(args, root, directory, previous, words, json.dumps(items, ensure_ascii=False, indent=2))
 
 
 def claude_answer(text, clone, spec):
@@ -718,6 +728,10 @@ def check_clone(clone, spec):
 
 
 def publish_spec(root, name, status, content):
+    import check_spec_tests
+    # A Spec names no test case (d-ah-20261108-054540).
+    if found := check_spec_tests.test_cases(content.decode("utf-8", errors="replace")):
+        raise Refused("the Spec carries test cases: " + "; ".join(found))
     destination = spec_path(root, name)
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
