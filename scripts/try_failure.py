@@ -128,7 +128,12 @@ def declared_hooks(tree: Path, operation: str) -> list[tuple[str, str, float]]:
                          "failing operation, naming its hook_event_name, so it can be replayed at tried.before")
     import render_harness
     event, tool = call["hook_event_name"], call.get("tool_name") or ""
-    claude, _ = render_harness.render_hooks(render_harness.machine_context(repo=tree))
+    try:
+        claude, _ = render_harness.render_hooks(render_harness.machine_context(repo=tree))
+    except KeyError as exc:
+        # An earlier hooks.toml the current renderer cannot render cannot be
+        # replayed; the trial is refused like any other unreplayable one.
+        raise ValueError(f"hooks.toml at tried.before does not render: missing {exc}") from exc
     hooks = []
     for group in claude["hooks"].get(event, []):
         matcher = group.get("matcher", "")
