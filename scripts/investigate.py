@@ -30,6 +30,9 @@ business repository content, or private material unrelated to the owner's reques
 Write and refine the Spec only by editing the prepared file {spec}, following
 the Spec-writing rules at {rules}.
 Put in the Spec only what the owner's words, a checked source or existing behaviour leads to.
+Write no test case in the Spec: no Acceptance section, test runner, test file or
+test name. A lane is judged by the repository's common check, and a Spec that
+names a test is refused.
 Modify no other file, run no writing command and delegate nothing.
 Do not read another investigator's work or answers, or a live checkout in place
 of the supplied commit snapshot. Choose where to look yourself; no suspected
@@ -543,8 +546,7 @@ def admitted(root, name, content, status):
             if hashlib.sha256(data).hexdigest() != digest:
                 continue
             try:
-                acceptance = todo_v3.sections(noted).get("Acceptance")
-                again = todo_v3.execution_header(published, paths=[SENTINEL], acceptance=acceptance)
+                again = todo_v3.execution_header(published, paths=[SENTINEL])
                 if again.count(f"- `{SENTINEL}`") != 1:
                     continue
                 again = again.replace(f"- `{SENTINEL}`", block)
@@ -726,6 +728,10 @@ def check_clone(clone, spec):
 
 
 def publish_spec(root, name, status, content):
+    import check_spec_tests
+    # A Spec names no test case (d-ah-20261108-054540).
+    if found := check_spec_tests.test_cases(content.decode("utf-8", errors="replace")):
+        raise Refused("the Spec carries test cases: " + "; ".join(found))
     destination = spec_path(root, name)
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
@@ -851,21 +857,38 @@ def wait(directory, timeout, poll=2.0):
         time.sleep(poll)
 
 
+def print_next(root, name, status):
+    if status.get("state") not in {"completed", "failed"}:
+        return
+    report = run_path(root, name) / f"round-{status['round']}" / "report.md"
+    spec = root / status["spec"]
+    if status["state"] == "failed":
+        follow = "Read the round error; pass the owner's next /investigate words to answer to retry."
+    else:
+        follow = ("Show Questions for the owner unchanged; pass the next human /investigate words "
+                  "to answer, or await the owner's separate /adopt " + name + ". "
+                  "Assess claims beyond source matches; looked_at is self-reported.")
+    print(f"NEXT: Read {report} and {spec} in full. {follow}", file=sys.stderr)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="mode", required=True)
     words_help = "verbatim; default: the latest human /investigate command in the transcript"
     wait_help = "then block until the round ends, print its status and exit 1 if it failed"
-    p = subs.add_parser("brief")
+    p = subs.add_parser("brief", help="start an owner-requested disposable investigation",
+                        description="Start one investigator on a snapshot of HEAD and visible Specs. The investigator writes the Spec; the caller writes no brief or Spec. Refusals require actual transcript evidence, never manufactured words.")
     p.add_argument("--name", required=True)
     p.add_argument("--owner-words", action="append", help=words_help)
-    p.add_argument("--observations", type=Path, required=True)
-    p.add_argument("--transcript", type=Path, required=True)
-    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--observations", type=Path, required=True,
+                   help='JSON list (empty allowed): {"path": "relative file", "line": 1, "text": "literal line"} or {"argv": ["git", "log"], "expect_contains": "literal output"}. Only observations, no hypotheses or instructions. Read-only git log/show/grep/blame/ls-files/rev-parse, grep, ls, wc.')
+    p.add_argument("--transcript", type=Path, required=True, help="current session transcript with human /investigate commands")
+    p.add_argument("--dry-run", action="store_true", help="compose only; cannot continue or satisfy admission; use a fresh name for a real run")
     p.add_argument("--wait", action="store_true", help=wait_help)
-    p = subs.add_parser("verify")
+    p = subs.add_parser("verify", help="check source quotations without executing answer commands")
     p.add_argument("--answer", type=Path, required=True)
-    p = subs.add_parser("answer")
+    p = subs.add_parser("answer", help="continue after a completed or failed round",
+                        description="Start the next round with all earlier words, questions and the published Spec. Accepted even without questions; simultaneous rounds are refused. Leave the Spec to the investigator.")
     p.add_argument("--name", required=True)
     p.add_argument("--owner-words", action="append", help=words_help)
     p.add_argument("--transcript", type=Path, required=True)
@@ -876,6 +899,9 @@ def main(argv=None):
     p = subs.add_parser("_run", help=argparse.SUPPRESS)
     p.add_argument("--name", required=True)
     p.add_argument("--root", type=Path, required=True)
+    # argparse's SUPPRESS still prints a pseudo-action and usage choice otherwise.
+    subs.metavar = "{brief,answer,wait,verify}"
+    subs._choices_actions[:] = [action for action in subs._choices_actions if action.dest != "_run"]
     args = parser.parse_args(argv)
     try:
         if args.mode == "verify":
@@ -891,6 +917,8 @@ def main(argv=None):
         else:
             result = run(run_path(args.root, args.name), args.root)
         print(json.dumps(result, ensure_ascii=False))
+        if args.mode != "verify":
+            print_next(args.root if args.mode == "_run" else Path.cwd().resolve(), args.name, result)
         return int(result.get("state") == "failed")
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
         print(f"ERROR investigation refused: {exc}", file=sys.stderr)

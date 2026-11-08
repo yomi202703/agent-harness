@@ -35,7 +35,7 @@ def stats(values: list[float]) -> dict:
 
 def skill() -> dict:
     root = Path(__file__).resolve().parent.parent
-    files = [root / "SKILL.md", *sorted((root / "reference").glob("*.md"))]
+    files = [root / "SKILL.md"]
     sizes = {str(p.relative_to(root)): {"bytes": p.stat().st_size, "est": p.stat().st_size / 4}
              for p in files}
     return {"files": sizes, "invocation": sizes["SKILL.md"], "token_count": "est=bytes/4"}

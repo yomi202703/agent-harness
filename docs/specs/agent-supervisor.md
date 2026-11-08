@@ -143,7 +143,6 @@ Files to create: `harness/supervisor/supervisor.py`, `harness/config/agent-super
 - `scripts/check_repo_shape.py`
 - `scripts/check_superseded_citations.py`
 - `scripts/todo_v3.py`
-- `skills/herdr-ops/reference/ops/multiwait.md`
 - `skills/herdr-ops/scripts/_worker_failure.py`
 - `skills/herdr-ops/scripts/round.py`
 - `skills/herdr-ops/scripts/tests/EVIDENCE.jsonl`

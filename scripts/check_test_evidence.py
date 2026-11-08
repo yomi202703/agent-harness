@@ -399,6 +399,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Validate guard evidence and run registered reset guards.")
     parser.add_argument("--root", default=None, help=f"the tree to check (default: {ROOT})")
     parser.add_argument("--pytest-worker", nargs=2, metavar=("MANIFEST", "RECEIPT"), help=argparse.SUPPRESS)
+    parser.add_argument("--static", action="store_true",
+                        help="check the ledgers only; scripts/check.py runs every suite itself")
     args = parser.parse_args(argv)
     root = (Path(args.root).expanduser() if args.root else ROOT).resolve()
     if args.pytest_worker:
@@ -410,7 +412,7 @@ def main(argv: list[str] | None = None) -> int:
         return result.returncode
     # Repositories using the original evidence gate retain their static check.
     reset = (root / RESET_SPEC).is_file()
-    if reset:
+    if reset and not args.static:
         try:
             expected = registered_guards(root)
             remaining = 600 - (time.time() - started)
