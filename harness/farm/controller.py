@@ -456,6 +456,14 @@ class Controller:
                 return True
         return False
 
+    def escalate_once(self, condition, decision, evidence):
+        """A failure-worker refusal the owner has seen, answered or not, is not
+        asked again on every later pass while it recurs unchanged."""
+        if any(i.get("type") == "ESCALATION" and i.get("evidence") == evidence
+               for i in V.input_records(self.root)):
+            return
+        self.escalate("", "", condition, decision, evidence)
+
     def failure_workers(self):
         """Finished 5: one worker row per candidate same-failure group on
         every run, with at most FAILURE_WORKERS groups at work."""
@@ -512,7 +520,7 @@ class Controller:
                 # A refused group must not keep the later groups from starting.
                 (self.root / path).unlink(missing_ok=True)
                 logging.exception("failure group %s not admitted", first)
-                self.escalate("", "", ["failure-workers", first, str(exc)], str(exc), {"refusal": str(exc)})
+                self.escalate_once(["failure-workers", first, str(exc)], str(exc), {"refusal": str(exc), "group": first})
                 continue
             except BaseException:
                 (self.root / path).unlink(missing_ok=True)
@@ -546,7 +554,7 @@ class Controller:
         except (V.V3Error, OSError, ValueError) as exc:
             # Unreadable failure records must not stop the lanes below.
             logging.exception("failure workers not started")
-            self.escalate("", "", ["failure-workers", str(exc)], str(exc), {"refusal": str(exc)})
+            self.escalate_once(["failure-workers", str(exc)], str(exc), {"refusal": str(exc)})
         seen = set()
         while True:
             row = next((r for r in V.ready_rows(self.root)
