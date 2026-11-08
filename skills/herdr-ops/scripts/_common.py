@@ -253,18 +253,14 @@ NEXT = {
     "answer_not_found": "Read the durable answer records and pass their stable answer_id with --created-file.",
     "answer_conflict": "Replay the existing answer with --answer-id; its exact text cannot be changed. Only the owner's own words, passed with --owner-answer, supersede it with a new record.",
     "answer_not_quoted": "Quote a file tracked at the lane's base commit verbatim. If none answers the question, ask the owner; pass their exact words with --owner-answer.",
-    "quotation_base_unpinned": "No brief was sent. Pass --quotation-base naming the registered lane base commit "
-                               "(the recorded writer base outside a farm), an ancestor of the ledger-bound worktree "
-                               "HEAD and the same base on every delivery of this attempt.",
+    "quotation_base_unpinned": "No brief sent. Pass --quotation-base with the registered lane base (recorded writer base outside a farm), an ancestor of HEAD; keep that base for every delivery of this attempt.",
     "not_in_herdr": "Run this from inside a herdr pane (HERDR_ENV=1); nothing here works outside one.",
-    "pin_mismatch": "Stop; re-measure per reference/recipes.md (c) and reference/ops/read-next-full.md "
-                    "with smoke_live.py before changing the pin.",
+    "pin_mismatch": "Stop and report the pin mismatch. Run smoke_live.py --help for the live measurement interface before proposing a pin change.",
     "server_down": "Tell the owner the herdr server is not running; do not start, stop or reload it yourself.",
-    "socket_error": "Check HERDR_SOCKET_PATH in this pane and rerun pin_check.py; if it still fails, show the owner.",
+    "socket_error": "Check HERDR_SOCKET_PATH in this pane, then rerun the command that failed; if it still fails, show the owner.",
     "occupied": "Run cleanup.py --created-file --attempt-id <its attempt_id>; a close_failed TERMINAL_REFUSAL there "
                 "goes to the owner with the tab id. Then spawn once more under another --name.",
-    "timeout": "spawn: cleanup.py --created-file --attempt-id <attempt_id>, then the next --attempt-number. "
-               "wait_report: herdr agent explain <target>; read reference/model.md section 5 for a stuck pane.",
+    "timeout": "spawn: cleanup.py --created-file FILE --attempt-id ID, then use the next --attempt-number. wait_report: inspect herdr agent explain TARGET and the saved screen.",
     "error": "A herdr call failed; read the message. A writer's worktree is kept and named. When a pane exists, show "
              "the owner herdr agent explain <target>; do not retry blindly.",
     "git_failed": "Run the git command named in the message from the repository root and read its stderr; fix the "
@@ -273,26 +269,21 @@ NEXT = {
                        "word when unmerged), or pick another --name.",
     "bad_name": "Pass --name matching ^[a-z][a-z0-9_-]{0,31}$.",
     "no_workspace": "Run from a herdr pane (HERDR_WORKSPACE_ID set) or pass --workspace <id>.",
-    "effort_unsupported": "Drop --effort; reference/ops/recipe-kinds.md names what each --kind takes.",
-    "model_unsupported": "reference/ops/recipe-kinds.md names the models each --kind takes; codex keeps codex-ops' pin.",
+    "effort_unsupported": "Claude refuses --effort; Codex uses codex-ops' pin. For other kinds pass argv after --. See spawn.py --help.",
+    "model_unsupported": "Claude accepts --model; Codex uses codex-ops' pin. Other kinds take argv after --. See spawn.py --help.",
     "model_and_argv": "Pass --model/--effort or agent argv after --, not both.",
-    "codex_refused": "codex-ops refused the argv (version, model or effort off its pin); read its message and "
-                     "reference/ops/recipe-kinds.md. Nothing was created.",
+    "codex_refused": "codex-ops refused the dispatch; read its message and spawn.py --help. Nothing was created.",
     "codex_thread_missing": "No prompt was sent. Any keyed answer remains recorded; use the round's "
                             "persisted stop_state for recovery.",
     "not_git": "Run from inside a git work tree; writers and worktrees.py need one.",
-    "farm_lane_required": "A writer needs a farm lane: open one with ~/harness/agent-harness/harness/farm/"
-                          "open_lane.py --repo <repository> and pass --worktree <lane> "
-                          "(reference/ops/recipe-writer.md).",
-    "bad_worktree": "--worktree must name an existing farm lane worktree (reference/ops/recipe-writer.md).",
+    "farm_lane_required": "A writer needs a farm lane: use ~/harness/agent-harness/harness/farm/open_lane.py --repo REPOSITORY, then pass spawn.py --write --worktree LANE.",
+    "bad_worktree": "--worktree must name an existing farm lane worktree; see spawn.py --help.",
     "worktree_without_write": "Add --write, or drop --worktree: a reader runs in your cwd.",
     "review_malformed": "Ask the reviewer to rewrite the report in the required shape within 1500 bytes; do not read its raw body.",
     "report_not_absolute": "Pass --report as an absolute path.",
-    "blocked": "Resolve input or permission externally; never automate approval. Inspect with pending.py; "
-               "read reference/ops/mid-task-restart.md before resuming.",
+    "blocked": "Resolve input or permission externally; never automate approval. Run pending.py to inspect the stopped attempt before resuming; see round.py --help.",
     "agent_not_ready": "The worker has not reached interactive_ready; wait a few seconds and deliver once more.",
-    "agent_prompt_stalled": "One re-prompt already went; do not send a third. Read reference/model.md section 5 "
-                            "and reference/contract-0.9.0.md; inspect herdr agent read <target> --source visible.",
+    "agent_prompt_stalled": "One re-prompt already went; do not send a third. Inspect herdr agent read TARGET --source visible and pending.py before choosing recovery.",
     "launched_unregistered": "The worker runs this launch but herdr has not named it: wait on its report by "
                              "pane id; rerunning deliver only observes it again, never relaunches.",
     "launch_unconfirmed": "The launch was submitted and is never re-sent: wait on its report, inspect the pane "
@@ -300,10 +291,8 @@ NEXT = {
     "launch_script_exists": "A deferred entry already has its launch script: inspect it and the pane; deliver "
                             "never overwrites it.",
     "delivery_unconfirmed": "Inspect the pane and report. A keyed answer remains recorded and can be replayed with --answer-id; use the round's persisted stop_state for recovery.",
-    "needs_decision": "Run pending.py; answer within session authority with deliver.py --resolve-key, then resume "
-                      "wait_report with --status-from <status_lines>. Read reference/ops/mid-task-restart.md.",
-    "worker_blocked": "Resolve input or permission externally; never automate approval. Run pending.py; "
-                      "read reference/ops/mid-task-restart.md, then resume wait_report with --status-from <status_lines>.",
+    "needs_decision": "Run pending.py; answer within session authority with deliver.py --resolve-key, then resume wait_report with --status-from STATUS_LINES. See round.py --help for round recovery.",
+    "worker_blocked": "Resolve input or permission externally; never automate approval. Run pending.py, then resume wait_report with --status-from STATUS_LINES; see round.py --help.",
     "died": "The pane is gone and no sealed report bound to its entry exists: run cleanup.py --created-file, tell "
             "the owner, and spawn again only on their word.",
     "protocol_violation": "The worker settled without a sealed report bound to its entry: read herdr agent read "
@@ -333,7 +322,7 @@ NEXT = {
     "smoke_failed": "A stage count is short of --runs: read summary.json in the run directory and the failing "
                     "step's stdout.",
 }
-NEXT_DEFAULT = "Read the message; reference/ops/refusals.md has the table of codes and reference/recipes.md (b) the moves."
+NEXT_DEFAULT = "Read the error message and the failing script's --help for its recovery interface."
 
 
 STDOUT_CAP = 1024

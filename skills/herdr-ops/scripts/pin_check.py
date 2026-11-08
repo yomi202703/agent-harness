@@ -30,22 +30,27 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--expect-generation", type=int, default=1)
     args = parser.parse_args(argv)
     C.set_trace_path(None)
+    C.emit_result(VERB, check(args.expect_version, args.expect_protocol, args.expect_generation))
+
+
+def check(expect_version="0.9.0", expect_protocol=22, expect_generation=1, verb=VERB):
+    """Check the pin without emitting a success envelope; errors carry the caller's verb."""
     C.require_herdr_env()
 
     call = C.run_herdr(["status", "--json"], STATUS_TIMEOUT_S)
     if call["exit"] != 0 or "client" not in call["json"]:
-        C.emit_error(VERB, "server_down", f"herdr status --json failed: {call['json']}")
+        C.emit_error(verb, "server_down", f"herdr status --json failed: {call['json']}")
     client = call["json"].get("client") or {}
     server = call["json"].get("server") or {}
     if not server.get("running"):
-        C.emit_error(VERB, "server_down", f"server.running={server.get('running')!r}")
+        C.emit_error(verb, "server_down", f"server.running={server.get('running')!r}")
 
     expected = {
-        "client.version": args.expect_version,
-        "client.protocol": args.expect_protocol,
-        "client.endpoint_protocol_generation": args.expect_generation,
-        "server.version": args.expect_version,
-        "server.protocol": args.expect_protocol,
+        "client.version": expect_version,
+        "client.protocol": expect_protocol,
+        "client.endpoint_protocol_generation": expect_generation,
+        "server.version": expect_version,
+        "server.protocol": expect_protocol,
         "server.compatible": True,
         "server.endpoint_compatible": True,
         "server.restart_needed": False,
@@ -64,14 +69,14 @@ def main(argv: list[str] | None = None) -> None:
     try:
         pong = C.socket_call("ping", {}, SOCKET_TIMEOUT_S)
     except (OSError, ValueError) as exc:
-        C.emit_error(VERB, "socket_error", f"ping failed: {exc}")
+        C.emit_error(verb, "socket_error", f"ping failed: {exc}")
     result = pong.get("result") or {}
     caps = result.get("capabilities") or {}
     expected.update(
         {
-            "ping.version": args.expect_version,
-            "ping.protocol": args.expect_protocol,
-            "ping.endpoint_protocol_generation": args.expect_generation,
+            "ping.version": expect_version,
+            "ping.protocol": expect_protocol,
+            "ping.endpoint_protocol_generation": expect_generation,
         }
     )
     observed.update(
@@ -84,10 +89,8 @@ def main(argv: list[str] | None = None) -> None:
 
     mismatches = [f"{k}: expected {expected[k]!r}, observed {observed[k]!r}" for k in expected if observed[k] != expected[k]]
     if mismatches:
-        C.emit_error(VERB, "pin_mismatch", "; ".join(mismatches))
-    C.emit_result(
-        VERB,
-        {
+        C.emit_error(verb, "pin_mismatch", "; ".join(mismatches))
+    return {
             "client": {
                 "version": client.get("version"),
                 "protocol": client.get("protocol"),
@@ -99,8 +102,7 @@ def main(argv: list[str] | None = None) -> None:
                 "protocol": result.get("protocol"),
                 "endpoint_protocol_generation": caps.get("endpoint_protocol_generation"),
             },
-        },
-    )
+        }
 
 
 if __name__ == "__main__":

@@ -8,11 +8,13 @@ times out still leaves a tab cleanup.py can close.
 
 A run spawned into a farm lane (`--worktree`, or a `--cwd` inside one)
 records the lane on its entry, and scratch.py removes its scratch when the
-lane closes (d-ah-20261013-205244).
+lane closes.
 
 `--write` makes the worker a writer: it runs in a worktree of its own
-(`_worktree.py`), cut here from HEAD on a `deleg/*` branch, or passed in with
-`--worktree` (a farm lane, which this script never cuts). The worktree
+(`_worktree.py`), passed in with `--worktree` (a farm lane, which this script
+never cuts), or cut here from HEAD on a `deleg/*` branch only in a repository
+without contracts/lanes.jsonl; in a farm repository `--write` without
+`--worktree` fails with farm_lane_required. The worktree
 outlives the tab; cleanup.py never removes it, worktrees.py does. Without
 `--write` the worker is a reader in `--cwd`, and the tree's status is recorded
 so cleanup.py can tell whether it wrote.
@@ -20,12 +22,16 @@ so cleanup.py can tell whether it wrote.
 A kind whose CLI takes a first prompt on its command line (claude, codex) is
 not started here: the entry is left `spawn_state: deferred` with its argv, and
 the first deliver.py launches it with one line naming the brief file as the
-last argument, so no prompt is typed into the agent (d-ah-20261009-120938,
-d-ah-20261009-190153, `_start.py`).
+last argument, so no prompt is typed into the agent (see `_start.py`).
 `--start-now` keeps the immediate start for those kinds.
 
 `--report` overrides a fresh per-attempt report path allocated beside the ledger.
 Report/status channels cannot overlap another live entry or an existing report.
+The client, server and socket pin is checked before any tab or writer worktree.
+Claude accepts --model and refuses --effort; Codex uses codex-ops' model and
+effort pin and updates before starting. Other kinds take explicit argv after --.
+For separate sign-ins pass --env KEY=VALUE (for example CLAUDE_CONFIG_DIR);
+credentials and HERDR_* keys are refused. Sign in before dispatch.
 """
 from __future__ import annotations
 
@@ -49,6 +55,7 @@ import _start as S  # noqa: E402
 import flags  # noqa: E402
 import _reports as P
 import scratch  # noqa: E402
+import pin_check  # noqa: E402
 
 VERB = "spawn"
 NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
@@ -192,6 +199,8 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
     # Refuse a conflicting run before client updates or worker creation.
     with R.lock(R.run_dir(args.created_file) / "ledger.lock"):
         R.admit_ledger(args.created_file, load_admission_ledger(args.created_file))
+    with C.stage("pin_check"):
+        pin_check.check(verb=VERB)
     codex_update = None
     if agent_args is None and args.kind == "codex":
         # Update before the pane starts, never from the TUI's own prompt

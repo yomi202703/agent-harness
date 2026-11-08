@@ -56,7 +56,6 @@ When this work is finished, `run_exec` passes `-` as the prompt argument on both
 - `skills/codex-ops/scripts/remeasure.py`
 - `skills/codex-ops/scripts/tests/EVIDENCE.jsonl`
 - `skills/codex-ops/scripts/tests/test_prompt_stdin.py`
-- `skills/herdr-ops/reference/ops/hot-path.md`
 - `skills/herdr-ops/scripts/_start.py`
 - `skills/herdr-ops/scripts/codex_client.py`
 - `skills/herdr-ops/scripts/flags.py`

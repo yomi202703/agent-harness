@@ -688,21 +688,26 @@ def private_home_hits(root, pairs, messages):
 
 
 def publication_scan(root, refs):
-    """Scan full reachable blobs, every path alias, messages and identities.
+    """Scan the published blobs, every path alias, messages and identities.
 
-    Use the existing leak scanner's blob interface, without subtracting refs
-    already on the server; only identities they hold are dropped. The initial
-    scan and every lane publication use it.
+    Use the existing leak scanner's blob interface. The initial scan reads
+    everything reachable; once Phase 0 is confirmed, history the configured
+    remote already holds is subtracted (d-ah-20261108-052025, owner 2026-11-08
+    「全履歴とはしない。」), and the identities it holds are dropped.
     """
     scanner = INSTALL / 'skills/leak-check/leak_scan.sh'
     if not scanner.is_file() or not refs:
         raise PolicyError('publication scan needs refs and an installed leak scanner')
     commits = value(root, 'rev-list', *refs).splitlines()
+    # Only after Phase 0: the initial scan judges everything it publishes.
+    config = settings(root) if confirmed(root) else None
+    held = [f"--remotes={config['remote']}"] if config else []
+    unpublished = [*refs, '--not', *held] if held else list(refs)
     with tempfile.TemporaryDirectory(prefix='publication-scan-') as temporary:
         temp = Path(temporary)
         pairs = set()
         raw = git(root, 'log', '-m', '--root', '--raw', '-z', '--no-renames',
-                  '--no-abbrev', '--format=', *refs).stdout.split(b'\0')
+                  '--no-abbrev', '--format=', *unpublished).stdout.split(b'\0')
         for index, field in enumerate(raw[:-1]):
             if field.lstrip(b'\n').startswith(b':'):
                 meta = field.lstrip(b'\n')[1:].split()
@@ -719,11 +724,8 @@ def publication_scan(root, refs):
             return set(git(root, 'log', '--format=%an <%ae>%n%cn <%ce>', *revs).stdout.decode(
                 errors='surrogateescape').splitlines())
         # Its baseid filter also drops identities the remote already holds.
-        # Only after Phase 0: the initial scan judges every identity it publishes.
-        config = settings(root) if confirmed(root) else None
-        held = people(f"--remotes={config['remote']}") if config else set()
-        identities = sorted(people(*refs) - {f'{name} <{email}>'} - held)
-        messages.write_bytes(git(root, 'log', '--format=%H%n%B', *refs).stdout
+        identities = sorted(people(*unpublished) - {f'{name} <{email}>'} - (people(*held) if held else set()))
+        messages.write_bytes(git(root, 'log', '--format=%H%n%B', *unpublished).stdout
                              + ''.join(f'{i}\n' for i in identities).encode(errors='surrogateescape'))
         private_home = private_home_hits(root, pairs, messages.read_bytes())
         listing.write_bytes(b'\0'.join(sorted(pairs)) + b'\0' + os.fsencode(messages) + b'\0')

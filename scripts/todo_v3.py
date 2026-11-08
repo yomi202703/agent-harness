@@ -40,7 +40,11 @@ IDEA = "idea"
 STATUSES = {"open", "waiting_owner", "blocked", "done", "dropped", IDEA}
 TERMINAL = {"done", "dropped"}
 INPUT_TYPES = {"LANDING", "IRREVERSIBLE", "RECURRENCE"}
-HEADINGS = ("Scope", "Owned paths", "Acceptance")
+HEADINGS = ("Scope", "Owned paths")
+# A lane is judged by the repository's common check, not by a check its Spec
+# names; a Spec carries no test case (owner, 2026-11-08: 「specでtestを作成する
+# こと自体が間違いだろう」, 「共通の検査で判定」; d-ah-20261108-054540).
+COMMON_CHECK = "python3 scripts/check.py"
 ID_RE = re.compile(r"t-ah-(\d{8}-\d{6})\Z")
 
 
@@ -754,8 +758,7 @@ def read_spec(root: Path, path: str, texts: dict[str, str] | None = None) -> Spe
     for heading in HEADINGS:
         if not parts.get(heading, "").strip():
             raise V3Error(f"{path}: missing or empty ## {heading}")
-    return Spec(path, text, owned_globs(parts["Owned paths"]),
-                command_argv(parts["Acceptance"]))
+    return Spec(path, text, owned_globs(parts["Owned paths"]), shlex.split(COMMON_CHECK))
 
 
 def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
@@ -1549,9 +1552,10 @@ def validate_lane(root: Path, lane: str, rows, specs):
 
 
 def acceptance_command(root: Path, row: dict) -> str:
-    # The checked line goes to the shell as written, as the v2 runner does, so
-    # only unquoted patterns glob and a leading `!` stays the shell's negation.
-    return command_line(sections(read_spec(root, spec_of(row)).text)["Acceptance"])
+    # Every row has the same check; an Acceptance left in an older Spec is
+    # not run (d-ah-20261108-054540).
+    read_spec(root, spec_of(row))
+    return COMMON_CHECK
 
 
 def notes_only_issue(root: Path, spec: Spec) -> str | None:
@@ -1577,10 +1581,13 @@ def run_acceptance(root: Path, row: dict, *, timeout=600):
     rows, specs = load(root)
     # The existing runner owns process-group deadlines and child cleanup.
     import run_todo_done
-    details = []
+    details, ran = [], set()
     for item in [row, *lane_next_steps(root, rows, specs, row["id"])]:
+        if (command := acceptance_command(root, item)) in ran:
+            continue
+        ran.add(command)
         try:
-            completed = run_todo_done.run_in_group(acceptance_command(root, item), cwd=root, timeout=timeout)
+            completed = run_todo_done.run_in_group(command, cwd=root, timeout=timeout)
         except subprocess.TimeoutExpired:
             return 124, f"{item['id']}: acceptance exceeded {timeout}s"
         detail = (completed.stdout + completed.stderr).strip()
@@ -1784,17 +1791,19 @@ def ownership_text(text: str) -> str:
     return "## Scope\n\n" + reply_scope(text)
 
 
-def execution_header(text: str, *, paths: list[str], acceptance=None) -> str:
+def execution_header(text: str, *, paths: list[str]) -> str:
     """Supply execution metadata while preserving the entire original reply."""
     parts = sections(text)
     paths_text = "\n".join(f"- `{literal_glob(p)}`" for p in paths)
-    if all(parts.get(h, "").strip() for h in HEADINGS if h != "Owned paths"):
+    if parts.get("Scope", "").strip():
         headers = header_positions(text)
-        # A reply with Scope and Acceptance needs only the derived section,
-        # placed before Acceptance; the rest of the reply stays as written.
+        # A reply with Scope needs only the derived section, placed after
+        # Scope; the rest of the reply stays as written.
         if "Owned paths" not in parts:
-            start = next(start for name, start, _ in headers if name == "Acceptance")
-            return text[:start] + "## Owned paths\n\n" + paths_text + "\n\n" + text[start:]
+            index = next(i for i, (name, _, _) in enumerate(headers) if name == "Scope")
+            start = headers[index + 1][1] if index + 1 < len(headers) else len(text)
+            gap = "" if text[:start].endswith("\n\n") else "\n" if text[:start].endswith("\n") else "\n\n"
+            return text[:start] + gap + "## Owned paths\n\n" + paths_text + "\n\n" + text[start:]
         # An empty Owned paths heading is still present; only its path bullets,
         # annotated ones included, are replaced, so other prose stays.
         for index, (name, start, body) in enumerate(headers):
@@ -1821,14 +1830,7 @@ def execution_header(text: str, *, paths: list[str], acceptance=None) -> str:
                     return text[:body] + "\n" + paths_text + "\n\n" + "".join(kept).lstrip("\n") + text[end:]
                 kept.insert(at, paths_text + "\n")
                 return text[:body] + "".join(kept) + text[end:]
-    check = parts.get("Acceptance") or acceptance
-    if not check:
-        raise V3Error("controller must supply --acceptance for a spec missing its execution check")
-    values = {
-        "Scope": reply_scope(text),
-        "Owned paths": paths_text,
-        "Acceptance": check if check.strip().startswith(("`", "```")) else f"`{check}`",
-    }
+    values = {"Scope": reply_scope(text), "Owned paths": paths_text}
     return "".join(f"## {h}\n\n{values[h]}\n\n" for h in HEADINGS) + "## Source text\n\n" + text
 
 
@@ -1839,6 +1841,8 @@ def placeholder(identity: str) -> str:
 
 def bind_acceptance_placeholder(text: str, identity: str) -> str:
     """Bind only the placeholder invocation, never a program quoting it."""
+    if "Acceptance" not in sections(text):
+        return text
     command = command_line(sections(text)["Acceptance"])
     argv = shlex.split(command)
     if len(argv) != 5 or argv[:4] != shlex.split(placeholder(identity))[:4]:
@@ -2227,7 +2231,7 @@ def spec_title(root: Path, path: str) -> str:
     return title[1].strip() if title else ""
 
 
-def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN", acceptance=None,
+def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
           after=(), investigation=None, hold=False, idea_row=None):
     """Register an owner-adopted spec; no review or Design prerequisite.
 
@@ -2251,6 +2255,10 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     if not registered and (investigation or not hold):
         completed_investigation(root, investigation)
     original = file_text(root, path)
+    import check_spec_tests
+    if found := check_spec_tests.test_cases(original):
+        raise V3Error(f"{path} carries test cases; a Spec names none (d-ah-20261108-054540): "
+                      + "; ".join(found))
     try:
         paths, underived = derived_owned_paths(root, ownership_text(original)), None
     except V3Error as error:
@@ -2282,8 +2290,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     if underived:
         raise underived
     # The default is prepared in memory; only the allocated id is published.
-    prepared = execution_header(original, paths=paths,
-                                acceptance=acceptance or placeholder("PENDING"))
+    prepared = execution_header(original, paths=paths)
     spec = read_spec(root, path, {path: prepared})
     validate_owned_paths(root, spec.owned_paths, ownership_scope(prepared))
     queue = root / QUEUE
@@ -2546,7 +2553,6 @@ def main(argv=None):
                              help="take the owner words from the latest human /adopt NAME in this transcript")
             sub.add_argument("--why", default="", help="default: the Spec's title")
             sub.add_argument("--model", default="UNKNOWN")
-            sub.add_argument("--acceptance")
             sub.add_argument("--after", action="append", default=[], metavar="ROW",
                              help="row that must be done first (repeatable; new admissions only)")
             sub.add_argument("--row", dest="idea_row", metavar="ID",
@@ -2620,7 +2626,7 @@ def main(argv=None):
                 owner_words = adoption_words(args.transcript, args.investigation)
             why = args.why or spec_title(root, spec)
             print(json.dumps(admit(root, spec, owner_words=owner_words, why=why, model=args.model,
-                                   acceptance=args.acceptance, after=args.after, investigation=args.investigation,
+                                   after=args.after, investigation=args.investigation,
                                    hold=args.hold, **({"idea_row": args.idea_row} if args.idea_row else {}))))
             if not args.hold:
                 trigger_controller(root)
