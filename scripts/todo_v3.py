@@ -1379,6 +1379,8 @@ def contract_for(root: Path, identity: str, lane: str, *, committed=True) -> str
     # new record must be within its lane (f-ah-20261026-190134).
     if not farm_modules()[0].matches(FAILURE_RECORDS, owned):
         owned.append(FAILURE_RECORDS)
+    if not farm_modules()[0].matches("docs/failures/failures.jsonl", owned):
+        owned.append("docs/failures/failures.jsonl")
     forbidden = ["contracts/**"]
     if not farm_modules()[0].matches("registry.toml", owned):
         forbidden.append("registry.toml")
