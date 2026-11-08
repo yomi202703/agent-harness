@@ -1,7 +1,7 @@
 {
   "skill": "investigate",
   "status": "reviewed-clear",
-  "reviewed_sha256": "cb578c4a7c5e5b650e5c0cc2b033ac5a53f165ee0b940ff3a1d0252038d11363",
+  "reviewed_sha256": "f756469f494a070b13397eca2d9afb99828264f473130ee56c37e40722d9cf12",
   "caller_choices": [
     "| When to use | Investigate and refine a Spec only after the owner types `/investigate WORDS`. |",
     "| Owner authority | Initiation and continuation require human transcript evidence; admission requires separate adoption words. |"
