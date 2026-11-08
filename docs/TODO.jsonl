@@ -114,4 +114,5 @@
 {"id": "t-ah-20261107-194134", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "globについてはでも全適応で良さそうだけど", "owner_date": "2026-11-07"}
 {"id": "t-ah-20261107-202951", "spec": "docs/specs/direct-fix.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
 {"id": "t-ah-20261108-065615", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "自動削除はsupervisorが走らせます", "owner_date": "2026-11-08"}
+{"id": "t-ah-20261109-011231", "spec": "docs/specs/main-sync.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
 {"id": "t-ah-20261001-233739", "spec": "docs/specs/t-ah-20261001-233739.md", "status": "done", "p": 3, "depends_on": [], "reason": "Reconciliation 306f3b0ee73ab5c7f46db0a8e170793acc2120ce t-ah-20261001-233739 DONE: Decision unit records that a committed record cannot be relativised; landed on the owner's word"}
