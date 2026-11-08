@@ -243,6 +243,8 @@ class Controller:
     def __init__(self, root: Path):
         self.root = root
         self.directory = root / RUNTIME
+        # Rows this pass sent to work (pass_once); failure_workers counts them.
+        self.resumed = set()
 
     def registry(self):
         path = self.root / "contracts/lanes.jsonl"
@@ -492,7 +494,9 @@ class Controller:
                 # escalation) is not being worked on, but its records stay
                 # its own (Finished 5, 6, 9); pass_once keeps it parked while
                 # two others are at work (slot_taken).
-                busy += row["status"] == "open"
+                # A parked worker this pass sent back to work takes a slot
+                # before its driver reopens the row.
+                busy += row["status"] == "open" or row["id"] in self.resumed
                 at_work |= named
             elif not self.resolved_since(row["spec"], {i for i, was in listed if was != "enforced"}, by_id):
                 # A finished worker that resolved nothing is not restarted;
@@ -547,6 +551,7 @@ class Controller:
 
     def pass_once(self):
         registry = {r["lane"]: r for r in self.registry()}
+        self.resumed = set()
         for lane, state in self.files():
             if state["state"] == "closed":
                 continue
@@ -562,8 +567,10 @@ class Controller:
                 with lock(self.directory / f"{lane}.lock") as free:
                     sent_back = free and self.recheck(lane, state)
                 if sent_back:
+                    self.resumed.add(state["row"])
                     detach(self.root, "drive", lane)
             elif self.actionable(state) and self.idle(lane):
+                self.resumed.add(state.get("row"))
                 detach(self.root, "drive", lane)
         try:
             self.failure_workers()
