@@ -848,10 +848,10 @@ def publish_spec(root, name, status, content):
 def bare_check(directory, root, status, content):
     round_directory = directory / f"round-{status['round']}"
     text = BARE_BRIEF.replace("{spec}", status["spec"])
-    (round_directory / "bare-brief.md").write_text(text, encoding="utf-8")
     failures = []
     for attempt in range(1, BARE_ATTEMPTS + 1):
         try:
+            (round_directory / "bare-brief.md").write_text(text, encoding="utf-8")
             with tempfile.TemporaryDirectory(prefix=f"bare-{attempt}-", dir=directory) as temporary:
                 clone = snapshot(root, status["commit"], Path(temporary) / "claude")
                 path = clone / status["spec"]
@@ -941,7 +941,14 @@ def run(directory, root):
     if status.get("state") != "running":
         raise Refused("only a running investigation can be executed")
     while True:
-        status = run_round(directory, root, status)
+        begun = dict(status)
+        try:
+            status = run_round(directory, root, status)
+        except Exception as exc:
+            # A round that cannot record its own end still ends, so that
+            # status.json leaves running and the owner can continue.
+            published = {k: status[k] for k in ("spec_sha256", "spec_commit") if k in status}
+            status = {**begun, **published, "state": "failed", "failed": {"runner": str(exc)}}
         bare = status.get("bare", {})
         if bare.get("state") == "completed" and bare["findings"]:
             if status.get("auto_round", 0) >= AUTO_ROUNDS:
