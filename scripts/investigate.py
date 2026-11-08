@@ -224,8 +224,8 @@ def start_round(args, root, directory, previous, words):
     text = brief_text(words, earlier_questions(directory, number), spec)
     files = visible_files(root)
     path = spec_path(root, args.name)
-    if path.is_file():
-        files[spec] = path.read_bytes()
+    # The current Spec, or an empty prepared file when the working tree has none.
+    files[spec] = path.read_bytes() if path.is_file() else b""
     commit = snapshot_commit(root, args.name, files, directory)
     round_directory = directory / f"round-{number}"
     round_directory.mkdir()
