@@ -20,10 +20,10 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
-import tomllib
 
 import check_failure_records as form
 
@@ -115,25 +115,28 @@ def validate_history(root: Path, record: dict, proof: str | None = None) -> None
             one_item(after, record)
 
 
-def declared_hooks(tree: Path, operation: str) -> list[dict]:
-    """The Claude Code hooks tree's hooks.toml declares for the operation's
-    event and tool, in declaration order."""
+def declared_hooks(tree: Path, operation: str) -> list[tuple[str, str]]:
+    """(id, command) of each Claude Code hook tree's hooks.toml declares for
+    the operation's event and tool, rendered as that commit installs them:
+    scripts and external scripts alike, with their arguments."""
     try:
         call = json.loads(operation)
     except ValueError:
         call = None
-    config = tree / "harness/config/hooks.toml"
-    if not isinstance(call, dict) or not isinstance(call.get("hook_event_name"), str) or not config.is_file():
-        return []
+    if not isinstance(call, dict) or not isinstance(call.get("hook_event_name"), str):
+        raise ValueError("a stop trial's tried.input must be the Claude Code hook input of the "
+                         "failing operation, naming its hook_event_name, so it can be replayed at tried.before")
+    import render_harness
     event, tool = call["hook_event_name"], call.get("tool_name") or ""
+    claude, _ = render_harness.render_hooks(render_harness.machine_context(repo=tree))
     hooks = []
-    for spec in tomllib.loads(config.read_text(encoding="utf-8")).get("hooks", []):
-        if "script" not in spec or event not in spec.get("claude_events", []):
-            continue
-        matcher = spec.get("matchers", {}).get(event, "")
+    for group in claude["hooks"].get(event, []):
+        matcher = group.get("matcher", "")
         if matcher not in ("", "*") and tool and not re.fullmatch(matcher, tool):
             continue
-        hooks.append(spec)
+        for hook in group["hooks"]:
+            hook_id = shlex.split(hook["command"])[0].split("=", 1)[1]
+            hooks.append((hook_id, hook["command"]))
     return hooks
 
 
@@ -144,19 +147,17 @@ def replay_before(tree: Path, record: dict, proof: str) -> list[dict]:
     happened before; a stop by any hook, related or not, refuses the trial."""
     operation = record["tried"]["input"]
     results = []
-    for spec in declared_hooks(tree, operation):
-        env = clean_env()
-        env["AGENT_HARNESS_HOOK"] = spec["id"]
+    for hook_id, command in declared_hooks(tree, operation):
         try:
-            result = subprocess.run([sys.executable, str(tree / spec["script"])], cwd=tree,
-                                    input=operation.encode("utf-8"), stdout=subprocess.PIPE,
-                                    stderr=subprocess.STDOUT, env=env, timeout=120)
+            result = subprocess.run(command, shell=True, cwd=tree, input=operation.encode("utf-8"),
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=clean_env(),
+                                    timeout=120)
         except subprocess.TimeoutExpired:
-            raise ValueError(f"hook {spec['id']} did not finish at tried.before; nothing recorded")
-        entry = dict(hook=spec["id"], exit_code=result.returncode,
+            raise ValueError(f"hook {hook_id} did not finish at tried.before; nothing recorded")
+        entry = dict(hook=hook_id, exit_code=result.returncode,
                      output=result.stdout.decode("utf-8", errors="replace"))
         if not form.lets_through(entry, proof):
-            raise ValueError(f"hook {spec['id']} stopped the operation at tried.before; "
+            raise ValueError(f"hook {hook_id} stopped the operation at tried.before; "
                              "the failure is not shown to have happened before, nothing recorded")
         results.append(entry)
     return results

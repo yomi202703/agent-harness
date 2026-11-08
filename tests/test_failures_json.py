@@ -85,14 +85,30 @@ def trial(repo):
     return run(repo, sys.executable, str(ROOT / "scripts/try_failure.py"), ID)
 
 
+# A stop trial replays the failing Claude Code operation at tried.before
+# through the hooks that commit declares (failure-auto-resolve Finished 8).
+OPERATION = json.dumps(dict(hook_event_name="PreToolUse", tool_name="Bash", tool_input=dict(command="danger")))
+
+
+def hook_config(repo, hooks="version = 1\n"):
+    """The hook declarations tried.before is replayed through, and what renders them."""
+    (repo / "harness/config").mkdir(parents=True, exist_ok=True)
+    (repo / "harness/machines").mkdir(parents=True, exist_ok=True)
+    (repo / "harness/config/hooks.toml").write_text(hooks)
+    (repo / "harness/config/surfaces.toml").write_text(
+        'version = 1\n[surfaces.claude]\nevents = ["PreToolUse"]\n[surfaces.codex]\nevents = []\n')
+    (repo / "harness/machines/default.toml").write_text('version = 1\npython = "python3"\n')
+    return commit(repo)
+
+
 def stop(repo, output=None, code=2):
-    before = git(repo, "rev-parse", "HEAD")
+    before = hook_config(repo)
     (repo / "hook.py").write_text(
         "import sys\noperation = sys.stdin.read()\n"
-        f"if operation == 'danger':\n    print({(output or marker())!r})\n    sys.exit({code})\n")
+        f"if operation == {OPERATION!r}:\n    print({(output or marker())!r})\n    sys.exit({code})\n")
     sha = commit(repo)
     r = record()
-    r.update(check="hook.py", tried=dict(kind="stop", command=["python3", "hook.py"], input="danger", commit=sha,
+    r.update(check="hook.py", tried=dict(kind="stop", command=["python3", "hook.py"], input=OPERATION, commit=sha,
                                          before=before))
     write(repo, r)
     return r
@@ -330,12 +346,12 @@ def prepare_filer(repo):
 def test_filing_during_trial_and_two_parallel_filings_keep_every_change(repo):
     prepare_filer(repo)
     ready = repo.parent / "trial-running"
+    before = hook_config(repo)
     (repo / "hook.py").write_text(
-        "import time, sys\nfrom pathlib import Path\nassert sys.stdin.read() == 'danger'\n"
+        f"import time, sys\nfrom pathlib import Path\nassert sys.stdin.read() == {OPERATION!r}\n"
         f"Path({str(ready)!r}).touch()\ntime.sleep(1)\nprint({marker()!r})\n")
     r = record()
-    before = git(repo, "rev-parse", "HEAD")
-    r.update(check="hook.py", tried=dict(kind="stop", command=["python3", "hook.py"], input="danger",
+    r.update(check="hook.py", tried=dict(kind="stop", command=["python3", "hook.py"], input=OPERATION,
                                          commit=commit(repo), before=before))
     write(repo, r)
     with subprocess.Popen([sys.executable, str(ROOT / "scripts/try_failure.py"), ID], cwd=repo,
@@ -827,15 +843,11 @@ PreToolUse = "Bash"
 
 @pytest.mark.parametrize("earlier", [0, 2])
 def test_stop_counts_only_when_every_earlier_hook_lets_the_operation_through(repo, earlier):
-    operation = json.dumps(dict(hook_event_name="PreToolUse", tool_name="Bash",
-                                tool_input=dict(command="danger")))
-    (repo / "harness/config").mkdir(parents=True)
-    (repo / "harness/config/hooks.toml").write_text(HOOKS_TOML)
     (repo / "unrelated.py").write_text(f"import sys\nsys.stdin.read()\nsys.exit({earlier})\n")
-    before = commit(repo)
+    before = hook_config(repo, HOOKS_TOML)
     (repo / "hook.py").write_text(f"import sys\nsys.stdin.read()\nprint({marker()!r})\nsys.exit(2)\n")
     r = record()
-    r.update(check="hook.py", tried=dict(kind="stop", command=["python3", "hook.py"], input=operation,
+    r.update(check="hook.py", tried=dict(kind="stop", command=["python3", "hook.py"], input=OPERATION,
                                          commit=commit(repo), before=before))
     write(repo, r)
     p = trial(repo)
