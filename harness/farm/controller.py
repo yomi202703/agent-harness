@@ -490,7 +490,8 @@ class Controller:
                     V.release(self.root, row["id"])
                 # A worker parked on the owner (its LANDING merge or an
                 # escalation) is not being worked on, but its records stay
-                # its own (Finished 5, 6, 9).
+                # its own (Finished 5, 6, 9); pass_once keeps it parked while
+                # two others are at work (slot_taken).
                 busy += row["status"] == "open"
                 at_work |= named
             elif not self.resolved_since(row["spec"], {i for i, was in listed if was != "enforced"}, by_id):
@@ -531,6 +532,19 @@ class Controller:
             at_work |= set(group)
             covered |= set(group)
 
+    def slot_taken(self, identity):
+        """Whether a failure worker parked off the two slots (its row not
+        open) must stay parked because two other workers are at work
+        (Finished 5)."""
+        if not identity or not (self.root / V.QUEUE).is_file():
+            return False
+        rows = V.rows_from(V.read_utf8(self.root / V.QUEUE))
+        row = next((r for r in rows if r["id"] == identity), {})
+        if row.get("status") == "open" or not FAILURE_SPEC_RE.fullmatch(row.get("spec") or ""):
+            return False
+        return sum(r["status"] == "open" and bool(FAILURE_SPEC_RE.fullmatch(r.get("spec") or ""))
+                   for r in rows) >= FAILURE_WORKERS
+
     def pass_once(self):
         registry = {r["lane"]: r for r in self.registry()}
         for lane, state in self.files():
@@ -539,6 +553,8 @@ class Controller:
             if registry.get(lane, {}).get("closed_at"):
                 state["state"] = "closed"
                 self.save(lane, state)
+            elif state["state"] in ("landing", "waiting") and self.slot_taken(state.get("row")):
+                continue
             elif state["state"] == "starting":
                 if session_matches(self.queue_row(state["row"])):
                     self.starting(lane, state)
