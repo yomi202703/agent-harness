@@ -1,6 +1,10 @@
 # agent-harness
 
-Facts about this machine that no command in this tree can reproduce. That is the whole scope: a rule with an enforcer belongs to the enforcer, not here (d-ah-20260807-003).
+Facts about this machine that no command in this tree can reproduce, and the first principle below. That is the whole scope: a rule with an enforcer belongs to the enforcer, not here (d-ah-20260807-003, d-ah-20261109-030817).
+
+## First principle
+
+Do not design for exceptional cases. A Spec, a tool or a check handles the normal path only; an unusual combination is left undecided and unhandled, not refused (d-ah-20261109-030817).
 
 ## This tree is the source of the global layer
 

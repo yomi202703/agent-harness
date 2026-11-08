@@ -50,7 +50,7 @@ While generating, a turn contains commentary and reasoning/tool labels. `data-ma
 
 ## Request service and graph proof
 
-The app reads through native `Request.safeGet` in its loaded `chatgpt-request-<hash>.js` module. Discovery first checks Resource Timing entries and script/link URLs. If none matches, it collects loaded script URLs from CDP `Debugger.scriptParsed` events emitted by `Debugger.enable`, then disables the debugger on that connection. Build 20770 (26.1013.40934, measured 2026-10-19) loads this module dynamically without a Resource Timing entry or modulepreload link; CDP's parsed-script inventory includes it. The combined URL set must contain exactly one matching module, which is imported in the page and checked for `Request.safeGet`. This shared reader serves graph and stream-status reads for send, reply and fetch. No bundle hash is pinned.
+The app is an rspack build (update of 2026-11-09): its chunks (`/assets/<id>.<hash>.js`, from CDP `Debugger.scriptParsed`) export only the bundler runtime, and `__webpack_require__.c` holds every loaded module's exports. Reads go through the export named `Request` with `safeGet`; the issue observer wraps the same `Request.streamPost`; the HTTP gate wraps the one export whose `httpFetch` has `fetch` and `cancel`. This shared reader serves graph and stream-status reads for send, reply and fetch. No bundle hash or module id is pinned.
 
 Page `fetch` and CDP Network do not supply conversation bodies. `GRAPH_ROUTE` and `STREAM_ROUTE` are the app's own route templates; the request uses the app's session. Diagnostic errors retain names/statuses rather than credentials or headers. Transient request failures honor backoff and Retry-After within the original deadline.
 
