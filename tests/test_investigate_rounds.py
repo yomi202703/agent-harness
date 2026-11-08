@@ -313,12 +313,39 @@ def test_an_admitted_spec_continues_and_a_hand_edit_is_refused(inv, monkeypatch,
 
 
 @pytest.mark.parametrize('tracked', [False, True])
-def test_brief_refuses_an_existing_spec_in_repository_or_head(inv, tracked):
+def test_brief_refines_an_existing_spec_under_its_own_name(inv, tracked):
+    # d-ah-20261105-124214 (f-ah-20261108-045950): /investigate on an existing
+    # Spec's name refines that Spec instead of refusing it.
     inv.spec.parent.mkdir(parents=True)
     inv.spec.write_text('# Existing\n')
     if tracked:
         inv.commit('existing Spec')
-        inv.spec.unlink()
+    status = inv.start(config={'content': '# Refined\n'})
+    assert status['state'] == 'completed', status.get('failed')
+    assert inv.calls()[0]['initial'] == '# Existing\n'
+    assert inv.git('show', status['commit'] + ':docs/specs/topic.md') == '# Existing'
+    assert inv.spec.read_text() == '# Refined\n'
+    second = inv.start(2, words=['again'], config={'content': '# Refined twice\n'})
+    assert second['state'] == 'completed', second.get('failed')
+    assert inv.calls()[1]['initial'] == '# Refined\n'
+
+
+def test_a_hand_edit_during_the_first_refining_round_is_kept(inv):
+    inv.spec.parent.mkdir(parents=True)
+    inv.spec.write_text('# Existing\n')
+    status = inv.start(config={'mode': 'race'})
+    assert status['state'] == 'failed' and 'expected state' in status['failed']['claude']
+    assert inv.spec.read_text() == 'external edit\n'
+
+
+@pytest.mark.parametrize('case', ['deleted', 'symlink'])
+def test_brief_refuses_a_spec_missing_from_the_tree_or_a_symlink(inv, case):
+    inv.spec.parent.mkdir(parents=True)
+    inv.spec.write_text('# Existing\n')
+    inv.commit('existing Spec')
+    inv.spec.unlink()
+    if case == 'symlink':
+        inv.spec.symlink_to('../../README.md')
     before = inv.files()
     refs = inv.git('for-each-ref', '--format=%(refname):%(objectname)')
     result = inv.invoke()

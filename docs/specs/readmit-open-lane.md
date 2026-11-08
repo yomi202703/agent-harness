@@ -165,8 +165,6 @@ Finished behaviour: not settled yet. What happens to an open lane and its commit
 - `scripts/todo_v3.py`
 - `skills/adopt/SKILL.md`
 - `skills/codex-ops/scripts/tests/EVIDENCE.jsonl`
-- `skills/herdr-ops/reference/ops/readers-writers.md`
-- `skills/herdr-ops/reference/ops/recipe-writer.md`
 - `skills/herdr-ops/scripts/_common.py`
 - `skills/herdr-ops/scripts/_spec.py`
 - `skills/herdr-ops/scripts/round.py`

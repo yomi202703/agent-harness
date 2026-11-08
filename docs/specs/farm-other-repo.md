@@ -175,7 +175,6 @@ The Acceptance stays the placeholder until the owner settles the approach.
 - `scripts/todo_v3.py`
 - `skills/adopt/SKILL.md`
 - `skills/codex-ops/scripts/tests/EVIDENCE.jsonl`
-- `skills/herdr-ops/reference/ops/readers-writers.md`
 - `skills/herdr-ops/scripts/_common.py`
 - `skills/herdr-ops/scripts/_spec.py`
 - `skills/herdr-ops/scripts/_worktree.py`
