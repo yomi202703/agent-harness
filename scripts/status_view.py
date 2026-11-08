@@ -393,18 +393,13 @@ def collect(root, *, now=None):
         if status in ('blocked', 'exhausted'):
             stopped('lane', status, state.get('stopped_at') or moved or reader.mtime(
                 root / f'_dev/farm/controller/{name}.json'), lane=name, row=state.get('row'))
-        stopped_history = list(history)
-        if state.get('round_dir'):
-            current = reader.path(state['round_dir']).resolve()
-            for directory in reader.glob(current.parent, '*'):
-                if directory.resolve() == current or not re.fullmatch(re.escape(name) + r'(?:-c\d+)?', directory.name):
-                    continue
-                if not directory.is_dir():
-                    continue
-                stopped_history.extend(round_records(reader, directory))
-        # Finished 2 lists rounds stopped as exhausted; a blocked stop shows
-        # through the lane's own state while it still waits.
-        for number, path, record in stopped_history:
+        # Finished 2 lists rounds stopped as exhausted; a moving lane is not
+        # stopped, and a lane that went on in LANE-cN (continue_lane) left its
+        # earlier directories' rounds behind, so only the current round_dir
+        # counts. A blocked stop shows through the lane's own state.
+        if state.get('state') in ('starting', 'running', 'landing'):
+            continue
+        for number, path, record in history:
             if record.get('stop_state') == 'exhausted':
                 stopped('round', record['stop_state'], record.get('stopped_at') or reader.mtime(path),
                         lane=name, row=state.get('row'), round=number, record=str(path))
