@@ -1,10 +1,19 @@
 {
   "skill": "adopt",
   "status": "reviewed-clear",
-  "reviewed_sha256": "9e90b28961d516ebc782dc7eff42122a12e210bc9296e0fd374edb88acc9fba1",
+  "reviewed_sha256": "166a971c17f6238bf0824c072bd06c474079e5c39223934f009c0a83bc4320ec",
   "caller_choices": [
-    "Run admission only after the owner's own /adopt NAME, and report its row or refusal unchanged.",
-    "Pass --row ID only when the investigation was started for that idea row."
+    "| When to use | Admit a completed investigation after the owner types `/adopt NAME`. |",
+    "| Owner authority | Only the owner adopts a Spec; never initiate admission on the session's judgment. |"
   ],
-  "remaining_rules": []
+  "remaining_rules": [],
+  "entrypoints": [
+    {
+      "path": "scripts/todo_v3.py",
+      "display": "\"$HOME/harness/agent-harness/scripts/todo_v3.py\"",
+      "args": [
+        "admit"
+      ]
+    }
+  ]
 }

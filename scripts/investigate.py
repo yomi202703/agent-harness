@@ -712,18 +712,26 @@ def brief(args, root):
     if directory.exists() or directory.is_symlink():
         raise Refused("investigation NAME already exists")
     path = spec_path(root, args.name)
-    if path.exists() or path.is_symlink():
-        raise Refused("the investigation Spec already exists in the repository")
-    in_head = subprocess.run(["git", "cat-file", "-e", f"HEAD:docs/specs/{args.name}.md"],
-                             cwd=root, capture_output=True)
-    if in_head.returncode == 0:
-        raise Refused("the investigation Spec already exists in HEAD")
+    # An existing Spec is refined under its own name (d-ah-20261105-124214):
+    # round 1 is given it and may publish over it only while it is unchanged.
+    previous = {}
+    if path.is_symlink():
+        raise Refused("the investigation Spec must be a regular file")
+    if path.exists():
+        if not path.is_file():
+            raise Refused("the investigation Spec must be a regular file")
+        previous["spec_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    else:
+        in_head = subprocess.run(["git", "cat-file", "-e", f"HEAD:docs/specs/{args.name}.md"],
+                                 cwd=root, capture_output=True)
+        if in_head.returncode == 0:
+            raise Refused("the investigation Spec is in HEAD but missing from the working tree")
     investigation_ref(root, args.name, "")
     given = owner_words(args, root)
     items = observations(args.observations, root)
     words = owner_words_text("", given, 1)
     directory.mkdir(parents=True, exist_ok=False)
-    return start_round(args, root, directory, {}, words, json.dumps(items, ensure_ascii=False, indent=2))
+    return start_round(args, root, directory, previous, words, json.dumps(items, ensure_ascii=False, indent=2))
 
 
 def claude_answer(text, clone, spec):
@@ -1012,8 +1020,30 @@ def wait(directory, timeout, poll=2.0):
         if status.get("state") != "running":
             return status
         if time.monotonic() >= end:
-            raise Refused(f"round {status.get('round')} is still running after {timeout:g} seconds")
+            raise Refused(f"round {status.get('round')} is still running after {timeout:g} seconds; wait again")
         time.sleep(poll)
+
+
+def print_next(root, name, status):
+    if status.get("state") not in {"completed", "failed"}:
+        return
+    report = run_path(root, name) / f"round-{status['round']}" / "report.md"
+    spec = root / status["spec"]
+    bare = status.get("bare", {})
+    if status["state"] == "failed":
+        follow = "Read the round error; pass the owner's next /investigate words to answer to retry."
+    elif bare.get("state") == "failed":
+        follow = ("Tell the owner the bare check failed " + str(BARE_ATTEMPTS) + " times in a row, "
+                  "naming bare.failed; the round cannot be admitted. Pass the owner's next "
+                  "/investigate words to answer. Say nothing of retried attempts.")
+    else:
+        remaining = bare.get("findings", 0) if bare.get("state") == "completed" else 0
+        follow = ("Show Questions for the owner unchanged; pass the next human /investigate words "
+                  "to answer, or await the owner's separate /adopt " + name + ". "
+                  "Tell the owner the round can be admitted and, in the same message, that "
+                  f"{remaining} bare-check findings remain; give the number only and relay no finding. "
+                  "Assess claims beyond source matches; looked_at is self-reported.")
+    print(f"NEXT: Read {report} and {spec} in full. {follow}", file=sys.stderr)
 
 
 def main(argv=None):
@@ -1021,26 +1051,42 @@ def main(argv=None):
     subs = parser.add_subparsers(dest="mode", required=True)
     words_help = "verbatim; default: the latest human /investigate command in the transcript"
     wait_help = "then block until the round ends, print its status and exit 1 if it failed"
-    p = subs.add_parser("brief")
+    p = subs.add_parser("brief", help="start an owner-requested disposable investigation",
+                        description="Start one investigator on a snapshot of HEAD and visible Specs. The investigator writes the Spec; the caller writes no brief or Spec. Refusals require actual transcript evidence, never manufactured words.")
     p.add_argument("--name", required=True)
     p.add_argument("--owner-words", action="append", help=words_help)
-    p.add_argument("--observations", type=Path, required=True)
-    p.add_argument("--transcript", type=Path, required=True)
-    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--observations", type=Path, required=True,
+                   help='JSON list (empty allowed): {"path": "relative file", "line": 1, "text": "literal line"} or {"argv": ["git", "log"], "expect_contains": "literal output"}. Only observations, no hypotheses or instructions. Read-only git log/show/grep/blame/ls-files/rev-parse, grep, ls, wc.')
+    p.add_argument("--transcript", type=Path, required=True, help="current session transcript with human /investigate commands")
+    p.add_argument("--dry-run", action="store_true", help="compose only; cannot continue or satisfy admission; use a fresh name for a real run")
     p.add_argument("--wait", action="store_true", help=wait_help)
-    p = subs.add_parser("verify")
+    p = subs.add_parser("verify", help="check source quotations without executing answer commands")
     p.add_argument("--answer", type=Path, required=True)
-    p = subs.add_parser("answer")
+    p = subs.add_parser("answer", help="continue after a completed or failed round",
+                        description="Start the next round with all earlier words, questions and the published Spec. Accepted even without questions; simultaneous rounds are refused. Leave the Spec to the investigator.")
     p.add_argument("--name", required=True)
     p.add_argument("--owner-words", action="append", help=words_help)
     p.add_argument("--transcript", type=Path, required=True)
     p.add_argument("--wait", action="store_true", help=wait_help)
-    p = subs.add_parser("wait", help="block until the latest round ends and print its status")
+    p = subs.add_parser("wait", help="block until the latest round ends and print its status",
+                        description=("A round whose investigator asks no question also runs a separate bare check "
+                                     "that sees only the published Spec and the repository, with web tools for "
+                                     "outside facts; the caller writes no part of its input. A failed bare check "
+                                     f"is retried by itself; only {BARE_ATTEMPTS} failed attempts in a row leave "
+                                     "the round not admittable. Findings start the next round by themselves, whose "
+                                     "investigator fixes what it can and asks the owner the rest; at most "
+                                     f"{AUTO_ROUNDS} rounds in a row start so, and the next round with no question "
+                                     "can be admitted. One round can outlast the default timeout and one "
+                                     f"/investigate can run {AUTO_ROUNDS + 1} rounds: when a wait times out "
+                                     "while a round is still running, wait again."))
     p.add_argument("--name", required=True)
     p.add_argument("--timeout", type=float, default=3600)
     p = subs.add_parser("_run", help=argparse.SUPPRESS)
     p.add_argument("--name", required=True)
     p.add_argument("--root", type=Path, required=True)
+    # argparse's SUPPRESS still prints a pseudo-action and usage choice otherwise.
+    subs.metavar = "{brief,answer,wait,verify}"
+    subs._choices_actions[:] = [action for action in subs._choices_actions if action.dest != "_run"]
     args = parser.parse_args(argv)
     try:
         if args.mode == "verify":
@@ -1056,6 +1102,8 @@ def main(argv=None):
         else:
             result = run(run_path(args.root, args.name), args.root)
         print(json.dumps(result, ensure_ascii=False))
+        if args.mode != "verify":
+            print_next(args.root if args.mode == "_run" else Path.cwd().resolve(), args.name, result)
         return int(result.get("state") == "failed")
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
         print(f"ERROR investigation refused: {exc}", file=sys.stderr)

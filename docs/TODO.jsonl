@@ -109,7 +109,7 @@
 {"id": "t-ah-20261107-043749", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "planのdropを起点に全てが自動的に処理される仕組みが欲しいな。に関してはtodoにして", "owner_date": "2026-11-07"}
 {"id": "t-ah-20261107-163346", "spec": "docs/specs/spec-bare-check.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
 {"id": "t-ah-20261107-170738", "spec": "docs/specs/status-view.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
-{"id": "t-ah-20261107-171848", "spec": "docs/specs/skill-commands.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
+{"id": "t-ah-20261107-171848", "spec": "docs/specs/skill-commands.md", "status": "waiting_owner", "p": 2, "depends_on": [], "reason": "LANDING: Land PR #15 lane 171848-1 at b4c49d68774ffe8c1cbdc0ef8864024502b0137d", "session": "cede492a-9589-4c60-9387-989009236d69"}
 {"id": "t-ah-20261107-193145", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "そもそも行で拾っているのって設計的に間違いなんじゃないの？", "owner_date": "2026-11-07"}
 {"id": "t-ah-20261107-194134", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "globについてはでも全適応で良さそうだけど", "owner_date": "2026-11-07"}
 {"id": "t-ah-20261107-202951", "spec": "docs/specs/direct-fix.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}

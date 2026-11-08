@@ -414,3 +414,7 @@ Done when items 1 to 9 hold and the acceptance passes.
 - Comparing documents across skills.
 - Changing what any script decides, apart from defaults, `--help`, NEXT lines, docstrings and the pin check in `spawn.py`.
 - How a normal round starts. The controller starts it, and the command list does not name that command.
+
+## Execution notes
+
+Implemented generated command blocks from the entrypoints in each skill's ownership record, stale-help and documentation validation, spawn pin enforcement, and investigation NEXT messages. Removed all 16 herdr-ops reference documents and their active pointers; herdr-ops-md1.md was already absent at the lane base. Updated the reviewer Spec and all three ownership fingerprints. The acceptance command passed (126 tests); the investigation suite passed (34 tests). Controlled faults made all 16 new cases fail before restoration; the six guards have RED/GREEN records in tests/EVIDENCE.jsonl. An intermediate run with temporary fixtures inside the checkout inherited repository policy and failed seven existing guards; the rerun used a recorded external temporary directory and passed. See f-ah-20261107-174045.

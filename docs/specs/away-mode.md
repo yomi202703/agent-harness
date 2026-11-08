@@ -446,7 +446,6 @@ This work starts only after `docs/specs/acceptance-rules.md` has landed and
 - `scripts/setup_repo.py`
 - `scripts/todo_v3.py`
 - `skills/chatgpt-app/scripts/agent.py`
-- `skills/herdr-ops/reference/ops/multiwait.md`
 - `skills/herdr-ops/scripts/_worker_failure.py`
 - `skills/herdr-ops/scripts/tests/EVIDENCE.jsonl`
 - `skills/herdr-ops/scripts/tests/test_guards.py`
