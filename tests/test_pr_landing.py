@@ -820,6 +820,31 @@ def test_publication_scan_reads_deleted_blobs_and_owner_home_even_if_suppressed(
     assert oid.encode() in capture.read_bytes() and b'deleted.md' in capture.read_bytes()
 
 
+def test_a_confirmed_push_scans_only_what_the_remote_lacks(repo, installation, monkeypatch):
+    # d-ah-20261108-052025 (owner 2026-11-08 「全履歴とはしない。」): after Phase 0,
+    # history the configured remote already holds is not scanned again.
+    capture = repo.parent / 'scan-records'
+    write(installation, 'skills/leak-check/leak_scan.sh',
+          '#!/bin/sh\ncp "$2" "$CAPTURE_SCAN_RECORDS"\ntr "\\0" "\\n" < "$2" | tail -1 | xargs cat >> "$CAPTURE_SCAN_RECORDS"\nexit 0\n')
+    monkeypatch.setattr(P, 'INSTALL', installation)
+    monkeypatch.setenv('CAPTURE_SCAN_RECORDS', str(capture))
+    write(repo, 'published.md', 'already on the remote\n')
+    published = commit(repo, 'Published before')
+    old = git(repo, 'rev-parse', published + ':published.md')
+    git(repo, 'update-ref', 'refs/remotes/origin/main', published)
+    confirm(repo)
+    git(repo, 'switch', '-qc', 'lane/new')
+    write(repo, 'removed.md', 'added then deleted\n')
+    added = commit(repo, 'New and unpublished')
+    removed = git(repo, 'rev-parse', added + ':removed.md')
+    git(repo, 'rm', '-q', 'removed.md')
+    commit(repo, 'Delete it again')
+    P.publication_scan(repo, ['HEAD'])
+    records = capture.read_bytes()
+    assert removed.encode() in records and b'New and unpublished' in records
+    assert old.encode() not in records and b'Published before' not in records
+
+
 def test_install_resolves_the_common_implementation_for_every_worktree(repo, installation, monkeypatch):
     old = repo.parent / 'older-lane'
     git(repo, 'worktree', 'add', '-qb', 'lane/older', str(old))
