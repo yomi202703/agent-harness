@@ -38,7 +38,8 @@ RESUMABLE = (12, 14, "blocked", "reboot", "exhausted", "terminal", "landing")
 FAILURE_SPEC = "docs/specs/failure-group-{}.md"
 FAILURE_SPEC_RE = re.compile(r"docs/specs/failure-group-(f-[a-z][a-z0-9]*-\d{8}-\d{3,})(?:-\d+)?\.md\Z")
 FAILURE_WORKERS = 2
-FAILURE_ID_RE = re.compile(r"`(f-[a-z][a-z0-9]*-\d{8}-\d{3,})`")
+# A listed id with the status it had when its worker Spec was written.
+FAILURE_LISTED_RE = re.compile(r"`(f-[a-z][a-z0-9]*-\d{8}-\d{3,})`(?: \((\w+)\))?")
 # The owner's adoption of every failure-group row, from Finished 6 of the
 # Spec that starts them; the row waits for the owner only at its merge.
 FAILURE_ADOPTION = ("docs/specs/failure-auto-resolve.md Finished 6: A worker is an ordinary lane: "
@@ -429,14 +430,18 @@ class Controller:
             if not FAILURE_SPEC_RE.fullmatch(row.get("spec") or ""):
                 continue
             blob = V.git(self.root, "show", f"HEAD:{row['spec']}", check=False)
-            named = set(FAILURE_ID_RE.findall(blob.stdout.decode())) if blob.returncode == 0 else set()
+            listed = FAILURE_LISTED_RE.findall(blob.stdout.decode()) if blob.returncode == 0 else []
+            named = {i for i, _ in listed}
             if row["status"] not in V.TERMINAL:
                 busy += 1
                 at_work |= named
-            elif not any(by_id.get(i, {}).get("status") == "enforced" for i in named):
+            elif not any(was != "enforced" and by_id.get(i, {}).get("status") == "enforced"
+                         for i, was in listed):
                 # A finished worker that resolved nothing is not restarted;
                 # one that resolved part of its group judged the rest a
                 # different failure, which gets a worker of its own (Finished 1, 2, 5).
+                # A member already enforced when the Spec was written is no
+                # resolution of this worker's.
                 covered |= named
         for group in collect.candidate_groups(records, links):
             if busy >= FAILURE_WORKERS:
