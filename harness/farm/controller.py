@@ -480,7 +480,10 @@ class Controller:
                 if row.get("hold"):
                     # An earlier pass admitted it but its release failed.
                     V.release(self.root, row["id"])
-                busy += 1
+                # A worker parked on the owner (its LANDING merge or an
+                # escalation) is not being worked on, but its records stay
+                # its own (Finished 5, 6, 9).
+                busy += row["status"] == "open"
                 at_work |= named
             elif not self.resolved_since(row["spec"], {i for i, was in listed if was != "enforced"}, by_id):
                 # A finished worker that resolved nothing is not restarted;
