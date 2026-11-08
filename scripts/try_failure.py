@@ -117,8 +117,8 @@ def validate_history(root: Path, record: dict, proof: str | None = None) -> None
 
 def declared_hooks(tree: Path, operation: str) -> list[tuple[str, str, float]]:
     """(id, command, timeout) of each Claude Code hook tree's hooks.toml declares for
-    the operation's event and tool, rendered as that commit installs them:
-    scripts and external scripts alike, with their arguments."""
+    the operation's event and tool, rendered from that hooks.toml by the current
+    renderer: scripts and external scripts alike, with their arguments."""
     try:
         call = json.loads(operation)
     except ValueError:
