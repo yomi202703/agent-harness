@@ -1,0 +1,12 @@
+# Owner 2026-11-09: 「アプリに更新入った.道具を修正するworkerで対応して」. After the ChatGPT desktop app updated, agent.py send stays `running` with its attempt `reserved`, click `no`, no issued id, and starts managed instances until --max-instances (f-ah-20261109-023838); `--effort keep` stalls the same way. This lane makes a send reach the app and settle again.
+lane = "chatgpt-app-update-1"
+owned_paths = ["skills/chatgpt-app/**"]
+on_deviation = "stop_and_report"
+forbidden_paths = ["harness/**", "contracts/**", "registry.toml", "docs/**"]
+
+[[acceptance]]
+name = "live-send"
+live = true
+# 900 s is detection only
+command = ["perl", "-e", "alarm shift; exec @ARGV or die", "900", "python3", "-c", "import json,subprocess,sys,time\nA='skills/chatgpt-app/scripts/agent.py'\nr=json.loads(subprocess.run([sys.executable,A,'send','--timeout','600','Reply with the single word PONG.'],capture_output=True,text=True,check=True).stdout)\ninv=r['invocation_id']\nwhile True:\n    d=json.loads(subprocess.run([sys.executable,A,'invocation',inv],capture_output=True,text=True).stdout,strict=False)\n    if d.get('exit_code') is not None: break\n    time.sleep(10)\nassert d['exit_code']==0 and d.get('issued_id'), d\nf=json.loads(subprocess.run([sys.executable,A,'fetch',d['issued_id']],capture_output=True,text=True,check=True).stdout)\nassert 'PONG' in f['turns'][-1]['assistant'], f\nprint('LIVE-OK')\n"]
+red_at_base = "at base the send never clicks after the app update (f-ah-20261109-023838)"
