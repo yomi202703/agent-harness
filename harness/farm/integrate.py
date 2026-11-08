@@ -1385,10 +1385,10 @@ def pr_body(repo, lane, entry, contract, record, head, config):
     """L2 body from existing records; a section without a source says so."""
     def section(title, lines, empty='No record supplies this section.'):
         return f'## {title}\n\n' + ('\n'.join(lines) if lines else empty)
-    try:
-        spec_text = (repo / contract.spec).read_text(encoding='utf-8') if contract.spec else ''
-    except OSError:
-        spec_text = ''
+    # The lane's own Spec: its Execution notes exist only at the head.
+    shown = subprocess.run(['git', '-C', str(repo), 'show', f'{head}:{contract.spec}'],
+                           capture_output=True, text=True) if contract.spec else None
+    spec_text = shown.stdout if shown and shown.returncode == 0 else ''
     decisions = sorted(set(re.findall(r'd-[a-z]+-\d{8}-\d{3,6}', spec_text)))
     base = git(repo, 'merge-base', 'refs/heads/' + config['main_branch'], head).strip()
     diffstat = git(repo, 'diff', '--stat', base, head).rstrip()

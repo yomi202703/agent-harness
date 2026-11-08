@@ -37,7 +37,12 @@ The body on stdin is the field list without the title line and without the
 the filer never looks them up: `observed=` defaults to the filing date and
 `git=` is the HEAD revision plus the worktree when there is one. The record is validated
 before any file is created, so a defective body costs no id and leaves
-nothing behind. The path of the new record is printed on stdout.
+nothing behind. The path of the new record is printed on stdout; for a
+record appended to `failures.jsonl` it is followed by ` id <record id>`.
+
+When failures.jsonl exists, failure filing appends one recorded object under
+the shared failure lock instead of creating markdown. Other repositories keep
+the markdown writer.
 
 Nothing about the ledger is assumed. The decisions root is found by walking
 up from the working directory, because repos put it in different places
@@ -52,6 +57,7 @@ from __future__ import annotations
 import argparse
 import collections
 import errno
+import json
 import os
 import re
 import subprocess
@@ -117,6 +123,15 @@ def infer_prefix(directory: Path, letter: str) -> str | None:
     record after it.
     """
     counts: collections.Counter[str] = collections.Counter()
+    if (directory / failure_checker.JSON_NAME).is_file():
+        records, problems = failure_checker.parse_json(
+            (directory / failure_checker.JSON_NAME).read_text(encoding="utf-8"), directory / failure_checker.JSON_NAME)
+        if not problems:
+            for record in records:
+                identity = record.get("id")
+                match = ID_RE.match(identity) if isinstance(identity, str) else None
+                if match:
+                    counts[match.group(1)] += 1
     for path in directory.glob("*.md"):
         if path.name in SKIP_NAMES:
             continue
@@ -241,6 +256,49 @@ def allocate(directory: Path, prefix: str, body: str, kind: str, now: datetime) 
     )
 
 
+def allocate_json(directory: Path, prefix: str, body: str, now: datetime) -> tuple[Path, str]:
+    """Append the record under the first free id; return the file and that id."""
+    path = directory / failure_checker.JSON_NAME
+    with failure_checker.failure_lock(directory):
+        contents = path.read_text(encoding="utf-8")
+        records, issues = failure_checker.parse_json(contents, path)
+        if issues:
+            raise SystemExit("cannot append to invalid failures file")
+        existing = {r.get("id") for r in records}
+        for step in range(MAX_STEPS):
+            stamp = now + timedelta(seconds=step)
+            record_id = f"{prefix}{stamp:%Y%m%d-%H%M%S}"
+            text = compose(record_id, body)
+            problems = validate("failure", record_id, text)
+            with tempfile.TemporaryDirectory(prefix="failure-body-") as tmp:
+                draft = Path(tmp) / f"{record_id}.md"
+                draft.write_text(text, encoding="utf-8")
+                parsed = failure_checker.parse_record(draft)[0].fields
+            record = dict(parsed, status="recorded")
+            problems.extend(failure_checker.record_shape(record))
+            # Filing only writes the original fields, never trial metadata.
+            if set(parsed) != set(failure_checker.FIELDS):
+                problems.append("failure body must hold only the five original fields without id")
+            if problems:
+                raise SystemExit("record is not valid; no id was taken and nothing was written:\n" + "\n".join(problems))
+            if record_id in existing:
+                continue
+            claims = claim_dir(directory)
+            if claims is not None:
+                try:
+                    os.close(os.open(claims / record_id, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644))
+                except FileExistsError:
+                    continue
+            with path.open("a", encoding="utf-8") as stream:
+                if contents and not contents.endswith("\n"):
+                    stream.write("\n")
+                stream.write(json.dumps(record, ensure_ascii=False) + "\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+            return path, record_id
+    raise SystemExit(f"no free id within {MAX_STEPS}s")
+
+
 def git_locator(start: Path) -> str:
     """`<short sha>` plus `@<worktree name>` when the tree is a linked worktree,
     or UNKNOWN outside git. Captured, not asked for: the filer's answer to
@@ -351,8 +409,12 @@ def main(argv: list[str] | None = None) -> int:
     elif args.observed or args.run:
         raise SystemExit("--observed and --run belong to the failure kind")
 
-    path = allocate(directory, prefix, body, args.kind, datetime.now())
-    print(path)
+    if args.kind == "failure" and (directory / failure_checker.JSON_NAME).is_file():
+        # The shared file does not name the record, so the id is printed with it.
+        path, record_id = allocate_json(directory, prefix, body, datetime.now())
+        print(f"{path} id {record_id}")
+    else:
+        print(allocate(directory, prefix, body, args.kind, datetime.now()))
     return 0
 
 
