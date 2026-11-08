@@ -1460,6 +1460,19 @@ def holding_lanes(rows, specs, lanes, replaced, identity):
                 replaced)}]
 
 
+def unclosed_by_readmission(root: Path, path: str, identity: str, lanes):
+    """Holding lanes opened before the row's last Readmit commit of its Spec.
+
+    That commit closes them only after it lands, so a close refused then leaves
+    them open; rerunning the same /adopt finishes those closes."""
+    last = git(root, "log", "-1", "--format=%H", "-F", f"--grep=Readmit {identity}: ",
+               "HEAD", "--", path, check=False)
+    commit = last.stdout.decode().strip() if not last.returncode else ""
+    return [lane for lane in lanes if commit and git(
+        root, "merge-base", "--is-ancestor", commit, lane.get("base_commit") or "",
+        check=False).returncode]
+
+
 def close_for_readmission(root: Path, lane: str, *, check: bool):
     """Close a lane the owner's /adopt readmits a Spec over, or only check it can be.
 
@@ -1477,7 +1490,8 @@ def close_for_readmission(root: Path, lane: str, *, check: bool):
         raise V3Error(f"lane {lane} cannot be closed for readmission; "
                       + ("nothing written" if check else
                          "the readmission is committed, and the lane's close may be "
-                         "partly done (see close-lane above)") + f": {reason}")
+                         "partly done (see close-lane above); rerun the same admit to "
+                         "finish the close") + f": {reason}")
     print(result.stdout, end="", file=sys.stderr)
 
 
@@ -2353,9 +2367,10 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
             # The owner's /adopt is the word for closing the lane that holds
             # the row: the readmission closes it, then a fresh lane opens from
             # main on the readmitted Spec. The lane is closed, not extended.
-            closing = (holding_lanes(rows, specs, active_contracts(root),
-                                     replacement_holds(root, rows, specs), existing["id"])
-                       if parent or prepared != original else [])
+            holding = holding_lanes(rows, specs, active_contracts(root),
+                                    replacement_holds(root, rows, specs), existing["id"])
+            closing = (holding if parent or prepared != original
+                       else unclosed_by_readmission(root, path, existing["id"], holding))
             for lane in closing:
                 close_for_readmission(root, lane["lane"], check=True)
             records, withdrawn, reopened = input_records(root), [], False
