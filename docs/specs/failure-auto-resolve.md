@@ -269,3 +269,11 @@ Derived by `scripts/todo_v3.py admit`.
 
 Owned paths re-derived on readmission: Main agents work each record-only failure through to a resolution
 
+
+Implemented in lane 161110-1 (worker c29c5ac7):
+- Links: `docs/failures/relations.jsonl` (`subject`, `type` = `same-failure`, `object`, `provenance`), written by `scripts/new_decision.py failure-link`; union merge in `.gitattributes`; staged guard compares committed lines as a multiset, so appends anywhere pass.
+- Group proof: one trial's `check`/`tried`/`prevented` are copied to every member; the validator accepts a proof carrying any group member's marker and runs each distinct trial once.
+- `stop` now requires `tried.before`; `prevented.before` lists each declared hook's `hook`, `exit_code`, `output`. "Lets through" follows Claude Code: not exit 2, no deny/block JSON answer, no marker. Hooks are chosen by `hook_event_name`/`tool_name` in `input`; `external_script` hooks are not replayed.
+- Candidates: `collect.py groups` joins links and premise-shape overlap (word Jaccard >= 0.4, backticked spans as one placeholder); on the 325 current records this gives 314 groups, 9 with several records.
+- Controller: `failure_workers()` runs in each pass before ready rows; it writes `docs/specs/failure-group-<id>.md`, admits it with `--hold` and releases it (the owner's adoption words quote this Spec's Finished 6). A group is skipped when a recorded member is named by a non-terminal worker Spec, or when every recorded member was named by any worker Spec. So a record a worker judged a different failure is not restarted automatically.
+- Owner notice for a reopened `enforced` record (Finished 4) goes through the worker's report and Execution notes, which its PR carries; no new notice channel was added.
