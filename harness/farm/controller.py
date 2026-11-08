@@ -546,7 +546,10 @@ class Controller:
         row = next((r for r in rows if r["id"] == identity), {})
         if row.get("status") == "open" or not FAILURE_SPEC_RE.fullmatch(row.get("spec") or ""):
             return False
-        return sum(r["status"] == "open" and bool(FAILURE_SPEC_RE.fullmatch(r.get("spec") or ""))
+        # A worker this pass already sent back takes a slot before its driver
+        # reopens the row.
+        return sum((r["status"] == "open" or r["id"] in self.resumed)
+                   and bool(FAILURE_SPEC_RE.fullmatch(r.get("spec") or ""))
                    for r in rows) >= FAILURE_WORKERS
 
     def pass_once(self):
