@@ -583,16 +583,6 @@ def derived_owned_paths(root: Path, text: str) -> list[str]:
     return sorted(owned)
 
 
-def validate_owned_paths(root: Path, patterns: list[str], scope: str):
-    tracked = tracked_files(root)
-    created = {literal_glob(p) for p in created_paths(scope, tracked, checkout_names(root))}
-    matcher = farm_modules()[0]
-    for pattern in patterns:
-        if pattern not in created and not any(matcher.matches(name, [pattern]) for name in tracked):
-            raise V3Error(f"Owned path {pattern!r} matches no tracked file; "
-                          "Scope must explicitly name an untracked file to create")
-
-
 @dataclass(frozen=True)
 class Spec:
     path: str
@@ -2279,7 +2269,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         return {PurePosixPath(name).as_posix() for name in bullets}
     # Readmission may narrow the list the last admission wrote, or a migrated
     # one (sections 2.3, 2.6); any other bullet, committed by hand included,
-    # must be named in Scope.
+    # is kept as written (d-ah-20261109-190250).
     derived_before = set()
     if registered:
         last = git(root, "log", "-1", "--format=%H", "-F", f"--grep=Admit {path} as ",
@@ -2290,16 +2280,12 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         if commit or sections(before).get("Scope") == MIGRATED_SCOPE:
             derived_before = listed(before)
     if hand_written := listed(original) - derived_before:
-        dropped = sorted(hand_written - {*paths, *map(literal_glob, paths)})
-        if dropped:
-            raise V3Error("Owned paths missing from the derived list: " + ", ".join(dropped)
-                          + "; name each path in Scope")
-    if underived:
+        paths = [*paths, *sorted(hand_written - {*paths, *map(literal_glob, paths)})]
+    if underived and not paths:
         raise underived
     # The default is prepared in memory; only the allocated id is published.
     prepared = execution_header(original, paths=paths)
     spec = read_spec(root, path, {path: prepared})
-    validate_owned_paths(root, spec.owned_paths, ownership_scope(prepared))
     queue = root / QUEUE
     with queue_lock(root):
         before = read_utf8(queue)
@@ -2641,7 +2627,6 @@ def main(argv=None):
                     row = next((r for r in rows if r["spec"] == args.spec), None)
                     check_next_step(parent, rows, row["id"] if row else None)
                     check_replaces(replacement, rows, row["id"] if row else None)
-                validate_owned_paths(root, spec.owned_paths, ownership_scope(spec.text))
                 print(f"SPEC-OK {args.spec}")
             else:
                 queue = args.queue.resolve() if args.queue else root / QUEUE
