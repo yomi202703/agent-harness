@@ -9,7 +9,11 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from harness.supervisor.supervisor import queue_home, rpc, submit
+try:
+    # A broken Supervisor import leaves the hook silent and fail-open.
+    from harness.supervisor.supervisor import Refused, queue_home, rpc, submit
+except Exception:
+    Refused = queue_home = rpc = submit = None
 
 
 def queue_root(directory):
@@ -23,6 +27,8 @@ def queue_root(directory):
 
 
 def main():
+    if rpc is None:
+        return 0
     try:
         payload = json.load(sys.stdin)
         event = payload.get('hook_event_name', 'UserPromptSubmit')
@@ -36,13 +42,17 @@ def main():
                           payload.get('prompt_id') or payload.get('turn_id') or uuid.uuid4().hex))
         result = rpc(dict(op='backup', repository=str(root), event_id=identity))
         if result.get('text'):
-            # Codex refuses any field its hook output schema does not name, so
-            # the attempt goes beside the unchanged text, inside the context.
-            context = result['text'] + '\n\n(Supervisor attempt ' + str(result['attempt']) + ')'
-            print(json.dumps({'hookSpecificOutput': {'hookEventName': event,
-                'additionalContext': context}}), flush=True)
+            # The hand-off text goes unchanged, as on every route; the attempt
+            # goes in systemMessage, a field both runtimes' hook output names.
+            print(json.dumps({'systemMessage': 'Supervisor attempt ' + str(result['attempt']),
+                'hookSpecificOutput': {'hookEventName': event,
+                'additionalContext': result['text']}}), flush=True)
             submit(dict(op='printed', attempt=result['attempt']))
     except Exception as error:
+        if Refused is not None and isinstance(error, Refused):
+            # The Supervisor answered and refused this caller (an unidentified
+            # session); the backup itself is usable, so no fault is recorded.
+            return 0
         # No output is claimed as delivered, and no session is blocked.
         try:
             submit(dict(op='backup_unavailable', reason=str(error)))
