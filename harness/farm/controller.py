@@ -972,7 +972,8 @@ class Controller:
         # It neither consumes another session's notices nor confirms stdout.
         caller_identity()  # Refuse before waiting when there is no live binding.
         while True:
-            result = rpc(dict(op="backup", repository=str(self.root), event_id=uuid.uuid4().hex))
+            result = rpc(dict(op="backup", repository=str(self.root), event_id=uuid.uuid4().hex,
+                              fresh=True))
             if result.get("text"):
                 print(result["text"], flush=True)
                 rpc(dict(op="printed", attempt=result["attempt"]))
