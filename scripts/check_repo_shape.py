@@ -31,6 +31,10 @@ it is the one drawn entry not checked by name. `_dev/explore/` holds disposable
 exploration and never lands (d-ah-20261014-120258, superseded by d-ah-20261014-133351), so git must ignore it and
 nothing may be tracked under it; it may be absent when ignored. Farm data
 requires `contracts/` and its `lanes.jsonl` registry (d-ah-20261015-132529).
+A tree keeping one file per record (docs/specs/local-main-pr-only.md item 2)
+holds `docs/rows/` in place of `docs/TODO.jsonl` and `docs/lanes/opened/` in
+place of `contracts/lanes.jsonl`, and its record directories are named docs
+paths.
 Every repository's .gitignore starts with
 the block in harness/global/gitignore.common (d-ah-20261014-140538).
 
@@ -58,7 +62,7 @@ ENV_EXAMPLE = ".env.example"
 GITIGNORE = ".gitignore"
 ORIENTATION = ("README.md", "AGENTS.md")
 # The ledger and the queue are what the drafts directory used to carry.
-GOVERNANCE = ("docs/TODO.jsonl", "docs/decisions")
+GOVERNANCE = ("docs/TODO.jsonl", "docs/rows", "docs/decisions")
 DEV = "_dev"
 FROZEN = "_dev/archive/"
 # `data/` first: the drawn shape names it, and the owner withdrew the 2026-07-10
@@ -85,6 +89,15 @@ REQUIRED = (
     "_dev/", "_dev/plan/", "_dev/archive/", "_dev/explore/",
     "tests/", "tests/EVIDENCE.jsonl",
 )
+# A tree that keeps one file per record (docs/specs/local-main-pr-only.md
+# item 2) holds these directories in place of the drawn shared files.
+RECORD_STORES = {"docs/TODO.jsonl": "docs/rows", "contracts/lanes.jsonl": "docs/lanes/opened"}
+RECORD_DIRS = frozenset((
+    "docs/rows", "docs/human-input/items", "docs/human-input/answers",
+    "docs/human-input/withdrawals", "docs/lanes/opened", "docs/lanes/closed",
+    "docs/failures/records", "docs/failures/status", "docs/failures/links",
+    "docs/failures/events",
+))
 EXPLORE = "_dev/explore"
 DOCS_FILES = frozenset((
     "docs/TODO.jsonl", "docs/TODO.done.jsonl", "docs/TODO.policy.json",
@@ -230,6 +243,8 @@ def missing_entries(root: Path) -> list[str]:
                 and (ignores_contents(root, entry.rstrip("/")) if entry.endswith("/")
                      else is_ignored(root, entry))):
             continue
+        if not present and entry in RECORD_STORES and (root / RECORD_STORES[entry]).is_dir():
+            continue
         if not present:
             out.append(entry)
     return out
@@ -315,7 +330,8 @@ def docs_shape_violations(root: Path) -> list[str]:
         if not path:
             continue
         parent = path.rsplit("/", 1)[0]
-        if path in DOCS_FILES or parent in DOCS_FILE_PARENTS:
+        if path in DOCS_FILES or parent in DOCS_FILE_PARENTS or (
+                parent in RECORD_DIRS and path.endswith(".json")):
             continue
         if parent == DOCS_SPECS and path.endswith(DOCS_SPEC_SUFFIX):
             continue

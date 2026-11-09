@@ -87,15 +87,13 @@ def _read_tree(git, commit):
             return [s for v in value for s in strings(v)]
         return []
 
-    queue = sources.get("docs/TODO.jsonl")
-    if queue:
-        decoded = []
-        for line in queue[0].splitlines():
+    # A row's state record is JSON: its strings are quotable as decoded.
+    for path, passage in list(sources.items()):
+        if path.startswith("docs/rows/") and path.endswith(".json"):
             try:
-                decoded += strings(json.loads(line))
+                sources[path] = passage + strings(json.loads(passage[0]))
             except ValueError:
                 pass
-        sources["docs/TODO.jsonl"] = queue + decoded
     return sources
 
 

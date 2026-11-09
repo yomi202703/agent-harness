@@ -906,7 +906,7 @@ def stale_inputs(root: Path) -> list[dict]:
     return stale
 
 
-def close_landing_inputs(root: Path, identity: str, commit: str) -> list[str]:
+def close_landing_inputs(root: Path, identity: str, commit: str, *, here=False) -> list[str]:
     """Withdraw every pending LANDING request for a reconciled row.
 
     No LANDING request is written any more (the lane's PR is the landing
@@ -923,7 +923,9 @@ def close_landing_inputs(root: Path, identity: str, commit: str) -> list[str]:
         rows, _ = load(root)
         before = snapshot(rows)
         for item in closed:
-            write_input(root, records.INPUT_WITHDRAWALS, dict(
+            # `here`: the farm's checkout building a lane's record commit,
+            # whose withdrawal goes into that commit, not the main checkout.
+            (records.write if here else write_input)(root, records.INPUT_WITHDRAWALS, dict(
                 input=item["id"], closed_at=datetime.now().astimezone().isoformat(),
                 withdrawn=f"{identity} reconciled at {commit}"))
             item.update(status="withdrawn")
@@ -1262,8 +1264,8 @@ def contract_for(root: Path, identity: str, lane: str, *, committed=True) -> str
     # new record must be within its lane (f-ah-20261026-190134).
     if not farm_modules()[0].matches(FAILURE_RECORDS, owned):
         owned.append(FAILURE_RECORDS)
-    if not farm_modules()[0].matches("docs/failures/failures.jsonl", owned):
-        owned.append("docs/failures/failures.jsonl")
+    if not farm_modules()[0].matches(f"{records.FAILURE_RECORDS}/**", owned):
+        owned.append(f"{records.FAILURE_RECORDS}/**")
     forbidden = ["contracts/**"]
     if not farm_modules()[0].matches("registry.toml", owned):
         forbidden.append("registry.toml")

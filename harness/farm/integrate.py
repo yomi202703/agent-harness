@@ -64,8 +64,13 @@ Exit codes:
   9  with a configured GitHub main: the lane's PR is not merged yet
 
 With a configured GitHub main, landing is the owner's merge of the lane's PR
-on GitHub. Run without --check-only, this script then finishes the lane: it
-brings local main to GitHub's main, reconciles the row and closes the lane.
+on GitHub. The row's reconciliation and the lane's close record are already
+in that PR: `publish_ready` builds them, at each push, into a record commit
+whose only parent is the judged head (docs/specs/local-main-pr-only.md item
+4). Run without --check-only, this script then finishes the lane: it
+fast-forwards local main to GitHub's main and removes the lane's worktree and
+branch, committing nothing (item 6); when local main cannot fast-forward it
+stops (exit 6) and changes nothing.
 
 In a repository configured by `.agent-harness.json`, every judgement against
 main uses the configured remote's main as fetched for that judgement
@@ -151,6 +156,44 @@ def commits_with_paths(repo: Path, base: str, head: str
     return out
 
 
+def lane_own_files(repo: Path, lane: str, entry) -> list[str]:
+    """The lane's contract and open record file, as repository paths."""
+    records = _records()
+    home = records.main_checkout(repo)
+    own = [entry.contract]
+    found = records.lane_open_record(home, lane)
+    if found is not None:
+        own.append(found.relative_to(home).as_posix())
+    return own
+
+
+def own_file_issues(repo: Path, entry, head: str, own: list[str]) -> list[str]:
+    """Each of the lane's own files that differs at head from the open commit."""
+    added = git(repo, "log", "--format=%H", "--diff-filter=A",
+                f"{entry.base_commit}..{head}", "--", own[-1]).split()
+    if len(own) < 2 or not added:
+        return []  # a lane opened before its files were committed on its branch
+    opened = added[-1]
+    issues = []
+    for path in own:
+        then = subprocess.run(("git", "-C", str(repo), "rev-parse", "--verify", "-q", f"{opened}:{path}"),
+                              capture_output=True, text=True).stdout.strip()
+        now = subprocess.run(("git", "-C", str(repo), "rev-parse", "--verify", "-q", f"{head}:{path}"),
+                             capture_output=True, text=True).stdout.strip()
+        if then != now:
+            issues.append(f"{path}: the lane's own file differs at {head[:12]} from what its open "
+                          f"commit {opened[:12]} wrote")
+    return issues
+
+
+def _records():
+    scripts = str(HERE.parents[1] / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import records
+    return records
+
+
 def gather_issues(repo: Path, lane: str, main: str | None = None
                   ) -> tuple[list[str], str | None]:
     """Return (issues, head commit). Head is None when it could not be resolved.
@@ -228,9 +271,14 @@ def gather_issues(repo: Path, lane: str, main: str | None = None
     if joined.returncode == 0 and _is_ancestor(repo, base, joined.stdout.strip()):
         base = joined.stdout.strip()
 
-    # (c) the diff sits inside the contract
+    # (c) the diff sits inside the contract. The lane's own contract and open
+    # record, which open_lane.py committed on the lane branch, are the farm's,
+    # not the worker's change: they are judged against the open commit
+    # instead (local-main-pr-only item 4).
+    own = lane_own_files(repo, lane, entry)
     changed = [p for p in git(repo, "diff", "--name-only",
-                              f"{base}..{head}").split("\n") if p]
+                              f"{base}..{head}").split("\n") if p and p not in own]
+    issues.extend(f"(c) {line}" for line in own_file_issues(repo, entry, head, own))
     issues.extend(f"(c) {line}" for line in scope_mod.check_scope(
         changed, contract.owned_paths, contract.forbidden_paths))
     try:
@@ -240,7 +288,8 @@ def gather_issues(repo: Path, lane: str, main: str | None = None
 
     # (f) every fix commit carries a test change
     issues.extend(f"(f) {line}" for line in fixgate_mod.check_fix_commits(
-        commits_with_paths(repo, base, head), contract.test_paths))
+        [(sha, subject, [p for p in paths if p not in own])
+         for sha, subject, paths in commits_with_paths(repo, base, head)], contract.test_paths))
 
     return issues, head
 
@@ -1062,12 +1111,103 @@ def save_pr_journal(path, data):
 
 
 def fast_forward_remote(repo, remote):
-    git(repo, 'merge', '--ff-only', remote)
+    """Fast-forward local main to `remote` (local-main-pr-only item 6).
+
+    A record file the fast-forward adds may already be in the main checkout,
+    untracked, because it was written there; one with the same content is
+    removed first so the committed file takes its place. Returns the
+    problems; on any, nothing is changed.
+    """
+    branch = subprocess.run(("git", "-C", str(repo), "symbolic-ref", "-q", "HEAD"),
+                            capture_output=True, text=True).stdout.strip()
+    if branch != repo_policy().main_ref(repo):
+        return [f"{repo} is not on main ({branch or 'detached'}); local main was not fast-forwarded"]
+    current = main_head(repo)
+    if current == remote:
+        return []
+    if not _is_ancestor(repo, current, remote):
+        return [f"local main {current[:12]} cannot fast-forward to {remote[:12]}: it holds "
+                "commits GitHub's main lacks; nothing was changed"]
+    added = [p for p in git(repo, "diff", "--name-only", "-z", "--diff-filter=A",
+                            current, remote).split("\0") if p]
+    present = [p for p in added if (repo / p).is_file() and not (repo / p).is_symlink()]
+    equal, differing = [], []
+    if present:
+        local = subprocess.run(("git", "-C", str(repo), "hash-object", "--no-filters", "--stdin-paths"),
+                               input="".join(f"{p}\n" for p in present), capture_output=True,
+                               text=True, check=True).stdout.split()
+        listed = {}
+        for entry in git(repo, "ls-tree", "-z", remote, "--", *present).split("\0"):
+            if entry:
+                meta, name = entry.split("\t", 1)
+                listed[name] = meta.split()[2]
+        for path, blob in zip(present, local):
+            (equal if listed.get(path) == blob else differing).append(path)
+    if differing:
+        return [f"{path}: untracked in the main checkout and different from the file "
+                f"{remote[:12]} adds; nothing was changed" for path in differing]
+    kept = {path: (repo / path).read_bytes() for path in equal}
+    for path in equal:
+        (repo / path).unlink()
+    result = subprocess.run(("git", "-C", str(repo), "merge", "--ff-only", "-q", remote),
+                            capture_output=True, text=True)
+    if result.returncode:
+        for path, data in kept.items():
+            if not (repo / path).exists():
+                (repo / path).write_bytes(data)
+        return [f"git merge --ff-only {remote[:12]}: {(result.stderr or result.stdout).strip()}"]
+    return []
+
+
+def closed_by(repo, old, new):
+    """Lanes whose close record the commits old..new brought in."""
+    records = _records()
+    lanes = []
+    for path in git(repo, "diff", "--name-only", "-z", "--diff-filter=A", old, new,
+                    "--", records.LANES_CLOSED).split("\0"):
+        if path:
+            lane = json.loads(git(repo, "show", f"{new}:{path}")).get("lane")
+            if isinstance(lane, str) and lane not in lanes:
+                lanes.append(lane)
+    return lanes
+
+
+def remove_closed(repo, lanes):
+    """Remove the worktree and branch of each closed lane still holding them,
+    committing nothing (`close_lane.py --after-merge`); returns the failures."""
+    registry = _load("registry")
+    failed = []
+    for lane in lanes:
+        try:
+            entry = registry.find(registry.registry_path(repo), lane)
+        except registry.RegistryError:
+            continue
+        branch = subprocess.run(("git", "-C", str(repo), "rev-parse", "--verify", "-q",
+                                 f"refs/heads/lane/{lane}"), capture_output=True).returncode == 0
+        if not entry.closed_at or not (branch or registry.worktree_path(entry).exists()):
+            continue
+        argv = [sys.executable, str(HERE / "close_lane.py"), lane, "--repo", str(repo), "--after-merge"]
+        sys.stdout.flush()
+        if subprocess.run(argv).returncode:
+            failed.append(f"{lane}: {shlex.join(argv)}")
+    return failed
+
+
+def follow_remote(repo, config, also=()):
+    """Fetch GitHub's main, fast-forward local main to it and remove the lanes
+    it closed; returns the problems (local-main-pr-only item 6)."""
+    remote = fetch_main(repo, config)
+    old = main_head(repo)
+    problems = fast_forward_remote(repo, remote)
+    if problems:
+        return problems
+    lanes = closed_by(repo, old, remote)
+    return remove_closed(repo, [*lanes, *(lane for lane in also if lane not in lanes)])
 
 
 def finish_merged(repo, lane, args):
-    """Finish a lane whose PR the owner merged on GitHub: bring local main to
-    GitHub's main, reconcile the row and close the lane."""
+    """Finish a lane whose PR the owner merged on GitHub: fast-forward local
+    main to GitHub's main and remove the lane, committing nothing."""
     try:
         config = repo_policy().settings(repo, required=True)
         number = json.loads(pr_journal(repo, lane).read_text())['number']
@@ -1078,18 +1218,19 @@ def finish_merged(repo, lane, args):
             print(f'integrate: PR #{number} for {lane} is not merged; the owner merges it on GitHub',
                   file=sys.stderr)
             return EXIT_UNMERGED
-        remote = fetch_main(repo, config)
-        if _is_ancestor(repo, main_head(repo), remote):
-            fast_forward_remote(repo, remote)
-        else:
-            # Local main holds records GitHub's main does not have yet.
-            git(repo, 'merge', '--no-edit', remote)
-        args.outcome = args.outcome or 'DONE'
-        args.note = args.note or f'Landed PR #{number} for {lane} at {head}'
+        problems = follow_remote(repo, config, also=[lane])
     except (ValueError, OSError, KeyError, subprocess.SubprocessError, SystemExit) as exc:
         print(f'integrate: {lane} was not finished: {exc}', file=sys.stderr)
         return EXIT_REFUSED
-    return after_merge(repo, lane, head, args, pr['merge_commit_sha'])
+    if problems:
+        print(f'integrate: {lane} was not finished:', file=sys.stderr)
+        for line in problems:
+            print(f'  {line}', file=sys.stderr)
+        return EXIT_UNCLOSED
+    print(f'integrate: {lane} PR #{number} merged; local main is at GitHub\'s main and the lane is removed')
+    return EXIT_READY
+
+
 
 
 def publication_ready(repo, config, head):
@@ -1128,7 +1269,7 @@ def pr_body(repo, lane, entry, contract, record, head, config):
     diffstat = git(repo, 'diff', '--stat', base, head).rstrip()
     findings = [f.get('finding', '') if isinstance(f, dict) else str(f) for f in record.get('findings', [])]
     try:
-        rows = {r.get('id'): r for r in map(json.loads, (repo / 'docs/TODO.jsonl').read_text().splitlines())}
+        rows = {r.get('id'): r for r in _records().current_rows(repo)}
     except (OSError, ValueError, AttributeError):
         rows = {}
     row = rows.get(contract.row_id)
@@ -1178,6 +1319,72 @@ def publish_ready(repo, lane, record):
         raise ValueError(f'PR readiness stopped: {exc}') from exc
 
 
+def lane_input_files(home, lane):
+    """The lane's escalations and their answers and withdrawals in the main
+    checkout, as repository paths; they go into the lane's PR (item 4)."""
+    records = _records()
+    items = {r.get("id") for _, r in records.listing(home, records.INPUT_ITEMS) if r.get("lane") == lane}
+    found = []
+    for directory, field in ((records.INPUT_ITEMS, "id"), (records.INPUT_ANSWERS, "input"),
+                             (records.INPUT_WITHDRAWALS, "input")):
+        found += [f"{directory}/{identity}.json" for identity, r in records.listing(home, directory)
+                  if r.get(field) in items]
+    return found
+
+
+def record_commit(repo, lane, entry, contract, head, remote, outcome):
+    """Build the lane's record commit, whose only parent is the judged head
+    (local-main-pr-only item 4); returns its id.
+
+    It is built in a temporary detached checkout of the judged head, which is
+    removed afterwards, so neither the main checkout nor the lane's worktree
+    changes. GitHub main's records that the judged head lacks are put there
+    for `preflight` to judge the outcome against, and left out of the commit.
+    The repository's common check runs at the record commit; when it fails,
+    a ValueError names it and nothing is pushed.
+    """
+    records = _records()
+    spec = _load("spec")
+    registry = _load("registry")
+    home = records.main_checkout(repo)
+    scratch = Path(tempfile.mkdtemp(prefix=f"farm-records-{lane}-"))
+    tree = scratch / "tree"
+    git(repo, "worktree", "add", "--detach", "-q", str(tree), head)
+    try:
+        overlay = [p for p in git(repo, "diff", "--name-only", "-z", "--diff-filter=A", head, remote,
+                                  "--", *records.ALL_DIRS).split("\0") if p and not (tree / p).exists()]
+        for path in overlay:
+            (tree / path).parent.mkdir(parents=True, exist_ok=True)
+            (tree / path).write_bytes(subprocess.run(("git", "-C", str(repo), "show", f"{remote}:{path}"),
+                                                     capture_output=True, check=True).stdout)
+        for path in lane_input_files(home, lane):
+            if not (tree / path).exists():
+                (tree / path).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(home / path, tree / path)
+        if spec.binding(tree, contract, entry) is not None:
+            spec.preflight(tree, contract, entry, head, outcome, judged=head)
+            spec.finish(tree, contract, entry, head, outcome, lane=lane)
+        registry.close(tree, lane, _now())
+        for path in overlay:
+            (tree / path).unlink()
+        git(tree, "add", "-A", "--", ".")
+        written = git(tree, "write-tree").strip()
+        commit = git(repo, "commit-tree", written, "-p", head,
+                     "-m", f"farm: records of lane {lane} at {head}").strip()
+        git(tree, "checkout", "-q", "--detach", commit)
+        checked = subprocess.run((sys.executable, "scripts/check.py"), cwd=tree,
+                                 capture_output=True, text=True)
+        if checked.returncode:
+            tail = "\n".join((checked.stdout + checked.stderr).strip().splitlines()[-20:])
+            raise ValueError(f"the common check fails at the record commit {commit[:12]}; "
+                             f"nothing is pushed:\n{tail}")
+        return commit
+    finally:
+        subprocess.run(("git", "-C", str(repo), "worktree", "remove", "--force", str(tree)),
+                       capture_output=True)
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
 def _publish_ready(repo, lane, record):
     policy = repo_policy()
     config = policy.settings(repo, required=True)
@@ -1206,6 +1413,18 @@ def _publish_ready(repo, lane, record):
     registry = _load('registry')
     entry = registry.find(registry.registry_path(repo), lane)
     contract = _load('contract').load(repo / entry.contract)
+    # The outcome the record commit reconciles: the controller's when given,
+    # otherwise DONE with a note naming the lane and the judged head.
+    outcome = argparse.Namespace(
+        outcome=record.get('outcome') or 'DONE',
+        note=record.get('note') or f'Landed lane {lane} at judged head {head}',
+        target=record.get('target'), remainder_spec=record.get('remainder_spec'))
+    remote = fetch_main(repo, config)
+    pr_head = record_commit(repo, lane, entry, contract, head, remote, outcome)
+    combined = build_candidate(repo, lane, remote, pr_head)
+    if isinstance(combined, str):
+        combine_refused(repo, lane, combined)
+        return None
     body = pr_body(repo, lane, entry, contract, record, head, config)
     prs = gh_read(repo, 'api', '--method', 'GET', f"repos/{config['repository']}/pulls",
                   '-f', 'state=open', '-f', f"head={config['repository'].split('/')[0]}:{branch}",
@@ -1213,13 +1432,21 @@ def _publish_ready(repo, lane, record):
     if len(prs) > 1:
         raise ValueError('multiple open PRs for the ready lane')
     pr = prs[0] if prs else None
-    policy.publication_scan(repo, [head])
-    git(repo, 'push', config['remote'], f'{head}:refs/heads/{branch}')
+    path = pr_journal(repo, lane)
+    old = json.loads(path.read_text()) if path.exists() else {}
+    # The lease is the PR head this farm last pushed; a branch never pushed
+    # must not exist on GitHub yet.
+    lease = old.get('pr_head', old.get('head', '')) if old.get('lane') == lane else ''
+    policy.publication_scan(repo, [pr_head])
+    git(repo, 'push', f'--force-with-lease=refs/heads/{branch}:{lease}', config['remote'],
+        f'{pr_head}:refs/heads/{branch}')
+    save_pr_journal(path, {**old, 'lane': lane, 'pr_head': pr_head, 'judged': head})
     # Recheck the remote branch before attaching a result or opening the PR.
-    if git(repo, 'ls-remote', '--exit-code', config['remote'], 'refs/heads/' + branch).split()[0] != head:
-        raise ValueError('pushed head differs from checked head')
-    gh_json(repo, 'api', f"repos/{config['repository']}/statuses/{head}", '-f', 'state=success',
-            '-f', 'context=farm/acceptance', '-f', 'description=Farm review and acceptance passed')
+    if git(repo, 'ls-remote', '--exit-code', config['remote'], 'refs/heads/' + branch).split()[0] != pr_head:
+        raise ValueError('pushed head differs from the record commit')
+    gh_json(repo, 'api', f"repos/{config['repository']}/statuses/{pr_head}", '-f', 'state=success',
+            '-f', 'context=farm/acceptance',
+            '-f', f'description=Farm review and acceptance passed at judged head {head[:12]}')
     if pr is None:
         pr = gh_json(repo, 'api', f"repos/{config['repository']}/pulls", '-f',
                      f'title=Land lane {lane}', '-f', f'head={branch}', '-f',
@@ -1227,15 +1454,12 @@ def _publish_ready(repo, lane, record):
     elif pr.get('body') != body:
         pr = gh_json(repo, 'api', '--method', 'PATCH',
                      f"repos/{config['repository']}/pulls/{pr['number']}", '-f', f'body={body}')
-    pr_identity(pr, config, lane, head, pr['number'])
+    pr_identity(pr, config, lane, pr_head, pr['number'])
     result = dict(lane=lane, repository=config['repository'], number=pr['number'],
-                  head=head, url=pr['html_url'], stage='ready')
-    path = pr_journal(repo, lane)
+                  head=pr_head, pr_head=pr_head, judged=head, url=pr['html_url'], stage='ready')
     # Retain the merge-attempt journal on an idempotent readiness retry.
-    if path.exists():
-        old = json.loads(path.read_text())
-        if old['head'] == head and old['number'] == result['number']:
-            result = {**old, **result}
+    if old.get('head') == pr_head and old.get('number') == result['number']:
+        result = {**old, **result}
     save_pr_journal(path, result)
     return result
 
@@ -1288,8 +1512,18 @@ def main(argv: list[str] | None = None) -> int:
     assert head is not None
     if is_landed(repo, main, head):
         return already_landed(args.lane, head, main)
+    # The PR head is the lane's record commit on the judged head, so the
+    # trial merge is of that commit once it is pushed (item 4).
+    target = head
+    if config:
+        try:
+            journal = json.loads(pr_journal(repo, args.lane).read_text())
+        except (OSError, ValueError):
+            journal = {}
+        if journal.get('judged') == head and journal.get('pr_head'):
+            target = journal['pr_head']
     try:
-        built = build_candidate(repo, args.lane, main, head)
+        built = build_candidate(repo, args.lane, main, target)
     except ValueError as exc:
         return refuse(args.lane, [str(exc)])
     if isinstance(built, str):

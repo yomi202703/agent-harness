@@ -29,7 +29,7 @@ lane, and queues a LANDING request on main after a clean completed review.
 --unit and the row admission gate apply only to legacy/v2 rows.
 --writer-kind defaults to codex; the reviewer is always the other family.
 Round numbers are allocated under a lock from contiguous round-<N>.json records.
-The open row in the worktree's docs/TODO.jsonl supplies both workers' assignment.
+The open row in the worktree's state records (docs/rows/) supplies both workers' assignment.
 Spec rows name the Spec as the sole implementation instruction. Legacy/v2
 briefs name the queue and units. Both include unclosed earlier findings and
 recorded needs_decision answers. A legacy row carrying `quote` puts its file and
@@ -226,39 +226,33 @@ def root_of(item_id, rows):
     return C.finding_root(item_id, rows)
 
 
+def queue_rows(worktree):
+    """Every row of the worktree's state records, each as its latest record holds it."""
+    try:
+        return S.V3.record_rows(Path(worktree))
+    except S.V3.V3Error as error:
+        refuse("round_row", str(error))
+
+
 def row_of(args):
-    queue = Path(args.worktree) / "docs/TODO.jsonl"
-    rows = [json.loads(line) for line in queue.read_text(encoding="utf-8").splitlines() if line.strip()]
-    return next(row for row in rows if isinstance(row, dict) and row.get("id") == args.row)
+    return next(row for row in queue_rows(args.worktree) if row.get("id") == args.row)
 
 
 def main_status(worktree, identity, status, stopped=()):
-    """The row's status on main, which owns the queue; the lane copy otherwise.
+    """The row's status in the main checkout, which owns the queue; the lane copy otherwise.
 
-    A lane that merged main while its landing was pending holds that wait
-    in its copy after main withdrew it, so the copy alone would refuse an
-    open row. An answered LANDING cannot be withdrawn, so one requested by
-    a round of this directory that then stopped terminal (in `stopped`) no
-    longer holds the row out of open when no other owner input is pending.
+    The main checkout's state records, committed or not, hold a release,
+    `after` or drop at once (local-main-pr-only items 5 and 6). An answered
+    LANDING cannot be withdrawn, so one requested by a round of this
+    directory that then stopped terminal (in `stopped`) no longer holds the
+    row out of open when no other owner input is pending.
     """
-    def lines(name):
-        shown = subprocess.run(["git", "-C", str(worktree), "show", f"{S.V3.main_ref(Path(worktree))}:{name}"],
-                               capture_output=True, text=True)
-        rows = []
-        for line in shown.stdout.splitlines() if not shown.returncode else []:
-            try:
-                row = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(row, dict):
-                rows.append(row)
-        return shown.returncode, rows
-    missing, rows = lines("docs/TODO.jsonl")
-    if missing:
+    home = S.V3.records.main_checkout(Path(worktree))
+    if not (home / S.V3.records.ROWS).is_dir():
         return status
-    status = next((row.get("status") for row in rows if row.get("id") == identity), status)
+    status = next((row.get("status") for row in S.V3.record_rows(home) if row.get("id") == identity), status)
     if status == "waiting_owner":
-        inputs = [i for i in lines("docs/human-input.jsonl")[1] if identity in i.get("rows", [])
+        inputs = [i for i in S.V3.input_records(home) if identity in i.get("rows", [])
                   and i.get("type") in ("LANDING", "IRREVERSIBLE", "RECURRENCE")]
         if (not any(i.get("status") == "pending" for i in inputs)
                 and any(i.get("type") == "LANDING" and i.get("status") == "answered"
@@ -282,10 +276,8 @@ def landing_stops(round_dir):
 
 
 def assignment(args):
-    queue = Path(args.worktree) / "docs/TODO.jsonl"
-    rows = [json.loads(line) for line in queue.read_text(encoding="utf-8").splitlines() if line.strip()]
-    if any(not isinstance(row, dict) for row in rows):
-        refuse("round_row", "queue contains a non-object row")
+    queue = Path(args.worktree) / "docs/rows"
+    rows = queue_rows(args.worktree)
     matches = [row for row in rows if row.get("id") == args.row]
     if len(matches) != 1:
         refuse("round_row", "row id must identify exactly one TODO row")
@@ -312,10 +304,8 @@ REVIEW_QUOTATION = ("Reviewer: find every change whose basis is not in the row's
 def quotation(args):
     """The row's quotation and the reviewer's duty toward it, or "" when the
     row carries none. Read apart from assignment, which a caller may replace."""
-    queue = Path(args.worktree) / "docs/TODO.jsonl"
-    for line in queue.read_text(encoding="utf-8").splitlines():
-        row = json.loads(line) if line.strip() else None
-        if isinstance(row, dict) and row.get("id") == args.row:
+    for row in queue_rows(args.worktree):
+        if row.get("id") == args.row:
             if "spec" in row:
                 return ("\nReviewer: judge changes against the Spec's Scope and Non-goals, including "
                         "edits to the Spec itself even when Owned paths includes docs/specs/**. "

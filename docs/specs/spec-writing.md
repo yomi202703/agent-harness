@@ -43,10 +43,18 @@ remain valid after reconciliation. The section does not create a dependency.
 REMAINDER and CONSOLIDATE transfer replacement through their recorded survivors
 without rewriting the section. Consolidating back into the old row releases it.
 When the replacement is done, `reconcile` drops the old row with the original
-words and the done row's integration commit in its reason, moves unfinished
-dependants to that done row, and makes direct next steps ordinary rows with
-Execution notes naming their origin. This includes carried and previously done
+words and the done row's judged head in its reason, moves unfinished
+dependants to that done row, and makes direct next steps ordinary rows whose
+state records name their origin. This includes carried and previously done
 replacements; queue and Spec changes roll back together on failure.
+
+A row's state is one record file under `docs/rows/`, written new for each
+change and never rewritten; its current state is its newest record
+(`docs/specs/local-main-pr-only.md` item 2). Human-input items, answers and
+withdrawals are files under `docs/human-input/`, lanes' open and close records
+under `docs/lanes/`, and failure records under `docs/failures/`. A
+reconciliation note, and the origin of a relinked next step, is a field of the
+state record it writes, not a note in a Spec's Execution notes.
 
 When replacement ends unfinished without a survivor, the controller asks the
 owner once to answer `drop` or `戻す`, retaining the original words and current

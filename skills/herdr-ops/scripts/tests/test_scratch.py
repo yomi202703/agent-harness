@@ -22,8 +22,18 @@ def git_repo(path: Path) -> Path:
 
 
 def registry(repo: Path, rows: list[dict]) -> None:
-    (repo / "contracts").mkdir(exist_ok=True)
-    (repo / "contracts" / "lanes.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    """The lanes as their records: one open record each, and a close record when closed."""
+    for kind in ("opened", "closed"):
+        target = repo / "docs" / "lanes" / kind
+        target.mkdir(parents=True, exist_ok=True)
+        for old in target.glob("*.json"):
+            old.unlink()
+    for number, row in enumerate(rows):
+        opened = {k: v for k, v in row.items() if k != "closed_at"}
+        (repo / "docs/lanes/opened" / f"20200101-{number:06d}.json").write_text(json.dumps(opened), encoding="utf-8")
+        if row.get("closed_at"):
+            closed = dict(lane=row["lane"], closed_at=row["closed_at"])
+            (repo / "docs/lanes/closed" / f"20200101-{number:06d}.json").write_text(json.dumps(closed), encoding="utf-8")
 
 
 def lane_run(run_dir: Path, repo: Path, lane: str, tab_id: str) -> dict:

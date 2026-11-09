@@ -20,12 +20,12 @@ def queue_root(directory: Path, v3) -> Path | None:
             continue
         root_name, branch = result.stdout.decode().strip().splitlines()
         root = Path(root_name)
-        if not (root / v3.QUEUE).is_file() or not v3.v3_queue(root / v3.QUEUE):
+        if not v3.v3_queue(root / v3.records.ROWS):
             continue
         # A worker must not consume the main session's notifications.
         if f"refs/heads/{branch}" != v3.main_ref(root):
             return None
-        if (root / v3.INPUTS).is_file():
+        if (root / v3.records.INPUT_ITEMS).is_dir():
             return root
     return None
 
@@ -113,13 +113,13 @@ def main() -> int:
         fresh = [item for item in fresh if item["id"] not in stale_ids]
         if fresh:
             messages.append(
-                f"Human Input Queue: {len(fresh)} new pending input(s) in {root / V3.INPUTS}.\n" +
+                f"Human Input Queue: {len(fresh)} new pending input(s) in {root / V3.records.INPUT_ITEMS}.\n" +
                 "\n".join(f"- {item['id']} ({item['type']}; recipient {item.get('recipient', 'owner')}; "
                           f"{', '.join(item.get('rows', []))}): {item.get('decision', '')}"
                           for item in fresh))
         if stale:
             messages.append(
-                f"Human Input Queue: {len(stale)} stale pending input(s) in {root / V3.INPUTS}. "
+                f"Human Input Queue: {len(stale)} stale pending input(s) in {root / V3.records.INPUT_ITEMS}. "
                 "Close a stale LANDING request with `todo_v3.py withdraw-input`; any other type "
                 "is closed only by the owner through resolve-input, so ask the owner about it.\n" +
                 "\n".join(f"- {item['id']} ({item['type']}; {', '.join(item['rows'])}): {item['reason']}"

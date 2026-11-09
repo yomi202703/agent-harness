@@ -6,7 +6,8 @@ Fails when:
 - a record names no row, item, lane or failure, or an answer or withdrawal
   names no item;
 - the rows the state records hold do not validate (`todo_v3.validate_rows`);
-- a record file already on main is rewritten or deleted in the working tree,
+- a record file already on main (that this checkout's HEAD shares) is
+  rewritten or deleted in the working tree,
   as `check_decision_records.py` refuses for decision units. Removing one of
   the old shared files the records replace is not judged here.
 
@@ -94,7 +95,13 @@ def immutability_issues(root: Path) -> list[str]:
         main = todo_v3.main_ref(root)
     except todo_v3.V3Error:
         return []
-    listed = todo_v3.git(root, "ls-tree", "-r", "-z", main, "--", *records.ALL_DIRS, check=False)
+    # A branch cut from an older main lacks the records main gained since;
+    # judge only those main and this checkout's HEAD share.
+    joined = todo_v3.git(root, "merge-base", "HEAD", main, check=False)
+    if joined.returncode:
+        return []
+    listed = todo_v3.git(root, "ls-tree", "-r", "-z", joined.stdout.decode().strip(), "--",
+                         *records.ALL_DIRS, check=False)
     if listed.returncode:
         return []
     issues, present = [], []

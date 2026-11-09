@@ -336,11 +336,9 @@ def lanes_closed(lanes: list[dict], registries: dict[str, list[dict]]) -> bool:
     for lane in lanes:
         repo = str(lane["repo"])
         if repo not in registries:
-            text = (Path(repo) / W.FARM_REGISTRY).read_text(encoding="utf-8")
-            rows = [json.loads(line) for line in text.splitlines() if line.strip()]
-            if not all(isinstance(r, dict) for r in rows):
-                raise ValueError(f"{repo}: {W.FARM_REGISTRY} holds a line that is not an object")
-            registries[repo] = rows
+            if not (Path(repo) / W.FARM_REGISTRY).is_dir():
+                raise ValueError(f"{repo}: no lane records at {W.FARM_REGISTRY}")
+            registries[repo] = W.lane_rows(Path(repo))
         rows = [r for r in registries[repo] if r.get("lane") == lane["name"]]
         if not rows or not all(r.get("closed_at") for r in rows):
             return False
