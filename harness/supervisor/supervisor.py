@@ -694,8 +694,19 @@ class Supervisor:
                 self.registry.save()
                 return
             if repository not in self.s['migrations']:
-                self.s['migrations'][repository] = dict(ids=[r['id'] for r in records] if install else [],
-                    legacy_writer=legacy_writer, at=self.clock())
+                # Every v3 queue has the one writer, todo_v3.py, whose old admit
+                # read only CLAUDE_CODE_SESSION_ID (item 6).
+                try:
+                    legacy_writer = legacy_writer or V.v3_queue(Path(repository) / V.QUEUE)
+                except (OSError, UnicodeError, ValueError, V.V3Error):
+                    pass
+                # A queue first watched after install: the new writer always
+                # writes a runtime beside a session, so a session-only record
+                # existed at install; a session-less one cannot be shown to.
+                ids = [r['id'] for r in records] if install else [
+                    r['id'] for r in records if legacy_writer and r.get('session')
+                    and not (r.get('runtime') or r.get('provider'))]
+                self.s['migrations'][repository] = dict(ids=ids, legacy_writer=legacy_writer, at=self.clock())
             migration = self.s['migrations'][repository]
             try:
                 # The queue writer's own stale rule, overlapping requests included.
