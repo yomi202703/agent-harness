@@ -262,9 +262,12 @@ class Import:
                 for kind, v in old_blocks(text):
                     items = v if kind == "ul" else [v] if kind == "p" else []
                     for line in items:
-                        if HYP.search(line):
+                        line, *hyps = HYP.split(line)   # what follows [仮説](hyp) is a reading, never a fact claim
+                        for h in hyps:
                             self.note("hypothesis", sat, "a hypothesis lacking from: add it with the fact claims it was inferred from",
-                                      {"says": clean(line)})
+                                      {"says": clean(h)})
+                        if not clean(line.removeprefix("- ")):
+                            continue
                         if NOSRC.search(line):
                             self.note("claim", sat, "a fact lacking evidence", {"says": clean(line)})
                         keys = [k for _, k in CITE.findall(line)]
