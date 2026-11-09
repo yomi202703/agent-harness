@@ -425,7 +425,7 @@ class Controller:
             if source.get("session") and not origin:
                 raise ValueError("lane has no runtime-qualified origin")
             # A failed registry transaction prevents the driver from starting.
-            rpc(dict(op="work", record=dict(id="lane:" + lane, kind="lane", lane=lane,
+            rpc(dict(op="work", record=dict(id="lane:" + lane, kind="lane", lane=lane, row=row,
                 repository=str(self.root), origin=origin, status="running",
                 status_path=str(self.directory / f"{lane}.json"))))
             state.update(state="running", base=entry["base_commit"],

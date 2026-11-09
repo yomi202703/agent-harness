@@ -1794,7 +1794,8 @@ def audit_sections(state, directory):
     return dict(last_ten_starts=state.get('starts', [])[-10:],
         wake_kinds={k: wake_kind(s) for k, s in sessions.items()},
         closed_origins=[d for d in deliveries.values() if d['session'] in closed and not d['confirmed']],
-        orphaned_lanes=[dict(w, notices=[n['key'] for n in notices.values() if n['record'].get('lane') == w.get('lane')])
+        orphaned_lanes=[dict(w, notices=[n['key'] for n in notices.values() if n['record'].get('lane') == w.get('lane')
+            or (w.get('row') and w['row'] in n['record'].get('rows', []))])
             for w in state.get('work', {}).values() if w.get('kind') == 'lane' and w.get('origin') in closed
             and w.get('status') not in {'closed', 'done', 'stopped'}],
         invalid_origins=[n['key'] for n in notices.values() if not n.get('origin') and not n.get('legacy')],
