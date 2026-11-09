@@ -336,6 +336,7 @@ class Supervisor:
         # One process table read off the event loop serves a whole pass, so
         # the pass costs one outside call however many sessions it observes.
         self.pass_table = None
+        self.install_queues = set()
         self.settings = DEFAULTS | (settings or {})
         self.generation = uuid.uuid4().hex
         self.last_tick = self.clock()
@@ -630,7 +631,11 @@ class Supervisor:
         sys.path.insert(0, str(ROOT / 'scripts'))
         import todo_v3 as V
         repository = str(Path(repository).resolve())
-        self.s.setdefault('queues', {}).setdefault(repository, dict(legacy_writer=legacy_writer))
+        options = self.s.setdefault('queues', {}).setdefault(repository, dict(legacy_writer=legacy_writer))
+        # Whichever caller reads a queue first, an installed queue's set is the
+        # records present at install, kept under its own writer rule (item 6).
+        legacy_writer = options.get('legacy_writer', legacy_writer)
+        install = install or repository in self.install_queues
         with queue_read_lock(Path(repository), V) as acquired:
             if not acquired:
                 self.fault(repository, 'queue', 'queue writer holds migration/read lock')
@@ -1226,6 +1231,7 @@ class Resident:
     def __init__(self, supervisor, config=None):
         self.engine = supervisor
         self.config = config or {}
+        supervisor.install_queues = {str(Path(q).resolve()) for q in self.config.get('queues', [str(ROOT)])}
         self.tasks = {}
         self.followups = set()
         self.resetting = set()
@@ -1254,7 +1260,7 @@ class Resident:
     def read_files(self):
         e = self.engine
         for repository, options in list(e.s.get('queues', {}).items()):
-            e.read_queue(repository, **options, install=repository in self.config.get('queues', [str(ROOT)]))
+            e.read_queue(repository, **options)
         # Rebuild workers from every registered ledger, including ledgers found under known run roots.
         roots = self.config.get('run_roots', [os.environ.get('HERDR_OPS_RUNS_ROOT',
                     str(Path.home() / '.local/state/herdr-ops/runs')), str(ROOT / '_dev/farm/rounds')])
@@ -1457,8 +1463,10 @@ class Resident:
             if not isinstance(result, dict) or result.get('result') not in {'nothing_sent', 'submitted', 'outcome_unknown'}:
                 result = dict(result='outcome_unknown', reason='unexpected wake part format')
             e.result(attempt['id'], result)
-        except (OSError, ValueError, ImportError, asyncio.TimeoutError) as error:
-            e.result(attempt['id'], dict(result='outcome_unknown', reason=str(error)))
+        except Exception as error:
+            # Any failure of an outside part may follow an entered text, so it
+            # is outcome_unknown and never leaves the slot dispatching (item 11).
+            e.result(attempt['id'], dict(result='outcome_unknown', reason=f'{type(error).__name__}: {error}'))
         finally:
             self.tasks.pop(attempt['session'], None)
             self.changed.set()
@@ -1792,7 +1800,10 @@ def audit(directory):
         except (OSError, sqlite3.Error):
             state = {}
         last_start = (state.get('starts') or [{}])[-1]
-        process = process_table().get(last_start.get('pid'))
+        try:
+            process = process_table().get(last_start.get('pid'))
+        except (OSError, ValueError, subprocess.SubprocessError):
+            process = None
         verified = bool(process and process.get('start') == last_start.get('start'))
         return dict(status=status, process_identity_verified=verified, reason=str(error), state_as_last_stored=True, state=state,
                     **audit_sections(state, directory))
