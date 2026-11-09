@@ -33,7 +33,6 @@ credentials and HERDR_* keys are refused. Sign in before dispatch.
 """
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 from contextlib import contextmanager
@@ -152,15 +151,13 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
     lifecycle = lifecycle if lifecycle is not None else {}
     raw = list(sys.argv[1:] if argv is None else argv)
     own, agent_args = split_agent_args(raw)
-    parser = C.ArgumentParser(prog="spawn.py", description=__doc__,
-                              formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--env", action="append", default=[], metavar="KEY=VALUE",
-                        help="repeatable; confirm exports before start, refuse credential/HERDR_* keys, record keys only")
+    parser = C.ArgumentParser(prog="spawn.py", add_help=False)
+    parser.add_argument("--env", action="append", default=[], metavar="KEY=VALUE")
     parser.add_argument("--kind", default="claude")
     parser.add_argument("--model", default=None)
     parser.add_argument("--effort", default=None)
     parser.add_argument("--name", required=True)
-    parser.add_argument("--task-id", help="unit/task identity, defaults to worker name")
+    parser.add_argument("--task-id")
     parser.add_argument("--attempt-number", type=int, default=1)
     parser.add_argument("--created-file", required=True)
     parser.add_argument("--cwd", default=None)
@@ -170,8 +167,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
     parser.add_argument("--label", default=None)
     parser.add_argument("--report", default=None)
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
-    parser.add_argument("--start-now", action="store_true",
-                        help="start the agent here even for a kind whose first prompt goes on its command line")
+    parser.add_argument("--start-now", action="store_true")
     args = parser.parse_args(own)
     C.set_trace_path(args.created_file)
     C.begin()
@@ -512,7 +508,7 @@ def allocation_error(code: str, message: str, resources: dict, exit_code: int = 
         kept.append(f"worktree {writer['worktree']} on {writer['branch']}")
     recovery = f" Kept {'; '.join(kept)}; inspect before retrying." if kept else ""
     C.emit_error(VERB, code, message + recovery, exit_code=exit_code,
-                 extra={**resources, **F.fields(event), "next": C.NEXT.get(code, C.NEXT["error"]) + recovery})
+                 extra={**resources, **F.fields(event)})
 
 
 if __name__ == "__main__":

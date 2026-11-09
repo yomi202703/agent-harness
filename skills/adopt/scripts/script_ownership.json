@@ -1,19 +1,10 @@
 {
   "skill": "adopt",
   "status": "reviewed-clear",
-  "reviewed_sha256": "e96a456372cdb069e90f969aac8ae6968789c50f0e9db411b4f39a81af39fa09",
+  "reviewed_sha256": "a8f93c515e7edf210adb8757b3627a8a0fefa47cfda86f43ff7e63489d63c6a8",
   "caller_choices": [
     "| When to use | Admit a completed investigation after the owner types `/adopt NAME`. |",
     "| Owner authority | Only the owner adopts a Spec; never initiate admission on the session's judgment. |"
   ],
-  "remaining_rules": [],
-  "entrypoints": [
-    {
-      "path": "scripts/todo_v3.py",
-      "display": "\"$HOME/harness/agent-harness/scripts/todo_v3.py\"",
-      "args": [
-        "admit"
-      ]
-    }
-  ]
+  "remaining_rules": []
 }

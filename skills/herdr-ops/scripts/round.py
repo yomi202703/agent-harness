@@ -50,7 +50,7 @@ acts and landing. An introduced or moved repeat is an ordinary open item.
 
 Exit codes: 0 done; 10 open items; 11 open items with a blocking one;
 12 needs_decision or blocked; 14 left_behind for the orchestrator; 2 died,
-infrastructure_hold, exhausted or terminal, with code/message/next. Persisted
+infrastructure_hold, exhausted or terminal, with code/message. Persisted
 stop_state controls recovery: only an answered needs_decision or an externally
 resolved blocked worker resumes; only died and infrastructure_hold retry, and an
 infrastructure_hold retry spends no counted retry.
@@ -95,7 +95,7 @@ VERB = "round"
 SCRIPTS = Path(__file__).resolve().parent
 EXITS = {"ok": 0, "changes-needed": 10, "blocking": 11}
 ORCHESTRATOR_EXIT = 14
-STOP_STATES = set(F.NEXT)
+STOP_STATES = set(F.STOP_STATES)
 DEFAULT_TIMEOUT_MS = 60 * 60 * 1000
 ACCEPTANCE_TIMEOUT_MS = 10 * 60 * 1000
 OUTSIDE_TIMEOUT_MS = 30 * 60 * 1000
@@ -117,8 +117,8 @@ class Refusal(Exception):
         super().__init__(error["message"])
 
 
-def refuse(code, message, next_step, stop_state="terminal"):
-    raise Refusal({"code": code, "message": message, "next": next_step}, stop_state)
+def refuse(code, message, stop_state="terminal"):
+    raise Refusal({"code": code, "message": message}, stop_state)
 
 
 def run_child(script, args):
@@ -137,8 +137,7 @@ def call(script, *args):
         if pointer:
             out = R.read_json(pointer)
         if returncode or "error" in out:
-            error = out.get("error") or {"code": "child_failed", "message": script,
-                                          "next": "Inspect the round record and ledger."}
+            error = out.get("error") or {"code": "child_failed", "message": script}
             event = F.child_event(error, returncode, script)
             # An answer the child received and judged unusable is its own
             # failure even when an outage or sleep fell elsewhere in its run.
@@ -151,7 +150,6 @@ def call(script, *args):
         return out["result"]
     except (ValueError, KeyError, TypeError) as exc:
         refuse("child_output", f"{script}: invalid JSON envelope: {exc}",
-               "Inspect the round record and child trace before retrying.",
                F.child_event({}, returncode, script))
 
 
@@ -164,8 +162,7 @@ def located(finding):
 def location(finding):
     where = located(finding)
     if where is None:
-        refuse("round_history", "a saved finding has an invalid location",
-               "Repair the round record's finding shape before continuing.")
+        refuse("round_history", "a saved finding has an invalid location")
     return where
 
 
@@ -200,8 +197,7 @@ def prior_findings(previous, include_closed=False):
             text = item.get("finding")
             if item.get("source") in UNLOCATED:
                 if not isinstance(text, str) or not text.strip():
-                    refuse("round_history", "a saved open item has no text",
-                           "Repair the round record's item shape before continuing.")
+                    refuse("round_history", "a saved open item has no text")
             else:
                 location(text)  # refuse malformed history even when the new review has no findings
             row = {"id": f"{loop_round(record)}:{index}", "finding": text}
@@ -289,20 +285,20 @@ def assignment(args):
     queue = Path(args.worktree) / "docs/TODO.jsonl"
     rows = [json.loads(line) for line in queue.read_text(encoding="utf-8").splitlines() if line.strip()]
     if any(not isinstance(row, dict) for row in rows):
-        refuse("round_row", "queue contains a non-object row", "Repair the queue before retrying.")
+        refuse("round_row", "queue contains a non-object row")
     matches = [row for row in rows if row.get("id") == args.row]
     if len(matches) != 1:
-        refuse("round_row", "row id must identify exactly one TODO row", "Pass an existing row id.")
+        refuse("round_row", "row id must identify exactly one TODO row")
     row = matches[0]
     if main_status(args.worktree, args.row, row.get("status"), landing_stops(getattr(args, "round_dir", None))) != "open":
-        refuse("round_row", "row status must be open", "Work an open row.")
+        refuse("round_row", "row status must be open")
     if "spec" in row:
         S.V3.validate_lane(Path(args.worktree), args.lane, *S.V3.load(Path(args.worktree)))
         return S.V3.worker_brief(Path(args.worktree), args.row)
     if row.get("decision") != args.unit:
-        refuse("round_row", "row does not name the supplied unit", "Pass the row's decision unit.")
+        refuse("round_row", "row does not name the supplied unit")
     if not (queue.parent / "decisions/units" / f"{args.unit}.md").is_file():
-        refuse("round_unit", "row decision unit does not exist", "Restore the admitted unit before dispatch.")
+        refuse("round_unit", "row decision unit does not exist")
     return (f"Work TODO row {args.row}. Read it in {queue}.\n"
             f"Decision units live in {queue.parent / 'decisions/units'}; this row names {args.unit}.\n"
             "Build what the row and its unit state. If they do not say what to build, report needs_decision.\n"
@@ -371,9 +367,7 @@ def approach_entries(args, entries, previous, record):
             C.require_quotation(quote["text"], sources, quote["file"])
         return entries
     except (OSError, ValueError, TypeError) as exc:
-        refuse("round_approach_brief", str(exc),
-               "Use a JSON array of {item_id, quote: {file, text}} from files tracked at the lane's base commit; "
-               "if no quotation answers the item, ask the owner and pass {item_id, owner_words}.")
+        refuse("round_approach_brief", str(exc))
 
 
 def task_text(args, previous, record):
@@ -413,7 +407,7 @@ def task_text(args, previous, record):
                 C.bounded_answer(answer["answer"], {"cwd": args.worktree, "task_id": args.row,
                                                      "quotation_base": args.base})
             except (OSError, ValueError, TypeError) as exc:
-                refuse("answer_not_quoted", str(exc), C.NEXT["answer_not_quoted"])
+                refuse("answer_not_quoted", str(exc))
     if record["answers"]:
         text += "\nRecorded answers to needs_decision:\n" + "\n\n".join(R.answer_prompt(a) for a in record["answers"]) + "\n"
     return text
@@ -448,7 +442,7 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
                     if remaining <= 0 and F.confirming(now):
                         remaining = 30000
                 if remaining <= 0:
-                    refuse("timeout", "worker did not report before its deadline", "Retry this round once with --retry; after that the session handles the exhausted row.", F.INFRASTRUCTURE_HELD if F.active(now) else F.TRANSIENT_FAILURE)
+                    refuse("timeout", "worker did not report before its deadline", F.INFRASTRUCTURE_HELD if F.active(now) else F.TRANSIENT_FAILURE)
                 options = ["--timeout-ms", min(remaining, 30000)]
             batch = call("wait_any.py", "--created-file", ledger, "--after-seq", cutoff, *options)
         checkpoint(batch["last_seq"])
@@ -476,18 +470,17 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
                 continue
             if kind == "blocked":
                 raise Refusal({"code": "worker_blocked", "message": str(event["payload"]),
-                               "next": "Resolve the worker's input or approval externally, then --resume.",
                                "event": event, "ledger": str(ledger)},
                               event["payload"].get("failure_event") or F.normalize(condition=kind))
             if kind in ("died", "failed", "worker_error"):
-                refuse(kind, str(event["payload"]), "Inspect the round ledger and worker before retrying.",
+                refuse(kind, str(event["payload"]),
                        event["payload"].get("failure_event") or F.normalize(condition=kind))
         if any(e["kind"] == "result" and e["attempt_id"] == entry["attempt_id"]
                for e in batch.get("events", [])):
             return batch["last_seq"]
         cutoff = batch["last_seq"]
         if batch.get("kind") == "run_complete":
-            refuse("missing_result", "run completed without this attempt's result", "Inspect the round ledger.", F.TRANSIENT_FAILURE)
+            refuse("missing_result", "run completed without this attempt's result", F.TRANSIENT_FAILURE)
 
 
 def cleanup_retry(record, ledger):
@@ -757,8 +750,7 @@ def prepare_retry(args, record, save):
         # A fresh observation time makes this a new outcome the driver can see.
         raise Refusal({**record["error"], "observed_at": C.now_iso()}, F.INFRASTRUCTURE_HELD)
     if not infrastructure_retry and record.get("retry_count", 0) >= 1:
-        refuse("round_retry_exhausted", "this round has already been retried once",
-               "The session handles the exhausted row; keep this round record and its commits.", F.TRANSIENT_FAILURE)
+        refuse("round_retry_exhausted", "this round has already been retried once", F.TRANSIENT_FAILURE)
     ledger = record["paths"].get("ledger")
     retry_observed = None
     if ledger and Path(ledger).exists():
@@ -770,7 +762,7 @@ def prepare_retry(args, record, save):
             role = next((role for role in ("writer", "reviewer")
                          if record[role].get("attempt_id") == questions[0]["attempt_id"]), None)
             if role is None:
-                refuse("round_state", "question names no recorded worker", "Preserve the round for inspection.")
+                refuse("round_state", "question names no recorded worker")
             record["stage"] = "wait_" + role
             raise Refusal({"code": "needs_decision", "message": questions[0]["line"],
                            "questions": questions, "ledger": str(ledger)}, "needs_decision")
@@ -1023,7 +1015,6 @@ def run(args, previous, record, save, resume=False):
             # The review is already judged; registering the request is
             # idempotent, so a --retry resumes here rather than ending the row.
             refuse("landing_input", str(exc),
-                   "Fix the cause, then --retry this round once; it resumes at the LANDING request.",
                    F.TRANSIENT_FAILURE)
         save()
     record["cleanup"] = call("cleanup.py", "--created-file", ledger)
@@ -1112,7 +1103,6 @@ def one_outside_check(args, record, commit, client_round):
     if not result.get("complete") or not isinstance(result.get("findings"), list) or result.get("commit") != commit:
         record["outside"] = {"client": result.get("client"), "commit": commit, "complete": False}
         refuse("outside_unreadable", "the outside check's result is not a complete answer on the judged commit",
-               "Fix the cause, then --retry this round once; it resumes at the outside check.",
                F.TRANSIENT_FAILURE)
     return result
 
@@ -1199,11 +1189,9 @@ def acceptance(args, record, save):
         code, output = (run_acceptance(command, args.worktree, args.acceptance_timeout_ms / 1000)
                         if command else (0, ""))
     except subprocess.TimeoutExpired:
-        refuse("acceptance_timeout", "acceptance did not finish before its deadline",
-               "Retry this round once with --retry; it resumes at acceptance.", F.TRANSIENT_FAILURE)
+        refuse("acceptance_timeout", "acceptance did not finish before its deadline", F.TRANSIENT_FAILURE)
     if head_of(args.worktree) != commit:
-        refuse("round_commit_moved", "the lane moved while the outside check and acceptance judged it",
-               "Keep one writer on the lane, then --retry this round once.", F.TRANSIENT_FAILURE)
+        refuse("round_commit_moved", "the lane moved while the outside check and acceptance judged it", F.TRANSIENT_FAILURE)
     path = Path(record["paths"]["directory"]) / "acceptance.txt"
     path.write_text(output, encoding="utf-8")
     failed = [] if code == 0 else (failing_tests(output) or [command])
@@ -1266,9 +1254,6 @@ def stop(record, exc):
     if exc.error.get("code") == "reboot_recovery":
         if record.get("reboot_recovery"):
             record["reboot_recovery"]["pending"] = True
-        exc.error["next"] = ("Restore herdr sessions with herdr --resume, then use --retry to recheck identity. "
-                             "Unmatched sessions and interrupted dispatch/tool stages need manual recovery; "
-                             "no work or tool call is resent and no normal retry is spent.")
 
 
 def ledger_for(record):
@@ -1279,14 +1264,14 @@ def ledger_for(record):
     if not path or not Path(path).exists():
         if unspawned and not (Path(record["paths"]["directory"]) / "run-owner.json").exists():
             return None
-        refuse("ledger_missing", "the round's ledger is missing", "Preserve the round for inspection.")
+        refuse("ledger_missing", "the round's ledger is missing")
     try:
         saved = C.load_ledger(path)
     except (OSError, ValueError) as exc:
-        refuse("ledger_invalid", f"round ledger {path}: {exc}", "Preserve the round for inspection.")
+        refuse("ledger_invalid", f"round ledger {path}: {exc}")
     if (not R.is_ledger(saved) or not isinstance(saved["run_id"], str) or not saved["run_id"]
             or any(not isinstance(e, dict) for e in saved["created"])):
-        refuse("ledger_invalid", "the round's ledger is corrupt", "Preserve the round for inspection.")
+        refuse("ledger_invalid", "the round's ledger is corrupt")
     with R.lock(R.run_dir(path) / "ledger.lock"):
         R.admit_ledger(path, saved)
     return saved
@@ -1374,7 +1359,7 @@ def history(directory):
             state = old.get("stop_state")
             if state:
                 error = old["error"]
-                if not isinstance(error, dict) or not all(isinstance(error[k], str) for k in ("code", "message", "next")):
+                if not isinstance(error, dict) or not all(isinstance(error[k], str) for k in ("code", "message")):
                     raise ValueError("invalid stopped round error")
             if state == "needs_decision":
                 question = old["question"]
@@ -1421,27 +1406,22 @@ def drive(args, directory):
         # after the cause is resolved allocates the next round, not a recovery.
         for index, old in enumerate(previous):
             if any(old[k] != v for k, v in identity.items()):
-                refuse("round_identity", "round directory belongs to a different assignment", "Use its original assignment or a new round directory.")
+                refuse("round_identity", "round directory belongs to a different assignment")
             if old["stage"] != "complete" and old.get("stop_state") != "terminal" and index != len(previous) - 1:
-                refuse("round_incomplete", "a prior round is unfinished", "Inspect the round directory.")
+                refuse("round_incomplete", "a prior round is unfinished")
             if loop_round(old) != (args.round_offset + old["round"] if "loop_round" in old else old["round"]):
-                refuse("round_identity", "--round-offset differs from the directory's loop rounds",
-                       "Pass the round offset the directory was started with.")
+                refuse("round_identity", "--round-offset differs from the directory's loop rounds")
         record = (previous[-1] if previous and previous[-1]["stage"] != "complete"
                   and previous[-1].get("stop_state") != "terminal" else None)
         if args.rejoin_main and (args.resume or args.retry or args.approach_brief
                                  or record or not previous or previous[-1].get("exit_code") != 0):
-            refuse("round_rejoin", "--rejoin-main requires the last round to have exited 0, without recovery flags",
-                   "Finish the existing round before sending it back to rejoin main.")
+            refuse("round_rejoin", "--rejoin-main requires the last round to have exited 0, without recovery flags")
         pending = escalation_of(previous[-1]) if not record and previous else None
         if pending == "orchestrator" and not args.approach_brief:
             refuse("round_left_behind_orchestrator",
-                   f"round {previous[-1]['round']} found a left_behind; the orchestrator changes the approach",
-                   "Pass a structured quotation brief as --approach-brief FILE; propose a Spec change "
-                   "to the owner only if needed. Never start a writer again.")
+                   f"round {previous[-1]['round']} found a left_behind; the orchestrator changes the approach")
         if args.approach_brief and pending != "orchestrator":
-            refuse("round_approach_brief", "there is no left_behind awaiting the orchestrator",
-                   "Omit --approach-brief.")
+            refuse("round_approach_brief", "there is no left_behind awaiting the orchestrator")
         if record:
             path = directory / f"round-{record['round']}.json"
             def save():
@@ -1511,12 +1491,12 @@ def drive(args, directory):
             elif args.retry and state not in ("died", "infrastructure_hold"):
                 code, message = "round_retry_question", "use --resume for input or approval; --retry requires died or infrastructure_hold"
             if code:
-                raise Refusal({"code": code, "message": message, "next": record["error"]["next"]},
+                raise Refusal({"code": code, "message": message},
                               state, exit_code=2)
             previous.pop()
         else:
             if args.resume or args.retry:
-                refuse("round_resume", "there is no unfinished round to recover", "Omit recovery flags to start a new round.")
+                refuse("round_resume", "there is no unfinished round to recover")
             stopped = previous[-1]["paths"].get("ledger") if previous and previous[-1].get("stop_state") == "terminal" else None
             if stopped and Path(stopped).exists():
                 # A terminal stop leaves its tabs open; close them, keeping
@@ -1529,8 +1509,7 @@ def drive(args, directory):
                 try:
                     entries = json.loads(Path(args.approach_brief).read_text(encoding="utf-8"))
                 except (OSError, ValueError) as exc:
-                    refuse("round_approach_brief", str(exc),
-                           "Pass a JSON array of {item_id, quote: {file, text}} or {item_id, owner_words}; other free text is refused.")
+                    refuse("round_approach_brief", str(exc))
                 entries = approach_entries(args, entries, previous,
                                            {"round": number, "loop_round": args.round_offset + number})
                 change = {"kind": "reviewer_brief", "after_round": loop_round(previous[-1]),
@@ -1589,26 +1568,20 @@ def drive(args, directory):
 
 
 def main(argv=None):
-    parser = RoundParser(prog="round.py", description=__doc__,
-                         formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = RoundParser(prog="round.py", add_help=False)
     for flag in ("lane", "worktree", "branch", "base", "row", "round-dir"):
         parser.add_argument("--" + flag, required=True)
-    parser.add_argument("--unit", default="", help="legacy/v2 decision unit; unused for Spec rows")
+    parser.add_argument("--unit", default="")
     parser.add_argument("--writer-kind", choices=("codex", "claude"), default="codex")
     recovery = parser.add_mutually_exclusive_group()
-    recovery.add_argument("--resume", action="store_true", help="resume needs_decision after its keyed answer was recorded, or blocked after its input or approval was given")
-    recovery.add_argument("--retry", action="store_true", help="retry a died round once, or an infrastructure_hold round without spending that retry, preserving its number and commits")
-    recovery.add_argument("--approach-brief", metavar="FILE",
-                          help="JSON array of {item_id, quote: {file, text}} or {item_id, owner_words} after a left_behind (exit 14)")
-    recovery.add_argument("--rejoin-main", metavar="COMMIT",
-                          help="after exit 0, merge main and fix conflicts or earlier-row acceptance in the next round")
-    parser.add_argument("--round-offset", type=int, default=0,
-                        help="loop rounds before this directory's first; 0 by default")
-    parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS, help="deadline per writer/reviewer (default 3600000)")
-    parser.add_argument("--acceptance-timeout-ms", type=int, default=ACCEPTANCE_TIMEOUT_MS,
-                        help="deadline for the row's acceptance (default 600000)")
-    parser.add_argument("--outside-timeout-ms", type=int, default=OUTSIDE_TIMEOUT_MS,
-                        help="deadline for the outside check (default 1800000)")
+    recovery.add_argument("--resume", action="store_true")
+    recovery.add_argument("--retry", action="store_true")
+    recovery.add_argument("--approach-brief", metavar="FILE")
+    recovery.add_argument("--rejoin-main", metavar="COMMIT")
+    parser.add_argument("--round-offset", type=int, default=0)
+    parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
+    parser.add_argument("--acceptance-timeout-ms", type=int, default=ACCEPTANCE_TIMEOUT_MS)
+    parser.add_argument("--outside-timeout-ms", type=int, default=OUTSIDE_TIMEOUT_MS)
     args = parser.parse_args(argv)
     if min(args.timeout_ms, args.acceptance_timeout_ms, args.outside_timeout_ms) <= 0:
         parser.error("--timeout-ms, --acceptance-timeout-ms and --outside-timeout-ms must be positive")
@@ -1616,13 +1589,13 @@ def main(argv=None):
         parser.error("--round-offset must not be negative")
     try:
         if os.environ.get("HERDR_ENV") != "1":
-            refuse("not_in_herdr", "HERDR_ENV is not 1", "Run inside a herdr pane.")
+            refuse("not_in_herdr", "HERDR_ENV is not 1")
         args.worktree = str(Path(args.worktree).expanduser().resolve())
         if W.branch_of(Path(args.worktree)) != args.branch:
-            refuse("branch_mismatch", "worktree is not on the given branch", "Pass the lane's checked-out branch.")
+            refuse("branch_mismatch", "worktree is not on the given branch")
         args.base = W.git(args.worktree, "rev-parse", "--verify", args.base + "^{commit}").stdout.strip()
         if W.git(args.worktree, "merge-base", "--is-ancestor", args.base, "HEAD", check=False).returncode:
-            refuse("base_mismatch", "base is not an ancestor of the lane", "Pass the lane's base commit.")
+            refuse("base_mismatch", "base is not an ancestor of the lane")
         assignment(args)
         directory = Path(args.round_dir).expanduser().resolve()
         directory.mkdir(parents=True, exist_ok=True)
@@ -1634,15 +1607,14 @@ def main(argv=None):
         print(C.output_line({"id": "herdr-ops:round", "result": record}, VERB), end="")
         raise SystemExit(record["exit_code"])
     except R.LockBusy:
-        C.emit_error(VERB, "round_busy", "another command holds the round lock", exit_code=2,
-                     extra={"next": "Keep the running round; inspect its record."})
+        C.emit_error(VERB, "round_busy", "another command holds the round lock", exit_code=2)
     except Refusal as exc:
         error = exc.error
         C.emit_error(VERB, error["code"], error["message"], exit_code=exc.exit_code,
                      extra={**error, "stop_state": exc.stop_state})
     except (OSError, ValueError, KeyError, TypeError, W.WorktreeError) as exc:
         C.emit_error(VERB, "round_error", str(exc), exit_code=2,
-                     extra={"next": "Inspect the round record and ledger.", "stop_state": "terminal"})
+                     extra={"stop_state": "terminal"})
 
 
 if __name__ == "__main__":

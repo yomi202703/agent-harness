@@ -121,8 +121,6 @@ def main():
         return 0
     reason = C.error_diagnostic("deny_herdr_commands", {
         "code": "command_refused", "message": why,
-        "next": "Use spawn.py / deliver.py / wait_any.py / cleanup.py; learn commands with --help. "
-                "Resolve approvals externally and leave server-wide actions to the owner.",
     })
     json.dump({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                       "permissionDecisionReason": reason}}, sys.stdout)

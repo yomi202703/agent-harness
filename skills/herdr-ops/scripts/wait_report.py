@@ -35,10 +35,10 @@ HEARTBEAT_S = 60
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="wait_report.py", description=(__doc__ or "").splitlines()[0])
+    parser = argparse.ArgumentParser(prog="wait_report.py", add_help=False)
     parser.add_argument("--target", required=True)
     parser.add_argument("--report", required=True)
-    parser.add_argument("--created-file", help="ledger binding the report to its worker")
+    parser.add_argument("--created-file")
     parser.add_argument("--timeout-ms", type=int, default=None)
     parser.add_argument("--hold-ms", type=int, default=DEFAULT_HOLD_MS)
     parser.add_argument("--poll-ms", type=int, default=DEFAULT_POLL_MS)

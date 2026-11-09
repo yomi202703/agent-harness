@@ -1,4 +1,4 @@
-# Each skill's SKILL.md is a command list generated from --help
+# Each skill's SKILL.md holds only its caller choices
 
 ## Scope
 
@@ -48,44 +48,25 @@
 1. **Three skills.** This Spec covers `skills/herdr-ops`, `skills/investigate` and `skills/adopt` only. The other skills, their Markdown files and their records are unchanged.
 2. **What a SKILL.md holds.** The body of each of the three SKILL.md files has the following, in this order. The frontmatter, including herdr-ops' hooks, is unchanged.
    - its title;
-   - at most one Markdown table of caller choices, whose rows are only the following: when to use the skill, which worker family to pick (herdr-ops), and when owner authority is needed;
-   - one generated command list.
+   - at most one Markdown table of caller choices, whose rows are only the following: when to use the skill, which worker family to pick (herdr-ops), and when owner authority is needed.
 
    It has no numbered or ordered steps and no other prose. A caller choice that today sits in a SKILL.md bullet, in `skills/*/scripts/script_ownership.json` `caller_choices`, or in a deleted reference file such as `recipe-kinds.md`, `orchestra.md` or `judgment.md`, becomes a table row only when it is one of these three kinds. Anything else is carried as item 4 says, or dropped.
-3. **Generated from --help.** `scripts/skillctl.py` gains a `commands` subcommand:
-   - `skillctl commands NAME --write` runs each entrypoint declared for skill NAME with `--help`. For each subcommand the parser shows, it also runs that subcommand's `--help`. It writes the output between a start marker and an end marker in that skill's SKILL.md, leaving the rest of the file unchanged.
-   - Each listed command is shown in the form the caller runs: herdr-ops scripts by `$HOME/.claude/skills/herdr-ops/scripts/…`, as the frontmatter hooks do, and `investigate.py` and `todo_v3.py` from the agent-harness checkout.
-   - The entrypoints are declared in one tracked place per skill, which the generator reads. Only scripts the caller runs are declared:
-     - herdr-ops: `spawn.py`, `deliver.py`, `wait_any.py`, `wait_report.py`, `cleanup.py`, `pending.py`, `round.py`, `worktrees.py` and `smoke_live.py`. The list labels `round.py` as for resuming a stopped round only. `pin_check.py`, `outside_check.py`, `review_summary.py`, `scratch.py` and `publish_report.py` are not listed, because other scripts run them;
-     - investigate: `scripts/investigate.py` with `brief`, `answer`, `wait` and `verify`. The hidden `_run` is not listed;
-     - adopt: `scripts/todo_v3.py admit`.
-   - `skillctl validate` regenerates the block in memory. It fails, naming the skill, when the committed block differs or when an entrypoint's `--help` exits non-zero. `skillctl validate --all` and the existing `scripts/git-hooks/pre-commit` call to it therefore fail on a stale list.
+3. **No generated command list.** No SKILL.md carries a command list, and `scripts/skillctl.py` has no `commands` subcommand. `docs/specs/tool-simplify.md` withdrew both, together with the `--help` option of the scripts the three skills' callers run.
 4. **A step becomes automation.** Every step, rule or mechanic that one of the three SKILL.md files or a deleted file states today is carried in one of two ways, or it is dropped:
    - by the command itself, through its default, a flag or a subcommand; or
-   - by its `--help`, or by the ERROR/NEXT lines it prints. A `NEXT` entry in `skills/herdr-ops/scripts/_common.py` stays under 200 characters.
+   - by the code, which the caller reads.
 
    In particular:
-   - `investigate.py` `brief` and `answer` work without `--owner-words`, and `--wait` and `wait` appear in the generated list.
-   - After a round ends, `investigate.py` prints a NEXT line that names the report and Spec to read, and the `answer` or `/adopt` step that follows.
-   - `todo_v3.py admit --help` states the `--row ID` case for an `idea` row, which `skills/adopt/SKILL.md` states today.
-   - `round.py --help` states the exit codes 0, 10, 11, 12, 14 and 2, and the recovery each persisted `stop_state` permits: `blocked`, `infrastructure_hold`, `needs_decision`, `died`, `exhausted` and `terminal`.
+   - `investigate.py` `brief` and `answer` work without `--owner-words`, and have `--wait` and a `wait` subcommand.
    - The outside-check budget and oversized-file behaviour that herdr-ops SKILL.md states today are carried only by `outside_check.py`, which `round.py` runs.
    - The caller never has to run `pin_check.py` first, as `reference/ops/hot-path.md` says today. `spawn.py` runs the pin check itself, before it creates a tab or a writer worktree, and fails closed with `pin_mismatch` when the pin does not hold. `round.py` keeps its existing pin check.
    - The fixing-reviewer rules live only in the generated brief (`FIXING_REVIEWER` and `compose_reviewer_brief` in `_common.py`), which is unchanged.
-   - Each listed script's `--help` matches its code. For example, quotations come from any file tracked at the lane's base commit, as `_common.require_quotation` does.
-5. **Other files are deleted.** All of `skills/herdr-ops/reference/` is deleted: the 16 files, including `model.md`, `contract-0.9.0.md` and `recipes.md`. Their measurement records are deleted with the folder and are not kept anywhere else. The three skills then have no Markdown file other than SKILL.md. Every reference to a deleted file is rewritten to name SKILL.md or a script's `--help`, or it is removed. This covers the `NEXT` strings in `_common.py`, the scripts' docstrings, and `skills/herdr-ops/scripts/tests/test_guards.py`, which changes only where it reads a deleted file or deleted text.
+5. **Other files are deleted.** All of `skills/herdr-ops/reference/` is deleted: the 16 files, including `model.md`, `contract-0.9.0.md` and `recipes.md`. Their measurement records are deleted with the folder and are not kept anywhere else. The three skills then have no Markdown file other than SKILL.md. Every reference to a deleted file is rewritten to name SKILL.md or a script, or it is removed. This covers the scripts' docstrings and `skills/herdr-ops/scripts/tests/test_guards.py`, which changes only where it reads a deleted file or deleted text.
 6. **herdr-ops-md1 is replaced.** `docs/specs/herdr-ops-md1.md` is deleted, and this Spec carries what it found. `docs/specs/herdr-ops-reviewer-tests.md` no longer requires the fixing-reviewer phrases in SKILL.md, `readers-writers.md` or `recipe-writer.md`. Its Files list, Scope text and Acceptance drop that requirement, and its other assertions stay.
-7. **Checks taken from herdr-ops-md1.** For every `*.md` file of a skill that declares entrypoints, outside `Manager.SKIP_DIRS`, `skillctl validate` also reports each of the following, naming the file and line. It skips frontmatter, fenced code blocks and the generated block.
-   - a decision id (the existing `decision_id_errors` pattern, HTML comments included);
-   - a segment of 8 or more words that occurs more than once in the skill's checked text. A segment ends at a blank line, at the start of a list item, at a table cell boundary `|`, and at `.`, `!` or `?` followed by whitespace. Inline markers are removed, whitespace is collapsed and the text is lowercased;
-   - the history phrases `moved verbatim`, `superseded by`, `since <YYYY-MM-DD>` and `old SKILL.md`, case-insensitive;
-   - a relative link, or a backticked `…/….md` or `…/….py` path, that resolves to nothing. In a skill's `*.py` file, a `reference/….md` string that does not exist is also reported;
-   - a numbered or ordered list, or any Markdown file in the skill other than SKILL.md.
+7. **No Markdown checks of their own.** `skillctl validate` checks the three skills as it checks every other skill; `docs/specs/tool-simplify.md` withdrew the checks taken from herdr-ops-md1.
 8. **Dependent records.** Each of the three `skills/*/scripts/script_ownership.json` files records the new `reviewed_sha256`. investigate's 6 remaining rules leave `remaining_rules`, because their excerpts no longer exist, and its status becomes `reviewed-clear`. `skills/herdr-ops/scripts/non_grill_inventory.py` then exits 0.
 9. Create `tests/test_skill_commands.py`. It checks the following on a synthetic skill in a temporary directory, and on the tree:
-   - a changed `--help` makes `validate` fail until `commands --write` is run;
    - a caller-choice table is accepted;
-   - each item 7 check reports its case;
    - when the pin check reports `pin_mismatch`, `spawn.py` exits with that error and has run no `tab create`;
    - `python3 scripts/skillctl.py validate --all` exits 0 on the tree;
    - `python3 skills/herdr-ops/scripts/non_grill_inventory.py` exits 0 on the tree;

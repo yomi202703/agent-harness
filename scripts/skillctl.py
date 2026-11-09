@@ -11,7 +11,6 @@ import os
 import re
 import shutil
 import stat
-import subprocess
 import sys
 import time
 import tomllib
@@ -217,107 +216,6 @@ class SkillError(RuntimeError):
     pass
 
 
-COMMANDS_START = "<!-- skillctl commands:start -->"
-COMMANDS_END = "<!-- skillctl commands:end -->"
-COMMANDS_RE = re.compile(re.escape(COMMANDS_START) + r".*?" + re.escape(COMMANDS_END), re.S)
-
-
-def checked_markdown(text: str) -> list[tuple[int, str]]:
-    """Keep source line numbers while excluding frontmatter, fences and generated help."""
-    rows = []
-    frontmatter = text.startswith(("---\n", "---\r\n"))
-    fence = None
-    generated = False
-    for number, line in enumerate(text.splitlines(), 1):
-        if frontmatter:
-            if number > 1 and line == "---":
-                frontmatter = False
-            continue
-        if line == COMMANDS_START:
-            generated = True
-            continue
-        if generated:
-            if line == COMMANDS_END:
-                generated = False
-            continue
-        mark = re.match(r"^\s*(`{3,}|~{3,})", line)
-        if fence:
-            if mark and mark[1][0] == fence[0] and len(mark[1]) >= len(fence):
-                fence = None
-            continue
-        if mark:
-            fence = mark[1]
-            continue
-        rows.append((number, line))
-    return rows
-
-
-def command_doc_errors(skill: Skill, skip_dirs: frozenset) -> list[str]:
-    errors = []
-    segments: dict[str, tuple[Path, int]] = {}
-    for path in sorted(skill.source.rglob("*")):
-        if (not path.is_file() or not within(path, skill.source)
-                or any(p in skip_dirs for p in path.relative_to(skill.source).parts)):
-            continue
-        if path.suffix == ".py":
-            for number, line in enumerate(path.read_text().splitlines(), 1):
-                for target in re.findall(r"\breference/[\w./-]+\.md", line):
-                    if not (skill.source / target).exists():
-                        errors.append(f"{path}:{number}: missing reference {target}")
-            continue
-        if path.suffix != ".md":
-            continue
-        if path != skill.source / "SKILL.md":
-            errors.append(f"{path}:1: Markdown file other than SKILL.md")
-        paragraph: list[tuple[int, str]] = []
-
-        def flush():
-            if not paragraph:
-                return
-            # Split before removing inline markers so table and sentence boundaries survive.
-            text = "\n".join(line for _, line in paragraph)
-            for match in re.finditer(r"[^|]+?(?:[.!?](?=\s)|(?=\||$))", text, re.S):
-                segment = re.sub(r"\[([^]]+)\]\([^)]*\)", r"\1", match[0])
-                segment = re.sub(r"^\s*(?:[-+*]|\d+[.)])\s+", "", segment)
-                segment = re.sub(r"[`*_~]", "", segment)
-                segment = " ".join(segment.split()).lower().rstrip(".!?")
-                if len(segment.split()) < 8:
-                    continue
-                start = match.start() + len(match[0]) - len(match[0].lstrip())
-                number = paragraph[0][0] + text[:start].count("\n")
-                if segment in segments:
-                    first, first_line = segments[segment]
-                    errors.append(f"{path}:{number}: duplicate segment (first at {first}:{first_line}): {segment}")
-                else:
-                    segments[segment] = (path, number)
-            paragraph.clear()
-
-        previous = 0
-        for number, line in checked_markdown(path.read_text()):
-            if number != previous + 1 or not line.strip() or re.match(r"\s*(?:[-+*]|\d+[.)])\s", line):
-                flush()
-            previous = number
-            paragraph.append((number, line))
-            for match in DECISION_ID_RE.finditer(line):
-                errors.append(f"{path}:{number}: decision id {match[0]} is not allowed")
-            if re.search(r"moved verbatim|superseded by|since \d{4}-\d{2}-\d{2}|old SKILL\.md", line, re.I):
-                errors.append(f"{path}:{number}: history phrase")
-            if re.match(r"\s*\d+[.)]\s", line):
-                errors.append(f"{path}:{number}: ordered list")
-            links = re.findall(r"\[[^]]*\]\(([^)]+)\)", line)
-            links += re.findall(r"^\s*\[[^]]+\]:\s*(<[^>]*>|\S+)", line)
-            links += re.findall(r"`([^`\s]+/[^`\s]+\.(?:md|py))`", line)
-            for target in links:
-                angle = re.match(r"\s*<([^>]*)>", target)
-                target = (angle[1] if angle else target.split()[0]).split("#", 1)[0]
-                if not target or re.match(r"(?:[a-z]+:|/|~|\$)", target, re.I):
-                    continue
-                if not (path.parent / target).exists():
-                    errors.append(f"{path}:{number}: broken relative path {target}")
-        flush()
-    return errors
-
-
 class Manager:
     def __init__(
         self,
@@ -401,20 +299,10 @@ class Manager:
             if "description" not in keys:
                 errors.append("frontmatter missing description")
         errors.extend(frontmatter_errors(skill_file, parsed=parsed))
-        if self.command_entrypoints(skill) is not None:
-            try:
-                block = self.command_block(skill)
-                committed = COMMANDS_RE.findall(skill_file.read_text())
-                if committed != [block]:
-                    errors.append(f"{skill.name}: stale command list; run skillctl commands {skill.name} --write")
-            except (SkillError, OSError, ValueError, subprocess.SubprocessError) as exc:
-                errors.append(f"{skill.name}: command help failed: {exc}")
-            errors.extend(command_doc_errors(skill, self.SKIP_DIRS))
-        else:
-            errors.extend(decision_id_errors(skill_file))
-            for readme in sorted(skill.source.rglob("README.md")):
-                if readme.is_file():
-                    errors.extend(decision_id_errors(readme))
+        errors.extend(decision_id_errors(skill_file))
+        for readme in sorted(skill.source.rglob("README.md")):
+            if readme.is_file():
+                errors.extend(decision_id_errors(readme))
         if skill.source.name != skill.name:
             errors.append("source directory name does not match registry")
         if (skill.source / "vendor").exists():
@@ -446,53 +334,6 @@ class Manager:
         return errors
 
     SKIP_DIRS = frozenset({"_dev", "__pycache__", ".pytest_cache", ".venv"})
-
-    def command_entrypoints(self, skill: Skill) -> list[dict] | None:
-        record = skill.source / "scripts" / "script_ownership.json"
-        return json.loads(record.read_text()).get("entrypoints") if record.is_file() else None
-
-    def command_block(self, skill: Skill) -> str:
-        entries = self.command_entrypoints(skill)
-        if not entries:
-            raise SkillError(f"{skill.name}: no command entrypoints declared")
-        blocks = [COMMANDS_START]
-        for entry in entries:
-            script = (self.repo / entry["path"]).resolve()
-            if not within(script, self.repo) or not script.is_file():
-                raise SkillError(f"{skill.name}: invalid entrypoint {entry['path']}")
-            initial = entry.get("args", [])
-
-            def collect(arguments):
-                call = subprocess.run([sys.executable, str(script), *arguments, "--help"],
-                                      cwd=self.repo, capture_output=True, text=True, timeout=30,
-                                      env={**os.environ, "COLUMNS": "80", "NO_COLOR": "1"})
-                if call.returncode:
-                    raise SkillError(f"{skill.name}: {entry['path']} {' '.join(arguments)} --help exited {call.returncode}: {call.stderr.strip()}")
-                display = "python3 " + entry["display"]
-                if arguments:
-                    display += " " + " ".join(arguments)
-                display += " --help"
-                label = f" — {entry['label']}" if entry.get("label") else ""
-                blocks.append(f"### `{display}`{label}\n\n```text\n{call.stdout.rstrip()}\n```")
-                # argparse prints subparser choices as an indented positional row.
-                for choices in re.findall(r"^  \{([^{}]+)\}(?:\s.*)?$", call.stdout, re.M):
-                    for name in choices.split(","):
-                        if not name.startswith("_"):
-                            collect([*arguments, name])
-
-            collect(initial)
-        return "\n\n".join(blocks) + "\n\n" + COMMANDS_END
-
-    def commands(self, name: str, *, write: bool = False) -> str:
-        skill = self.selected([name])[0]
-        block = self.command_block(skill)
-        if write:
-            path = skill.source / "SKILL.md"
-            text = path.read_text()
-            if len(COMMANDS_RE.findall(text)) != 1:
-                raise SkillError(f"{name}: expected one generated command block")
-            path.write_text(COMMANDS_RE.sub(lambda _: block, text))
-        return block
 
     def _requires_errors(self, skill: Skill) -> list[str]:
         """`requires` names real skills that cover this one's targets, and
@@ -1033,9 +874,6 @@ def parser() -> argparse.ArgumentParser:
     validate = sub.add_parser("validate")
     validate.add_argument("names", nargs="*")
     validate.add_argument("--all", action="store_true")
-    commands = sub.add_parser("commands", help="generate a skill's caller commands from --help")
-    commands.add_argument("name")
-    commands.add_argument("--write", action="store_true")
     return result
 
 
@@ -1045,9 +883,6 @@ def main(argv: list[str] | None = None) -> int:
         manager = Manager(args.repo)
         if args.command == "inventory":
             print_rows(manager.inventory(), args.json)
-        elif args.command == "commands":
-            block = manager.commands(args.name, write=args.write)
-            print(f"WROTE {args.name}" if args.write else block)
         elif args.command == "validate":
             errors = manager.validate(args.names or None)
             if errors:

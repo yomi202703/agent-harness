@@ -4,12 +4,12 @@
 `_dev/explore/` is drawn as disposable and gitignored, and nothing ever emptied it:
 on 2026-11-04 agent-harness held 12 GB there, 50 directories of whole-repository
 copies from rounds that had finished weeks before. It is not all scratch, though:
-`scripts/investigate.py` keeps an investigation's `owner-words.md` / `brief.md`
-there and reads them back, so the sweep cannot be "delete everything".
+`scripts/investigate.py` keeps an investigation's `owner-words.md` there and
+reads it back, so the sweep cannot be "delete everything".
 
 A direct child directory is swept only when all of these hold:
   - it is a real directory, not a symlink;
-  - it holds no `owner-words.md` or `brief.md` (investigate's records);
+  - it holds no `owner-words.md` (investigate's record);
   - neither it nor any regular file under it with a single link changed within
     `--days` days. Files with more than one link are skipped for age: a
     `git clone --local` hardlinks the origin's packs, so their mtime is the
@@ -35,7 +35,7 @@ import time
 from pathlib import Path
 
 EXPLORE = Path("_dev") / "explore"
-RECORDS = ("owner-words.md", "brief.md")
+RECORDS = ("owner-words.md",)
 
 
 def open_paths() -> list[str] | None:

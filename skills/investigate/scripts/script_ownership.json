@@ -1,16 +1,10 @@
 {
   "skill": "investigate",
   "status": "reviewed-clear",
-  "reviewed_sha256": "f756469f494a070b13397eca2d9afb99828264f473130ee56c37e40722d9cf12",
+  "reviewed_sha256": "1c9e66675914dfc4df0c33bfc9ce665216cd7a6a9d3d3565df9c1806682e9fdf",
   "caller_choices": [
     "| When to use | Investigate and refine a Spec only after the owner types `/investigate WORDS`. |",
     "| Owner authority | Initiation and continuation require human transcript evidence; admission requires separate adoption words. |"
   ],
-  "remaining_rules": [],
-  "entrypoints": [
-    {
-      "path": "scripts/investigate.py",
-      "display": "\"$HOME/harness/agent-harness/scripts/investigate.py\""
-    }
-  ]
+  "remaining_rules": []
 }

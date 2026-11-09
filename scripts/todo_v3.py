@@ -2491,11 +2491,11 @@ def staged_issues(queue: Path, view) -> list[str]:
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(add_help=False)
     subs = parser.add_subparsers(dest="mode", required=True)
     for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "release", "after", "drop", "idea", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
                  "acceptance-missing"):
-        sub = subs.add_parser(name)
+        sub = subs.add_parser(name, add_help=False)
         sub.add_argument("--root", type=Path, default=Path.cwd())
         if name in {"validate", "migrate"}:
             sub.add_argument("--queue", type=Path)
@@ -2509,29 +2509,23 @@ def main(argv=None):
         if name == "drop":
             sub.add_argument("--owner-words", required=True)
         if name == "after":
-            sub.add_argument("--on", required=True, help="row that must be done first")
+            sub.add_argument("--on", required=True)
         if name == "contract":
             sub.add_argument("--lane", required=True)
         if name == "admit":
-            sub.add_argument("--spec", help="default: the Spec the --investigation recorded")
-            sub.add_argument("--investigation", metavar="NAME",
-                             help="completed investigation required for a new Spec unless --hold; readmission is unchanged")
-            sub.add_argument("--hold", action="store_true", help="admit without starting; release --row clears it")
+            sub.add_argument("--spec")
+            sub.add_argument("--investigation", metavar="NAME")
+            sub.add_argument("--hold", action="store_true")
             # Required for a new row; readmission re-derives without it.
             sub.add_argument("--owner-words", default="")
-            sub.add_argument("--transcript", type=Path,
-                             help="take the owner words from the latest human /adopt NAME in this transcript")
-            sub.add_argument("--why", default="", help="default: the Spec's title")
+            sub.add_argument("--transcript", type=Path)
+            sub.add_argument("--why", default="")
             sub.add_argument("--model", default="UNKNOWN")
-            sub.add_argument("--after", action="append", default=[], metavar="ROW",
-                             help="row that must be done first (repeatable; new admissions only)")
-            sub.add_argument("--row", dest="idea_row", metavar="ID",
-                             help="the idea row this adopted Spec opens in place; needs --investigation")
+            sub.add_argument("--after", action="append", default=[], metavar="ROW")
+            sub.add_argument("--row", dest="idea_row", metavar="ID")
         if name == "idea":
-            sub.add_argument("--transcript", type=Path, required=True,
-                             help="the current session transcript; the words come only from its human messages")
-            sub.add_argument("--owner-words",
-                             help="verbatim words from one human message; default: the latest human message whole")
+            sub.add_argument("--transcript", type=Path, required=True)
+            sub.add_argument("--owner-words")
             sub.add_argument("--p", type=int, choices=(1, 2, 3), default=2)
         if name == "reconcile":
             sub.add_argument("--outcome", choices=("DONE", "REMAINDER", "CONSOLIDATE", "CONTINUE"), required=True)

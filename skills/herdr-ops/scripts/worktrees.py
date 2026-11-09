@@ -50,12 +50,12 @@ def describe(root: Path, branch: str, into: str, paths: dict[str, str]) -> dict:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="worktrees.py", description=(__doc__ or "").splitlines()[0])
+    parser = argparse.ArgumentParser(prog="worktrees.py", add_help=False)
     sub = parser.add_subparsers(dest="verb", required=True)
-    p_list = sub.add_parser("list")
+    p_list = sub.add_parser("list", add_help=False)
     p_list.add_argument("--repo", default=".")
     p_list.add_argument("--into", default=None)
-    p_close = sub.add_parser("close")
+    p_close = sub.add_parser("close", add_help=False)
     p_close.add_argument("--repo", default=".")
     p_close.add_argument("--into", default=None)
     p_close.add_argument("--branch", required=True)
