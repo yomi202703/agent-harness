@@ -452,3 +452,22 @@ of `scripts/status_view.py` changes no file.
 ## Acceptance
 
 `python3 -m pytest -q tests/test_status_view.py`
+
+
+## Execution notes
+
+Implemented `scripts/status_view.py` with text and JSON snapshots, the four
+sections, state-based stale marks and counts, request wait times, session
+summaries, saved worker observations, recorded infrastructure intervals, and
+the optional read-only Supervisor audit. The view never closes requests.
+New requests receive `created_at` after identity calculation; retries preserve
+the stored record, and existing records receive no timestamp backfill.
+Section 7.3 of todo-v3 now allows the optional creation time.
+
+Acceptance: `python3 -m pytest -q tests/test_status_view.py` — 16 passed; the twelve contract-grounded guards were deleted under d-ah-20261108-054540.
+Additional regression run with `tests/test_todo_idea.py` and
+`tests/test_failure_guards.py`: 62 passed, one unrelated failure at
+`tests/test_todo_idea.py:69`, which assumes the committed queue contains no
+idea rows; the base already contains `t-ah-20261107-043749`. No queue or
+request records were edited. Guard RED/GREEN evidence is in
+`tests/EVIDENCE.jsonl`.
