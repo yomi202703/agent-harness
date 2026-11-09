@@ -68,6 +68,8 @@ def claim_input(project: Project, c: dict, claims: list[dict]) -> dict:
     for loc in c["evidence"]:
         text, why = project.located(loc)
         s = project.sources().get(loc["source"], {})
+        if why is None and s.get("kind") == "url":
+            text, why = page_text(project, s["url"], loc["heading"])
         located.append({"source": s.get("title") or s.get("label", loc["source"]),
                         "place": {k: v for k, v in loc.items() if k not in ("source", "excerpt")},
                         "text": text if why is None else f"(not readable: {why})"})
@@ -84,6 +86,17 @@ def brief(c: dict) -> dict:
     return {"id": c["id"], "kind": c["kind"], "about": c["about"], "says": c["says"]}
 
 
+def page_text(project: Project, url: str, heading: str) -> tuple[str | None, str | None]:
+    """A web page's text at a heading, fetched once per project read, so its key follows the page's current text."""
+    memo = project.__dict__.setdefault("_pages", {})
+    if (url, heading) not in memo:
+        try:
+            memo[url, heading] = fetch_url(url, heading), None
+        except ProjectError as exc:
+            memo[url, heading] = None, str(exc)
+    return memo[url, heading]
+
+
 def fetch_url(url: str, heading: str) -> str:
     """The text of a web page from a heading to the next heading of the same or a higher level; nothing is kept."""
     req = urllib.request.Request(url, headers={"User-Agent": "explainer-judge"})
@@ -94,6 +107,7 @@ def fetch_url(url: str, heading: str) -> str:
         raise ProjectError(f"{url}: cannot fetch: {exc}") from exc
     page = re.sub(r"(?is)<(script|style)\b.*?</\1>", "", page)
     page = re.sub(r"(?i)<h([1-6])\b[^>]*>", lambda m: f"\n{'#' * int(m.group(1))} ", page)
+    page = re.sub(r"(?i)</h[1-6]\s*>", "\n", page)
     text = html.unescape(re.sub(r"<[^>]+>", " ", page))
     lines = [re.sub(r"[ \t]+", " ", x).strip() for x in text.splitlines()]
     lines = [x for x in lines if x]
@@ -134,7 +148,7 @@ def read_cache(path) -> dict:
 
 
 def claim_state(project: Project, claims: list[dict]) -> dict[str, tuple[str, dict]]:
-    """For every claim: its current key and its input (with a web page's text left out of the key)."""
+    """For every claim: its current key and its input, a web page's current text included."""
     out = {}
     for c in claims:
         inp = claim_input(project, c, claims)
@@ -171,11 +185,11 @@ def judge_claims(project: Project, claims: list[dict], *, log=print) -> tuple[in
     def one(item):
         c, key, inp = item
         try:
-            if c["kind"] == "fact":
-                for ev, loc in zip(inp["evidence"], c["evidence"]):
-                    s = project.sources()[loc["source"]]
-                    if s["kind"] == "url":
-                        ev["text"] = fetch_url(s["url"], loc["heading"])
+            for loc in c.get("evidence", ()):
+                if project.sources()[loc["source"]]["kind"] == "url":
+                    _, why = page_text(project, project.sources()[loc["source"]]["url"], loc["heading"])
+                    if why:
+                        raise ProjectError(why)
             system = FACT_PROMPT if c["kind"] == "fact" else HYPOTHESIS_PROMPT
             v = call(project, system, json.dumps(inp, ensure_ascii=False, indent=1), CLAIM_TOOL)
         except ProjectError as exc:
