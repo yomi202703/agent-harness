@@ -286,25 +286,33 @@ class Project:
     def sent_pdf(self, s: dict) -> Path:
         """A deck the owner sent, rebuilt by its generator as of the sent commit, as a PDF under the project state.
 
-        The script's directory is taken from git at that commit and run with PPTX_PYTHON (a python with
-        python-pptx); LibreOffice turns its .pptx into a PDF."""
-        work = self.dir / STATE / "sent" / s["commit"]
-        done = sorted(work.glob("out/*.pdf"))
-        if done:
-            return done[0]
-        py = os.environ.get("PPTX_PYTHON")
-        soffice = shutil.which("soffice") or "/Applications/LibreOffice.app/Contents/MacOS/soffice"
-        if not py:
-            raise ProjectError(f"{s['script']}@{s['commit']}: set PPTX_PYTHON to a python that has python-pptx")
+        The script's directory is taken from git at that commit; explainer.json `sent.build` runs at that tree's root
+        and must write `sent.pdf` ({script} and {stem} name the source's script). Each source and generator has its
+        own copy."""
+        name, gen = f"{s['script']}@{s['commit']}", self.config.get("sent")
+        if not gen:
+            raise ProjectError(f"{name}: {CONFIG} names no sent generator; set sent.build and sent.pdf")
+        fill = lambda x: x.replace("{script}", s["script"]).replace("{stem}", Path(s["script"]).stem)
+        key = hashlib.sha256(json.dumps([s["script"], s["commit"], gen], sort_keys=True).encode()).hexdigest()[:16]
+        work = self.dir / STATE / "sent" / key
+        pdf = work / fill(gen["pdf"])
+        if pdf.is_file():
+            return pdf
         work.mkdir(parents=True, exist_ok=True)
-        tar = subprocess.run(["git", "archive", s["commit"], str(Path(s["script"]).parent)], cwd=self.root,
-                             check=True, capture_output=True).stdout
-        subprocess.run(["tar", "-x", "-C", str(work)], input=tar, check=True)
-        subprocess.run([py, s["script"], "--out", "out"], cwd=work, check=True, capture_output=True)
-        deck = next(work.glob("out/*.pptx"))
-        subprocess.run([soffice, "--headless", "--convert-to", "pdf", "--outdir", str(work / "out"), str(deck)],
-                       check=True, capture_output=True)
-        return deck.with_suffix(".pdf")
+        steps = [(["git", "archive", s["commit"], str(Path(s["script"]).parent)], self.root, None),
+                 (["tar", "-x", "-C", str(work)], work, "archive"), ([fill(x) for x in gen["build"]], work, None)]
+        out = b""
+        for argv, cwd, feed in steps:
+            r = subprocess.run(argv, cwd=cwd, input=out if feed else None, capture_output=True)
+            if r.returncode:
+                shutil.rmtree(work, ignore_errors=True)
+                tail = r.stderr.decode(errors="replace").strip().splitlines()[-1:] or [f"exit {r.returncode}"]
+                raise ProjectError(f"{name}: {argv[0]} failed: {tail[0]}")
+            out = r.stdout
+        if not pdf.is_file():
+            shutil.rmtree(work, ignore_errors=True)
+            raise ProjectError(f"{name}: sent.build wrote no {fill(gen['pdf'])}")
+        return pdf
 
 
 def source_path(s: dict) -> str:
@@ -355,7 +363,10 @@ def _workbook(path: Path):
 def xlsx_range(path: Path, sheet: str, rng: str | None) -> tuple[str | None, str | None]:
     if not path.is_file():
         return None, f"{path}: missing"
-    wb = _workbook(path)
+    try:
+        wb = _workbook(path)
+    except Exception as exc:  # noqa: BLE001 - openpyxl raises many kinds for a file it cannot read
+        return None, f"{path.name}: not a readable workbook: {exc}"
     if sheet not in wb.sheetnames:
         return None, f"{path.name} has no sheet {sheet!r}"
     ws = wb[sheet]
