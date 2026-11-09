@@ -9,18 +9,16 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from harness.supervisor.supervisor import rpc, submit
+from harness.supervisor.supervisor import queue_home, rpc, submit
 
 
-def queue_root(directory, v3):
+def queue_root(directory):
+    # As before: the session's own queue only when it is a v3 queue, else
+    # agent-harness's; from a worktree, the main checkout's queue it copies.
     for candidate in (directory, ROOT):
-        result = v3.git(candidate, 'rev-parse', '--show-toplevel', check=False)
-        if result.returncode:
-            continue
-        root = Path(result.stdout.decode().strip())
-        # As before: the session's own queue only when it is a v3 queue, else agent-harness's.
-        if (root / v3.QUEUE).is_file() and v3.v3_queue(root / v3.QUEUE) and (root / v3.INPUTS).is_file():
-            return root
+        root = queue_home(candidate)
+        if root:
+            return Path(root)
     return None
 
 
@@ -30,9 +28,7 @@ def main():
         event = payload.get('hook_event_name', 'UserPromptSubmit')
         if event not in {'SessionStart', 'UserPromptSubmit'} or payload.get('agent_id'):
             return 0
-        sys.path.insert(0, str(ROOT / 'scripts'))
-        import todo_v3 as V
-        root = queue_root(Path(payload.get('cwd') or Path.cwd()), V)
+        root = queue_root(Path(payload.get('cwd') or Path.cwd()))
         if root is None:
             return 0
         # prompt_id is only an event id. The prompt and reply are never inspected.

@@ -99,6 +99,25 @@ def caller_identity():
     return rpc({'op': 'identity'})['identity']
 
 
+def queue_home(directory):
+    """The checkout whose v3 queue holds the requests seen from directory.
+
+    The main checkout holds the queue a lane or worker worktree only copies;
+    a copy is never answered or withdrawn in place (items 2 and 7)."""
+    sys.path.insert(0, str(ROOT / 'scripts'))
+    import todo_v3 as V
+    try:
+        common = V.git(Path(directory), 'rev-parse', '--path-format=absolute', '--git-common-dir', check=False)
+        if common.returncode:
+            return None
+        root = Path(common.stdout.decode().strip()).parent.resolve()
+        if (root / V.INPUTS).is_file() and (root / V.QUEUE).is_file() and V.v3_queue(root / V.QUEUE):
+            return str(root)
+    except (OSError, UnicodeError, V.V3Error):
+        pass
+    return None
+
+
 def runtime_name(value):
     return {'claude-code': 'claude', 'claude_code': 'claude'}.get(value, value)
 
@@ -412,21 +431,10 @@ class Supervisor:
     def enroll(self, directory):
         """Watch the queue of a registered session's or work's repository from
         then on, so a request written there is detected without waiting for a
-        backup hook (items 3 and 5). The main checkout holds the queue a lane
-        or worker worktree only copies."""
-        if not directory:
-            return
-        sys.path.insert(0, str(ROOT / 'scripts'))
-        import todo_v3 as V
-        try:
-            common = V.git(Path(directory), 'rev-parse', '--path-format=absolute', '--git-common-dir', check=False)
-            if common.returncode:
-                return
-            root = Path(common.stdout.decode().strip()).parent.resolve()
-            if (root / V.INPUTS).is_file() and (root / V.QUEUE).is_file() and V.v3_queue(root / V.QUEUE):
-                self.s.setdefault('queues', {}).setdefault(str(root), dict(legacy_writer=False))
-        except (OSError, UnicodeError, V.V3Error):
-            return
+        backup hook (items 3 and 5)."""
+        root = queue_home(directory) if directory else None
+        if root:
+            self.s.setdefault('queues', {}).setdefault(root, dict(legacy_writer=False))
 
     def join_launch(self, session):
         token = session.get('pending_token')
@@ -661,7 +669,7 @@ class Supervisor:
         return self.s['deliveries'].setdefault(key, dict(key=key, notice=notice['key'], session=destination,
             state='detected', eligible=True, slot=False, repeats=0, confirmed=False, triggers=[]))
 
-    def reserve(self, key, *, backup_event=None):
+    def reserve(self, key, *, backup_event=None, fresh=False):
         session = self.s['sessions'][key]
         if session.get('identity') != 'confirmed' or session.get('liveness') != 'open':
             return None
@@ -674,6 +682,11 @@ class Supervisor:
         choices = [d for d in self.s['deliveries'].values() if d['session'] == key and not d['confirmed']
             and not self.s['notices'][d['notice']]['resolved'] and d['state'] not in {'not_acted', 'closed_origin', 'resolved'}]
         choices.sort(key=lambda d: (self.s['notices'][d['notice']]['detected'], d['notice']))
+        if fresh:
+            # controller.py wait waits for a new request: a notice already
+            # presented to this session is not a new trigger (item 10).
+            presented = {a['delivery'] for a in self.s['attempts'].values() if a['session'] == key}
+            choices = [d for d in choices if d['key'] not in presented]
         if not backup_event:
             # A legacy record without origin is shown to a session reading the
             # queue, never woken for (item 6): routine routes serve origins only.
@@ -993,13 +1006,14 @@ class Supervisor:
             launch.update(message['target'])
         elif op == 'backup':
             s = self.identify(pid)
-            repository = message['repository']
+            repository = queue_home(message['repository']) or str(Path(message['repository']).resolve())
             self.read_queue(repository)
             for notice in self.s['notices'].values():
                 if (notice['repository'] == repository and notice['legacy'] and notice['record'].get('status') == 'pending'
                         and notice['record'].get('type') in {'LANDING', 'ESCALATION', 'IRREVERSIBLE', 'RECURRENCE'}):
                     self.delivery(notice, s['key'])
-            attempt = self.reserve(s['key'], backup_event=event or message['input_id'])
+            attempt = self.reserve(s['key'], backup_event=event or message['input_id'],
+                                   fresh=bool(message.get('fresh')))
             if attempt and self.dispatching(attempt['id']):
                 result = dict(attempt=attempt['id'], text=attempt['text'])
         elif op == 'printed':
