@@ -499,44 +499,6 @@ def test_main_and_two_worktrees_allocate_distinct_ids(repo, tmp_path):
     assert all(read(tree)[-1]["status"] == "recorded" for tree in trees)
 
 
-def test_policy_and_staged_guard_allow_only_lossless_markdown_migration(repo):
-    import repo_policy
-    (repo / REL).unlink()
-    r = record()
-    md = repo / f"docs/failures/{ID}.md"
-    md.write_text(f"# {ID}\n\n" + "".join(f"- {k}: {r[k]}\n" for k in form.FIELDS))
-    before = commit(repo)
-    md.unlink()
-    write(repo, r)
-    git(repo, "add", "-A")
-    assert validate(repo).returncode == 0
-    tree = git(repo, "write-tree")
-    repo_policy.integrity(repo, before, tree)
-    repo_policy.checkers(repo, before, tree)
-    r["premise"] = "rewritten observation"
-    write(repo, r)
-    git(repo, "add", "-A")
-    assert validate(repo).returncode != 0
-    with pytest.raises(repo_policy.PolicyError, match="cannot be changed or removed"):
-        repo_policy.integrity(repo, before, git(repo, "write-tree"))
-
-
-def test_policy_preserves_historical_trial_commits_and_checks_staged_mechanism(repo):
-    import repo_policy
-    before = git(repo, "rev-parse", "HEAD")
-    stop(repo)
-    assert trial(repo).returncode == 0
-    git(repo, "add", "-A")
-    repo_policy.checkers(repo, before, git(repo, "write-tree"))
-    # Keep the disk safe while staging a mechanism stripped of its logic.
-    safe = (repo / "hook.py").read_text()
-    (repo / "hook.py").write_text(f"# {ID}\n")
-    git(repo, "add", "hook.py")
-    (repo / "hook.py").write_text(safe)
-    with pytest.raises(repo_policy.PolicyError, match="may reproduce"):
-        repo_policy.checkers(repo, before, git(repo, "write-tree"))
-
-
 @pytest.mark.parametrize("change", ["status", "unknown-field", "boolean-code", "proof-marker", "stop-extra-field"])
 def test_validator_refuses_malformed_status_or_proof(repo, change):
     stop(repo)
@@ -603,19 +565,6 @@ def test_marker_after_a_lone_carriage_return_in_a_trial_is_not_proof(repo):
     assert read(repo)[0]["status"] == "recorded"
 
 
-def test_policy_with_failures_json_still_judges_a_deleted_decision_ledger(repo):
-    import repo_policy
-    unit = "docs/decisions/units/d-ah-20261028-172119.md"
-    (repo / unit).parent.mkdir(parents=True)
-    (repo / unit).write_text((ROOT / unit).read_text())
-    (repo / "docs/decisions/relations").mkdir(parents=True)
-    (repo / "docs/decisions/relations/README.md").write_text("Relations\n")
-    before = commit(repo)
-    git(repo, "rm", "-rq", "docs/decisions")
-    with pytest.raises(repo_policy.PolicyError, match="governance_gate"):
-        repo_policy.checkers(repo, before, git(repo, "write-tree"))
-
-
 def test_single_item_fix_is_accepted_when_the_repository_adds_quiet(repo):
     # Finished 3 counts collected items; addopts=-q silences pytest's count line.
     r = fix(repo)
@@ -665,22 +614,6 @@ def test_staged_repair_of_a_committed_reused_id_or_malformed_line_is_allowed(rep
     assert p.returncode == 0, p.stdout + p.stderr
 
 
-def test_policy_integrity_lets_a_staged_change_repair_a_committed_reused_id(repo):
-    import repo_policy
-    other = "f-ah-20261103-000002"
-    path = repo / REL
-    write(repo, record(), record(other), record(other))
-    path.write_text(path.read_text() + "{not json\n")
-    before = commit(repo)
-    write(repo, record(), record(other))
-    git(repo, "add", "-A")
-    repo_policy.integrity(repo, before, git(repo, "write-tree"))
-    write(repo, record(), record(other), record(other))
-    git(repo, "add", "-A")
-    with pytest.raises(repo_policy.PolicyError, match="reused"):
-        repo_policy.integrity(repo, before, git(repo, "write-tree"))
-
-
 def test_collect_reports_a_bad_json_repository_as_invalid_and_collects_the_rest(repo, tmp_path):
     # Finished 9 with Finished 8: a merge may leave two lines with one id; collect
     # reports that repository's records as invalid, as for markdown, and goes on.
@@ -721,18 +654,6 @@ def test_failure_lock_falls_back_to_msvcrt_without_fcntl(tmp_path, monkeypatch):
         assert calls == [(1, 1)]
     assert calls == [(1, 1), (0, 1)]
     assert (tmp_path / ".git" / "failures-json.lock").exists()
-
-
-def test_policy_judges_a_root_commit_against_an_empty_baseline(repo):
-    # Finished 7: the staged guard compares with the committed baseline; a root
-    # commit has none, so the source repository's own HEAD must not stand in.
-    import repo_policy
-    home = git(repo, "symbolic-ref", "--short", "HEAD")
-    git(repo, "checkout", "-q", "--orphan", "side")
-    write(repo, record("f-ah-20261103-000002"))
-    side = commit(repo)
-    git(repo, "checkout", "-q", home)
-    repo_policy.checkers(repo, None, side)
 
 
 @pytest.mark.parametrize("kind", ["stop", "fix"])

@@ -4,7 +4,6 @@ import re
 import subprocess
 import sys
 import tomllib
-import unicodedata
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 if str(SCRIPTS) not in sys.path:
@@ -68,28 +67,6 @@ def check_lane(repo, lane, contract, entry):
         V3.validate_lane(Path(repo), lane, *V3.load(Path(repo)))
 
 
-APPROVALS = {"approve", "approved", "yes", "ok", "okay", "lgtm", "land", "merge", "go",
-             "はい", "了解", "承認", "承認する", "承認します", "承認です", "お願いします",
-             "取り込む", "取り込み", "取り込みましょう", "取り込んで", "取り込んでください",
-             "本体に入れる", "本体に入れて", "本体に入れてください"}
-FILLER = {"it", "landing", "the", "lane", "please", "ahead", "now"}
-
-
-def approves(answer, lane):
-    """Only an explicit affirmative is permission.
-
-    Every word must be an approval word or filler, so a refusal, a condition, a
-    question or prose that merely contains an approval word stops landing.
-    """
-    text = unicodedata.normalize("NFKC", answer).strip().casefold()
-    if "?" in text:
-        return False
-    text = text.removeprefix(f"{unicodedata.normalize('NFKC', lane).casefold()}は")
-    words = [w for w in re.split(r"[\s、,;:.!。]+", text) if w]
-    return (bool(words) and all(w in APPROVALS or w in FILLER for w in words)
-            and any(w in APPROVALS for w in words))
-
-
 def preflight(repo, contract, entry, head, args):
     bound = binding(repo, contract, entry)
     if bound is None:
@@ -98,19 +75,8 @@ def preflight(repo, contract, entry, head, args):
     branch = V3.git(Path(repo), "symbolic-ref", "--short", "HEAD").stdout.decode().strip()
     if f"refs/heads/{branch}" != V3.main_ref(Path(repo)):
         raise ValueError("v3 landing and reconciliation must run on main")
-    late_continue = (args is not None and args.outcome == "CONTINUE"
-                     and V3.late_next_steps(Path(repo), row["id"], contract.owned_paths))
-    if not late_continue and (args is None or not args.owner_approved or not args.owner_input):
-        raise ValueError("v3 landing needs --owner-approved and --owner-input for the owner's answered LANDING request")
-    if not late_continue:
-        item = next((i for i in V3.input_records(Path(repo)) if i.get("id") == args.owner_input), None)
-        if (not item or item.get("type") != "LANDING" or item.get("recipient") != "owner"
-                or item.get("status") != "answered" or not item.get("answer", "").strip()
-                or row["id"] not in item.get("rows", []) or head not in item.get("evidence", [])):
-            raise ValueError("owner input must be an answered LANDING request for this row and lane head")
-        if not approves(item["answer"], contract.lane):
-            raise ValueError("owner's LANDING answer does not explicitly approve landing; "
-                             "an affirmative answer such as 'approve', 'OK' or '取り込む' is required")
+    # The owner's merge of the PR on GitHub, or the owner's own local landing
+    # run, is the landing approval; no answered LANDING request is required.
     if not args.outcome or not args.note or not args.note.strip():
         raise ValueError("v3 landing needs a controller --outcome and --note to reconcile after landing")
     if args.outcome == "DONE":

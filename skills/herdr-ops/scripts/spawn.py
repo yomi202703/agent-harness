@@ -12,9 +12,7 @@ lane closes.
 
 `--write` makes the worker a writer: it runs in a worktree of its own
 (`_worktree.py`), passed in with `--worktree` (a farm lane, which this script
-never cuts), or cut here from HEAD on a `deleg/*` branch only in a repository
-without contracts/lanes.jsonl; in a farm repository `--write` without
-`--worktree` fails with farm_lane_required. The worktree
+never cuts), or cut here from HEAD on a `deleg/*` branch. The worktree
 outlives the tab; cleanup.py never removes it, worktrees.py does. Without
 `--write` the worker is a reader in `--cwd`, and the tree's status is recorded
 so cleanup.py can tell whether it wrote.
@@ -67,7 +65,7 @@ ENV_TIMEOUT_S = 30
 PROCESS_INFO_TIMEOUT_S = 10
 AGENT_ARGV0 = {"claude", "codex"}
 # Refusals that leave nothing behind are usage errors, like bad_name.
-WRITER_USAGE_CODES = {"not_git", "farm_lane_required", "bad_worktree"}
+WRITER_USAGE_CODES = {"not_git", "bad_worktree"}
 
 
 def split_agent_args(argv: list[str]) -> tuple[list[str], list[str] | None]:

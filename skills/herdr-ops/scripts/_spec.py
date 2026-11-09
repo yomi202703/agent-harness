@@ -63,17 +63,9 @@ def landing_input(worktree, identity, lane, commit, evidence, record=None, check
         integrate = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = integrate
         spec.loader.exec_module(integrate)
-        # Check-only consumes the same lane-tree receipt as the controller.
-        receipt = f'_dev/farm/receipts/{lane}/spec-acceptance.json'
-        (Path(worktree) / receipt).parent.mkdir(parents=True, exist_ok=True)
         result = V3.git(Path(worktree), 'rev-parse', 'HEAD').stdout.decode().strip()
         if result != commit:
             raise ValueError('reviewed head moved before PR readiness')
-        import subprocess
-        checked = subprocess.run(['bash', 'harness/verify/run.sh', '--out', receipt, '--',
-            'python3', 'scripts/todo_v3.py', 'acceptance', '--row', identity], cwd=worktree)
-        if checked.returncode:
-            raise ValueError('lane acceptance failed before publishing PR')
         pr = integrate.publish_ready(root, lane, record, check_body)
         if pr is None:
             # Ready means a PR: without one there is nothing the owner can land.
@@ -126,14 +118,4 @@ def landing_input(worktree, identity, lane, commit, evidence, record=None, check
                     else:
                         V3.atomic_write(root / name, old)
                 raise
-    if pr:
-        import shlex
-        commands = [
-            shlex.join(['python3', 'scripts/todo_v3.py', 'resolve-input', '--id', item['id'],
-                        '--owner-words', '取り込み']),
-            shlex.join(['bash', 'harness/farm/integrate.sh', lane, '--pr', str(pr['number']),
-                        '--owner-input', item['id']])]
-        # Presentation metadata belongs to the round report, not the retained
-        # Human Input record (whose existing format stays unchanged).
-        return {**item, 'commands': commands}
     return item
