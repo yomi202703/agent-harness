@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 """Close a lane: record that it is finished, and remove its worktree and branch.
 
-By default, the close commits only its registry row and contract through a
-private index, then synchronises those paths in the shared index. --no-commit
-keeps the record-only behaviour. Concurrent commits are preserved with a
-compare-and-swap branch update.
---commit-only retries that commit for an already closed row without closing
-the lane again or changing its registry, worktree, or lane branch.
+A close writes the lane's close record (docs/lanes/closed/, scripts/records.py)
+as a new file in the main checkout's working tree and commits nothing: a lane
+closed without a merge reaches main in the session's records PR
+(docs/specs/local-main-pr-only.md item 7). A lane whose PR merged already
+reads as closed by the close record the PR carried; --after-merge removes its
+worktree, branch and runs the way a close does, writing no record and
+committing nothing (item 6). --keep-branch closes a repair lane whose PR the
+farm closed unmerged: its branch and commits stay for good, so commits outside
+the target do not refuse it, while uncommitted changes still do.
 
 A closed lane leaving its ref behind carries the same ambiguity the close
 exists to remove, so its branch goes too when its commits are in the target.
@@ -28,8 +31,8 @@ which is what nobody does when they are reading the registry (d-ah-20261001-2259
 
 What this refuses, and why each refusal is the point rather than caution:
 
-- A lane already closed. The second close would overwrite the first timestamp,
-  which is the only record of when the worktree stopped being live.
+- A lane already closed, except for --after-merge. A second close record would
+  hide when the worktree stopped being live.
 - A worktree holding commits the target does not have. Removing it destroys
   them, and `git worktree remove` would not warn: the branch is still there, so
   nothing is reported lost until somebody looks for it.
@@ -64,7 +67,6 @@ import shlex
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -111,27 +113,8 @@ class BranchDeleteError(RuntimeError):
     """Abandonment cannot be recorded while the lane branch remains."""
 
 
-def _commit_git(repo: Path, env: dict[str, str], *args: str,
-                input: str | None = None) -> str:
-    result = subprocess.run(("git", "-C", str(repo)) + args, env=env,
-                            input=input, capture_output=True, text=True)
-    if result.returncode:
-        raise CommitError(f"git {shlex.join(args)}: {result.stderr.strip()}"
-                          + (f"\n{result.stdout.strip()}" if result.stdout else ""))
-    return result.stdout
 
 
-def commit_paths(repo: Path, registry: Path, contract: str) -> tuple[str, str]:
-    """Validate before removal; a private index can only hold repo-local paths."""
-    try:
-        registry_path = registry.resolve().relative_to(repo).as_posix()
-        contract_path = (repo / contract).resolve().relative_to(repo).as_posix()
-    except ValueError as exc:
-        raise CommitError("registry and contract must be inside --repo; "
-                          "use --no-commit for an external registry") from exc
-    if not (repo / contract_path).is_file():
-        raise CommitError(f"contract missing: {contract_path}")
-    return registry_path, contract_path
 
 
 def branch_ref(repo: Path) -> str:
@@ -141,130 +124,10 @@ def branch_ref(repo: Path) -> str:
     return result.stdout.strip()
 
 
-def sync_index(repo: Path, paths: list[str]) -> None:
-    # Ignore an inherited private index: this step repairs the shared index.
-    env = dict(os.environ)
-    env.pop("GIT_INDEX_FILE", None)
-    lock = Path(_commit_git(repo, env, "rev-parse", "--git-path", "index.lock").strip())
-    if not lock.is_absolute():
-        lock = repo / lock
-    for attempt in range(11):
-        try:
-            _commit_git(repo, env, "reset", "-q", "HEAD", "--", *paths)
-            return
-        except CommitError as exc:
-            if lock.exists() and attempt < 10:
-                time.sleep(0.1)
-                continue
-            command = shlex.join(["git", "-C", str(repo), "reset", "-q", "HEAD",
-                                  "--", *paths])
-            print(f"close-lane: WARNING: commit succeeded, shared index sync "
-                  f"failed: {exc}\nRun: {command}", file=sys.stderr)
-            return
 
 
-def commit_close(repo: Path, paths: tuple[str, str], closed, registry_mod) -> str:
-    """Commit only this lane's close row and its contract."""
-    registry_path, contract_path = paths
-    close_row = recorded_row(repo / registry_path, closed, registry_mod)
-    body = ""
-    if "abandoned" in close_row:
-        body = ("\nAbandon this lane on the owner's word. Recover its "
-                "unlanded commits by hash:\n"
-                + "".join(f"{c['hash']} {c['subject']}\n"
-                          for c in close_row["abandoned"]))
-    return commit_row(repo, registry_path, close_row, f"farm: close {closed.lane}",
-                      body=body, contract_path=contract_path)
 
 
-def commit_row(repo: Path, registry_path: str, row: dict, subject: str,
-               body: str = "", contract_path: str | None = None,
-               append_only: bool = False) -> str:
-    """Commit one registry row, and a contract if named, and nothing else.
-
-    The row replaces the committed row of its lane, or is appended when the
-    lane has none; with append_only a committed row of that lane refuses, which
-    is open_lane.py's case. The tree is rebuilt from the branch tip on each
-    compare-and-swap retry, so a concurrent commit is kept, not overwritten.
-
-    commit-tree does not invoke commit hooks. Run the configured hooks ourselves
-    with the private index, including the dispatcher and its overwrite guard.
-    Hooks may inspect but must not expand this commit's path set by staging additional changes.
-    """
-    ref = branch_ref(repo)
-    line = json.dumps(row, sort_keys=True) + "\n"
-    with tempfile.TemporaryDirectory(prefix="farm-registry-index-") as temporary:
-        env = {**os.environ, "GIT_INDEX_FILE": str(Path(temporary) / "index"),
-               "GIT_EDITOR": ":"}
-        message = Path(temporary) / "COMMIT_EDITMSG"
-        for attempt in range(10):
-            if branch_ref(repo) != ref:
-                raise CommitError("HEAD switched branches during the commit")
-            old = _commit_git(repo, env, "rev-parse", ref).strip()
-            _commit_git(repo, env, "read-tree", old)
-            exists = _commit_git(repo, env, "ls-tree", old, "--", registry_path)
-            head_rows = (_commit_git(repo, env, "show", f"{old}:{registry_path}")
-                         if exists else "")
-            lines = head_rows.splitlines(keepends=True)
-            found = False
-            for i, existing in enumerate(lines):
-                if existing.strip() and json.loads(existing).get("lane") == row["lane"]:
-                    if append_only:
-                        raise CommitError(f"lane {row['lane']!r} is already "
-                                          f"registered in {ref}:{registry_path}")
-                    lines[i] = line
-                    found = True
-            if not found:
-                if lines and not lines[-1].endswith("\n"):
-                    lines[-1] += "\n"
-                lines.append(line)
-            blob = _commit_git(repo, env, "hash-object", "-w", "--stdin",
-                               input="".join(lines)).strip()
-            mode = exists.split()[0] if exists else "100644"
-            _commit_git(repo, env, "update-index", "--add", "--cacheinfo",
-                        mode, blob, registry_path)
-            changed_paths = [registry_path]
-            if contract_path is not None:
-                contract_blob = _commit_git(repo, env, "hash-object", "-w", "--",
-                                            contract_path).strip()
-                mode = ("100755" if (repo / contract_path).stat().st_mode & 0o111
-                        else "100644")
-                old_contract = _commit_git(repo, env, "ls-tree", old, "--",
-                                           contract_path)
-                if (not old_contract
-                        or old_contract.split()[:3] != [mode, "blob", contract_blob]):
-                    changed_paths.append(contract_path)
-                _commit_git(repo, env, "update-index", "--add", "--cacheinfo",
-                            mode, contract_blob, contract_path)
-            tree = _commit_git(repo, env, "write-tree").strip()
-            message.write_text(f"{subject}\n" + body, encoding="utf-8")
-            for hook, hook_args in (("pre-commit", ()),
-                                    ("prepare-commit-msg", (str(message), "message")),
-                                    ("commit-msg", (str(message),))):
-                _commit_git(repo, env, "hook", "run", "--ignore-missing", hook,
-                            "--", *hook_args)
-            if _commit_git(repo, env, "write-tree").strip() != tree:
-                raise CommitError("commit hook changed the private index; refusing "
-                                  "to include additional staged changes")
-            new = _commit_git(repo, env, "commit-tree", tree, "-p", old,
-                              "-F", str(message)).strip()
-            if branch_ref(repo) != ref:
-                raise CommitError("HEAD switched branches during the commit")
-            try:
-                _commit_git(repo, env, "update-ref", "-m", subject, ref, new, old)
-            except CommitError:
-                if _commit_git(repo, env, "rev-parse", ref).strip() != old:
-                    continue
-                raise
-            sync_index(repo, changed_paths)
-            try:
-                _commit_git(repo, env, "hook", "run", "--ignore-missing", "post-commit")
-            except CommitError as exc:
-                # Like git commit, a post-commit hook cannot undo a commit.
-                print(f"farm: WARNING: commit {new} succeeded; {exc}",
-                      file=sys.stderr)
-            return new
-    raise CommitError(f"HEAD kept moving; {subject!r} was not committed")
 
 
 def _is_receipt_path(status_line: str) -> bool:
@@ -273,59 +136,16 @@ def _is_receipt_path(status_line: str) -> bool:
 
 
 def recovery_command(repo: Path, registry: Path, lane: str,
-                     option: str = "--commit-only") -> str:
+                     option: str = "--claude-project-only") -> str:
     return shlex.join(["python3", str(HERE / "close_lane.py"), lane,
                        "--repo", str(repo), "--registry", str(registry.resolve()),
                        option])
 
 
-def recorded_row(registry: Path, entry, registry_mod) -> dict:
-    """Keep abandonment metadata the shared registry reader does not expose."""
-    row = json.loads(registry_mod._row(entry))
-    for line in registry.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
-            continue
-        stored = json.loads(line)
-        if stored.get("lane") == entry.lane and "abandoned" in stored:
-            row["abandoned"] = stored["abandoned"]
-    return row
 
 
-def record_close(registry: Path, lane: str, when: str, registry_mod,
-                 abandoned: list[dict[str, str]] | None):
-    """Edit only this row, preserving other lanes' abandonment records."""
-    entry = registry_mod.find(registry, lane)
-    if entry.closed_at:
-        raise registry_mod.RegistryError(
-            f"lane {lane!r} was already closed at {entry.closed_at}")
-    lines = registry.read_text(encoding="utf-8").splitlines(keepends=True)
-    for i, line in enumerate(lines):
-        if not line.strip():
-            continue
-        row = json.loads(line)
-        if row.get("lane") == lane:
-            row["closed_at"] = when
-            if abandoned is not None:
-                row["abandoned"] = abandoned
-            lines[i] = json.dumps(row, sort_keys=True) + "\n"
-    registry.write_text("".join(lines), encoding="utf-8")
-    return registry_mod.find(registry, lane)
 
 
-def closed_row_in_head(repo: Path, registry: Path, entry, registry_mod) -> bool:
-    try:
-        path = registry.resolve().relative_to(repo).as_posix()
-    except ValueError:
-        return False
-    result = _git(repo, "show", f"HEAD:{path}")
-    if result.returncode:
-        return False
-    row = recorded_row(registry, entry, registry_mod)
-    try:
-        return any(json.loads(line) == row for line in result.stdout.splitlines()
-                   if line.strip())
-    except json.JSONDecodeError:
-        return False
 
 
 def has_receipts(worktree: Path) -> bool:
@@ -732,7 +552,8 @@ def main(argv: list[str] | None = None) -> int:
                     "worktree away.")
     parser.add_argument("lane")
     parser.add_argument("--repo", default=".")
-    parser.add_argument("--registry", help="default: <repo>/contracts/lanes.jsonl")
+    parser.add_argument("--registry", help="the tree holding the lane records "
+                                           "(default: the main checkout of --repo)")
     parser.add_argument("--target", default="main",
                         help="the branch the lane's commits must already be in")
     parser.add_argument("--now", help="ISO8601, for tests")
@@ -745,29 +566,29 @@ def main(argv: list[str] | None = None) -> int:
                         help="the close admit makes on the owner's /adopt readmitting "
                              "this lane's Spec: abandon unlanded commits, discard "
                              "uncommitted changes, do not trigger the controller")
+    parser.add_argument("--keep-branch", action="store_true",
+                        help="close a lane whose branch is kept for good (a repair lane "
+                             "whose PR was closed unmerged): its commits outside the "
+                             "target do not refuse, its branch is left as it is")
+    parser.add_argument("--after-merge", action="store_true",
+                        help="remove the worktree, branch and runs of a lane its merged "
+                             "PR already closed; writes no record")
     parser.add_argument("--no-commit", action="store_true",
-                        help="record the close without committing it (legacy behaviour)")
-    parser.add_argument("--commit-only", action="store_true",
-                        help="commit an already closed row and contract without closing again")
+                        help="accepted for older callers; no close commits anything")
     parser.add_argument("--check-only", action="store_true",
                         help="report what would stop the close and write nothing")
     parser.add_argument("--claude-project-only", action="store_true",
                         help="remove an already closed lane's Claude Code project "
                              "that its close kept")
     args = parser.parse_args(argv)
-    if args.claude_project_only and (args.abandon or args.keep_worktree or args.no_commit
-                                     or args.commit_only or args.check_only):
+    modes = [m for m in ("abandon", "readmit", "keep_branch", "after_merge", "claude_project_only")
+             if getattr(args, m)]
+    if len(modes) > 1:
+        parser.error("--" + " and --".join(m.replace("_", "-") for m in modes) + " cannot be combined")
+    if args.keep_worktree and (args.abandon or args.readmit or args.after_merge):
+        parser.error("--keep-worktree cannot be combined with --abandon, --readmit or --after-merge")
+    if args.claude_project_only and (args.keep_worktree or args.check_only):
         parser.error("--claude-project-only cannot be combined with other modes")
-    if args.abandon and (args.keep_worktree or args.commit_only or args.no_commit):
-        parser.error("--abandon cannot be combined with --keep-worktree, "
-                     "--commit-only or --no-commit")
-    if args.readmit and (args.abandon or args.keep_worktree or args.commit_only
-                         or args.no_commit or args.claude_project_only):
-        parser.error("--readmit cannot be combined with --abandon, --keep-worktree, "
-                     "--commit-only, --no-commit or --claude-project-only")
-    if args.commit_only and (args.no_commit or args.check_only or args.keep_worktree):
-        parser.error("--commit-only cannot be combined with --no-commit, "
-                     "--check-only or --keep-worktree")
 
     registry_mod = _load("registry")
     repo = Path(args.repo).resolve()
@@ -779,12 +600,11 @@ def main(argv: list[str] | None = None) -> int:
     except registry_mod.RegistryError as exc:
         print(f"close-lane: {exc}", file=sys.stderr)
         return 2
-    recovery = recovery_command(repo, registry, args.lane)
     claude_retry = recovery_command(repo, registry, args.lane, "--claude-project-only")
     if args.claude_project_only:
         if not entry.closed_at:
             print(f"close-lane: lane {args.lane!r} is not closed; "
-                  "--claude-project-only requires a closed row", file=sys.stderr)
+                  "--claude-project-only requires a closed lane", file=sys.stderr)
             return 2
         # The close kept the project with a kept herdr run, whose worker may
         # still be writing; recheck those runs and keep it while any remain.
@@ -803,42 +623,13 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print(f"CLOSE-LANE-OK {args.lane} Claude project removed or absent")
         return 0
-    if args.commit_only:
-        if not entry.closed_at:
-            print(f"close-lane: lane {args.lane!r} is not closed; "
-                  "--commit-only requires a closed row", file=sys.stderr)
-            return 2
-        try:
-            paths = commit_paths(repo, registry, entry.contract)
-            if closed_row_in_head(repo, registry, entry, registry_mod):
-                contract_path = paths[1]
-                blob = _commit_git(repo, dict(os.environ), "hash-object", "--",
-                                   contract_path).strip()
-                mode = ("100755" if (repo / contract_path).stat().st_mode & 0o111
-                        else "100644")
-                head_contract = _git(repo, "ls-tree", "HEAD", "--", contract_path)
-                if (head_contract.returncode == 0
-                        and head_contract.stdout.split()[:3] == [mode, "blob", blob]):
-                    print(f"CLOSE-LANE-OK {args.lane} closed_at={entry.closed_at} "
-                          "record already committed")
-                    if not args.abandon:
-                        _trigger_controller(repo)
-                    return 0
-            commit = commit_close(repo, paths, entry, registry_mod)
-        except (CommitError, OSError, ValueError) as exc:
-            print(f"close-lane: close recorded but commit failed: {exc}\n"
-                  f"After fixing the cause, run: {recovery}", file=sys.stderr)
-            return 1
-        print(f"CLOSE-LANE-OK {args.lane} closed_at={entry.closed_at} commit={commit}")
-        if not args.abandon:
-            _trigger_controller(repo)
-        return 0
-    if entry.closed_at:
+    if args.after_merge and not entry.closed_at:
+        print(f"close-lane: lane {args.lane!r} has no close record in {registry}; "
+              "--after-merge removes a lane its merged PR closed", file=sys.stderr)
+        return 2
+    if entry.closed_at and not args.after_merge:
         print(f"close-lane: lane {args.lane!r} was already closed at "
               f"{entry.closed_at}", file=sys.stderr)
-        if (registry.resolve().is_relative_to(repo)
-                and not closed_row_in_head(repo, registry, entry, registry_mod)):
-            print(f"Run: {recovery}", file=sys.stderr)
         return 2
 
     worktree = registry_mod.worktree_path(entry)
@@ -867,7 +658,9 @@ def main(argv: list[str] | None = None) -> int:
             return 1
     present = worktree.is_dir()
     if present:
-        issues = worktree_issues(worktree, args.target, args.abandon, args.readmit)
+        # A kept branch holds its commits, so they are not lost with the worktree.
+        issues = worktree_issues(worktree, args.target, args.abandon or args.keep_branch,
+                                 args.readmit)
         if issues:
             print(f"close-lane: refusing {args.lane} ── {len(issues)} reason(s):",
                   file=sys.stderr)
@@ -875,7 +668,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  {issue}", file=sys.stderr)
             return 1
     else:
-        print(f"close-lane: no worktree at {worktree}; recording the close only")
+        print(f"close-lane: no worktree at {worktree}; "
+              + ("nothing to remove" if args.after_merge else "recording the close only"))
 
     abandoned = None
     abandoned_tip = ""
@@ -918,16 +712,6 @@ def main(argv: list[str] | None = None) -> int:
         if extra:
             abandoned = (abandoned or []) + extra
 
-    # These refusals come before --check-only answers, so a check that passes
-    # is not followed by a refusal it could have named.
-    paths = None
-    if not args.no_commit:
-        try:
-            branch_ref(repo)
-            paths = commit_paths(repo, registry, entry.contract)
-        except CommitError as exc:
-            print(f"close-lane: {exc}", file=sys.stderr)
-            return 1
     try:
         cleanup_script = herdr_cleanup_script(worktree)
     except OSError as exc:
@@ -940,6 +724,7 @@ def main(argv: list[str] | None = None) -> int:
 
     when = args.now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     branch_status = ""
+    lane_checked_out = False
     if present and not args.keep_worktree:
         # open_lane.py creates exactly this ref. Do not delete a different
         # branch if someone has switched the worktree since opening the lane.
@@ -952,16 +737,14 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         # `git worktree remove` refuses any untracked file, and the receipt tree
         # is untracked by design -- integrate.py writes it there and reads it
-        # back. git cannot tell a receipt from a stray source file, which is
-        # what `worktree_issues` above just did, so --force is passed only for
-        # the state that check certified: receipts present and nothing else
-        # uncommitted. With no receipts, git's own refusal stays the guard.
-        # A readmission's close discards uncommitted changes with the worktree.
+        # back. --force is passed only for the state worktree_issues certified:
+        # receipts present and nothing else uncommitted. A readmission's close
+        # discards uncommitted changes with the worktree.
         force = ["--force"] if args.readmit or has_receipts(worktree) else []
         removed = _git(repo, "worktree", "remove", *force, str(worktree))
         if removed.returncode != 0:
-            print(f"close-lane: git worktree remove failed, and the registry is "
-                  f"left open so the lane and the worktree stay in step: "
+            print(f"close-lane: git worktree remove failed, and no close record "
+                  f"is written so the lane and the worktree stay in step: "
                   f"{removed.stderr.strip()}", file=sys.stderr)
             return 1
     for commit in abandoned or []:
@@ -971,10 +754,19 @@ def main(argv: list[str] | None = None) -> int:
         try:
             branch_status = delete_lane_branch(repo, branch, args.target, abandoned_tip)
         except BranchDeleteError as exc:
-            print(f"close-lane: abandonment failed; registry left open: {exc}",
+            print(f"close-lane: abandonment failed; no close record written: {exc}",
                   file=sys.stderr)
             return 1
-    closed = record_close(registry, args.lane, when, registry_mod, abandoned)
+    record = None
+    if not args.after_merge:
+        extra = {}
+        if abandoned is not None:
+            extra["abandoned"] = abandoned
+        if args.readmit:
+            extra["readmit"] = True
+        if args.keep_branch:
+            extra["kept_branch"] = True
+        record = registry_mod.close(registry, args.lane, when, **extra)
     runs_problem = close_herdr_runs(repo, args.lane, cleanup_script)
     # A run kept for a working worker may still be writing its transcript;
     # keep the project with it and name the retry (d-ah-20261015-144840).
@@ -985,23 +777,14 @@ def main(argv: list[str] | None = None) -> int:
     for problem in (runs_problem, claude_problem):
         if problem:
             print(f"close-lane: lane closed, but {problem}", file=sys.stderr)
-    # A kept Claude project is the decided outcome, reported with its own
-    # retry; it does not leave the close unfinished, so integrate's
-    # "rerun close_lane.py" (which refuses a closed lane) is never printed.
-    if not args.abandon and present and not args.keep_worktree:
+    if args.keep_branch:
+        branch_status = f"branch kept: {branch}"
+    elif not args.abandon and present and not args.keep_worktree:
         branch_status = (delete_lane_branch(repo, branch, args.target)
                          if lane_checked_out else
                          f"branch kept: {branch} (lane branch was not checked out)")
-    commit = ""
-    if paths is not None:
-        try:
-            commit = commit_close(repo, paths, closed, registry_mod)
-        except (CommitError, OSError, ValueError) as exc:
-            print(f"close-lane: close recorded but commit failed: {exc}\n"
-                  f"After fixing the cause, run: {recovery}", file=sys.stderr)
-            return 1
-    print(f"CLOSE-LANE-OK {args.lane} closed_at={when}"
-          + (f" commit={commit}" if commit else "")
+    print(f"CLOSE-LANE-OK {args.lane} closed_at={entry.closed_at or when}"
+          + (f" record={record.name} (uncommitted, in {registry})" if record else " (no record written)")
           + ("" if args.keep_worktree or not present else f" worktree removed: {worktree}")
           + (f" {branch_status}" if branch_status else ""))
     if not args.abandon and not args.readmit:

@@ -1,0 +1,371 @@
+#!/usr/bin/env python3
+"""One file per record, never rewritten (docs/specs/local-main-pr-only.md item 2).
+
+Every controller and session record is a new JSON file in a directory of its
+own, in the form of `docs/decisions/units/`: its name is an id taken from the
+clock, first claimed in the repository's common git directory (shared by
+every worktree, as `scripts/new_decision.py` claims a unit id) and then
+created with O_EXCL, stepping to the next free second when either is taken.
+So two records written in different trees never share a name, and two
+branches that each add records never conflict over them.
+
+The row, human-input item, lane or failure a record belongs to is named by a
+field inside the file, never by its name. No tool rewrites, moves or deletes
+a record; `scripts/check_records.py` fails a change that does so to one
+already on main. The record written last by the clock wins: a row's current
+state is its state record with the greatest id.
+
+    python3 scripts/records.py migrate [--root PATH]
+
+turns the old shared files (`docs/TODO.jsonl`, `docs/TODO.done.jsonl`,
+`docs/human-input.jsonl`, `contracts/lanes.jsonl` and the failure files) into
+record files whose ids keep the order of the lines and sort before every
+record written after the migration. It reads the old files and writes only
+new files; removing the old files is the switch-over's, not this tool's.
+"""
+from __future__ import annotations
+
+import argparse
+import errno
+import json
+import os
+import re
+import subprocess
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+
+# Record kinds and the directory each lives in, relative to the repository.
+ROWS = "docs/rows"
+INPUT_ITEMS = "docs/human-input/items"
+INPUT_ANSWERS = "docs/human-input/answers"
+INPUT_WITHDRAWALS = "docs/human-input/withdrawals"
+LANES_OPENED = "docs/lanes/opened"
+LANES_CLOSED = "docs/lanes/closed"
+FAILURE_RECORDS = "docs/failures/records"
+FAILURE_STATUS = "docs/failures/status"
+FAILURE_LINKS = "docs/failures/links"
+FAILURE_EVENTS = "docs/failures/events"
+# Directories whose files are named by a clock id. Failure records are named
+# by their failure id, which new_decision.py takes from the clock itself.
+CLOCK_DIRS = (ROWS, INPUT_ITEMS, INPUT_ANSWERS, INPUT_WITHDRAWALS, LANES_OPENED, LANES_CLOSED,
+              FAILURE_STATUS, FAILURE_LINKS, FAILURE_EVENTS)
+ALL_DIRS = (*CLOCK_DIRS, FAILURE_RECORDS)
+# A clock id, or a migrated one: the migration's second plus the line's place.
+ID_RE = re.compile(r"\d{8}-\d{6}(?:-\d{5})?\Z")
+FAILURE_ID_RE = re.compile(r"f-[a-z0-9]+-\d{8}-\d{3,}\Z")
+# Concurrent writers need one or two steps; the bound fails loudly instead of
+# spinning on a directory full of future-dated ids (new_decision.MAX_STEPS).
+MAX_STEPS = 120
+
+# The old shared files this storage replaces. Nothing reads them but migrate.
+OLD_QUEUE = "docs/TODO.jsonl"
+OLD_DONE = "docs/TODO.done.jsonl"
+OLD_INPUTS = "docs/human-input.jsonl"
+OLD_LANES = "contracts/lanes.jsonl"
+OLD_FAILURES = "docs/failures/failures.jsonl"
+OLD_COLLECTED = "docs/failures/collected.jsonl"
+OLD_RELATIONS = "docs/failures/relations.jsonl"
+# Fields an answer or withdrawal of a human-input item set on its old line.
+ANSWER_FIELDS = ("answer", "closed_at", "withdrawn", "owner_words", "answered_at")
+WITHDRAWAL_FIELDS = ("withdrawn", "owner_words", "closed_at")
+LANE_CLOSE_FIELDS = ("closed_at", "abandoned")
+FAILURE_STATUS_FIELDS = ("status", "check", "tried", "prevented")
+
+
+class RecordError(ValueError):
+    pass
+
+
+def _git(root: Path, *args: str) -> subprocess.CompletedProcess:
+    env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, env=env)
+
+
+def common_dir(root: Path) -> Path | None:
+    done = _git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    return Path(done.stdout.strip()) if done.returncode == 0 and done.stdout.strip() else None
+
+
+def main_checkout(root: Path) -> Path:
+    """The repository's main working tree, where the controller writes.
+
+    Outside git, or in a repository without one (bare), the tree given.
+    """
+    common = common_dir(root)
+    if common is not None and common.name == ".git" and common.parent.is_dir():
+        return common.parent
+    return root
+
+
+def claim_dir(root: Path, directory: str) -> Path | None:
+    common = common_dir(root)
+    if common is None:
+        return None
+    claims = common / "record-ids" / directory.replace("/", "-")
+    claims.mkdir(parents=True, exist_ok=True)
+    return claims
+
+
+def _create(path: Path, text: str) -> bool:
+    try:
+        handle = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+    except OSError as error:
+        if error.errno != errno.EEXIST:
+            raise
+        return False
+    with os.fdopen(handle, "w", encoding="utf-8") as stream:
+        stream.write(text)
+        stream.flush()
+        os.fsync(stream.fileno())
+    return True
+
+
+def _claim(claims: Path | None, name: str) -> bool:
+    if claims is None:
+        return True
+    try:
+        os.close(os.open(claims / name, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644))
+    except OSError as error:
+        if error.errno != errno.EEXIST:
+            raise
+        return False
+    return True
+
+
+def dump(record: dict) -> str:
+    return json.dumps(record, ensure_ascii=False, indent=2) + "\n"
+
+
+def write(root: Path, directory: str, record: dict, *, now: datetime | None = None) -> Path:
+    """Write one record under the first free clock id from `now`; return its path."""
+    if directory not in CLOCK_DIRS:
+        raise RecordError(f"{directory} is not a clock-named record directory")
+    target = root / directory
+    target.mkdir(parents=True, exist_ok=True)
+    claims = claim_dir(root, directory)
+    start = now or datetime.now()
+    text = dump(record)
+    for step in range(MAX_STEPS):
+        identity = f"{start + timedelta(seconds=step):%Y%m%d-%H%M%S}"
+        if not _claim(claims, identity):
+            continue
+        path = target / f"{identity}.json"
+        if _create(path, text):
+            return path
+    raise RecordError(f"no free record id in {directory} within {MAX_STEPS}s of {start:%Y-%m-%d %H:%M:%S}")
+
+
+def write_named(root: Path, directory: str, name: str, record: dict) -> Path:
+    """Write a record whose name its writer already claimed (a failure id)."""
+    target = root / directory
+    target.mkdir(parents=True, exist_ok=True)
+    path = target / f"{name}.json"
+    if not _create(path, dump(record)):
+        raise RecordError(f"{path} already exists; a record is never rewritten")
+    return path
+
+
+def record_id(path: Path) -> str:
+    return path.stem
+
+
+def read(path: Path) -> dict:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError) as error:
+        raise RecordError(f"{path}: {error}") from error
+    if not isinstance(value, dict):
+        raise RecordError(f"{path}: a record is a JSON object")
+    return value
+
+
+def listing(root: Path, directory: str) -> list[tuple[str, dict]]:
+    """Every record of a directory as (id, record), in id order."""
+    target = root / directory
+    if not target.is_dir():
+        return []
+    return [(path.stem, read(path)) for path in sorted(target.glob("*.json"), key=lambda p: p.stem)]
+
+
+# --- rows -------------------------------------------------------------------
+
+def row_states(root: Path) -> dict[str, list[tuple[str, dict]]]:
+    """Each row's state records, oldest first, keyed by row id."""
+    states: dict[str, list[tuple[str, dict]]] = {}
+    for identity, record in listing(root, ROWS):
+        row = record.get("id")
+        if not isinstance(row, str):
+            raise RecordError(f"{ROWS}/{identity}.json names no row")
+        states.setdefault(row, []).append((identity, record))
+    return states
+
+
+def current_rows(root: Path) -> list[dict]:
+    """Every row as its latest state record holds it, in order of admission."""
+    return [states[-1][1] for states in row_states(root).values()]
+
+
+# --- human input --------------------------------------------------------------
+
+def input_items(root: Path) -> list[dict]:
+    """Every human-input item with its status derived from which records exist.
+
+    An item is answered when an answer record names it, withdrawn when a
+    withdrawal does, and pending otherwise; an item that kept another status
+    from its migrated line keeps it. The answer's or withdrawal's fields are
+    merged in, so a reader sees the item as the old line held it.
+    """
+    answers = {r.get("input"): r for _, r in listing(root, INPUT_ANSWERS)}
+    withdrawals = {r.get("input"): r for _, r in listing(root, INPUT_WITHDRAWALS)}
+    items = []
+    for _, record in listing(root, INPUT_ITEMS):
+        item = dict(record)
+        identity = item.get("id")
+        if identity in answers:
+            item.update({k: v for k, v in answers[identity].items() if k != "input"}, status="answered")
+        elif identity in withdrawals:
+            item.update({k: v for k, v in withdrawals[identity].items() if k != "input"}, status="withdrawn")
+        else:
+            item.setdefault("status", "pending")
+        items.append(item)
+    return items
+
+
+# --- lanes ----------------------------------------------------------------------
+
+def lanes(root: Path) -> list[dict]:
+    """Every lane's open record, with its close record's fields when closed."""
+    closed: dict[str, dict] = {}
+    for _, record in listing(root, LANES_CLOSED):
+        closed.setdefault(record.get("lane"), record)
+    out = []
+    for _, record in listing(root, LANES_OPENED):
+        lane = dict(record)
+        if lane.get("lane") in closed:
+            lane.update({k: v for k, v in closed[lane["lane"]].items() if k != "lane"})
+        out.append(lane)
+    return out
+
+
+def lane_closed(root: Path, lane: str) -> bool:
+    return any(r.get("lane") == lane for _, r in listing(root, LANES_CLOSED))
+
+
+def lane_open_record(root: Path, lane: str) -> Path | None:
+    """The newest open record of a lane, or None."""
+    found = None
+    target = root / LANES_OPENED
+    if target.is_dir():
+        for path in sorted(target.glob("*.json"), key=lambda p: p.stem):
+            if read(path).get("lane") == lane:
+                found = path
+    return found
+
+
+# --- migration ------------------------------------------------------------------
+
+def _lines(path: Path) -> list[dict]:
+    if not path.is_file():
+        return []
+    out = []
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        value = json.loads(line)
+        if not isinstance(value, dict):
+            raise RecordError(f"{path} line {number} is not an object")
+        out.append(value)
+    return out
+
+
+def migration_plan(root: Path) -> list[tuple[str, str | None, dict]]:
+    """(directory, name or None for a clock id, record) for every old line, in order."""
+    plan: list[tuple[str, str | None, dict]] = []
+    for name in (OLD_DONE, OLD_QUEUE):
+        for row in _lines(root / name):
+            plan.append((ROWS, None, row))
+    for line in _lines(root / OLD_INPUTS):
+        status = line.get("status")
+        item = {k: v for k, v in line.items() if k != "status"}
+        if status == "answered":
+            moved = {k: item.pop(k) for k in ANSWER_FIELDS if k in item}
+            plan.append((INPUT_ITEMS, None, item))
+            plan.append((INPUT_ANSWERS, None, {"input": line["id"], **moved}))
+        elif status == "withdrawn":
+            moved = {k: item.pop(k) for k in WITHDRAWAL_FIELDS if k in item}
+            plan.append((INPUT_ITEMS, None, item))
+            plan.append((INPUT_WITHDRAWALS, None, {"input": line["id"], **moved}))
+        else:
+            if status not in (None, "pending"):
+                item["status"] = status
+            plan.append((INPUT_ITEMS, None, item))
+    for line in _lines(root / OLD_LANES):
+        opened = {k: v for k, v in line.items() if k not in LANE_CLOSE_FIELDS}
+        plan.append((LANES_OPENED, None, opened))
+        if "closed_at" in line:
+            plan.append((LANES_CLOSED, None, {"lane": line["lane"],
+                                              **{k: line[k] for k in LANE_CLOSE_FIELDS if k in line}}))
+    for line in _lines(root / OLD_FAILURES):
+        fields = {k: v for k, v in line.items() if k not in FAILURE_STATUS_FIELDS}
+        plan.append((FAILURE_RECORDS, line["id"], fields))
+        plan.append((FAILURE_STATUS, None, {"failure": line["id"],
+                                            **{k: line[k] for k in FAILURE_STATUS_FIELDS if k in line}}))
+    for line in _lines(root / OLD_RELATIONS):
+        plan.append((FAILURE_LINKS, None, line))
+    for line in _lines(root / OLD_COLLECTED):
+        plan.append((FAILURE_EVENTS, None, line))
+    return plan
+
+
+def migrate(root: Path, *, now: datetime | None = None) -> dict[str, int]:
+    """Write every old line as record files; refuse when records already exist.
+
+    One clock second is claimed for the whole migration and each file takes
+    it plus its place in the plan, so the files keep the lines' order, never
+    share a name, and sort before every record written after it.
+    """
+    for directory in ALL_DIRS:
+        if (root / directory).is_dir() and any((root / directory).glob("*.json")):
+            raise RecordError(f"{directory} already holds records; the migration writes into empty directories only")
+    plan = migration_plan(root)
+    start = now or datetime.now()
+    claims = [claim_dir(root, d) for d in CLOCK_DIRS]
+    for step in range(MAX_STEPS):
+        stamp = f"{start + timedelta(seconds=step):%Y%m%d-%H%M%S}"
+        if all(_claim(c, stamp) for c in claims):
+            break
+    else:
+        raise RecordError("no free migration second")
+    counts: dict[str, int] = {}
+    for number, (directory, name, record) in enumerate(plan, 1):
+        if name is None:
+            target = root / directory
+            target.mkdir(parents=True, exist_ok=True)
+            path = target / f"{stamp}-{number:05d}.json"
+            if not _create(path, dump(record)):
+                raise RecordError(f"{path} already exists")
+        else:
+            write_named(root, directory, name, record)
+        counts[directory] = counts.get(directory, 0) + 1
+    return counts
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="mode", required=True)
+    migration = sub.add_parser("migrate")
+    migration.add_argument("--root", type=Path, default=Path.cwd())
+    args = parser.parse_args(argv)
+    try:
+        counts = migrate(args.root.resolve())
+    except (RecordError, OSError, ValueError) as error:
+        print(f"records: {error}", file=sys.stderr)
+        return 1
+    for directory, count in counts.items():
+        print(f"MIGRATED {count} {directory}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

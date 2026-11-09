@@ -2,8 +2,10 @@
 """Spec-driven TODO operations (docs/specs/todo-v3.md).
 
 The controller uses admit, after, drop, contract, ready, input and reconcile; workers only
-read the spec and run acceptance. Migration publishes the queue last.
-Validation checks the stored queue. --root makes copied-queue rehearsals explicit.
+read the spec and run acceptance. Every row change is one new state record
+under docs/rows/ and every human-input item, answer and withdrawal one new file
+under docs/human-input/ (scripts/records.py); nothing is rewritten.
+--root makes copied rehearsals explicit.
 """
 from __future__ import annotations
 
@@ -25,14 +27,17 @@ import tempfile
 import time
 import tomllib
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import records  # noqa: E402
+
 INSTALL_ROOT = Path(__file__).resolve().parents[1]
-QUEUE = "docs/TODO.jsonl"
 ARCHIVE = "docs/archive/TODO.v2.jsonl"
 CONSOLIDATED_SPEC = "docs/specs/todo-reconciliation-v02.md"
-INPUTS = "docs/human-input.jsonl"
 FAILURE_RECORDS = "docs/failures/f-*.md"
 FIELDS = {"id", "spec", "status", "p", "depends_on", "reason"}
 OPTIONAL_FIELDS = {"session", "hold", "owner_words", "owner_date"}
+# Fields of a state record that are not the row's: a reconciliation's note.
+RECORD_ONLY = {"note"}
 # `idea` is a row with no Spec yet: the owner's verbatim words and their date,
 # never handed to a lane. Owner, 2026-11-07: 「todoってstatusがまだ構想段階なら
 # specなしでも受け入れるんじゃないの？……statusを追加するべきだと思う。」
@@ -90,27 +95,20 @@ def queue_root(queue: Path) -> Path:
 
 
 def v3_queue(queue: Path) -> bool:
-    # Detection only, as check_todo.queue_shape: a malformed legacy/v2 line
-    # is left to that queue's own validator, and load() checks v3 strictly.
-    text = read_utf8(queue)
-    for line in text.splitlines():
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(row, dict) and "spec" in row:
-            return True
-    return not text.strip() and (queue_root(queue) / ARCHIVE).exists()
+    """Whether the repository a queue path names keeps its rows as state records.
+
+    The path is only a locator now: `docs/TODO.jsonl` is read by no tool."""
+    return (queue_root(queue) / records.ROWS).is_dir()
 
 
-def git(root: Path, *args: str, check=True) -> subprocess.CompletedProcess:
+def git(root: Path, *args: str, check=True, input: bytes | None = None) -> subprocess.CompletedProcess:
     # Like check_failure_records: a linked-worktree hook inherits GIT_DIR with
     # no GIT_WORK_TREE, so drop both; GIT_INDEX_FILE stays, since a partial
     # commit stages into a temporary index the staged guard has to read.
     env = {k: v for k, v in os.environ.items()
            if k not in ("GIT_DIR", "GIT_WORK_TREE")}
     result = subprocess.run(["git", "-C", str(root), *args], env=env,
-                            capture_output=True)
+                            capture_output=True, input=input)
     if check and result.returncode:
         raise V3Error(result.stderr.decode(errors="replace").strip() or "git failed")
     return result
@@ -249,12 +247,12 @@ def tracked_files(root: Path) -> list[str]:
 
 
 def ownership_excluded(path: str) -> bool:
-    # The Controller writes the queue, and existing Plans stay unchanged
-    # reference material (todo-v3.md 5.4, 8.2).
+    # The controller and the tools write the records, and existing Plans stay
+    # unchanged reference material (todo-v3.md 5.4, 8.2).
     parts = PurePosixPath(path).parts
     return (path.startswith(("docs/decisions/", "contracts/", "_dev/plan/"))
-            or any(part.lower() in {"archive", "archives", "_archive"} for part in parts[:-1])
-            or path in {"docs/TODO.jsonl", "docs/TODO.done.jsonl"})
+            or path.startswith(tuple(f"{d}/" for d in records.ALL_DIRS))
+            or any(part.lower() in {"archive", "archives", "_archive"} for part in parts[:-1]))
 
 
 def checkout_names(root: Path) -> set[str]:
@@ -837,9 +835,9 @@ def new_row(identity, path, priority=2, status="open", reason="") -> dict:
 
 
 def allocate_id(rows: list[dict], now=None, root: Path | None = None) -> str:
-    """A row id free in `rows`; with `root`, also free in the swept rows, the
-    v2 archive and new_todo's cross-worktree claims, so a live id is never reused.
-    Migration passes no root: its projection must stay reproducible."""
+    """A row id free in `rows`; with `root`, also free in every row of the
+    state records (swept v2 rows included), the v2 archive and new_todo's
+    cross-worktree claims, so a live id is never reused."""
     taken = {r["id"] for r in rows}
     stamp = now or datetime.now()
     if root is None:
@@ -847,43 +845,35 @@ def allocate_id(rows: list[dict], now=None, root: Path | None = None) -> str:
             stamp += timedelta(seconds=1)
         return f"t-ah-{stamp:%Y%m%d-%H%M%S}"
     import new_todo
-    for name in ("docs/TODO.done.jsonl", ARCHIVE):
-        if (root / name).exists():
-            taken |= new_todo.queue_ids(read_utf8(root / name))
+    taken |= {r["id"] for r in record_rows(root)}
+    if (root / ARCHIVE).exists():
+        taken |= new_todo.queue_ids(read_utf8(root / ARCHIVE))
     try:
         return new_todo.claim(new_todo.claim_dir(root), taken, stamp)
     except SystemExit as error:
         raise V3Error(str(error)) from error
 
 
-def migration_spec(row: dict, *, source=None, command=None) -> str:
-    paths = row.get("owned_paths") or ["**"]
-    if not isinstance(paths, list) or not all(isinstance(path, str) for path in paths):
-        raise V3Error(f"{row['id']}: v2 owned_paths must be a list of globs")
-    command = command or row.get("acceptance")
-    if not command:
-        # Old optional checks have no completion evidence to preserve. An
-        # explicit failing check prevents a structural migration inventing it.
-        command = placeholder(row["id"])
-    return (f"# Migrated work {row['id']}\n\n"
-            f"## Scope\n\n{MIGRATED_SCOPE}\n\n"
-            "## Owned paths\n\n" + "".join(f"- `{path}`\n" for path in paths) +
-            "\n## Acceptance\n\n`" + command + "`\n\n"
-            "## Non-goals\n\nDo not add objectives absent from Source text or create Design / Plan deliverables.\n\n"
-            "## Execution notes\n\nMechanically migrated from TODO v2. "
-            f"Original metadata is preserved in {ARCHIVE}.\n" +
-            ("The v2 row had no acceptance command. The acceptance-missing command fails until the "
-             "controller supplies an implementation check; structural validation is not completion.\n"
-             if not row.get("acceptance") and source is None else "") +
-            "\n## Source text\n\n" + (row["body"] if source is None else source) + "\n")
 
 
 def input_records(root: Path, read=None) -> list[dict]:
-    if read is not None:
-        text = read(INPUTS)
-        return rows_from(text) if text is not None else []
-    path = root / INPUTS
-    return rows_from(read_utf8(path)) if path.exists() else []
+    """Human-input items with their derived status, from the main checkout.
+
+    Items, answers and withdrawals are written as new files in the main
+    checkout's working tree, so an item and its answer are seen before the PR
+    that carries them merges (local-main-pr-only item 2).
+    """
+    try:
+        return records.input_items(records.main_checkout(root))
+    except records.RecordError as error:
+        raise V3Error(str(error)) from error
+
+
+def write_input(root: Path, directory: str, record: dict) -> Path:
+    try:
+        return records.write(records.main_checkout(root), directory, record)
+    except records.RecordError as error:
+        raise V3Error(str(error)) from error
 
 
 def owner_inputs(root: Path) -> list[dict]:
@@ -895,7 +885,7 @@ def owner_inputs(root: Path) -> list[dict]:
 
 def stale_inputs(root: Path) -> list[dict]:
     """Report terminal-row requests and overlapping pending requests, read-only."""
-    states = {row["id"]: row["status"] for row in rows_from(read_utf8(root / QUEUE))}
+    states = {row["id"]: row.get("status") for row in record_rows(root)}
     pending, stale = [], []
     # Controller escalations are not owner-closed requests; a changed
     # condition legitimately leaves its predecessor pending on the same row.
@@ -917,36 +907,28 @@ def stale_inputs(root: Path) -> list[dict]:
 
 
 def close_landing_inputs(root: Path, identity: str, commit: str) -> list[str]:
-    """Retain and withdraw every pending LANDING request for a landed row.
+    """Withdraw every pending LANDING request for a reconciled row.
 
-    This also applies to CONTINUE outcomes: this landing happened even if the
-    row needs more work. A later landing requires a new request and approval.
+    No LANDING request is written any more (the lane's PR is the landing
+    report); one left pending from before is withdrawn by a new withdrawal
+    record, never by rewriting the item.
     """
-    revision = landed(root, commit)
     with queue_lock(root):
-        records = input_records(root)
-        closed = [item for item in records
+        records_ = input_records(root)
+        closed = [item for item in records_
                   if item.get("status") == "pending" and item.get("type") == "LANDING"
                   and identity in item.get("rows", [])]
         if not closed:
             return []
-        queue = root / QUEUE
-        before = read_utf8(queue)
         rows, _ = load(root)
-        inputs = root / INPUTS
-        previous = inputs.read_bytes()
+        before = snapshot(rows)
         for item in closed:
-            item.update(status="withdrawn", closed_at=datetime.now().astimezone().isoformat(),
-                        withdrawn=f"{identity} landed in {revision}")
-        atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
-        # Reconciliation owns the landed row; other rows of a shared request
-        # must not keep waiting on a request that is no longer pending.
-        if reopen_unwaited(rows, records, closed, skip=identity):
-            try:
-                publish(root, queue, before, rows)
-            except BaseException:
-                atomic_write(inputs, previous)
-                raise
+            write_input(root, records.INPUT_WITHDRAWALS, dict(
+                input=item["id"], closed_at=datetime.now().astimezone().isoformat(),
+                withdrawn=f"{identity} reconciled at {commit}"))
+            item.update(status="withdrawn")
+        if reopen_unwaited(rows, records_, closed, skip=identity):
+            publish(root, before, rows)
         return [item["id"] for item in closed]
 
 
@@ -992,29 +974,30 @@ def main_ref(root: Path) -> str:
 
 
 def lane_records(root: Path, issues: list[str] | None = None) -> list[dict]:
-    # Opening a lane commits its registration on main after the lane branch
-    # was cut. A worker checkout therefore need not contain its own entry.
-    main = git(root, "show", f"{main_ref(root)}:contracts/lanes.jsonl", check=False)
-    if main.returncode == 0:
-        text = main.stdout.decode("utf-8", "replace")
-    else:
-        path = root / "contracts/lanes.jsonl"
-        text = read_utf8(path) if path.exists() else ""
-    # One stale or malformed registration must not hide every other lane.
-    records = []
-    for number, line in enumerate(text.splitlines(), 1):
-        if not line.strip():
-            continue
-        try:
-            record = rows_from(line)[0]
-            if not isinstance(record.get("lane"), str):
-                raise V3Error("no lane name")
-        except V3Error as error:
+    """Every lane's open record, closed ones with their close fields.
+
+    Read from the main checkout's working tree, where open_lane.py writes the
+    open record and contract and they stay uncommitted until the lane's PR
+    merges, and where a lane closed without a merge gets its close record
+    (local-main-pr-only item 5). A close record carried only by an unmerged
+    lane branch is not there, so it does not close the lane.
+    """
+    # The setting names main; an invalid one is refused here as its own error.
+    main_ref(root)
+    try:
+        found = records.lanes(records.main_checkout(root))
+    except records.RecordError as error:
+        if issues is not None:
+            issues.append(str(error))
+        return []
+    out = []
+    for record in found:
+        if not isinstance(record.get("lane"), str):
             if issues is not None:
-                issues.append(f"contracts/lanes.jsonl line {number}: {error}")
+                issues.append(f"{records.LANES_OPENED}: a record names no lane")
             continue
-        records.append(record)
-    return records
+        out.append(record)
+    return out
 
 
 def owner_operations(root: Path, identity: str, read=None):
@@ -1049,111 +1032,24 @@ def index_reader(root: Path):
     return read
 
 
-def project_migration(root: Path, text: str, *, claim=False,
-                      consolidated: str | None = None,
-                      read=None) -> tuple[list[dict], dict[str, str]]:
-    """The v3 rows and generated specs for a v2 queue. The consolidated SPEC
-    v0.2 row takes `consolidated` when given (re-projecting a staged
-    migration); `claim` takes it through new_todo's cross-worktree claim, as
-    `add` does; otherwise the id is the deterministic preview. `read` names
-    where the tree's inputs come from: the working tree by default, the
-    index when a staged migration is re-projected."""
-    read = read or tree_reader(root)
-    adopted_texts = {}
-    old = rows_from(text)
-    if is_v3(text):
-        return old, {}
-    ids = [r.get("id") for r in old]
-    if any(not isinstance(i, str) for i in ids) or len(set(ids)) != len(ids):
-        raise V3Error("migration requires unique existing row ids")
-    rows, texts = [], {}
-    active = [r for r in old if r.get("status") not in TERMINAL]
-    for row in active:
-        if row.get("status") not in {"open", "blocked", "waiting_owner"}:
-            raise V3Error(f"{row['id']}: migration requires a v2 status")
-        if not isinstance(row.get("body"), str) or not row["body"].strip():
-            raise V3Error(f"{row['id']}: migration requires its original body")
-        path = f"docs/specs/{row['id']}.md"
-        # A row already executing an adopted Markdown spec keeps that spec as
-        # the authority, rather than wrapping it in a competing rewrite.
-        adopted = re.match(r"Execute (docs/specs/[^\s`]+\.md)(?:\s|$)", row["body"])
-        adopted_text = read(adopted.group(1)) if adopted else None
-        if adopted_text is not None:
-            path = adopted.group(1)
-            adopted_texts[path] = adopted_text
-        else:
-            texts[path] = migration_spec(row)
-        reason = owner_wait(root, row["id"], read) if row.get("status") == "waiting_owner" else ""
-        converted = new_row(row["id"], path, row["p"],
-                            "waiting_owner" if reason else "open", reason)
-        paths = row.get("owned_paths", [])
-        if paths and all(p.startswith("_dev/plan/") for p in paths):
-            converted.update(status="dropped", reason="Design-only intermediate deliverable retired by TODO v3.")
-        rows.append(converted)
 
-    # Match the adopted SPEC v0.2 by its unit and common origin, never by
-    # treating the historical 603-line Design as the implementation authority.
-    groups = {}
-    for row in active:
-        if re.match(r"Phase [123] of .*SPEC v0\.2", row["body"]):
-            groups.setdefault((row.get("decision"), row.get("origin")), []).append(row)
-    for (decision, origin), group in groups.items():
-        if not decision or not origin or len(group) != 3:
-            continue
-        unit = read(f"docs/decisions/units/{decision}.md")
-        if unit is None or 'SPEC v0.2 "TODO Reconciliation & Human Input Queue"' not in unit:
-            continue
-        group.sort(key=lambda r: r["id"])
-        # Deterministic across projection, retries, and copied-root rehearsals.
-        last = max(datetime.strptime(r["id"][5:], "%Y%m%d-%H%M%S") for r in old)
-        # Swept ids are in the tree, so excluding them keeps the projection
-        # reproducible while never reusing a TODO.done.jsonl id.
-        done = read("docs/TODO.done.jsonl")
-        import new_todo
-        swept = [{"id": i} for i in new_todo.queue_ids(done)] if done is not None else []
-        taken = [*old, *rows, *swept]
-        if consolidated is not None:
-            if consolidated in {r["id"] for r in taken}:
-                raise V3Error(f"consolidated row {consolidated} reuses an existing id")
-            identity = consolidated
-        elif claim:
-            try:
-                identity = new_todo.claim(new_todo.claim_dir(root), {r["id"] for r in taken},
-                                          last + timedelta(seconds=1))
-            except SystemExit as error:
-                raise V3Error(str(error)) from error
-        else:
-            identity = allocate_id(taken, last + timedelta(seconds=1))
-        path = CONSOLIDATED_SPEC
-        source = "\n\n".join(r["body"] for r in group)
-        # The full original reply is not in this tree. Preserve row bytes and
-        # the adopted v3 reconciliation rules, never reconstruct from Design.
-        v3 = read("docs/specs/todo-v3.md")
-        if v3 is None:
-            raise V3Error("docs/specs/todo-v3.md is absent")
-        start, end = v3.index("### 6. SPEC v0.2"), v3.index("### 7. Human Input Queue")
-        source += "\n\n" + v3[start:end].rstrip()
-        combined = dict(group[0], id=identity, owned_paths=list(dict.fromkeys(
-            p for r in group for p in r.get("owned_paths", []))),
-                        acceptance=None)
-        texts[path] = migration_spec(combined, source=source)
-        texts[path] = texts[path].replace("\n## Source text\n", "\nThe full SPEC v0.2 reply is not stored in this repository. "
-                                          "The three v2 requirements are preserved verbatim below together with "
-                                          "the adopted v3 reconciliation rules; the historical Design is not authority. "
-                                          "The controller must select a unified implementation acceptance after the farm/skill "
-                                          "connections are installed. The acceptance-missing command fails until then; "
-                                          "structural validation does not claim this work is complete.\n\n## Source text\n", 1)
-        rows.append(new_row(identity, path, min(r["p"] for r in group)))
-        for row in rows:
-            if row["id"] in {r["id"] for r in group}:
-                row.update(status="dropped", reason=f"Consolidated into {identity} ({path}); TODO v3 section 10.7.")
-    validate_rows(root, rows, {**adopted_texts, **texts})
-    return rows, texts
+
+def record_rows(root: Path) -> list[dict]:
+    """Every row, swept v2 rows included, as its latest state record holds it."""
+    try:
+        return [{k: v for k, v in row.items() if k not in RECORD_ONLY}
+                for row in records.current_rows(root)]
+    except records.RecordError as error:
+        raise V3Error(str(error)) from error
 
 
 def load(root: Path, queue: Path | None = None):
-    queue = queue or root / QUEUE
-    rows = rows_from(read_utf8(queue))
+    """The v3 rows of this tree's state records, validated.
+
+    A swept v2 row (migrated from TODO.done.jsonl) has no `spec` and is kept
+    only so its id is never reused.
+    """
+    rows = [row for row in record_rows(root) if "spec" in row]
     return rows, validate_rows(root, rows, {})
 
 
@@ -1195,96 +1091,89 @@ def queue_lock(root: Path):
             os.close(descriptor)
 
 
-def check_receipt(queue: Path, before: str):
-    """Refuse a queue whose uncommitted changes no script wrote; return HEAD's queue."""
-    import check_todo
-    head = check_todo.git_view(queue).head_queue
-    if (head is not None and check_todo.unordered_lines(before) != check_todo.unordered_lines(head)
-            and not check_todo.has_write_receipt(queue, head, before)):
-        raise V3Error("current queue changes have no controller script receipt; do not launder a manual edit")
-    return head
 
 
-def publish(root: Path, queue: Path, before: str, rows: list[dict], texts=None):
+def snapshot(rows: list[dict]) -> dict[str, str]:
+    """What each row held when an operation read it, to find what it changed."""
+    return {row["id"]: json.dumps(row, sort_keys=True) for row in rows}
+
+
+def publish(root: Path, before: dict[str, str], rows: list[dict], texts=None,
+            notes: dict[str, str] | None = None) -> list[str]:
+    """Write one new state record for each row the operation added or changed.
+
+    No record is rewritten: a changed row is a new record, and the newest
+    record by the clock is the row's current state. `notes` are fields of the
+    state records written here, never Spec edits. Returns the paths written.
+    """
     validate_rows(root, rows, texts)
-    import check_todo
-    head = check_receipt(queue, before)
     for name, text in (texts or {}).items():
         normal_path(name, spec=True)
         path = root / name
         if path.exists() and read_utf8(path) != text:
             raise V3Error(f"refusing to overwrite existing spec {name}")
-    if read_utf8(queue) != before:
-        raise V3Error("queue changed during operation; nothing published")
     for name, text in (texts or {}).items():
         path = root / name
         if not path.exists():
             atomic_write(path, text)
-    after = dump_rows(rows)
-    check_todo.record_write(queue, head, after)
-    atomic_write(queue, after)
+    written = []
+    for row in rows:
+        if before.get(row["id"]) == json.dumps(row, sort_keys=True) and row["id"] not in (notes or {}):
+            continue
+        record = dict(row)
+        if notes and row["id"] in notes:
+            record["note"] = notes[row["id"]]
+        try:
+            path = records.write(root, records.ROWS, record)
+        except records.RecordError as error:
+            raise V3Error(str(error)) from error
+        written.append(path.relative_to(root).as_posix())
+    return written
 
 
 def migrate(root: Path, queue: Path | None = None):
-    queue = queue or root / QUEUE
+    """Turn the old shared files into record files (records.py migrate)."""
     with queue_lock(root):
-        before_bytes = queue.read_bytes()
-        before = before_bytes.decode("utf-8")
-        if v3_queue(queue):
-            load(root, queue)
-            return False
-        # A run interrupted after publishing its specs left the consolidated
-        # id in that spec; a retry reuses it rather than claiming a new one,
-        # so it reproduces the same text and finishes (section 10.8).
-        previous = root / CONSOLIDATED_SPEC
-        found = (re.match(r"# Migrated work (t-ah-\d{8}-\d{6})\n", file_text(root, CONSOLIDATED_SPEC))
-                 if previous.is_file() else None)
-        if found:
-            rows, texts = project_migration(root, before, consolidated=found.group(1))
-        else:
-            rows, texts = project_migration(root, before, claim=True)
-        archive = root / ARCHIVE
-        if archive.exists() and archive.read_bytes() != before_bytes:
-            raise V3Error(f"{ARCHIVE} already exists with different bytes; never overwrite history")
-        # Preflight all destinations before creating any spec or archive.
-        for name, text in texts.items():
-            if (root / name).exists() and file_text(root, name) != text:
-                raise V3Error(f"refusing to overwrite existing spec {name}")
-        if not archive.exists():
-            atomic_write(archive, before_bytes)
-        publish(root, queue, before, rows, texts)
+        try:
+            records.migrate(root)
+        except records.RecordError as error:
+            raise V3Error(str(error)) from error
+        load(root)
         return True
 
 
-def update(queue: Path, identity: str, changes: dict):
-    root = queue_root(queue)
+def update(root: Path, identity: str, changes: dict):
     if not isinstance(changes, dict) or not changes or set(changes) - {"status", "reason", "depends_on", "p"}:
         raise V3Error("v3 update accepts status, reason, depends_on and p")
     if changes.get("status") == "done":
         raise V3Error("done is written only by post-landing reconciliation")
     with queue_lock(root):
-        before = read_utf8(queue)
-        rows, _ = load(root, queue)
+        rows, _ = load(root)
+        before = snapshot(rows)
         row = next((r for r in rows if r["id"] == identity), None)
         if row is None:
             raise V3Error(f"no row {identity}")
         if row["status"] in TERMINAL:
             raise V3Error(f"{identity} is terminal; returning work needs another spec")
         row.update(changes)
-        publish(root, queue, before, rows)
+        publish(root, before, rows)
 
 
 def active_contracts(root: Path) -> list[dict]:
     """Unclosed lanes with their ownership. A lane whose contract cannot be
     read carries `error` and no ownership; it is reported on stderr and only
-    validation of that lane fails on it."""
+    validation of that lane fails on it.
+
+    The lane's open record and contract are read from the main checkout's
+    working tree, where open_lane.py wrote them, committed or not."""
     refs = git(root, "for-each-ref", "--format=%(refname:short)", "refs/heads/lane/", check=False)
     names = {r.removeprefix("lane/") for r in refs.stdout.decode().splitlines()}
     issues = []
-    records = {r["lane"]: r for r in lane_records(root, issues)}
+    records_ = {r["lane"]: r for r in lane_records(root, issues)}
+    checkout = records.main_checkout(root)
     contracts = []
     for name in sorted(names):
-        entry = records.get(name, {})
+        entry = records_.get(name, {})
         if entry.get("closed_at"):
             continue
         path = entry.get("contract", f"contracts/{name}.toml")
@@ -1292,8 +1181,8 @@ def active_contracts(root: Path) -> list[dict]:
             if not isinstance(path, str):
                 raise V3Error("contract path is not a string")
             normal_path(path)
-            main = git(root, "show", f"{main_ref(root)}:{path}", check=False)
-            text = main.stdout.decode() if main.returncode == 0 else file_text(root, path)
+            located = checkout / path
+            text = read_utf8(located) if located.is_file() else file_text(root, path)
             data = tomllib.loads(text)
             paths = data.get("owned_paths")
             if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
@@ -1319,12 +1208,33 @@ def active_contracts(root: Path) -> list[dict]:
     return contracts
 
 
+def readmitted_rows(root: Path) -> set[str]:
+    """Rows whose lane `--readmit` closed while local main still lacks that close.
+
+    Local main holds the row's old Spec until the records PR carrying the
+    readmission merges, so the row waits for the fast-forward that brings
+    the close record in with the rewritten Spec (local-main-pr-only item 6).
+    """
+    checkout = records.main_checkout(root)
+    held = set()
+    for identity, record in records.listing(checkout, records.LANES_CLOSED):
+        if not record.get("readmit"):
+            continue
+        name = f"{records.LANES_CLOSED}/{identity}.json"
+        if git(checkout, "cat-file", "-e", f"{main_ref(checkout)}:{name}", check=False).returncode == 0:
+            continue
+        lane = next((r for r in lane_records(root) if r.get("lane") == record.get("lane")), {})
+        if lane.get("row_id"):
+            held.add(lane["row_id"])
+    return held
+
+
 def ready_rows(root: Path):
     rows, specs = load(root)
     by_id = {r["id"]: r for r in rows}
     lanes = active_contracts(root)
     holds = replacement_holds(root, rows, specs)
-    busy = held_rows(rows, specs, lanes, holds) | holds
+    busy = held_rows(rows, specs, lanes, holds) | holds | readmitted_rows(root)
     # Only open rows are ready: an idea row has no Spec and never is.
     return [r for r in sorted(rows, key=lambda r: (r["p"], r["id"]))
             if r["status"] == "open" and not r.get("hold") and r["id"] not in busy
@@ -1602,14 +1512,20 @@ def run_acceptance(root: Path, row: dict, *, timeout=600):
 
 
 def landed(root: Path, commit: str) -> str:
+    """The judged head a reconciliation names, which must be this checkout's HEAD.
+
+    Reconciliation runs before the merge, in the farm's temporary detached
+    checkout of the judged head, and its records go into the lane's PR
+    (local-main-pr-only item 4); the merge commit does not exist yet.
+    """
     revision = git(root, "rev-parse", "--verify", f"{commit}^{{commit}}").stdout.decode().strip()
-    branch = git(root, "symbolic-ref", "--short", "HEAD").stdout.decode().strip()
-    if f"refs/heads/{branch}" != main_ref(root) or git(root, "merge-base", "--is-ancestor", revision, "HEAD", check=False).returncode:
-        raise V3Error("reconciliation requires an integration commit already landed on main by the owner")
+    head = git(root, "rev-parse", "--verify", "HEAD").stdout.decode().strip()
+    if head != revision:
+        raise V3Error("reconciliation runs in a checkout whose HEAD is the judged head it names")
     return revision
 
 
-def close_replaced_rows(root, rows, texts, marker):
+def close_replaced_rows(root, rows, texts, marker, notes):
     specs = {r["spec"]: read_spec(root, r["spec"], texts) for r in rows if r["spec"]}
     for replacement in replacements(rows, specs):
         old, done = replacement["target"], replacement["current"]
@@ -1617,11 +1533,11 @@ def close_replaced_rows(root, rows, texts, marker):
             continue
         match = re.match(rf"Reconciliation (\S+) {re.escape(done['id'])} DONE:", done["reason"])
         if match is None:
-            raise V3Error(f"{done['id']}: done replacement has no integration commit")
+            raise V3Error(f"{done['id']}: done replacement has no judged head")
         takeover = (f", taking over from {replacement['source']['id']}"
                     if done is not replacement["source"] else "")
         old.update(status="dropped", reason=(
-            f"Replaced by {done['id']} ({done['spec']}), done in {match.group(1)}"
+            f"Replaced by {done['id']} ({done['spec']}), done at {match.group(1)}"
             f"{takeover}: {replacement['words']}"))
         for other in rows:
             if other is old or other["status"] in TERMINAL:
@@ -1632,34 +1548,40 @@ def close_replaced_rows(root, rows, texts, marker):
                 continue
             text = texts.get(other["spec"], specs[other["spec"]].text)
             if next_step_of(text) == old["id"]:
-                text = replace_next_step(text, None)
-                texts[other["spec"]] = add_note(
-                    text, f"{marker} Was a next step of {old['id']}; now depends on {done['id']} "
-                    "after replacement completed; continues as an ordinary row.")
+                texts[other["spec"]] = replace_next_step(text, None)
+                # The origin is a field of the row's state record, not a
+                # note in its Spec (local-main-pr-only item 4).
+                notes[other["id"]] = (f"{marker} Was a next step of {old['id']}; now depends on {done['id']} "
+                                      "after replacement completed; continues as an ordinary row.")
 
 
 def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str,
               target: str | None = None, remainder_path: str | None = None):
-    """Apply one controller judgement after landing; never perform a merge."""
+    """Apply one controller judgement at the judged head; never perform a merge.
+
+    Writes only new state records (and a derived Spec, and the next-step
+    sections it moves); the reconciliation note is a field of the row's state
+    record, so two lane PRs never conflict over it."""
     revision = landed(root, commit)
     if outcome not in {"DONE", "CONTINUE", "REMAINDER", "CONSOLIDATE"} or not note.strip():
         raise V3Error("reconciliation needs a named outcome and evidence/reason in note")
-    queue = root / QUEUE
     with queue_lock(root):
-        before = read_utf8(queue)
         rows, specs = load(root)
+        before = snapshot(rows)
         row = next((r for r in rows if r["id"] == identity), None)
         if row is None:
             raise V3Error(f"no row {identity}")
         marker = f"Reconciliation {revision} {identity} {outcome}:"
+        # The retry check is the row's state record, never a Spec note.
         if row["reason"].startswith(marker):
-            return row  # only the published queue is completion evidence
+            return row
         if row["status"] in TERMINAL:
             raise V3Error(f"{identity} is terminal")
         spec_of(row)
         holds = replacement_holds(root, rows, specs)
         chain = next_steps(rows, specs, identity, holds)
         direct = direct_next_steps(rows, specs, identity, holds)
+        notes: dict[str, str] = {}
         if outcome == "DONE":
             unmet = unfinished_dependencies(rows, [row, *chain])
             if unmet:
@@ -1683,16 +1605,15 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
                 raise V3Error("REMAINDER needs a derived spec path")
             child = read_spec(root, remainder_path)
             if row["spec"] not in child.text or revision not in child.text:
-                raise V3Error("derived spec must name its parent and originating integration commit")
-            pending = re.search(re.escape(marker) + r"[^\n]* Target: (t-ah-\d{8}-\d{6})\.", specs[row["spec"]].text)
-            target = pending.group(1) if pending else allocate_id(rows, root=root)
+                raise V3Error("derived spec must name its parent and originating judged head")
+            target = allocate_id(rows, root=root)
             rows.append(new_row(target, remainder_path, row["p"]))
             row.update(status="dropped", reason=f"{marker} Partial landing; remainder {target} ({remainder_path}).")
         else:
             if target is None and remainder_path:
                 child = read_spec(root, remainder_path)
                 if row["spec"] not in child.text or revision not in child.text:
-                    raise V3Error("derived union spec must name its parent and originating integration commit")
+                    raise V3Error("derived union spec must name its parent and originating judged head")
                 target = allocate_id(rows, root=root)
                 rows.append(new_row(target, remainder_path, row["p"]))
             survivor = next((r for r in rows if r["id"] == target), None)
@@ -1720,29 +1641,20 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
             for child in moved:
                 old = specs[child["spec"]]
                 parent = None if child["id"] == target else target
-                text = replace_next_step(old.text, parent)
-                texts[old.path] = add_note(text, f"{marker} Next step of {identity} "
-                                          f"moved to {target}; {note}")
-        # Notes are progress, not another ledger or a rewritten requirement.
-        spec = specs[row["spec"]]
-        entry = f"{marker} {note}" + (f" Target: {target}." if target else "")
-        text = spec.text if entry in spec.text else add_note(spec.text, entry)
-        texts[spec.path] = text
-        close_replaced_rows(root, rows, texts, marker)
+                texts[old.path] = replace_next_step(old.text, parent)
+                notes[child["id"]] = f"{marker} Next step of {identity} moved to {target}; {note}"
+        # Notes are fields of the state records, not Spec edits (item 4).
+        notes[identity] = f"{marker} {note}" + (f" Target: {target}." if target else "")
+        close_replaced_rows(root, rows, texts, marker, notes)
         validate_rows(root, rows, texts)
-        if read_utf8(queue) != before:
-            raise V3Error("queue changed during reconciliation")
-        # The spec note and the queue change land together: if publish refuses,
-        # restore the spec so no note survives without its queue change.
         originals = {name: (root / name).read_bytes() for name in texts}
         try:
             for name, value in texts.items():
                 atomic_write(root / name, value)
-            publish(root, queue, before, rows)
+            publish(root, before, rows, notes=notes)
         except BaseException:
             for name, value in originals.items():
                 atomic_write(root / name, value)
-            atomic_write(queue, before)
             raise
         return row
 
@@ -1866,21 +1778,18 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
     if not identities or not decision.strip() or not recommendation.strip() or not evidence:
         raise V3Error("input needs rows, decision, controller recommendation and evidence")
     with queue_lock(root):
-        queue = root / QUEUE
-        before = read_utf8(queue)
         rows, _ = load(root)
+        before = snapshot(rows)
         if not set(identities) <= {r["id"] for r in rows if r["status"] not in TERMINAL}:
             raise V3Error("human input must concern existing unfinished rows")
         if ideas := sorted(r["id"] for r in rows if r["id"] in identities and r["status"] == IDEA):
             raise V3Error(f"{', '.join(ideas)}: an idea row waits on no owner input; "
                           "it becomes open only through admit --investigation NAME --row ID")
-        records = input_records(root)
-        inputs = root / INPUTS
-        previous = inputs.read_bytes() if inputs.exists() else None
+        records_ = input_records(root)
         item = dict(rows=sorted(set(identities)), type=kind, recipient="owner", decision=decision,
                     recommendation=recommendation, evidence=evidence, status="pending")
         item["id"] = hashlib.sha256(json.dumps(item, sort_keys=True).encode()).hexdigest()[:20]
-        existing = next((r for r in records if r.get("id") == item["id"]), None)
+        existing = next((r for r in records_ if r.get("id") == item["id"]), None)
         if existing and existing.get("status") == "answered":
             return existing
         if existing is not None and existing.get("status") != "pending":
@@ -1888,30 +1797,28 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
         if existing is not None:
             item = existing
         # Re-registering this same pending request is a retry, not a duplicate.
-        duplicates = [r["id"] for r in records
+        duplicates = [r["id"] for r in records_
                       if r.get("status") == "pending" and r.get("type") == kind and r is not existing
                       and set(identities).intersection(r.get("rows", []))]
         if duplicates:
             remedy = ("withdraw-input a superseded request before registering its replacement" if kind == "LANDING"
                       else "only the owner closes it, through resolve-input")
             raise V3Error(f"pending {kind} input already exists for these rows: {', '.join(duplicates)}; {remedy}")
+        written = None
         if existing is None:
             item["created_at"] = datetime.now().astimezone().isoformat()
-            records.append(item)
-            atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
+            # Pending follows from no answer or withdrawal existing.
+            written = write_input(root, records.INPUT_ITEMS, {k: v for k, v in item.items() if k != "status"})
         for row in rows:
             if row["id"] in identities:
                 row.update(status="waiting_owner", reason=f"{kind}: {decision}")
         try:
-            publish(root, queue, before, rows)
+            publish(root, before, rows)
         except BaseException:
             # A refused publish leaves no pending owner input whose rows the
-            # queue never moved to waiting_owner.
-            if existing is None:
-                if previous is None:
-                    inputs.unlink(missing_ok=True)
-                else:
-                    atomic_write(inputs, previous)
+            # rows never moved to waiting_owner; the file is this call's own.
+            if written is not None:
+                written.unlink(missing_ok=True)
             raise
         return item
 
@@ -1965,80 +1872,71 @@ def trigger_controller(root: Path):
 
 
 def resolve_input(root: Path, identity: str, owner_words: str):
+    """Record the owner's answer as a new answer file naming the item.
+
+    The item's file is not changed; the item is answered because the answer
+    file exists. Nothing is committed: the file is written in the main
+    checkout and reaches main in the PR that carries it.
+    """
     if not owner_words.strip():
         raise V3Error("record the owner's actual answer, not a delegated technical choice")
     with queue_lock(root):
-        records = input_records(root)
-        item = next((r for r in records if r.get("id") == identity), None)
+        records_ = input_records(root)
+        item = next((r for r in records_ if r.get("id") == identity), None)
         if item is None:
             raise V3Error(f"no human input {identity}")
         if item.get("status") == "answered":
             if item.get("answer") != owner_words:
                 raise V3Error("answered input is retained; a changed request is a new item")
-            if item.get("type") in {"ESCALATION", "LANDING"}:
-                commit_paths(root, [INPUTS], f"Answer {item['type']} input {identity}")
             return item
-        previous = (root / INPUTS).read_bytes()
+        write_input(root, records.INPUT_ANSWERS, dict(
+            input=identity, answer=owner_words, closed_at=datetime.now().astimezone().isoformat()))
         item.update(status="answered", answer=owner_words)
-        atomic_write(root / INPUTS, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
-        if item.get("type") in {"ESCALATION", "LANDING"}:
-            try:
-                commit_paths(root, [INPUTS], f"Answer {item['type']} input {identity}")
-            except BaseException:
-                atomic_write(root / INPUTS, previous)
-                raise
         # Recording an answer is not a merge or permission to mark done. The
         # controller carries out the approved operation and reconciles it.
         return item
 
 
 def withdraw_input(root: Path, identity: str, why: str):
-    """Retain and withdraw one superseded pending LANDING request; never an owner answer."""
+    """Withdraw one superseded pending LANDING request by a new withdrawal file."""
     if not why.strip():
         raise V3Error("withdrawing an input requires a reason")
     with queue_lock(root):
-        records = input_records(root)
-        item = next((r for r in records if r.get("id") == identity), None)
+        records_ = input_records(root)
+        item = next((r for r in records_ if r.get("id") == identity), None)
         if item is None:
             raise V3Error(f"no human input {identity}")
         if item.get("status") == "withdrawn":
-            commit_paths(root, [QUEUE, INPUTS], f"Withdraw landing request {identity}")
             return item
         if item.get("status") != "pending":
             raise V3Error(f"input {identity} is retained as {item.get('status')}; only a pending request is withdrawn")
         if item.get("type") != "LANDING":
             raise V3Error(f"input {identity} is {item.get('type')}; only the owner closes it")
-        queue = root / QUEUE
-        before = read_utf8(queue)
         rows, _ = load(root)
-        inputs = root / INPUTS
-        previous = inputs.read_bytes()
-        item.update(status="withdrawn", closed_at=datetime.now().astimezone().isoformat(), withdrawn=why)
-        atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
+        before = snapshot(rows)
+        written = write_input(root, records.INPUT_WITHDRAWALS, dict(
+            input=identity, closed_at=datetime.now().astimezone().isoformat(), withdrawn=why))
+        item.update(status="withdrawn", withdrawn=why)
         try:
             # A row waiting only on this request goes back to open, so a withdrawal
             # without a replacement cannot leave a silent owner wait behind.
-            # Both files are written only under the queue lock: an uncommitted
-            # owner answer there is queue state, and publish refuses a manual
-            # queue edit, so committing them whole sweeps in nothing foreign.
-            paths = [INPUTS]
-            if reopen_unwaited(rows, records, [item]):
-                publish(root, queue, before, rows)
-                paths.append(QUEUE)
-            commit_paths(root, paths, f"Withdraw landing request {identity}")
+            if reopen_unwaited(rows, records_, [item]):
+                publish(root, before, rows)
         except BaseException:
-            atomic_write(inputs, previous)
-            atomic_write(queue, before)
+            written.unlink(missing_ok=True)
             raise
         return item
 
 
 def release(root: Path, identity: str):
-    """Clear an admission hold through the validated, receipted queue writer."""
-    queue = root / QUEUE
+    """Clear an admission hold by one new state record of the row.
+
+    Nothing is committed: run in the main checkout, the record takes effect
+    for the controller at once and the session's records PR carries it.
+    """
     with queue_lock(root):
-        before = read_utf8(queue)
         rows, _ = load(root)
+        before = snapshot(rows)
         row = next((r for r in rows if r["id"] == identity), None)
         if row is None:
             raise V3Error(f"no row {identity}")
@@ -2046,70 +1944,45 @@ def release(root: Path, identity: str):
             raise V3Error(f"{identity} is terminal; returning work needs another spec")
         if "hold" in row:
             row.pop("hold")
-            published = False
-            try:
-                publish(root, queue, before, rows)
-                published = True
-                commit_paths(root, [QUEUE], f"Release admission hold for {identity}")
-            except BaseException:
-                if published:
-                    atomic_write(queue, before)
-                raise
+            publish(root, before, rows)
         return row
 
 
 def after(root: Path, identity: str, dependency: str):
-    """Add an implementation dependency to an unfinished, unstarted row."""
-    queue = root / QUEUE
+    """Add an implementation dependency by one new state record of the row.
+
+    No refusal for a row whose lane is open: the state record written last
+    by the clock wins (local-main-pr-only item 2)."""
     with queue_lock(root):
-        before = read_utf8(queue)
         rows, _ = load(root)
+        before = snapshot(rows)
         row = next((r for r in rows if r["id"] == identity), None)
         if row is None:
             raise V3Error(f"no row {identity}")
         if row["status"] in TERMINAL:
             raise V3Error(f"{identity} is terminal; returning work needs another spec")
-        if any(c["row_id"] == identity for c in active_contracts(root)):
-            raise V3Error(f"{identity} has an open lane; cannot change its execution order")
-        published = False
-        try:
-            if dependency not in row["depends_on"]:
-                row["depends_on"].append(dependency)
-                # publish validates unknown rows, self references and cycles
-                # before issuing a receipt or writing the queue.
-                publish(root, queue, before, rows)
-                published = True
-                commit_paths(root, [QUEUE], f"Order {identity} after {dependency}")
-        except BaseException:
-            if published:
-                atomic_write(queue, before)
-            raise
+        if dependency not in row["depends_on"]:
+            row["depends_on"].append(dependency)
+            # publish validates unknown rows, self references and cycles
+            # before writing any record.
+            publish(root, before, rows)
         return row
 
 
 def drop(root: Path, identity: str, owner_words: str):
-    """Drop one unfinished row on the owner's word and commit the queue."""
+    """Drop one unfinished row on the owner's word by one new state record."""
     if not owner_words.strip():
         raise V3Error("dropping a row requires the owner's words")
-    queue = root / QUEUE
     with queue_lock(root):
-        before = read_utf8(queue)
         rows, _ = load(root)
+        before = snapshot(rows)
         row = next((r for r in rows if r["id"] == identity), None)
         if row is None:
             raise V3Error(f"no row {identity}")
         if row["status"] in TERMINAL:
             raise V3Error(f"{identity} is terminal; returning work needs another spec")
         row.update(status="dropped", reason=f"Owner approved dropping this row: {owner_words}")
-        published = False
-        try:
-            publish(root, queue, before, rows)
-            published = True
-            commit_paths(root, [QUEUE], f"Drop {identity} on the owner's word")
-        except BaseException:
-            if published:
-                atomic_write(queue, before)
-            raise
+        publish(root, before, rows)
         return row
 
 
@@ -2171,26 +2044,26 @@ def idea_words(transcript, words: str | None) -> tuple[str, str]:
 
 
 def idea(root: Path, transcript, *, words: str | None = None, priority: int = 2):
-    """Record an idea row from the owner's own typed words; no Spec, never ready."""
+    """Record an idea row from the owner's own typed words; no Spec, never ready.
+
+    Like an admission, it is committed on the branch the checkout names (the
+    session's own branch), never on main."""
     owner_words, day = idea_words(transcript, words)
-    queue = root / QUEUE
     with queue_lock(root):
-        before = read_utf8(queue)
         rows, _ = load(root)
+        before = snapshot(rows)
         same = next((r for r in rows if r["status"] == IDEA and r.get("owner_words") == owner_words), None)
         if same is not None:
             return same
         identity = allocate_id(rows, root=root)
         row = dict(id=identity, spec=None, status=IDEA, p=priority, depends_on=[], reason="",
                    owner_words=owner_words, owner_date=day)
-        published = False
+        written = publish(root, before, [*rows, row])
         try:
-            publish(root, queue, before, [*rows, row])
-            published = True
-            commit_paths(root, [QUEUE], f"Record idea row {identity} in the owner's words")
+            commit_paths(root, written, f"Record idea row {identity} in the owner's words")
         except BaseException:
-            if published:
-                atomic_write(queue, before)
+            for name in written:
+                (root / name).unlink(missing_ok=True)
             raise
         return row
 
@@ -2253,13 +2126,13 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     normal_path(path, spec=True)
     # Refuse before even creating the queue lock. Recheck under the lock in
     # case another controller changed which Specs are registered meanwhile.
-    registered = next((r for r in rows_from(read_utf8(root / QUEUE)) if r["spec"] == path), None)
+    registered = next((r for r in record_rows(root) if r.get("spec") == path), None)
     if idea_row is not None:
         if registered:
             raise V3Error(f"{path} is already {registered['id']}'s Spec; --row adopts a new Spec only")
         if not investigation:
             raise V3Error("an idea row becomes open only with --investigation NAME")
-        target = next((r for r in rows_from(read_utf8(root / QUEUE)) if r["id"] == idea_row), None)
+        target = next((r for r in record_rows(root) if r["id"] == idea_row), None)
         if target is None or target.get("status") != IDEA:
             raise V3Error(f"{idea_row} is not an idea row")
     # A held new row may wait without an investigation; it starts nothing.
@@ -2300,10 +2173,9 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     prepared = execution_header(original, paths=paths)
     spec = read_spec(root, path, {path: prepared})
     validate_owned_paths(root, spec.owned_paths, ownership_scope(prepared))
-    queue = root / QUEUE
     with queue_lock(root):
-        before = read_utf8(queue)
         rows, specs = load(root)
+        before = snapshot(rows)
         existing = next((r for r in rows if r["spec"] == path), None)
         parent = next_step_of(prepared)
         check_next_step(parent, rows, existing["id"] if existing else None)
@@ -2348,6 +2220,8 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                                     withdrawn=f"readmission of {path} as {existing['id']} closed lane "
                                               f"{names}: " + " ".join(why.split()))
                         withdrawn.append(item)
+                # Each withdrawal is a new file in the main checkout, written
+                # below with the readmission; the item's file is unchanged.
                 # withdraw-input's rule, unchanged, for every row the requests name.
                 reopened = reopen_unwaited(rows, records, withdrawn)
                 # An IRREVERSIBLE or RECURRENCE request only the owner closes still holds it.
@@ -2370,12 +2244,8 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                 if linking and parent not in existing["depends_on"]:
                     existing["depends_on"].append(parent)
                 validate_rows(root, rows, {path: text})
-                if linking or reopened:
-                    check_receipt(queue, before)
-                inputs = root / INPUTS
-                previous = inputs.read_bytes() if withdrawn else b""
-                paths = ([QUEUE] if linking or reopened else []) + ([INPUTS] if withdrawn else []) + [path]
-                closed = []
+                paths = [path]
+                closed, written = [], []
                 try:
                     # The lane is closed, then the readmission written (the
                     # Spec's order): a close refused here writes nothing else.
@@ -2383,19 +2253,18 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                         close_for_readmission(root, lane["lane"], check=False)
                         closed.append(lane["lane"])
                     atomic_write(root / path, text)
-                    if withdrawn:
-                        atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n"
-                                                     for r in records))
+                    for item in withdrawn:
+                        written.append(write_input(root, records.INPUT_WITHDRAWALS, dict(
+                            input=item["id"], closed_at=item["closed_at"], withdrawn=item["withdrawn"])))
                     if linking or reopened:
-                        publish(root, queue, before, rows)
-                    # Dispatch reads the committed Spec (section 4.1 step 5).
+                        paths += publish(root, before, rows)
+                    # Committed on the branch this checkout names: the
+                    # session's own, never main (local-main-pr-only item 7).
                     commit_paths(root, paths, f"Readmit {existing['id']}: {why}")
                 except BaseException:
                     atomic_write(root / path, original)
-                    if withdrawn:
-                        atomic_write(inputs, previous)
-                    if linking or reopened:
-                        atomic_write(queue, before)
+                    for name in [*written, *(root / p for p in paths[1:])]:
+                        Path(name).unlink(missing_ok=True)
                     if closed:
                         print(f"todo_v3: lane {', '.join(closed)} is closed "
                               "but the readmission is not written; rerun the same admit to write the Spec, "
@@ -2462,116 +2331,31 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
             raise V3Error("empty decision ledger: record its first unit with new_decision.py --prefix")
         unit = new_decision.allocate(directory, prefix, body, "unit", datetime.now())
         raw = (root / path).read_bytes()
-        published = False
+        written = []
         try:
             if prepared != original:
                 atomic_write(root / path, prepared)
-            publish(root, queue, before, [*rows, row])
-            published = True
-            # Section 4.1 step 5: the row is dispatchable, so the controller
-            # run admission triggers cuts a lane from a HEAD holding it.
-            commit_paths(root, [QUEUE, path, unit.relative_to(root).as_posix()],
+            written = publish(root, before, [*rows, row])
+            # Committed on the branch this checkout names, the session's own:
+            # the row is ready only after its records PR merges and local
+            # main fast-forwards to it (local-main-pr-only item 7).
+            commit_paths(root, [*written, path, unit.relative_to(root).as_posix()],
                          f"Admit {path} as {identity}" + (" (idea row adopted)" if idea else ""))
         except BaseException:
-            # The unit is append-only once committed; uncommitted, it is this
-            # call's own file. A refused publish leaves no record without its
-            # row, so a retry writes exactly one.
+            # The unit and state record are append-only once committed;
+            # uncommitted, they are this call's own files. A refused publish
+            # leaves no record without its row, so a retry writes exactly one.
             unit.unlink(missing_ok=True)
+            for name in written:
+                (root / name).unlink(missing_ok=True)
             if prepared != original:
                 atomic_write(root / path, raw)
-            if published:
-                atomic_write(queue, before)
             raise
         return row
 
 
-def merged_from_main(root: Path, staged: str) -> bool:
-    """A merge that takes main's queue verbatim carries main's receipts with it.
-
-    Merging main into a lane changes the lane's queue only by main's own
-    receipted writes, and no script issues a receipt for the merge itself.
-    """
-    head = git(root, "rev-parse", "-q", "--verify", "MERGE_HEAD", check=False)
-    if head.returncode:
-        return False
-    tip = head.stdout.decode().strip()
-    if git(root, "merge-base", "--is-ancestor", tip, main_ref(root), check=False).returncode:
-        return False
-    theirs = git(root, "show", f"{tip}:{QUEUE}", check=False)
-    return theirs.returncode == 0 and theirs.stdout == staged.encode()
 
 
-def staged_issues(queue: Path, view) -> list[str]:
-    """V3 commit adapter: check index specs, receipts, migration archive and retention."""
-    import check_todo
-    root = queue_root(queue)
-    if view.staged_queue is None:
-        return ["v3 queue cannot be deleted"]
-    try:
-        rows = rows_from(view.staged_queue)
-        texts = {}
-        for row in rows:
-            if row.get("spec") is None:
-                continue  # an idea row, or one dropped as an idea, has no Spec
-            path = normal_path(row.get("spec"), spec=True)
-            blob = git(root, "show", f":{path}", check=False)
-            if blob.returncode:
-                raise V3Error(f"{path}: spec is absent from the index")
-            texts[path] = blob.stdout.decode()
-        validate_rows(root, rows, texts)
-        old = rows_from(view.head_queue or "")
-        archive = git(root, "show", f":{ARCHIVE}", check=False)
-        old_archive = git(root, "show", f"HEAD:{ARCHIVE}", check=False)
-        if old_archive.returncode == 0 and (archive.returncode or archive.stdout != old_archive.stdout):
-            raise V3Error("v2 archive is immutable")
-        if old and not is_v3(view.head_queue):
-            if archive.returncode or archive.stdout != view.head_queue.encode():
-                raise V3Error("v3 migration requires the complete HEAD v2 queue in its staged archive")
-            merged = [r["id"] for r in rows if r.get("spec") == CONSOLIDATED_SPEC]
-            # Inputs come from the index, so the guard judges what the
-            # commit holds rather than the working tree around it.
-            projected, projected_texts = project_migration(
-                root, view.head_queue, consolidated=merged[0] if len(merged) == 1 else None,
-                read=index_reader(root))
-            # Section 10.3: generated specs are carried, never rewritten.
-            for path, text in projected_texts.items():
-                if texts.get(path) != text:
-                    raise V3Error(f"{path}: staged spec differs from its mechanical migration")
-            # An owner wait is live state read off the input queue and lanes,
-            # which may close between migrate and commit; open and
-            # waiting_owner are one projection, but a wait must be a v2 wait
-            # whose reason names a recorded owner operation (section 10.5).
-            waited = {r["id"] for r in old if r.get("status") == "waiting_owner"}
-            index = index_reader(root)
-            def mechanical(row):
-                if row.get("status") in {"open", "waiting_owner"}:
-                    if row["status"] == "waiting_owner" and (row["id"] not in waited or row.get("reason") not in {
-                            reason for _, reason in owner_operations(root, row["id"], index)}):
-                        return dict(row, status=None)
-                    return dict(row, status="open", reason="")
-                return row
-            if (sorted(map(mechanical, rows), key=lambda r: r["id"])
-                    != sorted(map(mechanical, projected), key=lambda r: r["id"])):
-                raise V3Error("v3 migration must be the mechanical projection of HEAD")
-        elif old:
-            by_id = {r["id"]: r for r in rows}
-            for row in old:
-                after = by_id.get(row["id"])
-                if after is None:
-                    raise V3Error(f"v3 retains row {row['id']}")
-                # Adoption gives an idea row its Spec in place (section 3.7).
-                if after["spec"] != row["spec"] and not (
-                        row["status"] == IDEA and row["spec"] is None and after["status"] != IDEA):
-                    raise V3Error(f"{row['id']}: a changed spec takes a new row")
-                if row["status"] in TERMINAL and after != row:
-                    raise V3Error(f"{row['id']}: terminal row is immutable")
-        if (check_todo.unordered_lines(view.head_queue) != check_todo.unordered_lines(view.staged_queue)
-                and not check_todo.has_write_receipt(queue, view.head_queue, view.staged_queue)
-                and not merged_from_main(root, view.staged_queue)):
-            raise V3Error("v3 queue changes require a controller script receipt")
-    except (V3Error, OSError, UnicodeError) as error:
-        return [str(error)]
-    return []
 
 
 def main(argv=None):
@@ -2644,8 +2428,7 @@ def main(argv=None):
                 validate_owned_paths(root, spec.owned_paths, ownership_scope(spec.text))
                 print(f"SPEC-OK {args.spec}")
             else:
-                queue = args.queue.resolve() if args.queue else root / QUEUE
-                rows, specs = load(root, queue)
+                rows, specs = load(root)
                 if args.lane:
                     validate_lane(root, args.lane, rows, specs)
                 print(f"TODO-V3-OK {len(rows)} rows (v3)")
@@ -2653,8 +2436,8 @@ def main(argv=None):
             normal_path(args.spec, spec=True)
             print("\n".join(literal_glob(p) for p in derived_owned_paths(root, ownership_text(file_text(root, args.spec)))))
         elif args.mode == "migrate":
-            changed = migrate(root, args.queue.resolve() if args.queue else None)
-            print("TODO-V3-MIGRATED" if changed else "TODO-V3-UNCHANGED")
+            migrate(root)
+            print("TODO-V3-MIGRATED")
         elif args.mode == "ready":
             print(dump_rows(ready_rows(root)), end="")
         elif args.mode == "contract":
