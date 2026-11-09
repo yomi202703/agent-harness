@@ -6,6 +6,7 @@ when any fails; it returns the failures. Every write holds the project lock, so 
 from __future__ import annotations
 
 import copy
+import json
 import re
 import subprocess
 from dataclasses import dataclass
@@ -15,7 +16,7 @@ import drawio_figs
 import judge
 import ledger
 import workspace
-from project import Project, ProjectError, config_errors, validate, write_atomic
+from project import Project, ProjectError, config_errors, dump, validate, write_atomic
 
 
 @dataclass
@@ -115,8 +116,16 @@ def refs(page: dict):
 
 
 # ---------- pages
-def next_ids(pages: list[dict]) -> dict[str, int]:
-    n = {"s": 0, "h": 0}
+IDS = "ids.json"   # the highest section and sub-heading numbers ever given, so a removed id is never given again
+
+
+def given_ids(project: Project) -> dict[str, int]:
+    f = project.dir / IDS
+    return {"s": 0, "h": 0, **(json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {})}
+
+
+def next_ids(pages: list[dict], floor: dict[str, int] | None = None) -> dict[str, int]:
+    n = dict(floor or {"s": 0, "h": 0})
     for p in pages:
         for s in p["sections"]:
             for x in (s, *s.get("subs", ())):
@@ -125,10 +134,10 @@ def next_ids(pages: list[dict]) -> dict[str, int]:
     return n
 
 
-def give_ids(page: dict, others: list[dict]) -> dict:
+def give_ids(page: dict, others: list[dict], floor: dict[str, int] | None = None) -> dict:
     """Ids for new sections and sub-headings, unique across the project; existing ids stay."""
     page = copy.deepcopy(page)
-    n = next_ids([*others, page])
+    n = next_ids([*others, page], floor)
     secs = []
     for s in page.get("sections", ()):
         if "id" not in s:
@@ -158,13 +167,17 @@ def page_write(project: Project, page: dict, *, new: bool | None, judged: bool =
             return [f"page {page.get('id')}: exists; use page replace or page edit"]
         if new is False and not exists:
             return [f"page {page.get('id')}: not found"]
-        page = give_ids(page, others)
+        floor = given_ids(project)
+        page = give_ids(page, others, floor)
         ctx = compose.Context.build(project, st.claims, st.model, others)
         errs = compose.page_errors(page, ctx)
         if not errs and judged:
             errs = judge_page(project, page, ctx)
         if not errs:
             compose.write_page(project, page)
+            n = next_ids([*others, page], floor)
+            if n != floor:
+                write_atomic(project.dir / IDS, dump(n))
         return errs
 
 
@@ -352,7 +365,7 @@ def source_remove(project: Project, key: str) -> list[str]:
         if key not in cfg.get("sources", {}):
             return [f"source {key}: not registered"]
         del cfg["sources"][key]
-        return project.save_config(cfg)
+        return save_config_checked(project, cfg)
 
 
 # ---------- check, judge, build
