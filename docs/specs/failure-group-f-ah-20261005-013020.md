@@ -173,6 +173,8 @@
 - Check (`fix`): `skills/codex-ops/scripts/tests/test_error_message.py`. The
   trial's before is `da72ca6a8`, `client.py` without the nested unwrap (red);
   its commit is `0d3121fa2`, which restores it and adds the test (green). The
-  unwrap has been in `client.py` since its first commit `7fe4ef140`, so no
-  earlier commit holds the defect. `try_failure.py` recorded the record
-  `enforced`; `check_failure_records.py` passes.
+  unwrap entered `client.py` in `733f08d6a`, the rewrite that also introduced
+  `outcome()`; its parent has no `outcome()`, so a red there would only be an
+  AttributeError, and the reconstructed base reproduces the recorded dump.
+  `try_failure.py` recorded the record `enforced`; `check_failure_records.py`
+  passes.
