@@ -31,7 +31,11 @@ import uuid
 ROOT = Path(__file__).resolve().parents[2]
 # late_tie_seconds: watched time after a wake fault during which a working
 # of that binding is still tied to the attempt (item 10).
-DEFAULTS = dict(reconcile_seconds=30, herdr_seconds=5, wake_seconds=60, stall_seconds=900, late_tie_seconds=60)
+DEFAULTS = dict(reconcile_seconds=30, herdr_seconds=5, wake_seconds=60, stall_seconds=900, late_tie_seconds=60,
+                history_limit=500, event_retention_seconds=30 * 86400)
+# Audit-only logs: confirmation evidence lives on deliveries and attempts, so
+# only their recent tail is kept (the audit shows the last 10 starts).
+HISTORIES = ('fault_history', 'show_uses', 'starts', 'recoveries', 'inbox_refused', 'deferred_printed')
 _CWD_LOCK = threading.Lock()
 
 
@@ -314,8 +318,11 @@ class Registry:
             ('sessions', 'work', 'notices', 'deliveries', 'attempts', 'faults', 'migrations', 'launches', 'events', 'usage', 'parts')}
         self.state.setdefault('starts', [])
         self.stored = row[0] if row else None
+        self.trim = None
 
     def save(self):
+        if self.trim:
+            self.trim()
         data = json.dumps(self.state, sort_keys=True)
         if data == self.stored:
             return  # An idle poll changed nothing: no rewrite or fsync.
@@ -345,6 +352,7 @@ class Supervisor:
         self.pass_table = None
         self.install_queues = set()
         self.settings = DEFAULTS | (settings or {})
+        self.registry.trim = self.trim
         self.generation = uuid.uuid4().hex
         self.last_tick = self.clock()
         self.watching = False
@@ -364,6 +372,26 @@ class Supervisor:
     def close(self):
         self.registry.close()
         self.lock.close()
+
+    def trim(self):
+        """Bound what grows with every operation, so a save and an audit cost
+        the same however long the Supervisor has run (items 1 and 2)."""
+        limit = self.settings['history_limit']
+        for name in HISTORIES:
+            if len(self.s.get(name) or []) > limit:
+                del self.s[name][:-limit]
+        # A duplicate of an event comes while its inbox file or hook retry is
+        # recent; an id older than the retention can no longer recur.
+        horizon = self.clock() - self.settings['event_retention_seconds']
+        events = self.s['events']
+        for event in [k for k, at in events.items() if at < horizon]:
+            del events[event]
+        requests = self.s.get('controller_requests') or {}
+        for ticket in list(requests)[:-limit]:  # Oldest tickets first (insertion order).
+            del requests[ticket]
+        serving = self.s.get('controller_serving') or {}
+        for ticket in [t for t in serving if t not in requests]:
+            del serving[ticket]
 
     def fault(self, target, kind, reason=None):
         key = json.dumps([target, kind])
