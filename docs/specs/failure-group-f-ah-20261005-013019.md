@@ -167,6 +167,8 @@
 - Check (`fix`): `skills/codex-ops/scripts/tests/test_client_cwd.py`. The
   trial's before is `390556dc5`, `client.py` with the cwd resolve removed (red
   on the `-C` assertion); its commit is `bd721ac60`, which restores the
-  resolve (green). The record's `2821adb7` is not an ancestor of main, and no
-  earlier commit has `run_exec` without the resolve. `try_failure.py`
+  resolve (green). The record's `2821adb7` added `run_exec` together with the
+  resolve; its parent `c28d64644` has only `exec_command`, whose caller starts
+  the process, so the defective state was never committed and `390556dc5`
+  rebuilds it as the record's source states it. `try_failure.py`
   recorded it `enforced`; `check_failure_records.py` passes.
