@@ -4,7 +4,7 @@
 
 Carry out decisions d-ah-20261018-042133 and d-ah-20261018-042134 in `skills/herdr-ops/**`:
 
-- The outside check prompt (`outside_check.py`, bare Opus and ChatGPT alike) asks for both spec verification and bug finding, in three directions: spec to code (the required behaviour is there), code to spec (no behaviour added that the spec does not lead to), and code to existing behaviour (nothing working was broken). Each finding cites the spec and the code; internal code is not rejected only because the spec does not name it.
+- The outside check prompt (`outside_check.py`, bare Opus and ChatGPT alike) asks for both spec verification and bug finding, in four directions: spec to code (the required behaviour is there), code to spec (no behaviour added that the spec does not lead to), code to existing behaviour (nothing working was broken), and code to generality (no exception handling, special case or fine-grained branch the spec does not ask for, where one general rule would do; a missing handler for a rare case the spec does not name is not a finding; owner, 2026-11-09). Each finding cites the spec and the code; internal code is not rejected only because the spec does not name it.
 - The fixing reviewer's brief keeps its current job: search the changed sites and the paths they reach thoroughly, fix, and look elsewhere only by choice.
 - A second left_behind on one item no longer exits 13 and no longer needs `--owner-continue`; it is handled like the first (exit 14, the session's approach brief). Exit 13 and `--owner-continue` are removed.
 - SKILL.md and the reference files no longer say that an exhausted row or a second left_behind goes to the owner. The owner's part is spec changes, undelegated acts and landing.
