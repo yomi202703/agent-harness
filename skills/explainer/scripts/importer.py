@@ -145,6 +145,8 @@ class Import:
         self.src, self.dest, self.report = src, dest, []
         self.root = repo_root(src)
         self.written = {"claims": 0, "pages": 0, "layouts": 0, "sources": 0}
+        self.kept_config = (dest / CONFIG).exists()   # an existing explainer.json or ledger is never rewritten
+        self.kept_ledger = False
 
     def note(self, kind: str, at: str, why, proposed=None):
         self.report.append({"kind": kind, "at": at, "why": why if isinstance(why, list) else [why],
@@ -180,6 +182,9 @@ class Import:
                 self.note("source", key, f"not registered: {why}", {"old": spec[:4]})
                 continue
             if key not in project.sources():
+                if self.kept_config:
+                    self.note("source", key, f"{CONFIG} exists; not overwritten: register it through explainer.py source add", s)
+                    continue
                 errs = ops.source_write(project, key, s, new=True)
                 if errs:
                     self.note("source", key, errs, s)
@@ -207,6 +212,9 @@ class Import:
         same = next((x for x in self.claims if x["says"] == says and x["evidence"] == c["evidence"]), None)
         if same:
             return same["id"]
+        if self.kept_ledger:
+            self.note("claim", at, f"{project.ledger.name} exists; not overwritten: add it through explainer.py claim add", c)
+            return None
         errs = ops.claim_add(project, c)
         if errs:
             self.note("claim", at, errs, c)
@@ -370,6 +378,7 @@ def run(src: Path, dest: Path) -> tuple[list[str], list[str]]:
                 imp.note("page", pid, "no YAML for this page; run the old compose.py import first")
     specs = old_sources(src)
     project = imp.config(specs, parts)
+    imp.kept_ledger = project.ledger.exists()
     model = workspace.load(project, export_dsl=True)
     imp.locs = imp.sources(project, specs)
     from ledger import read
