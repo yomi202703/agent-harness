@@ -776,6 +776,32 @@ def test_audit_reports_a_supervisor_that_holds_its_lock_but_does_not_answer(engi
     assert report['status'] == 'running but not answering' and report['state_as_last_stored']
 
 
+def test_audit_lists_an_orphaned_lane_with_its_notices_and_invalid_origins(engine, tmp_path):
+    """Items 6 and 13: an open lane whose origin closed is listed with its
+    notices, and a new record with no valid origin is listed, not broadcast."""
+    key = session(engine, worker=False)
+    engine.register_work(dict(id='lane-a', kind='lane', lane='lane-a', row='lane-row', origin=key, status='running'))
+    lane_notice = notice(engine, tmp_path, key, 'L', lane='lane-a')
+    other = notice(engine, tmp_path, key, 'O')
+    sections = S.audit_sections(engine.s, engine.directory)
+    assert sections['orphaned_lanes'] == [] and sections['invalid_origins'] == []
+    del engine.test_table[10]
+    observe(engine, key, 'unknown')
+    assert engine.s['sessions'][key]['liveness'] == 'closed'
+    path = tmp_path / 'queue/docs/human-input.jsonl'
+    path.write_text(path.read_text() + json.dumps(dict(id='X', type='ESCALATION', recipient='owner',
+        status='pending', rows=['row'], decision='No origin')) + '\n')
+    engine.read_queue(tmp_path / 'queue')
+    sections = S.audit_sections(engine.s, engine.directory)
+    [orphan] = sections['orphaned_lanes']
+    assert orphan['id'] == 'lane-a' and orphan['notices'] == [lane_notice]
+    assert other not in orphan['notices']
+    assert sections['invalid_origins'] == [str(tmp_path / 'queue') + '#X']
+    assert not [d for d in engine.s['deliveries'].values() if d['notice'].endswith('#X')]
+    engine.s['work']['lane-a']['status'] = 'done'
+    assert S.audit_sections(engine.s, engine.directory)['orphaned_lanes'] == []
+
+
 def test_reconciliation_after_a_restart_takes_up_the_status_subscription(engine, tmp_path, monkeypatch):
     import socket as socketlib
     import threading
