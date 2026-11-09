@@ -181,7 +181,7 @@ def exit_code(state):
 
 def persist_stop(record, error, event):
     state = policy(event, record.get("retry_count", 0))
-    error = {**error, **fields(event)}
+    error = {k: v for k, v in {**error, **fields(event)}.items() if k != "next"}
     if state == "exhausted":
         error = {"code": "round_retry_exhausted", "message": "this round's retry failed; the session handles the exhausted row",
                  "cause": error, **fields(event)}

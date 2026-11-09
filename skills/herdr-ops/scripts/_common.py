@@ -512,6 +512,7 @@ class ArgumentParser(argparse.ArgumentParser):
 
 def emit_error(verb: str, code: str, message: str, exit_code: int = 1, extra: dict | None = None) -> NoReturn:
     error = {"code": code, "message": message, **(extra or {})}
+    error.pop("next", None)  # a record written before errors lost next
     error_diagnostic(verb, error)
     line = output_line({"id": f"herdr-ops:{verb}", "error": error}, verb)
     sys.stdout.write(line)
