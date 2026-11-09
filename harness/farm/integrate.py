@@ -1186,7 +1186,8 @@ def remove_closed(repo, lanes):
                                  f"refs/heads/lane/{lane}"), capture_output=True).returncode == 0
         if not entry.closed_at or not (branch or registry.worktree_path(entry).exists()):
             continue
-        argv = [sys.executable, str(HERE / "close_lane.py"), lane, "--repo", str(repo), "--after-merge"]
+        argv = [sys.executable, str(HERE / "close_lane.py"), lane, "--repo", str(repo), "--after-merge",
+                "--target", repo_policy().main_ref(repo).removeprefix("refs/heads/")]
         sys.stdout.flush()
         if subprocess.run(argv).returncode:
             failed.append(f"{lane}: {shlex.join(argv)}")
@@ -1210,10 +1211,11 @@ def finish_merged(repo, lane, args):
     main to GitHub's main and remove the lane, committing nothing."""
     try:
         config = repo_policy().settings(repo, required=True)
-        number = json.loads(pr_journal(repo, lane).read_text())['number']
+        journal = json.loads(pr_journal(repo, lane).read_text())
+        number = journal['number']
         pr = pr_read(repo, config, number)
-        head = pr['head']['sha']
-        pr_identity(pr, config, lane, head, number)
+        # The PR head must be the record commit this farm pushed.
+        pr_identity(pr, config, lane, journal.get('pr_head', journal.get('head')), number)
         if not pr.get('merged'):
             print(f'integrate: PR #{number} for {lane} is not merged; the owner merges it on GitHub',
                   file=sys.stderr)
@@ -1338,9 +1340,9 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
 
     It is built in a temporary detached checkout of the judged head, which is
     removed afterwards, so neither the main checkout nor the lane's worktree
-    changes. GitHub main's records, and the Specs their rows name, that the
-    judged head lacks are put there for `preflight` to judge the outcome
-    against, and left out of the commit.
+    changes. The records and Specs GitHub's main added or modified, where the
+    judged head left them as they were at its base, are put there for
+    `preflight` to judge the outcome against, and left out of the commit.
     The repository's common check runs at the record commit; when it fails,
     a ValueError names it and nothing is pushed.
     """
@@ -1352,10 +1354,15 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
     tree = scratch / "tree"
     git(repo, "worktree", "add", "--detach", "-q", str(tree), head)
     try:
-        overlay = [p for p in git(repo, "diff", "--name-only", "-z", "--diff-filter=A", head, remote,
-                                  "--", *records.ALL_DIRS, "docs/specs").split("\0")
-                   if p and not (tree / p).exists()]
-        for path in overlay:
+        # What GitHub's main added or modified since the lane's base, where
+        # the lane left the path as it was; restored after the judgement.
+        base = git(repo, "merge-base", head, remote).strip()
+        def changed(tip):
+            return {p for p in git(repo, "diff", "--name-only", "-z", "--diff-filter=AM", base, tip,
+                                   "--", *records.ALL_DIRS, "docs/specs").split("\0") if p}
+        overlay = {}
+        for path in sorted(changed(remote) - changed(head)):
+            overlay[path] = (tree / path).read_bytes() if (tree / path).exists() else None
             (tree / path).parent.mkdir(parents=True, exist_ok=True)
             (tree / path).write_bytes(subprocess.run(("git", "-C", str(repo), "show", f"{remote}:{path}"),
                                                      capture_output=True, check=True).stdout)
@@ -1367,8 +1374,11 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
             spec.preflight(tree, contract, entry, head, outcome, judged=head)
             spec.finish(tree, contract, entry, head, outcome, lane=lane)
         registry.close(tree, lane, _now())
-        for path in overlay:
-            (tree / path).unlink()
+        for path, original in overlay.items():
+            if original is None:
+                (tree / path).unlink()
+            else:
+                (tree / path).write_bytes(original)
         # Only records and Spec edits: acceptance run there leaves other files.
         git(tree, "add", "-A", "--", *[d for d in records.ALL_DIRS if (tree / d).exists()], "docs/specs")
         written = git(tree, "write-tree").strip()
@@ -1454,9 +1464,17 @@ def _publish_ready(repo, lane, record):
         pr = gh_json(repo, 'api', f"repos/{config['repository']}/pulls", '-f',
                      f'title=Land lane {lane}', '-f', f'head={branch}', '-f',
                      f"base={config['main_branch']}", '-f', f'body={body}')
-    elif pr.get('body') != body:
-        pr = gh_json(repo, 'api', '--method', 'PATCH',
-                     f"repos/{config['repository']}/pulls/{pr['number']}", '-f', f'body={body}')
+    else:
+        if pr.get('body') != body:
+            gh_json(repo, 'api', '--method', 'PATCH',
+                    f"repos/{config['repository']}/pulls/{pr['number']}", '-f', f'body={body}')
+        # Each publish pushes a new record commit, and the PR was read before
+        # the push: read it back until GitHub shows the pushed head.
+        for delay in (*GH_READ_DELAYS, None):
+            pr = pr_read(repo, config, pr['number'])
+            if pr['head']['sha'] == pr_head or delay is None:
+                break
+            time.sleep(delay)
     pr_identity(pr, config, lane, pr_head, pr['number'])
     result = dict(lane=lane, repository=config['repository'], number=pr['number'],
                   head=pr_head, pr_head=pr_head, judged=head, url=pr['html_url'], stage='ready')
