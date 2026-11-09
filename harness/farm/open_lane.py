@@ -13,7 +13,7 @@ Stage 4 puts the collision gate in front of that. Three things follow from
 where the gate sits:
 
   the set of open lanes is read from the ref store, `git for-each-ref
-  refs/heads/lane/`, through `hookcheck.lane_refs`. Never from
+  refs/heads/lane/`, through `lane_refs`. Never from
   `contracts/lanes.jsonl`. The registry is a file that `git reset --hard`
   rewinds past the commit that registered a lane, so a gate counting lanes
   there reads "no lanes" after such a reset and opens (d-ah-20260805-008). The
@@ -136,11 +136,19 @@ def _touched(repo: Path, ref: str, worktree: str | None) -> list[str]:
     return sorted(set(found))
 
 
+def lane_refs(repo: Path) -> list[str]:
+    """Every live branch in the lane namespace, read from the ref store."""
+    result = subprocess.run(("git", "-C", str(repo), "for-each-ref", "--format=%(refname)",
+                             LANE_REF_PREFIX), capture_output=True, text=True)
+    if result.returncode != 0:
+        return []
+    return [line.strip() for line in result.stdout.splitlines() if line.strip()]
+
+
 def gather(repo: Path, contract_mod, registry_mod, self_lane: str,
            registry_path: Path) -> tuple[list, list[str], str | None]:
     """(open lanes, dirty files, registry error). Lanes come from the refs."""
     collision = _load("collision_check")
-    hookcheck = _load("hookcheck")
 
     registry_error = None
     anchored: dict[str, str] = {}
@@ -153,7 +161,7 @@ def gather(repo: Path, contract_mod, registry_mod, self_lane: str,
 
     worktrees = _worktree_paths(repo)
     lanes = []
-    for ref in hookcheck.lane_refs(repo):
+    for ref in lane_refs(repo):
         name = ref[len(LANE_REF_PREFIX):]
         if name == self_lane:
             continue

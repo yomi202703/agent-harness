@@ -241,7 +241,7 @@ def pr_env(repo, tmp_path, monkeypatch):
         if name == 'contract':
             return SimpleNamespace(load=lambda path: contract)
         if name == 'spec':
-            return SimpleNamespace(approves=actual_load('spec').approves, preflight=lambda *a: None)
+            return SimpleNamespace(preflight=lambda *a: None)
         return actual_load(name)
     monkeypatch.setattr(I, '_load', load)
     monkeypatch.setattr(I, 'gather_issues', lambda root, lane, main=None: ([], head))
@@ -279,32 +279,42 @@ def test_lane_branched_before_the_confirmed_tip_may_publish(repo):
     load_integrate().publication_ready(repo, P.settings(repo), commit(repo))
 
 
+def merge_on_github(env):
+    state = json.loads(env.path.read_text())
+    base = git(env.bare, 'rev-parse', 'refs/heads/main')
+    tree = git(env.bare, 'merge-tree', '--write-tree', base, env.head).split()[0]
+    merged = git(env.bare, 'commit-tree', tree, '-p', base, '-p', env.head, '-m', 'Merge PR')
+    git(env.bare, 'update-ref', 'refs/heads/main', merged)
+    state['pr'].update(merged=True, state='closed', merge_commit_sha=merged)
+    env.path.write_text(json.dumps(state))
+    return merged
+
+
 def test_landing_retries_a_transient_5xx_on_reads_only(pr_env, monkeypatch, capsys):
-    # f-ah-20261106-011152: one HTTP 500 on the statuses read stopped a landing.
+    # f-ah-20261106-011152: one transient HTTP 5xx on a read stopped a landing.
     e = pr_env
     monkeypatch.setattr(e.I.time, 'sleep', lambda seconds: None)
     def requests(match):
         return [a for a in json.loads(e.path.read_text())['calls'] if any(match in x for x in a)]
-    update_state(e, http_errors=[dict(match='/statuses?', code=500, count=1),
-                                 dict(match='/pulls/42', code=502, count=1)])
-    assert e.I.pr_land(e.repo, 'demo', e.args) == 0
-    assert e.closed and len([a for a in json.loads(e.path.read_text())['calls']
-                             if a[:2] == ['pr', 'merge']]) == 1
+    # A PR the owner has not merged on GitHub is not finished.
+    assert e.I.finish_merged(e.repo, 'demo', e.args) == e.I.EXIT_UNMERGED
+    assert not e.closed
+    merged = merge_on_github(e)
+    update_state(e, calls=[], http_errors=[dict(match='/pulls/42', code=502, count=1)])
+    assert e.I.finish_merged(e.repo, 'demo', e.args) == 0
+    assert e.closed and e.closed[0][-1] == merged
+    # Local main holds a record GitHub's main lacks, so it takes GitHub's main by a merge.
+    assert run(e.repo, 'git', 'merge-base', '--is-ancestor', merged, 'main').returncode == 0
     # A persistent 5xx stops after a bounded number of reads.
     e.closed.clear()
-    update_state(e, calls=[], http_errors=[dict(match='/statuses?', code=503, count=99)])
-    e.I.save_pr_journal(e.I.pr_journal(e.repo, 'demo'), dict(repository='yomi202703/agent-harness',
-        lane='demo', number=42, head=e.head, stage='ready'))
-    state = update_state(e)
-    state['pr'].update(merged=False, state='open')
-    e.path.write_text(json.dumps(state))
-    assert e.I.pr_land(e.repo, 'demo', e.args) != 0
-    assert not e.closed and 1 < len(requests('/statuses?')) <= 5
+    update_state(e, calls=[], http_errors=[dict(match='/pulls/42', code=503, count=99)])
+    assert e.I.finish_merged(e.repo, 'demo', e.args) != 0
+    assert not e.closed and 1 < len(requests('/pulls/42')) <= 5
     assert 'HTTP 503' in capsys.readouterr().err
     # A 4xx is never retried.
-    update_state(e, calls=[], http_errors=[dict(match='/statuses?', code=404, count=99)])
-    assert e.I.pr_land(e.repo, 'demo', e.args) != 0
-    assert len(requests('/statuses?')) == 1
+    update_state(e, calls=[], http_errors=[dict(match='/pulls/42', code=404, count=99)])
+    assert e.I.finish_merged(e.repo, 'demo', e.args) != 0
+    assert len(requests('/pulls/42')) == 1
     # A write is never retried, even on a 5xx.
     config = P.settings(e.repo)
     update_state(e, calls=[], http_errors=[dict(match='/statuses/' + e.head, code=500, count=99)])

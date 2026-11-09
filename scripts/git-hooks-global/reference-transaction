@@ -1,21 +1,7 @@
 #!/bin/sh
 # Common policy implementation; the install path is absolute, independent of
 # which (possibly older) linked worktree invokes this hook. Fail closed.
-case "$1" in
-  committed|aborted)
-    # Settle the integration records written while prepared: keep those of a
-    # committed update, drop those of an aborted one. Nothing pending, no cost.
-    pending="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/agent-harness-integrations"
-    ls "$pending"/*.pending >/dev/null 2>&1 || exit 0
-    while read -r _old new _ref; do
-      [ -f "$pending/$new.pending" ] || continue
-      if [ "$1" = committed ]; then mv -f "$pending/$new.pending" "$pending/$new.json"
-      else rm -f "$pending/$new.pending"; fi
-    done
-    exit 0 ;;
-  prepared) ;;
-  *) exit 0 ;;
-esac
+[ "$1" = prepared ] || exit 0
 set -e
 install="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
 # global_hooks.py installs a read-only copy of these wrappers, without

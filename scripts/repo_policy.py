@@ -533,19 +533,6 @@ def common_dir(root):
     return Path(value(root, 'rev-parse', '--path-format=absolute', '--git-common-dir'))
 
 
-def attested(root, commit, old):
-    # Persistent evidence written by the successful legacy landing route;
-    # a merge subject or a lane branch name alone is not an attestation.
-    path = common_dir(root) / 'agent-harness-integrations' / f'{commit}.json'
-    try:
-        data = json.loads(path.read_bytes())
-    except (OSError, ValueError):
-        return False
-    return (data.get('commit') == commit and data.get('main') == old
-            and data.get('tree') == value(root, 'rev-parse', f'{commit}^{{tree}}')
-            and data.get('head') == value(root, 'rev-parse', f'{commit}^2'))
-
-
 def configured_remote(root, config, remote, url=None):
     """Git hands pre-push a remote name, or the URL twice; aliases count too."""
     if remote == config['remote']:
@@ -613,11 +600,8 @@ def push_updates(root, config, text, remote, url=None):
             raise PolicyError('remote main update must be fast-forward (history rewind/force replacement refused)')
         commits = value(root, 'rev-list', '--first-parent', '--reverse', f'{old}..{new}').splitlines()
         for commit in commits:
-            parents = value(root, 'rev-list', '--parents', '-n', '1', commit).split()[1:]
-            if not parents:
+            if not value(root, 'rev-list', '--parents', '-n', '1', commit).split()[1:]:
                 raise PolicyError('new root on main is refused')
-            if len(parents) > 1 and not attested(root, commit, parents[0]):
-                raise PolicyError(f'unauthenticated local merge on main: {commit}')
         evaluate_range(root, config, commits)
 
 
@@ -780,14 +764,6 @@ def hook(root, event, arguments):
                 evaluate_range(root, config,
                                value(root, 'rev-list', '--first-parent', '--reverse', new,
                                      '--not', *held(root, config, old, ref)).splitlines())
-        if (Path(root) / 'contracts/lanes.jsonl').is_file():
-            checker = INSTALL / 'harness/farm/hookcheck.py'
-            if not checker.is_file():
-                raise PolicyError('required integration hookcheck.py missing')
-            p = subprocess.run([sys.executable, str(checker), '--transaction', str(root)],
-                               input=updates, text=True, cwd=root)
-            if p.returncode:
-                raise PolicyError('integration reference check failed')
         return
     config = settings(root)
     if event == 'pre-commit':

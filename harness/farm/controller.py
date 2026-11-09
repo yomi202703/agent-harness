@@ -394,7 +394,7 @@ class Controller:
                     self.starting(lane, state)
             elif state["state"] == "landing":
                 with lock(self.directory / f"{lane}.lock") as free:
-                    sent_back = free and self.recheck(lane, state)
+                    sent_back = free and not self.finished(lane) and self.recheck(lane, state)
                 if sent_back:
                     detach(self.root, "drive", lane)
             elif self.actionable(state) and self.idle(lane):
@@ -631,6 +631,17 @@ class Controller:
         state.pop("resume_kind", None)
         self.save(lane, state)
         return True
+
+    def finished(self, lane):
+        """Finish a landing lane whose PR the owner merged on GitHub; True once closed.
+
+        Without a configured GitHub main, landing is the owner's own integrate.sh run.
+        """
+        import repo_policy
+        if not repo_policy.settings(self.root):
+            return False
+        result = self.call(["bash", self.root / "harness/farm/integrate.sh", lane, "--repo", self.root])
+        return result.returncode == 0
 
     def recheck(self, lane, state):
         """Recheck an idle landing lane; True means its driver must restart."""

@@ -126,14 +126,4 @@ def landing_input(worktree, identity, lane, commit, evidence, record=None, check
                     else:
                         V3.atomic_write(root / name, old)
                 raise
-    if pr:
-        import shlex
-        commands = [
-            shlex.join(['python3', 'scripts/todo_v3.py', 'resolve-input', '--id', item['id'],
-                        '--owner-words', '取り込み']),
-            shlex.join(['bash', 'harness/farm/integrate.sh', lane, '--pr', str(pr['number']),
-                        '--owner-input', item['id']])]
-        # Presentation metadata belongs to the round report, not the retained
-        # Human Input record (whose existing format stays unchanged).
-        return {**item, 'commands': commands}
     return item
