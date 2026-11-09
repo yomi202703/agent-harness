@@ -762,3 +762,135 @@ def test_reconciliation_after_a_restart_takes_up_the_status_subscription(engine,
     finally:
         server.close()
         path.unlink(missing_ok=True)
+
+
+def registry_bytes(directory):
+    return {p.name: p.read_bytes() for p in Path(directory).glob('registry.sqlite3*')}
+
+
+class FakeFacts:
+    """Stand-in for the herdr reader a wake part loads; records every herdr call."""
+    def __init__(self, facts, prompt_error=None):
+        self.facts, self.prompt_error, self.calls = facts, prompt_error, []
+    def herdr_snapshot(self):
+        return self.facts
+    def herdr_call(self, *args):
+        self.calls.append(args)
+        if self.prompt_error:
+            raise ValueError(self.prompt_error)
+        return {}
+
+
+def herdr_wake(monkeypatch, fake, target):
+    from harness.supervisor import wake_herdr
+    class Loader:
+        def exec_module(self, module):
+            pass
+    class Spec:
+        loader = Loader()
+    monkeypatch.setattr(wake_herdr.importlib.util, 'spec_from_file_location', lambda *a, **k: Spec())
+    monkeypatch.setattr(wake_herdr.importlib.util, 'module_from_spec', lambda spec: fake)
+    try:
+        return wake_herdr.wake(target)
+    finally:
+        monkeypatch.undo()
+
+
+def test_herdr_wake_part_prompts_only_its_checked_worker(monkeypatch, engine):
+    target = dict(agent='w', pane='p', pid=10, start='runtime-1', text='hand-off')
+    worker = dict(agent='w', pane='p', pid=10, start='runtime-1', ready=True, status='idle')
+    before = registry_bytes(engine.directory)
+    replaced = FakeFacts([dict(worker, start='runtime-other')])
+    assert herdr_wake(monkeypatch, replaced, target)['result'] == 'nothing_sent' and not replaced.calls
+    blocked = FakeFacts([dict(worker, status='blocked')])
+    answer = herdr_wake(monkeypatch, blocked, target)
+    assert (answer['result'], answer['reason']) == ('nothing_sent', 'agent_blocked') and not blocked.calls
+    raced = FakeFacts([worker], prompt_error='agent_blocked')
+    assert herdr_wake(monkeypatch, raced, target)['result'] == 'nothing_sent'
+    unknown = FakeFacts([worker], prompt_error='timeout')
+    assert herdr_wake(monkeypatch, unknown, target)['result'] == 'outcome_unknown'
+    ready = FakeFacts([worker])
+    assert herdr_wake(monkeypatch, ready, target)['result'] == 'submitted'
+    assert ready.calls == [('agent', 'prompt', 'w', 'hand-off')]
+    assert registry_bytes(engine.directory) == before
+
+
+def test_codex_wake_part_queues_only_on_a_recorded_thread(monkeypatch, engine):
+    from harness.supervisor import wake_codex
+    c = wake_codex.client()
+    def refused(*a, **k):
+        raise c.CodexOpsError('version', 'unadmitted build')
+    monkeypatch.setattr(c, 'check_version', refused)
+    monkeypatch.setattr(wake_codex, 'client', lambda: c)
+    runs = []
+    class Done:
+        returncode = 0
+    monkeypatch.setattr(wake_codex.subprocess, 'run', lambda argv, **k: runs.append(argv) or Done())
+    before = registry_bytes(engine.directory)
+    missing = wake_codex.wake(dict(text='hand-off'))
+    assert (missing['result'], missing['reason']) == ('nothing_sent', 'codex_thread_missing') and not runs
+    assert wake_codex.wake(dict(thread='thread-1', text='hand-off'))['result'] == 'submitted'
+    assert runs == [c.queue_argv_unchecked('thread-1', 'hand-off')]
+    assert not any('app-server' in argv for argv in runs)
+    assert registry_bytes(engine.directory) == before
+
+
+def test_hooks_read_no_prompt_or_transcript_print_nothing_and_never_write_the_registry(engine, tmp_path):
+    key = session(engine, worker=False)
+    notice(engine, tmp_path, key)
+    engine.registry.save()
+    before = registry_bytes(engine.directory)
+    # A transcript a hook opened would block on this FIFO and time the hook out.
+    transcript = tmp_path / 'transcript.fifo'
+    os.mkfifo(transcript)
+    env = dict(os.environ, AGENT_SUPERVISOR_STATE_DIR=str(engine.directory))
+    env.pop('AGENT_SUPERVISOR_LAUNCH_TOKEN', None)
+    payload = dict(hook_event_name='SessionStart', session_id='one', source='startup', cwd=str(tmp_path),
+                   prompt='PROMPT-TEXT', last_assistant_message='REPLY-TEXT', transcript_path=str(transcript))
+    for runtime in ('claude', 'codex'):
+        result = subprocess.run([sys.executable, str(ROOT / 'harness/hooks/supervisor_signal.py'), runtime],
+                                input=json.dumps(payload), capture_output=True, text=True, env=env, timeout=10)
+        assert (result.returncode, result.stdout, result.stderr) == (0, '', '')
+    backup = subprocess.run([sys.executable, str(ROOT / 'harness/hooks/human_input_stale.py')],
+                            input=json.dumps(dict(payload, hook_event_name='UserPromptSubmit')),
+                            capture_output=True, text=True, env=env, timeout=10)
+    assert backup.returncode == 0 and not backup.stdout
+    inbox = [p.read_text() for p in (engine.directory / 'inbox').glob('*.json')]
+    assert inbox and not any(word in text for text in inbox
+                             for word in ('PROMPT-TEXT', 'REPLY-TEXT', str(transcript)))
+    assert registry_bytes(engine.directory) == before
+
+
+def test_supervisor_opens_no_transcript_and_probes_no_network(engine, tmp_path, monkeypatch):
+    import builtins
+    import socket
+    opened, connected = [], []
+    real_open, real_connect = builtins.open, socket.socket.connect
+    def watch_open(path, *a, **k):
+        opened.append(str(path))
+        return real_open(path, *a, **k)
+    def watch_connect(self, address):
+        if self.family != socket.AF_UNIX:
+            connected.append(address)
+            raise OSError('network probe refused by the test')
+        return real_connect(self, address)
+    monkeypatch.setattr(builtins, 'open', watch_open)
+    monkeypatch.setattr(socket.socket, 'connect', watch_connect)
+    transcript = tmp_path / 'transcript.jsonl'
+    key = session(engine)
+    engine.register(dict(runtime='claude', session_id='one', pane='pane-1', repository='/repo',
+                         transcript_path=str(transcript), prompt='PROMPT-TEXT'), 10)
+    observe(engine, key, 'idle')
+    n = notice(engine, tmp_path, key)
+    a = send(engine, key)
+    engine.show(n, 12)
+    resident = S.Resident(engine, dict(queues=[str(tmp_path / 'queue')], run_roots=[], file_notifications=False))
+    async def snapshot():
+        return []
+    resident.snapshot = snapshot
+    asyncio.run(resident.fetch())
+    resident.read_files()
+    engine.tick()
+    assert engine.s['deliveries'][a['delivery']]['confirmed']
+    assert not connected
+    assert str(transcript) not in opened and not transcript.exists()
