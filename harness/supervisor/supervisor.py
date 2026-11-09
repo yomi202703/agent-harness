@@ -66,7 +66,9 @@ def rpc(message, directory=None, timeout=4):
             connection.connect('control.sock')
         connection.sendall((json.dumps(message) + '\n').encode())
         with connection.makefile('rb') as stream:
-            answer = stream.readline(4 * 1024 * 1024)
+            # A local reply from the user's own Supervisor; audit grows with the
+            # registry, so a cap would cut it and read a live Supervisor as down.
+            answer = stream.readline()
         if not answer:
             raise OSError('Supervisor did not answer')
         result = json.loads(answer)
