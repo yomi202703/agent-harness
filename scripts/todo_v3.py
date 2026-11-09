@@ -1743,6 +1743,10 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
         # The id hashes the request alone, as before origins were copied, so a
         # request registered before the upgrade is still found on a retry.
         item["id"] = hashlib.sha256(json.dumps(item, sort_keys=True).encode()).hexdigest()[:20]
+        # Marks a record this origin-copying writer wrote, so the Supervisor's
+        # legacy set holds only records that existed at install, even when it
+        # first reads the queue later (agent-supervisor2 item 6).
+        item["origin_writer"] = True
         # Copied from the row, like an ESCALATION.
         # A row admitted before runtimes were recorded got its session only
         # from CLAUDE_CODE_SESSION_ID, so its runtime is Claude Code (item 6).

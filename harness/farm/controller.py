@@ -234,7 +234,8 @@ class Controller:
             previous = (self.root / V.INPUTS).read_bytes() if (self.root / V.INPUTS).exists() else None
             if item is None:
                 item = dict(id=identity, type="ESCALATION", recipient=recipient, status="pending",
-                            rows=rows, lane=lane, decision=shared(decision), evidence=shared(evidence))
+                            rows=rows, lane=lane, decision=shared(decision), evidence=shared(evidence),
+                            origin_writer=True)  # never in the Supervisor's legacy set (item 6)
                 records.append(item)
             if source.get("session"):
                 item["session"] = source["session"]

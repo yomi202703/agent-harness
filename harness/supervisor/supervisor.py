@@ -703,8 +703,11 @@ class Supervisor:
                 # A queue first watched after install: the new writer always
                 # writes a runtime beside a session, so a session-only record
                 # existed at install; a session-less one cannot be shown to.
-                ids = [r['id'] for r in records] if install else [
-                    r['id'] for r in records if legacy_writer and r.get('session')
+                # A record marked by the origin-copying writer was written
+                # after install, even before this first read.
+                unmarked = [r for r in records if not r.get('origin_writer')]
+                ids = [r['id'] for r in unmarked] if install else [
+                    r['id'] for r in unmarked if legacy_writer and r.get('session')
                     and not (r.get('runtime') or r.get('provider'))]
                 self.s['migrations'][repository] = dict(ids=ids, legacy_writer=legacy_writer, at=self.clock())
             migration = self.s['migrations'][repository]
