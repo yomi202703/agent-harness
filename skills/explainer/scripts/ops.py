@@ -40,22 +40,30 @@ def state(project: Project, *, export: bool = False) -> State:
 
 
 # ---------- claims
-def claim_add(project: Project, c: dict) -> list[str]:
+def claim_add(project: Project, items: dict | list[dict]) -> list[str]:
+    """Add one claim or a list; a list lands whole or not at all."""
+    items = items if isinstance(items, list) else [items]
     with project.lock():
         st = state(project)
         if st.errors:
             return st.errors
-        c = {"id": c.get("id") or ledger.next_id(st.claims), **{k: v for k, v in c.items() if k != "id"}}
-        same = next((x for x in st.claims if x["id"] == c["id"]), None)
-        if same is not None:
-            if ledger.canonical(same) == ledger.canonical(c):
-                return []
-            return [f"claim {c['id']}: two claims share this id with different content; pick another id or replace it"]
-        by_id = {x["id"]: x for x in st.claims} | {c["id"]: c}
-        errs = ledger.claim_errors(project, c, by_id, st.model)
-        if not errs:
-            ledger.write(project, [*st.claims, c])
-            print(c["id"])
+        claims, new, errs = list(st.claims), [], []
+        for c in items:
+            c = {"id": c.get("id") or ledger.next_id(claims), **{k: v for k, v in c.items() if k != "id"}}
+            same = next((x for x in claims if x["id"] == c["id"]), None)
+            if same is not None:
+                if ledger.canonical(same) != ledger.canonical(c):
+                    errs.append(f"claim {c['id']}: two claims share this id with different content; pick another id or replace it")
+                continue
+            claims.append(c)
+            new.append(c)
+        by_id = {x["id"]: x for x in claims}
+        for c in new:
+            errs += ledger.claim_errors(project, c, by_id, st.model)
+        if not errs and new:
+            ledger.write(project, claims)
+            for c in new:
+                print(c["id"])
         return errs
 
 
@@ -272,11 +280,43 @@ def layout_remove(project: Project, fid: str) -> list[str]:
         path = drawio_figs.layout_path(project, fid)
         if not path.exists():
             return [f"layout {fid}: not found"]
+        users = [f"page {p['id']} {s['id']}" for p in read_pages(project) for s in p["sections"] if s["fig"] == fid]
+        if users:
+            return [f"layout {fid}: still drawn by {', '.join(users)}"]
         path.unlink()
         return []
 
 
 # ---------- configuration
+def mechanical_errors(project: Project) -> list[str]:
+    """Every failure of the project, under its current configuration, that needs no model judgment."""
+    errs = config_errors(project.config)
+    if errs:
+        return errs
+    st = state(project)
+    errs = [*st.errors, *ledger.ledger_errors(project, st.claims, st.model)]
+    ctx = st.ctx(project, full=True)
+    for p in st.pages:
+        errs += compose.page_errors(p, ctx)
+    errs += [e for lay in st.layouts.values() for e in drawio_figs.layout_errors(project, lay, st.model, ctx.claims, ctx.nouns)]
+    return errs
+
+
+def save_config_checked(project: Project, cfg: dict) -> list[str]:
+    """Write the configuration only when it adds no failure to the ledger, pages or layouts."""
+    errs = config_errors(cfg)
+    if errs:
+        return errs
+    old = project.config
+    before = set(mechanical_errors(project))
+    project.config, project._text = cfg, {}
+    try:
+        added = [e for e in mechanical_errors(project) if e not in before]
+    finally:
+        project.config, project._text = old, {}
+    return added or project.save_config(cfg)
+
+
 def config_set(project: Project, key: str, value) -> list[str]:
     with project.lock():
         cfg = copy.deepcopy(project.config)
@@ -284,7 +324,7 @@ def config_set(project: Project, key: str, value) -> list[str]:
             cfg.pop(key, None)
         else:
             cfg[key] = value
-        return project.save_config(cfg)
+        return save_config_checked(project, cfg)
 
 
 def source_write(project: Project, key: str, src: dict, *, new: bool) -> list[str]:
@@ -299,17 +339,7 @@ def source_write(project: Project, key: str, src: dict, *, new: bool) -> list[st
         if errs:
             return errs
         cfg.setdefault("sources", {})[key] = src
-        errs = config_errors(cfg)
-        if not errs:
-            old = project.config
-            project.config = cfg
-            claims, _ = ledger.read(project)
-            model = workspace.load(project, export_dsl=False)
-            by_id = {c["id"]: c for c in claims}
-            errs = [e for c in claims if any(loc["source"] == key for loc in c.get("evidence", ()))
-                    for e in ledger.claim_errors(project, c, by_id, model)]
-            project.config = old
-        return errs or project.save_config(cfg)
+        return save_config_checked(project, cfg)
 
 
 def source_remove(project: Project, key: str) -> list[str]:

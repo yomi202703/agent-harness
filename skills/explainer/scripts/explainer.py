@@ -89,11 +89,7 @@ def cmd_claim(a, p: Project):
         return report(ops.claim_remove(p, a.id))
     obj = payload(a)
     if a.action == "add":
-        items = obj if isinstance(obj, list) else [obj]
-        errs = []
-        for c in items:
-            errs += ops.claim_add(p, c)
-        return report(errs, ok="")
+        return report(ops.claim_add(p, obj), ok="")
     return report(ops.claim_replace(p, a.id, obj))
 
 
