@@ -778,8 +778,12 @@ class Supervisor:
         choices.sort(key=lambda d: (self.s['notices'][d['notice']]['detected'], d['notice']))
         if fresh:
             # controller.py wait waits for a new request: a notice already
-            # presented to this session is not a new trigger (item 10).
-            presented = {a['delivery'] for a in self.s['attempts'].values() if a['session'] == key}
+            # presented to this session is not a new trigger (item 10). An
+            # attempt that sent nothing, was deferred or whose wake was never
+            # seen did not present it, so wait still shows it (items 10, 11).
+            presented = {a['delivery'] for a in self.s['attempts'].values() if a['session'] == key
+                         and (a['working'] or a['phase'] == 'confirmed'
+                              or a['backup'] and a['result'] == 'submitted')}
             choices = [d for d in choices if d['key'] not in presented]
         if not backup_event:
             # A legacy record without origin is shown to a session reading the
