@@ -152,11 +152,16 @@ def given_ids(project: Project) -> dict[str, int]:
     return {"c": 0, "s": 0, "h": 0, **(json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {})}
 
 
+def listed(v) -> list[dict]:
+    """The objects of a list, ignoring anything else, which the schema check names."""
+    return [x for x in v if isinstance(x, dict)] if isinstance(v, list) else []
+
+
 def next_ids(pages: list[dict], floor: dict[str, int] | None = None) -> dict[str, int]:
     n = dict(floor or {"s": 0, "h": 0})
     for p in pages:
-        for s in p["sections"]:
-            for x in (s, *s.get("subs", ())):
+        for s in listed(p.get("sections")):
+            for x in (s, *listed(s.get("subs"))):
                 if isinstance(x.get("id"), str) and re.fullmatch(r"[sh]\d+", x["id"]):
                     n[x["id"][0]] = max(n[x["id"][0]], int(x["id"][1:]))
     return n
@@ -165,21 +170,27 @@ def next_ids(pages: list[dict], floor: dict[str, int] | None = None) -> dict[str
 def give_ids(page: dict, others: list[dict], floor: dict[str, int] | None = None) -> dict:
     """Ids for new sections and sub-headings, unique across the project; existing ids stay."""
     page = copy.deepcopy(page)
+    if not isinstance(page.get("sections"), list):
+        return page   # the schema check names it
     n = next_ids([*others, page], floor)
     secs = []
-    for s in page.get("sections", ()):
+    for s in page["sections"]:
+        if not isinstance(s, dict):
+            secs.append(s)
+            continue
         if "id" not in s:
             n["s"] += 1
             s = {"id": f"s{n['s']}", **s}
-        subs = []
-        for h in s.get("subs", ()):
-            if "id" not in h:
-                n["h"] += 1
-                h = {"id": f"h{n['h']}", **h}
-            subs.append(h)
-        secs.append({**s, "subs": subs} if "subs" in s else s)
-    if "sections" in page:
-        page["sections"] = secs
+        if isinstance(s.get("subs"), list):
+            subs = []
+            for h in s["subs"]:
+                if isinstance(h, dict) and "id" not in h:
+                    n["h"] += 1
+                    h = {"id": f"h{n['h']}", **h}
+                subs.append(h)
+            s = {**s, "subs": subs}
+        secs.append(s)
+    page["sections"] = secs
     return page
 
 
