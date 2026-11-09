@@ -11,9 +11,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 try:
     # A broken Supervisor import leaves the hook silent and fail-open.
-    from harness.supervisor.supervisor import Refused, queue_home, rpc, submit
+    from harness.supervisor.supervisor import queue_home, rpc, submit
 except Exception:
-    Refused = queue_home = rpc = submit = None
+    queue_home = rpc = submit = None
 
 
 def queue_root(directory):
@@ -49,10 +49,8 @@ def main():
                 'additionalContext': result['text']}}), flush=True)
             submit(dict(op='printed', attempt=result['attempt']))
     except Exception as error:
-        if Refused is not None and isinstance(error, Refused):
-            # The Supervisor answered and refused this caller (an unidentified
-            # session); the backup itself is usable, so no fault is recorded.
-            return 0
+        # An unidentified caller is answered without a refusal; a refusal or
+        # no answer means the backup cannot be used and is recorded so.
         # No output is claimed as delivered, and no session is blocked.
         try:
             submit(dict(op='backup_unavailable', reason=str(error)))

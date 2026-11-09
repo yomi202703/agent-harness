@@ -1086,7 +1086,12 @@ class Supervisor:
                 raise ValueError('launch does not belong to caller')
             launch.update(message['target'])
         elif op == 'backup':
-            s = self.identify(pid)
+            try:
+                s = self.identify(pid)
+            except ValueError as error:
+                # An unidentified caller is answered, not refused: a refusal
+                # is left to a backup that cannot be used (items 11 and 13).
+                return dict(unidentified=str(error))
             repository = queue_home(message['repository']) or str(Path(message['repository']).resolve())
             self.read_queue(repository)
             for notice in self.s['notices'].values():
