@@ -3,13 +3,21 @@
 
 Usage: python3 scripts/check_failure_records.py [--root <repo> | --dir <directory>]
 
-Agent-harness stores one JSON object per line in docs/failures/failures.jsonl.
-Original fields are immutable; status and structured protection metadata may
-change. Enforced records are checked against their historical trial shape and
-current mechanism. Added or changed staged proofs are replayed in clean clones.
-The one-time markdown migration must preserve all six original field values.
-Repositories without the JSON file keep the markdown form and append-only gate.
-Collection events remain append-only byte for byte in either storage mode.
+Agent-harness stores one file per record (docs/specs/local-main-pr-only.md
+item 2), recognised by its directories under docs/failures/: `records/<id>.json`
+holds a failure's six original fields and is never rewritten; each change of
+its status is a new file under `status/` naming the failure, and its current
+status is the newest one (`recorded` when it has none); each same-failure link
+is a file under `links/` and each collection event a file under `events/`.
+Enforced records are checked, at their current status, against their
+historical trial shape and current mechanism. A staged status record that
+adds a proof is replayed in clean clones, and a staged rewrite or deletion of
+any of these files is refused.
+A repository with no record directories may keep one JSON object per line in
+failures.jsonl (status may change there; original fields are immutable;
+added or changed staged proofs are replayed), and one with neither keeps the
+markdown form and append-only gate. Collection events in collected.jsonl
+remain append-only byte for byte.
 
 See harness/global/reference/governance-failures.md for the field meanings,
 trial protocol and demotion workflow. No cause, fix, severity, owner or lesson
@@ -50,6 +58,15 @@ FAILURE_DIRS = ("docs/failures", "report/failures", "failures")
 LOG_NAME = "collected.jsonl"
 JSON_NAME = "failures.jsonl"
 SKIP_NAMES = frozenset({"README.md", LOG_NAME})
+
+# The one-file-per-record store: directories under the failures directory.
+RECORDS_DIR = "records"
+STATUS_DIR = "status"
+LINKS_DIR = "links"
+EVENTS_DIR = "events"
+STORE_DIRS = (RECORDS_DIR, STATUS_DIR, LINKS_DIR, EVENTS_DIR)
+STATUS_FIELDS = ("status", "check", "tried", "prevented")
+CLOCK_NAME_RE = re.compile(r"^\d{8}-\d{6}(?:-\d{5})?$")
 
 # Links between failure records, kept apart from the records like decision
 # relations: one link per line, append-only. "Same failure as" is the only
@@ -301,6 +318,21 @@ def parse_json(text: str, path: Path) -> tuple[list[dict], list[Issue]]:
     return records, issues
 
 
+def link_problem(link, ids) -> str | None:
+    """Why one same-failure link is invalid, or None."""
+    if not isinstance(link, dict) or set(link) != set(LINK_KEYS) or any(
+            not isinstance(link[k], str) or not link[k] for k in LINK_KEYS):
+        return "a link holds exactly subject, type, object and provenance as non-empty strings"
+    if link["type"] != LINK_TYPE:
+        return f"link type '{link['type']}' is not {LINK_TYPE}; no other relation between failures is recorded"
+    if link["subject"] == link["object"]:
+        return "a link joins two different failures"
+    absent = [x for x in (link["subject"], link["object"]) if x not in ids]
+    if absent:
+        return f"link names {', '.join(absent)}, absent from the failure records"
+    return None
+
+
 def parse_links(text: str, path: Path, ids) -> tuple[list[dict], list[Issue]]:
     """The valid same-failure links, and an issue for every other line."""
     links, issues = [], []
@@ -314,30 +346,168 @@ def parse_links(text: str, path: Path, ids) -> tuple[list[dict], list[Issue]]:
         except ValueError as exc:
             issues.append(Issue(path, f"not a JSON link: {exc}", number))
             continue
-        if not isinstance(link, dict) or set(link) != set(LINK_KEYS) or any(
-                not isinstance(link[k], str) or not link[k] for k in LINK_KEYS):
-            issues.append(Issue(path, "a link holds exactly subject, type, object and provenance "
-                                      "as non-empty strings", number))
-            continue
-        if link["type"] != LINK_TYPE:
-            issues.append(Issue(path, f"link type '{link['type']}' is not {LINK_TYPE}; "
-                                      "no other relation between failures is recorded", number))
-            continue
-        if link["subject"] == link["object"]:
-            issues.append(Issue(path, "a link joins two different failures", number))
-            continue
-        absent = [x for x in (link["subject"], link["object"]) if x not in ids]
-        if absent:
-            issues.append(Issue(path, f"link names {', '.join(absent)}, absent from {JSON_NAME}", number))
+        problem = link_problem(link, ids)
+        if problem:
+            issues.append(Issue(path, problem, number))
             continue
         links.append(link)
     return links, issues
 
 
+def record_store(directory: Path) -> bool:
+    """Whether this failures directory keeps one file per record."""
+    return (directory / RECORDS_DIR).is_dir()
+
+
+def _object(text: str, path: Path) -> tuple[dict | None, Issue | None]:
+    def unique(pairs):
+        out = {}
+        for key, value in pairs:
+            if key in out:
+                raise ValueError(f"duplicate key {key}")
+            out[key] = value
+        return out
+    try:
+        value = json.loads(text, object_pairs_hook=unique)
+    except ValueError as exc:
+        return None, Issue(path, f"not a JSON record: {exc}")
+    if not isinstance(value, dict):
+        return None, Issue(path, "a record is a JSON object")
+    return value, None
+
+
+def worktree_files(directory: Path):
+    """A reader of the store's files in the working tree: sub -> [(path, text)]."""
+    def files(sub: str) -> list[tuple[Path, str]]:
+        target = directory / sub
+        if not target.is_dir():
+            return []
+        return [(path, path.read_text(encoding="utf-8"))
+                for path in sorted(target.glob("*.json"), key=lambda p: p.stem)]
+    return files
+
+
+def git_files(root: Path, revision: str, rel: str):
+    """A reader of the store's files at a revision (`HEAD`, or "" for the
+    index), read in one `git cat-file --batch`: sub -> [(path, text)]."""
+    cache: dict[str, list[tuple[Path, str]]] = {}
+
+    def files(sub: str) -> list[tuple[Path, str]]:
+        if sub in cache:
+            return cache[sub]
+        prefix = f"{rel}/{sub}/"
+        if revision:
+            listed = _git(root, "ls-tree", "-z", "--name-only", f"{revision}:{rel}/{sub}")
+            names = [prefix + n for n in (listed.stdout.split("\0") if listed and listed.returncode == 0 else [])
+                     if n.endswith(".json") and "/" not in n]
+        else:
+            listed = _git(root, "ls-files", "-z", "--", prefix)
+            names = [n for n in (listed.stdout.split("\0") if listed and listed.returncode == 0 else [])
+                     if n.endswith(".json") and "/" not in n[len(prefix):]]
+        names.sort(key=lambda n: Path(n).stem)
+        out = []
+        if names:
+            env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE")}
+            done = subprocess.run(["git", "-C", str(root), "cat-file", "--batch"], capture_output=True, env=env,
+                                  input="".join(f"{revision}:{n}\n" for n in names).encode())
+            data, offset = done.stdout, 0
+            for name in names:
+                end = data.index(b"\n", offset)
+                header = data[offset:end].split()
+                if len(header) != 3:
+                    raise ValueError(f"cannot read {name} at {revision or 'the index'}")
+                size = int(header[2])
+                out.append((Path(name), data[end + 1:end + 1 + size].decode("utf-8")))
+                offset = end + 1 + size + 1
+        cache[sub] = out
+        return out
+    return files
+
+
+def read_store(files) -> tuple[list[dict], list[dict], list[dict], list[Issue]]:
+    """(records at their current status, links, events, issues) of a store.
+
+    `files` is a reader from worktree_files or git_files. A record's current
+    status is its newest status record, and `recorded` when it has none.
+    """
+    issues: list[Issue] = []
+    records: dict[str, dict] = {}
+    for path, text in files(RECORDS_DIR):
+        record, issue = _object(text, path)
+        if issue:
+            issues.append(issue)
+            continue
+        if record.get("id") != path.stem:
+            issues.append(Issue(path, "a failure record is named by its id"))
+            continue
+        if set(record) != set(FIELDS):
+            issues.append(Issue(path, "a failure record holds exactly its six original fields; "
+                                      "its status is a status record"))
+            continue
+        records[path.stem] = record
+    current: dict[str, dict] = {}
+    for path, text in files(STATUS_DIR):
+        status, issue = _object(text, path)
+        if issue:
+            issues.append(issue)
+            continue
+        if not CLOCK_NAME_RE.match(path.stem):
+            issues.append(Issue(path, "a status record is named by a clock id"))
+        failure = status.get("failure")
+        if failure not in records:
+            issues.append(Issue(path, f"status record names no failure record: {failure!r}"))
+            continue
+        if set(status) - {"failure", *STATUS_FIELDS}:
+            issues.append(Issue(path, "a status record holds failure, status, check, tried and prevented only"))
+            continue
+        current[failure] = {k: v for k, v in status.items() if k != "failure"}
+    merged = [dict(record, **current.get(identity, {"status": "recorded"}))
+              for identity, record in records.items()]
+    links = []
+    for path, text in files(LINKS_DIR):
+        link, issue = _object(text, path)
+        problem = issue.message if issue else link_problem(link, records)
+        if problem:
+            issues.append(Issue(path, problem))
+        else:
+            links.append(link)
+    events = []
+    for path, text in files(EVENTS_DIR):
+        event, issue = _object(text, path)
+        if issue:
+            issues.append(issue)
+            continue
+        issues.extend(Issue(path, message) for message in event_problems(event))
+        events.append(event)
+    return merged, links, events, issues
+
+
+def write_store(directory: Path, sub: str, record: dict, name: str | None = None) -> Path:
+    """Write one new file of the store under `<repo>/docs/failures/`; a
+    failure record is named by its id, every other one by the clock."""
+    import records as store
+    root = directory.parents[1]
+    rel = f"{directory.relative_to(root).as_posix()}/{sub}"
+    try:
+        if name is not None:
+            return store.write_named(root, rel, name, record)
+        return store.write(root, rel, record)
+    except store.RecordError as exc:
+        raise ValueError(str(exc)) from exc
+
+
 def append_link(directory: Path, subject: str, object_: str, provenance: str) -> dict:
-    """Append one same-failure link under the failure lock; refuse an invalid one."""
+    """Write one same-failure link (a new links file, or a line appended under
+    the failure lock to relations.jsonl); refuse an invalid one."""
     path = directory / RELATIONS_NAME
     link = dict(subject=subject, type=LINK_TYPE, object=object_, provenance=provenance)
+    if record_store(directory):
+        records, _, _, _ = read_store(worktree_files(directory))
+        problem = link_problem(link, {r["id"] for r in records})
+        if problem:
+            raise ValueError(problem)
+        write_store(directory, LINKS_DIR, link)
+        return link
     line = json.dumps(link, ensure_ascii=False) + "\n"
     with failure_lock(directory):
         records, _ = parse_json((directory / JSON_NAME).read_text(encoding="utf-8"), directory / JSON_NAME)
@@ -492,7 +662,12 @@ def trial_key(record: dict, proof: str | None) -> str:
     return json.dumps([record.get("check"), record.get("tried"), proof], sort_keys=True)
 
 
-def check_json_records(records: list[dict], path: Path, root: Path, *, live=True, links=()) -> list[Issue]:
+DEMOTE_LINE = "set status to recorded and remove prevented"
+DEMOTE_STORE = "write a new status record with status recorded and no prevented"
+
+
+def check_json_records(records: list[dict], path: Path, root: Path, *, live=True, links=(),
+                       store=False) -> list[Issue]:
     issues = []
     group_of = groups([r["id"] for r in records if isinstance(r.get("id"), str)], links)
     # One check and one trial serve a whole group: each is judged once.
@@ -535,8 +710,8 @@ def check_json_records(records: list[dict], path: Path, root: Path, *, live=True
                         raise ValueError(current[key])
             except (OSError, ValueError) as exc:
                 problems.append(f"{record['check']}: {exc}; failure may reproduce and must be checked again; "
-                                "set status to recorded and remove prevented")
-        issues.extend(Issue(path, f"{record_id}: {p}", number) for p in problems)
+                                + (DEMOTE_STORE if store else DEMOTE_LINE))
+        issues.extend(Issue(path, f"{record_id}: {p}", None if store else number) for p in problems)
     return issues
 
 
@@ -592,7 +767,6 @@ def staged_json(directory: Path, root: Path) -> list[Issue]:
     before.extend(markdown)
     issues.extend(Issue(path, message) for message in immutable_changes(before, after))
     previous = {r.get("id"): r for r in before}
-    import try_failure
     replayed: dict[str, str | None] = {}
     for record in after:
         ids = group_of.get(record.get("id"), frozenset({record.get("id")}))
@@ -607,24 +781,86 @@ def staged_json(directory: Path, root: Path) -> list[Issue]:
         # A group's records share one trial, replayed once.
         key = json.dumps([record["check"], record["tried"], record["prevented"], proof], sort_keys=True)
         if key not in replayed:
-            replayed[key] = None
-            try:
-                actual = try_failure.run_trial(root, record, proof)
-                expected = record["prevented"]
-                def equal(a, b):
-                    return a["exit_code"] == b["exit_code"] and has_marker(a["output"], proof) == has_marker(b["output"], proof)
-                if not equal(actual, expected):
-                    raise ValueError("trial exit code or marker presence differs from prevented")
-                if record["tried"]["kind"] == "fix" and not equal(actual["before"], expected["before"]):
-                    raise ValueError("trial exit code or marker presence differs from prevented")
-                if record["tried"]["kind"] == "stop" and [(h["hook"], h["exit_code"], lets_through(h, proof))
-                        for h in actual["before"]] != [(h["hook"], h["exit_code"], lets_through(h, proof))
-                                                     for h in expected["before"]]:
-                    raise ValueError("earlier hook results differ from prevented.before")
-            except (OSError, ValueError) as exc:
-                replayed[key] = str(exc)
+            replayed[key] = replay_problem(root, record, proof)
         if replayed[key]:
             issues.append(Issue(path, f"{record['id']}: staged prevented trial refused: {replayed[key]}"))
+    return issues
+
+
+def replay_problem(root: Path, record: dict, proof: str | None) -> str | None:
+    """Replay a record's trial in clean clones; why it differs from its
+    prevented, or None when it agrees."""
+    import try_failure
+    try:
+        actual = try_failure.run_trial(root, record, proof)
+        expected = record["prevented"]
+        def equal(a, b):
+            return a["exit_code"] == b["exit_code"] and has_marker(a["output"], proof) == has_marker(b["output"], proof)
+        if not equal(actual, expected):
+            raise ValueError("trial exit code or marker presence differs from prevented")
+        if record["tried"]["kind"] == "fix" and not equal(actual["before"], expected["before"]):
+            raise ValueError("trial exit code or marker presence differs from prevented")
+        if record["tried"]["kind"] == "stop" and [(h["hook"], h["exit_code"], lets_through(h, proof))
+                for h in actual["before"]] != [(h["hook"], h["exit_code"], lets_through(h, proof))
+                                             for h in expected["before"]]:
+            raise ValueError("earlier hook results differ from prevented.before")
+    except (OSError, ValueError) as exc:
+        return str(exc)
+    return None
+
+
+def staged_store(directory: Path) -> list[Issue]:
+    """The index's view of a one-file-per-record store: a rewrite or deletion
+    of a committed file is refused, and a staged status record that adds a
+    proof has its trial replayed."""
+    root = _repo_root(directory)
+    if root is None:
+        return []
+    rel = directory.relative_to(root).as_posix()
+    result = _git(root, "diff", "--cached", "--name-status", "--no-renames", "-z", "--",
+                  *(f"{rel}/{sub}/" for sub in STORE_DIRS))
+    if result is None or result.returncode != 0:
+        return []
+    fields = result.stdout.split("\0")
+    issues: list[Issue] = []
+    added = set()
+    for status, name in zip(fields[0::2], fields[1::2]):
+        if not status or not name:
+            continue
+        if status[0] in ("M", "D", "T"):
+            issues.append(Issue(root / name, f"staged change {'deletes' if status[0] == 'D' else 'rewrites'} "
+                                             "a committed failure store file; records are never rewritten "
+                                             "or deleted, so write a new record instead"))
+        elif status[0] == "A" and name.startswith(f"{rel}/{STATUS_DIR}/"):
+            added.add(Path(name).stem)
+    if not added:
+        return issues
+    staged = git_files(root, "", rel)
+    records, links, _, store_issues = read_store(staged)
+    issues.extend(store_issues)
+    by_id = {r["id"]: r for r in records}
+    group_of = groups(list(by_id), links)
+    replayed: dict[str, str | None] = {}
+    for path, text in staged(STATUS_DIR):
+        if path.stem not in added:
+            continue
+        status, issue = _object(text, path)
+        if issue or status.get("failure") not in by_id or "prevented" not in status:
+            continue
+        identity = status["failure"]
+        record = {k: by_id[identity][k] for k in FIELDS}
+        record.update({k: v for k, v in status.items() if k != "failure"})
+        ids = group_of.get(identity, frozenset({identity}))
+        problems = record_shape(record, ids)
+        if problems:
+            issues.extend(Issue(root / path, f"{identity}: {p}") for p in problems)
+            continue
+        proof = proof_id(record, ids)
+        key = json.dumps([record["check"], record["tried"], record["prevented"], proof], sort_keys=True)
+        if key not in replayed:
+            replayed[key] = replay_problem(root, record, proof)
+        if replayed[key]:
+            issues.append(Issue(root / path, f"{identity}: staged prevented trial refused: {replayed[key]}"))
     return issues
 
 
@@ -700,6 +936,36 @@ def staged_rewrites(directory: Path) -> list[Issue]:
     return issues
 
 
+def event_problems(event) -> list[str]:
+    """Why one collection event is invalid; empty when it is valid."""
+    if not isinstance(event, dict):
+        return ["event is not an object"]
+    problems = []
+    for key in EVENT_KEYS:
+        if not isinstance(event.get(key), str) or not event[key]:
+            problems.append(f"event lacks '{key}'")
+    state = event.get("state")
+    if state not in STATES:
+        return problems + [f"state '{state}' is not one of {', '.join(STATES)}"]
+    for key in STATES[state]:
+        if key not in event:
+            problems.append(f"a '{state}' event carries '{key}'")
+    if isinstance(event.get("id"), str) and not ID_RE.match(event["id"]):
+        problems.append(f"id '{event['id']}' is not a failure id")
+    if state == "collected":
+        fields = event.get("fields")
+        if not isinstance(fields, dict) or set(fields) != set(RECORD_FIELDS_IN_EVENT):
+            problems.append(f"'fields' must hold exactly {', '.join(RECORD_FIELDS_IN_EVENT)}")
+        elif any(not isinstance(v, str) or not v for v in fields.values()):
+            problems.append("'fields' holds an empty value")
+    if state == "reviewed" and isinstance(event.get("became"), str) \
+            and not BECAME_RE.match(event["became"]):
+        problems.append(f"became '{event['became']}' is not check=<path>, policy=<unit>, env=<unit> or open")
+    if state == "withheld" and "text" in event:
+        problems.append("a withheld event must not carry the record text")
+    return problems
+
+
 def check_log(path: Path) -> list[Issue]:
     issues: list[Issue] = []
     for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
@@ -711,36 +977,7 @@ def check_log(path: Path) -> list[Issue]:
         except ValueError as error:
             issues.append(Issue(path, f"not JSON: {error}", number))
             continue
-        if not isinstance(event, dict):
-            issues.append(Issue(path, "event is not an object", number))
-            continue
-        for key in EVENT_KEYS:
-            if not isinstance(event.get(key), str) or not event[key]:
-                issues.append(Issue(path, f"event lacks '{key}'", number))
-        state = event.get("state")
-        if state not in STATES:
-            issues.append(Issue(path, f"state '{state}' is not one of {', '.join(STATES)}", number))
-            continue
-        for key in STATES[state]:
-            if key not in event:
-                issues.append(Issue(path, f"a '{state}' event carries '{key}'", number))
-        if isinstance(event.get("id"), str) and not ID_RE.match(event["id"]):
-            issues.append(Issue(path, f"id '{event['id']}' is not a failure id", number))
-        if state == "collected":
-            fields = event.get("fields")
-            if not isinstance(fields, dict) or set(fields) != set(RECORD_FIELDS_IN_EVENT):
-                issues.append(Issue(
-                    path, f"'fields' must hold exactly {', '.join(RECORD_FIELDS_IN_EVENT)}", number))
-            elif any(not isinstance(v, str) or not v for v in fields.values()):
-                issues.append(Issue(path, "'fields' holds an empty value", number))
-        if state == "reviewed" and isinstance(event.get("became"), str) \
-                and not BECAME_RE.match(event["became"]):
-            issues.append(Issue(
-                path,
-                f"became '{event['became']}' is not check=<path>, policy=<unit>, env=<unit> or open",
-                number))
-        if state == "withheld" and "text" in event:
-            issues.append(Issue(path, "a withheld event must not carry the record text", number))
+        issues.extend(Issue(path, message, number) for message in event_problems(event))
     return issues
 
 
@@ -750,6 +987,16 @@ def validate_dir(directory: Path, *, staged_only: bool = True) -> tuple[list[Iss
     if not directory.is_dir():
         return staged_rewrites(directory.resolve()) if staged_only else [], 0
     directory = directory.resolve()
+    if record_store(directory):
+        # The old shared files may still sit beside the store; nothing reads them.
+        records, links, _, issues = read_store(worktree_files(directory))
+        root = _repo_root(directory) or directory.parent.parent
+        issues.extend(check_json_records(records, directory / STATUS_DIR, root, links=links, store=True))
+        if not records:
+            issues.append(Issue(directory / RECORDS_DIR, "the failure store holds no record"))
+        if staged_only:
+            issues.extend(staged_store(directory))
+        return issues, len(records)
     json_path = directory / JSON_NAME
     if json_path.is_file():
         records, issues = parse_json(json_path.read_text(encoding="utf-8"), json_path)

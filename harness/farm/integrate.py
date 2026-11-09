@@ -1367,7 +1367,8 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
         registry.close(tree, lane, _now())
         for path in overlay:
             (tree / path).unlink()
-        git(tree, "add", "-A", "--", ".")
+        # Only records and Spec edits: acceptance run there leaves other files.
+        git(tree, "add", "-A", "--", *[d for d in records.ALL_DIRS if (tree / d).exists()], "docs/specs")
         written = git(tree, "write-tree").strip()
         commit = git(repo, "commit-tree", written, "-p", head,
                      "-m", f"farm: records of lane {lane} at {head}").strip()

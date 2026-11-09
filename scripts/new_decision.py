@@ -41,13 +41,18 @@ before any file is created, so a defective body costs no id and leaves
 nothing behind. The path of the new record is printed on stdout; for a
 record appended to `failures.jsonl` it is followed by ` id <record id>`.
 
-When failures.jsonl exists, failure filing appends one recorded object under
-the shared failure lock instead of creating markdown. Other repositories keep
-the markdown writer.
+When the failures directory keeps one file per record (its `records/`
+directory exists; docs/specs/local-main-pr-only.md item 2), failure filing
+creates `records/<id>.json` holding the six original fields, with O_EXCL
+after the id is claimed; the failure's status is `recorded` until a status
+record says otherwise. When failures.jsonl exists instead, it appends one
+recorded object under the shared failure lock. Other repositories keep the
+markdown writer. Nothing is committed.
 
-`failure-link` appends one "same failure as" link between two records of
-failures.jsonl to `docs/failures/relations.jsonl`, under the same lock; it
-reads no body, and its provenance carries the date, actor and git locator.
+`failure-link` writes one "same failure as" link between two failure records
+as a new file under `docs/failures/links/` (or, beside failures.jsonl,
+appends it to `relations.jsonl` under the same lock); it reads no body, and
+its provenance carries the date, actor and git locator.
 
 Nothing about the ledger is assumed. The decisions root is found by walking
 up from the working directory, because repos put it in different places
@@ -128,7 +133,12 @@ def infer_prefix(directory: Path, letter: str) -> str | None:
     record after it.
     """
     counts: collections.Counter[str] = collections.Counter()
-    if (directory / failure_checker.JSON_NAME).is_file():
+    if failure_checker.record_store(directory):
+        for path in (directory / failure_checker.RECORDS_DIR).glob("*.json"):
+            match = ID_RE.match(path.stem)
+            if match:
+                counts[match.group(1)] += 1
+    elif (directory / failure_checker.JSON_NAME).is_file():
         records, problems = failure_checker.parse_json(
             (directory / failure_checker.JSON_NAME).read_text(encoding="utf-8"), directory / failure_checker.JSON_NAME)
         if not problems:
@@ -261,6 +271,40 @@ def allocate(directory: Path, prefix: str, body: str, kind: str, now: datetime) 
     )
 
 
+def allocate_store(directory: Path, prefix: str, body: str, now: datetime) -> tuple[Path, str]:
+    """Create `records/<id>.json` under the first free id; return the file and that id."""
+    for step in range(MAX_STEPS):
+        stamp = now + timedelta(seconds=step)
+        record_id = f"{prefix}{stamp:%Y%m%d-%H%M%S}"
+        text = compose(record_id, body)
+        problems = validate("failure", record_id, text)
+        with tempfile.TemporaryDirectory(prefix="failure-body-") as tmp:
+            draft = Path(tmp) / f"{record_id}.md"
+            draft.write_text(text, encoding="utf-8")
+            parsed = failure_checker.parse_record(draft)[0].fields
+        problems.extend(failure_checker.record_shape(dict(parsed, status="recorded")))
+        # Filing only writes the original fields, never trial metadata.
+        if set(parsed) != set(failure_checker.FIELDS):
+            problems.append("failure body must hold only the five original fields without id")
+        if problems:
+            raise SystemExit("record is not valid; no id was taken and nothing was written:\n" + "\n".join(problems))
+        if (directory / failure_checker.RECORDS_DIR / f"{record_id}.json").exists():
+            continue
+        claims = claim_dir(directory)
+        if claims is not None:
+            try:
+                os.close(os.open(claims / record_id, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644))
+            except FileExistsError:
+                continue
+        try:
+            path = failure_checker.write_store(directory, failure_checker.RECORDS_DIR,
+                                               {k: parsed[k] for k in failure_checker.FIELDS}, record_id)
+        except ValueError:
+            continue
+        return path, record_id
+    raise SystemExit(f"no free id within {MAX_STEPS}s")
+
+
 def allocate_json(directory: Path, prefix: str, body: str, now: datetime) -> tuple[Path, str]:
     """Append the record under the first free id; return the file and that id."""
     path = directory / failure_checker.JSON_NAME
@@ -378,15 +422,18 @@ def main(argv: list[str] | None = None) -> int:
         if base is None:
             raise SystemExit("no decisions root at or above the working directory; pass --root")
         directory = Path(os.path.normpath(base / "../failures"))
-        if not (directory / failure_checker.JSON_NAME).is_file():
-            raise SystemExit(f"{directory / failure_checker.JSON_NAME} does not exist")
+        store = failure_checker.record_store(directory)
+        if not store and not (directory / failure_checker.JSON_NAME).is_file():
+            raise SystemExit(f"neither {directory / failure_checker.RECORDS_DIR} nor "
+                             f"{directory / failure_checker.JSON_NAME} exists")
         provenance = (f"date={datetime.now():%Y-%m-%d}; actor={' '.join(args.actor.split())}; "
                       f"git={git_locator(Path.cwd())}")
         try:
             failure_checker.append_link(directory, args.subject, args.object_, provenance)
         except ValueError as exc:
             raise SystemExit(f"failure link refused: {exc}")
-        print(f"{directory / failure_checker.RELATIONS_NAME} {args.subject} same-failure {args.object_}")
+        where = directory / (failure_checker.LINKS_DIR if store else failure_checker.RELATIONS_NAME)
+        print(f"{where} {args.subject} same-failure {args.object_}")
         return 0
 
     root = args.root or find_root(Path.cwd())
@@ -435,7 +482,10 @@ def main(argv: list[str] | None = None) -> int:
     elif args.observed or args.run:
         raise SystemExit("--observed and --run belong to the failure kind")
 
-    if args.kind == "failure" and (directory / failure_checker.JSON_NAME).is_file():
+    if args.kind == "failure" and failure_checker.record_store(directory):
+        path, record_id = allocate_store(directory, prefix, body, datetime.now())
+        print(f"{path} id {record_id}")
+    elif args.kind == "failure" and (directory / failure_checker.JSON_NAME).is_file():
         # The shared file does not name the record, so the id is printed with it.
         path, record_id = allocate_json(directory, prefix, body, datetime.now())
         print(f"{path} id {record_id}")
