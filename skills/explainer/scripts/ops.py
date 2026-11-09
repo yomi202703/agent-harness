@@ -1,0 +1,407 @@
+"""Every write and check of a project. The command line and the CMS editor both come through here.
+
+A write validates its input against the schema, runs the checks that need no model judgment, and writes nothing
+when any fails; it returns the failures. Every write holds the project lock, so writers at the same time all land.
+"""
+from __future__ import annotations
+
+import copy
+import re
+import subprocess
+from dataclasses import dataclass
+
+import compose
+import drawio_figs
+import judge
+import ledger
+import workspace
+from project import Project, ProjectError, config_errors, validate, write_atomic
+
+
+@dataclass
+class State:
+    model: workspace.Model
+    claims: list[dict]
+    pages: list[dict]
+    layouts: dict[str, dict]
+    errors: list[str]           # files that do not parse or match their schema
+
+    def ctx(self, project: Project, *, full: bool = False, pages=None) -> compose.Context:
+        return compose.Context.build(project, self.claims, self.model, self.pages if pages is None else pages,
+                                     self.layouts if full else None)
+
+
+def state(project: Project, *, export: bool = False) -> State:
+    model = workspace.load(project, export_dsl=export)
+    claims, c_errs = ledger.read(project)
+    pages, p_errs = compose.read_pages(project)
+    layouts, l_errs = drawio_figs.read_layouts(project)
+    return State(model, claims, pages, layouts, c_errs + p_errs + l_errs)
+
+
+# ---------- claims
+def claim_add(project: Project, c: dict) -> list[str]:
+    with project.lock():
+        st = state(project)
+        if st.errors:
+            return st.errors
+        c = {"id": c.get("id") or ledger.next_id(st.claims), **{k: v for k, v in c.items() if k != "id"}}
+        same = next((x for x in st.claims if x["id"] == c["id"]), None)
+        if same is not None:
+            if ledger.canonical(same) == ledger.canonical(c):
+                return []
+            return [f"claim {c['id']}: two claims share this id with different content; pick another id or replace it"]
+        by_id = {x["id"]: x for x in st.claims} | {c["id"]: c}
+        errs = ledger.claim_errors(project, c, by_id, st.model)
+        if not errs:
+            ledger.write(project, [*st.claims, c])
+            print(c["id"])
+        return errs
+
+
+def claim_replace(project: Project, cid: str, c: dict) -> list[str]:
+    with project.lock():
+        st = state(project)
+        if st.errors:
+            return st.errors
+        c = {"id": cid, **{k: v for k, v in c.items() if k != "id"}}
+        if not any(x["id"] == cid for x in st.claims):
+            return [f"claim {cid}: not in the ledger"]
+        claims = [c if x["id"] == cid else x for x in st.claims]
+        by_id = {x["id"]: x for x in claims}
+        errs = ledger.claim_errors(project, c, by_id, st.model)
+        for x in claims:
+            if cid in x.get("from", ()):
+                errs += ledger.claim_errors(project, x, by_id, st.model)
+        if not errs:
+            ctx = compose.Context.build(project, claims, st.model, st.pages)
+            for p in st.pages:
+                if any(cid in ids for ids in refs(p)):
+                    errs += compose.page_errors(p, ctx)
+        if not errs:
+            ledger.write(project, claims)
+        return errs
+
+
+def claim_remove(project: Project, cid: str) -> list[str]:
+    with project.lock():
+        st = state(project)
+        if st.errors:
+            return st.errors
+        if not any(x["id"] == cid for x in st.claims):
+            return [f"claim {cid}: not in the ledger"]
+        used = ledger.uses(project, cid, st.claims, st.pages, list(st.layouts.values()))
+        if used:
+            return [f"claim {cid}: still referred to by {', '.join(used)}"]
+        ledger.write(project, [x for x in st.claims if x["id"] != cid])
+        return []
+
+
+def refs(page: dict):
+    for s in page["sections"]:
+        for t in s.get("table", ()):
+            for r in t["rows"]:
+                yield r["claims"]
+        for h in s["subs"]:
+            yield h["claims"]
+
+
+# ---------- pages
+def next_ids(pages: list[dict]) -> dict[str, int]:
+    n = {"s": 0, "h": 0}
+    for p in pages:
+        for s in p["sections"]:
+            for x in (s, *s.get("subs", ())):
+                if isinstance(x.get("id"), str) and re.fullmatch(r"[sh]\d+", x["id"]):
+                    n[x["id"][0]] = max(n[x["id"][0]], int(x["id"][1:]))
+    return n
+
+
+def give_ids(page: dict, others: list[dict]) -> dict:
+    """Ids for new sections and sub-headings, unique across the project; existing ids stay."""
+    page = copy.deepcopy(page)
+    n = next_ids([*others, page])
+    secs = []
+    for s in page.get("sections", ()):
+        if "id" not in s:
+            n["s"] += 1
+            s = {"id": f"s{n['s']}", **s}
+        subs = []
+        for h in s.get("subs", ()):
+            if "id" not in h:
+                n["h"] += 1
+                h = {"id": f"h{n['h']}", **h}
+            subs.append(h)
+        secs.append({**s, "subs": subs} if "subs" in s else s)
+    if "sections" in page:
+        page["sections"] = secs
+    return page
+
+
+def page_write(project: Project, page: dict, *, new: bool | None, judged: bool = False) -> list[str]:
+    """Check one page against the project and write it. new=True refuses an existing id, False a missing one."""
+    with project.lock():
+        st = state(project)
+        if st.errors:
+            return st.errors
+        others = [p for p in st.pages if p.get("id") != page.get("id")]
+        exists = len(others) != len(st.pages)
+        if new is True and exists:
+            return [f"page {page.get('id')}: exists; use page replace or page edit"]
+        if new is False and not exists:
+            return [f"page {page.get('id')}: not found"]
+        page = give_ids(page, others)
+        ctx = compose.Context.build(project, st.claims, st.model, others)
+        errs = compose.page_errors(page, ctx)
+        if not errs and judged:
+            errs = judge_page(project, page, ctx)
+        if not errs:
+            compose.write_page(project, page)
+        return errs
+
+
+def judge_page(project: Project, page: dict, ctx: compose.Context) -> list[str]:
+    """The light model's per-sentence judgment, for the sentences whose result is not cached."""
+    us = compose.units(page, ctx.claims)
+    got = judge.judge_sentences(project, [(f"page {page['id']} {w}", s, cs) for w, s, cs in us], log=lambda *_: None)
+    errs = []
+    for w, s, cs in us:
+        v = got.get(judge.sentence_key(s, cs))
+        if v is not None and not v["ok"]:
+            errs.append(f"page {page['id']} {w}: states a fact its claims do not ({v['reason']}): {s[:40]}")
+    return errs
+
+
+def find_item(pages: list[dict], item: str):
+    for p in pages:
+        for si, s in enumerate(p["sections"]):
+            if s["id"] == item:
+                return p, si, None
+            for hi, h in enumerate(s["subs"]):
+                if h["id"] == item:
+                    return p, si, hi
+    raise ProjectError(f"no section or sub-heading {item}")
+
+
+def page_edit(project: Project, item: str, fields: dict, *, judged: bool = False) -> list[str]:
+    """Change the fields of one section or sub-heading, addressed by its id."""
+    if "id" in fields or "subs" in fields:
+        return [f"{item}: an edit changes wording and fields, not the id or the sub-headings"]
+    with project.lock():
+        return _edit(project, item, fields, judged)
+
+
+def _edit(project, item, fields, judged):
+    p, si, hi = find_item(read_pages(project), item)
+    p = copy.deepcopy(p)
+    target = p["sections"][si] if hi is None else p["sections"][si]["subs"][hi]
+    for k, v in fields.items():
+        if v is None:
+            target.pop(k, None)
+        else:
+            target[k] = v
+    return page_write(project, p, new=False, judged=judged)
+
+
+def page_add_sub(project: Project, after: str, sub: dict) -> list[str]:
+    """Add a sub-heading after a sub-heading, or first under a section."""
+    with project.lock():
+        p, si, hi = find_item(read_pages(project), after)
+        p = copy.deepcopy(p)
+        p["sections"][si]["subs"].insert(0 if hi is None else hi + 1, sub)
+        return page_write(project, p, new=False)
+
+
+def page_add_section(project: Project, after: str, section: dict) -> list[str]:
+    with project.lock():
+        p, si, hi = find_item(read_pages(project), after)
+        if hi is not None:
+            return [f"{after}: a section goes after a section"]
+        p = copy.deepcopy(p)
+        p["sections"].insert(si + 1, section)
+        return page_write(project, p, new=False)
+
+
+def page_remove_item(project: Project, item: str) -> list[str]:
+    with project.lock():
+        p, si, hi = find_item(read_pages(project), item)
+        p = copy.deepcopy(p)
+        if hi is None:
+            del p["sections"][si]
+        else:
+            del p["sections"][si]["subs"][hi]
+        return page_write(project, p, new=False)
+
+
+def page_remove(project: Project, pid: str) -> list[str]:
+    with project.lock():
+        path = compose.page_path(project, pid)
+        if not path.exists():
+            return [f"page {pid}: not found"]
+        path.unlink()
+        return []
+
+
+def read_pages(project: Project) -> list[dict]:
+    pages, errs = compose.read_pages(project)
+    if errs:
+        raise ProjectError("; ".join(errs))
+    return pages
+
+
+# ---------- layouts
+def layout_write(project: Project, lay: dict, *, new: bool | None) -> list[str]:
+    with project.lock():
+        st = state(project)
+        if st.errors:
+            return st.errors
+        fid = lay.get("id")
+        if new is True and fid in st.layouts:
+            return [f"layout {fid}: exists; use layout replace"]
+        if new is False and fid not in st.layouts:
+            return [f"layout {fid}: not found"]
+        nouns = compose.proper_nouns(project, st.model)
+        errs = drawio_figs.layout_errors(project, lay, st.model, {c["id"]: c for c in st.claims}, nouns)
+        if not errs:
+            write_atomic(drawio_figs.layout_path(project, fid), compose.dump(lay))
+        return errs
+
+
+def layout_remove(project: Project, fid: str) -> list[str]:
+    with project.lock():
+        path = drawio_figs.layout_path(project, fid)
+        if not path.exists():
+            return [f"layout {fid}: not found"]
+        path.unlink()
+        return []
+
+
+# ---------- configuration
+def config_set(project: Project, key: str, value) -> list[str]:
+    with project.lock():
+        cfg = copy.deepcopy(project.config)
+        if value is None:
+            cfg.pop(key, None)
+        else:
+            cfg[key] = value
+        return project.save_config(cfg)
+
+
+def source_write(project: Project, key: str, src: dict, *, new: bool) -> list[str]:
+    with project.lock():
+        cfg = copy.deepcopy(project.config)
+        have = key in cfg.get("sources", {})
+        if new and have:
+            return [f"source {key}: exists; use source replace"]
+        if not new and not have:
+            return [f"source {key}: not registered"]
+        errs = validate("config", {**cfg, "sources": {key: src}}, f"source {key}")
+        if errs:
+            return errs
+        cfg.setdefault("sources", {})[key] = src
+        errs = config_errors(cfg)
+        if not errs:
+            old = project.config
+            project.config = cfg
+            claims, _ = ledger.read(project)
+            model = workspace.load(project, export_dsl=False)
+            by_id = {c["id"]: c for c in claims}
+            errs = [e for c in claims if any(loc["source"] == key for loc in c.get("evidence", ()))
+                    for e in ledger.claim_errors(project, c, by_id, model)]
+            project.config = old
+        return errs or project.save_config(cfg)
+
+
+def source_remove(project: Project, key: str) -> list[str]:
+    with project.lock():
+        claims, _ = ledger.read(project)
+        users = [c["id"] for c in claims if any(loc["source"] == key for loc in c.get("evidence", ()))]
+        if users:
+            return [f"source {key}: cited by claims {', '.join(users)}"]
+        cfg = copy.deepcopy(project.config)
+        if key not in cfg.get("sources", {}):
+            return [f"source {key}: not registered"]
+        del cfg["sources"][key]
+        return project.save_config(cfg)
+
+
+# ---------- check, judge, build
+def check(project: Project) -> tuple[list[str], list[str]]:
+    """Every failure of the project and the warnings; build refuses on any failure."""
+    errs = config_errors(project.config)
+    if errs:
+        return errs, []
+    st = state(project, export=True)
+    errs = [*st.model.errors, *st.errors]
+    errs += ledger.ledger_errors(project, st.claims, st.model)
+    errs += judge.claim_errors(project, st.claims)
+    ctx = st.ctx(project, full=True)
+    warns = []
+    for p in st.pages:
+        page_errs = compose.page_errors(p, ctx)
+        errs += page_errs or compose.judged_errors(project, p, ctx)
+        warns += compose.shared_figs(p)
+    nouns = ctx.nouns
+    for lay in st.layouts.values():
+        errs += drawio_figs.layout_errors(project, lay, st.model, ctx.claims, nouns)
+    errs += compose.qa_coverage(project, st.pages, st.claims)
+    if not st.pages:
+        errs.append("no pages yet")
+    return errs, warns
+
+
+def run_judge(project: Project, *, log=print) -> list[str]:
+    """Judge what changed: claims first, then the sentences of every page whose mechanical checks pass."""
+    st = state(project, export=True)
+    if st.errors:
+        return st.errors
+    bad = ledger.ledger_errors(project, st.claims, st.model)
+    if bad:
+        return bad
+    n = judge.judge_claims(project, st.claims, log=log)
+    ctx = st.ctx(project)
+    units = []
+    for p in st.pages:
+        if compose.page_errors(p, ctx):
+            log(f"page {p['id']}: not judged until its mechanical checks pass (explainer.py check)")
+            continue
+        units += [(f"page {p['id']} {w}", s, cs) for w, s, cs in compose.units(p, ctx.claims)]
+    got = judge.judge_sentences(project, units, log=log)
+    log(f"{n} claims judged; {len(units)} sentences, {sum(1 for v in got.values() if v is not None)} with a judgment")
+    return []
+
+
+def run_hooks(project: Project) -> list[str]:
+    errs = []
+    for cmd in project.config.get("hooks", {}).get("before_build", ()):
+        r = subprocess.run(cmd, cwd=project.dir, capture_output=True, text=True)
+        if r.returncode:
+            errs.append(f"hook {' '.join(cmd)}: exit {r.returncode}: {(r.stderr or r.stdout).strip()[-300:]}")
+    return errs
+
+
+def build(project: Project, *, log=print, pages_only: bool = False) -> tuple[list[str], list[str]]:
+    import build_docs
+    import build_pages
+    import build_sources
+    errs = run_hooks(project)
+    if errs:
+        return errs, []
+    errs, warns = check(project)
+    if errs:
+        return errs, warns
+    st = state(project)
+    ctx = st.ctx(project, full=True)
+    if not pages_only:
+        drawio_figs.build(project, st.layouts, st.model, ctx.claims, log=log)
+        keys = list(dict.fromkeys(k for p in st.pages for k in compose.page_sources(p, ctx)))
+        build_sources.build(project, st.claims, keys, build_pages.shots(st.pages))
+        if project.config.get("features", {}).get("docs_index"):
+            build_docs.build(project, log=log)
+        for x in project.config.get("extra_pages", ()):
+            if x.get("command"):
+                r = subprocess.run(x["command"], cwd=project.dir, capture_output=True, text=True)
+                if r.returncode:
+                    errs.append(f"extra page {x['label']}: exit {r.returncode}: {(r.stderr or r.stdout).strip()[-300:]}")
+    build_pages.build(project, st.pages, ctx, log=log)
+    return errs, warns

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "explainer/claim",
+  "title": "one line of claims.jsonl",
+  "type": "object",
+  "required": ["id", "kind", "about", "says"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^c[0-9]+$"},
+    "kind": {"enum": ["fact", "hypothesis"]},
+    "about": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "says": {"type": "string", "minLength": 1, "pattern": "^[^\\n]+$"},
+    "short": {"type": "string", "minLength": 1, "pattern": "^[^\\n]+$", "description": "the form a fact box shows"},
+    "evidence": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/locator"}},
+    "from": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^c[0-9]+$"}}
+  },
+  "oneOf": [
+    {
+      "properties": {"kind": {"const": "fact"}},
+      "required": ["evidence"],
+      "not": {"required": ["from"]}
+    },
+    {
+      "properties": {"kind": {"const": "hypothesis"}},
+      "required": ["from"],
+      "not": {"required": ["evidence"]}
+    }
+  ],
+  "unevaluatedProperties": false,
+  "$defs": {
+    "locator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source"],
+      "minProperties": 2,
+      "properties": {
+        "source": {"type": "string", "minLength": 1},
+        "lines": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "integer", "minimum": 1}},
+        "heading": {"type": "string", "minLength": 1},
+        "page": {"type": "integer", "minimum": 1},
+        "sheet": {"type": "string", "minLength": 1},
+        "range": {"type": "string", "pattern": "^[A-Z]{1,3}[0-9]+(:[A-Z]{1,3}[0-9]+)?$"},
+        "excerpt": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

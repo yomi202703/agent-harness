@@ -1,0 +1,209 @@
+"""Judgments by the light model, through the Claude API, cached beside the ledger.
+
+A claim's judgment is keyed by a hash of the claim, the text at each locator (for a hypothesis, its `from` claims)
+and the other claims it is compared with; a sentence's judgment by a hash of the sentence and the claims it rests
+on. Only what changed is judged again. Neither a judgment nor an excerpt is ever shown on a page.
+
+The API is read from ANTHROPIC_BASE_URL (default https://api.anthropic.com) with the key in the environment
+variable explainer.json names (default ANTHROPIC_API_KEY).
+"""
+from __future__ import annotations
+
+import html
+import json
+import os
+import re
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+from project import Project, ProjectError, digest, dump, write_atomic
+
+CLAIM_TOOL = {
+    "name": "verdict",
+    "description": "Record whether the evidence supports the claim.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "verdict": {"enum": ["supports", "does_not_support", "contradicts"]},
+            "contradicts": {"type": "string", "description": "the id of the compared claim this one contradicts"},
+            "reason": {"type": "string", "description": "one short sentence"},
+        },
+        "required": ["verdict", "reason"],
+    },
+}
+SENTENCE_TOOL = {
+    "name": "verdict",
+    "description": "Record whether the sentence states a fact its claims do not state.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "states_other_fact": {"type": "boolean"},
+            "reason": {"type": "string", "description": "one short sentence"},
+        },
+        "required": ["states_other_fact", "reason"],
+    },
+}
+FACT_PROMPT = """You check one claim of an explainer's claim ledger against its evidence.
+Answer "supports" only when the evidence text states what the claim says. Answer "does_not_support" when it does not,
+or when the text is missing or about something else. Answer "contradicts" with the id of a compared claim when the
+claim and that compared claim cannot both be true. Compared claims are context, never evidence."""
+HYPOTHESIS_PROMPT = """You check one hypothesis of an explainer's claim ledger. It names the fact claims it was
+inferred from. Answer "supports" when the hypothesis is a reasonable inference from those claims, "does_not_support"
+when it is not, and "contradicts" with a claim id when it contradicts one of them."""
+SENTENCE_PROMPT = """You check one sentence of an explainer page against the claims it rests on. The sentence may
+phrase, join or order the claims freely. Answer states_other_fact=true only when the sentence states a fact that
+none of the claims states (a number, a date, a name, an event, a property or a cause they do not give)."""
+
+
+# ---------- inputs and keys
+def claim_input(project: Project, c: dict, claims: list[dict]) -> dict:
+    by_id = {x["id"]: x for x in claims}
+    if c["kind"] == "hypothesis":
+        return {"hypothesis": brief(c), "from": [brief(by_id[f]) for f in c["from"] if f in by_id]}
+    about = set(c["about"])
+    located = []
+    for loc in c["evidence"]:
+        text, why = project.located(loc)
+        s = project.sources().get(loc["source"], {})
+        located.append({"source": s.get("title") or s.get("label", loc["source"]),
+                        "place": {k: v for k, v in loc.items() if k not in ("source", "excerpt")},
+                        "text": text if why is None else f"(not readable: {why})"})
+    compared = [brief(x) for x in claims if x["id"] != c["id"] and about & set(x["about"])]
+    return {"claim": brief(c), "evidence": located, "compared": compared}
+
+
+def brief(c: dict) -> dict:
+    return {"id": c["id"], "kind": c["kind"], "about": c["about"], "says": c["says"]}
+
+
+def fetch_url(url: str, heading: str) -> str:
+    """The text of a web page from a heading to the next heading of the same or a higher level; nothing is kept."""
+    req = urllib.request.Request(url, headers={"User-Agent": "explainer-judge"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        page = r.read().decode(r.headers.get_content_charset() or "utf-8", errors="replace")
+    page = re.sub(r"(?is)<(script|style)\b.*?</\1>", "", page)
+    page = re.sub(r"(?i)<h([1-6])\b[^>]*>", lambda m: f"\n{'#' * int(m.group(1))} ", page)
+    text = html.unescape(re.sub(r"<[^>]+>", " ", page))
+    lines = [re.sub(r"[ \t]+", " ", x).strip() for x in text.splitlines()]
+    lines = [x for x in lines if x]
+    from project import heading_text
+    found, why = heading_text(lines, heading, url)
+    return found if found is not None else f"(the page has no heading {heading!r})"
+
+
+# ---------- the API
+def call(project: Project, system: str, content: str, tool: dict) -> dict:
+    cfg = project.judge_config()
+    key = os.environ.get(cfg["api_key_env"])
+    if not key:
+        raise ProjectError(f"judgment needs the Claude API key in ${cfg['api_key_env']}")
+    base = os.environ.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com").rstrip("/")
+    body = {"model": cfg["model"], "max_tokens": cfg["max_tokens"], "system": system, "tools": [tool],
+            "tool_choice": {"type": "tool", "name": tool["name"]}, "messages": [{"role": "user", "content": content}]}
+    req = urllib.request.Request(f"{base}/v1/messages", data=json.dumps(body).encode(), method="POST",
+                                 headers={"x-api-key": key, "anthropic-version": "2023-06-01",
+                                          "content-type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            reply = json.loads(r.read())
+    except OSError as exc:
+        raise ProjectError(f"Claude API call failed: {exc}") from exc
+    use = next((b for b in reply.get("content", ()) if b.get("type") == "tool_use"), None)
+    if use is None:
+        raise ProjectError(f"Claude API reply has no verdict: {str(reply)[:300]}")
+    return use["input"]
+
+
+# ---------- caches
+def read_cache(path) -> dict:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def claim_state(project: Project, claims: list[dict]) -> dict[str, tuple[str, dict]]:
+    """For every claim: its current key and its input (with a web page's text left out of the key)."""
+    out = {}
+    for c in claims:
+        inp = claim_input(project, c, claims)
+        out[c["id"]] = (digest(inp), inp)
+    return out
+
+
+def claim_errors(project: Project, claims: list[dict]) -> list[str]:
+    cache = read_cache(project.judged)
+    errs = []
+    for cid, (key, _) in claim_state(project, claims).items():
+        j = cache.get(cid)
+        if j is None:
+            errs.append(f"claim {cid}: not judged; run explainer.py judge")
+        elif j["key"] != key:
+            errs.append(f"claim {cid}: judgment is stale (the claim, its evidence or the compared claims changed); run explainer.py judge")
+        elif j["verdict"] == "contradicts":
+            errs.append(f"claims {cid} and {j.get('contradicts', '?')} contradict each other: {j['reason']} "
+                        f"(change or remove one; no rule chooses which stays)")
+        elif j["verdict"] != "supports":
+            errs.append(f"claim {cid}: {'its from claims do not support it' if j['kind'] == 'hypothesis' else 'its evidence does not support it'}: {j['reason']}")
+    return errs
+
+
+def judge_claims(project: Project, claims: list[dict], *, log=print) -> int:
+    """Judge every claim whose key changed; return how many were judged."""
+    with project.lock():
+        cache = read_cache(project.judged)
+    state = claim_state(project, claims)
+    todo = [(c, *state[c["id"]]) for c in claims if cache.get(c["id"], {}).get("key") != state[c["id"]][0]]
+
+    def one(item):
+        c, key, inp = item
+        if c["kind"] == "fact":
+            for ev, loc in zip(inp["evidence"], c["evidence"]):
+                s = project.sources()[loc["source"]]
+                if s["kind"] == "url":
+                    ev["text"] = fetch_url(s["url"], loc["heading"])
+        system = FACT_PROMPT if c["kind"] == "fact" else HYPOTHESIS_PROMPT
+        v = call(project, system, json.dumps(inp, ensure_ascii=False, indent=1), CLAIM_TOOL)
+        return c["id"], {"key": key, "kind": c["kind"], "verdict": v["verdict"], "contradicts": v.get("contradicts", ""),
+                         "reason": v.get("reason", "")}
+
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        results = list(ex.map(one, todo))
+    with project.lock():
+        cache = read_cache(project.judged)
+        live = {c["id"] for c in claims}
+        cache = {k: v for k, v in cache.items() if k in live}
+        for cid, j in results:
+            cache[cid] = j
+            log(f"judged {cid}: {j['verdict']}{' ' + j['contradicts'] if j['contradicts'] else ''}")
+        write_atomic(project.judged, dump(cache))
+    return len(results)
+
+
+def sentence_key(sentence: str, claims: list[dict]) -> str:
+    return digest({"sentence": sentence, "claims": [brief(c) for c in claims]})
+
+
+def judge_sentences(project: Project, units: list[tuple[str, str, list[dict]]], *, log=print) -> dict[str, dict]:
+    """Judge (where, sentence, claims) units not yet cached; return {key: verdict} for every unit."""
+    with project.lock():
+        cache = read_cache(project.sentences_judged)
+    keyed = [(sentence_key(s, cs), w, s, cs) for w, s, cs in units]
+    todo = {k: (w, s, cs) for k, w, s, cs in keyed if "judge" not in cache.get(k, {})}
+
+    def one(item):
+        k, (w, s, cs) = item
+        content = json.dumps({"sentence": s, "claims": [brief(c) for c in cs]}, ensure_ascii=False, indent=1)
+        v = call(project, SENTENCE_PROMPT, content, SENTENCE_TOOL)
+        return k, w, {"ok": not v["states_other_fact"], "reason": v.get("reason", "")}
+
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        results = list(ex.map(one, todo.items()))
+    with project.lock():
+        cache = read_cache(project.sentences_judged)
+        for k, w, v in results:
+            cache.setdefault(k, {})["judge"] = v
+            log(f"judged {w}: {'ok' if v['ok'] else 'states a fact its claims do not: ' + v['reason']}")
+        if results:
+            write_atomic(project.sentences_judged, dump(cache))
+    return {k: cache.get(k, {}).get("judge") for k, *_ in keyed}

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><title>受け取った資料</title>
+<style>
+:root { --line: #D5DBD8; --ink: #1D2422; --mute: #56645F; --pick: #E3EEF9; --bg: #fff; }
+@media (prefers-color-scheme: dark) { :root { --line: #2e3735; --ink: #e6ecea; --mute: #9aa8a4; --pick: #1c2a4a; --bg: #1b2120; } }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; display: grid; grid-template-columns: 420px 1fr; grid-template-rows: auto 1fr;
+       font: 13px/1.5 -apple-system, "Hiragino Sans", sans-serif; color: var(--ink); background: var(--bg); word-break: auto-phrase; }
+header { grid-column: 1 / 3; display: flex; gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+header h1 { font-size: 16px; margin: 0; }
+header input#q { flex: 0 0 260px; padding: 4px 8px; }
+header label, header .note { color: var(--mute); }
+header .note { margin-left: auto; }
+#list { overflow: auto; border-right: 1px solid var(--line); }
+#list h2 { font-size: 12px; margin: 0; padding: 6px 12px; background: var(--pick); position: sticky; top: 0; color: var(--mute); }
+#list button { display: block; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); background: none;
+               padding: 6px 12px; cursor: pointer; font: inherit; color: inherit; }
+#list button[aria-current="true"] { background: var(--pick); }
+#list .k { display: inline-block; min-width: 4.5em; color: var(--mute); }
+#list .s { color: var(--mute); font-size: 11px; margin-left: 4.5em; }
+#view { display: flex; flex-direction: column; min-width: 0; }
+#bar { padding: 6px 12px; border-bottom: 1px solid var(--line); display: flex; gap: 12px; align-items: baseline; }
+#bar b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+iframe { flex: 1; border: 0; width: 100%; background: #fff; }
+@media (max-width: 860px) { body { grid-template-columns: 1fr; grid-template-rows: auto 40vh 1fr; height: auto; min-height: 100vh; }
+  header { grid-column: 1; flex-wrap: wrap; } header input#q { flex: 1 1 100%; } }
+</style></head>
+<body>
+<header><h1>受け取った資料</h1><input id="q" placeholder="名前で絞る"><label><input type="checkbox" id="docs" checked> 資料（表・スライド・文書・PDF）だけ</label>
+<span class="note">__COUNT__ 件・__WHEN__ 作成・変換した写しはこの機械の中だけにある</span></header>
+<nav id="list"></nav>
+<section id="view"><div id="bar"><b>左の一覧から選ぶ</b></div><iframe id="frame" title="資料"></iframe></section>
+<script>
+const ROWS = __ROWS__;
+const list = document.getElementById("list"), frame = document.getElementById("frame"), bar = document.getElementById("bar");
+const q = document.getElementById("q"), docs = document.getElementById("docs");
+const kb = n => n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.ceil(n / 1024) + " KB";
+function show(r, b) {
+  list.querySelectorAll("button").forEach(x => x.setAttribute("aria-current", String(x === b)));
+  frame.src = r.view || "about:blank";
+  bar.textContent = "";
+  const t = document.createElement("b"); t.textContent = r.name + (r.view ? "" : "（変換できなかった）"); bar.append(t);
+  const o = document.createElement("a"); o.href = r.orig; o.textContent = "元のファイル"; o.download = r.name; bar.append(o);
+  const p = document.createElement("span"); p.textContent = r.path; p.style.color = "var(--mute)"; bar.append(p);
+  try { localStorage.setItem("docs.pick", r.path); } catch (e) {}
+}
+function draw() {
+  list.textContent = "";
+  const w = q.value.trim().toLowerCase();
+  let folder = null;
+  for (const r of ROWS) {
+    if (docs.checked && !r.doc) continue;
+    if (w && !r.path.toLowerCase().includes(w)) continue;
+    if (r.folder !== folder) { folder = r.folder; const h = document.createElement("h2"); h.textContent = folder; list.append(h); }
+    const b = document.createElement("button");
+    const k = document.createElement("span"); k.className = "k"; k.textContent = r.kind; b.append(k, r.name);
+    const s = document.createElement("div"); s.className = "s"; s.textContent = kb(r.size); b.append(s);
+    b.onclick = () => show(r, b);
+    list.append(b);
+  }
+}
+q.oninput = draw; docs.onchange = draw; draw();
+</script>
+</body></html>

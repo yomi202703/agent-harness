@@ -1,0 +1,361 @@
+"""The project side of an explainer deck: explainer.json, the schemas, the write lock, sources and evidence classes.
+
+A project is the directory holding explainer.json. Every path in it is relative to that directory, except source
+paths, which resolve against `source_root` (default the project). The engine writes only inside the project.
+"""
+from __future__ import annotations
+
+import contextlib
+import fcntl
+import fnmatch
+import functools
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import threading
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SCHEMAS = HERE / "schemas"
+ASSETS = HERE / "assets"
+CONFIG = "explainer.json"
+STATE = ".explainer"   # the write lock and engine caches that are not judgments
+
+DEFAULTS = {"ledger": "claims.jsonl", "pages_dir": "pages", "layouts_dir": "figures", "out_dir": "build"}
+JUDGE_DEFAULTS = {"model": "claude-sonnet-5-5", "api_key_env": "ANTHROPIC_API_KEY", "max_tokens": 600}
+
+# The two supplied sets. A class admits a source when the source's kind is one of its kinds and the source's
+# path (the URL, the book title, the command line, or script@commit) matches one of its patterns.
+CODE = ["*.py", "*.js", "*.ts", "*.tsx", "*.go", "*.rs", "*.java", "*.kt", "*.c", "*.h", "*.cc", "*.cpp", "*.sh",
+        "*.rb", "*.swift", "*.sql", "*.toml", "*.yaml", "*.yml", "*.json", "Makefile", "Dockerfile", "*.dsl"]
+EVIDENCE_SETS = {
+    "business": [
+        {"name": "decision", "kinds": ["file", "command"], "paths": ["docs/decisions/*", "main:docs/decisions/*"]},
+        {"name": "received", "kinds": ["file", "pdf", "xlsx"], "paths": ["data/received/*"]},
+        {"name": "original", "kinds": ["file", "pdf", "xlsx"], "paths": ["data/*"]},
+        {"name": "sent-deck", "kinds": ["sent"], "paths": ["*"]},
+        {"name": "knowledge", "kinds": ["file"], "paths": []},
+    ],
+    "study": [
+        {"name": "official-doc", "kinds": ["url", "pdf", "file"], "paths": []},
+        {"name": "book", "kinds": ["book"], "paths": ["*"]},
+        {"name": "web-page", "kinds": ["url"], "paths": ["http://*", "https://*"]},
+        {"name": "code", "kinds": ["file"], "paths": CODE},
+        {"name": "command-output", "kinds": ["output"], "paths": ["*"]},
+    ],
+}
+
+
+class ProjectError(Exception):
+    """A failure the caller fixes; the message names it."""
+
+
+def find_project(start: Path | None) -> Path:
+    here = (start or Path.cwd()).resolve()
+    if start is not None:
+        return here
+    for d in (here, *here.parents):
+        if (d / CONFIG).is_file():
+            return d
+    raise ProjectError(f"no {CONFIG} here or above {here}; pass --project")
+
+
+@functools.cache
+def schema(name: str) -> dict:
+    return json.loads((SCHEMAS / f"{name}.schema.json").read_text(encoding="utf-8"))
+
+
+def validate(name: str, obj, where: str) -> list[str]:
+    """Schema failures of obj, each naming where it is and the JSON path inside it."""
+    try:
+        from jsonschema import Draft202012Validator
+    except ImportError as exc:  # the engine needs it; say how to get it
+        raise ProjectError("python package jsonschema is missing: pip install jsonschema") from exc
+    out = []
+    for e in sorted(Draft202012Validator(schema(name)).iter_errors(obj), key=lambda e: list(map(str, e.path))):
+        at = "/".join(map(str, e.absolute_path))
+        out.append(f"{where}{'/' + at if at else ''}: {e.message}")
+    return out
+
+
+def write_atomic(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def dump(obj) -> str:
+    return json.dumps(obj, ensure_ascii=False, indent=1) + "\n"
+
+
+def canonical(obj) -> str:
+    return json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def digest(obj) -> str:
+    return hashlib.sha256(canonical(obj).encode()).hexdigest()
+
+
+class Project:
+    def __init__(self, directory: Path):
+        self.dir = directory.resolve()
+        path = self.dir / CONFIG
+        if not path.is_file():
+            raise ProjectError(f"{path}: missing; run explainer.py init")
+        self.config = json.loads(path.read_text(encoding="utf-8"))
+        self._text: dict = {}
+        self._held = threading.local()
+        self._thread_lock = threading.Lock()
+
+    # ---------- paths
+    def path(self, key: str) -> Path:
+        return self.dir / self.config.get(key, DEFAULTS[key])
+
+    @property
+    def ledger(self) -> Path:
+        return self.path("ledger")
+
+    @property
+    def judged(self) -> Path:
+        """Claim judgments, beside the ledger."""
+        return self.ledger.with_name(self.ledger.stem + ".judged.json")
+
+    @property
+    def sentences_judged(self) -> Path:
+        """Sentence judgments and mechanical results, beside the ledger."""
+        return self.ledger.with_name("sentences.judged.json")
+
+    @property
+    def root(self) -> Path:
+        return (self.dir / self.config.get("source_root", ".")).resolve()
+
+    def inside(self, path: Path) -> Path:
+        path = path.resolve()
+        if path != self.dir and self.dir not in path.parents:
+            raise ProjectError(f"{path}: outside the project {self.dir}; the engine writes only inside it")
+        return path
+
+    def models(self) -> list[Path]:
+        return [self.inside(self.dir / m) for m in self.config["models"]]
+
+    def judge_config(self) -> dict:
+        return {**JUDGE_DEFAULTS, **self.config.get("judge", {})}
+
+    # ---------- the lock every write takes
+    @contextlib.contextmanager
+    def lock(self):
+        """The project's write lock, held across processes; re-entered freely by the thread holding it."""
+        if getattr(self._held, "depth", 0):
+            self._held.depth += 1
+            try:
+                yield
+            finally:
+                self._held.depth -= 1
+            return
+        d = self.dir / STATE
+        d.mkdir(exist_ok=True)
+        with self._thread_lock, open(d / "lock", "w") as fh:
+            fcntl.flock(fh, fcntl.LOCK_EX)
+            self._held.depth = 1
+            try:
+                yield
+            finally:
+                self._held.depth = 0
+                fcntl.flock(fh, fcntl.LOCK_UN)
+
+    def save_config(self, config: dict) -> list[str]:
+        errs = config_errors(config)
+        if not errs:
+            write_atomic(self.dir / CONFIG, dump(config))
+            self.config = config
+        return errs
+
+    # ---------- evidence classes
+    def classes(self) -> list[dict]:
+        ev = self.config.get("evidence", {})
+        out = [dict(c, kinds=list(c["kinds"]), paths=list(c["paths"])) for c in EVIDENCE_SETS.get(ev.get("set"), [])]
+        for c in ev.get("classes", []):
+            same = next((o for o in out if o["name"] == c["name"]), None)
+            if same is None:
+                out.append({"name": c["name"], "kinds": list(c.get("kinds", [])), "paths": list(c.get("paths", []))})
+            else:
+                same["kinds"] += [k for k in c.get("kinds", []) if k not in same["kinds"]]
+                same["paths"] += [p for p in c.get("paths", []) if p not in same["paths"]]
+        return [c for c in out if c["kinds"] and c["paths"]]
+
+    def sources(self) -> dict[str, dict]:
+        return self.config.get("sources", {})
+
+    def source_class(self, key: str) -> str | None:
+        """The evidence class a registered source belongs to, derived from its kind and registered path."""
+        s = self.sources()[key]
+        where = source_path(s)
+        return next((c["name"] for c in self.classes()
+                     if s["kind"] in c["kinds"] and any(fnmatch.fnmatchcase(where, p) for p in c["paths"])), None)
+
+    # ---------- the text at a locator
+    def located(self, loc: dict) -> tuple[str | None, str | None]:
+        """(text, None) for the text at the locator, or (None, why the place does not exist).
+
+        A web page is not fetched here: its text is read only by the judgment, and its key is the URL and heading."""
+        key = loc["source"]
+        if key not in self.sources():
+            return None, f"source {key} is not registered"
+        s = self.sources()[key]
+        kind = s["kind"]
+        place = {k for k in loc if k != "source"}
+        want = {"file": [{"lines"}, {"heading"}], "output": [{"lines"}, {"heading"}], "command": [{"lines"}, {"heading"}],
+                "pdf": [{"page"}], "sent": [{"page"}], "xlsx": [{"sheet"}, {"sheet", "range"}], "url": [{"heading"}],
+                "book": [{"page", "excerpt"}]}[kind]
+        if place not in want:
+            return None, f"a {kind} source {key} is located by {' or '.join('+'.join(sorted(w)) for w in want)}, not {'+'.join(sorted(place)) or 'nothing'}"
+        try:
+            if kind == "url":
+                return f"{s['url']} § {loc['heading']}", None
+            if kind == "book":
+                return loc["excerpt"], None
+            if kind in ("pdf", "sent"):
+                pdf = self.root / s["path"] if kind == "pdf" else self.sent_pdf(s)
+                return pdf_page(pdf, loc["page"])
+            if kind == "xlsx":
+                return xlsx_range(self.root / s["path"], loc["sheet"], loc.get("range"))
+            lines = self.source_lines(key)
+            if lines is None:
+                return None, f"source {key}: {source_path(s)} is not readable"
+            if "lines" in loc:
+                a, b = loc["lines"]
+                if not 1 <= a <= b <= len(lines):
+                    return None, f"source {key} has lines 1-{len(lines)}, not {a}-{b}"
+                return "\n".join(lines[a - 1:b]), None
+            return heading_text(lines, loc["heading"], key)
+        except ProjectError as exc:
+            return None, str(exc)
+
+    def source_lines(self, key: str) -> list[str] | None:
+        if key in self._text:
+            return self._text[key]
+        s = self.sources()[key]
+        text = None
+        if s["kind"] in ("file", "output"):
+            p = (self.dir if s["kind"] == "output" else self.root) / s["path"]
+            if s["kind"] == "output":
+                try:
+                    self.inside(p)
+                except ProjectError:
+                    p = None
+            if p is not None and p.is_file():
+                text = p.read_text(encoding="utf-8", errors="replace")
+        elif s["kind"] == "command":
+            r = subprocess.run(s["command"], cwd=self.root, capture_output=True, text=True)
+            text = r.stdout if r.returncode == 0 else None
+        self._text[key] = None if text is None else text.splitlines()
+        return self._text[key]
+
+    def sent_pdf(self, s: dict) -> Path:
+        """A deck the owner sent, rebuilt by its generator as of the sent commit, as a PDF under the project state.
+
+        The script's directory is taken from git at that commit and run with PPTX_PYTHON (a python with
+        python-pptx); LibreOffice turns its .pptx into a PDF."""
+        work = self.dir / STATE / "sent" / s["commit"]
+        done = sorted(work.glob("out/*.pdf"))
+        if done:
+            return done[0]
+        py = os.environ.get("PPTX_PYTHON")
+        soffice = shutil.which("soffice") or "/Applications/LibreOffice.app/Contents/MacOS/soffice"
+        if not py:
+            raise ProjectError(f"{s['script']}@{s['commit']}: set PPTX_PYTHON to a python that has python-pptx")
+        work.mkdir(parents=True, exist_ok=True)
+        tar = subprocess.run(["git", "archive", s["commit"], str(Path(s["script"]).parent)], cwd=self.root,
+                             check=True, capture_output=True).stdout
+        subprocess.run(["tar", "-x", "-C", str(work)], input=tar, check=True)
+        subprocess.run([py, s["script"], "--out", "out"], cwd=work, check=True, capture_output=True)
+        deck = next(work.glob("out/*.pptx"))
+        subprocess.run([soffice, "--headless", "--convert-to", "pdf", "--outdir", str(work / "out"), str(deck)],
+                       check=True, capture_output=True)
+        return deck.with_suffix(".pdf")
+
+
+def source_path(s: dict) -> str:
+    """The registered path a source's evidence class is derived from."""
+    return {"url": lambda: s["url"], "book": lambda: s["book"], "command": lambda: " ".join(s["command"]),
+            "sent": lambda: f"{s['script']}@{s['commit']}"}.get(s["kind"], lambda: s["path"])()
+
+
+def heading_text(lines: list[str], heading: str, key: str) -> tuple[str | None, str | None]:
+    """The lines from a heading to the next heading of the same or a higher level (Markdown), or to the end."""
+    want = heading.strip().lstrip("#").strip()
+    for i, line in enumerate(lines):
+        m = re.match(r"(#+)\s+(.*?)\s*#*\s*$", line)
+        if (m and m.group(2) == want) or (not m and line.strip() == want):
+            level = len(m.group(1)) if m else 99
+            end = next((j for j in range(i + 1, len(lines))
+                        if (n := re.match(r"(#+)\s", lines[j])) and len(n.group(1)) <= level), len(lines))
+            return "\n".join(lines[i:end]), None
+    return None, f"source {key} has no heading {heading!r}"
+
+
+@functools.cache
+def pdf_pages(pdf: Path) -> int:
+    r = subprocess.run(["pdfinfo", str(pdf)], capture_output=True, text=True)
+    m = re.search(r"^Pages:\s+(\d+)", r.stdout, re.M)
+    if r.returncode or not m:
+        raise ProjectError(f"{pdf}: pdfinfo cannot read it")
+    return int(m.group(1))
+
+
+def pdf_page(pdf: Path, page: int) -> tuple[str | None, str | None]:
+    if not pdf.is_file():
+        return None, f"{pdf}: missing"
+    n = pdf_pages(pdf)
+    if not 1 <= page <= n:
+        return None, f"{pdf.name} has pages 1-{n}, not {page}"
+    r = subprocess.run(["pdftotext", "-f", str(page), "-l", str(page), "-layout", str(pdf), "-"],
+                       capture_output=True, text=True)
+    return (r.stdout, None) if r.returncode == 0 else (None, f"{pdf.name}: pdftotext failed")
+
+
+@functools.cache
+def _workbook(path: Path):
+    import openpyxl
+    return openpyxl.load_workbook(path, read_only=True, data_only=True)
+
+
+def xlsx_range(path: Path, sheet: str, rng: str | None) -> tuple[str | None, str | None]:
+    if not path.is_file():
+        return None, f"{path}: missing"
+    wb = _workbook(path)
+    if sheet not in wb.sheetnames:
+        return None, f"{path.name} has no sheet {sheet!r}"
+    ws = wb[sheet]
+    if rng:
+        from openpyxl.utils import range_boundaries
+        c1, r1, c2, r2 = range_boundaries(rng if ":" in rng else f"{rng}:{rng}")
+        rows = ws.iter_rows(min_col=c1, min_row=r1, max_col=c2, max_row=r2, values_only=True)
+    else:
+        rows = ws.iter_rows(values_only=True)
+    out = []
+    for row in rows:
+        cells = [str(c) for c in row if c is not None]
+        if cells:
+            out.append(" | ".join(cells))
+    if not out:
+        return None, f"{path.name} {sheet} {rng or ''} is empty"
+    return "\n".join(out), None
+
+
+def config_errors(config: dict) -> list[str]:
+    errs = validate("config", config, CONFIG)
+    if errs:
+        return errs
+    probe = object.__new__(Project)
+    probe.config = config
+    if not probe.classes():
+        errs.append(f"{CONFIG}: evidence admits no class; name the set business or study, or list classes with kinds and paths")
+    ids = [p["id"] for p in config["parts"]]
+    if len(ids) != len(set(ids)):
+        errs.append(f"{CONFIG}: parts repeat an id")
+    return errs

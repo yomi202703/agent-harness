@@ -46,6 +46,10 @@ enabled = true
 source = "skills/adopt"
 enabled = true
 
+[skills.explainer]
+source = "skills/explainer"
+enabled = true
+
 [skills.investigate]
 source = "skills/investigate"
 enabled = true

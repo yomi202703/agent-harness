@@ -1,0 +1,19 @@
+{
+  "skill": "explainer",
+  "status": "reviewed-clear",
+  "reviewed_sha256": "8472c49fdc35d05211ba46e064aeec64c07d9a5388f1d399179f41b80f9f5b92",
+  "caller_choices": [
+    "| When to use | Choose this skill to explain a system or a business to a reader from cited sources, as a deck the owner can read and fine-tune. |",
+    "| Workflow order | Write the model first, then the claims it is about, then judge them, then pages and figure layouts, then build; each step refuses what the previous one does not support. |",
+    "| Fine-tuning | Change one section or sub-heading by its visible id through the page subcommands, or let a person edit the text in the editor that `cms` serves. |",
+    "| Before sending outside | Have the owner read the built deck before any page leaves the machine; the checks do not judge tone or audience. |",
+    "| Agent freedoms | Choose the questions, wording, figure placement and which sources to register; each refusal names what to change. |"
+  ],
+  "remaining_rules": [],
+  "entrypoints": [
+    {
+      "path": "skills/explainer/scripts/explainer.py",
+      "display": "\"$HOME/harness/agent-harness/skills/explainer/scripts/explainer.py\""
+    }
+  ]
+}

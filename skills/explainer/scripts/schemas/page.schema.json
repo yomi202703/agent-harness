@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "explainer/page",
+  "title": "one page file",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "part", "label", "ask", "sections"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
+    "part": {"type": "string", "minLength": 1},
+    "label": {"type": "string", "minLength": 1},
+    "ask": {"type": "string", "minLength": 1},
+    "sections": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/section"}}
+  },
+  "$defs": {
+    "section": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "q", "short", "fig", "subs"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^s[0-9]+$"},
+        "q": {"type": "string", "minLength": 1},
+        "short": {"type": "string", "minLength": 1},
+        "fig": {"type": "string", "minLength": 1, "description": "a view key of the model; its layout draws it"},
+        "original": {"type": "boolean"},
+        "table": {"type": "array", "items": {"$ref": "#/$defs/table"}},
+        "sheets": {"type": "array", "items": {"type": "string", "minLength": 1}},
+        "subs": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/sub"}},
+        "open": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["qa", "q"],
+            "properties": {"qa": {"type": "string", "minLength": 1}, "q": {"type": "string", "minLength": 1}}
+          }
+        }
+      }
+    },
+    "sub": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "h", "claims", "text"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^h[0-9]+$"},
+        "h": {"type": "string", "minLength": 1, "pattern": "^[^\\n]+$"},
+        "claims": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^c[0-9]+$"}},
+        "text": {"type": "string"},
+        "shots": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["source", "page"],
+            "properties": {"source": {"type": "string"}, "page": {"type": "integer", "minimum": 1}}
+          }
+        }
+      }
+    },
+    "table": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["head", "rows"],
+      "properties": {
+        "head": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["cells", "claims"],
+            "properties": {
+              "cells": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+              "claims": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^c[0-9]+$"}},
+              "mark": {"enum": ["ok", "ng", "plan", "na"], "description": "how the last cell is marked"}
+            }
+          }
+        }
+      }
+    }
+  }
+}
