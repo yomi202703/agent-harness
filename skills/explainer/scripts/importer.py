@@ -360,22 +360,23 @@ def html_unescape(t: str) -> str:
 
 def run(src: Path, dest: Path) -> tuple[list[str], list[str]]:
     import yaml
-    pages_json = sorted(src.glob("parts/*/pages.json"))
-    if not pages_json:
-        raise ProjectError(f"{src}: no parts/<p>/pages.json")
+    yamls = sorted(src.glob("parts/*/*.yaml"))
+    if not yamls:
+        raise ProjectError(f"{src}: no parts/<p>/<page>.yaml")
     imp = Import(src, dest)
     parts, order = [], []
-    for pj in pages_json:
-        spec = json.loads(pj.read_text(encoding="utf-8"))
-        part = pj.parent.name
+    for pdir in sorted({y.parent for y in yamls}):
+        part, listed = pdir.name, []
+        pj = pdir / "pages.json"
+        spec = json.loads(pj.read_text(encoding="utf-8")) if pj.exists() else {}
         parts.append({"id": part, "name": spec.get("t", part), "tab": spec.get("t", part)})
         for pg in spec.get("pages", ()):
             pid = pg["frag"].rsplit(".", 1)[0]
-            y = pj.parent / f"{pid}.yaml"
-            if y.exists():
-                order.append((part, pid, y))
-            else:
+            listed.append(pid)
+            if not (pdir / f"{pid}.yaml").exists():
                 imp.note("page", pid, "no YAML for this page; run the old compose.py import first")
+        listed += sorted(y.stem for y in pdir.glob("*.yaml") if y.stem not in listed)
+        order += [(part, pid, pdir / f"{pid}.yaml") for pid in listed if (pdir / f"{pid}.yaml").exists()]
     specs = old_sources(src)
     project = imp.config(specs, parts)
     imp.kept_ledger = project.ledger.exists()
