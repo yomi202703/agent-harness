@@ -2372,14 +2372,16 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                 validate_rows(root, rows, {path: text})
                 if linking or reopened:
                     check_receipt(queue, before)
-                # The lane is closed, then the readmission written (the Spec's
-                # order): a close refused here leaves everything unwritten.
-                for lane in closing:
-                    close_for_readmission(root, lane["lane"], check=False)
                 inputs = root / INPUTS
                 previous = inputs.read_bytes() if withdrawn else b""
                 paths = ([QUEUE] if linking or reopened else []) + ([INPUTS] if withdrawn else []) + [path]
+                closed = []
                 try:
+                    # The lane is closed, then the readmission written (the
+                    # Spec's order): a close refused here writes nothing else.
+                    for lane in closing:
+                        close_for_readmission(root, lane["lane"], check=False)
+                        closed.append(lane["lane"])
                     atomic_write(root / path, text)
                     if withdrawn:
                         atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n"
@@ -2394,8 +2396,8 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                         atomic_write(inputs, previous)
                     if linking or reopened:
                         atomic_write(queue, before)
-                    if closing:
-                        print(f"todo_v3: lane {', '.join(lane['lane'] for lane in closing)} is closed "
+                    if closed:
+                        print(f"todo_v3: lane {', '.join(closed)} is closed "
                               "but the readmission is not written; rerun the same admit to write the Spec, "
                               "and withdraw-input withdraws a LANDING request still pending",
                               file=sys.stderr)
