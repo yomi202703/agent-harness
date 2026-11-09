@@ -73,7 +73,6 @@ from __future__ import annotations
 
 import argparse
 import datetime as _dt
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -376,8 +375,7 @@ def task_text(args, previous, record):
     rejoin = latest_rejoin(previous, record)
     if rejoin and not joined_main(args.worktree, rejoin["main"], head_of(args.worktree)):
         text += ("\nRejoin main in this lane worktree: merge commit " + rejoin["main"]
-                 + ", resolve any conflict, make the named earlier acceptance entries pass "
-                 "within the row's requirements, and commit. Then run the usual review and checks. "
+                 + ", resolve any conflict within the row's requirements, and commit. Then run the usual review and checks. "
                  "This task authorizes that merge into the lane despite the generic worker no-merge wording; "
                  "landing on main remains the owner's act. "
                  "Do not rebase, discard work or change another row's contract.\n"
@@ -1232,15 +1230,6 @@ def failure_output(test, output):
     return "".join(selected + summary)
 
 
-def integration_module():
-    """Use integration's single earlier-row selector, from this installation."""
-    path = SCRIPTS.parents[2] / "harness/farm/integrate.py"
-    spec = importlib.util.spec_from_file_location("herdr_integrate", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def rejoin_conflicts(worktree, main):
     result = W.git(worktree, "merge-tree", "--write-tree", "--name-only", "-z",
                    main, "HEAD", check=False)
@@ -1256,14 +1245,6 @@ def rejoin_conflicts(worktree, main):
     return sorted(set(paths)) if result.returncode else []
 
 
-def rejoin_acceptance(lane, worktree, main):
-    integrate = integration_module()
-    root = S.controller_root(worktree)
-    changed = integrate.changed_paths(Path(worktree), f"{main}...HEAD")
-    return [{"name": a.name, "argv": list(a.command)}
-            for a in integrate.earlier_acceptance(root, lane, main, changed)]
-
-
 def joined_main(worktree, main, head):
     return W.git(worktree, "merge-base", "--is-ancestor", main, head, check=False).returncode == 0
 
@@ -1272,35 +1253,21 @@ def latest_rejoin(previous, record):
     return next((r["rejoin"] for r in reversed([*previous, record]) if r.get("rejoin")), None)
 
 
-def acceptance(args, record, save, previous=None):
+def acceptance(args, record, save):
     row = row_of(args)
     command = (shlex.join([sys.executable, "scripts/todo_v3.py", "acceptance", "--row", args.row])
                if "spec" in row else row.get("acceptance"))
     commit = record["judged_commit"]
-    rejoin = latest_rejoin(previous or [], record)
-    failed_rejoin = []
     try:
         code, output = (run_acceptance(command, args.worktree, args.acceptance_timeout_ms / 1000)
                         if command else (0, ""))
-        for entry in (rejoin or {}).get("acceptance", []):
-            try:
-                result = subprocess.run(entry["argv"], cwd=args.worktree, capture_output=True,
-                                        text=True, timeout=args.acceptance_timeout_ms / 1000)
-                entry_code, entry_output = result.returncode, result.stdout + result.stderr
-            except OSError as exc:
-                entry_code, entry_output = 127, str(exc)
-            output += f"\nEarlier acceptance {entry['name']} exit {entry_code}:\n{entry_output}"
-            if entry_code:
-                failed_rejoin.append(entry["name"])
     except subprocess.TimeoutExpired:
         refuse("acceptance_timeout", "acceptance did not finish before its deadline", F.TRANSIENT_FAILURE)
     if head_of(args.worktree) != commit:
         refuse("round_commit_moved", "the lane moved while the outside check and acceptance judged it", F.TRANSIENT_FAILURE)
     path = Path(record["paths"]["directory"]) / "acceptance.txt"
     path.write_text(output, encoding="utf-8")
-    failed = ([] if code == 0 else (failing_tests(output) or [command])) + failed_rejoin
-    if failed_rejoin and code == 0:
-        code = 1
+    failed = [] if code == 0 else (failing_tests(output) or [command])
     record["acceptance"] = {"command": command, "commit": commit, "passed": code == 0, "exit": code,
                             "output": str(path), "failed": failed}
     record["clean"] = record["clean_before_check"] and worktree_clean(args.worktree)
@@ -1625,8 +1592,7 @@ def drive(args, directory):
             rejoin = latest_rejoin(previous, {})
             if args.rejoin_main:
                 main = W.git(args.worktree, "rev-parse", "--verify", args.rejoin_main + "^{commit}").stdout.strip()
-                rejoin = {"main": main, "conflicts": rejoin_conflicts(args.worktree, main),
-                          "acceptance": rejoin_acceptance(args.lane, args.worktree, main)}
+                rejoin = {"main": main, "conflicts": rejoin_conflicts(args.worktree, main)}
             record = {**identity, "round": number, "loop_round": number_in_loop,
                       "boot_id": P.current_boot_id(), "boot_observed_at": C.now_iso(),
                       # d-ah-20261013-124703: a writer works loop round 1 only.

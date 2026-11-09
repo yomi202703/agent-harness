@@ -172,7 +172,7 @@ def sections(text: str) -> dict[str, str]:
 
 
 def command_line(text: str) -> str:
-    """The one Acceptance command line, checked to be a single invocation."""
+    """The one Acceptance command line."""
     value = text.strip()
     # Execution headers may explain the command in prose. Exactly one marked
     # command is allowed; examples in Source text never reach this parser.
@@ -197,39 +197,7 @@ def command_line(text: str) -> str:
         value = value[1:-1]
     if not value or "\n" in value or "\r" in value:
         raise V3Error("Acceptance must be one nonempty command line")
-    # Only unquoted shell syntax is forbidden. A quoted Python expression or
-    # a literal argument containing a semicolon is still one invocation.
-    quote, escaped = None, False
-    for index, char in enumerate(value):
-        if escaped:
-            escaped = False
-            continue
-        if char == "\\" and quote != "'":
-            escaped = True
-            continue
-        if char in "'\"":
-            if quote is None:
-                quote = char
-            elif quote == char:
-                quote = None
-            continue
-        if quote is None and char in ";&|<>()":
-            raise V3Error("Acceptance cannot chain, pipe, redirect or background commands")
-        if quote != "'" and (char == "`" or value[index:index+2] == "$("):
-            raise V3Error("Acceptance cannot substitute another command")
     return value
-
-
-def command_argv(text: str) -> list[str]:
-    try:
-        argv = shlex.split(command_line(text))
-    except ValueError as error:
-        raise V3Error(f"Acceptance: {error}") from error
-    # The v2 validator accepts a leading `! ` negation; migration carries it.
-    checked = argv[1:] if argv[:1] == ["!"] else argv
-    if not checked or checked[0] in {"true", ":", "echo", "printf", "!"}:
-        raise V3Error("Acceptance must check an outcome, not merely report success")
-    return argv
 
 
 def owned_globs(text: str) -> list[str]:

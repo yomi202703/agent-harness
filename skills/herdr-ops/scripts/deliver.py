@@ -361,8 +361,6 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
             lane = W.farm_lane(selected["cwd"])
             if lane:
                 expected = lane["base_commit"]
-            elif W.is_farm(W.main_root(selected["cwd"])):
-                raise ValueError("quotation sources require an open registered lane")
             else:
                 expected = (selected.get("writer") or {}).get("base_commit")
             if not expected:

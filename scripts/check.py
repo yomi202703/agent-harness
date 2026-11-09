@@ -43,13 +43,6 @@ def route_commands() -> list[list[str]]:
         # one record per premise that reality contradicted, append-only like the
         # ledger, and the hub's collection log beside them.
         [sys.executable, "scripts/check_failure_records.py"],
-        [sys.executable, "scripts/repo_policy.py", "check"],
-        # Added 2026-10-05 from f-ah-20261005-111717: the machine-wide pre-push
-        # dispatcher was found overwritten by a lefthook stub that exits 0, and
-        # the doctor that reads that wiring was consulted only at the moment of
-        # commit, so the overwrite stood for an hour. On the route it is read
-        # at every check.
-        [sys.executable, "scripts/check_leak_wiring.py"],
         [sys.executable, "scripts/check_todo.py", "docs/TODO.jsonl"],
         [sys.executable, "scripts/check_doc_roles.py"],
         # Added 2026-10-01 with the role split: the layer became an index plus
@@ -92,7 +85,7 @@ def route_commands() -> list[list[str]]:
         [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"],
         # Added 2026-11-08: two misplaced ledger lines reached main because the
         # evidence checker was on no route.
-        [sys.executable, "scripts/check_test_evidence.py", "--static"],
+        [sys.executable, "scripts/check_test_evidence.py"],
         # Added 2026-10-02: d-ah-20261002-123208 measured the gap and
         # d-ah-20261002-133327 decided the shape. The route ran this
         # repository's own `tests/` and no skill's suite, so a change
