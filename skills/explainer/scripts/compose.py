@@ -266,7 +266,7 @@ def page_errors(page: dict, ctx: Context) -> list[str]:
             hat = f"page {pid} {h['id']}"
             if h["h"].rstrip().endswith(("？", "?")):
                 errs.append(f"{hat}: a sub-heading is an answer, not a question: {h['h'][:30]}")
-            if h["h"].startswith("→") or "次へ" in h["h"]:
+            if h["h"].lstrip().startswith(("→", "次へ")):
                 errs.append(f"{hat}: no '→ next' sub-heading")
             if any(line.strip().startswith("|") for line in h["text"].splitlines()):
                 errs.append(f"{hat}: a table goes on the section, not in the text")
