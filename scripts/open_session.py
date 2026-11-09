@@ -122,7 +122,9 @@ def open_session(root: Path, name: str, role: str) -> dict:
         try:
             launch = rpc(dict(op="launch", record=dict(name=name, repository=str(worktree))))
         except (OSError, ValueError) as error:
-            raise SessionError(f"Supervisor cannot register opener: {error}") from error
+            # Opening does not depend on the Supervisor: the new session still
+            # registers itself on SessionStart, with no opener recorded.
+            result["opener_unrecorded"] = str(error)
     git(root, "worktree", "add", "-b", branch, str(worktree), base)
     try:
         created = herdr(root, "tab", "create", "--cwd", str(worktree),
