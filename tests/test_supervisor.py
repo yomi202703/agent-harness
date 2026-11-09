@@ -642,3 +642,123 @@ def test_unreadable_process_identity_is_unknown_instead_of_closed(engine):
     observe(engine, key, 'idle')
     assert engine.s['sessions'][key]['liveness'] == 'unknown'
     assert engine.s['sessions'][key]['response'] == 'unknown'
+
+
+def test_usage_parts_run_only_their_usage_read(monkeypatch):
+    from harness.supervisor import usage_claude, usage_codex, wake_codex
+    runs = []
+    class Done:
+        returncode, stdout = 0, json.dumps(dict(result='5h: 10% used', num_turns=0, total_cost_usd=0))
+    monkeypatch.setattr(usage_claude.subprocess, 'run', lambda argv, **k: runs.append(argv) or Done())
+    assert usage_claude.read()['windows'][0]['used_percent'] == 10
+    (argv,) = runs
+    assert argv[:3] == ['claude', '-p', '/usage']
+    assert not {'--resume', '-r', '--continue', '-c', '--session-id'} & set(argv)
+    c = wake_codex.client()
+    def refused(*a, **k):
+        raise c.CodexOpsError('version', 'unadmitted build')
+    monkeypatch.setattr(c, 'check_version', refused)
+    monkeypatch.setattr(wake_codex, 'client', lambda: c)
+    methods, started = [], []
+    class App:
+        def __init__(self, argv, **kwargs):
+            started.append(argv)
+            out, self._write = os.pipe()
+            self.stdout = os.fdopen(out, 'rb')
+            app = self
+            class In:
+                def write(self, data):
+                    message = json.loads(data)
+                    methods.append(message['method'])
+                    if 'id' in message:
+                        result = ({} if message['id'] == 1 else
+                                  {'rateLimits': {'primary': {'usedPercent': 100, 'resetsAt': 2000}}})
+                        os.write(app._write, (json.dumps(dict(id=message['id'], result=result)) + '\n').encode())
+                def flush(self):
+                    pass
+                def close(self):
+                    os.close(app._write)
+            self.stdin = In()
+        def poll(self):
+            return 0
+    monkeypatch.setattr(usage_codex.subprocess, 'Popen', App)
+    assert S.limit_reset(usage_codex.read()) == 2000
+    assert started == [c.usage_argv_unchecked()]
+    assert methods == ['initialize', 'initialized', 'account/rateLimits/read']
+
+
+@pytest.mark.parametrize('crash', ['reserved', 'dispatching', 'answered', 'confirming'])
+def test_crash_around_a_dispatch_loses_nothing_and_never_confirms(engine, tmp_path, crash):
+    key = session(engine)
+    n = notice(engine, tmp_path, key)
+    a = engine.reserve(key)
+    if crash != 'reserved':
+        assert engine.dispatching(a['id'])
+    if crash in {'answered', 'confirming'}:
+        engine.result(a['id'], dict(result='submitted'))
+    if crash == 'confirming':
+        # The process dies inside show, before the confirmation is stored.
+        def die():
+            raise KeyboardInterrupt
+        engine.registry.save = die
+        with pytest.raises(KeyboardInterrupt):
+            engine.show(n, 12)
+    engine.close()
+    again = S.Supervisor(engine.directory, clock=engine.test_clock, processes=lambda: engine.test_table)
+    try:
+        assert n in again.s['notices']
+        delivery = again.s['deliveries'][a['delivery']]
+        assert not delivery['confirmed'] and delivery['session'] == key
+        attempt = again.s['attempts'][a['id']]
+        assert attempt['session'] == key and attempt['phase'] != 'confirmed'
+    finally:
+        again.close()
+    engine.registry, engine.lock = again.registry, again.lock  # the fixture closes these
+
+
+def test_audit_reports_a_supervisor_that_holds_its_lock_but_does_not_answer(engine):
+    report = S.audit(engine.directory)
+    assert report['status'] == 'running but not answering' and report['state_as_last_stored']
+
+
+def test_reconciliation_after_a_restart_takes_up_the_status_subscription(engine, tmp_path, monkeypatch):
+    import socket as socketlib
+    import threading
+    path = Path('/tmp') / f'sv-sub-{os.getpid()}-{time.time_ns()}.sock'
+    server = socketlib.socket(socketlib.AF_UNIX, socketlib.SOCK_STREAM)
+    server.bind(str(path))
+    server.listen(4)
+    requests = []
+    def accept():
+        for _ in range(2):
+            try:
+                connection, _ = server.accept()
+            except OSError:
+                return
+            with connection:
+                requests.append(json.loads(connection.makefile('rb').readline()))
+    thread = threading.Thread(target=accept, daemon=True)
+    thread.start()
+    monkeypatch.setenv('HERDR_SOCKET_PATH', str(path))
+    try:
+        for start in range(1, 3):  # the first start, then a restart on the same state
+            resident = S.Resident(engine, dict(queues=[], run_roots=[], file_notifications=False))
+            fetched = []
+            async def snapshot():
+                fetched.append(True)
+                return []
+            resident.snapshot = snapshot
+            async def run():
+                await resident.reconcile()
+                deadline = time.monotonic() + 3
+                while len(requests) < start and time.monotonic() < deadline:
+                    await asyncio.sleep(.02)
+                resident.subscription_task.cancel()
+                await asyncio.gather(resident.subscription_task, return_exceptions=True)
+            asyncio.run(run())
+            assert fetched, 'reconciliation reads herdr afresh'
+        assert [r['method'] for r in requests] == ['events.subscribe'] * 2
+        assert requests[-1]['params']['subscriptions'] == [{'type': 'pane.agent_status_changed'}]
+    finally:
+        server.close()
+        path.unlink(missing_ok=True)

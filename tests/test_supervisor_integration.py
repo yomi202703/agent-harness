@@ -107,6 +107,7 @@ def test_resident_detects_file_changes_dispatches_and_recovers_unknown_attempt(t
         eventually(lambda: calls.exists() and calls.read_text())
         state = S.rpc(dict(op='audit'), directory)['state']
         assert key in state['notices'] and process.poll() is None
+        assert S.audit(directory)['answering'], 'audit of a running Supervisor answers live'
         assert any(a['notice'] == key for a in state['attempts'].values())
         # A file change whose notification is dropped is found by reconciliation.
         key_b = request(repo, 'B')

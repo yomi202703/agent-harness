@@ -744,9 +744,7 @@ class Supervisor:
 
     def at_limit(self, attempt, reset):
         delivery = self.s['deliveries'][attempt['delivery']]
-        if (delivery['confirmed'] or self.s['notices'][attempt['notice']]['resolved']
-                or self.s['sessions'][attempt['session']].get('liveness') == 'closed'
-                or self.s['sessions'][attempt['session']].get('binding') != attempt['binding']):
+        if self.settled_phase(attempt):
             attempt['phase'] = 'cancelled'
             return
         attempt.update(phase='usage_limit', reset_at=reset)
