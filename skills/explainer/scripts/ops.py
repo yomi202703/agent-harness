@@ -10,13 +10,14 @@ import json
 import re
 import subprocess
 from dataclasses import dataclass
+from pathlib import Path
 
 import compose
 import drawio_figs
 import judge
 import ledger
 import workspace
-from project import Project, ProjectError, config_errors, dump, validate, write_atomic
+from project import STATE, Project, ProjectError, config_errors, dump, validate, write_atomic
 
 
 @dataclass
@@ -122,7 +123,7 @@ def refs(page: dict):
 
 
 # ---------- pages
-IDS = "ids.json"   # the highest section and sub-heading numbers ever given, so a removed id is never given again
+IDS = Path(STATE) / "ids.json"   # engine state: the highest section and sub-heading numbers ever given, so a removed id is never given again
 
 
 def given_ids(project: Project) -> dict[str, int]:
@@ -440,15 +441,19 @@ def run_hooks(project: Project) -> list[str]:
 
 
 def build(project: Project, *, log=print, pages_only: bool = False) -> tuple[list[str], list[str]]:
-    """Check, then write the deck; nothing of the deck is written when check or an extra page's command fails.
+    """Check, then write the deck; nothing is written, not even by a hook, when the first check fails.
 
-    The before_build hooks run first because they write inputs the check reads (features.sheets)."""
+    The before_build hooks run after that check and the check runs again, because a hook rewrites inputs the
+    check reads (features.sheets)."""
     import build_docs
     import build_pages
     import build_sources
+    errs, warns = check(project)
+    if errs:
+        return errs, warns
     errs = run_hooks(project)
     if errs:
-        return errs, []
+        return errs, warns
     errs, warns = check(project)
     if errs:
         return errs, warns
