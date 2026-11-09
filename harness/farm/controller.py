@@ -243,13 +243,15 @@ class Controller:
                 # session-only row's runtime is Claude Code (row_origin).
                 if origin := row_origin(source):
                     item["runtime"] = origin.split(":", 1)[0]
-            elif not row and "session" not in item:
+            elif not row and "session" not in item and os.environ.get('FARM_CONTROLLER_REQUEST'):
                 # A request with no row has no row origin to copy; its origin
-                # is the session the Supervisor verified as this pass's
-                # caller, never an inherited variable (Spec item 3).
+                # is the session whose ticket the Supervisor bound to this
+                # pass, never an inherited variable. Without a ticket the only
+                # identity left is the session running this later step, which
+                # need not be the requester, so none is taken (Spec item 3).
                 try:
                     caller = rpc(dict(op='controller_identity',
-                                      ticket=os.environ.get('FARM_CONTROLLER_REQUEST')))['key']
+                                      ticket=os.environ['FARM_CONTROLLER_REQUEST']))['key']
                 except (OSError, ValueError, KeyError, TypeError):
                     caller = None
                 if caller and ":" in caller:
