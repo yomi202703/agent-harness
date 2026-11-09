@@ -262,8 +262,10 @@ lock it runs `--readmit --check-only` for each lane, then withdraws pending
 LANDING requests naming the row through `reopen_unwaited`. The row is set `open`
 without `hold` unless a pending owner input still names it. After `validate_rows`
 the lanes are closed for real, and only then are Spec, queue and inputs written
-and committed in one `Readmit` commit, so a refused close writes nothing. A
-commit refused after the close is left unhandled (first principle). The CLI's
+and committed in one `Readmit` commit, so a refused close writes nothing. The
+queue's write receipt is checked before the close. A write refused after the
+close is finished by rerunning the same admit: a rewriting readmission withdraws
+a pending LANDING request naming the row even when no lane holds it any more. The CLI's
 existing trigger then starts the controller. A readmission that rewrites nothing
 closes no lane. Disposable trials in a clone covered
 unlanded commits, none, IRREVERSIBLE pending, a working tab (refused, nothing

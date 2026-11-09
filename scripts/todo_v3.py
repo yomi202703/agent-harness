@@ -1227,13 +1227,20 @@ def queue_lock(root: Path):
             os.close(descriptor)
 
 
-def publish(root: Path, queue: Path, before: str, rows: list[dict], texts=None):
-    validate_rows(root, rows, texts)
+def check_receipt(queue: Path, before: str):
+    """Refuse a queue whose uncommitted changes no script wrote; return HEAD's queue."""
     import check_todo
     head = check_todo.git_view(queue).head_queue
     if (head is not None and check_todo.unordered_lines(before) != check_todo.unordered_lines(head)
             and not check_todo.has_write_receipt(queue, head, before)):
         raise V3Error("current queue changes have no controller script receipt; do not launder a manual edit")
+    return head
+
+
+def publish(root: Path, queue: Path, before: str, rows: list[dict], texts=None):
+    validate_rows(root, rows, texts)
+    import check_todo
+    head = check_receipt(queue, before)
     for name, text in (texts or {}).items():
         normal_path(name, spec=True)
         path = root / name
@@ -2359,15 +2366,19 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
             for lane in closing:
                 close_for_readmission(root, lane["lane"], check=True)
             records, withdrawn, reopened = input_records(root), [], False
-            if closing:
+            if parent or prepared != original:
+                # Also without a lane: a rerun after a Readmit commit refused
+                # past the close finds the lane closed and the request pending.
                 names = ", ".join(lane["lane"] for lane in closing)
                 for item in records:
                     if (item.get("status") == "pending" and item.get("type") == "LANDING"
                             and existing["id"] in item.get("rows", [])):
                         item.update(status="withdrawn", closed_at=datetime.now().astimezone().isoformat(),
-                                    withdrawn=f"readmission of {path} as {existing['id']} closed lane "
-                                              f"{names}: " + " ".join(why.split()))
+                                    withdrawn=f"readmission of {path} as {existing['id']}"
+                                              + (f" closed lane {names}" if names else "")
+                                              + ": " + " ".join(why.split()))
                         withdrawn.append(item)
+            if closing or withdrawn:
                 # withdraw-input's rule, unchanged, for every row the requests name.
                 reopened = reopen_unwaited(rows, records, withdrawn)
                 # An IRREVERSIBLE or RECURRENCE request only the owner closes still holds it.
@@ -2390,8 +2401,11 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                 if linking and parent not in existing["depends_on"]:
                     existing["depends_on"].append(parent)
                 validate_rows(root, rows, {path: text})
+                if linking or reopened:
+                    check_receipt(queue, before)
                 # The lane is closed, then the readmission written (the Spec's
-                # order): a close refused here leaves everything unwritten.
+                # order): a close refused here leaves everything unwritten, and
+                # a write refused after it is finished by rerunning the admit.
                 for lane in closing:
                     close_for_readmission(root, lane["lane"], check=False)
                 inputs = root / INPUTS
@@ -2412,6 +2426,10 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                         atomic_write(inputs, previous)
                     if linking or reopened:
                         atomic_write(queue, before)
+                    if closing:
+                        print(f"todo_v3: lane {', '.join(lane['lane'] for lane in closing)} is closed "
+                              "but the readmission is not written; rerun the same admit",
+                              file=sys.stderr)
                     raise
             return existing
         # Readmission only re-derives; a new row needs the owner's adoption.
