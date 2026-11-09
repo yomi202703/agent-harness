@@ -862,7 +862,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"close-lane: {exc}", file=sys.stderr)
             return 1
         if tabs:
-            print(f"close-lane: refusing abandonment of {args.lane}: "
+            print(f"close-lane: refusing {'abandonment' if args.abandon else 'close'} of {args.lane}: "
                   "worker tabs are working: " + ", ".join(tabs), file=sys.stderr)
             return 1
     present = worktree.is_dir()
