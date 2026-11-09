@@ -7,7 +7,10 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # JSON output carries num_turns and total_cost_usd, so a read that ran a model
 # turn or cost money is seen as a usage-part fault (Spec item 11).
-ARGV = ['claude', '-p', '/usage', '--output-format', 'json']
+# disableAllHooks: a usage read is not a session (items 11 and 12), so the
+# user's SessionStart registration and backup hooks never run inside it.
+ARGV = ['claude', '-p', '/usage', '--output-format', 'json',
+        '--settings', '{"disableAllHooks": true}']
 # Measured 27.7 s on 2026-11-07 at load ~50; a timeout reads as unreadable.
 TIMEOUT = 90
 MONTHS = {m: i for i, m in enumerate(('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug',
