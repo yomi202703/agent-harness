@@ -870,10 +870,34 @@ def input_records(root: Path, read=None) -> list[dict]:
 
 
 def write_input(root: Path, directory: str, record: dict) -> Path:
+    home = records.main_checkout(root)
     try:
-        return records.write(records.main_checkout(root), directory, record)
+        path = records.write(home, directory, record)
     except records.RecordError as error:
         raise V3Error(str(error)) from error
+    commit_local(home, [path.relative_to(home).as_posix()],
+                 f"Record human input {record.get('id') or record.get('input')}")
+    return path
+
+
+def commit_local(root: Path, paths: list[str], message: str):
+    """Commit record files on main in a repository with no `.agent-harness.json`.
+
+    Such a repository lands locally and keeps its direct commits on main
+    (local-main-pr-only); a configured one carries its records in PRs, so
+    nothing is committed here for it, nor on any branch but main.
+    """
+    try:
+        import repo_policy
+    except ImportError:
+        return
+    if not paths or git(root, "rev-parse", "--is-inside-work-tree", check=False).returncode:
+        return
+    if repo_policy.settings(root):
+        return
+    head = git(root, "symbolic-ref", "-q", "HEAD", check=False).stdout.decode().strip()
+    if head == main_ref(root):
+        commit_paths(root, paths, message)
 
 
 def owner_inputs(root: Path) -> list[dict]:
@@ -1130,6 +1154,9 @@ def publish(root: Path, before: dict[str, str], rows: list[dict], texts=None,
         except records.RecordError as error:
             raise V3Error(str(error)) from error
         written.append(path.relative_to(root).as_posix())
+    commit_local(root, written, "Record row state " + ", ".join(
+        sorted({r["id"] for r in rows if before.get(r["id"]) != json.dumps(r, sort_keys=True)
+                or r["id"] in (notes or {})})))
     return written
 
 

@@ -767,6 +767,14 @@ def main(argv: list[str] | None = None) -> int:
         if args.keep_branch:
             extra["kept_branch"] = True
         record = registry_mod.close(registry, args.lane, when, **extra)
+        # A repository that lands locally keeps its direct commits on main.
+        import todo_v3
+        try:
+            todo_v3.commit_local(registry, [record.relative_to(registry).as_posix()],
+                                 f"farm: close {args.lane}")
+        except todo_v3.V3Error as exc:
+            print(f"close-lane: close record {record.name} written but not committed: {exc}",
+                  file=sys.stderr)
     runs_problem = close_herdr_runs(repo, args.lane, cleanup_script)
     # A run kept for a working worker may still be writing its transcript;
     # keep the project with it and name the retry (d-ah-20261015-144840).
