@@ -244,7 +244,7 @@ def pr_env(repo, tmp_path, monkeypatch):
             return SimpleNamespace(approves=actual_load('spec').approves, preflight=lambda *a: None)
         return actual_load(name)
     monkeypatch.setattr(I, '_load', load)
-    monkeypatch.setattr(I, 'gather_issues', lambda root, lane: ([], head))
+    monkeypatch.setattr(I, 'gather_issues', lambda root, lane, main=None: ([], head))
     monkeypatch.setattr(I, 'earlier_acceptance', lambda *a: [])
     tested = []
     def accept(root, commit, acceptance):
