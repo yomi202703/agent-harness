@@ -41,15 +41,13 @@ Findings retain review_summary's text in `finding`; `prior` lists R:I references
 the labels left_behind, introduced and moved. `repeats` counts marked findings.
 A failing acceptance test that was handed to this round is labelled
 left_behind by the script. Ids are <loop round>:<index> over the open items.
-An item is followed to its root through left_behind and moved marks. Each left_behind on a root goes to the orchestrator (exit 14): the next round
-is refused until the session passes --approach-brief FILE, a JSON array of
-handed item ids and verbatim quotations from any file tracked at the lane's base,
-or the owner's own words as {item_id, owner_words} (owner, 2026-10-29). Repeated left_behind on the same root uses
-the same session approach-brief requirement. The owner decides Spec changes, undelegated
-acts and landing. An introduced or moved repeat is an ordinary open item.
+An item is followed to its root through left_behind and moved marks. A
+left_behind is an ordinary open item handed to the next round
+(d-ah-20261109-190138). The owner decides Spec changes, undelegated acts and
+landing.
 
 Exit codes: 0 done; 10 open items; 11 open items with a blocking one;
-12 needs_decision or blocked; 14 left_behind for the orchestrator; 2 died,
+12 needs_decision or blocked; 2 died,
 infrastructure_hold, exhausted or terminal, with code/message. Persisted
 stop_state controls recovery: only an answered needs_decision or an externally
 resolved blocked worker resumes; only died and infrastructure_hold retry, and an
@@ -94,7 +92,6 @@ import wait_any as A
 VERB = "round"
 SCRIPTS = Path(__file__).resolve().parent
 EXITS = {"ok": 0, "changes-needed": 10, "blocking": 11}
-ORCHESTRATOR_EXIT = 14
 STOP_STATES = set(F.STOP_STATES)
 DEFAULT_TIMEOUT_MS = 60 * 60 * 1000
 ACCEPTANCE_TIMEOUT_MS = 10 * 60 * 1000
@@ -343,33 +340,6 @@ def handed_items(previous, record):
     return [row for row in rows if row["id"].startswith(prefix)]
 
 
-def approach_entries(args, entries, previous, record):
-    """d-ah-20261017-022706, superseded by d-ah-20261017-183604: a handed id and one sourced quotation per entry."""
-    try:
-        if not isinstance(entries, list) or not entries:
-            raise ValueError("the approach brief must be a non-empty JSON array")
-        handed = {item["id"] for item in handed_items(previous, record)}
-        sources = C.quotation_sources(args.worktree, args.base)
-        for entry in entries:
-            # The owner's own words stand in for a quotation (owner, 2026-10-29: 「GO」).
-            if not isinstance(entry, dict) or set(entry) not in ({"item_id", "quote"}, {"item_id", "owner_words"}):
-                raise ValueError("each approach entry needs only item_id and quote, or item_id and owner_words")
-            if not isinstance(entry["item_id"], str) or entry["item_id"] not in handed:
-                raise ValueError("item_id must name an item handed to this reviewer")
-            if "owner_words" in entry:
-                if not isinstance(entry["owner_words"], str) or not entry["owner_words"].strip():
-                    raise ValueError("owner_words must be the owner's non-empty words")
-                continue
-            quote = entry["quote"]
-            if (not isinstance(quote, dict) or set(quote) != {"file", "text"}
-                    or not isinstance(quote["file"], str)):
-                raise ValueError("quote needs only file and text")
-            C.require_quotation(quote["text"], sources, quote["file"])
-        return entries
-    except (OSError, ValueError, TypeError) as exc:
-        refuse("round_approach_brief", str(exc))
-
-
 def task_text(args, previous, record):
     text = assignment(args) + quotation(args)
     rejoin = latest_rejoin(previous, record)
@@ -391,12 +361,6 @@ def task_text(args, previous, record):
                  "(`closed: <id> <disposition>: <reason>`). Use `same_theme_as: <id> left_behind` "
                  "only when you confirm the defect is still there:\n"
                  + json.dumps(handed, ensure_ascii=False) + "\n")
-    change = record.get("approach_change")
-    if change:
-        entries = approach_entries(args, change.get("entries"), previous, record)
-        text += (f"\nThe orchestrator changed the approach after loop round {change['after_round']}'s "
-                 "left_behind. Quotations, or the owner's own words, for the handed items:\n"
-                 + json.dumps(entries, ensure_ascii=False) + "\n")
     # Durable answers are the only caller-authored addition to an assignment.
     answers = [R.read_json(path) for path in Path(args.round_dir).expanduser().resolve().rglob("answer-*.json")]
     answers.sort(key=lambda a: (a["question_key"], a["sequence"]))
@@ -1018,14 +982,7 @@ def run(args, previous, record, save, resume=False):
                    F.TRANSIENT_FAILURE)
         save()
     record["cleanup"] = call("cleanup.py", "--created-file", ledger)
-    escalation = escalation_of(record)
-    record.update(stage="complete", stop_state=None, exit_code=(
-        ORCHESTRATOR_EXIT if escalation == "orchestrator" else EXITS[record["verdict"]]))
-    if escalation == "orchestrator":
-        record["next"] = ("A left_behind goes to the session: change the approach within the "
-                          "row's requirements and acceptance with a structured quotation brief passed as "
-                          "--approach-brief FILE. Spec changes, undelegated acts and landing remain the "
-                          "owner's. Never start a writer again.")
+    record.update(stage="complete", stop_state=None, exit_code=EXITS[record["verdict"]])
     save()
 
 
@@ -1233,9 +1190,6 @@ def judge(args, previous, record):
     record["left_behind"] = bool(behind)
     record["left_behind_items"] = [{"id": item["id"], "same_theme_as": item["same_theme_as"],
                                     "root": root_of(item["same_theme_as"], rows)} for item in behind]
-    roots = sorted({item["root"] for item in record["left_behind_items"]})
-    if roots:
-        record["escalation"] = {"to": "orchestrator", "roots": roots}
     record["done"] = (not items and record["outside"].get("complete") is True and not record["outside"]["findings"]
                       and record["acceptance"]["passed"] and record.get("clean", False)
                       and record["outside"]["commit"] == record["acceptance"]["commit"] == record["judged_commit"])
@@ -1380,15 +1334,8 @@ def history(directory):
         raise refusal
 
 
-ARG_DEFAULTS = {"approach_brief": None, "rejoin_main": None, "round_offset": 0,
+ARG_DEFAULTS = {"rejoin_main": None, "round_offset": 0,
                 "acceptance_timeout_ms": ACCEPTANCE_TIMEOUT_MS, "outside_timeout_ms": OUTSIDE_TIMEOUT_MS}
-
-
-def escalation_of(record):
-    """Pending session hand-off, including records made under the old owner stop."""
-    if record.get("escalation") or (record.get("left_behind") is True and "open_items" not in record):
-        return "orchestrator"
-    return None
 
 
 def drive(args, directory):
@@ -1413,15 +1360,9 @@ def drive(args, directory):
                 refuse("round_identity", "--round-offset differs from the directory's loop rounds")
         record = (previous[-1] if previous and previous[-1]["stage"] != "complete"
                   and previous[-1].get("stop_state") != "terminal" else None)
-        if args.rejoin_main and (args.resume or args.retry or args.approach_brief
+        if args.rejoin_main and (args.resume or args.retry
                                  or record or not previous or previous[-1].get("exit_code") != 0):
             refuse("round_rejoin", "--rejoin-main requires the last round to have exited 0, without recovery flags")
-        pending = escalation_of(previous[-1]) if not record and previous else None
-        if pending == "orchestrator" and not args.approach_brief:
-            refuse("round_left_behind_orchestrator",
-                   f"round {previous[-1]['round']} found a left_behind; the orchestrator changes the approach")
-        if args.approach_brief and pending != "orchestrator":
-            refuse("round_approach_brief", "there is no left_behind awaiting the orchestrator")
         if record:
             path = directory / f"round-{record['round']}.json"
             def save():
@@ -1504,17 +1445,6 @@ def drive(args, directory):
                 call("cleanup.py", "--created-file", stopped, "--discard-unfinished")
             number = len(previous) + 1
             path = directory / f"round-{number}.json"
-            change = None
-            if args.approach_brief:
-                try:
-                    entries = json.loads(Path(args.approach_brief).read_text(encoding="utf-8"))
-                except (OSError, ValueError) as exc:
-                    refuse("round_approach_brief", str(exc))
-                entries = approach_entries(args, entries, previous,
-                                           {"round": number, "loop_round": args.round_offset + number})
-                change = {"kind": "reviewer_brief", "after_round": loop_round(previous[-1]),
-                          "roots": (previous[-1].get("escalation") or {}).get("roots", []), "path": str(args.approach_brief),
-                          "entries": entries}
             number_in_loop = args.round_offset + number
             rejoin = latest_rejoin(previous, {})
             if args.rejoin_main:
@@ -1527,7 +1457,6 @@ def drive(args, directory):
                       "stage": "allocated", "stop_state": None, "verdict": None,
                       "retry_count": 0, "retries": [], "checks": None, "diffstat": None, "findings": [], "repeats": 0,
                       "left_behind": False,
-                      **({"approach_change": change} if change else {}),
                       **({"rejoin": rejoin} if rejoin else {}),
                       "writer": {"kind": C.family(args.writer_kind), "model": None},
                       "reviewer": {"kind": C.family("claude" if args.writer_kind == "codex" else "codex"),
@@ -1576,7 +1505,6 @@ def main(argv=None):
     recovery = parser.add_mutually_exclusive_group()
     recovery.add_argument("--resume", action="store_true")
     recovery.add_argument("--retry", action="store_true")
-    recovery.add_argument("--approach-brief", metavar="FILE")
     recovery.add_argument("--rejoin-main", metavar="COMMIT")
     parser.add_argument("--round-offset", type=int, default=0)
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
