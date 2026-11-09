@@ -46,9 +46,9 @@ EVIDENCE_SETS = {
         {"name": "knowledge", "kinds": ["file"], "paths": []},
     ],
     "study": [
-        # Official documentation is only what evidence.official names: neither a PDF nor a text file is official by
-        # its extension, and either may hold an explanation an AI wrote.
-        {"name": "official-doc", "kinds": ["pdf", "file"], "paths": []},
+        # Official documentation is a file kept under official/, or a path evidence.official names: neither a PDF nor
+        # a text file is official by its extension, and either may hold an explanation an AI wrote.
+        {"name": "official-doc", "kinds": ["pdf", "file"], "paths": ["official/*"]},
         {"name": "book", "kinds": ["book"], "paths": ["*"]},
         {"name": "web-page", "kinds": ["url"], "paths": ["http://*", "https://*"]},
         {"name": "code", "kinds": ["file"], "paths": CODE},
