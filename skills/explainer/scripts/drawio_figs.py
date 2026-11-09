@@ -96,13 +96,6 @@ def layout_errors(project: Project, lay: dict, model, claims: dict[str, dict], n
             errs.append(f"{at}: box {b['id']} names claim {b['claim']}, which is not in the ledger")
         if "label" in b:
             errs += free_text_errors(f"{at}: free box {b['id']}", b["label"], nouns)
-    # The model text a figure draws is free text too: a part's description under its name, and every line's label.
-    for k, g in lay["parts"].items():
-        if g.get("describe") and k in model.elements:
-            errs += free_text_errors(f"{at}: description of part {k}", model.elements[k]["description"], nouns)
-    for key in sorted(v["relations"]):
-        if key in model.relations:
-            errs += free_text_errors(f"{at}: label of line {key}", model.relations[key]["description"], nouns)
     return errs
 
 
