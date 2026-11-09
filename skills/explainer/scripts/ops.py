@@ -316,7 +316,7 @@ def page_remove_item(project: Project, item: str) -> list[str]:
 def page_remove(project: Project, pid: str) -> list[str]:
     with project.lock():
         path = compose.page_path(project, pid)
-        if not path.exists():
+        if path.resolve().parent != project.path("pages_dir") or not path.exists():
             return [f"page {pid}: not found"]
         path.unlink()
         return []
@@ -353,7 +353,7 @@ def layout_write(project: Project, lay: dict, *, new: bool | None) -> list[str]:
 def layout_remove(project: Project, fid: str) -> list[str]:
     with project.lock():
         path = drawio_figs.layout_path(project, fid)
-        if not path.exists():
+        if path.resolve().parent != project.path("layouts_dir") or not path.exists():
             return [f"layout {fid}: not found"]
         users = [f"page {p['id']} {s['id']}" for p in read_pages(project) for s in p["sections"] if s["fig"] == fid]
         if users:
