@@ -410,7 +410,10 @@ class Controller:
                 entry = next(r for r in self.registry() if r["lane"] == lane)
             source = self.queue_row(row)
             origin = row_origin(source)
-            if not origin:
+            # A legacy row admitted before rows carried a session starts with
+            # no origin, its lane listed with none (item 6); a row naming a
+            # session that is not runtime-qualified is refused.
+            if source.get("session") and not origin:
                 raise ValueError("lane has no runtime-qualified origin")
             # A failed registry transaction prevents the driver from starting.
             rpc(dict(op="work", record=dict(id="lane:" + lane, kind="lane", lane=lane,
