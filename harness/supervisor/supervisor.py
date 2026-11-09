@@ -311,10 +311,15 @@ class Registry:
         self.state = json.loads(row[0]) if row else {name: {} for name in
             ('sessions', 'work', 'notices', 'deliveries', 'attempts', 'faults', 'migrations', 'launches', 'events', 'usage', 'parts')}
         self.state.setdefault('starts', [])
+        self.stored = row[0] if row else None
 
     def save(self):
+        data = json.dumps(self.state, sort_keys=True)
+        if data == self.stored:
+            return  # An idle poll changed nothing: no rewrite or fsync.
         with self.db:
-            self.db.execute('INSERT OR REPLACE INTO registry VALUES(1, ?)', (json.dumps(self.state, sort_keys=True),))
+            self.db.execute('INSERT OR REPLACE INTO registry VALUES(1, ?)', (data,))
+        self.stored = data
 
     def close(self):
         self.db.close()
@@ -901,7 +906,8 @@ class Supervisor:
             self.at_limit(attempt, reset)
         else:
             fault = attempt['phase'] == 'timed_out'
-            attempt['phase'] = 'wake_fault' if fault else 'not_acted'
+            # The notice is not acted only after its one repeat (item 9).
+            attempt['phase'] = 'wake_fault' if fault else 'not_acted' if delivery['repeats'] else 'ended_without_show'
             if fault:
                 self.fault(attempt['session'], 'wake', 'no show or working within watched wake deadline')
                 self.s['sessions'][attempt['session']]['cannot_wake'] = 'wake fault'
@@ -1831,6 +1837,10 @@ def main(argv=None):
         try:
             print(rpc(message, directory)['text'])
             return 0
+        except Refused as error:
+            # A running Supervisor answered: it is not down (item 11).
+            print(f'Supervisor refused: {error}', file=sys.stderr)
+            return 1
         except (OSError, ValueError) as error:
             if args.op == 'show':
                 try:
