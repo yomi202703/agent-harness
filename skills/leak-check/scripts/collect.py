@@ -455,6 +455,16 @@ def review(args: argparse.Namespace, state: str) -> int:
     if digest_token(collected) not in tokens:
         return refuse(f"{args.id} has not appeared in a digest under its current verdict",
                       "run collect.py --hub <hub> digest, interpret the premise and search UNKNOWN provenance, then retry")
+    # The answer's text reaches the log too, so the hub's own scanner reads the
+    # line first, from the hub (f-ah-20261005-015947).
+    with tempfile.TemporaryDirectory(prefix="collect-") as tmp:
+        code, fingerprint = scan(SCANNER_DEFAULT, hub, args.id, event, Path(tmp))
+    if code == 1:
+        return refuse(f"the {state} event for {args.id} trips the hub's scanner: " + " | ".join(fingerprint),
+                      "rewrite the answer without the value the fingerprint names (fold a home path to ~) and retry")
+    if code != 0:
+        return refuse(f"the scanner could not read the {state} event for {args.id}: exit {code}",
+                      NEXT["scanner-error"].format(scanner=SCANNER_DEFAULT))
     append(log, event)
     print(f"{state}: {args.id}")
     return 0
