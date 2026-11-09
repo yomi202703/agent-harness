@@ -144,13 +144,22 @@ def recorded_answer(stdout):
     return failure.get("code") == "delivery_unconfirmed" and bool(record) and Path(record).expanduser().is_file()
 
 
-def session_matches(item):
-    """Unassigned legacy records remain visible to every caller."""
+def session_matches(item, unreachable=None):
+    """Unassigned legacy records remain visible to every caller.
+
+    A row whose origin cannot be checked because the Supervisor cannot be
+    reached is not started; its id goes into `unreachable` so the pass
+    reports the failure (Spec item 3).
+    """
     if not item.get("session"):
         return True
     try:
         identity = rpc(dict(op='controller_identity', ticket=os.environ.get('FARM_CONTROLLER_REQUEST')))
-    except (OSError, ValueError):
+    except OSError:
+        if unreachable is not None:
+            unreachable.append(item.get("id"))
+        return False
+    except ValueError:
         return False
     return row_origin(item) == identity['key']
 
@@ -356,9 +365,9 @@ class Controller:
         files = self.files()
         registry = self.registry()
         used = self.used_lanes() | view.used_lanes()
-        start, escalate = [], []
+        start, escalate, unreachable = [], [], []
         for row in V.ready_rows(view.root):
-            if not session_matches(row):
+            if not session_matches(row, unreachable):
                 continue
             failure = view.start_check(row)
             if failure:
@@ -367,7 +376,7 @@ class Controller:
                 lane = self.lane_name(row, used)
                 used.add(lane)
                 start.append(dict(row=row["id"], lane=lane))
-        return dict(start=start, escalate=escalate,
+        return dict(start=start, escalate=escalate, supervisor_unreachable=unreachable,
                     lanes=[dict(lane=l, state=s["state"]) for l, s in files],
                     unmanaged=[r["lane"] for r in registry
                                if not r.get("closed_at") and r["lane"] not in dict(files)])
@@ -459,6 +468,7 @@ class Controller:
 
     def pass_once(self):
         registry = {r["lane"]: r for r in self.registry()}
+        unreachable = []
         for lane, state in self.files():
             if state["state"] == "closed":
                 continue
@@ -466,7 +476,7 @@ class Controller:
                 state["state"] = "closed"
                 self.save(lane, state)
             elif state["state"] == "starting":
-                if session_matches(self.queue_row(state["row"])):
+                if session_matches(self.queue_row(state["row"]), unreachable):
                     self.starting(lane, state)
             elif state["state"] == "landing":
                 with lock(self.directory / f"{lane}.lock") as free:
@@ -478,7 +488,7 @@ class Controller:
         seen = set()
         while True:
             row = next((r for r in V.ready_rows(self.root)
-                        if r["id"] not in seen and session_matches(r)), None)
+                        if r["id"] not in seen and session_matches(r, unreachable)), None)
             if row is None:
                 break
             seen.add(row["id"])
@@ -492,6 +502,9 @@ class Controller:
             state = dict(state="starting", row=row["id"])
             self.save(lane, state)
             self.starting(lane, state)
+        if unreachable:
+            raise ValueError("Supervisor unreachable; rows with an origin session not started: "
+                             + ", ".join(sorted(set(map(str, unreachable)))))
 
     def run(self):
         common = Path(V.git(self.root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.decode().strip())
@@ -977,6 +990,8 @@ class Controller:
         while True:
             result = rpc(dict(op="backup", repository=str(self.root), event_id=uuid.uuid4().hex,
                               fresh=True))
+            if result.get("unidentified"):
+                raise ValueError(f"wait has no identified session: {result['unidentified']}")
             if result.get("text"):
                 print(result["text"], flush=True)
                 rpc(dict(op="printed", attempt=result["attempt"]))
