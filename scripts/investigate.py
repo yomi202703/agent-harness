@@ -465,12 +465,8 @@ def run_round(directory, root, status):
             clone = snapshot(root, status["commit"], Path(temporary) / "claude")
             spec = status["spec"]
             path = clone / spec
-            if not path.parent.resolve().is_relative_to(clone):
-                raise Refused("the prepared Spec path leaves the snapshot")
-            path.parent.mkdir(parents=True, exist_ok=True)
-            if not (path.exists() or path.is_symlink()):
-                path.touch(exist_ok=False)
-            if path.is_symlink() or not path.is_file():
+            # start_round put the prepared Spec, perhaps empty, in the snapshot.
+            if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(clone):
                 raise Refused("the prepared Spec must be a regular file")
             answer = claude_answer(text, clone, spec)
             write_json(round_directory / "claude.json", answer)
@@ -586,16 +582,12 @@ def wait(directory, timeout, poll=2.0):
 def main(argv=None):
     parser = argparse.ArgumentParser(add_help=False)
     subs = parser.add_subparsers(dest="mode", required=True)
-    p = subs.add_parser("brief", add_help=False)
-    p.add_argument("--name", required=True)
-    p.add_argument("--owner-words", action="append")
-    p.add_argument("--transcript", type=Path, required=True)
-    p.add_argument("--wait", action="store_true")
-    p = subs.add_parser("answer", add_help=False)
-    p.add_argument("--name", required=True)
-    p.add_argument("--owner-words", action="append")
-    p.add_argument("--transcript", type=Path, required=True)
-    p.add_argument("--wait", action="store_true")
+    for mode in ("brief", "answer"):
+        p = subs.add_parser(mode, add_help=False)
+        p.add_argument("--name", required=True)
+        p.add_argument("--owner-words", action="append")
+        p.add_argument("--transcript", type=Path, required=True)
+        p.add_argument("--wait", action="store_true")
     p = subs.add_parser("wait", add_help=False)
     p.add_argument("--name", required=True)
     p.add_argument("--timeout", type=float, default=3600)
