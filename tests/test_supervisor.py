@@ -958,3 +958,24 @@ def test_session_start_stamped_before_a_herdr_fetch_still_joins_its_launch(engin
     observe(engine, 'claude:new', 'idle')
     assert engine.s['sessions']['claude:new'].get('opener') == opener
     assert engine.s['launches'][token].get('session') == 'claude:new'
+
+
+def test_new_session_id_in_the_same_process_ends_the_older_binding(engine):
+    # protected: Claude Code /clear or /resume registers a new session id from
+    # the same runtime process; the caller must stay one session (items 2, 9).
+    old = session(engine, native='before-clear', worker=False)
+    engine.register(dict(runtime='claude', session_id='after-clear', pane='pane-1', repository='/repo'), 12)
+    new = S.session_key('claude', 'after-clear')
+    assert engine.identify(12)['key'] == new
+    assert engine.s['sessions'][old]['liveness'] == 'closed'
+    resident = S.Resident(engine, {})
+    async def snapshot():  # herdr still names the older id
+        return [dict(agent='agent', pane='pane-1', runtime='claude', native='before-clear',
+                     status='idle', ready=True, pid=10, start='runtime-1')]
+    resident.snapshot = snapshot
+    asyncio.run(resident.fetch())
+    assert engine.identify(12)['key'] == new
+    engine.test_clock.advance(5)
+    engine.register(dict(runtime='claude', session_id='before-clear', pane='pane-1', repository='/repo'), 12)
+    assert engine.identify(12)['key'] == old
+    assert engine.s['sessions'][new]['liveness'] == 'closed'

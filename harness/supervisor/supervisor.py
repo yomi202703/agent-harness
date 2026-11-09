@@ -437,9 +437,11 @@ class Supervisor:
                 current.update(pid=process['pid'], start=process['start'], identity='confirmed',
                                binding=prior.get('binding', 0) + int(changed or not prior),
                                liveness='open', response='unknown' if changed else prior.get('response', 'unknown'))
+                current.pop('ended_instance', None)
                 if changed:
                     current.pop('known_response', None)
                     self.trigger(key, 'binding:' + str(current['binding']))
+                self.end_other_bindings(key, process)
         else:
             current.update(identity='identity_pending', liveness='unknown', response='unknown')
         current.update(repository=message.get('repository', prior.get('repository')),
@@ -450,6 +452,28 @@ class Supervisor:
         self.enroll(current.get('repository'))
         self.attach_workers()
         return {'session': key, 'identity': current['identity']}
+
+    def end_other_bindings(self, key, process):
+        """A runtime process holds one session at a time: when it registers a
+        new session id (Claude Code /clear or /resume), every other key bound to
+        that same instance has ended, so one caller is never two sessions."""
+        for other in self.s['sessions'].values():
+            if (other['key'] != key and other.get('pid') == process['pid']
+                    and other.get('start') == process['start']):
+                other.update(ended_instance=dict(pid=other['pid'], start=other['start'], by=key),
+                             pid=None, start=None, identity='ended')
+                self.close_session(other['key'])
+
+    def close_session(self, key):
+        session = self.s['sessions'][key]
+        session.update(liveness='closed', response='unknown')
+        for delivery in self.s['deliveries'].values():
+            if delivery['session'] == key and delivery.get('slot'):
+                delivery.update(slot=False, active=None, eligible=False, state='closed_origin', reset_at=None)
+        for attempt in self.s['attempts'].values():
+            if (attempt['session'] == key and attempt['binding'] == session.get('binding')
+                    and attempt['phase'] in {'reserved', 'dispatching', 'submitted', 'ended', 'timed_out'}):
+                attempt.update(phase='closed_origin', ended_at=self.clock())
 
     def enroll(self, directory):
         """Watch the queue of a registered session's or work's repository from
@@ -523,7 +547,10 @@ class Supervisor:
             return
         table = self.table()
         process = table.get(session.get('pid'))
-        if session.get('pid') is None or session.get('start') is None:
+        if session.get('ended_instance'):
+            # Its instance went on as another session id: that end is confirmed.
+            session.update(liveness='closed', response='unknown')
+        elif session.get('pid') is None or session.get('start') is None:
             # No running instance was ever bound, so no end can be confirmed (item 4).
             session.update(liveness='unknown', response='unknown')
         elif process is not None and process.get('start') is None:
@@ -545,13 +572,7 @@ class Supervisor:
         session.update(observation=facts, observed_at=self.clock(), source='herdr')
         self.fault(key, 'observation', None if session['response'] != 'unknown' else facts.get('reason', 'readiness unknown'))
         if session['liveness'] == 'closed':
-            for delivery in self.s['deliveries'].values():
-                if delivery['session'] == key and delivery.get('slot'):
-                    delivery.update(slot=False, active=None, eligible=False, state='closed_origin', reset_at=None)
-            for attempt in self.s['attempts'].values():
-                if (attempt['session'] == key and attempt['binding'] == session.get('binding')
-                        and attempt['phase'] in {'reserved', 'dispatching', 'submitted', 'ended', 'timed_out'}):
-                    attempt.update(phase='closed_origin', ended_at=self.clock())
+            self.close_session(key)
             return
         if session['response'] != 'unknown':
             session['known_response'] = session['response']
@@ -1544,9 +1565,14 @@ class Resident:
                         e.s['sessions'][key] = dict(key=key, runtime=runtime, native=native, binding=1,
                             pid=facts.get('pid'), start=facts.get('start'), pane=facts.get('pane'),
                             identity='confirmed' if facts.get('pid') and facts.get('start') else 'identity_pending')
+                        if facts.get('ready') and e.s['sessions'][key]['identity'] == 'confirmed':
+                            e.end_other_bindings(key, facts)
                     elif facts.get('ready'):
                         current = e.s['sessions'][key]
-                        if (current.get('pid'), current.get('start')) != (facts.get('pid'), facts.get('start')):
+                        ended = current.get('ended_instance') or {}
+                        if (ended.get('pid'), ended.get('start')) == (facts.get('pid'), facts.get('start')):
+                            pass  # A stale herdr session id never revives a key its process left.
+                        elif (current.get('pid'), current.get('start')) != (facts.get('pid'), facts.get('start')):
                             table = e.table()
                             old_process = table.get(current.get('pid'))
                             if old_process and old_process.get('start') == current.get('start'):
