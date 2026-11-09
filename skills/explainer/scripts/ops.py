@@ -50,6 +50,7 @@ def claim_add(project: Project, items: dict | list[dict]) -> list[str]:
         if st.errors:
             return st.errors
         claims, new, errs = list(st.claims), [], []
+        given = given_ids(project)
         for n, c in enumerate(items, 1):
             if not isinstance(c, dict):
                 errs.append(f"claim input {n}: not a JSON object")
@@ -57,7 +58,7 @@ def claim_add(project: Project, items: dict | list[dict]) -> list[str]:
             if "id" in c and not (isinstance(c["id"], str) and ledger.ID.fullmatch(c["id"])):
                 errs.append(f"claim input {n}: id {c['id']!r} does not match {ledger.ID.pattern}")
                 continue
-            c = {"id": c.get("id") or ledger.next_id(claims), **{k: v for k, v in c.items() if k != "id"}}
+            c = {"id": c.get("id") or ledger.next_id(claims, given["c"]), **{k: v for k, v in c.items() if k != "id"}}
             same = next((x for x in claims if x["id"] == c["id"]), None)
             if same is not None:
                 if ledger.canonical(same) != ledger.canonical(c):
@@ -70,6 +71,8 @@ def claim_add(project: Project, items: dict | list[dict]) -> list[str]:
             errs += ledger.claim_errors(project, c, by_id, st.model)
         if not errs and new:
             ledger.write(project, claims)
+            if (top := ledger.highest(claims, given["c"])) != given["c"]:
+                write_atomic(project.dir / IDS, dump({**given, "c": top}))
             for c in new:
                 print(c["id"])
         return errs
@@ -123,12 +126,12 @@ def refs(page: dict):
 
 
 # ---------- pages
-IDS = Path(STATE) / "ids.json"   # engine state: the highest section and sub-heading numbers ever given, so a removed id is never given again
+IDS = Path(STATE) / "ids.json"   # engine state: the highest claim, section and sub-heading numbers ever given, so a removed id is never given again
 
 
 def given_ids(project: Project) -> dict[str, int]:
     f = project.dir / IDS
-    return {"s": 0, "h": 0, **(json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {})}
+    return {"c": 0, "s": 0, "h": 0, **(json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {})}
 
 
 def next_ids(pages: list[dict], floor: dict[str, int] | None = None) -> dict[str, int]:
@@ -160,6 +163,18 @@ def give_ids(page: dict, others: list[dict], floor: dict[str, int] | None = None
     if "sections" in page:
         page["sections"] = secs
     return page
+
+
+def reserve_ids(project: Project, page: dict) -> dict:
+    """The page with ids for its new sections and sub-headings, recorded as given, for a page proposed but not written."""
+    with project.lock():
+        floor = given_ids(project)
+        others = [p for p in compose.read_pages(project)[0] if p.get("id") != page.get("id")]
+        page = give_ids(page, others, floor)
+        n = next_ids([*others, page], floor)
+        if n != floor:
+            write_atomic(project.dir / IDS, dump(n))
+        return page
 
 
 def page_write(project: Project, page: dict, *, new: bool | None, judged: bool = False) -> list[str]:

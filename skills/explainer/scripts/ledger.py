@@ -42,8 +42,13 @@ def write(project: Project, claims: list[dict]) -> None:
     write_atomic(project.ledger, "".join(json.dumps(c, ensure_ascii=False) + "\n" for c in claims))
 
 
-def next_id(claims: list[dict]) -> str:
-    return f"c{max((int(c['id'][1:]) for c in claims), default=0) + 1}"
+def highest(claims: list[dict], floor: int = 0) -> int:
+    return max([floor, *(int(c["id"][1:]) for c in claims)])
+
+
+def next_id(claims: list[dict], floor: int = 0) -> str:
+    """The next claim id, above every id ever given (floor), so a removed id is never given again."""
+    return f"c{highest(claims, floor) + 1}"
 
 
 def claim_errors(project: Project, c: dict, by_id: dict[str, dict], model) -> list[str]:
