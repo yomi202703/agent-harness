@@ -1,7 +1,7 @@
 """Figures: a model view drawn at the coordinates of its layout JSON, written as draw.io, exported to SVG.
 
 Which parts and lines a figure shows is the view in the Structurizr DSL; the layout gives every part of the view a
-box (x, y, w, h), optionally routes its lines, and adds boxes. A fact box names one claim and shows its `short` or
+box (x, y, w, h), optionally routes its lines, and adds boxes. A fact box names one claim and shows its checked `short` or
 `says` (a hypothesis marked 仮説); a free box carries a short label with no digit and no proper noun. A part with
 children in the view, or tagged `b:<tone>`, is drawn as a band behind them. A part's default tone is its tag
 `t:<tone>`; a line's kind is its tag (user, data, out, plan, block, line).

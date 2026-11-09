@@ -56,6 +56,9 @@ def claim_errors(project: Project, c: dict, by_id: dict[str, dict], model) -> li
     errs = validate("claim", c, at)
     if errs:
         return errs
+    if "short" in c:
+        from compose import mechanical, proper_nouns
+        errs += [f"{at}: short {e}: {c['short']}" for e in mechanical(c["short"], [c], proper_nouns(project, model))]
     for a in c["about"]:
         if a not in model.elements:
             errs.append(f"{at}: about {a} is not an element identifier of the exported workspace")

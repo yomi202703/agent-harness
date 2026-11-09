@@ -47,10 +47,12 @@ SENTENCE_TOOL = {
 FACT_PROMPT = """You check one claim of an explainer's claim ledger against its evidence.
 Answer "supports" only when the evidence text states what the claim says. Answer "does_not_support" when it does not,
 or when the text is missing or about something else. Answer "contradicts" with the id of a compared claim when the
-claim and that compared claim cannot both be true. Compared claims are context, never evidence."""
+claim and that compared claim cannot both be true. Compared claims are context, never evidence. When the claim has a
+`short`, the form a figure shows, answer "supports" only when the short form also states nothing the claim does not."""
 HYPOTHESIS_PROMPT = """You check one hypothesis of an explainer's claim ledger. It names the fact claims it was
 inferred from. Answer "supports" when the hypothesis is a reasonable inference from those claims, "does_not_support"
-when it is not, and "contradicts" with a claim id when it contradicts one of them."""
+when it is not, and "contradicts" with a claim id when it contradicts one of them. When the hypothesis has a `short`,
+the form a figure shows, answer "supports" only when the short form also states nothing the hypothesis does not."""
 SENTENCE_PROMPT = """You check one sentence of an explainer page against the claims it rests on. The sentence may
 phrase, join or order the claims freely. Answer states_other_fact=true only when the sentence states a fact that
 none of the claims states (a number, a date, a name, an event, a property or a cause they do not give)."""
@@ -60,7 +62,7 @@ none of the claims states (a number, a date, a name, an event, a property or a c
 def claim_input(project: Project, c: dict, claims: list[dict]) -> dict:
     by_id = {x["id"]: x for x in claims}
     if c["kind"] == "hypothesis":
-        return {"hypothesis": brief(c), "from": [brief(by_id[f]) for f in c["from"] if f in by_id]}
+        return {"hypothesis": own(c), "from": [brief(by_id[f]) for f in c["from"] if f in by_id]}
     about = set(c["about"])
     located = []
     for loc in c["evidence"]:
@@ -70,7 +72,12 @@ def claim_input(project: Project, c: dict, claims: list[dict]) -> dict:
                         "place": {k: v for k, v in loc.items() if k not in ("source", "excerpt")},
                         "text": text if why is None else f"(not readable: {why})"})
     compared = [brief(x) for x in claims if x["id"] != c["id"] and about & set(x["about"])]
-    return {"claim": brief(c), "evidence": located, "compared": compared}
+    return {"claim": own(c), "evidence": located, "compared": compared}
+
+
+def own(c: dict) -> dict:
+    """The judged claim itself, with the short form a fact box shows when it has one."""
+    return {**brief(c), **({"short": c["short"]} if "short" in c else {})}
 
 
 def brief(c: dict) -> dict:
