@@ -68,7 +68,8 @@ def build(project: Project, pages: list[dict], ctx: Context, *, log=print) -> No
     js = (ASSETS / "deck.js").read_text(encoding="utf-8")
     links = []
     if project.config.get("features", {}).get("docs_index"):
-        links.append('<a class="docs" href="src/docs/index.html" target="_blank">受け取った資料</a>')
+        label = html.escape(project.config["features"]["docs_label"])
+        links.append(f'<a class="docs" href="src/docs/index.html" target="_blank">{label}</a>')
     links += [f'<a class="docs" href="{html.escape(x["href"])}">{html.escape(x["label"])}</a>'
               for x in project.config.get("extra_pages", ())]
     sheets = '<script src="src/sheets.local.js"></script>\n' if "sheets" in project.config.get("features", {}) else ""

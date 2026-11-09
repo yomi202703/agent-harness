@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><title>受け取った資料</title>
+<html lang="ja"><head><meta charset="utf-8"><title>__TITLE__</title>
 <style>
 :root { --line: #D5DBD8; --ink: #1D2422; --mute: #56645F; --pick: #E3EEF9; --bg: #fff; }
 @media (prefers-color-scheme: dark) { :root { --line: #2e3735; --ink: #e6ecea; --mute: #9aa8a4; --pick: #1c2a4a; --bg: #1b2120; } }
@@ -26,7 +26,7 @@ iframe { flex: 1; border: 0; width: 100%; background: #fff; }
   header { grid-column: 1; flex-wrap: wrap; } header input#q { flex: 1 1 100%; } }
 </style></head>
 <body>
-<header><h1>受け取った資料</h1><input id="q" placeholder="名前で絞る"><label><input type="checkbox" id="docs" checked> 資料（表・スライド・文書・PDF）だけ</label>
+<header><h1>__TITLE__</h1><input id="q" placeholder="名前で絞る"><label><input type="checkbox" id="docs" checked> 資料（表・スライド・文書・PDF）だけ</label>
 <span class="note">__COUNT__ 件・__WHEN__ 作成・変換した写しはこの機械の中だけにある</span></header>
 <nav id="list"></nav>
 <section id="view"><div id="bar"><b>左の一覧から選ぶ</b></div><iframe id="frame" title="資料"></iframe></section>

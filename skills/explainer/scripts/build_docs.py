@@ -1,6 +1,6 @@
 """The original-documents index: every file under the configured directories, viewable in the browser.
 
-Reads features.docs_index (directories under source_root) and writes <out>/src/docs/index.html. A workbook becomes
+Reads features.docs_index (directories under source_root) and features.docs_label (its title), and writes <out>/src/docs/index.html. A workbook becomes
 HTML, a slide deck or Word file a PDF (LibreOffice), and a PDF one image per page (pdftoppm); anything else is shown
 from its place. What is converted holds the originals' content, so the build directory stays on the machine.
 """
@@ -82,6 +82,6 @@ def build(project: Project, *, force: bool = False, log=print) -> None:
                          "kind": KIND[p.suffix.lower()], "doc": p.suffix.lower() in DOCS, "size": p.stat().st_size,
                          "view": convert(project, p, out, force), "orig": os.path.relpath(p, out)})
     page = (PAGE.read_text(encoding="utf-8").replace("__ROWS__", json.dumps(rows, ensure_ascii=False).replace("</", "<\\/"))
-            .replace("__COUNT__", str(len(rows))).replace("__WHEN__", datetime.now().strftime("%m-%d %H:%M")))
+            .replace("__TITLE__", html.escape(project.config["features"]["docs_label"])).replace("__COUNT__", str(len(rows))).replace("__WHEN__", datetime.now().strftime("%m-%d %H:%M")))
     write_atomic(out / "index.html", page)
     log(f"documents index: {len(rows)} files, {sum(not r['view'] for r in rows)} not converted")
