@@ -33,13 +33,15 @@ JUDGE_DEFAULTS = {"model": "claude-sonnet-5-5", "api_key_env": "ANTHROPIC_API_KE
 # a command source's argv starts with one of its command prefixes. `*` also matches `/`.
 CODE = ["*.py", "*.js", "*.ts", "*.tsx", "*.go", "*.rs", "*.java", "*.kt", "*.c", "*.h", "*.cc", "*.cpp", "*.sh",
         "*.rb", "*.swift", "*.sql", "*.toml", "*.yaml", "*.yml", "*.json", "Makefile", "Dockerfile", "*.dsl"]
-# Code kept under data/ is not an original; data formats (JSON, YAML, CSV) stay originals. A project excludes its
-# cloud read-outs by adding their paths to the class's exclude (evidence.classes).
-NOT_ORIGINAL = [p for p in CODE if p not in ("*.sql", "*.toml", "*.yaml", "*.yml", "*.json")]
+# Code kept under data/ is not an original. Received documents keep every data format; elsewhere under data/ a JSON
+# or YAML file is a machine read-out (a cloud or system dump), not an original. A project that holds an original in
+# that form names its path in a class of evidence.classes.
+NOT_RECEIVED = [p for p in CODE if p not in ("*.sql", "*.toml", "*.yaml", "*.yml", "*.json")]
+NOT_ORIGINAL = [p for p in CODE if p not in ("*.sql", "*.toml")]
 EVIDENCE_SETS = {
     "business": [
         {"name": "decision", "kinds": ["file", "command"], "paths": ["docs/decisions/*", "main:docs/decisions/*"]},
-        {"name": "received", "kinds": ["file", "pdf", "xlsx"], "paths": ["data/received/*"], "exclude": NOT_ORIGINAL},
+        {"name": "received", "kinds": ["file", "pdf", "xlsx"], "paths": ["data/received/*"], "exclude": NOT_RECEIVED},
         {"name": "original", "kinds": ["file", "pdf", "xlsx"], "paths": ["data/*"], "exclude": NOT_ORIGINAL},
         {"name": "sent-deck", "kinds": ["sent"], "paths": ["*"]},
         {"name": "knowledge", "kinds": ["file"], "paths": []},
