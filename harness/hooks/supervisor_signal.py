@@ -8,11 +8,12 @@ import time
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness.supervisor.supervisor import submit
 
 
 def main():
     try:
+        # Imported inside the guard: a broken Supervisor never breaks the session.
+        from harness.supervisor.supervisor import submit
         payload = json.load(sys.stdin)
         if payload.get('hook_event_name', 'SessionStart') != 'SessionStart':
             return 0
