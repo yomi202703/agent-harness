@@ -907,7 +907,9 @@ class Supervisor:
         r = notice['record']
         return (f'key: {notice["key"]}\ntype: {r.get("type")}\nrows: {r.get("rows", [])}\n'
                 f'recipient: {r.get("recipient", "owner")}\norigin: {notice.get("origin")}\n'
-                f'request: {r.get("decision", r.get("request", ""))}\n' + handoff(notice, destination))
+                f'request: {r.get("decision", r.get("request", ""))}\n'
+                + (f'stale: {notice["stale_reason"]}\n' if notice.get('stale_reason') else '')
+                + handoff(notice, destination))
 
     def whoami(self, pid):
         session = self.identify(pid)
@@ -1253,7 +1255,15 @@ class Resident:
                         e.s['events'][message['event_id']] = e.clock()
                         e.registry.save()
                     else:
-                        e.handle(message, None)
+                        try:
+                            e.handle(message, None)
+                        except (ValueError, KeyError, TypeError) as error:
+                            # A judged refusal is settled, not unprocessed input (item 1):
+                            # an unjoined launch stays incomplete (item 3).
+                            e.s.setdefault('inbox_refused', []).append(dict(event=message.get('event_id'),
+                                op=message.get('op'), reason=str(error), at=e.clock()))
+                            if message.get('event_id'):
+                                e.s['events'][message['event_id']] = e.clock()
                     path.unlink()
                     e.fault(str(path), 'inbox')
                 except (OSError, ValueError, KeyError, TypeError) as error:
@@ -1671,7 +1681,8 @@ def audit_sections(state, directory):
         invalid_origins=[n['key'] for n in notices.values() if not n.get('origin') and not n.get('legacy')],
         incomplete_launches={k: v for k, v in state.get('launches', {}).items() if not v.get('session')},
         cannot_wake={k: s['cannot_wake'] for k, s in sessions.items() if s.get('cannot_wake')},
-        unprocessed_inbox=[p.name for p in (Path(directory) / 'inbox').glob('*.json')])
+        unprocessed_inbox=[p.name for p in (Path(directory) / 'inbox').glob('*.json')],
+        refused_inbox=state.get('inbox_refused', [])[-10:])
 
 
 def audit(directory):
