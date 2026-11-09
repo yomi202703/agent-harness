@@ -29,7 +29,9 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULTS = dict(reconcile_seconds=30, herdr_seconds=5, wake_seconds=60, stall_seconds=900)
+# late_tie_seconds: watched time after a wake fault during which a working
+# of that binding is still tied to the attempt (item 10).
+DEFAULTS = dict(reconcile_seconds=30, herdr_seconds=5, wake_seconds=60, stall_seconds=900, late_tie_seconds=60)
 _CWD_LOCK = threading.Lock()
 
 
@@ -559,7 +561,11 @@ class Supervisor:
         matching_attempts.sort(key=lambda a: (a['dispatched_at'], a.get('sequence', 0), a['id']))
         if session['response'] == 'working' and matching_attempts:
             latest = matching_attempts[-1]
-            if not latest['backup'] and latest['phase'] == 'wake_fault':
+            # Only while it can still be tied to the attempt (item 10): a turn
+            # started long after the fault, say by the owner typing, is not a
+            # late reaction and never rewrites the fault as success.
+            if (not latest['backup'] and latest['phase'] == 'wake_fault'
+                    and latest.get('fault_watched', 0) < self.settings['late_tie_seconds']):
                 latest.update(phase='submitted', working=True, late_working_at=self.clock())
                 self.route_healthy(key)
         for attempt in self.s['attempts'].values():
@@ -929,6 +935,8 @@ class Supervisor:
                     attempt['watched'] += elapsed
                 if attempt['watched'] >= self.settings['wake_seconds']:
                     attempt['phase'] = 'timed_out'
+            elif attempt['phase'] == 'wake_fault' and watched:
+                attempt['fault_watched'] = attempt.get('fault_watched', 0) + elapsed
         self.registry.save()
 
     def show(self, key, pid):
