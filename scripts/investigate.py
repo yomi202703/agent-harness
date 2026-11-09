@@ -44,23 +44,27 @@ BARE_ATTEMPTS = 3
 AUTO_ROUNDS = 3
 CLAUDE_MODEL = "opus"
 CLAUDE_TIMEOUT = 1800
-BARE_BRIEF = """Read the Spec at {spec} and the repository. Look for exactly these three kinds:
+BARE_BRIEF = """Read the Spec at {spec} and the repository. Look for exactly these four kinds:
 - contradiction: statements of the Spec that disagree with each other;
 - unworkable: places where the Spec, done as written, would not work, including
   statements false of the repository or of an outside tool;
-- design-gap: a case, input or failure the design needs to settle and leaves open.
+- design-gap: a case the ordinary path always reaches that the Spec leaves open;
+  a rare case, input or failure left open is not a gap;
+- over-built: the Spec settles exceptional cases, special handling or
+  implementation detail that the owner's words do not ask for, or splits by
+  case where one general rule would do.
 Check every fact about an outside tool (CLI, flags, output, service or library)
 in its latest official documentation using WebSearch and WebFetch. Cite that
 official page's http or https URL and the text relied on in the finding's sources.
 Read only the Spec and repository; modify no file and run no commands.
 Return only JSON: {"findings": []}, with one entry per finding:
-{"kind": "contradiction|unworkable|design-gap", "finding": "text",
+{"kind": "contradiction|unworkable|design-gap|over-built", "finding": "text",
  "spec": {"path": "Spec path", "line": 1, "text": "literal passage"},
  "sources": [{"path": "repository-relative path", "line": 1, "text": "literal text"},
              {"url": "https://official.example/page", "quote": "text relied on"}]}.
 Use one-based file line numbers. Return an empty findings list when none are found.
 """
-KINDS = ["contradiction", "unworkable", "design-gap"]
+KINDS = ["contradiction", "unworkable", "design-gap", "over-built"]
 WEB_URL = r"^https?://[^/\s]+"
 FILE_SCHEMA = {"type": "object", "properties": {
     "path": {"type": "string"}, "line": {"type": "integer", "minimum": 1}, "text": {"type": "string"}},
