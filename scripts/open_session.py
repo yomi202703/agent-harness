@@ -134,7 +134,13 @@ def open_session(root: Path, name: str, role: str) -> dict:
         if not result["tab"] or not pane:
             raise SessionError("herdr tab create returned no tab or pane ID")
         if launch:
-            rpc(dict(op="launch_target", token=launch['token'], target=dict(tab=result["tab"], pane=pane)))
+            try:
+                rpc(dict(op="launch_target", token=launch['token'], target=dict(tab=result["tab"], pane=pane)))
+            except (OSError, ValueError) as error:
+                # As above: the launch stays incomplete and no token is passed.
+                result["opener_unrecorded"] = str(error)
+                launch = None
+        if launch:
             # Only a generated token enters the shell, before the runtime starts.
             # The SessionStart hook reports it; the Supervisor owns the join.
             herdr(root, "pane", "run", pane,
