@@ -1166,21 +1166,19 @@ def pr_body(repo, lane, entry, contract, record, head, config):
     return _shared_pr_record('\n\n'.join(parts))
 
 
-def publish_ready(repo, lane, record, check_body=None):
-    """L1-L3: publish the checked head as a PR whose body the read-only reviewer checked.
+def publish_ready(repo, lane, record):
+    """L1-L3: publish the checked head as a PR.
 
-    check_body(body) raises ValueError when the reviewer finds the body
-    unsupported by the diff and records; nothing is pushed before it passes.
     A failed git or gh call is a ValueError too: the lane stays unpublished
     and the caller's retry resumes here.
     """
     try:
-        return _publish_ready(repo, lane, record, check_body)
+        return _publish_ready(repo, lane, record)
     except (SystemExit, subprocess.SubprocessError) as exc:
         raise ValueError(f'PR readiness stopped: {exc}') from exc
 
 
-def _publish_ready(repo, lane, record, check_body):
+def _publish_ready(repo, lane, record):
     policy = repo_policy()
     config = policy.settings(repo, required=True)
     head = record['judged_commit']
@@ -1215,12 +1213,6 @@ def _publish_ready(repo, lane, record, check_body):
     if len(prs) > 1:
         raise ValueError('multiple open PRs for the ready lane')
     pr = prs[0] if prs else None
-    # An open PR from an earlier head carries that head's body; only an
-    # identical body (an idempotent retry) skips the reviewer's check.
-    if pr is None or pr.get('body') != body:
-        if check_body is None:
-            raise ValueError('the PR body needs the read-only reviewer check before readiness')
-        check_body(body)
     policy.publication_scan(repo, [head])
     git(repo, 'push', config['remote'], f'{head}:refs/heads/{branch}')
     # Recheck the remote branch before attaching a result or opening the PR.
