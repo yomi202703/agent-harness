@@ -591,14 +591,17 @@ class Controller:
             if registry.get(lane, {}).get("closed_at"):
                 state["state"] = "closed"
                 self.save(lane, state)
-            elif state["state"] in ("landing", "waiting") and self.slot_taken(state.get("row")):
+            elif state["state"] == "waiting" and self.slot_taken(state.get("row")):
                 continue
             elif state["state"] == "starting":
                 if session_matches(self.queue_row(state["row"])):
                     self.starting(lane, state)
             elif state["state"] == "landing":
                 with lock(self.directory / f"{lane}.lock") as free:
-                    sent_back = free and not self.finished(lane) and self.recheck(lane, state)
+                    # A merged worker is finished even while two others work;
+                    # only sending it back to work waits for a slot.
+                    sent_back = (free and not self.finished(lane) and not self.slot_taken(state.get("row"))
+                                 and self.recheck(lane, state))
                 if sent_back:
                     self.resumed.add(state["row"])
                     detach(self.root, "drive", lane)
