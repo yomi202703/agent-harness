@@ -251,7 +251,8 @@ class Project:
         """The evidence class a registered source belongs to, derived from its kind and registered path."""
         s = self.sources()[key]
         where = source_path(s)
-        if "path" in s and self.engine_written(self.root / s["path"]):
+        base = self.dir if s["kind"] == "output" else self.root   # where source_lines reads it from
+        if "path" in s and self.engine_written(base / s["path"]):
             return None   # what agents wrote through the engine is no evidence of itself
 
         def admits(c: dict) -> bool:
