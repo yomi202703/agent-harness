@@ -121,7 +121,7 @@ class Project:
 
     # ---------- paths
     def path(self, key: str) -> Path:
-        return self.dir / self.config.get(key, DEFAULTS[key])
+        return self.inside(self.dir / self.config.get(key, DEFAULTS[key]))
 
     @property
     def ledger(self) -> Path:
@@ -374,6 +374,9 @@ def config_errors(config: dict) -> list[str]:
     probe.config = config
     if not probe.classes():
         errs.append(f"{CONFIG}: evidence admits no class; name the set business or study, or list classes with kinds and paths")
+    for key in DEFAULTS:
+        if key in config and (Path(config[key]).is_absolute() or ".." in Path(config[key]).parts):
+            errs.append(f"{CONFIG}: {key} {config[key]!r} leaves the project; the engine writes only inside it")
     ids = [p["id"] for p in config["parts"]]
     if len(ids) != len(set(ids)):
         errs.append(f"{CONFIG}: parts repeat an id")
