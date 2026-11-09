@@ -161,7 +161,7 @@ class Import:
             if self.dest != self.src and not target.exists():
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(dsl, target)
-                if dsl.with_suffix(".json").exists():
+                if dsl.with_suffix(".json").exists() and not target.with_suffix(".json").exists():
                     shutil.copy2(dsl.with_suffix(".json"), target.with_suffix(".json"))
             models.append(f"model/{dsl.name}")
         if not (self.dest / CONFIG).exists():
