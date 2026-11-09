@@ -36,8 +36,11 @@ def main():
                           payload.get('prompt_id') or payload.get('turn_id') or uuid.uuid4().hex))
         result = rpc(dict(op='backup', repository=str(root), event_id=identity))
         if result.get('text'):
+            # Codex refuses any field its hook output schema does not name, so
+            # the attempt goes beside the unchanged text, inside the context.
+            context = result['text'] + '\n\n(Supervisor attempt ' + str(result['attempt']) + ')'
             print(json.dumps({'hookSpecificOutput': {'hookEventName': event,
-                'additionalContext': result['text']}, 'supervisor_attempt': result['attempt']}), flush=True)
+                'additionalContext': context}}), flush=True)
             submit(dict(op='printed', attempt=result['attempt']))
     except Exception as error:
         # No output is claimed as delivered, and no session is blocked.
