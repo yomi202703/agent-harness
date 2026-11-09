@@ -163,3 +163,16 @@
 
 ## Execution notes
 
+- Group: `f-ah-20261005-013020` alone; no other record was listed, so no
+  same-failure link was appended and no record was reopened.
+- Reproduced offline: a live `codex exec --output-schema` with `allOf` on
+  codex-cli 0.167.0 was stopped by the plan's usage limit before the API saw
+  the schema, so the recorded event shape (the API's pretty-printed JSON
+  error inside the `error` event's `message`) was fed to `outcome()`. With
+  `_error_text`'s nested unwrap removed the ERROR line is the JSON dump.
+- Check (`fix`): `skills/codex-ops/scripts/tests/test_error_message.py`. The
+  trial's before is `da72ca6a8`, `client.py` without the nested unwrap (red);
+  its commit is `0d3121fa2`, which restores it and adds the test (green). The
+  unwrap has been in `client.py` since its first commit `7fe4ef140`, so no
+  earlier commit holds the defect. `try_failure.py` recorded the record
+  `enforced`; `check_failure_records.py` passes.
