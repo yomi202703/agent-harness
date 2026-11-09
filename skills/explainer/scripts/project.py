@@ -45,7 +45,7 @@ EVIDENCE_SETS = {
         {"name": "knowledge", "kinds": ["file"], "paths": []},
     ],
     "study": [
-        {"name": "official-doc", "kinds": ["pdf", "file"], "paths": ["*.pdf"]},
+        {"name": "official-doc", "kinds": ["pdf", "file"], "paths": []},   # only what evidence.official names
         {"name": "book", "kinds": ["book"], "paths": ["*"]},
         {"name": "web-page", "kinds": ["url"], "paths": ["http://*", "https://*"]},
         {"name": "code", "kinds": ["file"], "paths": CODE},
