@@ -396,6 +396,19 @@ class Controller:
                 state["state"] = "closed"
                 self.save(lane, state)
                 return
+            source = self.queue_row(row)
+            origin = row_origin(source)
+            # A legacy row admitted before rows carried a session starts with
+            # no origin, its lane listed with none (item 6); a row naming a
+            # session that is not runtime-qualified is refused.
+            if source.get("session") and not origin:
+                raise ValueError("lane has no runtime-qualified origin")
+            # Registered before the contract or worktree exists: a failed registry
+            # transaction leaves no lane opened (item 3). Its status follows the
+            # state file, so a refused open is read as closed.
+            rpc(dict(op="work", record=dict(id="lane:" + lane, kind="lane", lane=lane, row=row,
+                repository=str(self.root), origin=origin, status="starting",
+                status_path=str(self.directory / f"{lane}.json"))))
             if entry is None:
                 contract = f"contracts/{lane}.toml"
                 # Drivers commit escalations to main under this lock too.
@@ -417,17 +430,6 @@ class Controller:
                                   stdout=opened.stdout, stderr=opened.stderr))
                     return
                 entry = next(r for r in self.registry() if r["lane"] == lane)
-            source = self.queue_row(row)
-            origin = row_origin(source)
-            # A legacy row admitted before rows carried a session starts with
-            # no origin, its lane listed with none (item 6); a row naming a
-            # session that is not runtime-qualified is refused.
-            if source.get("session") and not origin:
-                raise ValueError("lane has no runtime-qualified origin")
-            # A failed registry transaction prevents the driver from starting.
-            rpc(dict(op="work", record=dict(id="lane:" + lane, kind="lane", lane=lane, row=row,
-                repository=str(self.root), origin=origin, status="running",
-                status_path=str(self.directory / f"{lane}.json"))))
             state.update(state="running", base=entry["base_commit"],
                          round_dir=str(self.root / "_dev/farm/rounds" / lane), offset=0, continued=False)
             self.save(lane, state)
