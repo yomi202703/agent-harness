@@ -172,3 +172,16 @@
 
 ## Execution notes
 
+
+- 2026-11-09, lane 185042-1. The group has one record, so no
+  `failure-link` was appended and no record was judged a different failure.
+  No `enforced` record was reopened.
+- Reproduced: the `collect` path already folds the home path and scans the
+  whole event, but `collect.py review`/`reject` appended their event without
+  a scan; a `reject --reason` holding an absolute home path made the hub log
+  end `GATE: fail` with HOMEPATH under the hub's own `leak_scan.sh`.
+- Mechanism `fix`: `review()` scans the event line from the hub with the
+  hub's scanner and refuses on a hit, before appending. Guard
+  `skills/leak-check/tests/test_collect_hub_scan.py`, red at 516fab9c6, green
+  at 6bef40f5f; `try_failure.py f-ah-20261005-015947` set the record
+  `enforced`.
