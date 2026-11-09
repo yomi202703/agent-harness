@@ -274,3 +274,6 @@ written), a carried next step and a no-rewrite readmission (no close, no write).
 Acceptance: 20/20 passed. Not fixed, outside this Spec: `check_spec_tests`
 refuses the readmission of every open Spec whose derived Owned paths list a
 `tests/` file, this one included.
+
+Reconciliation 73cdf5c83fae4eb97f3d312cd2d1934684d4639f t-ah-20261107-025822 DONE: Landed PR #37 for 025822-1 at 2bcdc582e3ebd901316f712a1728ceeaf9f25643
+
