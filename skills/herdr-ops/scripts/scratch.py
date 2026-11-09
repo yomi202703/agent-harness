@@ -16,14 +16,22 @@ Two ways a run's scratch goes (d-ah-20261013-205244):
   read, which is when cleanup.py stamped `cleaned_at` on its ledger: the
   delegating agent closes a run's tabs once it has read the reports.
   cleanup.py runs the sweep itself after closing a run under the runs root.
+  The sweep also retries lane runs: a run tied only to lanes whose registry
+  rows are closed, whose scratch close_lane.py kept (herdr unreachable, a live
+  worker or an open question at close time), is cleaned once it is no longer
+  live and has no open question: its idle worker tabs are closed, then its
+  scratch is removed, with `lane`'s keep rules for records. Such runs are
+  found under the runs root and in the lane indexes of each repository given
+  (`--repo`; cleanup.py passes the repositories of the run it closed). A run tied to a lane still open, or to a
+  lane the registry does not list, is never touched by the sweep.
 
 Scratch is everything under the run directory that is not a record, plus each
 path a worker declared, one per line, in `<report>.scratch`, when that path
 lies inside a temporary directory (/tmp or the system's). Records are kept in
 every case: the run directory's own files (ledger, events, trace, wait state,
 answers, locks) and each attempt's report, status and trace files. A run with a live
-worker or an open question is never touched by either way; anything this
-cannot read about a run counts as a reason to keep it.
+worker is never touched by either way, nor is a run with an open question by
+the sweep; anything this cannot read about a run counts as a reason to keep it.
 """
 from __future__ import annotations
 
@@ -264,14 +272,19 @@ def settle(ledger_path: str, live, done: list[dict], kept: list[dict], questions
     (kept if reason else done).append({**entry, **({"reason": reason} if reason else {})})
 
 
+def closer(tabs: Tabs):
+    """The liveness check of a closed lane's run: close its idle tabs, name any still live."""
+    def close(ledger: dict, entry: dict) -> str | None:
+        entry["closed"], reason = close_tabs(ledger, tabs)
+        return reason
+    return close
+
+
 def close_lane_runs(repo: Path, lane: str, check_only: bool = False) -> dict:
     tabs = Tabs()
     cleaned: list[dict] = []
     kept: list[dict] = []
-
-    def close(ledger: dict, entry: dict) -> str | None:
-        entry["closed"], reason = close_tabs(ledger, tabs)
-        return reason
+    close = closer(tabs)
 
     for ledger_path in lane_ledgers(repo, lane):
         try:
@@ -314,27 +327,81 @@ def age_s(stamp: str, now: _dt.datetime) -> float:
     return (now - _dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))).total_seconds()
 
 
-def sweep(root: str | Path, now: _dt.datetime | None = None) -> dict:
+def lanes_closed(lanes: list[dict], registries: dict[str, list[dict]]) -> bool:
+    """Whether every lane is listed in its repository's registry and closed there.
+
+    A lane with any open row, or with no row, is not closed; a registry that
+    cannot be read raises, so the run is kept and named.
+    """
+    for lane in lanes:
+        repo = str(lane["repo"])
+        if repo not in registries:
+            text = (Path(repo) / W.FARM_REGISTRY).read_text(encoding="utf-8")
+            rows = [json.loads(line) for line in text.splitlines() if line.strip()]
+            if not all(isinstance(r, dict) for r in rows):
+                raise ValueError(f"{repo}: {W.FARM_REGISTRY} holds a line that is not an object")
+            registries[repo] = rows
+        rows = [r for r in registries[repo] if r.get("lane") == lane["name"]]
+        if not rows or not all(r.get("closed_at") for r in rows):
+            return False
+    return True
+
+
+def indexed_ledgers(repos, kept: list[dict]) -> list[str]:
+    """Every ledger listed in the lane indexes of these repositories; an unreadable index is named in `kept`."""
+    found: list[str] = []
+    for repo in dict.fromkeys(str(r) for r in repos):
+        try:
+            index = W.common_dir(repo) / LANE_INDEX
+        except (W.WorktreeError, OSError) as exc:
+            kept.append({"run": repo, "reason": f"unreadable: {exc}"})
+            continue
+        if index.is_dir():
+            for path in sorted(index.glob("*.txt")):
+                try:
+                    found.extend(line for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+                except (OSError, ValueError) as exc:
+                    kept.append({"run": str(path), "reason": f"unreadable: {exc}"})
+    return found
+
+
+def sweep(root: str | Path, now: _dt.datetime | None = None, repos=()) -> dict:
     now = now or _dt.datetime.now(_dt.timezone.utc)
     tabs = Tabs()
     swept: list[dict] = []
     kept: list[dict] = []
+    registries: dict[str, list[dict]] = {}
+    close = closer(tabs)
 
     def live(ledger: dict, entry: dict) -> str | None:
         found = [t for t in run_tabs(ledger) if t in tabs.of(ledger.get("workspace"))]
         return f"worker tab(s) still open: {', '.join(found)}" if found else None
 
-    for run_dir in sorted(p for p in Path(root).iterdir() if p.is_dir() and not p.is_symlink()):
+    root = Path(root)
+    candidates: list[tuple[Path, str | None, bool]] = []
+    if root.is_dir():
+        candidates += [(p, None, True) for p in sorted(root.iterdir()) if p.is_dir() and not p.is_symlink()]
+    candidates += [(R.run_dir(path), path, False) for path in indexed_ledgers(repos, kept)]
+    seen: set[str] = set()
+    for run_dir, ledger_path, under_root in candidates:
         try:
-            ledger_path = run_ledger(run_dir)
-            ledger = C.load_ledger(ledger_path) if ledger_path else None
-            due = (R.is_ledger(ledger) and not lanes_of(ledger) and not ledger.get("scratch_removed_at")
-                   and ledger.get("cleaned_at") and age_s(ledger["cleaned_at"], now) >= SWEEP_AGE_S)
-        except (OSError, ValueError, TypeError) as exc:
+            ledger_path = ledger_path or run_ledger(run_dir)
+            if ledger_path is None or os.path.realpath(ledger_path) in seen:
+                continue
+            seen.add(os.path.realpath(ledger_path))
+            ledger = C.load_ledger(ledger_path)
+            if not R.is_ledger(ledger) or ledger.get("scratch_removed_at"):
+                continue
+            lanes = lanes_of(ledger)
+            if lanes:
+                # A closed lane's kept run is retried at any age; an open question still keeps it.
+                if lanes_closed(lanes, registries):
+                    settle(ledger_path, close, swept, kept)
+                continue
+            if under_root and ledger.get("cleaned_at") and age_s(ledger["cleaned_at"], now) >= SWEEP_AGE_S:
+                settle(ledger_path, live, swept, kept)
+        except (OSError, ValueError, TypeError, KeyError) as exc:
             kept.append({"run": str(run_dir), "reason": f"unreadable: {exc}"})
-            continue
-        if due:
-            settle(ledger_path, live, swept, kept)
     return {"swept": swept, "kept": kept}
 
 
@@ -346,11 +413,14 @@ def main(argv: list[str] | None = None) -> None:
     lane.add_argument("--repo", required=True)
     lane.add_argument("--check-only", action="store_true",
                       help="report working worker tabs without closing tabs or removing scratch")
-    sub.add_parser("sweep", help=f"remove runs tied to no lane {SWEEP_AGE_S // 86400} days after cleanup")
+    sweep_cmd = sub.add_parser("sweep", help=(f"remove runs tied to no lane {SWEEP_AGE_S // 86400} days after "
+                                              "cleanup, and retry closed lanes' kept runs"))
+    sweep_cmd.add_argument("--repo", action="append", default=[],
+                           help="also retry the closed lanes' runs listed in this repository's lane indexes")
     args = parser.parse_args(argv)
     if args.mode == "sweep":
         C.require_herdr_env()
-        result = sweep(C.runs_root())
+        result = sweep(C.runs_root(), repos=args.repo)
     else:
         if args.check_only:
             # Even tab-list tracing must leave the inspected runs untouched.
