@@ -392,12 +392,16 @@ class Supervisor:
             known = table.get(prior.get('pid'))
             if known and known.get('start') == prior.get('start'):
                 process = known
-        if message.get('token') and not process:
+        token = message.get('token')
+        if token and (self.s['launches'].get(token) or {}).get('session') == key:
+            # The pane shell keeps the exported token: a resume of the session it
+            # was joined to is an ordinary registration, not a second join.
+            token = None
+        if token and not process:
             raise ValueError('launch registration awaits a verified runtime binding')
         if prior.get('observed_at', 0) > message.get('observed_at', self.clock()):
             return {'ignored': 'old registration'}
         current = dict(prior, key=key, runtime=runtime, native=message['session_id'])
-        token = message.get('token')
         if token:
             launch = self.s['launches'].get(token)
             if not launch or launch.get('session') or not process:
