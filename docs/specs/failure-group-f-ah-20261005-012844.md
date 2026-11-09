@@ -156,3 +156,20 @@
 
 ## Execution notes
 
+
+- 2026-11-09, lane 175748-1. Group: `f-ah-20261005-012844` alone; no other
+  record was listed, so no link was appended and none was reopened.
+- Reproduced on codex-cli 0.167.0: a session opened with `-C opened` and
+  resumed with `codex exec resume <id>` from `launched` recorded
+  `turn_context.cwd` = `launched` for the resumed turn (both turns failed on
+  the account's usage limit; the turn context is written before the model
+  call).
+- Cause: `exec resume` takes no `-C` and runs in the process cwd; before
+  733f08d6a the client only built argv and left the process cwd to the caller.
+  `run_exec()` now starts the process in the resolved `cwd`.
+- Check: `skills/codex-ops/scripts/tests/test_resume_cwd.py::test_resume_starts_process_in_caller_cwd`
+  (commit 51a48f3fc); red at 421b1c03e (no `run_exec`) and at HEAD with the
+  runner's cwd mutated to `os.getcwd()`; green at 51a48f3fc.
+- `python3 scripts/try_failure.py f-ah-20261005-012844` recorded `fix` proof;
+  the record is `enforced` (commit cc72fafd7). `check_failure_records.py`:
+  FAILURES-OK.
