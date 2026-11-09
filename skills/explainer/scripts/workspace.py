@@ -80,11 +80,12 @@ def load(project: Project, *, export_dsl: bool = True) -> Model:
         if not board:
             m.errors.append(f"{name}: no board view (a view whose key starts with board, showing every part and line)")
             continue
-        b = m.views[board[0]]
-        miss = [k for k, e in m.elements.items() if e["model"] == name and k not in b["elements"]]
-        miss += [k for k, r in m.relations.items() if r["model"] == name and k not in b["relations"]]
-        if miss:
-            m.errors.append(f"{name}: the model has parts or lines the board {board[0]} does not show: {miss}")
+        for key in board:
+            b = m.views[key]
+            miss = [k for k, e in m.elements.items() if e["model"] == name and k not in b["elements"]]
+            miss += [k for k, r in m.relations.items() if r["model"] == name and k not in b["relations"]]
+            if miss:
+                m.errors.append(f"{name}: the model has parts or lines the board {key} does not show: {miss}")
     return m
 
 
