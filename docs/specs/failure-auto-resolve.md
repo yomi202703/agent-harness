@@ -283,3 +283,6 @@ Implemented in lane 161110-1 (worker c29c5ac7):
 - Round 9: only `open` worker rows count toward the two at work; a worker waiting on its LANDING merge or blocked on an escalation keeps its records but not a slot. A `tried.before` hooks.toml is rendered by the current renderer; the reference says so.
 - Round 14: a parked worker that pass_once sends back to work counts as at work in the same pass's failure_workers, so its free slot is not also given to a new group.
 - Owner notice for a reopened `enforced` record (Finished 4) goes through the worker's report and Execution notes, which its PR carries; no new notice channel was added.
+
+Reconciliation cbb2e1f600e7ae6ace1d16ffa24985763501ac1d t-ah-20261029-161110 DONE: Landed PR #27 for 161110-1 at eb8bc3592df5837fc49c9e965171b62b16ed7988
+
