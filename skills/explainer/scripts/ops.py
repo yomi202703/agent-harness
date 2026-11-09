@@ -49,7 +49,13 @@ def claim_add(project: Project, items: dict | list[dict]) -> list[str]:
         if st.errors:
             return st.errors
         claims, new, errs = list(st.claims), [], []
-        for c in items:
+        for n, c in enumerate(items, 1):
+            if not isinstance(c, dict):
+                errs.append(f"claim input {n}: not a JSON object")
+                continue
+            if "id" in c and not (isinstance(c["id"], str) and ledger.ID.fullmatch(c["id"])):
+                errs.append(f"claim input {n}: id {c['id']!r} does not match {ledger.ID.pattern}")
+                continue
             c = {"id": c.get("id") or ledger.next_id(claims), **{k: v for k, v in c.items() if k != "id"}}
             same = next((x for x in claims if x["id"] == c["id"]), None)
             if same is not None:
