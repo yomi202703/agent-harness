@@ -934,7 +934,7 @@ class Supervisor:
             return 'old_binding'
         return None
 
-    def settle_without_read(self, attempt_id):
+    def settle_phase(self, attempt_id):
         attempt = self.s['attempts'][attempt_id]
         phase = self.settled_phase(attempt)
         if phase:
@@ -945,17 +945,24 @@ class Supervisor:
             self.registry.save()
         return bool(phase)
 
+    def settle_without_read(self, attempt_id):
+        attempt = self.s['attempts'][attempt_id]
+        if self.settle_phase(attempt_id):
+            return True
+        if self.s['deliveries'][attempt['delivery']].get('active') != attempt['id']:
+            # Only the hand-off holding the slot settles it, after a usage
+            # read (items 9, 10). A backup (a separate attempt, item 8) or a
+            # routine attempt superseded after recovery never takes the slot,
+            # uses up item 9's one repeat or reads usage.
+            attempt.update(phase='ended_without_show')
+            self.registry.save()
+            return True
+        return False
+
     def finish_without_show(self, attempt_id, read):
         attempt = self.s['attempts'][attempt_id]
         delivery = self.s['deliveries'][attempt['delivery']]
         if self.settle_without_read(attempt_id):
-            return
-        if delivery.get('active') != attempt['id']:
-            # Only the hand-off holding the slot settles it. A backup (a
-            # separate attempt, item 8) or a routine attempt superseded after
-            # recovery never takes the slot or uses up item 9's one repeat.
-            attempt.update(phase='ended_without_show')
-            self.registry.save()
             return
         reset = self.usage(self.s['sessions'][attempt['session']]['runtime'], read)
         if reset is not None:
