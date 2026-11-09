@@ -2206,7 +2206,7 @@ def spec_title(root: Path, path: str) -> str:
 
 
 def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
-          after=(), investigation=None, hold=False, idea_row=None):
+          after=(), investigation=None, hold=False, idea_row=None, actor="owner"):
     """Register an owner-adopted spec; no review or Design prerequisite.
 
     With idea_row, the adopted Spec goes to that idea row, which becomes open
@@ -2364,13 +2364,15 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         directory.mkdir(parents=True, exist_ok=True)
         digest = hashlib.sha256(spec.text.encode()).hexdigest()
         clean = lambda s: " ".join(s.splitlines())
-        body = (f"- question: Which implementation specification did the owner adopt?\n"
+        # actor is who reached the adoption (governance-decisions.md); a
+        # controller-generated Spec is adopted under the owner's standing words.
+        body = (f"- question: Which implementation specification did the {actor} adopt?\n"
                 f"- choice: Adopt {path} as the implementation authority; SHA-256 {digest}.\n"
                 f"- rejected:\n  - UNKNOWN: no rejected alternative was supplied.\n"
-                f"- unknown-then: UNKNOWN: no further uncertainty was supplied with the owner's adoption.\n"
+                f"- unknown-then: UNKNOWN: no further uncertainty was supplied with the {actor}'s adoption.\n"
                 f"- retrigger: The owner changes the adopted purpose or requirements.\n"
                 f"- confirmation: `python3 scripts/todo_v3.py validate`\n"
-                f"- provenance: date={datetime.now():%Y-%m-%d}; actor=owner; model={clean(model)}; "
+                f"- provenance: date={datetime.now():%Y-%m-%d}; actor={actor}; model={clean(model)}; "
                 f"basis={clean(owner_words)}; note={clean(why)}; kind=spec\n")
         # The ledger's own namespace, as new_decision reads it, never a fixed one.
         prefix = new_decision.infer_prefix(directory, "d")
