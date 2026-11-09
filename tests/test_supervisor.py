@@ -935,3 +935,26 @@ def test_supervisor_opens_no_transcript_and_probes_no_network(engine, tmp_path, 
     assert engine.s['deliveries'][a['delivery']]['confirmed']
     assert not connected
     assert str(transcript) not in opened and not transcript.exists()
+
+
+def test_session_start_stamped_before_a_herdr_fetch_still_joins_its_launch(engine):
+    # protected: a herdr fetch that finds a launched session first must not
+    # make its own SessionStart registration look old (item 3).
+    opener = session(engine)
+    token = engine.handle(dict(op='launch', record=dict(name='child')), 12)['token']
+    engine.handle(dict(op='launch_target', token=token, target=dict(pane='new-pane', tab='tab')), 12)
+    engine.test_table[30] = dict(pid=30, parent=1, start='new', name='claude')
+    hook_stamp = engine.test_clock()
+    engine.test_clock.advance(0.2)
+    resident = S.Resident(engine, {})
+    async def snapshot():
+        return [dict(agent='agent-new', pane='new-pane', runtime='claude', native='new',
+                     status='idle', ready=True, pid=30, start='new')]
+    resident.snapshot = snapshot
+    asyncio.run(resident.fetch())
+    result = engine.handle(dict(op='register', runtime='claude', session_id='new', token=token,
+                                pane='new-pane', observed_at=hook_stamp, event_id='launch-1'), 30)
+    assert 'ignored' not in result
+    observe(engine, 'claude:new', 'idle')
+    assert engine.s['sessions']['claude:new'].get('opener') == opener
+    assert engine.s['launches'][token].get('session') == 'claude:new'

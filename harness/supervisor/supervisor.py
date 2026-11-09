@@ -409,7 +409,10 @@ class Supervisor:
             token = None
         if token and not process:
             raise ValueError('launch registration awaits a verified runtime binding')
-        if prior.get('observed_at', 0) > message.get('observed_at', self.clock()):
+        stamp = message.get('observed_at', self.clock())
+        # Ordered against earlier registrations only: a herdr fetch that found
+        # the session first never makes its own SessionStart old (item 3).
+        if prior.get('registered_at', 0) > stamp:
             return {'ignored': 'old registration'}
         current = dict(prior, key=key, runtime=runtime, native=message['session_id'])
         if token:
@@ -440,7 +443,7 @@ class Supervisor:
         else:
             current.update(identity='identity_pending', liveness='unknown', response='unknown')
         current.update(repository=message.get('repository', prior.get('repository')),
-                       observed_at=message.get('observed_at', self.clock()), source=message.get('source', 'SessionStart'))
+                       observed_at=stamp, registered_at=stamp, source=message.get('source', 'SessionStart'))
         if message.get('pane'):
             current['pane'] = message['pane']
         self.s['sessions'][key] = current
