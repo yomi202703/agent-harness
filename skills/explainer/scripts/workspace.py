@@ -104,6 +104,8 @@ def read(m: Model, ws: dict, name: str) -> None:
                                  "parent": parent, "model": name}
             by_id[e["id"]] = ident
             flat.append((e, ident))
+        else:
+            m.errors.append(f"{name}: part {e.get('name', '')!r} has no DSL identifier; assign it one in the DSL")
         for key in CHILDREN:
             for c in e.get(key, ()):
                 walk(c, ident or parent)
