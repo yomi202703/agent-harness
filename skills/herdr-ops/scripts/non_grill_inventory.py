@@ -28,6 +28,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[3]
 # The adopted Spec names nine; investigate landed later (f-ah-20261025-175120).
 # The owner removed work-report on 2026-11-03.
+# explainer was added by docs/specs/explainer-skill.md.
 SPEC_SKILLS = (
     "adopt", "chatgpt-app", "codex-ops", "deadcode", "explainer", "herdr-ops",
     "investigate", "leak-check", "opencode-ops", "xlsx-router",
