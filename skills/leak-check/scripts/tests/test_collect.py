@@ -217,6 +217,27 @@ def test_the_appended_line_passes_the_hubs_own_scanner(fleet, tmp_path):
     assert scan_file(hub2 / "docs" / "failures" / "collected.jsonl", cwd=clean, env=home_env).returncode == 0
 
 
+def test_review_and_reject_events_pass_the_hubs_own_scanner(fleet):
+    """f-ah-20261005-015947: a review or reject answer's own text reaches the
+    hub log too, so the line passes the hub's scanner before it is appended.
+    Asserted on plain values, so a red run prints no home path."""
+    clean, _, hub = fleet
+    log = hub / "docs" / "failures" / "collected.jsonl"
+    assert collect(hub, clean).returncode == 0
+    assert run(hub, "digest").returncode == 0
+    before = log.read_text()
+    # Built at runtime so this file carries no home path itself.
+    leaky_reason = "the same failure as the record kept in /Users/" + "fixtureowner" + "/Projects/other"
+    refused = run(hub, "reject", "f-ah-20261004-000001", "--reason", leaky_reason).returncode
+    assert refused != 0, "reject appended an event whose reason carries a home path"
+    assert log.read_text() == before
+    ok = run(hub, "reject", "f-ah-20261004-000001", "--reason", "the same failure as the record kept elsewhere")
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    assert events(hub)[-1]["state"] == "rejected"
+    assert scan_file(log, cwd=clean).returncode == 0
+    print("protected f-ah-20261005-015947: read docs/failures/failures.jsonl id f-ah-20261005-015947 for the reason")
+
+
 def test_gate_counts_committed_records_across_repositories(fleet):
     clean, leaky, hub = fleet
     repos = f"{clean},{leaky}"
