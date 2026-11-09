@@ -148,3 +148,6 @@
 
 ## Execution notes
 
+- 2026-11-09, lane 175802-1: the group is the one record `f-ah-20261005-013018`; no other record was listed, so no link was appended and `docs/failures/relations.jsonl` was not created. No record was reopened.
+- Reproduced on codex 0.167.0 with `codex debug prompt-input` (offline, no model call): the default home listed 8 skills; the same home without `config.toml` (what `--ignore-user-config` does; the flag itself is `exec`-only) listed 12, adding imagegen, openai-docs, skill-creator and skill-installer; `--disable plugins --disable apps` listed the same 8 as the default.
+- Check: `skills/codex-ops/scripts/tests/test_f_ah_20261005_013018.py` (`fix`): every `exec_argv` (each access, fresh and resumed) and `tui_args` carries no `--ignore-user-config`, every exec argv carries `--disable plugins --disable apps`, and `auth_env` keeps the given home. Red with `exec_argv` mutated to pass the flag; red at `421b1c03e` on the missing `--disable plugins --disable apps` (the guard builds through that commit's `exec_command`; round 1's red there was only a missing `ACCESS` name); green at `266c4815c`. The construction fix is `TOOL_ARGS` from `733f08d6a` (d-ah-20261005-000855); no source change was needed. `try_failure.py f-ah-20261005-013018` recorded it `enforced`; `check_failure_records.py` passes.
