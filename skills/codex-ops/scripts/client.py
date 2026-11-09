@@ -476,9 +476,6 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
         raise CodexOpsError("argument", "the prompt is empty")
     if not cwd or not Path(cwd).is_dir():
         raise CodexOpsError("argument", f"cwd must be an existing directory, got {cwd!r}")
-    # Absolute, because the process also starts in cwd: a relative -C would
-    # resolve a second time from there.
-    cwd = Path(cwd).resolve()
     if resume is not None and not str(resume).strip():
         raise CodexOpsError("argument", "resume is an empty thread id")
     for name, p in (("schema_path", schema_path), ("last_message_path", last_message_path)):
