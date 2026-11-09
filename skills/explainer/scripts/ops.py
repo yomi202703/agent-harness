@@ -336,13 +336,15 @@ def layout_remove(project: Project, fid: str) -> list[str]:
 
 # ---------- configuration
 def mechanical_errors(project: Project) -> list[str]:
-    """Every failure of the project, under its current configuration, that needs no model judgment."""
+    """Every failure of the project, under its current configuration, that needs no model judgment.
+
+    A figure with no layout yet is not one: layouts come after pages (Spec item 12), and check refuses it."""
     errs = config_errors(project.config)
     if errs:
         return errs
     st = state(project)
-    errs = [*st.errors, *ledger.ledger_errors(project, st.claims, st.model)]
-    ctx = st.ctx(project, full=True)
+    errs = [*st.model.errors, *st.errors, *ledger.ledger_errors(project, st.claims, st.model)]
+    ctx = st.ctx(project)
     for p in st.pages:
         errs += compose.page_errors(p, ctx)
     errs += [e for lay in st.layouts.values() for e in drawio_figs.layout_errors(project, lay, st.model, ctx.claims, ctx.nouns)]
