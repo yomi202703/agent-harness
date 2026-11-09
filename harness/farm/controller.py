@@ -616,12 +616,8 @@ class Controller:
             elif self.actionable(state) and self.idle(lane):
                 self.resumed.add(state.get("row"))
                 detach(self.root, "drive", lane)
-        try:
-            self.failure_workers()
-        except (V.V3Error, OSError, ValueError) as exc:
-            # Unreadable failure records must not stop the lanes below.
-            logging.exception("failure workers not started")
-            self.escalate_once(["failure-workers", str(exc)], str(exc), {"refusal": str(exc)})
+        # New failure-group workers are paused until the records are sorted
+        # by whether removing a mechanism removes the failure (d-ah-20261109-183525).
         seen = set()
         while True:
             row = next((r for r in V.ready_rows(self.root)
