@@ -18,11 +18,11 @@ Two ways a run's scratch goes (d-ah-20261013-205244):
   cleanup.py runs the sweep itself after closing a run under the runs root.
   The sweep also retries lane runs: a run tied only to lanes whose registry
   rows are closed, whose scratch close_lane.py kept (herdr unreachable, a live
-  worker at close time), is settled as `lane` settles it: its idle worker tabs
-  are closed, then its scratch is removed, and an unanswered question no
-  longer keeps it. Such runs are found under the runs root and in the lane
-  indexes of each repository given (`--repo`; cleanup.py passes the
-  repositories of the run it closed). A run tied to a lane still open, or to a
+  worker or an open question at close time), is cleaned once it is no longer
+  live and has no open question: its idle worker tabs are closed, then its
+  scratch is removed, with `lane`'s keep rules for records. Such runs are
+  found under the runs root and in the lane indexes of each repository given
+  (`--repo`; cleanup.py passes the repositories of the run it closed). A run tied to a lane still open, or to a
   lane the registry does not list, is never touched by the sweep.
 
 Scratch is everything under the run directory that is not a record, plus each
@@ -30,9 +30,8 @@ path a worker declared, one per line, in `<report>.scratch`, when that path
 lies inside a temporary directory (/tmp or the system's). Records are kept in
 every case: the run directory's own files (ledger, events, trace, wait state,
 answers, locks) and each attempt's report, status and trace files. A run with a live
-worker is never touched by either way, nor is a run with an open question
-unless its lanes are closed; anything this cannot read about a run counts as a
-reason to keep it.
+worker is never touched by either way, nor is a run with an open question by
+the sweep; anything this cannot read about a run counts as a reason to keep it.
 """
 from __future__ import annotations
 
@@ -338,7 +337,10 @@ def lanes_closed(lanes: list[dict], registries: dict[str, list[dict]]) -> bool:
         repo = str(lane["repo"])
         if repo not in registries:
             text = (Path(repo) / W.FARM_REGISTRY).read_text(encoding="utf-8")
-            registries[repo] = [json.loads(line) for line in text.splitlines() if line.strip()]
+            rows = [json.loads(line) for line in text.splitlines() if line.strip()]
+            if not all(isinstance(r, dict) for r in rows):
+                raise ValueError(f"{repo}: {W.FARM_REGISTRY} holds a line that is not an object")
+            registries[repo] = rows
         rows = [r for r in registries[repo] if r.get("lane") == lane["name"]]
         if not rows or not all(r.get("closed_at") for r in rows):
             return False
@@ -392,9 +394,9 @@ def sweep(root: str | Path, now: _dt.datetime | None = None, repos=()) -> dict:
                 continue
             lanes = lanes_of(ledger)
             if lanes:
-                # A closed lane's run is settled as close_lane settles it, at any age.
+                # A closed lane's kept run is retried at any age; an open question still keeps it.
                 if lanes_closed(lanes, registries):
-                    settle(ledger_path, close, swept, kept, questions=False)
+                    settle(ledger_path, close, swept, kept)
                 continue
             if under_root and ledger.get("cleaned_at") and age_s(ledger["cleaned_at"], now) >= SWEEP_AGE_S:
                 settle(ledger_path, live, swept, kept)
