@@ -623,6 +623,9 @@ class Supervisor:
         running = waiter_running(self.directory, session['key'])
         previous = session.get('waiter')
         session['waiter'] = running
+        if running and session.get('cannot_wake') == 'waiter not running':
+            # The waiter state is read from its lock, never kept from an older read (item 11).
+            session.pop('cannot_wake')
         if session.get('response') == 'waiting':
             self.fault(session['key'], 'waiter', None if running else 'waiting session has no waiter lock')
             if not running:
