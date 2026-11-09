@@ -167,15 +167,9 @@ def shared(value):
 def failure_group_spec(group: list[str], records: dict) -> str:
     """The generated Spec of one candidate same-failure group's worker."""
     first = next(i for i in group if records[i]["status"] == "recorded")
-    import check_spec_tests
 
     def quoted(text):
-        # A record may name a test file or runner, which no Spec may
-        # (d-ah-20261108-054540); the worker reads the record itself.
-        text = " ".join(text.split())
-        for pattern, _ in check_spec_tests.PATTERNS[1:]:
-            text = pattern.sub("(a test)", text)
-        return text
+        return " ".join(text.split())
     listing = "\n".join(
         f"  - `{i}` ({records[i]['status']}): " + quoted(records[i]["premise"])
         + "\n    Source: " + quoted(records[i]["source"]) for i in group)
