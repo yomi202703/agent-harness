@@ -24,7 +24,7 @@ import tempfile
 INSTALL = Path(__file__).resolve().parents[1]
 CONFIG = '.agent-harness.json'
 ZERO = '0' * 40
-HOOKS = ('pre-commit', 'pre-push')
+HOOKS = ('pre-commit', 'pre-push', 'reference-transaction')
 
 
 class PolicyError(ValueError):
@@ -345,7 +345,73 @@ def install(root):
     return wiring(root)
 
 
+def pruned(root, ref, current):
+    """Whether this deletion is `git pack-refs` removing the loose copy of a ref
+    it has just packed at the same value.
+
+    The pruning runs after the packed-refs file is committed and unlocked, and
+    skips the packed-refs transaction; a real deletion of a packed ref locks
+    packed-refs first, so the lock is there while it is judged.
+    """
+    common = common_dir(root)
+    if (common / 'packed-refs.lock').exists() or not (common / 'packed-refs').is_file():
+        return False
+    for line in (common / 'packed-refs').read_text(errors='replace').splitlines():
+        fields = line.split()
+        if len(fields) == 2 and fields[1] == ref:
+            return fields[0] == current
+    return False
+
+
+def main_moves(root, config, text):
+    """Refuse any move of local main other than a fast-forward to GitHub's main.
+
+    Judged in the `prepared` state, after git has locked the refs. The current
+    value is read here rather than taken from the old value git passes, which is
+    all zeroes for `git update-ref` without an old value, `git branch -f` and a
+    creation alike (githooks). A no-op update (`git pack-refs`) moves nothing.
+    """
+    main = 'refs/heads/' + config['main_branch']
+    remote = f"refs/remotes/{config['remote']}/{config['main_branch']}"
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) != 3:
+            raise PolicyError('invalid reference transaction')
+        old, new, ref = fields
+        if ref != main:
+            continue
+        found = git(root, 'rev-parse', '-q', '--verify', main + '^{commit}', check=False)
+        current = found.stdout.decode().strip() if found.returncode == 0 else None
+        if new == ZERO:
+            if current is not None and old == current and pruned(root, main, current):
+                continue
+            raise PolicyError(f"deleting local {config['main_branch']} is refused")
+        if current == new:
+            continue
+        tip = git(root, 'rev-parse', '-q', '--verify', remote + '^{commit}', check=False)
+        upstream = tip.stdout.decode().strip() if tip.returncode == 0 else None
+        if (upstream is not None
+                and (current is None or not git(root, 'merge-base', '--is-ancestor', current, new,
+                                                check=False).returncode)
+                and not git(root, 'merge-base', '--is-ancestor', new, upstream, check=False).returncode):
+            continue
+        raise PolicyError(
+            f"local {config['main_branch']} moves only by a fast-forward to {remote}; "
+            f"this update of {config['main_branch']} is refused (commit on a branch and open a PR)")
+
+
 def hook(root, event, arguments):
+    if event == 'reference-transaction':
+        # The shell wrapper passes only the `prepared` state; the others are
+        # not judged, since git ignores their exit status.
+        updates = sys.stdin.read()
+        if (arguments[:1] == ['prepared']
+                and any(len(l.split()) == 3 and l.split()[2].startswith('refs/heads/')
+                        for l in updates.splitlines())):
+            config = settings(root)
+            if config:
+                main_moves(root, config, updates)
+        return
     config = settings(root)
     if event == 'pre-commit':
         leak = INSTALL / 'skills/leak-check/hooks/pre-commit'
@@ -369,11 +435,23 @@ def hook(root, event, arguments):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path.cwd())
-    parser.add_argument('action', choices=['pre-commit', 'pre-push', 'install', 'hooks', 'scan-publication', 'begin-publication',
+    parser.add_argument('action', choices=['pre-commit', 'pre-push', 'reference-transaction', 'install', 'hooks', 'scan-publication', 'begin-publication',
                                           'confirm-publication'])
     parser.add_argument('arguments', nargs='*')
     args = parser.parse_args(argv)
     try:
+        if args.action == 'reference-transaction' and os.environ.get('GIT_DIR'):
+            # git clone runs this hook from the caller's directory with GIT_DIR
+            # naming the new repository. Judge the repository whose refs move,
+            # not one the caller happens to stand in.
+            own = subprocess.run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+                                 cwd=args.root, capture_output=True)
+            here = git(args.root, 'rev-parse', '--path-format=absolute', '--git-common-dir', check=False)
+            if own.returncode == 0 and (here.returncode or here.stdout.strip() != own.stdout.strip()):
+                common = Path(own.stdout.decode().strip())
+                if common.name != '.git':
+                    return 0  # a bare repository, as below
+                args.root = common.parent
         if (args.action in HOOKS and
                 git(args.root, 'rev-parse', '--is-inside-work-tree', check=False).stdout.strip() != b'true'):
             # Bare repositories (a push target, a bare clone) have no checkout
