@@ -24,16 +24,18 @@ def test_launch_agent_bootstrap_restart_and_audit(tmp_path):
     label = 'local.agent-harness.supervisor-test-' + uuid.uuid4().hex
     template = (ROOT / 'harness/config/agent-supervisor.plist').read_text()
     for key, value in {'@PYTHON@': sys.executable, '@REPO_ROOT@': str(ROOT),
-                       '@STATE_DIR@': str(directory),
                        '@HERDR_SOCKET_PATH@': str(tmp_path / 'no-herdr.sock')}.items():
         template = template.replace(key, value)
     job = plistlib.loads(template.encode())
     assert job['RunAtLoad'] is True
     assert job['KeepAlive'] == {'SuccessfulExit': False}
     job['Label'] = label
-    assert job['ProgramArguments'] == [sys.executable, str(ROOT / 'harness/supervisor/supervisor.py'),
-        '--state-dir', str(directory), 'serve']
+    # No state directory of its own: the resident uses the default the hooks use.
+    assert job['ProgramArguments'] == [sys.executable, str(ROOT / 'harness/supervisor/supervisor.py'), 'serve']
+    assert 'AGENT_SUPERVISOR_STATE_DIR' not in job['EnvironmentVariables']
     job['ProgramArguments'] += ['--config', str(config)]
+    # Isolated from the real store the way the hooks would be, by environment.
+    job['EnvironmentVariables']['AGENT_SUPERVISOR_STATE_DIR'] = str(directory)
     job['EnvironmentVariables']['AGENT_HARNESS_INFRA_STATE_DIR'] = str(tmp_path / 'infrastructure')
     job['StandardOutPath'] = str(tmp_path / 'launchd.stdout')
     job['StandardErrorPath'] = str(tmp_path / 'launchd.stderr')
@@ -41,7 +43,7 @@ def test_launch_agent_bootstrap_restart_and_audit(tmp_path):
     placement.mkdir(parents=True)
     path = placement / (label + '.plist')
     path.write_bytes(plistlib.dumps(job))
-    assert path.parent.name == 'LaunchAgents' and job['ProgramArguments'][3] == str(directory)
+    assert path.parent.name == 'LaunchAgents' and job['EnvironmentVariables']['AGENT_SUPERVISOR_STATE_DIR'] == str(directory)
     domain = f'gui/{os.getuid()}'
     target = domain + '/' + label
     loaded = False

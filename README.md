@@ -194,10 +194,12 @@ the request available for the next input. `working` is wake evidence only;
 it never confirms a request or finishes background work.
 
 The launchd template is `harness/config/agent-supervisor.plist`. From the stable
-checkout, render its `@PYTHON@`, `@REPO_ROOT@` and `@STATE_DIR@` values to absolute
-paths and `@HERDR_SOCKET_PATH@` to the local herdr socket (the `HERDR_SOCKET_PATH`
-of a herdr pane), and place it in `~/Library/LaunchAgents/local.agent-harness.agent-supervisor.plist`.
-Bootstrap that file in `gui/<uid>` after landing. `RunAtLoad` starts it at login;
+checkout, render its `@PYTHON@` and `@REPO_ROOT@` values to absolute paths and
+`@HERDR_SOCKET_PATH@` to the local herdr socket (the `HERDR_SOCKET_PATH` of a
+herdr pane), and place it in `~/Library/LaunchAgents/local.agent-harness.agent-supervisor.plist`.
+The template names no state directory: the resident uses the default one that
+the registration, waiter and backup hooks also use. Bootstrap that file in
+`gui/<uid>` after landing. `RunAtLoad` starts it at login;
 `KeepAlive.SuccessfulExit=false` restarts abnormal exits. The template does not
 install itself. Runtime hooks are installed by the existing harness installer.
 The daemon's optional `serve --config FILE` JSON accepts `settings`

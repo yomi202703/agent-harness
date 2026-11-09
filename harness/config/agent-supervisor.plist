@@ -4,7 +4,7 @@
 <key>Label</key><string>local.agent-harness.agent-supervisor</string>
 <key>ProgramArguments</key><array>
 <string>@PYTHON@</string><string>@REPO_ROOT@/harness/supervisor/supervisor.py</string>
-<string>--state-dir</string><string>@STATE_DIR@</string><string>serve</string>
+<string>serve</string>
 </array>
 <key>RunAtLoad</key><true/>
 <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
