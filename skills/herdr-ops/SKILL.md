@@ -46,9 +46,7 @@ lane closes.
 
 `--write` makes the worker a writer: it runs in a worktree of its own
 (`_worktree.py`), passed in with `--worktree` (a farm lane, which this script
-never cuts), or cut here from HEAD on a `deleg/*` branch only in a repository
-without contracts/lanes.jsonl; in a farm repository `--write` without
-`--worktree` fails with farm_lane_required. The worktree
+never cuts), or cut here from HEAD on a `deleg/*` branch. The worktree
 outlives the tab; cleanup.py never removes it, worktrees.py does. Without
 `--write` the worker is a reader in `--cwd`, and the tree's status is recorded
 so cleanup.py can tell whether it wrote.
