@@ -1746,13 +1746,16 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
         # Copied from the row, like an ESCALATION.
         # A row admitted before runtimes were recorded got its session only
         # from CLAUDE_CODE_SESSION_ID, so its runtime is Claude Code (item 6).
-        origins = {(r.get("runtime") or "claude", r["session"]) if r.get("session") else None
-                   for r in rows if r["id"] in identities}
+        # A legacy row with no session names no origin, so it never conflicts
+        # with the one origin its fellow rows carry.
+        origins = {(r.get("runtime") or "claude", r["session"])
+                   for r in rows if r["id"] in identities and r.get("session")}
         if len(origins) > 1:
             # One request has one destination (agent-supervisor2 items 3 and 6).
             raise V3Error("rows have different origin sessions; register one request per origin")
-        if (origin := next(iter(origins))):
-            item.update(session=origin[1], runtime=origin[0])
+        if origins:
+            runtime, session = next(iter(origins))
+            item.update(session=session, runtime=runtime)
         existing = next((r for r in records if r.get("id") == item["id"]), None)
         if existing and existing.get("status") == "answered":
             return existing
