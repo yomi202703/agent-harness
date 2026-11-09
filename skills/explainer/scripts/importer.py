@@ -294,7 +294,7 @@ class Import:
             out["sections"].append(sec)
         errs = ops.page_write(project, out, new=True)
         if errs:
-            self.note("page", pid, errs, ops.give_ids(out, compose.read_pages(project)[0]))
+            self.note("page", pid, errs, ops.reserve_ids(project, out))
         else:
             self.written["pages"] += 1
 
