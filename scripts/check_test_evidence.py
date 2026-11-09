@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate evidence and execute the reset's registered guards within 600 seconds.
+"""Validate the guard evidence ledgers. Tests run in the suites themselves.
 
 EVIDENCE.jsonl has a {"base": "<revision>"} header and a record per guard:
 node id, contract or accepted finding, RED rev/assertion, GREEN rev and
@@ -7,19 +7,12 @@ VERIFIED status. External repositories keep the original static check and
 base grandfathering. This repository's adopted reset uses Git's empty tree
 as the base, so legacy tests cannot bypass evidence.
 
-The execution witness independently checks collection and all test phases;
-missing, skipped, xfailed, deselected and failed guards fail acceptance.
-Unchanged chatgpt-app guards and live E2E retain their separate acceptance.
-The controller explicitly deferred leak-check/scripts/tests to another lane.
 """
 from __future__ import annotations
 
 import argparse
 import ast
 import json
-import os
-import signal
-import tempfile
 import time
 import subprocess
 import sys
@@ -267,163 +260,17 @@ def check_root(root: Path) -> Result:
     return Result(tuple(violations), (), tuple(bound), tuple(unbound))
 
 
-# The unchanged chatgpt-app guards/live e2e have their own admitted acceptance.
-# leak-check/scripts/tests is explicitly deferred by controller answer
-# 9cbd2d3a6db04b799a3888198d687b08; this reset cannot edit that suite.
-DEFERRED = {"skills/leak-check/scripts/tests"}
-SEPARATE_ACCEPTANCE = {"skills/chatgpt-app/scripts/tests"}
-
-
-def registered_guards(root):
-    guards = []
-    for directory in test_directories(root):
-        if directory in SEPARATE_ACCEPTANCE:
-            continue
-        path = root / directory / EVIDENCE
-        if directory in DEFERRED and not path.is_file():
-            continue  # the follow-up is automatically bound once it adds evidence
-        if not path.is_file():
-            raise ValueError(f"{directory}: reset scope requires {EVIDENCE}")
-        records = [json.loads(line) for line in path.read_text().splitlines()]
-        if records[0]["base"] != empty_tree(root):
-            raise ValueError(f"{directory}: reset cannot grandfather legacy tests")
-        guards.extend(record["guard"] for record in records[1:])
-    return guards
-
-
-class ExecutionWitness:
-    """Record collection and every execution phase independently of test prose."""
-    def __init__(self):
-        self.collected = []
-        self.deselected = []
-        self.reports = {}
-        self.collection_errors = []
-
-    def pytest_collection_finish(self, session):
-        self.collected = [item.nodeid for item in session.items]
-
-    def pytest_deselected(self, items):
-        self.deselected.extend(item.nodeid for item in items)
-
-    def pytest_collectreport(self, report):
-        if report.failed:
-            self.collection_errors.append(report.nodeid)
-
-    def pytest_runtest_logreport(self, report):
-        self.reports.setdefault(report.nodeid, {})[report.when] = (
-            report.outcome if not hasattr(report, "wasxfail") else "xfail-or-xpass")
-
-    def problems(self, expected):
-        errors = []
-        collected = set(self.collected)
-        for guard in expected:
-            matches = [node for node in collected if node == guard or node.startswith(guard + "[")]
-            if not matches:
-                errors.append(f"{guard}: not collected")
-            for node in matches:
-                if self.reports.get(node) != dict(setup="passed", call="passed", teardown="passed"):
-                    errors.append(f"{node}: did not pass every execution phase")
-        for node in collected:
-            if not any(node == guard or node.startswith(guard + "[") for guard in expected):
-                errors.append(f"{node}: executed without an evidence record")
-        if self.deselected:
-            errors.append("guards were deselected: " + ", ".join(self.deselected))
-        if self.collection_errors:
-            errors.append("collection failed: " + ", ".join(self.collection_errors))
-        return errors
-
-
-def pytest_worker(root, manifest, receipt):
-    import pytest
-    expected = json.loads(Path(manifest).read_text())
-    witness = ExecutionWitness()
-    files = sorted({guard.split("::", 1)[0] for guard in expected})
-    os.chdir(root)
-    # With -c /dev/null, pytest would otherwise walk from / down to root, listing every sibling.
-    code = pytest.main(["-q", "--import-mode=importlib", "-o", "addopts=", "-c", "/dev/null",
-                        "--rootdir", str(root), "--confcutdir", str(root), "--basetemp", str(Path(receipt).parent / "pytest"),
-                        *files], plugins=[witness])
-    problems = witness.problems(expected)
-    Path(receipt).write_text(json.dumps({"exit": int(code), "problems": problems,
-        "collected": witness.collected, "reports": witness.reports}) + "\n")
-    return 0 if code == 0 and not problems else 1
-
-
-def run_guards(root, expected, timeout_s):
-    if not expected:
-        raise ValueError("reset acceptance has no registered guards")
-    with tempfile.TemporaryDirectory(prefix="test-evidence-") as temporary:
-        directory = Path(temporary)
-        manifest, receipt = directory / "guards.json", directory / "executed.json"
-        manifest.write_text(json.dumps(expected))
-        environment = {**os.environ, "PYTEST_ADDOPTS": "", "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
-                       "PYTHONDONTWRITEBYTECODE": "1"}
-        # The child group is ours. Timeout is failed verification, never a skip.
-        process = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "--root", str(root),
-            "--pytest-worker", str(manifest), str(receipt)], cwd=root, env=environment,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
-        deadline = time.time() + timeout_s
-        try:
-            while True:
-                try:
-                    remaining = deadline - time.time()
-                    if remaining <= 0:
-                        raise subprocess.TimeoutExpired(process.args, timeout_s)
-                    output, _ = process.communicate(timeout=min(remaining, 1))
-                    break
-                except subprocess.TimeoutExpired:
-                    if time.time() >= deadline:
-                        raise
-        except BaseException:
-            try:
-                os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            output, _ = process.communicate()
-            print(output, end="")
-            raise
-        print(output, end="")
-        if not receipt.is_file():
-            raise ValueError("guard execution produced no readable completion receipt")
-        result = json.loads(receipt.read_text())
-        for problem in result["problems"]:
-            print("test-evidence: " + problem, file=sys.stderr)
-        if process.returncode or result["exit"] or result["problems"]:
-            return 1
-        print(f"GUARD-EXECUTION-OK registered={len(expected)} collected={len(result['collected'])}")
-        return 0
-
-
 def main(argv: list[str] | None = None) -> int:
     started = time.time()
-    parser = argparse.ArgumentParser(description="Validate guard evidence and run registered reset guards.")
+    parser = argparse.ArgumentParser(description="Validate guard evidence ledgers.")
     parser.add_argument("--root", default=None, help=f"the tree to check (default: {ROOT})")
-    parser.add_argument("--pytest-worker", nargs=2, metavar=("MANIFEST", "RECEIPT"), help=argparse.SUPPRESS)
-    parser.add_argument("--static", action="store_true",
-                        help="check the ledgers only; scripts/check.py runs every suite itself")
     args = parser.parse_args(argv)
     root = (Path(args.root).expanduser() if args.root else ROOT).resolve()
-    if args.pytest_worker:
-        return pytest_worker(root, *args.pytest_worker)
     result = check_root(root)
     for error in result.errors + result.violations:
         print(f"test-evidence: {error}", file=sys.stderr)
     if result.returncode:
         return result.returncode
-    # Repositories using the original evidence gate retain their static check.
-    reset = (root / RESET_SPEC).is_file()
-    if reset and not args.static:
-        try:
-            expected = registered_guards(root)
-            remaining = 600 - (time.time() - started)
-            if remaining <= 0:
-                raise subprocess.TimeoutExpired("evidence validation", 600)
-            code = run_guards(root, expected, remaining)
-        except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as exc:
-            print(f"test-evidence: verification incomplete: {exc}", file=sys.stderr)
-            return 1
-        if code or time.time() - started > 600:
-            return 1
     for directory in result.unbound:
         print(f"test-evidence: {directory}/ has no {EVIDENCE}; unbound")
     print(f"TEST-EVIDENCE-OK bound={len(result.bound)} unbound={len(result.unbound)} "

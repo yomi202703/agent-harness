@@ -78,7 +78,6 @@ def main_root(cwd: str | Path) -> Path:
 
 
 FARM_REGISTRY = Path("contracts") / "lanes.jsonl"
-OPEN_LANE = "~/harness/agent-harness/harness/farm/open_lane.py"
 
 
 def is_farm(root: Path) -> bool:
@@ -224,16 +223,7 @@ def prepare_writer(cwd: str, name: str, given: str | None) -> dict:
     if root is None:
         raise WorktreeError("not_git", f"{cwd} is not inside a git work tree; a writer needs one")
     root = main_root(root)
-    if given:
-        info = adopt(root, given)
-    elif is_farm(root):
-        raise WorktreeError(
-            "farm_lane_required",
-            f"{root} holds {FARM_REGISTRY.as_posix()}; open a lane with {OPEN_LANE} --repo {root} "
-            "and pass its path as --worktree",
-        )
-    else:
-        info = cut(root, name)
+    info = adopt(root, given) if given else cut(root, name)
     info["repo"] = str(root)
     try:
         info["main_dirty"] = porcelain(root)

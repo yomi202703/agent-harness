@@ -2,9 +2,8 @@
 
 Every CLI script prints exactly one JSON object on stdout in herdr's own shape:
 `{"id": "herdr-ops:<verb>", "result": {...}}` on exit 0, or
-`{"id": "herdr-ops:<verb>", "error": {"code": ..., "message": ..., "next": ...}}`
-on failure. Errors also print ERROR/NEXT lines on stderr. Exit 2 is usage.
-`next` is the move for that code, from NEXT below.
+`{"id": "herdr-ops:<verb>", "error": {"code": ..., "message": ...}}`
+on failure. Errors also print an ERROR line on stderr. Exit 2 is usage.
 Validated review summaries retain all fields within 4096 bytes; other output
 is capped at 1024 bytes with overflow saved to a detail file. The orchestrator
 reads what to do from the envelope and not from a table in a reference file
@@ -217,113 +216,6 @@ def _output_trace(line: str, exit_code: int, code: str | None = None) -> None:
 
 
 # ---------------------------------------------------------------- output
-#
-# The move for each error code, carried as `next` in the envelope. Each entry
-# stays under 200 characters so output_line never shortens it. A code not
-# listed gets NEXT_DEFAULT; nothing checks that every emitted code has an entry.
-
-NEXT = {
-    "round_busy": "Keep the running round; inspect its record.",
-    "round_unit": "The row names a decision unit that is not in docs/decisions/units: restore the admitted unit, "
-                  "then rerun the round.",
-    "dispatch_conflict": "This dispatch identity was already admitted with other settings: pass the same settings, "
-                         "or a new --task-id or --attempt-number for a new dispatch.",
-    "dispatch_unknown": "The dispatch may have started; never reissue it. Identify the existing worker with "
-                        "pending.py and the ledger, or ask the owner.",
-    "reboot_recovery": "The worker predates a reboot; nothing was sent or started. Restore sessions with herdr --resume, "
-                       "then pass its round --retry to recheck identity.",
-    "report_identity_missing": "Pass --created-file naming the run ledger whose one entry binds this --report and "
-                               "target; completion is read only through that entry.",
-    "attempt_not_found": "Pass an --attempt-id that names exactly one entry of the run ledger; inspect it before closing anything.",
-    "outside_incomplete": "The outside check did not complete; the round stopped without spending it. Pass --retry once to rerun the check on the same commit; a second failure is exhausted and the session handles it.",
-    "outside_unreadable": "The outside check's answer was unreadable; it is never read as no findings. Pass --retry once to rerun the check on the same commit; a second failure is exhausted and the session handles it.",
-    "round_error": "Inspect the round record and ledger before retrying.",
-    "round_usage": "Pass the required round arguments; run round.py --help for the interface.",
-    "bad_env": "Pass --env KEY=VALUE with a valid non-credential key outside HERDR_*.",
-    "env_unconfirmed": "Inspect the new pane and clean up its ledger before retrying spawn.",
-    "agent_name_not_found": "The ledger-bound worker vanished during start. Keep its worktree; round.py permits one counted retry, then the session handles the exhausted row.",
-    "run_identity_mismatch": "This directory belongs to another run. Use the ledger that owns its wait state, or spawn the new run in a separate directory; preserve existing events and locks.",
-    "local_state_failed": "Local run files could not be read or persisted. Preserve ledgers, events, journal and locks; inspect the named file or filesystem failure before retrying; do not acknowledge events.",
-    "ledger_missing": "Pass --created-file naming the existing run ledger; use pending.py to locate it before waiting or acknowledging.",
-    "waiter_exists": "Use pending.py to inspect the run waiter; do not start a second waiter or remove its lock file.",
-    "bad_ack": "Acknowledge only a handled batch through its last_seq; do not acknowledge future events.",
-    "report_in_use": "Use a fresh run ledger or omit --report to allocate a new attempt path.",
-    "question_not_found": "Run pending.py; pass --created-file and the exact question_key for the intended target.",
-    "answer_record_failed": "No prompt was sent. Inspect the named record-write failure and preserve the run state.",
-    "answer_not_found": "Read the durable answer records and pass their stable answer_id with --created-file.",
-    "answer_conflict": "Replay the existing answer with --answer-id; its exact text cannot be changed. Only the owner's own words, passed with --owner-answer, supersede it with a new record.",
-    "answer_not_quoted": "Quote a file tracked at the lane's base commit verbatim. If none answers the question, ask the owner; pass their exact words with --owner-answer.",
-    "quotation_base_unpinned": "No brief sent. Pass --quotation-base with the registered lane base (recorded writer base outside a farm), an ancestor of HEAD; keep that base for every delivery of this attempt.",
-    "not_in_herdr": "Run this from inside a herdr pane (HERDR_ENV=1); nothing here works outside one.",
-    "pin_mismatch": "Stop and report the pin mismatch. Run smoke_live.py --help for the live measurement interface before proposing a pin change.",
-    "server_down": "Tell the owner the herdr server is not running; do not start, stop or reload it yourself.",
-    "socket_error": "Check HERDR_SOCKET_PATH in this pane, then rerun the command that failed; if it still fails, show the owner.",
-    "occupied": "Run cleanup.py --created-file --attempt-id <its attempt_id>; a close_failed TERMINAL_REFUSAL there "
-                "goes to the owner with the tab id. Then spawn once more under another --name.",
-    "timeout": "spawn: cleanup.py --created-file FILE --attempt-id ID, then use the next --attempt-number. wait_report: inspect herdr agent explain TARGET and the saved screen.",
-    "error": "A herdr call failed; read the message. A writer's worktree is kept and named. When a pane exists, show "
-             "the owner herdr agent explain <target>; do not retry blindly.",
-    "git_failed": "Run the git command named in the message from the repository root and read its stderr; fix the "
-                  "repository, not the script.",
-    "worktree_exists": "Run worktrees.py list; close the stale one with worktrees.py close --into <base> (the owner's "
-                       "word when unmerged), or pick another --name.",
-    "bad_name": "Pass --name matching ^[a-z][a-z0-9_-]{0,31}$.",
-    "no_workspace": "Run from a herdr pane (HERDR_WORKSPACE_ID set) or pass --workspace <id>.",
-    "effort_unsupported": "Claude refuses --effort; Codex uses codex-ops' pin. For other kinds pass argv after --. See spawn.py --help.",
-    "model_unsupported": "Claude accepts --model; Codex uses codex-ops' pin. Other kinds take argv after --. See spawn.py --help.",
-    "model_and_argv": "Pass --model/--effort or agent argv after --, not both.",
-    "codex_refused": "codex-ops refused the dispatch; read its message and spawn.py --help. Nothing was created.",
-    "codex_thread_missing": "No prompt was sent. Any keyed answer remains recorded; use the round's "
-                            "persisted stop_state for recovery.",
-    "not_git": "Run from inside a git work tree; writers and worktrees.py need one.",
-    "farm_lane_required": "A writer needs a farm lane: use ~/harness/agent-harness/harness/farm/open_lane.py --repo REPOSITORY, then pass spawn.py --write --worktree LANE.",
-    "bad_worktree": "--worktree must name an existing farm lane worktree; see spawn.py --help.",
-    "worktree_without_write": "Add --write, or drop --worktree: a reader runs in your cwd.",
-    "review_malformed": "Ask the reviewer to rewrite the report in the required shape within 1500 bytes; do not read its raw body.",
-    "report_not_absolute": "Pass --report as an absolute path.",
-    "blocked": "Resolve input or permission externally; never automate approval. Run pending.py to inspect the stopped attempt before resuming; see round.py --help.",
-    "agent_not_ready": "The worker has not reached interactive_ready; wait a few seconds and deliver once more.",
-    "agent_prompt_stalled": "One re-prompt already went; do not send a third. Inspect herdr agent read TARGET --source visible and pending.py before choosing recovery.",
-    "launched_unregistered": "The worker runs this launch but herdr has not named it: wait on its report by "
-                             "pane id; rerunning deliver only observes it again, never relaunches.",
-    "launch_unconfirmed": "The launch was submitted and is never re-sent: wait on its report, inspect the pane "
-                          "with herdr agent read <pane> --source visible, and rerun deliver to observe it again.",
-    "launch_script_exists": "A deferred entry already has its launch script: inspect it and the pane; deliver "
-                            "never overwrites it.",
-    "delivery_unconfirmed": "Inspect the pane and report. A keyed answer remains recorded and can be replayed with --answer-id; use the round's persisted stop_state for recovery.",
-    "needs_decision": "Run pending.py; answer within session authority with deliver.py --resolve-key, then resume wait_report with --status-from STATUS_LINES. See round.py --help for round recovery.",
-    "worker_blocked": "Resolve input or permission externally; never automate approval. Run pending.py, then resume wait_report with --status-from STATUS_LINES; see round.py --help.",
-    "died": "The pane is gone and no sealed report bound to its entry exists: run cleanup.py --created-file, tell "
-            "the owner, and spawn again only on their word.",
-    "protocol_violation": "The worker settled without a sealed report bound to its entry: read herdr agent read "
-                          "<target> --source visible; re-deliver the protocol once, or show the owner.",
-    "unfinished_worker": "Read the worker's wait_any events and its saved screen first; pass --discard-unfinished "
-                         "only to drop its unfinished work.",
-    "close_failed": "Tabs still open. failure_event TERMINAL_REFUSAL: show the owner the ids, no rerun; otherwise "
-                    "run cleanup.py once more, then show the owner any leftover. Never close a tab by id yourself.",
-    "runs_kept": "The lane is closed but the runs named were kept: answer the open question or close the live tab, "
-                 "then run scratch.py lane --lane <lane> --repo <repository> again.",
-    "unmerged": "The branch has commits not in --into. Merging is the owner's act: show them branch, worktree and "
-                "diff stat and stop; --discard only on their word.",
-    "dirty": "The worktree has uncommitted changes: show the owner; never discard them yourself.",
-    "no_branch": "worktrees.py list names the deleg/* branches that exist.",
-    "no_into": "Pass --into <base branch>; HEAD is detached so there is no default.",
-    "not_deleg": "Only deleg/* branches close here; a farm lane closes with "
-                 "~/harness/agent-harness/harness/farm/close_lane.py --repo <repository>.",
-    "smoke_repo_refused": "Use a marked smoke repository clean on main with no deleg/* branches; review the named leftovers with the owner, or choose a new --repo path.",
-    "not_live": "Set HERDR_OPS_LIVE=1 to run the live smoke on purpose; it spends panes.",
-    "pin_failed": "Read pin_check.py's envelope inside the message and follow its next.",
-    "spawn_failed": "The smoke stopped at spawn; that step's envelope is in the message. Fix it before reading "
-                    "further steps.",
-    "spawn_timeout_twice": "spawn timed out in two runs; that step's envelope is in the message. Measure the pane "
-                           "(herdr agent explain) before any retry.",
-    "stale_close_failed": "A previous smoke left tabs: run cleanup.py --created-file on the stale ledger named, "
-                          "then rerun.",
-    "smoke_failed": "A stage count is short of --runs: read summary.json in the run directory and the failing "
-                    "step's stdout.",
-}
-NEXT_DEFAULT = "Read the error message and the failing script's --help for its recovery interface."
-
 
 STDOUT_CAP = 1024
 PROTOCOL_TEMPLATE = (
@@ -599,29 +491,28 @@ def emit_result(verb: str, obj: dict) -> NoReturn:
 
 
 def error_diagnostic(verb: str, error: dict) -> str:
-    """Keep machine stdout intact and put the complete move on two stderr lines.
+    """Keep machine stdout intact and put the error on one stderr line.
 
     Worker messages and exceptions can contain newlines; they must not forge
     additional diagnostics. Return the same text for hook permission reasons.
     """
     message = " ".join(str(error.get("message", "")).splitlines())
-    move = " ".join(str(error.get("next") or NEXT_DEFAULT).splitlines())
-    diagnostic = f"ERROR: herdr-ops:{verb}: {error['code']}: {message}\nNEXT: {move}"
+    diagnostic = f"ERROR: herdr-ops:{verb}: {error['code']}: {message}"
     print(diagnostic, file=sys.stderr, flush=True)
     return diagnostic
 
 
 class ArgumentParser(argparse.ArgumentParser):
-    """Usage errors share the JSON and ERROR/NEXT failure contract."""
+    """Usage errors share the JSON and ERROR failure contract."""
 
     def error(self, message):
         verb = Path(self.prog).stem
-        emit_error(verb, "usage", message, exit_code=2,
-                   extra={"next": f"Run {self.prog} --help for arguments and process guidance."})
+        emit_error(verb, "usage", message, exit_code=2)
 
 
 def emit_error(verb: str, code: str, message: str, exit_code: int = 1, extra: dict | None = None) -> NoReturn:
-    error = {"code": code, "message": message, "next": NEXT.get(code, NEXT_DEFAULT), **(extra or {})}
+    error = {"code": code, "message": message, **(extra or {})}
+    error.pop("next", None)  # a record written before errors lost next
     error_diagnostic(verb, error)
     line = output_line({"id": f"herdr-ops:{verb}", "error": error}, verb)
     sys.stdout.write(line)

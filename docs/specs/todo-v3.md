@@ -983,6 +983,7 @@ Batch 処理は維持する。
 - 必要な判断。
 - Controller の推奨。
 - 判断に必要な証拠または参照先。
+- Request creation time (`created_at`), optional for LANDING, IRREVERSIBLE and RECURRENCE records.
 
 #### 7.4 廃止する用途
 

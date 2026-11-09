@@ -160,12 +160,11 @@ def review(ledger: dict) -> dict:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="cleanup.py", description=(__doc__ or "").splitlines()[0])
+    parser = argparse.ArgumentParser(prog="cleanup.py", add_help=False)
     parser.add_argument("--created-file", required=True)
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--attempt-id", help="close only this attempt's tab; the ledger stays open")
-    parser.add_argument("--discard-unfinished", action="store_true",
-                        help="also close live workers with no published report, after saving their screens")
+    parser.add_argument("--attempt-id")
+    parser.add_argument("--discard-unfinished", action="store_true")
     args = parser.parse_args(argv)
     C.set_trace_path(args.created_file)
     C.require_herdr_env()

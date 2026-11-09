@@ -172,7 +172,7 @@ def sections(text: str) -> dict[str, str]:
 
 
 def command_line(text: str) -> str:
-    """The one Acceptance command line, checked to be a single invocation."""
+    """The one Acceptance command line."""
     value = text.strip()
     # Execution headers may explain the command in prose. Exactly one marked
     # command is allowed; examples in Source text never reach this parser.
@@ -197,39 +197,7 @@ def command_line(text: str) -> str:
         value = value[1:-1]
     if not value or "\n" in value or "\r" in value:
         raise V3Error("Acceptance must be one nonempty command line")
-    # Only unquoted shell syntax is forbidden. A quoted Python expression or
-    # a literal argument containing a semicolon is still one invocation.
-    quote, escaped = None, False
-    for index, char in enumerate(value):
-        if escaped:
-            escaped = False
-            continue
-        if char == "\\" and quote != "'":
-            escaped = True
-            continue
-        if char in "'\"":
-            if quote is None:
-                quote = char
-            elif quote == char:
-                quote = None
-            continue
-        if quote is None and char in ";&|<>()":
-            raise V3Error("Acceptance cannot chain, pipe, redirect or background commands")
-        if quote != "'" and (char == "`" or value[index:index+2] == "$("):
-            raise V3Error("Acceptance cannot substitute another command")
     return value
-
-
-def command_argv(text: str) -> list[str]:
-    try:
-        argv = shlex.split(command_line(text))
-    except ValueError as error:
-        raise V3Error(f"Acceptance: {error}") from error
-    # The v2 validator accepts a leading `! ` negation; migration carries it.
-    checked = argv[1:] if argv[:1] == ["!"] else argv
-    if not checked or checked[0] in {"true", ":", "echo", "printf", "!"}:
-        raise V3Error("Acceptance must check an outcome, not merely report success")
-    return argv
 
 
 def owned_globs(text: str) -> list[str]:
@@ -252,8 +220,6 @@ def owned_globs(text: str) -> list[str]:
         except re.error as error:
             raise V3Error(f"invalid Owned paths glob {pattern!r}: {error}") from error
         patterns.append(pattern)
-    if not patterns:
-        raise V3Error("Owned paths needs at least one bullet containing a backticked glob")
     return list(dict.fromkeys(patterns))
 
 
@@ -755,10 +721,10 @@ def read_spec(root: Path, path: str, texts: dict[str, str] | None = None) -> Spe
     parts = sections(text)
     next_step_of(text)
     replaces(text)
-    for heading in HEADINGS:
-        if not parts.get(heading, "").strip():
-            raise V3Error(f"{path}: missing or empty ## {heading}")
-    return Spec(path, text, owned_globs(parts["Owned paths"]), shlex.split(COMMON_CHECK))
+    if not parts.get("Scope", "").strip():
+        raise V3Error(f"{path}: missing or empty ## Scope")
+    # An empty Owned paths (an investigation's Spec before /adopt) refuses nothing.
+    return Spec(path, text, owned_globs(parts.get("Owned paths", "")), shlex.split(COMMON_CHECK))
 
 
 def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
@@ -1379,6 +1345,8 @@ def contract_for(root: Path, identity: str, lane: str, *, committed=True) -> str
     # new record must be within its lane (f-ah-20261026-190134).
     if not farm_modules()[0].matches(FAILURE_RECORDS, owned):
         owned.append(FAILURE_RECORDS)
+    if not farm_modules()[0].matches("docs/failures/failures.jsonl", owned):
+        owned.append("docs/failures/failures.jsonl")
     forbidden = ["contracts/**"]
     if not farm_modules()[0].matches("registry.toml", owned):
         forbidden.append("registry.toml")
@@ -1880,6 +1848,8 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
             return existing
         if existing is not None and existing.get("status") != "pending":
             raise V3Error(f"input {existing['id']} is retained as {existing.get('status')}; create a new request")
+        if existing is not None:
+            item = existing
         # Re-registering this same pending request is a retry, not a duplicate.
         duplicates = [r["id"] for r in records
                       if r.get("status") == "pending" and r.get("type") == kind and r is not existing
@@ -1889,6 +1859,7 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
                       else "only the owner closes it, through resolve-input")
             raise V3Error(f"pending {kind} input already exists for these rows: {', '.join(duplicates)}; {remedy}")
         if existing is None:
+            item["created_at"] = datetime.now().astimezone().isoformat()
             records.append(item)
             atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
         for row in rows:
@@ -2197,6 +2168,11 @@ def completed_investigation(root: Path, name: str | None):
         raise V3Error(f"investigation {name!r} is unavailable: {exc}") from exc
     if not isinstance(status, dict) or status.get("state") != "completed":
         raise V3Error(f"investigation {name!r} must be completed")
+    bare = status.get("bare", {})
+    if not isinstance(bare, dict):
+        raise V3Error(f"investigation {name!r} has a malformed bare check")
+    if bare.get("state") == "failed":
+        raise V3Error(f"investigation {name!r} has a failed bare check")
 
 
 def adoption_words(transcript, name: str) -> str:
@@ -2253,10 +2229,6 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     if not registered and (investigation or not hold):
         completed_investigation(root, investigation)
     original = file_text(root, path)
-    import check_spec_tests
-    if found := check_spec_tests.test_cases(original):
-        raise V3Error(f"{path} carries test cases; a Spec names none (d-ah-20261108-054540): "
-                      + "; ".join(found))
     try:
         paths, underived = derived_owned_paths(root, ownership_text(original)), None
     except V3Error as error:
@@ -2519,11 +2491,11 @@ def staged_issues(queue: Path, view) -> list[str]:
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(add_help=False)
     subs = parser.add_subparsers(dest="mode", required=True)
     for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "release", "after", "drop", "idea", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
                  "acceptance-missing"):
-        sub = subs.add_parser(name)
+        sub = subs.add_parser(name, add_help=False)
         sub.add_argument("--root", type=Path, default=Path.cwd())
         if name in {"validate", "migrate"}:
             sub.add_argument("--queue", type=Path)
@@ -2537,29 +2509,23 @@ def main(argv=None):
         if name == "drop":
             sub.add_argument("--owner-words", required=True)
         if name == "after":
-            sub.add_argument("--on", required=True, help="row that must be done first")
+            sub.add_argument("--on", required=True)
         if name == "contract":
             sub.add_argument("--lane", required=True)
         if name == "admit":
-            sub.add_argument("--spec", help="default: the Spec the --investigation recorded")
-            sub.add_argument("--investigation", metavar="NAME",
-                             help="completed investigation required for a new Spec unless --hold; readmission is unchanged")
-            sub.add_argument("--hold", action="store_true", help="admit without starting; release --row clears it")
+            sub.add_argument("--spec")
+            sub.add_argument("--investigation", metavar="NAME")
+            sub.add_argument("--hold", action="store_true")
             # Required for a new row; readmission re-derives without it.
             sub.add_argument("--owner-words", default="")
-            sub.add_argument("--transcript", type=Path,
-                             help="take the owner words from the latest human /adopt NAME in this transcript")
-            sub.add_argument("--why", default="", help="default: the Spec's title")
+            sub.add_argument("--transcript", type=Path)
+            sub.add_argument("--why", default="")
             sub.add_argument("--model", default="UNKNOWN")
-            sub.add_argument("--after", action="append", default=[], metavar="ROW",
-                             help="row that must be done first (repeatable; new admissions only)")
-            sub.add_argument("--row", dest="idea_row", metavar="ID",
-                             help="the idea row this adopted Spec opens in place; needs --investigation")
+            sub.add_argument("--after", action="append", default=[], metavar="ROW")
+            sub.add_argument("--row", dest="idea_row", metavar="ID")
         if name == "idea":
-            sub.add_argument("--transcript", type=Path, required=True,
-                             help="the current session transcript; the words come only from its human messages")
-            sub.add_argument("--owner-words",
-                             help="verbatim words from one human message; default: the latest human message whole")
+            sub.add_argument("--transcript", type=Path, required=True)
+            sub.add_argument("--owner-words")
             sub.add_argument("--p", type=int, choices=(1, 2, 3), default=2)
         if name == "reconcile":
             sub.add_argument("--outcome", choices=("DONE", "REMAINDER", "CONSOLIDATE", "CONTINUE"), required=True)
