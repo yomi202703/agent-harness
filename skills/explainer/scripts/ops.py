@@ -411,6 +411,9 @@ def run_hooks(project: Project) -> list[str]:
 
 
 def build(project: Project, *, log=print, pages_only: bool = False) -> tuple[list[str], list[str]]:
+    """Check, then write the deck; nothing of the deck is written when check or an extra page's command fails.
+
+    The before_build hooks run first because they write inputs the check reads (features.sheets)."""
     import build_docs
     import build_pages
     import build_sources
@@ -420,6 +423,14 @@ def build(project: Project, *, log=print, pages_only: bool = False) -> tuple[lis
     errs, warns = check(project)
     if errs:
         return errs, warns
+    if not pages_only:
+        for x in project.config.get("extra_pages", ()):
+            if x.get("command"):
+                r = subprocess.run(x["command"], cwd=project.dir, capture_output=True, text=True)
+                if r.returncode:
+                    errs.append(f"extra page {x['label']}: exit {r.returncode}: {(r.stderr or r.stdout).strip()[-300:]}")
+        if errs:
+            return errs, warns
     st = state(project)
     ctx = st.ctx(project, full=True)
     if not pages_only:
@@ -428,10 +439,5 @@ def build(project: Project, *, log=print, pages_only: bool = False) -> tuple[lis
         build_sources.build(project, st.claims, keys, build_pages.shots(st.pages))
         if project.config.get("features", {}).get("docs_index"):
             build_docs.build(project, log=log)
-        for x in project.config.get("extra_pages", ()):
-            if x.get("command"):
-                r = subprocess.run(x["command"], cwd=project.dir, capture_output=True, text=True)
-                if r.returncode:
-                    errs.append(f"extra page {x['label']}: exit {r.returncode}: {(r.stderr or r.stdout).strip()[-300:]}")
     build_pages.build(project, st.pages, ctx, log=log)
     return errs, warns
