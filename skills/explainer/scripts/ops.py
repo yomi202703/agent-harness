@@ -322,8 +322,15 @@ def save_config_checked(project: Project, cfg: dict) -> list[str]:
         return errs
     old = project.config
     before = set(mechanical_errors(project))
+    known = set(project.models())
     project.config, project._text = cfg, {}
     try:
+        try:
+            for dsl in project.models():   # a model added here has no workspace JSON until it is exported
+                if dsl not in known:
+                    workspace.export(dsl)
+        except ProjectError as exc:
+            return [str(exc)]
         added = [e for e in mechanical_errors(project) if e not in before]
     finally:
         project.config, project._text = old, {}
