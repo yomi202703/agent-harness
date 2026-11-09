@@ -119,10 +119,13 @@ def read(m: Model, ws: dict, name: str) -> None:
             if not (src and dst):
                 continue
             key = f"{src}->{dst}"
-            if key in m.relations:
-                continue
-            m.relations[key] = {"description": r.get("description", ""),
-                                "tags": [t.strip() for t in r.get("tags", "").split(",") if t.strip()], "model": name}
+            desc, tags = r.get("description", ""), [t.strip() for t in r.get("tags", "").split(",") if t.strip()]
+            if key in m.relations:    # a second line between the same two parts is drawn as one line with both labels
+                had = m.relations[key]
+                had["description"] = " / ".join(d for d in (had["description"], desc) if d)
+                had["tags"] += [t for t in tags if t not in had["tags"]]
+            else:
+                m.relations[key] = {"description": desc, "tags": tags, "model": name}
             rel_by_id[r["id"]] = key
     for kind in VIEW_KINDS:
         for v in ws.get("views", {}).get(kind, ()):
