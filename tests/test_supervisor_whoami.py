@@ -99,6 +99,9 @@ def test_round_passes_metadata_through_real_spawn_ledger(tmp_path, monkeypatch, 
     git(root, 'add', '.')
     git(root, 'commit', '-m', 'Fixture')
     git(root, 'worktree', 'add', '-b', 'lane/test', str(lane))
+    # The row's origin reaches the worker's ledger entry through the real spawn path.
+    (lane / 'docs').mkdir()
+    (lane / 'docs/TODO.jsonl').write_text(json.dumps(dict(id='row', runtime='codex', session='origin')) + '\n')
     fake = tmp_path / 'herdr'
     fake.write_text('#!' + sys.executable + '''
 import json, sys
@@ -129,3 +132,5 @@ print(json.dumps(dict(result=result)))
     entry = json.loads(ledger.read_text())['created'][0]
     assert entry['role'] == role and entry['round'] == number and entry['loop_round'] == number+offset
     assert entry['name'] == 'worker-' + role and result['attempt_id'] == entry['attempt_id']
+    # The Supervisor is unreachable here, so no starting session is claimed.
+    assert entry['origin'] == 'codex:origin' and entry['started_by'] is None

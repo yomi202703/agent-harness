@@ -210,7 +210,15 @@ def test_admit_and_request_writers_keep_runtime_qualified_origin(tmp_path, monke
     with daemon(directory, config, tmp_path):
         row = V.admit(root, 'docs/specs/supervisor-fixture.md', owner_words='fixture adoption', why='fixture', hold=True)
         assert row['runtime'] == 'codex' and row['session'] == 'fixture'
-        landing = V.register_input(root, [row['id']], 'LANDING', 'Land fixture?', 'Inspect it', ['fixture'])
+        # round.py's LANDING start function, not register_input called by hand.
+        sys.path.insert(0, str(ROOT / 'skills/herdr-ops/scripts'))
+        import _spec
+        import repo_policy
+        # PR publishing is outside this check; the plain LANDING path is kept.
+        monkeypatch.setattr(repo_policy, 'settings', lambda *a, **k: None)
+        head = V.git(root, 'rev-parse', 'HEAD').stdout.decode().strip()
+        _spec.landing_input(root, row['id'], 'fixture-lane', head, [])
+        landing = next(r for r in V.input_records(root) if r['type'] == 'LANDING' and row['id'] in r.get('rows', ()))
         assert landing['runtime'] == row['runtime'] and landing['session'] == row['session']
         from harness.farm.controller import Controller
         escalation = Controller(root).escalate(row['id'], 'fixture-lane', ['fixture'], 'Inspect fixture', {})
