@@ -651,9 +651,18 @@ def _strict_events(stdout):
 
 
 def _error_text(err):
-    """The message of an error value."""
+    """The message of an error value. A refused request nests the API's JSON
+    error, pretty-printed, inside the message string (measured 2026-10-03)."""
     if isinstance(err, dict):
         err = err.get("message") or json.dumps(err)
+    if isinstance(err, str):
+        try:
+            inner = json.loads(err)
+        except ValueError:
+            inner = None
+        if isinstance(inner, dict):
+            nested = inner.get("error", inner)
+            err = (nested.get("message") if isinstance(nested, dict) else None) or err
     return str(err) if err else ""
 
 
