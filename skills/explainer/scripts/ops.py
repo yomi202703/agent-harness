@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import re
 import subprocess
 from dataclasses import dataclass
@@ -27,6 +28,12 @@ class State:
     pages: list[dict]
     layouts: dict[str, dict]
     errors: list[str]           # files that do not parse or match their schema
+    broken: dict[str, dict[str, list[str]]]   # "claim", "page", "layout" -> id -> its failures among errors
+
+    def errors_except(self, kind: str, ident) -> list[str]:
+        """The file failures a write of this one item does not repair."""
+        mine = set(self.broken[kind].get(ident, ()))
+        return [e for e in self.errors if e not in mine]
 
     def ctx(self, project: Project, *, full: bool = False, pages=None) -> compose.Context:
         return compose.Context.build(project, self.claims, self.model, self.pages if pages is None else pages,
@@ -35,10 +42,11 @@ class State:
 
 def state(project: Project, *, export: bool = False) -> State:
     model = workspace.load(project, export_dsl=export)
-    claims, c_errs = ledger.read(project)
-    pages, p_errs = compose.read_pages(project)
-    layouts, l_errs = drawio_figs.read_layouts(project)
-    return State(model, claims, pages, layouts, c_errs + p_errs + l_errs)
+    broken = {"claim": {}, "page": {}, "layout": {}}
+    claims, c_errs = ledger.read(project, broken["claim"])
+    pages, p_errs = compose.read_pages(project, broken["page"])
+    layouts, l_errs = drawio_figs.read_layouts(project, broken["layout"])
+    return State(model, claims, pages, layouts, c_errs + p_errs + l_errs, broken)
 
 
 # ---------- claims
@@ -81,12 +89,15 @@ def claim_add(project: Project, items: dict | list[dict]) -> list[str]:
 def claim_replace(project: Project, cid: str, c: dict) -> list[str]:
     with project.lock():
         st = state(project)
-        if st.errors:
-            return st.errors
+        if errs := st.errors_except("claim", cid):
+            return errs
         c = {"id": cid, **{k: v for k, v in c.items() if k != "id"}}
-        if not any(x["id"] == cid for x in st.claims):
+        if cid in st.broken["claim"]:   # a hand-broken line of this id: the replacement takes its place
+            claims = [*(x for x in st.claims if x["id"] != cid), c]
+        elif any(x["id"] == cid for x in st.claims):
+            claims = [c if x["id"] == cid else x for x in st.claims]
+        else:
             return [f"claim {cid}: not in the ledger"]
-        claims = [c if x["id"] == cid else x for x in st.claims]
         by_id = {x["id"]: x for x in claims}
         errs = ledger.claim_errors(project, c, by_id, st.model)
         for x in claims:
@@ -105,9 +116,9 @@ def claim_replace(project: Project, cid: str, c: dict) -> list[str]:
 def claim_remove(project: Project, cid: str) -> list[str]:
     with project.lock():
         st = state(project)
-        if st.errors:
-            return st.errors
-        if not any(x["id"] == cid for x in st.claims):
+        if errs := st.errors_except("claim", cid):
+            return errs
+        if not any(x["id"] == cid for x in st.claims) and cid not in st.broken["claim"]:
             return [f"claim {cid}: not in the ledger"]
         used = ledger.uses(project, cid, st.claims, st.pages, list(st.layouts.values()))
         if used:
@@ -181,10 +192,10 @@ def page_write(project: Project, page: dict, *, new: bool | None, judged: bool =
     """Check one page against the project and write it. new=True refuses an existing id, False a missing one."""
     with project.lock():
         st = state(project)
-        if st.errors:
-            return st.errors
+        if errs := st.errors_except("page", page.get("id")):
+            return errs
         others = [p for p in st.pages if p.get("id") != page.get("id")]
-        exists = len(others) != len(st.pages)
+        exists = len(others) != len(st.pages) or page.get("id") in st.broken["page"]
         if new is True and exists:
             return [f"page {page.get('id')}: exists; use page replace or page edit"]
         if new is False and not exists:
@@ -296,12 +307,13 @@ def read_pages(project: Project) -> list[dict]:
 def layout_write(project: Project, lay: dict, *, new: bool | None) -> list[str]:
     with project.lock():
         st = state(project)
-        if st.errors:
-            return st.errors
         fid = lay.get("id")
-        if new is True and fid in st.layouts:
+        if errs := st.errors_except("layout", fid):
+            return errs
+        exists = fid in st.layouts or fid in st.broken["layout"]
+        if new is True and exists:
             return [f"layout {fid}: exists; use layout replace"]
-        if new is False and fid not in st.layouts:
+        if new is False and not exists:
             return [f"layout {fid}: not found"]
         nouns = compose.proper_nouns(project, st.model)
         errs = drawio_figs.layout_errors(project, lay, st.model, {c["id"]: c for c in st.claims}, nouns)
@@ -338,25 +350,37 @@ def mechanical_errors(project: Project) -> list[str]:
 
 
 def save_config_checked(project: Project, cfg: dict) -> list[str]:
-    """Write the configuration only when it adds no failure to the ledger, pages or layouts."""
+    """Write the configuration only when the project under it fails no check; a refusal leaves no file written.
+
+    A model added here has no workspace JSON until it is exported, so it is exported for the trial and the export
+    is undone on refusal; the trial keeps no mechanical result in the sentence cache."""
     errs = config_errors(cfg)
     if errs:
         return errs
     old = project.config
-    before = set(mechanical_errors(project))
     known = set(project.models())
-    project.config, project._text = cfg, {}
+    saved: dict[Path, bytes | None] = {}
+    project.config, project._text, project.dry = cfg, {}, True
     try:
-        try:
-            for dsl in project.models():   # a model added here has no workspace JSON until it is exported
-                if dsl not in known:
-                    workspace.export(dsl)
-        except ProjectError as exc:
-            return [str(exc)]
-        added = [e for e in mechanical_errors(project) if e not in before]
+        for dsl in project.models():
+            if dsl not in known:
+                js = dsl.with_suffix(".json")
+                saved[js] = js.read_bytes() if js.exists() else None
+                workspace.export(dsl)
+        errs = mechanical_errors(project)
+    except ProjectError as exc:
+        errs = [str(exc)]
     finally:
-        project.config, project._text = old, {}
-    return added or project.save_config(cfg)
+        project.config, project._text, project.dry = old, {}, False
+    if errs:
+        for js, was in saved.items():
+            if was is None:
+                js.unlink(missing_ok=True)
+            elif js.read_bytes() != was:
+                write_atomic(js, was.decode("utf-8"))
+                os.utime(js, (0, 0))   # older than its DSL again, so the next read exports it afresh
+        return errs
+    return project.save_config(cfg)
 
 
 def config_set(project: Project, key: str, value) -> list[str]:

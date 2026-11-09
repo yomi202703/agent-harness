@@ -54,19 +54,22 @@ def layout_path(project: Project, fid: str) -> Path:
     return project.path("layouts_dir") / f"{fid}.json"
 
 
-def read_layouts(project: Project) -> tuple[dict[str, dict], list[str]]:
+def read_layouts(project: Project, broken: dict | None = None) -> tuple[dict[str, dict], list[str]]:
+    """The valid layouts by id and the failures of the others; broken, when given, gains each failing file's stem."""
     d = project.path("layouts_dir")
     out, errs = {}, []
     for p in sorted(d.glob("*.json")) if d.is_dir() else []:
         try:
             lay = json.loads(p.read_text(encoding="utf-8"))
         except ValueError as exc:
-            errs.append(f"{p.name}: not JSON: {exc}")
-            continue
-        bad = validate("layout", lay, p.name)
-        if not bad and lay["id"] != p.stem:
-            bad = [f"{p.name}: id {lay['id']} is not the file name"]
+            bad = [f"{p.name}: not JSON: {exc}"]
+        else:
+            bad = validate("layout", lay, p.name)
+            if not bad and lay["id"] != p.stem:
+                bad = [f"{p.name}: id {lay['id']} is not the file name"]
         errs += bad
+        if bad and broken is not None:
+            broken[p.stem] = bad
         if not bad:
             out[lay["id"]] = lay
     return out, errs

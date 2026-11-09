@@ -10,8 +10,10 @@ import re
 from project import Project, canonical, validate, write_atomic
 
 
-def read(project: Project) -> tuple[list[dict], list[str]]:
-    """The claims in file order, and the failures of lines that are not one claim each."""
+def read(project: Project, broken: dict | None = None) -> tuple[list[dict], list[str]]:
+    """The claims in file order, and the failures of lines that are not one claim each.
+
+    broken, when given, gains each failing line that names a claim id, so a replace or remove of that id repairs it."""
     claims, errs, seen = [], [], {}
     if not project.ledger.exists():
         return claims, errs
@@ -27,11 +29,16 @@ def read(project: Project) -> tuple[list[dict], list[str]]:
         bad = validate("claim", c, f"{project.ledger.name}:{n}")
         if bad:
             errs += bad
+            if broken is not None and isinstance(c, dict) and isinstance(c.get("id"), str):
+                broken.setdefault(c["id"], []).extend(bad)
             continue
         if c["id"] in seen:
             first = seen[c["id"]]
             same = canonical(first) == canonical(c)
-            errs.append(f"claim {c['id']}: defined twice" + ("" if same else " with different content"))
+            e = f"claim {c['id']}: defined twice" + ("" if same else " with different content")
+            errs.append(e)
+            if broken is not None:
+                broken.setdefault(c["id"], []).append(e)
             continue
         seen[c["id"]] = c
         claims.append(c)

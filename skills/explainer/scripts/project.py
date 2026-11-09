@@ -118,6 +118,7 @@ class Project:
             raise ProjectError(f"{path}: missing; run explainer.py init")
         self.config = json.loads(path.read_text(encoding="utf-8"))
         self._text: dict = {}
+        self.dry = False   # a configuration trial: checks keep no cache
         self._held = threading.local()
         self._thread_lock = threading.Lock()
 

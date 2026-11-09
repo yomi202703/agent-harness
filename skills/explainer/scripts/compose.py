@@ -53,19 +53,22 @@ def page_path(project: Project, pid: str):
     return project.path("pages_dir") / f"{pid}.json"
 
 
-def read_pages(project: Project) -> tuple[list[dict], list[str]]:
+def read_pages(project: Project, broken: dict | None = None) -> tuple[list[dict], list[str]]:
+    """The valid pages and the failures of the others; broken, when given, gains each failing file's stem."""
     d = project.path("pages_dir")
     pages, errs = [], []
     for p in sorted(d.glob("*.json")) if d.is_dir() else []:
         try:
             doc = json.loads(p.read_text(encoding="utf-8"))
         except ValueError as exc:
-            errs.append(f"{p.name}: not JSON: {exc}")
-            continue
-        bad = validate("page", doc, p.name)
-        if not bad and doc["id"] != p.stem:
-            bad = [f"{p.name}: id {doc['id']} is not the file name"]
+            bad = [f"{p.name}: not JSON: {exc}"]
+        else:
+            bad = validate("page", doc, p.name)
+            if not bad and doc["id"] != p.stem:
+                bad = [f"{p.name}: id {doc['id']} is not the file name"]
         errs += bad
+        if bad and broken is not None:
+            broken[p.stem] = bad
         if not bad:
             pages.append(doc)
     order = {x["id"]: i for i, x in enumerate(project.config["parts"])}
@@ -172,7 +175,7 @@ def sentence_errors(project: Project, page: dict, ctx: Context) -> list[str]:
             got = {"nouns": nouns_key, "errors": mechanical(s, cs, ctx.nouns)}
             fresh[k] = got
         errs += [f"page {page['id']} {where}: {e}: {s[:40]}" for e in got["errors"]]
-    if fresh:
+    if fresh and not project.dry:   # a configuration trial keeps nothing
         with project.lock():
             cache = read_cache(project.sentences_judged)
             for k, v in fresh.items():
