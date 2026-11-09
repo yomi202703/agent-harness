@@ -160,3 +160,12 @@
 
 ## Execution notes
 
+- Group: `f-ah-20261005-013019` alone; no other record was listed, so no
+  same-failure link was appended and no record was reopened.
+- Reproduced with codex-cli 0.167.0: `codex exec -C toolprobe` started inside
+  `toolprobe` exits 1 with "No such file or directory".
+- Check (`fix`): `skills/codex-ops/scripts/tests/test_client_cwd.py`, red with
+  `client.py`'s cwd resolve removed and at `421b1c03e` (this history's
+  predecessor of the client rewrite; the record's `2821adb7` is not an
+  ancestor of main), green at the lane head. `try_failure.py` recorded it
+  `enforced`; `check_failure_records.py` passes.
