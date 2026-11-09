@@ -135,7 +135,9 @@ def test_resident_immediate_content_event_precedes_reconciliation(tmp_path):
         worker(directory)
         time.sleep(.6)  # Allow the initial worker registration and watch to finish.
         request(repo, 'immediate')
-        eventually(lambda: calls.exists() and 'immediate' in calls.read_text(), timeout=5)
+        # Well inside the 30 s reconciliation, so only the content event can
+        # explain it; each stand-in part is a fresh interpreter under load.
+        eventually(lambda: calls.exists() and 'immediate' in calls.read_text(), timeout=10)
 
 
 def test_slow_send_does_not_block_other_queue_detection_or_audit(tmp_path):

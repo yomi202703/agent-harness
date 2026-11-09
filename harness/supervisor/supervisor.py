@@ -71,8 +71,12 @@ def rpc(message, directory=None, timeout=4):
             raise OSError('Supervisor did not answer')
         result = json.loads(answer)
         if not result.get('ok'):
-            raise ValueError(result.get('reason', 'Supervisor refused the request'))
+            raise Refused(result.get('reason', 'Supervisor refused the request'))
         return result
+
+
+class Refused(ValueError):
+    """A running Supervisor answered and refused; it was not down."""
 
 
 def submit(message, directory=None):
@@ -82,6 +86,9 @@ def submit(message, directory=None):
                    observed_at=message.get('observed_at', time.time()))
     try:
         return rpc(message, directory)
+    except Refused as error:
+        # Input the Supervisor already judged is not unprocessed input (item 1).
+        return {'ok': False, 'reason': str(error)}
     except (OSError, ValueError):
         inbox = private_directory(directory / 'inbox')
         path = inbox / (message['event_id'] + '.json')
@@ -1012,6 +1019,8 @@ class Supervisor:
                 if (notice['repository'] == repository and notice['legacy'] and notice['record'].get('status') == 'pending'
                         and notice['record'].get('type') in {'LANDING', 'ESCALATION', 'IRREVERSIBLE', 'RECURRENCE'}):
                     self.delivery(notice, s['key'])
+            # The backup answered this input, so it is usable again (items 5, 13).
+            self.fault('backup', 'unavailable')
             attempt = self.reserve(s['key'], backup_event=event or message['input_id'],
                                    fresh=bool(message.get('fresh')))
             if attempt and self.dispatching(attempt['id']):
@@ -1088,45 +1097,61 @@ def herdr_snapshot():
 
 
 class FileNotifications:
-    """Content and directory vnode notifications, with watches rearmed on replacement."""
+    """Content and directory vnode notifications, with watches rearmed on replacement.
+
+    `watch` arms its paths before it returns, so a write after it always
+    notifies and a write before it is found by the read that follows."""
     def __init__(self, callback):
         self.callback, self.closed = callback, False
         self.paths, self.descriptors = set(), {}
+        self.lock = threading.Lock()
         self.kqueue = select.kqueue() if hasattr(select, 'kqueue') else None
         self.thread = threading.Thread(target=self.run, daemon=True)
         self.thread.start()
 
     def watch(self, paths):
         self.paths = {str(q) for p in paths for q in (Path(p), Path(p).parent)}
+        self.arm()
 
-    def run(self):
-        while not self.closed:
-            if not self.kqueue:
-                time.sleep(.2)
-                continue
+    def arm(self):
+        if not self.kqueue:
+            return
+        with self.lock:
             for path in set(self.descriptors) - self.paths:
                 os.close(self.descriptors.pop(path))
             for path in self.paths - self.descriptors.keys():
                 try:
                     fd = os.open(path, os.O_RDONLY)
+                except OSError:
+                    continue
+                try:
                     event = select.kevent(fd, filter=select.KQ_FILTER_VNODE,
                         flags=select.KQ_EV_ADD | select.KQ_EV_CLEAR,
                         fflags=select.KQ_NOTE_WRITE | select.KQ_NOTE_RENAME | select.KQ_NOTE_DELETE)
                     self.kqueue.control([event], 0, 0)
                     self.descriptors[path] = fd
                 except OSError:
-                    pass
+                    os.close(fd)
+
+    def run(self):
+        while not self.closed:
+            if not self.kqueue:
+                time.sleep(.2)
+                continue
+            # Reopen a replaced file between passes as well.
+            self.arm()
             try:
                 events = self.kqueue.control([], 128, .25)
                 if events:
                     # A vnode watch follows the old inode after rename/unlink.
-                    # Drop it so the next iteration opens the replacement.
+                    # Drop it so the next arm opens the replacement.
                     replaced = {event.ident for event in events
                         if event.fflags & (select.KQ_NOTE_RENAME | select.KQ_NOTE_DELETE)}
-                    for path, fd in list(self.descriptors.items()):
-                        if fd in replaced:
-                            self.descriptors.pop(path)
-                            os.close(fd)
+                    with self.lock:
+                        for path, fd in list(self.descriptors.items()):
+                            if fd in replaced:
+                                self.descriptors.pop(path)
+                                os.close(fd)
                     self.callback()
             except (OSError, ValueError):
                 break
@@ -1555,6 +1580,13 @@ class Resident:
                     (previous.get('network') != 'ONLINE' and state.get('network') == 'ONLINE') or
                     state.get('last_sleep') != previous.get('last_sleep')))
 
+    def watch_files(self):
+        e = self.engine
+        paths = self.queue_paths() + [Path(w[f]) for w in e.s['work'].values()
+                    for f in ('report', 'status_file', 'status_path', 'ledger') if w.get(f)]
+        paths += [e.directory / 'inbox' / 'event.json']
+        self.files.watch(paths if self.config.get('file_notifications', True) else [])
+
     async def run(self):
         e = self.engine
         queues = self.config.get('queues', [str(ROOT)])
@@ -1571,12 +1603,21 @@ class Resident:
         loop = asyncio.get_running_loop()
         self.files = FileNotifications(lambda: loop.call_soon_threadsafe(self.changed.set))
         try:
+            self.watch_files()
             await self.reconcile()
             while not self.stopping.is_set():
+                # Armed before this pass reads, so no write falls between them.
+                self.watch_files()
                 now = e.clock()
                 gap = now - e.last_tick > max(2, e.settings['herdr_seconds'] * 3)
-                if gap or self.infrastructure():
+                # Sleep and network return come from monitor.py state (item 12).
+                # A gap alone is unwatched time: herdr is read afresh before the
+                # count resumes, and no recovery generation is started (item 10).
+                if self.infrastructure():
                     await self.reconcile()
+                elif gap:
+                    await self.fetch()
+                    self.last_herdr = now
                 # Taken before this pass reads anything: a notification that
                 # arrives during the pass stays set and starts the next one.
                 changed = self.changed.is_set()
@@ -1601,10 +1642,6 @@ class Resident:
                         attempt = e.reserve(key)
                         if attempt:
                             self.tasks[key] = asyncio.create_task(self.dispatch(attempt))
-                paths = self.queue_paths() + [Path(w[f]) for w in e.s['work'].values()
-                            for f in ('report', 'status_file', 'status_path', 'ledger') if w.get(f)]
-                paths += [e.directory / 'inbox' / 'event.json']
-                self.files.watch(paths if self.config.get('file_notifications', True) else [])
                 try:
                     await asyncio.wait_for(self.changed.wait(), min(.5, e.settings['herdr_seconds']))
                 except asyncio.TimeoutError:
