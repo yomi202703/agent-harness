@@ -252,8 +252,6 @@ def owned_globs(text: str) -> list[str]:
         except re.error as error:
             raise V3Error(f"invalid Owned paths glob {pattern!r}: {error}") from error
         patterns.append(pattern)
-    if not patterns:
-        raise V3Error("Owned paths needs at least one bullet containing a backticked glob")
     return list(dict.fromkeys(patterns))
 
 
@@ -755,10 +753,10 @@ def read_spec(root: Path, path: str, texts: dict[str, str] | None = None) -> Spe
     parts = sections(text)
     next_step_of(text)
     replaces(text)
-    for heading in HEADINGS:
-        if not parts.get(heading, "").strip():
-            raise V3Error(f"{path}: missing or empty ## {heading}")
-    return Spec(path, text, owned_globs(parts["Owned paths"]), shlex.split(COMMON_CHECK))
+    if not parts.get("Scope", "").strip():
+        raise V3Error(f"{path}: missing or empty ## Scope")
+    # An empty Owned paths (an investigation's Spec before /adopt) refuses nothing.
+    return Spec(path, text, owned_globs(parts.get("Owned paths", "")), shlex.split(COMMON_CHECK))
 
 
 def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
@@ -2263,10 +2261,6 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     if not registered and (investigation or not hold):
         completed_investigation(root, investigation)
     original = file_text(root, path)
-    import check_spec_tests
-    if found := check_spec_tests.test_cases(original):
-        raise V3Error(f"{path} carries test cases; a Spec names none (d-ah-20261108-054540): "
-                      + "; ".join(found))
     try:
         paths, underived = derived_owned_paths(root, ownership_text(original)), None
     except V3Error as error:

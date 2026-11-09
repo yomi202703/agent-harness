@@ -64,6 +64,13 @@ Exit codes:
   7  landed, but the controller's reconciliation was not recorded; rerun with
      the same owner input before closing the lane, with another outcome if
      the recorded one cannot hold
+  8  --check-only: the configured remote's main could not be fetched or read;
+     no verdict was reached and nothing changed
+
+In a repository configured by `.agent-harness.json`, every judgement against
+main uses the configured remote's main as fetched for that judgement
+(docs/specs/main-sync.md); a failed fetch stops it, and nothing falls back to
+the local branch. Without that setting, main is the local checkout's HEAD.
 """
 from __future__ import annotations
 
@@ -144,8 +151,13 @@ def commits_with_paths(repo: Path, base: str, head: str
     return out
 
 
-def gather_issues(repo: Path, lane: str) -> tuple[list[str], str | None]:
-    """Return (issues, head commit). Head is None when it could not be resolved."""
+def gather_issues(repo: Path, lane: str, main: str | None = None
+                  ) -> tuple[list[str], str | None]:
+    """Return (issues, head commit). Head is None when it could not be resolved.
+
+    `main` is the main commit the caller judges against; when it is omitted in
+    a configured repository, the remote's main is fetched here.
+    """
     contract_mod = _load("contract")
     registry_mod = _load("registry")
     scope_mod = _load("scope")
@@ -209,9 +221,10 @@ def gather_issues(repo: Path, lane: str) -> tuple[list[str], str | None]:
     # and (f) from where the lane last joined main, when that is at or after
     # the anchored base.
     base = entry.base_commit
-    config = repo_policy().settings(repo)
-    main_ref = 'refs/heads/' + (config['main_branch'] if config else 'main')
-    joined = subprocess.run(("git", "-C", str(repo), "merge-base", head, main_ref),
+    if main is None:
+        config = repo_policy().settings(repo)
+        main = fetch_main(repo, config) if config else 'refs/heads/main'
+    joined = subprocess.run(("git", "-C", str(repo), "merge-base", head, main),
                             capture_output=True, text=True)
     if joined.returncode == 0 and _is_ancestor(repo, base, joined.stdout.strip()):
         base = joined.stdout.strip()
@@ -247,6 +260,7 @@ EXIT_STALE = 3
 EXIT_BUSY = 4
 EXIT_CANDIDATE = 5
 EXIT_UNCLOSED = 6
+EXIT_FETCH = 8
 
 LOCK_NAME = "farm-integrate.lock"
 
@@ -1114,7 +1128,21 @@ def pr_status(repo, config, head):
         raise ValueError(f'farm/acceptance is not success at approved head {head}')
 
 
+class FetchFailed(SystemExit):
+    """The configured remote's main could not be fetched or read."""
+
+
 def fetch_main(repo, config):
+    # A SystemExit subclass, so every caller that stops on a failed git call
+    # stops here too; --check-only tells it apart by type (EXIT_FETCH).
+    try:
+        return _fetch_main(repo, config)
+    except SystemExit as exc:
+        raise FetchFailed(f"integrate: cannot fetch {config['remote']}'s "
+                          f"{config['main_branch']}: {exc}") from exc
+
+
+def _fetch_main(repo, config):
     git(repo, 'fetch', '--no-tags', config['remote'],
         f"+refs/heads/{config['main_branch']}:refs/remotes/{config['remote']}/{config['main_branch']}")
     return git(repo, 'rev-parse', f"refs/remotes/{config['remote']}/{config['main_branch']}").strip()
@@ -1279,7 +1307,7 @@ def pr_land(repo, lane, args):
         stage = 'publish-answer'
         base = publish_answer(repo, config, answer_commit, merged=bool(pr.get('merged')))
         if not pr.get('merged'):
-            issues, current_head = gather_issues(repo, lane)
+            issues, current_head = gather_issues(repo, lane, main=base)
             if issues or current_head != head:
                 raise ValueError(f'ready lane no longer matches approved head: {issues}')
             stage = 'candidate'
@@ -1294,8 +1322,10 @@ def pr_land(repo, lane, args):
                     break
                 pr_status(repo, config, head)
                 if _is_ancestor(repo, main_head(repo), base):
-                    # A send-back from this base reaches the worker through
-                    # local main, which rejoin and --check-only read.
+                    # Keep local main at the fetched base: rejoin and
+                    # --check-only fetch it themselves, but the controller's
+                    # registry and contract reads stay on local main
+                    # (docs/specs/main-sync.md item 5).
                     fast_forward_remote(repo, base)
                 checked = pr_candidate(repo, lane, base, head, contract)
                 journal['checked'] = checked
@@ -1390,7 +1420,7 @@ def pr_body(repo, lane, entry, contract, record, head, config):
                            capture_output=True, text=True) if contract.spec else None
     spec_text = shown.stdout if shown and shown.returncode == 0 else ''
     decisions = sorted(set(re.findall(r'd-[a-z]+-\d{8}-\d{3,6}', spec_text)))
-    base = git(repo, 'merge-base', 'refs/heads/' + config['main_branch'], head).strip()
+    base = git(repo, 'merge-base', fetch_main(repo, config), head).strip()
     diffstat = git(repo, 'diff', '--stat', base, head).rstrip()
     findings = [f.get('finding', '') if isinstance(f, dict) else str(f) for f in record.get('findings', [])]
     try:
@@ -1412,7 +1442,7 @@ def pr_body(repo, lane, entry, contract, record, head, config):
                 # Owner words are cited by place, not lifted: a lifted quote was cut
                 # at a nested 「」 and lost which words later answers replaced, so
                 # the body check refused it (lanes 223933-1, 202951-1).
-                + ([f'Owner words: verbatim in `{contract.spec}`, which also says which later answers replace them.']
+                + ([f'Owner words: verbatim in `{contract.spec}`.']
                    if '「' in spec_text else [])),
         section('Change', [f'Lane `{lane}`; contract `{entry.contract}`; head `{head}`; base `{base}`.',
                            '', '```', diffstat, '```']),
@@ -1426,8 +1456,7 @@ def pr_body(repo, lane, entry, contract, record, head, config):
         # The source is the round's findings alone; an empty list says that,
         # not that no record anywhere states a limitation.
         section('Limitations', [f'- {f}' for f in findings],
-                "The round's record holds no finding left unfixed. Other limits, if any, are in the Spec's "
-                "Execution notes."),
+                "The round's record holds no finding left unfixed."),
         section('Depends on', depends),
     ]
     return _shared_pr_record('\n\n'.join(parts))
@@ -1463,6 +1492,9 @@ def _publish_ready(repo, lane, record, check_body):
         # No PR: the round completes and the controller's own check-only
         # sends the lane back to rejoin main (docs/specs/controller.md item 3).
         return None
+    if checked == EXIT_FETCH:
+        raise ValueError(f"{config['remote']}'s {config['main_branch']} could not be fetched; "
+                         'no PR is published')
     if checked != 0:
         raise ValueError('integrate --check-only must succeed against current main')
     publication_ready(repo, config, head)
@@ -1552,11 +1584,16 @@ def main(argv: list[str] | None = None) -> int:
             _trigger_controller(repo)
         return result
 
-    issues, head = gather_issues(repo, args.lane)
+    try:
+        # Fetched once, before any verdict, and used for every judgement below.
+        main = fetch_main(repo, config) if config else main_head(repo)
+    except FetchFailed as exc:
+        print(f"{exc}; no verdict for {args.lane}", file=sys.stderr)
+        return EXIT_FETCH
+    issues, head = gather_issues(repo, args.lane, main=main if config else None)
     if issues:
         return refuse(args.lane, issues)
     assert head is not None
-    main = git(repo, 'rev-parse', 'refs/heads/' + config['main_branch']).strip() if config else main_head(repo)
     if is_landed(repo, main, head):
         return already_landed(args.lane, head, main)
     try:
