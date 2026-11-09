@@ -408,7 +408,7 @@ def run_judge(project: Project, *, log=print) -> list[str]:
     bad = ledger.ledger_errors(project, st.claims, st.model)
     if bad:
         return bad
-    n = judge.judge_claims(project, st.claims, log=log)
+    n, failed = judge.judge_claims(project, st.claims, log=log)
     ctx = st.ctx(project)
     units = []
     for p in st.pages:
@@ -416,9 +416,12 @@ def run_judge(project: Project, *, log=print) -> list[str]:
             log(f"page {p['id']}: not judged until its mechanical checks pass (explainer.py check)")
             continue
         units += [(f"page {p['id']} {w}", s, cs) for w, s, cs in compose.units(p, ctx.claims)]
-    got = judge.judge_sentences(project, units, log=log)
+    try:
+        got = judge.judge_sentences(project, units, log=log)
+    except ProjectError as exc:
+        return [*failed, str(exc)]
     log(f"{n} claims judged; {len(units)} sentences, {sum(1 for v in got.values() if v is not None)} with a judgment")
-    return []
+    return failed
 
 
 def run_hooks(project: Project) -> list[str]:

@@ -25,7 +25,8 @@ CLAIM_TOOL = {
         "type": "object",
         "properties": {
             "verdict": {"enum": ["supports", "does_not_support", "contradicts"]},
-            "contradicts": {"type": "string", "description": "the id of the compared claim this one contradicts"},
+            "contradicts": {"type": "string",
+                            "description": "required when verdict is contradicts: the id of the claim this one contradicts"},
             "reason": {"type": "string", "description": "one short sentence"},
         },
         "required": ["verdict", "reason"],
@@ -79,8 +80,11 @@ def brief(c: dict) -> dict:
 def fetch_url(url: str, heading: str) -> str:
     """The text of a web page from a heading to the next heading of the same or a higher level; nothing is kept."""
     req = urllib.request.Request(url, headers={"User-Agent": "explainer-judge"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        page = r.read().decode(r.headers.get_content_charset() or "utf-8", errors="replace")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            page = r.read().decode(r.headers.get_content_charset() or "utf-8", errors="replace")
+    except (OSError, ValueError) as exc:
+        raise ProjectError(f"{url}: cannot fetch: {exc}") from exc
     page = re.sub(r"(?is)<(script|style)\b.*?</\1>", "", page)
     page = re.sub(r"(?i)<h([1-6])\b[^>]*>", lambda m: f"\n{'#' * int(m.group(1))} ", page)
     text = html.unescape(re.sub(r"<[^>]+>", " ", page))
@@ -148,8 +152,10 @@ def claim_errors(project: Project, claims: list[dict]) -> list[str]:
     return errs
 
 
-def judge_claims(project: Project, claims: list[dict], *, log=print) -> int:
-    """Judge every claim whose key changed; return how many were judged."""
+def judge_claims(project: Project, claims: list[dict], *, log=print) -> tuple[int, list[str]]:
+    """Judge every claim whose key changed; return how many were judged and each claim that could not be.
+
+    Every verdict received is cached even when another claim fails, so a failure costs only its own call."""
     with project.lock():
         cache = read_cache(project.judged)
     state = claim_state(project, claims)
@@ -157,15 +163,22 @@ def judge_claims(project: Project, claims: list[dict], *, log=print) -> int:
 
     def one(item):
         c, key, inp = item
-        if c["kind"] == "fact":
-            for ev, loc in zip(inp["evidence"], c["evidence"]):
-                s = project.sources()[loc["source"]]
-                if s["kind"] == "url":
-                    ev["text"] = fetch_url(s["url"], loc["heading"])
-        system = FACT_PROMPT if c["kind"] == "fact" else HYPOTHESIS_PROMPT
-        v = call(project, system, json.dumps(inp, ensure_ascii=False, indent=1), CLAIM_TOOL)
+        try:
+            if c["kind"] == "fact":
+                for ev, loc in zip(inp["evidence"], c["evidence"]):
+                    s = project.sources()[loc["source"]]
+                    if s["kind"] == "url":
+                        ev["text"] = fetch_url(s["url"], loc["heading"])
+            system = FACT_PROMPT if c["kind"] == "fact" else HYPOTHESIS_PROMPT
+            v = call(project, system, json.dumps(inp, ensure_ascii=False, indent=1), CLAIM_TOOL)
+        except ProjectError as exc:
+            return c["id"], None, f"claim {c['id']}: not judged: {exc}"
+        other = {x["id"] for x in inp.get("compared", inp.get("from", ()))}
+        if v["verdict"] == "contradicts" and v.get("contradicts") not in other:
+            return c["id"], None, (f"claim {c['id']}: the model reported a contradiction without naming one of the "
+                                   f"claims it was given ({v.get('contradicts')!r}); not recorded, run judge again")
         return c["id"], {"key": key, "kind": c["kind"], "verdict": v["verdict"], "contradicts": v.get("contradicts", ""),
-                         "reason": v.get("reason", "")}
+                         "reason": v.get("reason", "")}, None
 
     with ThreadPoolExecutor(max_workers=4) as ex:
         results = list(ex.map(one, todo))
@@ -173,11 +186,13 @@ def judge_claims(project: Project, claims: list[dict], *, log=print) -> int:
         cache = read_cache(project.judged)
         live = {c["id"] for c in claims}
         cache = {k: v for k, v in cache.items() if k in live}
-        for cid, j in results:
+        for cid, j, _ in results:
+            if j is None:
+                continue
             cache[cid] = j
             log(f"judged {cid}: {j['verdict']}{' ' + j['contradicts'] if j['contradicts'] else ''}")
         write_atomic(project.judged, dump(cache))
-    return len(results)
+    return sum(1 for _, j, _ in results if j), [why for _, _, why in results if why]
 
 
 def sentence_key(sentence: str, claims: list[dict]) -> str:
@@ -194,16 +209,23 @@ def judge_sentences(project: Project, units: list[tuple[str, str, list[dict]]], 
     def one(item):
         k, (w, s, cs) = item
         content = json.dumps({"sentence": s, "claims": [brief(c) for c in cs]}, ensure_ascii=False, indent=1)
-        v = call(project, SENTENCE_PROMPT, content, SENTENCE_TOOL)
-        return k, w, {"ok": not v["states_other_fact"], "reason": v.get("reason", "")}
+        try:
+            v = call(project, SENTENCE_PROMPT, content, SENTENCE_TOOL)
+        except ProjectError as exc:
+            return k, w, None, f"{w}: not judged: {exc}"
+        return k, w, {"ok": not v["states_other_fact"], "reason": v.get("reason", "")}, None
 
     with ThreadPoolExecutor(max_workers=4) as ex:
         results = list(ex.map(one, todo.items()))
+    done = [(k, w, v) for k, w, v, _ in results if v is not None]
     with project.lock():
         cache = read_cache(project.sentences_judged)
-        for k, w, v in results:
+        for k, w, v in done:
             cache.setdefault(k, {})["judge"] = v
             log(f"judged {w}: {'ok' if v['ok'] else 'states a fact its claims do not: ' + v['reason']}")
-        if results:
+        if done:
             write_atomic(project.sentences_judged, dump(cache))
+    failed = [why for *_, why in results if why]
+    if failed:
+        raise ProjectError("; ".join(failed))
     return {k: cache.get(k, {}).get("judge") for k, *_ in keyed}
