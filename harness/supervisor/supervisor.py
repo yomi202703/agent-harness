@@ -344,8 +344,11 @@ class Supervisor:
         for session in self.s['sessions'].values():
             session.update(liveness='unknown', response='unknown')
         for attempt in self.s['attempts'].values():
-            if attempt['phase'] in {'reserved', 'dispatching', 'submitted'}:
-                attempt.update(result='outcome_unknown', phase='submitted', watched=0)
+            # Only an attempt cut short before its part answered is unknown; an
+            # answered send keeps its result and its watched seconds (item 10).
+            if attempt['phase'] in {'reserved', 'dispatching'} or (
+                    attempt['phase'] == 'submitted' and attempt.get('result') is None):
+                attempt.update(result='outcome_unknown', phase='submitted')
         self.registry.save()
 
     def close(self):
@@ -755,6 +758,8 @@ class Supervisor:
         if read.get('num_turns', 0) or read.get('cost', 0):
             read.update(reason='usage part reported a model turn or cost', windows=[])
             self.fault(runtime, 'usage-part', read['reason'])
+        else:
+            self.fault(runtime, 'usage-part')
         self.s['usage'][runtime] = read | {'at': self.clock()}
         return limit_reset(read)
 
@@ -1756,6 +1761,9 @@ def audit_sections(state, directory):
         invalid_origins=[n['key'] for n in notices.values() if not n.get('origin') and not n.get('legacy')],
         incomplete_launches={k: v for k, v in state.get('launches', {}).items() if not v.get('session')},
         cannot_wake={k: s['cannot_wake'] for k, s in sessions.items() if s.get('cannot_wake')},
+        usage_limit_holds=[dict(session=d['session'], notice=d['notice'], reset_at=d.get('reset_at'))
+            for d in deliveries.values() if d.get('reset_at') and not d['confirmed']],
+        usage_reads=state.get('usage', {}),
         unprocessed_inbox=[p.name for p in (Path(directory) / 'inbox').glob('*.json')],
         refused_inbox=state.get('inbox_refused', [])[-10:])
 

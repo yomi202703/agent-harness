@@ -113,13 +113,18 @@ def test_resident_detects_file_changes_dispatches_and_recovers_unknown_attempt(t
         key_b = request(repo, 'B')
         eventually(lambda: key_b in S.rpc(dict(op='audit'), directory)['state']['notices'])
         start = state['starts'][-1]['generation']
+        before = {i: a.get('result') for i, a in S.rpc(dict(op='audit'), directory)['state']['attempts'].items()}
         process.kill()
         process.wait(timeout=5)
     with daemon(directory, config, tmp_path):
         state = eventually(lambda: S.rpc(dict(op='audit'), directory)['state'])
         assert state['starts'][-1]['generation'] != start
         assert key in state['notices'] and key_b in state['notices']
-        assert any(a.get('result') == 'outcome_unknown' for a in state['attempts'].values())
+        # Every attempt in progress is kept: an answered send keeps its result
+        # and only one cut short before its part answered is outcome_unknown.
+        assert set(before) <= set(state['attempts'])
+        for i, result in before.items():
+            assert state['attempts'][i]['result'] == (result or 'outcome_unknown')
         assert not any(d['confirmed'] for d in state['deliveries'].values())
     stopped = S.audit(directory)
     assert stopped['status'] == 'stopped' and stopped['state_as_last_stored']
