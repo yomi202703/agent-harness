@@ -783,6 +783,10 @@ def main(argv: list[str] | None = None) -> int:
         branch_status = (delete_lane_branch(repo, branch, args.target)
                          if lane_checked_out else
                          f"branch kept: {branch} (lane branch was not checked out)")
+    elif args.after_merge:
+        # The worktree is already gone; the merged branch is still removed
+        # (local-main-pr-only item 6). `git branch -d` keeps unmerged work.
+        branch_status = delete_lane_branch(repo, branch, args.target)
     print(f"CLOSE-LANE-OK {args.lane} closed_at={entry.closed_at or when}"
           + (f" record={record.name} (uncommitted, in {registry})" if record else " (no record written)")
           + ("" if args.keep_worktree or not present else f" worktree removed: {worktree}")
