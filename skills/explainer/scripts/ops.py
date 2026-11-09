@@ -49,6 +49,11 @@ def state(project: Project, *, export: bool = False) -> State:
     return State(model, claims, pages, layouts, c_errs + p_errs + l_errs, broken)
 
 
+def not_object(what: str, v) -> list[str]:
+    """A named refusal for input that is not a JSON object, before any field is read."""
+    return [] if isinstance(v, dict) else [f"{what}: input is not a JSON object"]
+
+
 # ---------- claims
 def claim_add(project: Project, items: dict | list[dict]) -> list[str]:
     """Add one claim or a list; a list lands whole or not at all."""
@@ -87,6 +92,8 @@ def claim_add(project: Project, items: dict | list[dict]) -> list[str]:
 
 
 def claim_replace(project: Project, cid: str, c: dict) -> list[str]:
+    if errs := not_object(f"claim {cid}", c):
+        return errs
     with project.lock():
         st = state(project)
         if errs := st.errors_except("claim", cid):
@@ -190,6 +197,8 @@ def reserve_ids(project: Project, page: dict) -> dict:
 
 def page_write(project: Project, page: dict, *, new: bool | None, judged: bool = False) -> list[str]:
     """Check one page against the project and write it. new=True refuses an existing id, False a missing one."""
+    if errs := not_object("page", page):
+        return errs
     with project.lock():
         st = state(project)
         if errs := st.errors_except("page", page.get("id")):
@@ -239,6 +248,8 @@ def find_item(pages: list[dict], item: str):
 
 def page_edit(project: Project, item: str, fields: dict, *, judged: bool = False) -> list[str]:
     """Change the fields of one section or sub-heading, addressed by its id."""
+    if errs := not_object(item, fields):
+        return errs
     if "id" in fields or "subs" in fields:
         return [f"{item}: an edit changes wording and fields, not the id or the sub-headings"]
     with project.lock():
@@ -259,6 +270,8 @@ def _edit(project, item, fields, judged):
 
 def page_add_sub(project: Project, after: str, sub: dict) -> list[str]:
     """Add a sub-heading after a sub-heading, or first under a section."""
+    if errs := not_object(f"sub-heading after {after}", sub):
+        return errs
     with project.lock():
         p, si, hi = find_item(read_pages(project), after)
         p = copy.deepcopy(p)
@@ -267,6 +280,8 @@ def page_add_sub(project: Project, after: str, sub: dict) -> list[str]:
 
 
 def page_add_section(project: Project, after: str, section: dict) -> list[str]:
+    if errs := not_object(f"section after {after}", section):
+        return errs
     with project.lock():
         p, si, hi = find_item(read_pages(project), after)
         if hi is not None:
@@ -305,6 +320,8 @@ def read_pages(project: Project) -> list[dict]:
 
 # ---------- layouts
 def layout_write(project: Project, lay: dict, *, new: bool | None) -> list[str]:
+    if errs := not_object("layout", lay):
+        return errs
     with project.lock():
         st = state(project)
         fid = lay.get("id")
