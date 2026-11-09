@@ -21,7 +21,8 @@ def main():
         submit(dict(op='register', runtime=runtime, session_id=payload.get('session_id'),
                     source=payload.get('source'), agent_id=payload.get('agent_id'),
                     observed_at=time.time(), event_id=uuid.uuid4().hex,
-                    repository=payload.get('cwd'), pane=os.environ.get('HERDR_PANE_ID'),
+                    # The launch token is the open_session.py join key; pane and
+                    # repository come from herdr's own facts, never this hook (item 3).
                     token=os.environ.get('AGENT_SUPERVISOR_LAUNCH_TOKEN')))
     except Exception:
         pass  # Registration failure never prevents the runtime starting.

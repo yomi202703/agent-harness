@@ -41,12 +41,18 @@ def engine(tmp_path):
 
 def session(e, runtime='claude', native='one', pid=10, pane='pane-1', worker=True):
     key = S.session_key(runtime, native)
-    e.register(dict(runtime=runtime, session_id=native, pane=pane, repository='/repo'), pid)
+    e.register(dict(runtime=runtime, session_id=native), pid)
+    bind_pane(e, key, pane)
     if worker:
         e.register_work(dict(id=('worker-' + native if runtime == 'claude' else 'worker-codex-' + native), kind='worker', runtime=runtime,
             origin=key, pane_id=pane, runtime_pid=pid, runtime_start=e.test_table[pid]['start'], name='worker-' + native, row='row', codex_thread=native))
     observe(e, key, 'idle')
     return key
+
+
+def bind_pane(e, key, pane):
+    # Stand-in for a herdr fetch: the pane comes from herdr, never the hook (item 3).
+    e.s['sessions'][key].setdefault('pane', pane)
 
 
 def observe(e, key, status, **override):
@@ -473,10 +479,16 @@ def test_launch_tokens_join_only_their_verified_session(engine):
     token = engine.handle(dict(op='launch', record=dict(name='child')), 12)['token']
     engine.handle(dict(op='launch_target', token=token, target=dict(pane='new-pane', tab='tab')), 12)
     engine.test_table[30] = dict(pid=30, parent=1, start='new', name='claude')
-    foreign = engine.register(dict(runtime='claude', session_id='new', token=token, pane='wrong'), 30)
-    assert foreign.get('token_refused') and not engine.s['launches'][token].get('session')
-    joined = engine.register(dict(runtime='claude', session_id='new', token=token, pane='new-pane'), 30)
+    # A session herdr shows in another pane never joins the launch, whatever
+    # pane its hook environment claims: the hook reports no pane (item 3).
+    engine.test_table[31] = dict(pid=31, parent=1, start='foreign', name='claude')
+    engine.register(dict(runtime='claude', session_id='foreign-pane', token=token, pane='new-pane'), 31)
+    bind_pane(engine, 'claude:foreign-pane', 'wrong')
+    observe(engine, 'claude:foreign-pane', 'idle')
+    assert not engine.s['launches'][token].get('session')
+    joined = engine.register(dict(runtime='claude', session_id='new', token=token), 30)
     assert joined['session'] == 'claude:new' and not engine.s['launches'][token].get('session')
+    bind_pane(engine, 'claude:new', 'new-pane')
     observe(engine, 'claude:new', 'idle')
     assert engine.s['sessions']['claude:new']['opener'] == opener
     reused = engine.register(dict(runtime='claude', session_id='foreign', token=token, pane='new-pane'), 30)
@@ -901,6 +913,11 @@ def test_hooks_read_no_prompt_or_transcript_print_nothing_and_never_write_the_re
     inbox = [p.read_text() for p in (engine.directory / 'inbox').glob('*.json')]
     assert inbox and not any(word in text for text in inbox
                              for word in ('PROMPT-TEXT', 'REPLY-TEXT', str(transcript)))
+    # Item 3's list: runtime, session id, source, agent_id, order and time, and
+    # the launch token; the cwd and an inherited pane are never reported.
+    registrations = [json.loads(text) for text in inbox if json.loads(text).get('op') == 'register']
+    assert registrations and all(set(r) <= {'op', 'runtime', 'session_id', 'source', 'agent_id',
+                                            'observed_at', 'event_id', 'token'} for r in registrations)
     assert registry_bytes(engine.directory) == before
 
 

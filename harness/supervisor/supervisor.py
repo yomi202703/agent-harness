@@ -426,7 +426,7 @@ class Supervisor:
         process = next((p for p in ancestors(pid, table) if p.get('start') and
                         (p['name'] == runtime or p['name'].startswith(runtime + '-'))), None)
         prior = self.s['sessions'].get(key, {})
-        if pid is None and prior.get('identity') == 'confirmed' and prior.get('pane') == message.get('pane'):
+        if pid is None and prior.get('identity') == 'confirmed':
             known = table.get(prior.get('pid'))
             if known and known.get('start') == prior.get('start'):
                 process = known
@@ -448,8 +448,9 @@ class Supervisor:
             launch = self.s['launches'].get(token)
             if not launch or launch.get('session') or not process:
                 refused = 'missing, foreign, reused or unverifiable launch token'
-            # A token is accepted only in the pane and runtime allocated by its start path.
-            elif launch.get('pane') != message.get('pane') or launch.get('runtime') != runtime:
+            # The pane allocated by its start path is checked against herdr's
+            # observation when the join completes (join_launch), never here.
+            elif launch.get('runtime') != runtime:
                 refused = 'foreign launch token'
             else:
                 current['pending_token'] = token
@@ -472,14 +473,12 @@ class Supervisor:
                 current.pop('ended_instance', None)
                 if changed:
                     current.pop('known_response', None)
+                    current.pop('pane', None)  # herdr's next fetch binds the new instance's pane.
                     self.trigger(key, 'binding:' + str(current['binding']))
                 self.end_other_bindings(key, process)
         else:
             current.update(identity='identity_pending', liveness='unknown', response='unknown')
-        current.update(repository=message.get('repository', prior.get('repository')),
-                       observed_at=stamp, registered_at=stamp, source=message.get('source', 'SessionStart'))
-        if message.get('pane'):
-            current['pane'] = message['pane']
+        current.update(observed_at=stamp, registered_at=stamp, source=message.get('source', 'SessionStart'))
         self.s['sessions'][key] = current
         self.enroll(current.get('repository'))
         self.attach_workers()
@@ -1255,7 +1254,8 @@ def herdr_snapshot():
             processes = [table[p['pid']] for p in info.get('foreground_processes', [])
                          if p.get('pid') in table and (table[p['pid']]['name'] == runtime or table[p['pid']]['name'].startswith(str(runtime) + '-'))]
             if len(processes) == 1 and processes[0].get('start'):
-                facts.update(pid=processes[0]['pid'], start=processes[0]['start'], ready=True)
+                facts.update(pid=processes[0]['pid'], start=processes[0]['start'], ready=True,
+                             cwd=next(p.get('cwd') for p in info['foreground_processes'] if p.get('pid') == processes[0]['pid']))
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             facts['reason'] = str(error)
         observations.append(facts)
@@ -1669,6 +1669,10 @@ class Resident:
                     seen.add(key)
                     if not session.get('pane'):
                         session['pane'] = facts.get('pane')
+                    if facts.get('cwd') and session.get('repository') != facts['cwd']:
+                        # The runtime's directory as herdr reports it (item 2).
+                        session['repository'] = facts['cwd']
+                        e.enroll(facts['cwd'])
                     e.observe(key, dict(facts, binding=session['binding']))
             for key, session in e.s['sessions'].items():
                 if key not in seen:
