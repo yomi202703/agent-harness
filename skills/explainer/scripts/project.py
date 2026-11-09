@@ -219,14 +219,14 @@ class Project:
     def located(self, loc: dict) -> tuple[str | None, str | None]:
         """(text, None) for the text at the locator, or (None, why the place does not exist).
 
-        A web page is not fetched here: its text is read only by the judgment, and its key is the URL and heading."""
+        A web page is not fetched here: the judgment fetches it, and its key holds the fetched text."""
         key = loc["source"]
         if key not in self.sources():
             return None, f"source {key} is not registered"
         s = self.sources()[key]
         kind = s["kind"]
         place = {k for k in loc if k != "source"}
-        want = {"file": [{"lines"}, {"heading"}], "output": [{"lines"}, {"heading"}], "command": [{"lines"}, {"heading"}],
+        want = {"file": [{"lines"}, {"heading"}], "output": [{"lines"}], "command": [{"lines"}, {"heading"}],
                 "pdf": [{"page"}], "sent": [{"page"}], "xlsx": [{"sheet"}, {"sheet", "range"}], "url": [{"heading"}],
                 "book": [{"page", "excerpt"}]}[kind]
         if place not in want:
