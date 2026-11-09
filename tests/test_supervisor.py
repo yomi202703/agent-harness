@@ -310,6 +310,46 @@ def test_usage_limit_preserves_slot_and_repeat_budget(engine, tmp_path):
     assert not any(f['kind'] == 'wake' and f['active'] for f in engine.s['faults'].values())
 
 
+@pytest.mark.parametrize('state', ['waiting', 'working', 'blocked', 'unknown', 'closed'])
+def test_reset_time_reapplies_state_rules_and_holds_b(engine, tmp_path, state):
+    """A reset time is only a trigger (item 10): its hand-off follows the
+    session's state then, and B waits until A's is settled (item 8)."""
+    key = session(engine)
+    a_key = notice(engine, tmp_path, key)
+    notice(engine, tmp_path, key, 'B')
+    a = send(engine, key)
+    a['phase'] = 'timed_out'
+    engine.finish_without_show(a['id'], dict(windows=[dict(used_percent=100, reset_at=1100)]))
+    d = engine.s['deliveries'][a['delivery']]
+    assert engine.reserve(key) is None  # Before the reset time: none, B neither.
+    engine.test_clock.advance(100)
+    if state == 'closed':
+        engine.test_table.pop(10)
+    observe(engine, key, {'waiting': 'idle', 'unknown': 'odd'}.get(state, state))
+    resident = S.Resident(engine, dict(queues=[], run_roots=[], file_notifications=False))
+    async def usage(runtime):
+        return dict(runtime=runtime, windows=[dict(used_percent=20, reset_at=5000)])
+    resident.usage = usage
+    asyncio.run(resident.reset_delivery(d))
+    retry = engine.reserve(key)
+    if state == 'closed':
+        assert retry is None and d['state'] == 'closed_origin'
+        assert d in S.audit_sections(engine.s, engine.directory)['closed_origins']
+        return
+    if state != 'waiting':
+        assert retry is None and d['slot']  # Waits; B is not handed over.
+        observe(engine, key, 'working')
+        observe(engine, key, 'idle')
+        retry = engine.reserve(key)
+    assert retry['notice'] == a_key
+    assert engine.dispatching(retry['id'])
+    engine.result(retry['id'], dict(result='submitted'))
+    assert engine.reserve(key) is None  # A's reset-time hand-off is not settled yet.
+    engine.show(a_key, 12)
+    b = engine.reserve(key)
+    assert b and b['notice'].endswith('#B')
+
+
 def test_backup_reservation_is_distinct_deduplicated_and_uses_same_text(engine, tmp_path):
     key = session(engine)
     n = notice(engine, tmp_path, key)
