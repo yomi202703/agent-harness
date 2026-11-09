@@ -86,14 +86,28 @@ def brief(c: dict) -> dict:
     return {"id": c["id"], "kind": c["kind"], "about": c["about"], "says": c["says"]}
 
 
+class NoHeading(ProjectError):
+    """The page was fetched and has no such heading: the locator names a place the source does not have."""
+
+
 def page_text(project: Project, url: str, heading: str) -> tuple[str | None, str | None]:
     """A web page's text at a heading, fetched once per project read, so its key follows the page's current text."""
+    return fetched(project, url, heading)[:2]
+
+
+def page_lacks(project: Project, url: str, heading: str) -> str | None:
+    """Why the locator's place does not exist, when the page was fetched and lacks the heading; None otherwise."""
+    _, why, missing = fetched(project, url, heading)
+    return why if missing else None
+
+
+def fetched(project: Project, url: str, heading: str) -> tuple[str | None, str | None, bool]:
     memo = project.__dict__.setdefault("_pages", {})
     if (url, heading) not in memo:
         try:
-            memo[url, heading] = fetch_url(url, heading), None
+            memo[url, heading] = fetch_url(url, heading), None, False
         except ProjectError as exc:
-            memo[url, heading] = None, str(exc)
+            memo[url, heading] = None, str(exc), isinstance(exc, NoHeading)
     return memo[url, heading]
 
 
@@ -113,7 +127,9 @@ def fetch_url(url: str, heading: str) -> str:
     lines = [x for x in lines if x]
     from project import heading_text
     found, why = heading_text(lines, heading, url)
-    return found if found is not None else f"(the page has no heading {heading!r})"
+    if found is None:
+        raise NoHeading(why)
+    return found
 
 
 # ---------- the API

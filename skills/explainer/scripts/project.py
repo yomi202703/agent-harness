@@ -219,7 +219,8 @@ class Project:
     def located(self, loc: dict) -> tuple[str | None, str | None]:
         """(text, None) for the text at the locator, or (None, why the place does not exist).
 
-        A web page is not fetched here: the judgment fetches it, and its key holds the fetched text."""
+        A web page is fetched once per project read; a fetched page that lacks the heading is a missing place, while a
+        page that cannot be fetched is left to the judgment, which then reports it."""
         key = loc["source"]
         if key not in self.sources():
             return None, f"source {key} is not registered"
@@ -233,7 +234,9 @@ class Project:
             return None, f"a {kind} source {key} is located by {' or '.join('+'.join(sorted(w)) for w in want)}, not {'+'.join(sorted(place)) or 'nothing'}"
         try:
             if kind == "url":
-                return f"{s['url']} § {loc['heading']}", None
+                from judge import page_lacks
+                why = page_lacks(self, s["url"], loc["heading"])
+                return (None, why) if why else (f"{s['url']} § {loc['heading']}", None)
             if kind == "book":
                 return loc["excerpt"], None
             if kind in ("pdf", "sent"):
