@@ -402,11 +402,14 @@ def lets_through(result: dict, record_id: str) -> bool:
             and not has_marker(result["output"], record_id))
 
 
-def record_shape(record: dict, ids=None) -> list[str]:
+def record_shape(record: dict, ids=None, *, earlier_stop=False) -> list[str]:
     """Validate data without running anything, also for pending recorded trials.
 
     ids is the record's same-failure group; its proof may carry the marker of
-    any member, since one trial proves the whole group."""
+    any member, since one trial proves the whole group. earlier_stop also
+    accepts a stop record in the failures-json shape, with no tried.before:
+    collection reads other repositories, which this lane does not handle
+    (failure-auto-resolve Finished 1)."""
     ids = set(ids or ()) | {record.get("id", "")}
     problems = []
     if set(record) - set(FIELDS) - {"status", "check", "tried", "prevented"}:
@@ -429,15 +432,18 @@ def record_shape(record: dict, ids=None) -> list[str]:
                              Path(check).as_posix() != check or check == "."):
         problems.append("check must be a repository-relative file path")
     tried = record.get("tried")
+    earlier = earlier_stop and isinstance(tried, dict) and tried.get("kind") == "stop" and "before" not in tried
     if "tried" in record:
         if not isinstance(tried, dict) or tried.get("kind") not in ("stop", "fix"):
             problems.append("tried.kind must be stop or fix")
         else:
             kind = tried["kind"]
             keys = {"kind", "command", "commit", "before"} | ({"input"} if kind == "stop" else set())
+            if earlier:
+                keys.discard("before")
             if set(tried) != keys:
                 problems.append(f"tried {kind} requires exactly {sorted(keys)}")
-            for key in ("commit", "before"):
+            for key in sorted(keys & {"commit", "before"}):
                 if not isinstance(tried.get(key), str) or not re.fullmatch(r"[0-9a-f]{40}", tried[key]):
                     problems.append(f"tried.{key} must be a full git commit")
             command = tried.get("command")
@@ -455,7 +461,7 @@ def record_shape(record: dict, ids=None) -> list[str]:
     if "prevented" in record:
         proof = record["prevented"]
         kind = tried.get("kind") if isinstance(tried, dict) else None
-        keys = {"exit_code", "output", "before"}
+        keys = {"exit_code", "output"} | (set() if earlier else {"before"})
         def result_ok(value):
             return (isinstance(value, dict) and type(value.get("exit_code")) is int
                     and isinstance(value.get("output"), str))
@@ -471,7 +477,7 @@ def record_shape(record: dict, ids=None) -> list[str]:
                     problems.append("prevented.before must hold exit_code and output")
                 elif (proof["exit_code"] != 0 or before["exit_code"] == 0 or has_marker(before["output"], record_id)):
                     problems.append("fix proof must be red without marker before and green with marker after")
-            elif kind == "stop":
+            elif kind == "stop" and not earlier:
                 hooks = proof["before"]
                 if not isinstance(hooks, list) or any(
                         not result_ok(h) or set(h) != {"hook", "exit_code", "output"} or

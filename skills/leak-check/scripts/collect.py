@@ -202,7 +202,7 @@ def committed_records(repo: Path) -> tuple[dict[str, tuple[bytes, dict[str, str]
             record_id = record.get("id")
             if ids.count(record_id) > 1:
                 continue
-            problems = form.record_shape(record, group_of.get(record_id))
+            problems = form.record_shape(record, group_of.get(record_id), earlier_stop=True)
             if problems:
                 invalid.append(f"{rel} id {record_id!r}: " + "; ".join(problems))
                 continue
