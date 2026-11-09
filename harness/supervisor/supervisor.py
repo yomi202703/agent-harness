@@ -822,12 +822,42 @@ class Supervisor:
             attempt['phase'] = 'submitted'
         self.registry.save()
 
+    def settled_phase(self, attempt):
+        """The phase an ended hand-off settles in with no usage read, or None.
+
+        A confirmed or resolved notice leaves delivery (item 7), a closed
+        origin's notice is only listed, and a new binding never takes the old
+        binding's result (item 6). Each settles the attempt, so an ended or
+        timed-out attempt is followed up once, not re-run with a usage read
+        on every pass (items 10 and 11).
+        """
+        delivery = self.s['deliveries'][attempt['delivery']]
+        session = self.s['sessions'][attempt['session']]
+        if delivery['confirmed']:
+            return 'confirmed'
+        if self.s['notices'][attempt['notice']]['resolved']:
+            return 'resolved'
+        if session.get('liveness') == 'closed':
+            return 'closed_origin'
+        if session.get('binding') != attempt['binding']:
+            return 'old_binding'
+        return None
+
+    def settle_without_read(self, attempt_id):
+        attempt = self.s['attempts'][attempt_id]
+        phase = self.settled_phase(attempt)
+        if phase:
+            attempt.update(phase=phase)
+            delivery = self.s['deliveries'][attempt['delivery']]
+            if phase == 'old_binding' and delivery.get('active') == attempt_id:
+                delivery.update(active=None, slot=False, eligible=True)
+            self.registry.save()
+        return bool(phase)
+
     def finish_without_show(self, attempt_id, read):
         attempt = self.s['attempts'][attempt_id]
         delivery = self.s['deliveries'][attempt['delivery']]
-        if (delivery['confirmed'] or self.s['notices'][attempt['notice']]['resolved']
-                or self.s['sessions'][attempt['session']].get('liveness') == 'closed'
-                or self.s['sessions'][attempt['session']].get('binding') != attempt['binding']):
+        if self.settle_without_read(attempt_id):
             return
         if delivery.get('active') != attempt['id']:
             # Only the hand-off holding the slot settles it. A backup (a
@@ -1421,6 +1451,8 @@ class Resident:
 
     async def finish(self, attempt):
         try:
+            if self.engine.settle_without_read(attempt['id']):
+                return
             read = await self.usage(self.engine.s['sessions'][attempt['session']]['runtime'])
             self.engine.finish_without_show(attempt['id'], read)
         finally:
