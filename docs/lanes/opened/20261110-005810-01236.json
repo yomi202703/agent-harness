@@ -1,0 +1,10 @@
+{
+  "base_commit": "9bb9744801d5040230448e86d2579204933d290c",
+  "contract": "contracts/spec-format-1.toml",
+  "contract_sha256": "5b45492b6f9facb703c9f00097fb3ce5afd213a92c82124a87bbdafa3a4d1334",
+  "lane": "spec-format-1",
+  "opened_at": "2026-10-17T19:23:36Z",
+  "row_id": "t-ah-20261018-042227",
+  "spec": "docs/specs/spec-format-behaviour.md",
+  "worktree": "~/harness/lane-spec-format-1"
+}

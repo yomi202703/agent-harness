@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261020-150938",
+  "spec": "docs/specs/chatgpt-app-replace-held-draft.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation c859fba99bf09b9b42fa4df9138f599f344041c8 t-ah-20261020-150938 DONE: Landed 150938-3 at cc7bc02a051720cc0defe2bddbec38bbc2c83a96"
+}

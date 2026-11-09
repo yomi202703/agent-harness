@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:50+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "rally() packs both clients into about 50,000-byte parts; Opus rounds also had 49 conversations, and codex would get the same split.",
+    "decision": "d-ah-20261021-161654",
+    "premise": "The session told the owner that the ChatGPT check stalls because it is sent in about 50 parts while codex would be called once.",
+    "provenance": "date=2026-10-23; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-23; git=5c15c11e; run=_dev/explore/outside-check-codex",
+    "source": "_dev/explore/outside-check-codex/report.md (section 1); skills/herdr-ops/scripts/outside_check.py rally() and chatgpt_parts(); round-1 and round-3 rally.json"
+  },
+  "id": "f-ah-20261023-020448",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "8ff3057f73ddc396df26df1ac33a194ba3f9782814c30d789d93860c02643fe4",
+  "state": "collected"
+}

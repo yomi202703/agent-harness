@@ -1,0 +1,10 @@
+{
+  "base_commit": "9b2bca892768958c76181608303440390d8cc9f8",
+  "contract": "contracts/192330-1.toml",
+  "contract_sha256": "44e4c276398103ac36ae724b7e47a2033b8d9dfac8172f00605c7143b30677d5",
+  "lane": "192330-1",
+  "opened_at": "2026-10-25T07:25:01Z",
+  "row_id": "t-ah-20261024-192330",
+  "spec": "docs/specs/human-input-notify.md",
+  "worktree": "~/harness/lane-192330-1"
+}

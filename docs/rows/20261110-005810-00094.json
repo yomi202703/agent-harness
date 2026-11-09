@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261020-022512",
+  "spec": "docs/specs/cross-platform-compat.md",
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Owner approved dropping this row: drop"
+}

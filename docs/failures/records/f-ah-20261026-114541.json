@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261026-114541",
+  "premise": "A network outage or machine sleep during a farm round is recorded by harness/infrastructure/monitor.py, so round.py holds the round as infrastructure_hold and the controller retries it without spending the normal retry.",
+  "source": "harness/config/infrastructure-monitor.md and round.py, relied on by the farm controller driving lane 160327-2 on 2026-10-26 while the owner's network was down (「ネット切れてた」, 「まだネットが切れた時のリカバリーがうまくいっていない」).",
+  "broke": "lane 160327-2 round 1 (_dev/farm/rounds/160327-2-c1) timed out at wait_reviewer as TRANSIENT_FAILURE, and its retry ended round_retry_exhausted at 2026-10-25T23:15:28Z after wall time advanced 61 minutes against 37 seconds of monotonic time; ~/.local/state/agent-harness/infrastructure does not exist and no LaunchAgent for the monitor is installed, so no outage or sleep was ever recorded and both failures spent retries.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-26; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-26; git=26b3a179; run=lane 160327-2"
+}

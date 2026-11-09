@@ -1,0 +1,14 @@
+{
+  "lane": "guard-removal-1",
+  "closed_at": "2026-10-18T17:55:53Z",
+  "abandoned": [
+    {
+      "hash": "fd9ea489e7205518eba103ecdc1b056c9b48f3bc",
+      "subject": "Fold the governance gate's script name into its single spec"
+    },
+    {
+      "hash": "f64ca9ccbc522bd0ca3be5dbb51ffafdbf6e91e4",
+      "subject": "Remove retired lifecycle, doc-script and TODO expiry guards"
+    }
+  ]
+}

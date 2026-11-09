@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261019-223110",
+  "spec": "docs/specs/agent-sleep-network.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 41817ff3bcb9ea328b40c808126a9463e9476cbe t-ah-20261019-223110 DONE: Landed 223110-1 at 2e6af7807e8f3ab6819e6e3a9a6fd222d7b967e4"
+}

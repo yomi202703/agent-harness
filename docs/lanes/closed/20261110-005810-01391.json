@@ -1,0 +1,22 @@
+{
+  "lane": "160327-2",
+  "closed_at": "2026-10-26T04:03:00Z",
+  "abandoned": [
+    {
+      "hash": "9de2cfee886462068e4a285905d85925e4337dfe",
+      "subject": "Merge main d0147b91 into lane/160327-2"
+    },
+    {
+      "hash": "96ead168ca4dd1b4d860860a743d59ce825b1d49",
+      "subject": "Give the farm-session-rows Acceptance a completed investigation fixture"
+    },
+    {
+      "hash": "34fddef586c615cc301ce63fea4b2e6feb234962",
+      "subject": "Record session routing checks and admission fixture mismatch"
+    },
+    {
+      "hash": "498c179b58bb77c79722817329832fd6caee91b4",
+      "subject": "Scope farm admissions and escalations to their admitting session"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261024-192330",
+  "spec": "docs/specs/human-input-notify.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation dd2660474b06d7474c3264ea854753c317cf413b t-ah-20261024-192330 DONE: Landed on owner word 取り込み"
+}

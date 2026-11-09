@@ -1,0 +1,24 @@
+{
+  "id": "6b2adea4a433ec505dcc",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261028-172119"
+  ],
+  "lane": "172119-2",
+  "decision": "round.py refused the approach brief: [Errno 2] No such file or directory: '~/harness/agent-harness/Its body is assembled from existing records.'",
+  "evidence": {
+    "exit_code": 2,
+    "answered": "532d5879ce1bba120a13",
+    "refusal": {
+      "id": "herdr-ops:round",
+      "error": {
+        "code": "round_approach_brief",
+        "message": "[Errno 2] No such file or directory: '~/harness/agent-harness/Its body is assembled from existing records.'",
+        "next": "Pass a JSON array of {item_id, quote: {file, text}}; free text is refused.",
+        "stop_state": "terminal"
+      }
+    }
+  },
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

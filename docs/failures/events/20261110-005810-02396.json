@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:32+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The session wrote f-ah-20261104-183223.md and left it uncommitted while its commit waited for .git/index.lock. open_lane.py refused 182433-1 with \"(b) docs/failures/f-ah-20261104-183223.md is uncommitted in the tree and inside owned path of lane '182433-1'\", and the start was escalated to the session.",
+    "decision": "UNKNOWN",
+    "premise": "A failure record the session writes on main leaves the controller's lane starts unaffected.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-04; kind=tool; observed=2026-11-04; git=6ebbae576",
+    "source": "Escalation c4227718c03333e8504f (row t-ah-20261104-182433, lane 182433-1) and docs/failures/f-ah-20261104-183223.md."
+  },
+  "id": "f-ah-20261104-184845",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "82b131ad8dba9f693bd2ed68c77f62f890c3d814929288bef5a84051ad2f27b5",
+  "state": "collected"
+}

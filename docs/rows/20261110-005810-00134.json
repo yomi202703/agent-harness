@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261029-010701",
+  "spec": "docs/specs/investigate-one-role.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 17d58365b41b3b7b92dc5e1e018e6a2cebbb63df t-ah-20261029-010701 DONE: Landed 010701-1 at 41a9dd05daf1591dbbb4e4f3eaf98f42fe526ab0",
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

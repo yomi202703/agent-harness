@@ -1,0 +1,10 @@
+{
+  "base_commit": "bad11be6df9d8c67509eeac7f7d2fd26b9695f70",
+  "contract": "contracts/224528-1.toml",
+  "contract_sha256": "8cacbf04663aaeb02476bae49546dafa9efc199aaff351b4450c9186b27e88a2",
+  "lane": "224528-1",
+  "opened_at": "2026-10-23T08:44:37Z",
+  "row_id": "t-ah-20261019-224528",
+  "spec": "docs/specs/multiple-main-sessions.md",
+  "worktree": "~/harness/lane-224528-1"
+}

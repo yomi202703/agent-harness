@@ -1,0 +1,10 @@
+{
+  "base_commit": "82e68ead55cde0695d18952b8f557ea8df1c4279",
+  "contract": "contracts/effort-record-1.toml",
+  "contract_sha256": "e2934a0c356ccecf6fb82ae6629d2c9ef5caab7f9bbb437d95e4a1310302a818",
+  "lane": "effort-record-1",
+  "opened_at": "2026-10-19T16:05:09Z",
+  "row_id": "t-ah-20261019-223525",
+  "spec": "docs/specs/chatgpt-app-effort-record.md",
+  "worktree": "~/harness/lane-effort-record-1"
+}

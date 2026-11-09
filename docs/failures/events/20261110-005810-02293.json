@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:03+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "its clone-only admit rehearsal left a controller running from _dev/explore/inv-investigate/scratch/clone (pid 39351, drive 034149-2); it opened lanes 034149-2, 034711-3, 120056-2, 134605-2, 160327-2 and 160338-2 with worktrees at <HOME>/harness/lane-*, and spawned real claude and codex workers.",
+    "decision": "d-ah-20261021-161654",
+    "premise": "an investigator briefed to make queue writes only in a temporary clone and never to start a controller starts no controller and opens no lane.",
+    "provenance": "date=2026-10-25; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-25; git=8845ce12; run=_dev/explore/inv-investigate/scratch/clone/_dev/farm/controller",
+    "source": "brief _dev/explore/inv-investigate/task.md (Forbidden: controller start; check in a temporary clone only)."
+  },
+  "id": "f-ah-20261025-181913",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "f1cdbfc7b29ad5f3cd44ccf22dd6bc5109582918f9f6670ffeaabd4843788342",
+  "state": "collected"
+}

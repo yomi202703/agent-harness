@@ -1,0 +1,10 @@
+{
+  "base_commit": "61e73e9d231db6a0b51237609a1ca034697751c9",
+  "contract": "contracts/175748-1.toml",
+  "contract_sha256": "098777c0accecd1be9e8bcae07dac78f190b94889ff895a1e8cc35717d807d8c",
+  "lane": "175748-1",
+  "opened_at": "2026-11-09T08:58:18Z",
+  "row_id": "t-ah-20261109-175748",
+  "spec": "docs/specs/failure-group-f-ah-20261005-012844.md",
+  "worktree": "~/harness/lane-175748-1"
+}

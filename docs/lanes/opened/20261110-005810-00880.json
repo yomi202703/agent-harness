@@ -1,0 +1,8 @@
+{
+  "base_commit": "3d80cc2e03449d64420d14000c89df93a7ae1f89",
+  "contract": "contracts/rika-memory-1.toml",
+  "contract_sha256": "06442028ed8540a1263b5bc773406ce4da720ab5cc9ae05d36555c5c1e599364",
+  "lane": "rika-memory-1",
+  "opened_at": "2026-09-10T04:25:23Z",
+  "worktree": "~/harness/lane-rika-memory-1"
+}

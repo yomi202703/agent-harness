@@ -1,0 +1,10 @@
+{
+  "base_commit": "e6535815443ec5cdce7944fbbcc6ccb46be6d252",
+  "contract": "contracts/172119-1.toml",
+  "contract_sha256": "267c9913e40208ffb63ac9e338a594e45ec44b6f77e2d2d6869b19603b1b570f",
+  "lane": "172119-1",
+  "opened_at": "2026-10-28T08:21:27Z",
+  "row_id": "t-ah-20261028-172119",
+  "spec": "docs/specs/inv-pr-landing6.md",
+  "worktree": "~/harness/lane-172119-1"
+}

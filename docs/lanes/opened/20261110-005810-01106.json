@@ -1,0 +1,8 @@
+{
+  "base_commit": "4a3a516f93e1598f6b39920772145f0212e17ec5",
+  "contract": "contracts/todo-waits-1.toml",
+  "contract_sha256": "d56ff7e88c8a30232daa6e7d4cb2ef664124d4e6d96c72dfb136a0e285912874",
+  "lane": "todo-waits-1",
+  "opened_at": "2026-10-11T05:20:42Z",
+  "worktree": "~/harness/lane-todo-waits-1"
+}

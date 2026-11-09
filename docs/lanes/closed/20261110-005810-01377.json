@@ -1,0 +1,18 @@
+{
+  "lane": "160327-1",
+  "closed_at": "2026-10-25T19:09:22Z",
+  "abandoned": [
+    {
+      "hash": "282634e5fcd43d2593c5526138db6e866108a408",
+      "subject": "Merge main f5074f54 into lane 160327-1"
+    },
+    {
+      "hash": "3a62970ed2f398d6a6104bc0f22d961532804ef8",
+      "subject": "Record farm session routing acceptance results"
+    },
+    {
+      "hash": "f09e119dde774fd5519081b853d966ad942ffbd8",
+      "subject": "Scope farm admissions and escalations to the admitting session"
+    }
+  ]
+}

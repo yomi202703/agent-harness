@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261106-003713",
+  "premise": "After the owner approved landing the two cleanup branches (「2つの掃除ブランチを取り込む」), the session can fast-forward main in the main checkout to land/cleanups, whose three commits carry Owner-words trailers that repo_policy.py accepts for direct main changes.",
+  "source": "The session's plan on 2026-11-06 after tcgl1 found the farm route cannot carry _dev/plan deletions (_dev/explore/tcg-land/report.md).",
+  "broke": "exec-guard refused `git merge --ff-only land/cleanups` in the main checkout: \"blocked [farm-bare-merge] ── this command integrates into main/master in a main checkout without the contract gate ... the owner runs it in their own terminal\".",
+  "decision": "UNKNOWN",
+  "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-06; kind=plan; observed=2026-11-06; git=bf47e4166"
+}

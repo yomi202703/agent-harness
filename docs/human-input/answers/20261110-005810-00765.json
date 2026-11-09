@@ -1,0 +1,4 @@
+{
+  "input": "de371488c0a5d5067a8d",
+  "answer": "The controller base for 202951-1 is restored to e39de8481 (the round's own base); the lane now joins local main at 12e70785b, which judged_base uses. Run the round again."
+}

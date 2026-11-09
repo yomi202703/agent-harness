@@ -1,0 +1,8 @@
+{
+  "base_commit": "f3e3c1372982409745176fee2826264766c6c02b",
+  "contract": "contracts/agentlog-review-7.toml",
+  "contract_sha256": "2efbf4e5e3e2a509dbadcad371608094fd0b42d84c25f843bbfe1ed8794963d3",
+  "lane": "agentlog-review-7",
+  "opened_at": "2026-10-06T05:04:43Z",
+  "worktree": "~/.local/state/herdr-ops/worktrees/agent-harness/agentlog-review-7"
+}

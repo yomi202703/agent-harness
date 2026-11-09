@@ -1,0 +1,8 @@
+{
+  "base_commit": "fee117c5d8058400ce6df422da0989a09168a97a",
+  "contract": "contracts/decision-prefix-1.toml",
+  "contract_sha256": "90c3db41a1a719672875271760eec784148a89e32fe98e116cec42687aaaea51",
+  "lane": "decision-prefix-1",
+  "opened_at": "2026-10-05T04:11:42Z",
+  "worktree": "~/.local/state/herdr-ops/worktrees/agent-harness/decision-prefix-1"
+}

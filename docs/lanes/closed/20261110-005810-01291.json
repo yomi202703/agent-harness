@@ -1,0 +1,10 @@
+{
+  "lane": "132553-1",
+  "closed_at": "2026-10-19T18:03:07Z",
+  "abandoned": [
+    {
+      "hash": "e7702c5c66e98d10f0c371de7b2c99a85d2b0829",
+      "subject": "Preserve the worker's uncommitted repo-shape edits before abandoning the lane"
+    }
+  ]
+}

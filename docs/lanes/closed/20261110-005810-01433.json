@@ -1,0 +1,82 @@
+{
+  "lane": "182021-1",
+  "closed_at": "2026-11-06T19:41:19Z",
+  "abandoned": [
+    {
+      "hash": "8aac1bd8a0cd05767b5f91a012efd70d101fe602",
+      "subject": "Re-check setup and receipt-less items within the Acceptance limit; judge landing with the lane's script"
+    },
+    {
+      "hash": "4780113446a5978921546eaacbe06b6fcde335b7",
+      "subject": "Check that a held failure row leaves todo_v3.py validate passing"
+    },
+    {
+      "hash": "ab3be9fae0e2dc6be97f6e1291200455608ac76e",
+      "subject": "Kill the guard group at once when an evidence run is stopped from outside"
+    },
+    {
+      "hash": "b83a4474b0b6a776de06660b224b1a22a6c4de53",
+      "subject": "Guard readmission and repeated setup failures; re-derive the landing guard's RED"
+    },
+    {
+      "hash": "f49d7f596af59ef399726d6e499cdc14eb2b01e1",
+      "subject": "Name the failing check.py command and a stable setup item in full-run failures"
+    },
+    {
+      "hash": "e638b91adc9582ae3104d22420fec62926c62da4",
+      "subject": "Keep a readmitted Spec's own Acceptance"
+    },
+    {
+      "hash": "ad617c7b3cbb3d45d12d64da783338219ed6a487",
+      "subject": "Land a lane whose saved state has no base commit"
+    },
+    {
+      "hash": "7f71149716854d224669547111b0aaf0b92b2cdf",
+      "subject": "Take the test lock before an Acceptance deadline starts"
+    },
+    {
+      "hash": "39bcbf35303a2a9131e366350b30f4f9c412c2dd",
+      "subject": "Stop a timed-out guard's whole group even when its leader exits on TERM"
+    },
+    {
+      "hash": "cc50453f20567f23633ec8dfcf956e6751130377",
+      "subject": "Run the controller's evidence script against the lane worktree at landing"
+    },
+    {
+      "hash": "f65ea497228db426931c4033e38348871d8d5c59",
+      "subject": "Give the outer-stop guard room for runner startup under load"
+    },
+    {
+      "hash": "3d7c354636f0629d711dc62fe90b89c60813d26f",
+      "subject": "Give each kind of full-run failure a held row that re-checks it"
+    },
+    {
+      "hash": "04e4bb5b0770e83beb08db360c436d02bf9ceaf3",
+      "subject": "Run the related offline guards of the chatgpt-app suite on change runs"
+    },
+    {
+      "hash": "095aad8e64d9403e342211216cfd1dbe10c2ae1f",
+      "subject": "Record a full-run setup failure and give each held row a command that re-checks it"
+    },
+    {
+      "hash": "44b3adc3fe7cd96a24a026915a882afa9e0d26db",
+      "subject": "Keep the controller trigger independent of the full-run request"
+    },
+    {
+      "hash": "a71680129646625f03ff1475f0c49eb679531efa",
+      "subject": "Keep guard execution offline and out of the opt-in chatgpt-app suite on change runs"
+    },
+    {
+      "hash": "5f75b16c107b3b09460c54041e9f9bcc8fa388ad",
+      "subject": "Give the per-guard timeout guard room for interpreter startup under load"
+    },
+    {
+      "hash": "a13a35739d5e755707657a29f1ca582b1b5ad526",
+      "subject": "Stop the guard group when an evidence run is stopped from outside"
+    },
+    {
+      "hash": "cf1e6ffd78ad039b20a0b4219e9d01f4d66cb02d",
+      "subject": "Implement fixed Spec acceptance and deferred main suite"
+    }
+  ]
+}

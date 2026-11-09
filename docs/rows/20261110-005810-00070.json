@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261018-010002",
+  "spec": "docs/specs/herdr-ops-quotation-base.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 245302733f32f5f378d527ea65b774bb58dc034a t-ah-20261018-010002 DONE: deliver.py refuses a quotation base that is not the lane's base; landed on the owner's word"
+}

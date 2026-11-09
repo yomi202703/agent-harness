@@ -1,0 +1,34 @@
+{
+  "lane": "close-session-1",
+  "closed_at": "2026-10-16T09:06:43Z",
+  "abandoned": [
+    {
+      "hash": "23125ccfdca2d76b079c2674f30e5632e9dfa210",
+      "subject": "farm: keep a closed lane's Claude project when no sessions directory exists"
+    },
+    {
+      "hash": "3d9057f80b3d1380835fc2826c6b3d98810a0cb1",
+      "subject": "farm: keep a closed lane's Claude project only on evidence that ties it to the lane"
+    },
+    {
+      "hash": "a36a9f8e1de2331aac8723b3c3c2bb6dff0c75bd",
+      "subject": "farm: find Bun-hashed long-path projects and let a kept project finish the close"
+    },
+    {
+      "hash": "956be3268a1052ba932530255df6a496a1998ef7",
+      "subject": "farm: resolve a lane worktree before naming its Claude project"
+    },
+    {
+      "hash": "011b99ddefb602a487ca45b9431e3496b6fcdba1",
+      "subject": "farm: wait for exiting workers and name the retry for kept Claude projects"
+    },
+    {
+      "hash": "093e986415fba33c245c67f994d4cf0a61c66d72",
+      "subject": "farm: test closed lanes' Claude project removal"
+    },
+    {
+      "hash": "d41686c1fe7885d27dc21b4fc770086848278ff1",
+      "subject": "farm: remove closed lanes Claude project records"
+    }
+  ]
+}

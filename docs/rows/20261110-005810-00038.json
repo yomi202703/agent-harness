@@ -1,0 +1,16 @@
+{
+  "id": "t-ah-20261015-133940",
+  "status": "done",
+  "p": 1,
+  "decision": "d-ah-20261015-133924",
+  "owned_paths": [
+    "skills/chatgpt-app/**"
+  ],
+  "body": "Build d-ah-20261015-133924 in chatgpt-app. (a) When the send step's click evaluation loses its answer, or a retry is refused after a first click that did not register, ask.py looks at the page through CDP for the new user turn before ending: a turn that appears continues as a registered send (reply, check, issue, exit 0 on a match); a page that answers with no new turn within the registration bound follows the existing first/second attempt rules (never a third click, never a blind retype); a page that cannot be read ends unknown, exit 5. (b) A check that cannot prove one finished snapshot in time ends unknown, exit 5, naming the conversation when its id is known, never 9; exit 9 stays only for a stored prompt read and found different. The page proves a turn exists, never that its text matches. client.py's exit-code meanings and SKILL.md follow. One guard per path, with RED against the current code, in skills/chatgpt-app/scripts/tests with EVIDENCE.jsonl lines. Done when both guards pass, no path returns 9 without a stored prompt read, and the acceptance passes.",
+  "quote": {
+    "file": "docs/decisions/units/d-ah-20261015-133924.md",
+    "text": "画面をCDP経由で記載あるか、時間切れの時は確認するみたいなのは？"
+  },
+  "acceptance": "python3 -m pytest -q skills/chatgpt-app/scripts/tests",
+  "checked": "2026-10-15"
+}

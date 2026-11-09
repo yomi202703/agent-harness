@@ -1,0 +1,8 @@
+{
+  "base_commit": "35192fe0d420ae555a56c5268d20b180eebf09a8",
+  "contract": "contracts/farm-test-iso-1.toml",
+  "contract_sha256": "311e70014770de2ca10b225357da8f088d137d9f7e271b4a84c2ba037ff9782c",
+  "lane": "farm-test-iso-1",
+  "opened_at": "2026-10-16T10:09:55Z",
+  "worktree": "~/harness/lane-farm-test-iso-1"
+}

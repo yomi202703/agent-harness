@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:01+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The commit hook scripts/check_decision_records.py refused the generated unit d-ah-20261024-192252.md: \"numeric claim without freeze/n: 1回 (no n in this paragraph)\"; nothing was committed.",
+    "decision": "d-ah-20261021-161654",
+    "premise": "The admit function would accept owner words quoted verbatim in its owner_words field.",
+    "provenance": "date=2026-10-24; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-24; git=393c4221; run=_dev/explore/hook-notify/r2",
+    "source": "scripts/todo_v3.py admit with owner_words containing the owner answer 「新しいものを1回」 (2026-10-24), brief _dev/explore/hook-notify/r2/report.md."
+  },
+  "id": "f-ah-20261024-192320",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "cc2a5ae448aa9dfd707e0ad368a2ec0ad3d550eb0bd55f2a9579a54b51692b92",
+  "state": "collected"
+}

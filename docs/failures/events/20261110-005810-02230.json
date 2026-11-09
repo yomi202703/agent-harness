@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:45+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "On 2026-10-21 the session passed `--acceptance \"python3 scripts/todo_v3.py acceptance-missing --row t-ah-20261021-153820\"`; admit allocated t-ah-20261021-153821 (df7d122f), so controller.py:158-159 would not recognise the placeholder.",
+    "decision": "UNKNOWN",
+    "premise": "A row id taken from the clock just before `todo_v3.py admit` equals the id admit allocates, so the placeholder Acceptance can name the row before it exists.",
+    "provenance": "date=2026-10-21; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-21; git=df7d122f; run=todo_v3.py admit df7d122f",
+    "source": "the session's admission command for docs/specs/session-peer-identity.md"
+  },
+  "id": "f-ah-20261021-153846",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "b0470a8172be69dce2655fe4e7a502888c54d8c7406b76b247455d1ae9d56b97",
+  "state": "collected"
+}

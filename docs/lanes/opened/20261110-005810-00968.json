@@ -1,0 +1,8 @@
+{
+  "base_commit": "22f530282b46a2ab16b65750e42ca846e35d125c",
+  "contract": "contracts/failures-gitdir-1.toml",
+  "contract_sha256": "616b313a5965ca5e097e6f638a3f7d46dc1d1d48f34450bc6f2519eba4f5946b",
+  "lane": "failures-gitdir-1",
+  "opened_at": "2026-10-05T10:00:27Z",
+  "worktree": "~/harness/lane-failures-gitdir-1"
+}

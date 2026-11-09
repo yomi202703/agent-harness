@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:41+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "On 2026-10-20 the auto-mode classifier denied the session's Edit of <HOME>/.claude/settings.json as [Self-Modification], and then the Write of a helper script for the owner to run that would add the entry.",
+    "decision": "UNKNOWN",
+    "premise": "On the owner's request 「頑張って入れて.」 the session can add the autoMode.allow entry to <HOME>/.claude/settings.json itself, or hand the owner a script that adds it.",
+    "provenance": "date=2026-10-20; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-20; git=ce6406e1; run=session cede492a settings edit 2026-10-20",
+    "source": "_dev/explore/transcript-permission/report.md (section 2b(i))"
+  },
+  "id": "f-ah-20261020-162946",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "35c6fff2e233b36b8e79d91ce0e81f05584fa98caba2db7e482d5949d3f5009e",
+  "state": "collected"
+}

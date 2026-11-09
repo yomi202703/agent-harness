@@ -1,0 +1,8 @@
+{
+  "base_commit": "3228e14c5568ca9df216fbe0bac2dc831eadd89c",
+  "contract": "contracts/integrate-candidate-1.toml",
+  "contract_sha256": "e631859b75f188ee9d25a37bf118831350a61c64de5e8d317aaeeecedc50ac53",
+  "lane": "integrate-candidate-1",
+  "opened_at": "2026-10-10T17:08:11Z",
+  "worktree": "~/harness/lane-integrate-candidate-1"
+}

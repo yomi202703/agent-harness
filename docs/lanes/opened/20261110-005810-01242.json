@@ -1,0 +1,10 @@
+{
+  "base_commit": "4188538a18af598a3669a01f892b14526ea7ac60",
+  "contract": "contracts/chatgpt-uncertain-1.toml",
+  "contract_sha256": "0dcf2b9bc8e4fb8aaeaa7eace5c33e4085bc23e7bc8709fca586fbd8459fe954",
+  "lane": "chatgpt-uncertain-1",
+  "opened_at": "2026-10-18T10:00:39Z",
+  "row_id": "t-ah-20261018-050712",
+  "spec": "docs/specs/chatgpt-app-uncertain-after-click.md",
+  "worktree": "~/harness/lane-chatgpt-uncertain-1"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261109-152407",
+  "premise": "The owner's 「消して良いものは全部消す」 let the session delete the merged remote branches and the finished worktrees in one command.",
+  "source": "owner 2026-11-09 「消して良いものは全部消す」",
+  "broke": "The auto mode classifier refused `git push origin --delete $(git branch -r --merged origin/main ...)` with worktree removal as \"Unverifiable Deletion Scope\".",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-09, actor=session, model=claude-opus-5-5; observed=2026-11-09; git=24110b712"
+}

@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:37+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "Row t-ah-20261020-022512 was admitted with `python3 scripts/todo_v3.py acceptance-missing --row PENDING`; `todo_v3.py admit` triggered `controller.py run`, which opened lane 022512-1 and started a worker before the id was corrected.",
+    "decision": "UNKNOWN",
+    "premise": "A row admitted with the acceptance placeholder is never started, because Controller.start_check recognises the placeholder.",
+    "provenance": "date=2026-10-20; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-20; git=19c3a88a; run=controller first day 2026-10-20",
+    "source": "harness/farm/controller.py Controller.start_check (placeholder compared with `--row <its own id>`)"
+  },
+  "id": "f-ah-20261020-145431",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "38e98c8db819ecca19285c82bd18c38f5763c0c0775c9fdff825086e2fa6a7e7",
+  "state": "collected"
+}

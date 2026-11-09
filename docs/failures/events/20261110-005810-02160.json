@@ -1,0 +1,10 @@
+{
+  "at": "2026-10-05T10:36:30+09:00",
+  "became": "open",
+  "denylist": "90364e818f95",
+  "id": "f-ah-20261005-013018",
+  "repo": "~/harness/agent-harness",
+  "scanner": "a8862fda",
+  "sha256": "350306193d0f074de2531ee27a96681974ed036a2e3df89a6682d3079faf8cee",
+  "state": "reviewed"
+}

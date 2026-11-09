@@ -1,0 +1,17 @@
+{
+  "rows": [
+    "t-ah-20261029-161110"
+  ],
+  "type": "LANDING",
+  "recipient": "owner",
+  "decision": "Land PR #27 lane 161110-1 at eb8bc3592df5837fc49c9e965171b62b16ed7988",
+  "recommendation": "Approve landing after reviewing the acceptance and scope evidence.",
+  "evidence": [
+    "eb8bc3592df5837fc49c9e965171b62b16ed7988",
+    "https://github.com/yomi202703/agent-harness/pull/27",
+    "~/harness/agent-harness/_dev/farm/rounds/161110-1-c1/round-4.json",
+    "~/harness/agent-harness/_dev/farm/rounds/161110-1-c1/round-4/acceptance.txt"
+  ],
+  "id": "f7d9979dc0cd0c423045",
+  "created_at": "2026-11-09T16:57:37.395943+09:00"
+}

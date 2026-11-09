@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:31+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "Both workers of round 1 showed \"API Error: Can't reach the API server — check your internet or DNS (ENOTFOUND)\" on their first prompt and sat idle; events.jsonl logged only stalled_suspect (status idle), the round waited for the report deadline on the first attempt and again on --retry, and ended as exhausted (round_retry_exhausted, cause timeout) at 03:54 UTC, leaving escalation 811f88855ea2f88d66f3 pending for about four hours.",
+    "decision": "UNKNOWN",
+    "premise": "A lane worker whose Claude session cannot reach the API is noticed and its round recovered.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-04; kind=tool; observed=2026-11-04; git=3df87843f",
+    "source": "The owner's screenshot of herdr pane r-150258-1-r1-f580c92c5f8c (lane 150258-1, row t-ah-20261103-150258) and _dev/farm/rounds/150258-1-c1/round-1.json."
+  },
+  "id": "f-ah-20261104-170546",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "dc6c956a4d65b7e6b2dda84e37fe42752c99327165c41c3355c3f5249d2614ee",
+  "state": "collected"
+}

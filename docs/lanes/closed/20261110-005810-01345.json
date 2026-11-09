@@ -1,0 +1,10 @@
+{
+  "lane": "043109-1",
+  "closed_at": "2026-10-25T08:49:49Z",
+  "abandoned": [
+    {
+      "hash": "414d62e18a1d874111e3145dcf3abaa89a2ce7db",
+      "subject": "Stop managed ChatGPT modifier monitors during shutdown"
+    }
+  ]
+}

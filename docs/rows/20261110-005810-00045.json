@@ -1,0 +1,14 @@
+{
+  "id": "t-ah-20261009-123546",
+  "status": "dropped",
+  "p": 2,
+  "decision": "d-ah-20261009-123459",
+  "body": "Work packets, build step 1 of _dev/plan/work-packet-design.md: scripts/work_packet.py builds one immutable packet from committed sources (the row, its decision unit, the pinned spec when the unit pins one, the lane contract, one authority file) with its own hash (T1, T3); a report check refuses a report that names another packet hash or omits an acceptance item, and accepts pass, fail or n/a with evidence per item (T5); herdr-ops deliver.py takes --packet for writers and gives reviewers the same packet plus the writer's report marked as claims to verify (T6). Tests named packet in tests/test_work_packet.py and skills/herdr-ops/scripts/tests.",
+  "owned_paths": [
+    "scripts/work_packet.py",
+    "tests/test_work_packet.py",
+    "skills/herdr-ops/**"
+  ],
+  "acceptance": "python3 -m pytest -q tests/test_work_packet.py skills/herdr-ops/scripts/tests -k packet",
+  "reason": "stale; dropped on the owner's word 2026-10-16 (d-ah-20261016-135447)"
+}

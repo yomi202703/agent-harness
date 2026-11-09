@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-20261009-144947",
+  "status": "done",
+  "decision": "d-ah-20261009-144311",
+  "origin": "row t-ah-20261009-144319, owner reply 2026-10-09 「はい」 to including the review flow",
+  "p": 3,
+  "owned_paths": [
+    "_dev/plan/**"
+  ],
+  "body": "In the design of row t-ah-20261009-144319, include the spec admission flow as one procedure: the session writes the spec, sends it to chatgpt-app in a conversation the owner sees, the owner discusses it there with ChatGPT, and the owner brings the result back to the session, which reads the conversation by id. Resolve the conflict between d-ah-20261006-210203 (admission through an owner-visible conversation) and the chatgpt-app skill's rule that a conversation is shown only on the owner's request: on 2026-10-09 every admission review was sent headless."
+}

@@ -1,0 +1,10 @@
+{
+  "at": "2026-11-07T22:38:45+09:00",
+  "became": "check=skills/codex-ops/scripts/tests/test_guard.py",
+  "denylist": "90364e818f95",
+  "id": "f-ah-20261026-132650",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "3e16ebffac278b7add624d623b8291a7f6060e83f145c92bcaf63dce1ce46ceb",
+  "state": "reviewed"
+}

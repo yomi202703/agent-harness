@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:18+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "todo_v3.py admit answered 'ERROR: Acceptance: Acceptance cannot chain, pipe, redirect or background commands'.",
+    "decision": "UNKNOWN",
+    "premise": "The Acceptance of docs/specs/inv-pr-landing6.md, written as one line joining three commands with &&, would pass todo_v3.py admit.",
+    "provenance": "date=2026-10-28; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-28; git=c1907d2e; run=todo_v3.py admit --spec docs/specs/inv-pr-landing6.md",
+    "source": "Main session's plan after the owner's word GO to put the Acceptance on one line."
+  },
+  "id": "f-ah-20261028-170710",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "e0b7ec75c2024dce8eb701097c1f7ed78d7d1ae6f62f5adc00dbe4ee4e07acc5",
+  "state": "collected"
+}

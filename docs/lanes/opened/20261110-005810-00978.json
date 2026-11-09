@@ -1,0 +1,8 @@
+{
+  "base_commit": "0353f9b75a6f767ef57ddb9fe0878fbf7f983bb2",
+  "contract": "contracts/idle-wait-guard-1.toml",
+  "contract_sha256": "7c0c5098db9ed3bad90ac0178c03b3f67c6c2527f03c4845e72590075b90270f",
+  "lane": "idle-wait-guard-1",
+  "opened_at": "2026-10-06T02:27:54Z",
+  "worktree": "~/.local/state/herdr-ops/worktrees/agent-harness/idle-wait-guard-1"
+}

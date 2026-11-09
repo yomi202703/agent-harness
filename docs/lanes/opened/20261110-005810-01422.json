@@ -1,0 +1,10 @@
+{
+  "base_commit": "0c7b952528599c5bbc23d901c827ed0ef6bae897",
+  "contract": "contracts/153526-1.toml",
+  "contract_sha256": "0fc6c783cb9fd55945fc720e91056ef85d472ae4bde4d748bf452557b21539e9",
+  "lane": "153526-1",
+  "opened_at": "2026-10-31T06:39:33Z",
+  "row_id": "t-ah-20261031-153526",
+  "spec": "docs/specs/codex-prompt-stdin.md",
+  "worktree": "~/harness/lane-153526-1"
+}

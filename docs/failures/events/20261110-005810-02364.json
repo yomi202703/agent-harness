@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:23+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "code.claude.com/docs/en/hooks (Run hooks in the background, Limitations) says an asyncRewake hook that exits with code 2 wakes Claude immediately even when the session is idle, and FileChanged hooks fire on changes made by a process outside Claude Code",
+    "decision": "UNKNOWN",
+    "premise": "in Claude Code only a background task started by the session finishing can wake an idle session, so any delivery design needs a per-session waiter",
+    "provenance": "date=2026-10-29; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-29; git=73feab16; run=https://code.claude.com/docs/en/hooks",
+    "source": "session's own statement to the owner on 2026-10-29 while discussing a shared waiting base"
+  },
+  "id": "f-ah-20261029-020106",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "24e7718bfd623fb1ac943f407d695960f6b3de1451697b45a8373f2d6179a44f",
+  "state": "collected"
+}

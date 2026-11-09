@@ -1,0 +1,10 @@
+{
+  "base_commit": "f835c465c7ed396ef57bb267444b1ca75f12e003",
+  "contract": "contracts/160327-3.toml",
+  "contract_sha256": "13a7fe2514b601ed149949e1fe47696bbab013ee5cc4367064a63b1cf11e0ce6",
+  "lane": "160327-3",
+  "opened_at": "2026-10-26T04:04:29Z",
+  "row_id": "t-ah-20261020-160327",
+  "spec": "docs/specs/farm-session-rows.md",
+  "worktree": "~/harness/lane-160327-3"
+}

@@ -1,0 +1,6 @@
+{
+  "input": "d124ca8dbc271c4395c9",
+  "answer": "取り込み",
+  "closed_at": "2026-10-25T17:24:16.902157+09:00",
+  "withdrawn": "Landing no longer combines with main:  integrate: 160338-1 cannot combine with main: main fb31268fabd5 and 0ca984a17bf2 do not merge cleanly: 100644 529378d6729547b8deec2d1369f2a24460f147da 1\tskills/herdr-ops/SKILL.md; 100644 ac4e46c53c91f1c0418879a3b77301767ff87b10 2\tskills/herdr-ops/SKILL.md; 100644 f40ea563915abe62bb6e3fd4c32465bec715ec4f 3\tskills/herdr-ops/SKILL.md; main is unchanged. The lane's worker merges current main into the lane, resolves the conflict and makes the named earlier acceptance entries pass, then runs the usual checks before another landing request.\n"
+}

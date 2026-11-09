@@ -1,0 +1,10 @@
+{
+  "at": "2026-11-07T22:38:52+09:00",
+  "denylist": "90364e818f95",
+  "id": "f-ah-20261006-124626",
+  "reason": "A design judgement the owner revised: the owner's ruling d-ah-20261006-111400 removed the briefs input, reader seats and runtimes the premise named (commit d2fad73c).",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "1c98a27145dc42fc3911651f84b9087f15a2b4ed6ab3208b8586936c7ffd8d84",
+  "state": "rejected"
+}

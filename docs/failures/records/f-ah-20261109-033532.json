@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261109-033532",
+  "premise": "A short foreground until-loop could wait for the investigate round's first output.",
+  "source": "session plan, 2026-11-09, waiting on investigate.py answer --wait output",
+  "broke": "idle-wait-guard blocked it (rule-3 foreground-loop).",
+  "decision": "d-ah-20261005-013713",
+  "provenance": "date=2026-11-09, actor=session cede492a, model=claude-opus-5-5; observed=2026-11-09; git=5375e25d6"
+}

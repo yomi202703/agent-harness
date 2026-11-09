@@ -1,0 +1,10 @@
+{
+  "base_commit": "054d08ec2a898a596a925f4873877fda24704dec",
+  "contract": "contracts/154856-1.toml",
+  "contract_sha256": "afe0c00febca93c4d79a4d1a328740b37555c98bc1eb32900d975957e5cd9bbb",
+  "lane": "154856-1",
+  "opened_at": "2026-10-25T06:53:19Z",
+  "row_id": "t-ah-20261025-154856",
+  "spec": "docs/specs/start-check-program-body.md",
+  "worktree": "~/harness/lane-154856-1"
+}

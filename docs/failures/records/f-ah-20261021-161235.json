@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261021-161235",
+  "premise": "The adopted test policy forbids kept tests in a repair Spec, so every Spec the session writes carries \"Do not add kept tests.\"",
+  "source": "the session's 2026-10-16 summary to the owner of _dev/plan/evidence-driven-review-spec.md, and the Specs it wrote from 2026-10-19 (first f0ef5954)",
+  "broke": "_dev/plan/evidence-driven-review-spec.md Scope keeps guards \"each tied to an owner-approved guarantee or an accepted real defect, with RED/GREEN evidence\", and its Non-goals exclude only \"adding tests a reviewer asks for without a reproduced defect\". The session's summary dropped the real-defect half, and the Specs it wrote forbade regression guards for the defects they fixed.",
+  "decision": "d-ah-20261016-122619",
+  "provenance": "date=2026-10-21; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-21; git=fbdeb3f4; run=owner question 2026-10-21 on \"Do not add kept tests\""
+}

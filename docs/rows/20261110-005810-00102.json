@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261020-040111",
+  "spec": "docs/specs/admit-dropped-paths.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 589e7b5b29590c33189edd650397612de1a45781 t-ah-20261020-040111 DONE: Landed 040111-2 at ad74c0ebf417d8b3ecb7f3554835622dc0e6a15a"
+}

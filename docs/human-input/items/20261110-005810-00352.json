@@ -1,0 +1,15 @@
+{
+  "id": "4e9a2c8764cbe3027e8e",
+  "type": "ESCALATION",
+  "recipient": "owner",
+  "rows": [
+    "t-ah-20261020-035535"
+  ],
+  "lane": "035535-1",
+  "decision": "needs-decision: [key=live-measurements-off] The owner off file exists. Required before/after HTTP counts for live send/reply/fetch cannot be measured without owner resumption. May those counts remain explicitly unverified while the limiter is implemented and checked offline? I am continuing independent implementation and acceptance.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/035535-1/round-1.json"
+  }
+}

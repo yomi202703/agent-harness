@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261007-022741",
+  "body": "harness/farm/close_lane.py closes a lane the owner chose not to land, as d-ah-20261007-022741 states: --abandon records the abandoned commits, removes the worktree and force-deletes the branch; a dirty tree still refuses.",
+  "p": 2,
+  "decision": "d-ah-20261007-022741",
+  "acceptance": "python3 -m pytest -q tests/test_farm_close_lane.py -k abandon",
+  "status": "done",
+  "owned_paths": [
+    "harness/farm/close_lane.py",
+    "tests/test_farm_close_lane.py"
+  ]
+}

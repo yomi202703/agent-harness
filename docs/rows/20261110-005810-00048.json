@@ -1,0 +1,17 @@
+{
+  "id": "t-ah-20261006-173950",
+  "body": "farm: integrate writes the registry.toml entry for a skill the lane added, as part of the candidate it checks, so registration is never a separate commit on main after the merge (d-ah-20261006-173813; registry 7b538917 after lane deadcode-harness-1 is the case). Tests named registry_materialized in tests/test_farm_integrate.py.",
+  "p": 3,
+  "acceptance": "python3 -m pytest -q tests/test_farm_integrate.py -k registry_materialized",
+  "status": "dropped",
+  "owned_paths": [
+    "harness/farm/integrate.py",
+    "harness/farm/registry.py",
+    "registry.toml",
+    "tests/test_farm_integrate.py",
+    "tests/test_farm_registry.py"
+  ],
+  "checked": "2026-10-14",
+  "kept": "Still wanted: registration as a separate commit after merge is unchanged in integrate; not reached at p3.",
+  "reason": "stale; dropped on the owner's word 2026-10-16 (d-ah-20261016-135447)"
+}

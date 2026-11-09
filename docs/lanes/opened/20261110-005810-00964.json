@@ -1,0 +1,8 @@
+{
+  "base_commit": "b35695aa0ba235e5fa0c1cb7491b2c9d728134f3",
+  "contract": "contracts/grill-run-p0k.toml",
+  "contract_sha256": "d6dbfeaeeb13dd7fa7c4890069521477e230a3837cd3043ed1e19c67a0f97181",
+  "lane": "grill-run-p0k",
+  "opened_at": "2026-10-05T09:16:14Z",
+  "worktree": "~/harness/lane-grill-run-p0k"
+}

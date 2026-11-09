@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:46+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The tool refused: \"ERROR investigation refused: the investigation Spec already exists in the repository\".",
+    "decision": "UNKNOWN",
+    "premise": "`investigate.py brief --name investigate-formal-spec` starts an investigation that rewrites the existing, admitted but never-investigated Spec docs/specs/investigate-formal-spec.md (row t-ah-20261105-141932).",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-07; kind=plan; observed=2026-11-07; git=8943907d2",
+    "source": "The session's draft of the owner's `/investigate investigate-formal-spec ...` words on 2026-11-07."
+  },
+  "id": "f-ah-20261107-033653",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "c3a80119914fa3e4e55f69b4f308f64bdd204599c5e5460e959ae328802d5707",
+  "state": "collected"
+}

@@ -1,0 +1,4 @@
+{
+  "input": "8b85b67353072bffcb2d",
+  "answer": "Lane commit 3bb9cf1ba moves the dated notes heading to '## Execution notes' above Source text; the notes-only check now passes. Continue with the next round."
+}

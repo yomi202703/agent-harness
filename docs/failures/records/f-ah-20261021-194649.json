@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261021-194649",
+  "premise": "agent.py fetch of an issued, finished conversation returns a settled snapshot, retrying HTTP 429 within its deadline.",
+  "source": "skills/chatgpt-app SKILL.md (fetch; exit 12 on HTTP 429 with a concrete wait in NEXT)",
+  "broke": "fetch of 6ad89206-0d30-83e8-b55a-ee7739ae4dda first hit HTTP 429 six times and ended with NEXT \"wait 60 seconds\". After a 70 s wait, the second fetch hit 429 once, then failed with \"ERROR: CDP socket closed\", exit 1, NEXT \"report the diagnostic to the owner\". The invocation had shown the send finished; the conversation was open in the visible viewer (port 9340).",
+  "decision": "d-ah-20261021-161654",
+  "provenance": "date=2026-10-21; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-21; git=08ff1d17; run=chatgpt-app invocation 890981957aba63126ddc95994d5629dd"
+}

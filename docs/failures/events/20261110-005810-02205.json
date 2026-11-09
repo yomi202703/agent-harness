@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:38+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "On 2026-10-20 admitting docs/specs/infra-failure-phase2.md and docs/specs/infra-failure-phase3.md replaced their hand-written Owned paths with the list derived from Scope, so paths named only under Owned paths (harness/infrastructure/monitor.py among them) left the list without any message.",
+    "decision": "UNKNOWN",
+    "premise": "`todo_v3.py admit` keeps the Owned paths written by hand in a spec.",
+    "provenance": "date=2026-10-20; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-20; git=19c3a88a; run=infra-failure admission 2026-10-20",
+    "source": "scripts/todo_v3.py admit; docs/specs/owned-paths-derived.md"
+  },
+  "id": "f-ah-20261020-145432",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "b672e4d71339893250ef768e598fc4c92766906a608a569533fccbf092a83b46",
+  "state": "collected"
+}

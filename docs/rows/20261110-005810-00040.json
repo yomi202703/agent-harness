@@ -1,0 +1,23 @@
+{
+  "id": "t-ah-20261006-165559",
+  "body": "Captured fixtures (deadcode-harness-1 rounds 1 and 3 each shipped an invented canned detector output that kept the suite green while the real parser was broken): scripts/check_fixtures.py refuses a test file under skills/*/scripts/tests whose canned external-tool output literal is not preceded by a `# captured: <command> ; <tool> <version> ; <date>` comment, and runs under skillctl validate --all; the first targets are skills/deadcode/scripts/tests/test_deadcode.py and any other skill test that cans a subprocess's stdout.",
+  "p": 3,
+  "acceptance": "python3 scripts/check_fixtures.py skills/deadcode/scripts/tests/test_deadcode.py",
+  "status": "dropped",
+  "owned_paths": [
+    "scripts/check_fixtures.py",
+    "tests/test_check_fixtures.py",
+    "scripts/skillctl.py",
+    "skills/deadcode/scripts/tests/**",
+    "skills/chatgpt-app/scripts/tests/test_ask.py",
+    "skills/codex-ops/scripts/tests/test_client.py",
+    "skills/grok-ops/scripts/tests/test_client.py",
+    "skills/opencode-ops/scripts/tests/test_client.py",
+    "skills/herdr-ops/scripts/tests/test_*.py",
+    "skills/seats/scripts/tests/test_launchers.py",
+    "skills/grill-run/scripts/tests/test_run.py"
+  ],
+  "checked": "2026-10-14",
+  "kept": "Still wanted: invented canned fixtures remain a live risk; the test consolidation spec (_dev/plan/test-consolidation-design.md) touches the same tests and may absorb it. Not reached at p3.",
+  "reason": "Replaced by successor t-ah-20261015-213021 (d-ah-20261015-212929): owned paths skills/seats/scripts/tests/test_launchers.py and skills/chatgpt-app/scripts/tests/test_ask.py no longer exist and the row named no unit; the requirement continues in the successor."
+}

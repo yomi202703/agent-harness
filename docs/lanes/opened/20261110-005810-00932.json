@@ -1,0 +1,8 @@
+{
+  "base_commit": "a0b65d71fa1a5ff5c3f136ce67b04065a32e4f35",
+  "contract": "contracts/rika-b2-1.toml",
+  "contract_sha256": "16894e678b5d967de5f96fb5a458f58eade205ef0c4b16ef8e6a9e214d0c531a",
+  "lane": "rika-b2-1",
+  "opened_at": "2026-10-05T05:38:09Z",
+  "worktree": "~/harness/lane-rika-b2-1"
+}

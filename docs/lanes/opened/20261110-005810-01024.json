@@ -1,0 +1,8 @@
+{
+  "base_commit": "9d129e665a6b0dd171220a94f61716f725e3c30d",
+  "contract": "contracts/chatgpt-show-1.toml",
+  "contract_sha256": "71e0abfbb908643d7e79c37c4813aa6b7d0789431d7025bffb822143241f2127",
+  "lane": "chatgpt-show-1",
+  "opened_at": "2026-10-06T06:33:07Z",
+  "worktree": "~/.local/state/herdr-ops/worktrees/agent-harness/chatgpt-show-1"
+}

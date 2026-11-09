@@ -1,0 +1,8 @@
+{
+  "base_commit": "dda9806befb33e9efde5020de07b24decd213549",
+  "contract": "contracts/gemini-root-1.toml",
+  "contract_sha256": "9e1a7d6d4eb6db5db53e808b17abbbe3ab8fab9549bdd4bb0eea97be68199840",
+  "lane": "gemini-root-1",
+  "opened_at": "2026-10-16T17:02:44Z",
+  "worktree": "~/harness/lane-gemini-root-1"
+}

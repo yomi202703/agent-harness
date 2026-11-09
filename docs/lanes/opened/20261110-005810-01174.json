@@ -1,0 +1,8 @@
+{
+  "base_commit": "86ca82e5d003ad4f3dce3c8ed87064a76aec03cb",
+  "contract": "contracts/leak-prepush-1.toml",
+  "contract_sha256": "b12556ddde5a9e4c0b030b3dac185d1fe391b61866000f523adb00248812a530",
+  "lane": "leak-prepush-1",
+  "opened_at": "2026-10-15T09:24:24Z",
+  "worktree": "~/harness/lane-leak-prepush-1"
+}

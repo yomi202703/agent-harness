@@ -1,0 +1,16 @@
+{
+  "id": "7759c57a3868b967fe97",
+  "type": "ESCALATION",
+  "recipient": "owner",
+  "rows": [
+    "t-ah-20261109-140925"
+  ],
+  "lane": "140925-1",
+  "decision": "needs-decision: [key=global-hooks-drift] Acceptance stops at check_leak_wiring.py only because the machine's global hooks were reinstalled from main (14:33) without commit-msg and reference-transaction, which this lane's base still has; should the lane be brought onto current main by the controller, or the acceptance judged with this environmental failure?",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/140925-1/round-1.json"
+  },
+  "session": "61be4f3d-d7a2-4896-81a9-89371e5c64b8"
+}

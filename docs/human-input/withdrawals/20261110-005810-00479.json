@@ -1,0 +1,5 @@
+{
+  "input": "91ce623979291d6db8df",
+  "withdrawn": "lane 034711-2 conflicts with main in harness/farm/controller.py; a rejoin round merges main first",
+  "closed_at": "2026-10-27T03:16:29.307386+09:00"
+}

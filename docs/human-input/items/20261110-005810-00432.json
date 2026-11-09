@@ -1,0 +1,15 @@
+{
+  "id": "6e26185781e9d87a7d92",
+  "type": "ESCALATION",
+  "recipient": "owner",
+  "rows": [
+    "t-ah-20261020-160338"
+  ],
+  "lane": "160338-1",
+  "decision": "needs-decision: [key=merge-receipt-gate] The merge of main fb31268f into lane 160338-1 is resolved and staged, uncommitted, in ~/harness/lane-160338-1. The SKILL.md conflict takes main's version, and round.py help already carries the lane's terminal-resume sentence. Pre-commit refuses the merge with \"v3 queue changes require a controller script receipt\" because main changed docs/TODO.jsonl (f-ah-20261024-135345); docs/TODO.jsonl, docs/TODO.policy.json and docs/human-input.jsonl equal main's bytes. Every other pre-commit gate passed by hand, and acceptances 042700, 160311 and 160338 pass on the merged tree. The git-gate hook forbids me from bypassing hooks. Will the owner commit this merge in their own terminal with hooks skipped, as was done for 282634e5 in lane 160327-1, or choose another route?",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/160338-1/round-4.json"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:02+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The lane reviewer ran the admit-dropped-paths Acceptance in a temp clone; that clone ran controller.py run (PID 72326, started 16:21), committed lane contracts and escalations there; its open_lane refusals kept it from opening worktrees. The reviewer could not kill it (classifier denial) and stopped needs_decision. Lane 040111-1, whose row owns that Acceptance, is being driven at the same time.",
+    "decision": "d-ah-20261021-161654",
+    "premise": "Running a row Acceptance that calls admit inside a temporary clone no longer starts a controller in that clone (f-ah-20261021-162334 was the last such case).",
+    "provenance": "date=2026-10-25; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-25; git=c47d2e71; run=_dev/farm/rounds/130217-2/round-1",
+    "source": "escalation f7a7850885aa84c165cc from lane 130217-2 (row t-ah-20261020-130217), 2026-10-25; temp clone tmpjt52_ikv."
+  },
+  "id": "f-ah-20261025-162745",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "95aed6b7d3f6fed67bf868d69a9316e81eb2a3ad6e5b5b4f95694f0a75739bdd",
+  "state": "collected"
+}

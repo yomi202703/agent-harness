@@ -1,0 +1,15 @@
+{
+  "rows": [
+    "t-ah-20261103-221822"
+  ],
+  "type": "LANDING",
+  "recipient": "owner",
+  "decision": "Land PR #3 lane 221822-1 at 8f7f01c8eddf8bfec96a55cec52fba3b9a62770e",
+  "recommendation": "Re-request: the earlier answer to f44980eeed2191c7a2ac was not read as an approval by harness/farm/spec.py approves(); approve again in plain words.",
+  "evidence": [
+    "8f7f01c8eddf8bfec96a55cec52fba3b9a62770e",
+    "https://github.com/yomi202703/agent-harness/pull/3",
+    "~/harness/agent-harness/_dev/farm/rounds/221822-1-c3/round-4.json"
+  ],
+  "id": "7dbafd795633792829ad"
+}

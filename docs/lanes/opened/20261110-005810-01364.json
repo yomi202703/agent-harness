@@ -1,0 +1,10 @@
+{
+  "base_commit": "17761c42df6384b002619d09ff7565de46f4e663",
+  "contract": "contracts/160315-1.toml",
+  "contract_sha256": "3adaa1e51cd781156b53a5ee53bb0765cd0b4f8a95f81846421e520c64faa2e0",
+  "lane": "160315-1",
+  "opened_at": "2026-10-25T07:07:31Z",
+  "row_id": "t-ah-20261025-160315",
+  "spec": "docs/specs/script-owned-leak-check.md",
+  "worktree": "~/harness/lane-160315-1"
+}

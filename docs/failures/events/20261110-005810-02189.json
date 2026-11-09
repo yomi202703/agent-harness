@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:33+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "three round.py runs started beside a running herdr-effort-1 round (lanes docs-clear-1, docs-clear-ivy, docs-clear-xlsx-jsf) each exited 2 with agent_name_taken: agent name w-r1 is already used, because the worker name is the role and round number alone",
+    "decision": "UNKNOWN",
+    "premise": "round.py rounds on different lanes can run at the same time",
+    "provenance": "date=2026-10-07; actor=session; model=claude-opus-5-5; kind=tool-behaviour; observed=2026-10-07; git=03dabc63; run=round dirs docs-clear-1, docs-clear-ivy, docs-clear-xlsx-jsf",
+    "source": "skills/herdr-ops/scripts/round.py:184"
+  },
+  "id": "f-ah-20261007-011922",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "484c12ad8b608547158d6027340976bdd6b507deac54b1620d4fd2ee6d28d19d",
+  "state": "collected"
+}

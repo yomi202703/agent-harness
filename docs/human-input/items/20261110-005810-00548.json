@@ -1,0 +1,16 @@
+{
+  "id": "e850ca6d136f13be44b9",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261031-153526"
+  ],
+  "lane": "153526-1",
+  "decision": "needs-decision: [key=outside-owned-test-guard] May I update the existing fake runner in skills/codex-ops/scripts/tests/test_guard.py to accept the new stdin input keyword? It is outside Owned paths; the existing cwd guard otherwise raises TypeError before exercising its assertion.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/153526-1/round-1.json"
+  },
+  "session": "338c73f2-2caa-4fe6-bc80-69162ff60694"
+}

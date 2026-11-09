@@ -1,0 +1,10 @@
+{
+  "base_commit": "a77af6942cb9ef3843a0a92a1c79942682ab510d",
+  "contract": "contracts/160306-1.toml",
+  "contract_sha256": "7285786f74ff0031d63b209312a02dd6246f2d07dce72af835413eefb2487fed",
+  "lane": "160306-1",
+  "opened_at": "2026-10-25T07:07:12Z",
+  "row_id": "t-ah-20261025-160306",
+  "spec": "docs/specs/script-owned-deadcode.md",
+  "worktree": "~/harness/lane-160306-1"
+}

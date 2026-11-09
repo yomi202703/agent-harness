@@ -1,0 +1,15 @@
+{
+  "rows": [
+    "t-ah-20261018-000115"
+  ],
+  "type": "LANDING",
+  "recipient": "owner",
+  "decision": "Land lane quotes-whole-tree at 33110e86ca8df18a45f1896e59904707d4aee489",
+  "recommendation": "Approve landing after reviewing the acceptance and scope evidence.",
+  "evidence": [
+    "33110e86ca8df18a45f1896e59904707d4aee489",
+    "~/.local/state/herdr-ops/runs/quotes-whole-tree-r2/round-2.json",
+    "~/.local/state/herdr-ops/runs/quotes-whole-tree-r2/round-2/acceptance.txt"
+  ],
+  "id": "a3cd7eadf13729ef508b"
+}

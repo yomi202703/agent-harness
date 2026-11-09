@@ -1,0 +1,8 @@
+{
+  "base_commit": "3b12b1db2edefd37e68d0c05309c076455ba6abc",
+  "contract": "contracts/herdr-carry-1.toml",
+  "contract_sha256": "d710187898c7ffa9aadf3eaa2de00d8a2e7d9b4b34d4c1206bcdc527de8669a9",
+  "lane": "herdr-carry-1",
+  "opened_at": "2026-10-16T17:02:52Z",
+  "worktree": "~/harness/lane-herdr-carry-1"
+}

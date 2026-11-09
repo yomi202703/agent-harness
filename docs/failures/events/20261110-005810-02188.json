@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:33+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "wait_any.py run f2d65d2c emitted seq 1 died for rv-claude (pane wB1:p1E) and stopped watching it, while herdr pane get wB1:p1E showed agent claude working; the reviewer report was later delivered through wait_report.py",
+    "decision": "UNKNOWN",
+    "premise": "when herdr agent get answers agent_not_found for a ledgered worker, that worker has died",
+    "provenance": "date=2026-10-06; actor=session; model=claude-opus-5-5; kind=tool-behaviour; observed=2026-10-06; git=ce87eaa0; run=herdr-ops run 20261006T200759-bare-review",
+    "source": "skills/herdr-ops/scripts/wait_any.py:121"
+  },
+  "id": "f-ah-20261006-212551",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "95749c8fe31f6b9ecd3e0f9d6656a910f75f41f9498e214f3dc42e0e1a99c075",
+  "state": "collected"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261020-010451",
+  "spec": "docs/specs/skill-doc-decision-ids.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 7df157802938dc0f7995883afd02abbbddbe883f t-ah-20261020-010451 DONE: Landed 010451-1 at 6da791277d29c932caa1335b4934c7b1688b0253"
+}

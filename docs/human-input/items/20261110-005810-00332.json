@@ -1,0 +1,15 @@
+{
+  "id": "f81d74d8b394d60c7351",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261020-042700"
+  ],
+  "lane": "",
+  "decision": "missing-path",
+  "evidence": {
+    "spec": "docs/specs/controller-exhausted-tabs.md",
+    "acceptance": "python3 -c 'import sys,json,tempfile,subprocess as s,pathlib as p;sys.path.insert(0,\"harness/farm\");import controller as C;t=p.Path(tempfile.mkdtemp());c=C.Controller(t);c.directory.mkdir(parents=True);d=t/\"rounds/x\";(d/\"round-6\").mkdir(parents=True);(d/\"round-6/ledger.json\").write_text(\"{}\");(d/\"round-6.json\").write_text(json.dumps({\"round\":6,\"stop_state\":\"exhausted\",\"exit_code\":2}));seen=[];c.call=lambda a,cwd=None:(seen.append([str(x) for x in a]),s.CompletedProcess(a,0,\"{}\",\"\"))[1];st={\"round_dir\":str(d),\"offset\":0,\"continued\":False,\"flags\":[]};c.continue_lane(\"x\",st,6);assert st[\"continued\"] and st[\"round_dir\"]!=str(d);assert any(x.endswith(\"cleanup.py\") for a in seen for x in a) and any(str(d/\"round-6/ledger.json\") in a for a in seen),seen'",
+    "missing": "rounds/x"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "rows": [
+    "t-ah-20261019-034051"
+  ],
+  "type": "LANDING",
+  "recipient": "owner",
+  "decision": "Land lane no-focus-1 at e1412e37748484a6d04f495e1ce8f7d607c6a3d2",
+  "recommendation": "Approve landing after reviewing the acceptance and scope evidence.",
+  "evidence": [
+    "e1412e37748484a6d04f495e1ce8f7d607c6a3d2",
+    "~/harness/agent-harness/_dev/farm/rounds/no-focus-1/round-6.json",
+    "~/harness/agent-harness/_dev/farm/rounds/no-focus-1/round-6/acceptance.txt"
+  ],
+  "id": "f8b09cb9f33f9efabddb"
+}

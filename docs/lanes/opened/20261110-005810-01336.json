@@ -1,0 +1,10 @@
+{
+  "base_commit": "2737f41493744a67d014939660a4ef0e11be077f",
+  "contract": "contracts/032005-1.toml",
+  "contract_sha256": "b1266705c40f02589be40a20b63c2fda8f318f11f06ca5f46eef2d2e1d6ce775",
+  "lane": "032005-1",
+  "opened_at": "2026-10-24T09:38:15Z",
+  "row_id": "t-ah-20261020-032005",
+  "spec": "docs/specs/todo-drop.md",
+  "worktree": "~/harness/lane-032005-1"
+}

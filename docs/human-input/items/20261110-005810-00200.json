@@ -1,0 +1,13 @@
+{
+  "rows": [
+    "t-ah-20261018-050948"
+  ],
+  "type": "LANDING",
+  "recipient": "owner",
+  "decision": "Land lane outside-split-1 at 2e3b4b9516fa88b347e3cc33fa3990dc19a7c04b",
+  "recommendation": "Approve landing: the last round was done with no open item and passing acceptance.",
+  "evidence": [
+    "_dev/farm/rounds/outside-split-1; _dev/farm/receipts/outside-split-1/spec-acceptance.json"
+  ],
+  "id": "12ff17fc899943f42ed2"
+}

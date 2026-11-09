@@ -1,0 +1,8 @@
+{
+  "base_commit": "12339478a46fc9642ba1b718f519bb5ffd71c175",
+  "contract": "contracts/codex-0163-1.toml",
+  "contract_sha256": "1460fd0249e13a5d45d408f0d08655136726651d6a53752cb827fdd41147e9ad",
+  "lane": "codex-0163-1",
+  "opened_at": "2026-10-16T03:27:31Z",
+  "worktree": "~/harness/lane-codex-0163-1"
+}

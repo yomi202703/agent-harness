@@ -1,0 +1,14 @@
+{
+  "id": "t-ah-20261007-150231",
+  "status": "dropped",
+  "body": "grill-run: after v2 lands, run units in parallel per d-ah-20261007-150225. run.py may start a second run only for a unit whose rows owned_paths union does not overlap any running unit and with no depends_on between their rows; at most 2 runs at once; never rows of one unit in parallel; everything for the owner (landing, same-theme recurrence, needs_decision) is put one item at a time in queue order. Tests named parallel_units in skills/grill-run/scripts/tests.",
+  "p": 3,
+  "decision": "d-ah-20261007-150225",
+  "owned_paths": [
+    "skills/grill-run/**"
+  ],
+  "acceptance": "python3 -m pytest -q skills/grill-run/scripts/tests -k parallel_units",
+  "reason": "dropped on the owner's word 2026-10-16 (d-ah-20261016-123933)",
+  "checked": "2026-10-15",
+  "kept": "Owner 2026-10-15: keep; still blocked on grill-run v2 completion."
+}

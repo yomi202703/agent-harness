@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:37+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "At 04:40 on 2026-10-20, `aerospace list-windows --all --format '%{app-pid}'` listed none of the four managed instance pids, while the window-follow investigation (_dev/explore/chatgpt-window-follow) observed a managed window following the owner across workspaces.",
+    "decision": "UNKNOWN",
+    "premise": "Managed ChatGPT.app instances on ports 9336-9339 have windows inside AeroSpace (\"an AeroSpace room\").",
+    "provenance": "date=2026-10-20; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-20; git=19c3a88a; run=aerospace list-windows 2026-10-20",
+    "source": "~/.claude/skills/chatgpt-app/reference/parallel.md line 7"
+  },
+  "id": "f-ah-20261020-145430",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "f7c67044879087d6dd5aa0fdc0a8599498ea5924f3b3ea2813a0fecd9ab9abf8",
+  "state": "collected"
+}

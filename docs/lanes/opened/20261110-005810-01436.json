@@ -1,0 +1,10 @@
+{
+  "base_commit": "20ac9c71fc9b7260e96058af641f27bc12292b71",
+  "contract": "contracts/190743-1.toml",
+  "contract_sha256": "8fafd1e202959819cb27ff331f3b62fbd73f387986737a2e5d6cb651b29ab0ba",
+  "lane": "190743-1",
+  "opened_at": "2026-11-05T10:41:26Z",
+  "row_id": "t-ah-20261105-190743",
+  "spec": "docs/specs/cross-platform-mac-linux.md",
+  "worktree": "~/harness/lane-190743-1"
+}

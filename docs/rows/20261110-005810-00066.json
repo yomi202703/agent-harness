@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261017-032330",
+  "spec": "docs/specs/t-ah-20261017-032330.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation e8eefdeca3f07c48f0951f347586d90e5c459467 t-ah-20261017-032330 DONE: Lane chatgpt-redesign-2 landed as e8eefdec; guards 69 passed, real-app e2e passed at 287ec431 (two_cases 6ad344dd/6ad34531, reply 6ad343f7). Open minors move to new rows."
+}

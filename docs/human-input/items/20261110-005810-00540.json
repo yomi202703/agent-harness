@@ -1,0 +1,23 @@
+{
+  "id": "9229de7fee20540398b1",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261028-172119"
+  ],
+  "lane": "172119-2",
+  "decision": "left_behind: the session must change the approach",
+  "evidence": {
+    "exit_code": 14,
+    "stop_state": null,
+    "record": "~/harness/agent-harness/_dev/farm/rounds/172119-2/round-5.json",
+    "left_behind_items": [
+      {
+        "id": "5:1",
+        "same_theme_as": "4:4",
+        "root": "4:4"
+      }
+    ]
+  },
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

@@ -1,0 +1,10 @@
+{
+  "base_commit": "5839dca01bc223e5ab61c44b7c83c3fd5dc7b95f",
+  "contract": "contracts/chatgpt-after-1.toml",
+  "contract_sha256": "85943884519f492cdc44530979d839f47cef8d40643b6afddc8f37f1fb8b3311",
+  "lane": "chatgpt-after-1",
+  "opened_at": "2026-10-17T19:23:52Z",
+  "row_id": "t-ah-20261018-042229",
+  "spec": "docs/specs/chatgpt-app-after-reply-last.md",
+  "worktree": "~/harness/lane-chatgpt-after-1"
+}

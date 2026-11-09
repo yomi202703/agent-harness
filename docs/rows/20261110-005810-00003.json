@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261007-005450",
+  "body": "repo shape: check_repo_shape.py reports every tracked path under docs/ other than TODO.jsonl, TODO.policy.json, sources.md, decisions/README.md and files directly under decisions/units/, decisions/relations/ and failures/, an unnamed directory once; nothing present is exempt (d-ah-20261007-005440). Tests named docs_shape in tests/test_check_repo_shape.py.",
+  "p": 1,
+  "decision": "d-ah-20261007-005440",
+  "acceptance": "python3 -m pytest -q tests/test_check_repo_shape.py -k docs_shape",
+  "status": "done",
+  "owned_paths": [
+    "scripts/check_repo_shape.py",
+    "tests/test_check_repo_shape.py"
+  ]
+}

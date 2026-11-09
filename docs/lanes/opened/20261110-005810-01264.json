@@ -1,0 +1,10 @@
+{
+  "base_commit": "41aace580441f1c230e9a5d2abcd770a23a6e058",
+  "contract": "contracts/leak-relativise-1.toml",
+  "contract_sha256": "ea42faa33e629bdaff42ae96fc2f773be1c36ffb298e8d115f9987357cc924cc",
+  "lane": "leak-relativise-1",
+  "opened_at": "2026-10-18T17:26:51Z",
+  "row_id": "t-ah-20261001-233739",
+  "spec": "docs/specs/t-ah-20261001-233739.md",
+  "worktree": "~/harness/lane-leak-relativise-1"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261013-124836",
+  "status": "done",
+  "decision": "d-ah-20261010-155932",
+  "origin": "row t-ah-20261013-023010 (landed ade325fa); owner's first send after landing failed 2026-10-13 12:39",
+  "p": 1,
+  "owned_paths": [
+    "skills/chatgpt-app/**"
+  ],
+  "acceptance": "python3 -m pytest -q skills/chatgpt-app/scripts/tests",
+  "body": "chatgpt-app: a managed instance on its own CODEX_HOME comes up in the app's Codex mode, not ChatGPT mode, so the claim finds no model picker, reports 'a closed window's leftover page', grows a second instance and waits out its 900 s deadline (owner's send of 2026-10-13 12:24 to 12:39). A managed window is brought into ChatGPT mode, bounded and verified, before it is claimed; a page positively identified as Codex mode is never claimed (named windows included) and gets a specific refusal instead of the leftover-page reason, with no fallback window, growth or wait; ChatGPT-mode claims and the real leftover-page rejection keep working. The owner's next bare send prints an id.",
+  "checked": "2026-10-13"
+}

@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:52+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "In option (c) with project_doc_max_bytes=0, 8 of 8 codex runs ran `cat AGENTS.md` on the copied tree themselves; the setting keeps the file out of the instructions block, not out of the context (_dev/explore/outside-check-codex/r3/report.md section 4).",
+    "decision": "d-ah-20261021-161654",
+    "premise": "Turning off project AGENTS.md loading (project_doc_max_bytes=0 / no project root markers) keeps the judged tree's root AGENTS.md out of a codex outside check, as relayed to the owner from the r2 report.",
+    "provenance": "date=2026-10-23; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-23; git=32f9525e; run=_dev/explore/outside-check-codex/r3",
+    "source": "_dev/explore/outside-check-codex/r2/report.md, relayed by the session on 2026-10-23."
+  },
+  "id": "f-ah-20261023-031415",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "a6cb8e6b85a76cfcc1601b20eedbf25f1747e1d09f2a2eb061535d1097a141d3",
+  "state": "collected"
+}

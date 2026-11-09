@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:28+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "install in ~/harness/agent-harness refused: finish owner Phase 0 publication and confirm-publication before installing routine push restrictions; the confirmation lives in the publishing clone's local git config",
+    "decision": "UNKNOWN",
+    "premise": "after confirm-publication in the clone that published Phase 0, repo_policy.py install would run in the main checkout",
+    "provenance": "date=2026-10-30; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-30; git=841d88f7e; run=phase0 install",
+    "source": "the session's Phase 0 hand-off to the owner, which named install as the next step"
+  },
+  "id": "f-ah-20261030-192720",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "843cb97e5f37a34d45d05eeac551284d5db6039001679e53f5f3305b90488552",
+  "state": "collected"
+}

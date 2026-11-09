@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:13+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "ERROR: input 06e97c7d8784a1897b14 is ESCALATION; only the owner closes it",
+    "decision": "UNKNOWN",
+    "premise": "The session can withdraw a pending ESCALATION addressed to the session once every row it names is done or dropped.",
+    "provenance": "date=2026-10-27; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-27; git=7bf15dfb; run=todo_v3.py withdraw-input",
+    "source": "python3 scripts/todo_v3.py withdraw-input --id 06e97c7d8784a1897b14 (and 24 others listed in scratchpad/withdraw.txt)"
+  },
+  "id": "f-ah-20261027-015247",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "fc46b5f43bcf9dd7f83bf27853946688343fbf2ca7f996e7eba3622126965c32",
+  "state": "collected"
+}

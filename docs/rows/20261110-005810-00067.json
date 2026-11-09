@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261018-000113",
+  "spec": "docs/specs/chatgpt-app-after-redesign.md",
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation c1a972dd171ab69c92c50758b9bd2b754edd3121 t-ah-20261018-000113 CONSOLIDATE: Consolidated into t-ah-20261018-021244; Carried into t-ah-20261018-021244 per d-ah-20261018-020957"
+}

@@ -1,0 +1,10 @@
+{
+  "at": "2026-11-07T22:38:52+09:00",
+  "became": "check=skills/chatgpt-app/scripts/tests/test_send_guards.py",
+  "denylist": "90364e818f95",
+  "id": "f-ah-20261029-191323",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "97f125b858ae124a11af4d39b6a837d305ca01458376ceb12a158c3514316ad2",
+  "state": "reviewed"
+}

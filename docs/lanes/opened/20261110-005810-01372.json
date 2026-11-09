@@ -1,0 +1,10 @@
+{
+  "base_commit": "43a46fd5a8ed5f4fffa827bc9bcb1f8e1265834e",
+  "contract": "contracts/040111-1.toml",
+  "contract_sha256": "71c8c0a2ca58e44d5894b7c02aea810b06aaecf7b644225eeb21a16548c53704",
+  "lane": "040111-1",
+  "opened_at": "2026-10-25T07:23:01Z",
+  "row_id": "t-ah-20261020-040111",
+  "spec": "docs/specs/admit-dropped-paths.md",
+  "worktree": "~/harness/lane-040111-1"
+}

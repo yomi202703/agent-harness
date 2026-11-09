@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261001-223638",
+  "body": "skills/exsource is removed. This row now yields a decision unit on whether URL-wrapper measurement is still wanted and against which tree. The original measurement scope follows: Enumerate the URL rewriters that reach G19's fence besides the archive wrapper, and record the ruling as a unit whose choice contains the phrase wrapper classes beyond the archive (d-ah-20261001-222101 unknown-then). The archive case was found by measurement and fixed; an AMP host, a text-extraction proxy, a nitter or teddit style front end and a translation gateway reach the same predicate and none was enumerated, because a host-suffix test cannot see any of them. Guessing a list is how the original twelve entries came to look complete, so the unit should say what was measured against the live rows rather than list plausible hosts. Measure it the way the archive case was measured: take every active or partner row's route and wayback field, ask what URL shapes each can hand back, and test each shape through jevenv.url_host against reference/sns-hosts.json. The same sweep should check the shelf's 1398 rows for wrapped forbidden URLs -- one row was found by a single grep for one shortener and no sweep was run.",
+  "p": 2,
+  "acceptance": "grep -q 'wrapper classes beyond the archive' docs/decisions/units/*.md",
+  "status": "done",
+  "owned_paths": [
+    "docs/decisions/units/*.md"
+  ]
+}

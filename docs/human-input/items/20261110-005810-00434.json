@@ -1,0 +1,15 @@
+{
+  "id": "45a20bbe0da069c58573",
+  "type": "ESCALATION",
+  "recipient": "owner",
+  "rows": [
+    "t-ah-20261024-034149"
+  ],
+  "lane": "034149-1",
+  "decision": "needs-decision: [key=merge-commit-queue-gate] The rejoin merge of ddfb5b60 is resolved and staged in ~/harness/lane-034149-1 (docs/TODO.jsonl, docs/TODO.policy.json and docs/human-input.jsonl equal main's bytes; leak-check, governance, render, decision-records, always-loaded, doc-roles and skillctl pass by hand; this row's acceptance prints reviewer-tests: ok). check_todo.py refuses main's own queue writes without a controller receipt (f-ah-20261024-135345), and git-gate forbids me the hook-bypass flag that lane 160327-1 used for the same case (282634e5). Will the owner commit the staged merge in their own terminal with that bypass and the message in scratch/merge-msg.txt of this attempt directory, or how else should it be committed?",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/034149-1/round-2.json"
+  }
+}

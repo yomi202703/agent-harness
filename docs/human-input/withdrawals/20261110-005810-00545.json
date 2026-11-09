@@ -1,0 +1,5 @@
+{
+  "input": "8a3a20a0ab213e363a16",
+  "withdrawn": "Controller landing preparation failed (exit 5):  integrate: 172119-2 cannot combine with main: main 1e9acbbf6386 and a7b1eb621c98 do not merge cleanly: 100644 17ddcd35261520efb4c132ad7fb861c91185273c 1\ttests/EVIDENCE.jsonl; 100644 f9a8de8daf3ac8f8d7fdd7f66efe0f7a94134043 2\ttests/EVIDENCE.jsonl; 100644 d67e7c6daa886085e6faada811488da68ffc1163 3\ttests/EVIDENCE.jsonl; main is unchanged. The lane's worker merges current main into the lane, resolves the conflict and makes the named earlier acceptance entries pass, then runs the usual checks before another landing request.\n",
+  "closed_at": "2026-10-30T02:56:47.188927+09:00"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261028-030103",
+  "premise": "Piping leak_scan.sh into grep GATE inside an && chain lets the commit proceed only when the scan passed.",
+  "source": "The session's commit command for 73944343, built as 'leak_scan.sh --files-from LIST | grep GATE && git commit ...'.",
+  "broke": "The scan printed 'GATE: error (列挙 1 件のうち1件も中身を読めていない ...)' because zsh did not split the unquoted file list, grep matched that line and exited 0, and 73944343 was committed unscanned; a rescan of the three files afterwards passed.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-28; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-28; git=73944343; run=agent-harness main commit"
+}

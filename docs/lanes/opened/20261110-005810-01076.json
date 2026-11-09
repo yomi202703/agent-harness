@@ -1,0 +1,8 @@
+{
+  "base_commit": "836818f233ae0c1be600a1a5080665a714281c57",
+  "contract": "contracts/herdr-prior-1.toml",
+  "contract_sha256": "b9dcffae84fa7e44a42d854f1ad91f79ed04c8cb29193d36ec30013a37f60b02",
+  "lane": "herdr-prior-1",
+  "opened_at": "2026-10-08T15:42:25Z",
+  "worktree": "~/harness/lane-herdr-prior-1"
+}

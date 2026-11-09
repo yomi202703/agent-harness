@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261107-170738",
+  "spec": "docs/specs/status-view.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 92c27b0df9240da9f4529f95f830e0319dda8870 t-ah-20261107-170738 DONE: Landed PR #24 for 170738-1 at 0aa0f7410f96e55b5e704d9274d53d3f7d5ec8c5",
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

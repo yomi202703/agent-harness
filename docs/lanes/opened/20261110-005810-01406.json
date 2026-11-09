@@ -1,0 +1,10 @@
+{
+  "base_commit": "55360e2239946f46f722f094dc8dd2ab7ee34adb",
+  "contract": "contracts/160258-1.toml",
+  "contract_sha256": "43f4f9a29a0ecfe4d22586e3fc78d06d5c30c8415c6adb79130928c66484fd42",
+  "lane": "160258-1",
+  "opened_at": "2026-10-27T10:42:31Z",
+  "row_id": "t-ah-20261025-160258",
+  "spec": "docs/specs/script-owned-chatgpt-app.md",
+  "worktree": "~/harness/lane-160258-1"
+}

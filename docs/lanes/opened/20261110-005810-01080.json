@@ -1,0 +1,8 @@
+{
+  "base_commit": "2794f62df2756d45e1a8957243104bf6a130c1fa",
+  "contract": "contracts/unit-d-ah-20261009-015721.toml",
+  "contract_sha256": "3ccda92cc8fbe33408b633f3e588dcc1711811ea39dd915e597ebc3a7d79b579",
+  "lane": "unit-d-ah-20261009-015721",
+  "opened_at": "2026-10-08T17:53:59Z",
+  "worktree": "~/harness/lane-unit-d-ah-20261009-015721"
+}

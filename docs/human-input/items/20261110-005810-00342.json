@@ -1,0 +1,15 @@
+{
+  "id": "3c4d7bc7ddc5ebc3d831",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261021-142655"
+  ],
+  "lane": "",
+  "decision": "acceptance-missing",
+  "evidence": {
+    "spec": "docs/specs/herdr-agent-identity.md",
+    "acceptance": "python3 scripts/todo_v3.py acceptance-missing --row t-ah-20261021-142655",
+    "placeholder": "python3 scripts/todo_v3.py acceptance-missing --row t-ah-20261021-142655"
+  }
+}

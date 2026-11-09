@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:38+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "On 2026-10-20 the tab of lane 210908-1 round 6 stayed open and idle after the round was exhausted and the lane continued into 210908-1-c1; the tabs of 210908-1-c1 round 3 (exhausted) were also still listed when `cleanup.py --created-file .../round-3/ledger.json` closed wB1:tV8.",
+    "decision": "UNKNOWN",
+    "premise": "A round's tabs are closed once the lane moves past that round.",
+    "provenance": "date=2026-10-20; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-20; git=19c3a88a; run=herdr tabs 210908-1 2026-10-20",
+    "source": "skills/herdr-ops/scripts/round.py (tabs closed only at the cleanup stage or before a retry); harness/farm/controller.py continue_lane"
+  },
+  "id": "f-ah-20261020-145434",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "9dc6803e58fa9398a07d7f6f838ac4315d12902b367213165d4ffdc622417ac2",
+  "state": "collected"
+}

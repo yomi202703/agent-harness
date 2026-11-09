@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261020-030831",
+  "spec": "docs/specs/controller-placeholder-and-answers.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 9628e3dcd8ebb6f91b7e7efe837362760819bdb2 t-ah-20261020-030831 DONE: Owner said 取り込み; round 5 ok at a9fa0a24, acceptance 44 passed"
+}

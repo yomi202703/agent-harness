@@ -1,0 +1,20 @@
+{
+  "id": "d3f2908ac91b6706fe51",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261109-181937"
+  ],
+  "lane": "181937-1",
+  "decision": "fatal: cannot lock ref 'HEAD': is at 34e92e82e7fc77fcf56689f81213ceb5d0d7e7a5 but expected 01a5a31e15a3a238588c1763d9e6b0ff1c5d7d4f",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": null,
+    "refusal": {
+      "code": "controller-driver",
+      "message": "fatal: cannot lock ref 'HEAD': is at 34e92e82e7fc77fcf56689f81213ceb5d0d7e7a5 but expected 01a5a31e15a3a238588c1763d9e6b0ff1c5d7d4f"
+    }
+  },
+  "created_at": "2026-11-09T19:07:03.743386+09:00",
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

@@ -1,0 +1,16 @@
+{
+  "id": "1a45ab0ddc32744f7b37",
+  "type": "ESCALATION",
+  "recipient": "owner",
+  "rows": [
+    "t-ah-20261028-172119"
+  ],
+  "lane": "172119-2",
+  "decision": "needs-decision: [key=migration-040111-1] Scope requires 040111-1 to land before PR publication, but the registry records abandonment and main has no merge for it. How should the controller satisfy or obtain correction of that prerequisite?",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/172119-2/round-1.json"
+  },
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

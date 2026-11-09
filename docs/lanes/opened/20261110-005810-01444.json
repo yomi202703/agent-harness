@@ -1,0 +1,10 @@
+{
+  "base_commit": "fa4335beca76921d757094914c22b305a9775e0e",
+  "contract": "contracts/163346-1.toml",
+  "contract_sha256": "e91fecce24eea74bd4cd3c38321e410345ec1a64e142a4b7e7f769c68f771da0",
+  "lane": "163346-1",
+  "opened_at": "2026-11-07T07:34:53Z",
+  "row_id": "t-ah-20261107-163346",
+  "spec": "docs/specs/spec-bare-check.md",
+  "worktree": "~/harness/lane-163346-1"
+}

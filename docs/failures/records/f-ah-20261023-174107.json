@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261023-174107",
+  "premise": "After the owner approved handing lane 034625-2 back (「1OK」), the session can run controller.py answer for escalation e4e4d8fe08abac690cf7 to trigger the controller.",
+  "source": "_dev/explore/handback-034625-2/report.md step 2; owner answers in _dev/explore/handback-034625-2/owner-answers.md.",
+  "broke": "The auto mode classifier denied the controller.py answer command ([Modify Shared Resources]). The state file had already been set to running (backup state-before.json).",
+  "decision": "d-ah-20261021-161654",
+  "provenance": "date=2026-10-23; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-23; git=HEAD; run=_dev/explore/handback-034625-2"
+}

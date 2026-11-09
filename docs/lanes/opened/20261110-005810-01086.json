@@ -1,0 +1,8 @@
+{
+  "base_commit": "13c1939b58f5921488f6faccebab8116e5ee98d9",
+  "contract": "contracts/codex-queue-1.toml",
+  "contract_sha256": "ff1cbb277df7571b0a620c54700fac7837238c59c01fa6d6af4d2a82aa103031",
+  "lane": "codex-queue-1",
+  "opened_at": "2026-10-09T03:34:03Z",
+  "worktree": "~/harness/lane-codex-queue-1"
+}

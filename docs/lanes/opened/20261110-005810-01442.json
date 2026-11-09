@@ -1,0 +1,10 @@
+{
+  "base_commit": "6efb21fb586bddfa41518113db8f393888482ba9",
+  "contract": "contracts/042628-1.toml",
+  "contract_sha256": "230d7d083208e242e3e7036678a4e5e43982c0fbb86aca048aa4ddf082330fae",
+  "lane": "042628-1",
+  "opened_at": "2026-11-07T05:33:17Z",
+  "row_id": "t-ah-20261107-042628",
+  "spec": "docs/specs/row-replacement.md",
+  "worktree": "~/harness/lane-042628-1"
+}

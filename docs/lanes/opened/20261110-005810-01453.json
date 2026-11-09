@@ -1,0 +1,10 @@
+{
+  "base_commit": "d97db66a2064960142ab89ec4b8b3546e0b41b1d",
+  "contract": "contracts/011231-1.toml",
+  "contract_sha256": "138d2c5e7147152c62b99bec7137e455beafe142cad2636fbedfd62d4165380d",
+  "lane": "011231-1",
+  "opened_at": "2026-11-08T16:25:52Z",
+  "row_id": "t-ah-20261109-011231",
+  "spec": "docs/specs/main-sync.md",
+  "worktree": "~/harness/lane-011231-1"
+}

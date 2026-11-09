@@ -1,0 +1,8 @@
+{
+  "base_commit": "8fc55d9590de770e8f59436f6a9bea9b417bd2e4",
+  "contract": "contracts/herdr-quote-1.toml",
+  "contract_sha256": "7c7d600b93f341d6a5e34f0353a931b6e56bb9f6d5ac75f695155500858b48d8",
+  "lane": "herdr-quote-1",
+  "opened_at": "2026-10-16T17:28:17Z",
+  "worktree": "~/harness/lane-herdr-quote-1"
+}

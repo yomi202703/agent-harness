@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261026-140844",
+  "spec": "docs/specs/inv-ask-owner.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 731abca24c4f37dc20b9873828e43bf7cc4a6d2c t-ah-20261026-140844 DONE: Landed 140844-1 at 79c651db0af10b6e2fc948e01963e69c982d9384",
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

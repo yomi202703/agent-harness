@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:17+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "Closing 043104-2 printed 'WARNING: commit succeeded, shared index sync failed: git reset -q HEAD -- contracts/lanes.jsonl: fatal: Unable to create .git/index.lock: File exists.'; the session ran the printed reset afterwards and it succeeded.",
+    "decision": "UNKNOWN",
+    "premise": "close_lane.py, run by integrate.sh after a landing, leaves the main checkout's index in step with the commit it writes.",
+    "provenance": "date=2026-10-28; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-28; git=95bdaf43; run=integrate.sh 043104-2",
+    "source": "close_lane.py's shared index sync step after its commit."
+  },
+  "id": "f-ah-20261028-031544",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "22342c993ba391271ecdf2b3dd93a5a2de6db35818da338a8c822392940fb78d",
+  "state": "collected"
+}

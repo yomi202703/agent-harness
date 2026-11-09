@@ -1,0 +1,10 @@
+{
+  "base_commit": "b0c48d848dd1b90e6fa1ed6c2d62c4210cfe80ea",
+  "contract": "contracts/221822-1.toml",
+  "contract_sha256": "8de7aba6ae29b60d0455a52703d849df401f102b17f57fd0b87c945c120964b4",
+  "lane": "221822-1",
+  "opened_at": "2026-11-03T15:09:10Z",
+  "row_id": "t-ah-20261103-221822",
+  "spec": "docs/specs/chatgpt-issue-wait.md",
+  "worktree": "~/harness/lane-221822-1"
+}

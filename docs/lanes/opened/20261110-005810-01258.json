@@ -1,0 +1,10 @@
+{
+  "base_commit": "ce51a432e2e362ca63450b3dc624d4420d111e26",
+  "contract": "contracts/chatgpt-module-1.toml",
+  "contract_sha256": "3ac285500b1b0ff0ebccf2a86643ad56e76fbc6763b2ddc91a50c1b8a4f26324",
+  "lane": "chatgpt-module-1",
+  "opened_at": "2026-10-18T16:25:22Z",
+  "row_id": "t-ah-20261019-012406",
+  "spec": "docs/specs/chatgpt-app-request-module.md",
+  "worktree": "~/harness/lane-chatgpt-module-1"
+}

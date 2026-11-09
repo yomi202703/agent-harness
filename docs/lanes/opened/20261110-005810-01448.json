@@ -1,0 +1,10 @@
+{
+  "base_commit": "61ce9613a0f7c70cc47465c565184dbb1cafeb48",
+  "contract": "contracts/171848-1.toml",
+  "contract_sha256": "aa7bd6e26669aae5a88356843d14c1cd446e725ccc847f09aba1018a29d41837",
+  "lane": "171848-1",
+  "opened_at": "2026-11-07T08:21:05Z",
+  "row_id": "t-ah-20261107-171848",
+  "spec": "docs/specs/skill-commands.md",
+  "worktree": "~/harness/lane-171848-1"
+}

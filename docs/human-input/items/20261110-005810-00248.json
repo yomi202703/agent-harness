@@ -1,0 +1,16 @@
+{
+  "id": "2d29a11366e443f01cec",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261015-132553"
+  ],
+  "lane": "132553-1",
+  "decision": "deliver.py refused the answer to: needs-decision: [key=outside-owned-generated-agents] harness/generated/AGENTS.md is a tracked render of harness/global/CLAUDE.md and must be refreshed for render_harness.py --check, but is outside Owned paths. Please arrange the generated-file refresh in the corrected hand-off or integration work. I am continuing the owned implementation and checks.",
+  "evidence": {
+    "exit_code": 2,
+    "answered": "c0ca89e8f3d4f19220f6",
+    "stdout": "{\"id\":\"herdr-ops:deliver\",\"error\":{\"code\":\"answer_not_quoted\",\"message\":\"the quotation does not appear verbatim in a file tracked at the lane's base commit\",\"next\":\"Quote a file tracked at the lane's base commit verbatim. If none answers the question, ask the owner; pass their exact words with --owner-answer.\",\"prompt_sent\":false,\"failure_event\":\"TERMINAL_REFUSAL\",\"recoverable\":false}}\n",
+    "stderr": ""
+  }
+}

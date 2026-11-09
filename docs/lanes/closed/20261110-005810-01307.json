@@ -1,0 +1,10 @@
+{
+  "lane": "150938-1",
+  "closed_at": "2026-10-20T06:13:23Z",
+  "abandoned": [
+    {
+      "hash": "4e61d8af81bf12975c6b077f1d2abd635b9a90f0",
+      "subject": "Document saving held composer text before replacement"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:42+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The same run's last line was \"evidence exit 1\", read only after main reached 8f86aeb8d. Rerun on main, check_test_evidence.py printed \"test-evidence: verification incomplete: ... timed out after 0.06992554664611816 seconds\" against its 600-second budget.",
+    "decision": "UNKNOWN",
+    "premise": "The waste-fix branch's background run (test_pr_landing, the full tests/ suite and check_test_evidence.py) had passed, so the session could hand the owner the fast-forward of main to fix/landing-waste.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-06; kind=plan; observed=2026-11-06; git=8f86aeb8d",
+    "source": "The session's report to the owner on 2026-11-06 that the tests all passed (114 passed), followed by the rebase and fast-forward commands."
+  },
+  "id": "f-ah-20261106-142749",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "cc000ed14f29aa17a2fc72bf9bfec2ad96aff17c0de2d78dba1b9830900bd513",
+  "state": "collected"
+}

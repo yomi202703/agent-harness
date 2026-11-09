@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261020-042700",
+  "spec": "docs/specs/controller-exhausted-tabs.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 46a4d8068997d2472898f71f9d0cb02cfd4ce68d t-ah-20261020-042700 DONE: Landed on owner word 取り込み"
+}

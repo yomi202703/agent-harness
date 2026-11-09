@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:14+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "round.py refused round_approach_brief: the quotation does not appear verbatim in a file tracked at the lane's base commit 1087e8e7; the note exists only after the merge.",
+    "decision": "UNKNOWN",
+    "premise": "an approach brief for lane 154515-1 may quote the Execution note the session merged into the lane (commit a4f79cb1).",
+    "provenance": "date=2026-10-27; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-27; git=819f2498; run=_dev/farm/rounds/154515-1",
+    "source": "scratchpad approach-154515.json quoting docs/specs/admit-placeholder-id.md; herdr-ops round.py approach-brief check."
+  },
+  "id": "f-ah-20261027-030049",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "e72168a60417cf9046eec46a28f0322f2e18f9e3c7f02e1e47bc0aeca78b178f",
+  "state": "collected"
+}

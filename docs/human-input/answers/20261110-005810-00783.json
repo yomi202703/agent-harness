@@ -1,0 +1,4 @@
+{
+  "input": "31c4df1852b38c788e08",
+  "answer": "docs/human-input.jsonl is committed now; it was uncommitted only while the controller itself was writing it. Open the lane again."
+}

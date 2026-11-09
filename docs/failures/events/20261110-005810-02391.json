@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:31+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "Round 4 failed after 120 s with \"git clone --quiet --no-local --no-checkout ... snapshots-l655lhkb/claude timed out after 120 seconds\"; no investigator ran.",
+    "decision": "UNKNOWN",
+    "premise": "`investigate.py answer --name commit-auto` starts round 4 from the owner's words.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-04; kind=tool; observed=2026-11-04; git=52f85d2fb",
+    "source": "The main session ran it with the owner's 2026-11-04 /investigate commit-auto words."
+  },
+  "id": "f-ah-20261104-154927",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "3b6d93b12409d29b4e88cc3dcff6706190d1aa0c6358f42c394c3c9a1a8a6436",
+  "state": "collected"
+}

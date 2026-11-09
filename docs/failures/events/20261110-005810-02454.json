@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:53+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "Lane 170738-1 round 19 (_dev/farm/rounds/170738-1/round-19.json) ended changes-needed with checks \"acceptance=pass kept-tests=pass\" and clean_before_check false. The only untracked path is _dev/farm/receipts/170738-1/spec-acceptance.json, which controller.py landing writes into the lane worktree (harness/farm/controller.py:620), while round.py:1083 and :1320 count every path in git status --porcelain. The reviewer reported it left_behind as 19:1 (same theme as 18:2), escalation 418e5420cf551639b88c.",
+    "decision": "UNKNOWN",
+    "premise": "A lane round whose reviewer, outside check and acceptance all pass is done.",
+    "provenance": "date=2026-11-07; actor=claude-code; model=claude-opus-5-5; session=cede492a-9589-4c60-9387-989009236d69; observed=2026-11-07; git=d19f8eebd",
+    "source": "skills/herdr-ops/scripts/round.py judge, which needs record[\"clean\"] for done (round.py:1360)."
+  },
+  "id": "f-ah-20261107-222005",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "3f94960aa09f376e99d287aebc4d8dacf9cf9c30b63550c41804afdda371804e",
+  "state": "collected"
+}

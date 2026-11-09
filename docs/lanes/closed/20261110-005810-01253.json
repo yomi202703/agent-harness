@@ -1,0 +1,10 @@
+{
+  "lane": "repo-shape-1",
+  "closed_at": "2026-10-19T12:47:11Z",
+  "abandoned": [
+    {
+      "hash": "7d95848081324dbd31435dd375caa2771cf7a21e",
+      "subject": "Require contracts and lane registry in repository shape"
+    }
+  ]
+}

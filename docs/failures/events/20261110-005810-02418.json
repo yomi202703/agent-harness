@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:38+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The owner's `git merge --ff-only land/cleanups` failed with \"repo-policy: direct main change needs a nonempty trailing Owner-words: trailer: ...\" listing the files of 18416602b, then \"fatal: ref updates aborted by hook\". That message has no blank line before the Owner-words line, so `git interpret-trailers --parse` returns nothing. The aborted fast-forward left 364 paths staged and checked out in the main tree with HEAD unchanged at bf47e4166; the session restored those paths to HEAD.",
+    "decision": "UNKNOWN",
+    "premise": "The three cleanup commits on land/cleanups each carry an Owner-words trailer that main's repo_policy.py accepts, so the owner's fast-forward of main to land/cleanups passes the reference-transaction hook.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-06; kind=plan; observed=2026-11-06; git=bf47e4166",
+    "source": "The session's check of the commit messages on 2026-11-06 (it read the last lines of each message, not the trailer parse)."
+  },
+  "id": "f-ah-20261106-004115",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "6ba324627fc68e66472295504dedd69f359928fe4f5015b182351f20aa5c5392",
+  "state": "collected"
+}

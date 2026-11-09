@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261020-182049",
+  "premise": "Once lane 210908-1 lands, the controller starts rows t-ah-20261020-160327, 160338 and 160348, which waited only on it.",
+  "source": "the session's report to the owner on 2026-10-20 before landing",
+  "broke": "After 210908-1 landed, the controller started lane 010451-1 (row t-ah-20261020-010451) and planned none of the three rows.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-20; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-20; git=f64b7d24; run=controller after landing c4689084"
+}

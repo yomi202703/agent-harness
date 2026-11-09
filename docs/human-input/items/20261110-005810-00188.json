@@ -1,0 +1,15 @@
+{
+  "rows": [
+    "t-ah-20261018-042227"
+  ],
+  "type": "LANDING",
+  "recipient": "owner",
+  "decision": "Land lane spec-format-1 at d0926f7116a2fc03672cc1accc83b14668b7b38c",
+  "recommendation": "Approve landing. Commit 5a559f63 was dropped from the lane on the owner's word because it was made with a command-local core.hooksPath; its finding (docs/specs/todo-v3.md:269) goes to a follow-up row.",
+  "evidence": [
+    "d0926f7116a2fc03672cc1accc83b14668b7b38c",
+    "~/harness/agent-harness/_dev/farm/rounds/spec-format-1-r2/round-1.json",
+    "~/harness/lane-spec-format-1/_dev/farm/receipts/spec-format-1/spec-acceptance.json"
+  ],
+  "id": "5f0ad257fe53433c99e4"
+}

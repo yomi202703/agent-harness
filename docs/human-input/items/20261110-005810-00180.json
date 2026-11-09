@@ -1,0 +1,13 @@
+{
+  "rows": [
+    "t-ah-20261018-000115"
+  ],
+  "type": "LANDING",
+  "recipient": "owner",
+  "decision": "Land lane quotes-whole-tree at f6742caa90f4c6bac15eac59f30febb9cbbf7114 on main.",
+  "recommendation": "Land. Acceptance passes (31); integrate --check-only passes. Open: 8:1 re-raises 7:1, which the round-8 reviewer closed as wrong under d-ah-20261017-183604; 8:2 (deliver.py --quotation-base takes any ancestor of HEAD, not only the lane base) moves to a new row.",
+  "evidence": [
+    "rounds 1-8 in ~/.local/state/herdr-ops/runs/quotes-whole-tree{,-r2,-r3}; receipt _dev/farm/receipts/quotes-whole-tree/spec-acceptance.json"
+  ],
+  "id": "fbb20572bc0235ee4a19"
+}

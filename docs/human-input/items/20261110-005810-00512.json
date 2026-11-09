@@ -1,0 +1,18 @@
+{
+  "id": "bd81e011c7980b3e7d35",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261020-043109"
+  ],
+  "lane": "043109-3",
+  "decision": "~/harness/agent-harness\nfatal: cannot lock ref 'HEAD': is at 95bdaf43eb2457509a83848c3dbcee24f53a21b0 but expected d9a12e084b8ddca300a4595d27d738d4c08e5bf1",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": null,
+    "refusal": {
+      "code": "controller-driver",
+      "message": "~/harness/agent-harness\nfatal: cannot lock ref 'HEAD': is at 95bdaf43eb2457509a83848c3dbcee24f53a21b0 but expected d9a12e084b8ddca300a4595d27d738d4c08e5bf1"
+    }
+  }
+}

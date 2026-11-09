@@ -1,0 +1,15 @@
+{
+  "rows": [
+    "t-ah-20261019-200128"
+  ],
+  "type": "LANDING",
+  "recipient": "owner",
+  "decision": "Land lane controller-2 at d70bd0eaddc3713858b3be98cf69131f758e0b84",
+  "recommendation": "Approve landing after reviewing the acceptance and scope evidence.",
+  "evidence": [
+    "d70bd0eaddc3713858b3be98cf69131f758e0b84",
+    "~/harness/agent-harness/_dev/farm/rounds/controller-2/round-13.json",
+    "~/harness/agent-harness/_dev/farm/rounds/controller-2/round-13/acceptance.txt"
+  ],
+  "id": "3a60aa321b6c805451d6"
+}

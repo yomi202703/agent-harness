@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261025-160258",
+  "spec": "docs/specs/script-owned-chatgpt-app.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261015-213020"
+  ],
+  "reason": "Reconciliation c48cb6d6160e8c5fad33a530e419a039fdfb5269 t-ah-20261025-160258 DONE: Landed 160258-1 at dbc2632d6737f2b333549fb6dd3e60c37f8fcd04"
+}

@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:48+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "docs/specs/commit-auto.md, the Spec of open row t-ah-20261104-182433 being worked by lane 182433-1, owns scripts/new_decision.py, harness/farm/open_lane.py, harness/farm/collision_check.py and scripts/todo_v3.py, and quotes the owner's words that commits should be batched rather than made once per record; it states that a failure record needs no immediate commit.",
+    "decision": "UNKNOWN",
+    "premise": "Committing each failure record at filing, inside scripts/new_decision.py, could be implemented directly on main as the session proposed to the owner.",
+    "provenance": "date=2026-11-07; actor=claude-code; model=claude-opus-5-5; session=cede492a-9589-4c60-9387-989009236d69; observed=2026-11-07; git=179a1157d",
+    "source": "The session's own proposal in this conversation (2026-11-07), which the owner accepted with 「1はい。これはmainが今実装してください。」"
+  },
+  "id": "f-ah-20261107-162041",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "0e4d548cc186b0aa5a40e5954bd4f5f84ad25e0cc0cbbb088ce4b15cbd4faaab",
+  "state": "collected"
+}

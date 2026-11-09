@@ -1,0 +1,23 @@
+{
+  "id": "t-ah-20261014-121649",
+  "status": "dropped",
+  "p": 1,
+  "decision": "d-ah-20261014-121625",
+  "owned_paths": [
+    "harness/global/CLAUDE.md",
+    "scripts/check_repo_shape.py",
+    "scripts/check_test_evidence.py",
+    "tests/test_check_repo_shape.py",
+    "tests/test_check_test_evidence.py",
+    "tests/EVIDENCE.jsonl",
+    "_dev/explore/.gitignore",
+    ".env.example"
+  ],
+  "body": "Build d-ah-20261014-121625 together with the repository-shape half of d-ah-20261014-120258. In harness/global/CLAUDE.md, the shape tree draws every entry as required: what each entry is for, with no \"only when\", \"when any exist\", \"may be empty\" or \"required\" wording. It adds `_dev/explore/` (disposable exploration, ignored by git, never lands) and `tests/EVIDENCE.jsonl` (one line per kept test), within the always-loaded size cap. scripts/check_repo_shape.py refuses a repository missing any drawn entry on disk. It also refuses a tracked path under `_dev/explore/` other than its own `.gitignore`, and an `_dev/explore/` that git does not ignore. A new scripts/check_test_evidence.py settles the EVIDENCE.jsonl schema: guard node id; ground finding or contract; RED with revision and expected assertion; GREEN revision; status VERIFIED or UNVERIFIED. It refuses a test function added after a base revision recorded in the file with no line naming it, a line naming a missing test, and a malformed line, in every test directory, skills included; existing tests are grandfathered. agent-harness itself gains its missing entries (`.env.example`, `_dev/explore/.gitignore`; the gitignored `.env`, `data/raw/` and `_dev/explore/` exist on disk only), never through the root .gitignore, which another session holds. How a tracked empty directory is kept, and what other repositories lack, are reported, not decided. Done when tests show a repository missing an entry refused, a complete one accepted, the explore and evidence refusals, a grandfathered test passing, and the always-loaded checks passing; the check passes on agent-harness; and the report lists every git tree under ~/Projects and ~/harness the check would refuse, with the missing entries, read-only.",
+  "quote": {
+    "file": "docs/decisions/units/d-ah-20261014-121625.md",
+    "text": "全部必須にして空っぽでも用意している方が判断数が減ります"
+  },
+  "checked": "2026-10-14",
+  "reason": "replaced by t-ah-20261014-140556 after d-ah-20261014-140538 (common .gitignore block, setup script; the root .gitignore clause removed on the owner's word)"
+}

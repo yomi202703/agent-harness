@@ -1,0 +1,10 @@
+{
+  "base_commit": "ffa8d89b13f089ae7933eb5ea9675aa25f092f11",
+  "contract": "contracts/121336-1.toml",
+  "contract_sha256": "87d37bd3793be10e88b7c330d2a24dcc483a6673c449e24a2ef520111c7d3762",
+  "lane": "121336-1",
+  "opened_at": "2026-10-20T05:04:47Z",
+  "row_id": "t-ah-20261020-121336",
+  "spec": "docs/specs/start-check-path-guess.md",
+  "worktree": "~/harness/lane-121336-1"
+}

@@ -1,0 +1,10 @@
+{
+  "at": "2026-11-07T22:38:49+09:00",
+  "became": "check=tests/test_failure_guards.py",
+  "denylist": "90364e818f95",
+  "id": "f-ah-20261025-175120",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "d9ca600241bff83022d534472dde0acf3366e5dcfad09e17b298265e1b218b09",
+  "state": "reviewed"
+}

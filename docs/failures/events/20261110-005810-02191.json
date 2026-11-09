@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:34+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The round-3 replay of disabled = ['foreign#x'] followed by paths = [\"keep-me\"] returned valid TOML with paths absent.",
+    "decision": "d-ah-20261007-155036",
+    "premise": "The disabled-list array matcher can treat every # outside a double-quoted string as a TOML comment.",
+    "provenance": "date=2026-10-07; actor=codex; model=UNKNOWN; kind=observation; observed=2026-10-07; git=85c8ae68; run=skill-sharing-20261007-round3-replay",
+    "source": "scripts/skill_policy.py merge_grok, captured in data/received/skill-sharing-20261007/review-round3-input.md"
+  },
+  "id": "f-ah-20261007-165139",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "648b244d7ecc93794b6e81428dcac402fc359d9eacb5ded673a1441c73834d6f",
+  "state": "collected"
+}

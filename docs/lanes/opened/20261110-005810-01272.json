@@ -1,0 +1,10 @@
+{
+  "base_commit": "92e3f1124e5d48c19990f23e00a519d3dc66c960",
+  "contract": "contracts/owned-derive-1.toml",
+  "contract_sha256": "5b18ca4a16e8b7343ebab0e0a07750acc6f737e4562d33ac5d911e156f43db4b",
+  "lane": "owned-derive-1",
+  "opened_at": "2026-10-18T18:05:11Z",
+  "row_id": "t-ah-20261019-030433",
+  "spec": "docs/specs/owned-paths-derived.md",
+  "worktree": "~/harness/lane-owned-derive-1"
+}

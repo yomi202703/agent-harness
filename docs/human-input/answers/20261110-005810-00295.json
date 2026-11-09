@@ -1,0 +1,4 @@
+{
+  "input": "5984e8f828c1db7abad5",
+  "answer": "skills/herdr-ops/scripts/tests/test_scratch.py is the test this row's work creates: the sweep retry of closed-lane runs in the Source text is not built yet (scratch.py's sweep handles only runs tied to no lane). Keep the Acceptance; the lane writes that file."
+}

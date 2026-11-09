@@ -1,0 +1,14 @@
+{
+  "id": "t-ah-20261011-124210",
+  "status": "done",
+  "body": "repo shape: python3 scripts/check_repo_shape.py --root . fails on docs/specs/ (leak-scan-no-writes.json, admitted by e501cff1 as the spec location d-ah-20261009-165958 chose), regressing done row t-ah-20261007-011744. Either teach the shape check and the global repository shape to name docs/specs/ under that decision, or move the spec and update its spec_ref citers through a new decision; then the shape check passes again.",
+  "p": 1,
+  "decision": "d-ah-20261009-165958",
+  "origin": "t-ah-20261007-011744",
+  "acceptance": "python3 scripts/check_repo_shape.py --root .",
+  "owned_paths": [
+    "scripts/check_repo_shape.py",
+    "tests/test_check_repo_shape.py",
+    "docs/specs/**"
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "lane": "043109-2",
+  "closed_at": "2026-10-27T18:02:39Z",
+  "abandoned": [
+    {
+      "hash": "fa761f27e567a08cd502eb52cf28b930d7f1fec7",
+      "subject": "Revert the lane-side Acceptance edit; Acceptance changes land on main"
+    },
+    {
+      "hash": "89d2319c0c7fdf3bea5c107416a2566368c24c94",
+      "subject": "Keep the Acceptance check from matching its own command line"
+    },
+    {
+      "hash": "9ae2070fefd5c6c410302fb5e0d32caa889cde02",
+      "subject": "Stop managed ChatGPT modifier monitors on shutdown"
+    }
+  ]
+}

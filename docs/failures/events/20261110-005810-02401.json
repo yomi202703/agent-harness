@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:33+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "Investigation cross-platform-mac-linux round 2 cited d-ah-20261019-221320: agent-harness itself is not published (owner: 「agent-harness自体はあげなくていいや」); a configured remote URL says nothing about publication.",
+    "decision": "UNKNOWN",
+    "premise": "agent-harness is already on GitHub (origin yomi202703/agent-harness), so a GitHub Actions workflow there needs only a push, as the session told the owner on 2026-11-05 when advising on cross-platform checks.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-05; kind=tool; observed=2026-11-05; git=ee21a958c",
+    "source": "The session's reply to the owner on cross-platform verification, based only on git remote -v."
+  },
+  "id": "f-ah-20261105-121852",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "17ec27452c1224f5814ce4d0ce24df0d51826d30148509253711aa69d5107419",
+  "state": "collected"
+}

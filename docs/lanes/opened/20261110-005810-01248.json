@@ -1,0 +1,10 @@
+{
+  "base_commit": "3ec7e080280faead980fefd6f80daeeb1b7d3c94",
+  "contract": "contracts/todo-blocked-1.toml",
+  "contract_sha256": "ef3a8884f657ab0335ad6b4f2382ca3f39b090f34f6fb6f33f58d50521ed6755",
+  "lane": "todo-blocked-1",
+  "opened_at": "2026-10-18T12:09:29Z",
+  "row_id": "t-ah-20261018-045618",
+  "spec": "docs/specs/todo-v3-blocked-wording.md",
+  "worktree": "~/harness/lane-todo-blocked-1"
+}

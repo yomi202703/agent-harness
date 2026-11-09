@@ -1,0 +1,10 @@
+{
+  "base_commit": "fd1348a902861220a4e442088f57eb72e7e162c9",
+  "contract": "contracts/155003-1.toml",
+  "contract_sha256": "a6b805868410ae4db30166dfb409d490c11a260ab21961f5397b17e5d4e57174",
+  "lane": "155003-1",
+  "opened_at": "2026-10-25T06:53:49Z",
+  "row_id": "t-ah-20261025-155003",
+  "spec": "docs/specs/lane-owned-not-forbidden.md",
+  "worktree": "~/harness/lane-155003-1"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261006-121138",
+  "premise": "Setting TMPDIR in the constructed environment confines a replayed process's temporary files to the runner's scratch, so a check that writes temporary files runs unchanged under a boundary that denies every other write.",
+  "source": "d-ah-20261006-110728 (the environment is constructed from the manifest; HOME and TMPDIR relocated under the scratch); skills/seats/scripts/envmanifest.py",
+  "broke": "smoke test of the oracle gate on a git-v1 copy of agent-harness 625fe4d4 under the seatbelt-v1 profile: `sh skills/leak-check/leak_scan.sh --staged` exited 2 on both the accept and the refuse fixture, stderr `mktemp: mkstemp failed on /var/folders/.../T/tmp.XXXXXXXXXX: Operation not permitted`; under the same profile `sh -c 'echo $TMPDIR; mktemp'` printed the scratch path and then failed the same way, and `mktemp \"$TMPDIR/x.XXXX\"` succeeded.",
+  "decision": "d-ah-20261006-110728",
+  "provenance": "date=2026-10-06; actor=claude-fable-5-1 under the owner's standing instruction (「これ逐一確認取るのがだるいですね」); model=claude-fable-5-1; kind=smoke; observed=2026-10-06; git=5e459428; run=seats gate-2 smoke 2026-10-06 copy of 625fe4d4"
+}

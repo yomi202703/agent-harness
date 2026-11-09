@@ -1,0 +1,15 @@
+{
+  "id": "88384f267ffdc8a9fb1b",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261020-032829"
+  ],
+  "lane": "032829-1",
+  "decision": "needs-decision: [key=outside-owned-failure-record] A disposable check contradicted its timer-context assumption; docs/failures/ is outside Owned paths. Will the controller file scratch/failure-body.md with new_decision.py failure, or authorize that path? Implementation and verification continue independently.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/032829-1/round-1.json"
+  }
+}

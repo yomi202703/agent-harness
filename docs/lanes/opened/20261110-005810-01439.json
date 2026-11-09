@@ -1,0 +1,10 @@
+{
+  "base_commit": "586bdfe93976690a9b70c66cc79055a7860b0be8",
+  "contract": "contracts/182021-2.toml",
+  "contract_sha256": "1a0d1ca6b309cf8be80c409c44fb49b9d94e09cc5da836b67c75f04e6b254c1d",
+  "lane": "182021-2",
+  "opened_at": "2026-11-07T05:32:22Z",
+  "row_id": "t-ah-20261104-182021",
+  "spec": "docs/specs/acceptance-rules.md",
+  "worktree": "~/harness/lane-182021-2"
+}

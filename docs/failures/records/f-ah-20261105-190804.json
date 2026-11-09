@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261105-190804",
+  "premise": "`integrate.sh 221822-1 --repo . --pr 3 --owner-input 7dbafd795633792829ad`, run after the owner approved the landing of PR #3, finishes the landing and releases .git/farm-integrate.lock.",
+  "source": "The landing flow of harness/farm/integrate.sh as the session ran it on 2026-11-05 (background task bcq5ms36b).",
+  "broke": "The run held .git/farm-integrate.lock from 2026-11-05T06:07:58Z for about four hours without finishing; its last output was the leak-check scan ending \"GATE: warn\". At 19:10 local its child `git push origin HEAD:refs/heads/main` had spent 31 minutes in the pre-push hook `scripts/repo_policy.py pre-push origin https://github.com/yomi202703/agent-harness.git` (6 CPU minutes). The owner killed integrate (pid 61199, exit 143); the push and its hook kept running with parent launchd, and the lock file stayed.",
+  "decision": "UNKNOWN",
+  "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-05; kind=tool; observed=2026-11-05; git=bd28cb42e; run=bcq5ms36b"
+}

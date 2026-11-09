@@ -1,0 +1,14 @@
+{
+  "id": "0b5e8bc66682fbf2a8d1",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261105-190743"
+  ],
+  "lane": "190743-2",
+  "decision": "dispatch requires the committed Markdown spec: docs/specs/cross-platform-mac-linux.md",
+  "evidence": {
+    "refusal": "dispatch requires the committed Markdown spec: docs/specs/cross-platform-mac-linux.md"
+  },
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

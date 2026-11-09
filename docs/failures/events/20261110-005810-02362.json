@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:22+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "the controller treats the answer as the path of an approach-brief JSON file; round.py refused it (round_approach_brief, No such file or directory) and escalation 6b2adea4a433ec505dcc opened",
+    "decision": "UNKNOWN",
+    "premise": "a left_behind escalation is answered by passing the quotation itself as controller.py answer --text",
+    "provenance": "date=2026-10-29; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-29; git=b054d567; run=_dev/farm/rounds/172119-2",
+    "source": "session's own handling of escalation 532d5879ce1bba120a13"
+  },
+  "id": "f-ah-20261029-013339",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "36864e17a11e38a4a120e4348ac780766181522f3db659306d082b183fdeb8fe",
+  "state": "collected"
+}

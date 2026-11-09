@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:58+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "the auto mode classifier denied the backup, mkdir of 034625-2-c4 and state edit as Modify Shared Resources",
+    "decision": "d-ah-20261021-161654",
+    "premise": "the session could edit _dev/farm/controller/034625-2.json on the owner OK to hand the lane back again, as it did on 2026-10-23",
+    "provenance": "date=2026-10-24; actor=session; model=claude-opus-5-5; kind=failure; observed=classifier denial; git=7bfa37f0; run=lane 034625-2 handback",
+    "source": "owner answer 「OK」 to question A, 2026-10-24"
+  },
+  "id": "f-ah-20261024-012804",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "ed4774c206b119d1032af9db0953504fe1105ffed7d85aff341a50f30be6884f",
+  "state": "collected"
+}

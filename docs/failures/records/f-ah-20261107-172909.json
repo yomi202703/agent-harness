@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261107-172909",
+  "premise": "A clone of the repository used by test_an_idea_row_is_accepted_and_never_ready contains no idea rows before the test creates one.",
+  "source": "tests/test_todo_idea.py:69",
+  "broke": "Running python3 -m pytest -q -p no:cacheprovider tests/test_status_view.py tests/test_todo_idea.py tests/test_failure_guards.py at 6183b1fa166f689157c3ad0d64a06004cf8ae743 yielded 62 passed and one failure at the assertion that no queue row has status idea; git show HEAD:docs/TODO.jsonl already contains idea row t-ah-20261107-043749.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-07; actor=worker; model=GPT-6; kind=observation; observed=2026-11-07; git=6183b1fa1@lane-170738-1; run=status-view round-1 scratch/green-regression.txt"
+}

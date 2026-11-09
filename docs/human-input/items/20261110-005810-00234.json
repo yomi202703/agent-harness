@@ -1,0 +1,15 @@
+{
+  "rows": [
+    "t-ah-20261019-223525"
+  ],
+  "type": "LANDING",
+  "recipient": "owner",
+  "decision": "Land lane effort-record-1 at 9fd6b35702655211cb90ddee8a26ff3a0e37f5bb",
+  "recommendation": "Approve landing after reviewing the acceptance and scope evidence.",
+  "evidence": [
+    "9fd6b35702655211cb90ddee8a26ff3a0e37f5bb",
+    "~/harness/agent-harness/_dev/farm/rounds/effort-record-1/round-7.json",
+    "~/harness/agent-harness/_dev/farm/rounds/effort-record-1/round-7/acceptance.txt"
+  ],
+  "id": "4d1dc68772ab64fad9dc"
+}

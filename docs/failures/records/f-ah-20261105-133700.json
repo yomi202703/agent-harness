@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261105-133700",
+  "premise": "The investigation ref refs/heads/investigate/cross-platform-mac-linux holds the latest published Spec, so its docs/specs/cross-platform-mac-linux.md is the round-7 text to send to ChatGPT.",
+  "source": "claude-session reading of the investigate skill line \"The investigation ref names the latest round's snapshot\"",
+  "broke": "The text sent (sha256 5e21c181...) differs from the published Spec recorded in _dev/explore/cross-platform-mac-linux/status.json (spec_sha256 a4a762cf...); it lacks the round-7 rule refusing dropped and nonexistent rows, and ChatGPT's finding 6 was raised against that missing rule.",
+  "decision": "UNKNOWN",
+  "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-05; kind=tool; observed=shasum of scratchpad cpml-spec.md versus docs/specs/cross-platform-mac-linux.md; git=9f80257a2"
+}

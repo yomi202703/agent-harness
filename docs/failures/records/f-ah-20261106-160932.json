@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261106-160932",
+  "premise": "The fvseq worker could launch the fix-step arm itself as a `claude -p --model opus` child with Read, Grep, Glob, Write, Edit and Bash, the way arm c was launched by run_arm.sh in the earlier fv-cmp runs.",
+  "source": "The session's brief to worker fvseq on 2026-11-06 (_dev/explore/fv-cmp/seq), which told it to run the fix step \"like arm c\".",
+  "broke": "The worker reported in _dev/explore/fv-cmp/seq/report.md.status: \"blocked: [key=fix-arm-denied] The auto-mode permission classifier refused to launch the fix-step arm ... as \\\"Create Unsafe Agents\\\", both as 4 parallel nohup jobs and as one background job\".",
+  "decision": "UNKNOWN",
+  "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-06; kind=plan; observed=2026-11-06; git=2bf1e87cf"
+}

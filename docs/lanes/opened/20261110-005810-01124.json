@@ -1,0 +1,8 @@
+{
+  "base_commit": "8c2334e33c36b2c8a26ce0ef3bf3a7da7897a3aa",
+  "contract": "contracts/row-quote-1.toml",
+  "contract_sha256": "ad035a1987b510046b755611064dc1e1b073459d232edff9a013c48d06c9f6e4",
+  "lane": "row-quote-1",
+  "opened_at": "2026-10-12T17:28:46Z",
+  "worktree": "~/harness/lane-row-quote-1"
+}

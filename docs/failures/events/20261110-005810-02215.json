@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:40+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "On 2026-10-20 the worker wrote docs/failures/f-ah-20261020-152245.md in the lane; round.py stopped the round as terminal with 'outside owned_paths'. The controller marks a terminal stop resume_kind None, so no answer resumes the lane.",
+    "decision": "UNKNOWN",
+    "premise": "Answering the worker of lane 150938-2 with the quoted AGENTS.md line about scripts/new_decision.py failure tells it the session files the record, so it stays inside Owned paths.",
+    "provenance": "date=2026-10-20; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-20; git=4c2eda0d; run=controller escalation c44caac876a6abcc4dac",
+    "source": "docs/human-input.jsonl item b7aecb133a39636d15df (answer text) and item c44caac876a6abcc4dac"
+  },
+  "id": "f-ah-20261020-153352",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "f56f7c6e480e7c34e0e86369e11fc67c873ce40f964b4bf59320c2440a9bfe1c",
+  "state": "collected"
+}

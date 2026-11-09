@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261105-191010",
+  "spec": "docs/specs/retire-tabby-cmux-grok.md",
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Owner approved dropping this row: 4片付ける.",
+  "session": "bfd9b992-cb62-431b-ab87-62862350b135",
+  "hold": true
+}

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261107-164440",
+  "premise": "The formal-spec TODO row was dropped on main before the spec-bare-check lane opened.",
+  "source": "docs/specs/spec-bare-check.md, Scope / What this withdraws, says dropping t-ah-20261105-141932 runs on main when the Spec is admitted, before a lane opens.",
+  "broke": "The assigned lane's HEAD fa4335bec holds t-ah-20261105-141932 in docs/TODO.jsonl with status open and hold true; reading that row contradicts the before-lane prerequisite.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-07; actor=codex; model=gpt-6; kind=implementation; observed=2026-11-07; git=fa4335bec@lane-163346-1; run=lane-163346-1-round-1"
+}

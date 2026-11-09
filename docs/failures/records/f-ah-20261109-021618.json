@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261109-021618",
+  "premise": "A read-only herdr worker could be briefed with `deliver.py --task-file` in the agent-harness checkout while an investigation round's Spec sat in the working tree.",
+  "source": "session ran `deliver.py --target wB1:p24K --task-file brief.md --created-file created.json`.",
+  "broke": "refused: \"local_state_failed: Owned paths needs at least one bullet containing a backticked glob\".",
+  "decision": "d-ah-20261105-124214",
+  "provenance": "date=2026-11-09, actor=session cede492a, model=claude-opus-5-5; observed=2026-11-09; git=21ecde028; run=deliver.py --task-file (cause-analysis)"
+}

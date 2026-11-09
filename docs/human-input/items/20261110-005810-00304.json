@@ -1,0 +1,15 @@
+{
+  "id": "957e3465a16628a3db83",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261020-040111"
+  ],
+  "lane": "",
+  "decision": "missing-path",
+  "evidence": {
+    "spec": "docs/specs/admit-dropped-paths.md",
+    "acceptance": "python3 -c 'import sys,tempfile,subprocess as s,pathlib as p;t=p.Path(tempfile.mkdtemp())/\"r\";s.run([\"git\",\"clone\",\"-q\",\".\",str(t)],check=True);q=chr(96);(t/\"docs/specs/zz-probe.md\").write_text(\"# z\\n\\n## Scope\\n\\nChange \"+q+\"scripts/check.py\"+q+\".\\n\\n## Owned paths\\n\\n- \"+q+\"scripts/check.py\"+q+\"\\n- \"+q+\"scripts/render_harness.py\"+q+\"\\n\\n## Acceptance\\n\\n\"+q+\"python3 scripts/check.py\"+q+\"\\n\");r=s.run([sys.executable,\"scripts/todo_v3.py\",\"admit\",\"--root\",str(t),\"--spec\",\"docs/specs/zz-probe.md\",\"--owner-words\",\"x\",\"--why\",\"x\"],cwd=t,capture_output=True,text=True);assert r.returncode and \"render_harness.py\" in r.stdout+r.stderr,r;assert s.run([\"git\",\"-C\",str(t),\"status\",\"--porcelain\",\"docs/TODO.jsonl\"],capture_output=True,text=True).stdout==\"\"'",
+    "missing": "docs/specs/zz-probe.md"
+  }
+}

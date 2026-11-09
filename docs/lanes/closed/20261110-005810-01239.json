@@ -1,0 +1,18 @@
+{
+  "lane": "review-roles-1",
+  "closed_at": "2026-10-18T12:06:36Z",
+  "abandoned": [
+    {
+      "hash": "3dd36f4ac7988fe16c4b10c0fc4444f8ef0f8133",
+      "subject": "Drop the removed authority-tier wording from the worker_blocked row"
+    },
+    {
+      "hash": "cb82726ef6a74850d04c4472337a2b97baae022f",
+      "subject": "Keep exhausted retries with the session in round and outside-check advice"
+    },
+    {
+      "hash": "3870a114083a6ad0a25a0a4d3e9bc46b34d028e9",
+      "subject": "Align outside review with the Spec and keep repeated findings with the session"
+    }
+  ]
+}

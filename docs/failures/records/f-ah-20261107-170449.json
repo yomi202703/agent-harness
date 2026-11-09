@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261107-170449",
+  "premise": "The owner's words 「原因調査agentの作成が早急に必要になってきますね」, as the session carried them in its compaction summary and in _dev/explore/pending-idea-rows.md, are verbatim in a human message of this session's transcript.",
+  "source": "The session's compaction summary and _dev/explore/pending-idea-rows.md item 2.",
+  "broke": "scripts/todo_v3.py idea refused: \"--owner-words must be the owner's verbatim words from one human message in this transcript; none holds them\".",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-07; actor=claude-code; model=claude-opus-5-5; session=cede492a-9589-4c60-9387-989009236d69; observed=2026-11-07; git=d2032c704"
+}

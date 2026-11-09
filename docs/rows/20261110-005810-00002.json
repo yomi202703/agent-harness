@@ -1,0 +1,17 @@
+{
+  "id": "t-ah-20261007-005231",
+  "body": "codex-ops/herdr-ops: herdr codex panes run at effort high through a second client pin TUI_EFFORT used by tui_args, flags.codex_args refusing any other effort, spawn.py recording it and remeasure.py checking the level is supported; codex exec callers stay at medium (d-ah-20261007-005052). Tests named tui_effort in test_client.py and test_flags.py.",
+  "p": 1,
+  "decision": "d-ah-20261007-005052",
+  "acceptance": "python3 -m pytest -q skills/codex-ops/scripts/tests/test_client.py skills/herdr-ops/scripts/tests/test_flags.py -k tui_effort",
+  "status": "done",
+  "owned_paths": [
+    "skills/codex-ops/scripts/client.py",
+    "skills/codex-ops/scripts/remeasure.py",
+    "skills/codex-ops/scripts/tests/test_client.py",
+    "skills/herdr-ops/scripts/flags.py",
+    "skills/herdr-ops/scripts/spawn.py",
+    "skills/herdr-ops/scripts/tests/test_flags.py",
+    "skills/herdr-ops/scripts/tests/test_spawn.py"
+  ]
+}

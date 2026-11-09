@@ -1,0 +1,10 @@
+{
+  "base_commit": "f8508ab38781d0515715af31c5c60563f4345ca9",
+  "contract": "contracts/chatgpt-reply-last.toml",
+  "contract_sha256": "497da07239e721459eae080d67f41d1ce1424c7a3b872c729fc4031706b8df05",
+  "lane": "chatgpt-reply-last",
+  "opened_at": "2026-10-17T17:13:38Z",
+  "row_id": "t-ah-20261018-021244",
+  "spec": "docs/specs/chatgpt-app-reply-last-message.md",
+  "worktree": "~/harness/lane-chatgpt-reply-last"
+}

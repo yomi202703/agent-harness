@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261104-000002",
+  "premise": "`todo_v3.py resolve-input` commits its answer once another commit releases index.lock, waiting up to INDEX_LOCK_WAIT_S (600 s).",
+  "source": "scripts/todo_v3.py commit_paths (INDEX_LOCK_WAIT_S = 600), used by the main session to close ESCALATION 5b548c51031ed9c29c37 with the owner's words 「3閉じてOK」.",
+  "broke": "The resolve-input run for 5b548c51031ed9c29c37 failed with git's \"remove the file manually to continue\" while the work-report commit a584ca46a held index.lock for over 10 minutes in its hooks; the item stayed pending. The second item, df037010, was answered in ccbcdda69.",
+  "decision": "UNKNOWN",
+  "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-03; kind=tool; observed=2026-11-03; git=a584ca46a"
+}

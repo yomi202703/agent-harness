@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261109-035342",
+  "premise": "An investigation round can write a Spec that describes removing the Spec test-name refusal.",
+  "source": "investigate.py answer --name tool-simplify, round 6, 2026-11-09",
+  "broke": "publish_spec refused the round: \"the Spec carries test cases: line 57: a test runner\"; the line only describes check_spec_tests.py and admit.",
+  "decision": "d-ah-20261108-054540",
+  "provenance": "date=2026-11-09, actor=session cede492a, model=claude-opus-5-5; observed=2026-11-09; git=a7f7abbdd"
+}

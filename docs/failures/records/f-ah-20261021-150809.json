@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261021-150809",
+  "premise": "Option A (restart a conflicting lane's row from current main) needs no new mechanism and is the same flow as lane 034625-1.",
+  "source": "the session's option text shown to the owner on 2026-10-21, quoted in _dev/explore/overlap-lanes/rev1/task.md",
+  "broke": "The rev1 worker found a conflicting lane always holds unlanded commits, so its close needs close_lane.py --abandon on the owner's word (harness/farm/close_lane.py:13); 034625-1 had none. Both outside reports describe fixing conflicts at integration, not discarding the lane.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-21; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-21; git=5b793ace; run=_dev/explore/overlap-lanes/rev1/report.md"
+}

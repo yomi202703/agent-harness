@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:27+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The round 4 worker reported, with the sealed check's verbatim output, that the A22 `bare-heading` fixture was built from a text that already carried a Validation line before the bare `##`, so the checker the brief describes exits 0 on it while the case expects exit 1 naming `Phase 1: a`; `python3 _dev/plan/grill-run/checks/phase0.py` in lane grill-run-p0f at 26b371ce printed exactly three (f) A22 lines and `phase0 sealed check: red` with every other case green.",
+    "decision": "UNKNOWN",
+    "premise": "Every case of the sealed check's section (f) can be satisfied by a checker that follows the round 4 repair brief.",
+    "provenance": "date=2026-10-05; actor=Claude Fable 5.1 as the main session running the grill-run mock, author of the sealed check; model=claude-fable-5-1; kind=oracle-fixture; observed=2026-10-05; git=5b87fbe6; run=grill-run Phase 0 round 4 lane grill-run-p0f",
+    "source": "_dev/plan/grill-run/checks/phase0.py section (f), case A22 `bare-heading`, as committed at 16682093; the brief the round 4 repair brief (scratchpad, phase0-repair-brief-r4.md), case A22"
+  },
+  "id": "f-ah-20261005-150259",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "4e104e71dedfa52b12c365e27ce45b29c35f5ae32159393312405c6d737db5b9",
+  "state": "collected"
+}

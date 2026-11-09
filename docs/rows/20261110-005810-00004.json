@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-20261007-010905",
+  "body": "herdr-ops: recipe-kinds.md:8 names CODEX_HOME for a bare codex worker, a codex fact outside codex-ops that test_callers_do_not_restate_codex_facts refuses (landed with herdr-env-1); say it without restating the codex fact, pointing at codex-ops (d-ah-20261003-101812). Lane herdr-effort-1.",
+  "p": 1,
+  "decision": "d-ah-20261003-101812",
+  "acceptance": "python3 -m pytest -q skills/codex-ops/scripts/tests/test_client.py -k test_callers_do_not_restate_codex_facts",
+  "status": "done",
+  "owned_paths": [
+    "skills/herdr-ops/reference/ops/recipe-kinds.md"
+  ]
+}

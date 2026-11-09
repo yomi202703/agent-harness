@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261104-153918",
+  "premise": "The existing collection guards make the same path-label assertions when their temporary fleet is under the real home directory as when it is outside home.",
+  "source": "skills/leak-check/scripts/tests/test_collect.py, test_first_run_collects_withholds_and_leaves_origins_untouched and test_the_appended_line_passes_the_hubs_own_scanner",
+  "broke": "The full failures-json acceptance reached the collector suite and both guards failed because fixtures under the required scratch path were correctly labeled with ~/ while the assertions expected absolute paths.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-04; actor=codex; model=gpt-6; kind=observed; observed=2026-11-04; git=883f4cff7@lane-223933-1; run=223933-1/round-1/63263fa7be3542c69fe90401f5e948f6"
+}

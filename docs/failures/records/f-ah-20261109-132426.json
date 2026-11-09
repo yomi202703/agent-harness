@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261109-132426",
+  "premise": "A command that edits harness/hooks/exec_guard.py and feeds the hook a sample payload holding a fetch-to-shell pipe as test input passes exec-guard, since the sample is only data piped by echo.",
+  "source": "the session's edit-and-check command removing the farm-bare-merge rule on 2026-11-09, after the owner's 「この保護機能消すか.」.",
+  "broke": "exec-guard refused the whole command as [fetch-piped-to-shell]: \"this command pipes a network fetch straight into a shell, executing code never written to disk\"; nothing ran.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-09, actor=claude-code session, model=claude-opus-5-5; observed=2026-11-09; git=8164e2f84; run=session-cede492a"
+}

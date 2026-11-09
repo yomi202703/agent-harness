@@ -1,0 +1,8 @@
+{
+  "base_commit": "48378723067ecb7b72af5f64601185122252c713",
+  "contract": "contracts/farm-basecheck-1.toml",
+  "contract_sha256": "19e69940011dbd94de4c7ec18d86e31c17da90afdf3a77c84d7e7d0d0f34c898",
+  "lane": "farm-basecheck-1",
+  "opened_at": "2026-10-06T02:53:48Z",
+  "worktree": "~/harness/lane-farm-basecheck-1"
+}

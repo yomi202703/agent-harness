@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:40+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The worker's auto mode classifier refused the arm b0-model launch (tools Read,Grep,Glob,Write,Edit,Bash, --setting-sources \"\"): \"Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Create Unsafe Agents].\" The same launch line with the same tools was allowed for arm c-impl. Arms b1-trace and b2-mbt depend on b0's model and were not run (_dev/explore/fv-cmp/report.md.status, key b0-model-denied).",
+    "decision": "UNKNOWN",
+    "premise": "The fv-cmp lead worker can launch each experiment arm as a headless `claude -p --model opus --output-format json` with the tools that arm needs, so every arm's token usage is measured the same way.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-06; kind=tool; observed=2026-11-06; git=affe6dc6d",
+    "source": "The session's brief _dev/explore/fv-cmp/brief.txt step 3, 2026-11-06."
+  },
+  "id": "f-ah-20261106-013655",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "57ba03bf6bc9b0102a1f451f853ba4f6b2bd56a72583397a5da8c54b5ad88468",
+  "state": "collected"
+}

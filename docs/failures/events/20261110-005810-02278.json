@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:00+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "loop round 29 (_dev/farm/rounds/034625-2-c6/round-1.json) stopped terminal before any send: deliver.py refused \"quotation base must equal the worktree's recorded base commit\", the registry base f9d62cfb; escalation 5737d9cba0b0bdbe4e0c",
+    "decision": "d-ah-20261021-161654",
+    "premise": "setting the controller state base of lane 034625-2 to main c1b2cb3b would let rounds judge only the lane's own changes",
+    "provenance": "date=2026-10-24; actor=session; model=claude-opus-5-5; kind=failure; observed=_dev/farm/rounds/034625-2-c6/round-1.json; git=8f3af0f1; run=lane 034625-2",
+    "source": "session handback script _dev/explore/handback-034625-2/to-c6.py (2026-10-24)"
+  },
+  "id": "f-ah-20261024-143010",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "07f37901d5b8caeff73eca0ff4b40f554285f6af04d8f45c4969b6437defd049",
+  "state": "collected"
+}

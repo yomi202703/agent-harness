@@ -1,0 +1,10 @@
+{
+  "base_commit": "1087e8e7eefd40167b47e4c30cd7e4adf70160c3",
+  "contract": "contracts/154515-1.toml",
+  "contract_sha256": "b5ae7509da5f58b882c824f447f9e5976b7f9f47861aa30f1192d22b9f43b781",
+  "lane": "154515-1",
+  "opened_at": "2026-10-26T17:20:30Z",
+  "row_id": "t-ah-20261021-154515",
+  "spec": "docs/specs/admit-placeholder-id.md",
+  "worktree": "~/harness/lane-154515-1"
+}

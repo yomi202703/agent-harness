@@ -1,0 +1,410 @@
+{
+  "lane": "chatgpt-reply-1",
+  "closed_at": "2026-10-16T17:37:47Z",
+  "abandoned": [
+    {
+      "hash": "afabce696ea0554ac89f6038e10ea782d93b2edd",
+      "subject": "chatgpt-app: record the real-app run of test_e2e_reply.py at ea9be12f"
+    },
+    {
+      "hash": "ea9be12f276a1ddf56cd48f404b0ee8dd660ee65",
+      "subject": "chatgpt-app: a reply with no prompt or two names the reply form and --prompt-file; the docstring's first line names reply"
+    },
+    {
+      "hash": "e267a5abedab6f6db116caef9334fed990ac3d59",
+      "subject": "chatgpt-app tests: the reply document guard skips, naming node, where node is absent"
+    },
+    {
+      "hash": "cbb7e273c258d508a6f02550779639ae8e32f842",
+      "subject": "chatgpt-app: a reply refused after its turn was stored prints its id; another turn before the reply is named as such"
+    },
+    {
+      "hash": "c324787c89085902e0139357197451486da64473",
+      "subject": "chatgpt-app evidence: an unreadable reply mark is no refusal (RED 35f7f49c), GREEN at d1c6deea"
+    },
+    {
+      "hash": "d1c6deeaf6924c0909fde9a3543c8fa341911e1a",
+      "subject": "chatgpt-app: an unreadable reply mark is a local file fault, not a refused conversation"
+    },
+    {
+      "hash": "00543191cddf823053d4957ca751c789bee2b204",
+      "subject": "chatgpt-app docs: SKILL.md names --all among the selectors a reply refuses"
+    },
+    {
+      "hash": "35f7f49c00535090d6065b69f7b2c8380dd59997",
+      "subject": "chatgpt-app docs: ui-contract's reply section no longer repeats SKILL.md's reply paragraph"
+    },
+    {
+      "hash": "b4625c45e450365075802afe97e986c5b248358c",
+      "subject": "chatgpt-app: the rally e2e case moves to test_e2e_reply.py so test_e2e_two_cases.py fits its 600 s alarm"
+    },
+    {
+      "hash": "8f7bb352db2fa836491314fd125ac8b15e4f39ea",
+      "subject": "chatgpt-app: a reply given --window, --port or --all names those flags and says to drop them"
+    },
+    {
+      "hash": "3afe32f3dc7ce52d133011bc54a790d984a11647",
+      "subject": "chatgpt-app evidence: an unreadable proof before any reply is reported, not called a refusal (RED c7130d08), GREEN at d1681263"
+    },
+    {
+      "hash": "d1681263b2e16ebf61c73117fd1a277f48f0a852",
+      "subject": "chatgpt-app: a fetch before any reply reports an unreadable proof as a local fault, not a refused reply"
+    },
+    {
+      "hash": "c7130d081a64ea8d4458016c3fa3b30b088865db",
+      "subject": "chatgpt-app evidence: unread-proof fetch exits 1 (RED 8bd9913c) and the reply's extra-argument usage error (RED f3726e55), GREEN at 210599e2"
+    },
+    {
+      "hash": "210599e2b0297bef9331397c0b12afa5857b69f5",
+      "subject": "chatgpt-app: a reply's --prompt-file usage error names its extra argument"
+    },
+    {
+      "hash": "f3726e55b39460c1ae86dbe69c98aab0e3f68349",
+      "subject": "chatgpt-app: a continued conversation's unreadable proof stops a fetch with exit 1, not a refusal"
+    },
+    {
+      "hash": "8bd9913cd301791216538f6380570a4b424a159f",
+      "subject": "chatgpt-app evidence: the unread-proof reply guard, RED at 4fe18877, GREEN at 238138c1"
+    },
+    {
+      "hash": "238138c1344d2dd83b62fc8a5e85d7888f50502d",
+      "subject": "chatgpt-app: a reply whose saved proof cannot be read after registration is unsettled, not refused"
+    },
+    {
+      "hash": "bd9db345d856771d7b1b46e4c25101920ef1cabe",
+      "subject": "chatgpt-app: SKILL.md says which send exit 9 prints no id and which keeps it"
+    },
+    {
+      "hash": "4fe18877e675d5e940c694a6c8843d09d47d3074",
+      "subject": "chatgpt-app: reply exit 8, bare usage and EXIT_MEANING[9] say what the code does"
+    },
+    {
+      "hash": "e1cf5b7b3d4c866ffb840541917628279ac3808a",
+      "subject": "chatgpt-app: SKILL.md's reply exit 5 also names a deadline met before registration"
+    },
+    {
+      "hash": "8039b7494bf4e396dd6b81eeae3789c83686cd7a",
+      "subject": "chatgpt-app: SKILL.md keeps the reply's caller contract; proof internals move to ui-contract"
+    },
+    {
+      "hash": "20e717050cf9e61cb8b3c908977c9ff86ce3584f",
+      "subject": "chatgpt-app evidence: the reply rally passes on the real app"
+    },
+    {
+      "hash": "077a5cf0a74ee33eea7345d63e4a90e69e4a02af",
+      "subject": "chatgpt-app: the render-check section says what data-turn-key is seen to hold"
+    },
+    {
+      "hash": "df6e2d791bbe78d661f4e713906c4f6fe7963604",
+      "subject": "chatgpt-app: one evidence line for the reply step-refusal guard, both grounds"
+    },
+    {
+      "hash": "9e57ce65b6007ef1844766a0119062fb3d5d65ad",
+      "subject": "chatgpt-app: record the composer take-back and digest proof guards' evidence"
+    },
+    {
+      "hash": "7b95ca8de22ef9a80bb10705512414826a662e92",
+      "subject": "chatgpt-app: a history proof saves digests, not the conversation"
+    },
+    {
+      "hash": "5615e494b13167429d221f30b50978406e30bd58",
+      "subject": "chatgpt-app: a reply whose click step refused takes the typed reply back"
+    },
+    {
+      "hash": "8bf8842eb9b162087a5fadb0344fb1274c0dda2b",
+      "subject": "chatgpt-app: record the reply turn-key guard's and step wording's evidence"
+    },
+    {
+      "hash": "cd92ec2bf4d1f4876abf9c7d544a66de6d4e0ce3",
+      "subject": "chatgpt-app: a reply's guard ties the page to the issued graph by turn key, and its steps name the conversation"
+    },
+    {
+      "hash": "333ea1d22e0f77e5dd8f4206dd027e307a0fb6ba",
+      "subject": "chatgpt-app: record the reply deadline guards' evidence"
+    },
+    {
+      "hash": "97b4beb4cb28823e8afa7f88dbf411d0d1c7fa91",
+      "subject": "chatgpt-app: a reply that meets its deadline while typing or clicking exits 5 naming the stage"
+    },
+    {
+      "hash": "f0538041cd1e1769d7fbba7b5c72d6049bf7ebb1",
+      "subject": "chatgpt-app: the real-app reply case rallies a long markdown reply, then a second"
+    },
+    {
+      "hash": "46a25d9dd97c704f211b28fe279614663ed5b367",
+      "subject": "chatgpt-app: record the reply guard's page-whitespace evidence"
+    },
+    {
+      "hash": "9d9a418a5a9c9b051cead0d7ae4d9b266a8c68bb",
+      "subject": "chatgpt-app: a reply's guard strips the saved prompt by the page's whitespace set"
+    },
+    {
+      "hash": "7e1975f4fd3eff1825ee67c0fe361282e18829fd",
+      "subject": "chatgpt-app: record the reply guard's rendered-prompt tie evidence"
+    },
+    {
+      "hash": "185b6b3979b3bdea5b0d127ba67a7c67f2cac7b1",
+      "subject": "chatgpt-app: a reply's guard ties the page to the issued graph by its last rendered prompt"
+    },
+    {
+      "hash": "83b36d7a4a61c075cfbd9de4ace567a3c5c5b304",
+      "subject": "chatgpt-app: record the reply exit-8 precondition, send exit-9 proof refusal and composer-report NEXT guards' evidence"
+    },
+    {
+      "hash": "6bd19a561b0767e96dc2f5c8591cf859a2113595",
+      "subject": "chatgpt-app: a reply's unmet precondition is exit 8 and a send's refused proof exit 9"
+    },
+    {
+      "hash": "17c70d156c84ad961beacfc3bd98c6d4e801bad9",
+      "subject": "chatgpt-app: record the reply shape-check exit 8 and unsettled guards' evidence"
+    },
+    {
+      "hash": "4d5f91147808e6cb3a3b4f068187cf8efb8f6769",
+      "subject": "chatgpt-app: a reply's malformed graph or failed turn check is exit 8 before the click and unsettled after registration"
+    },
+    {
+      "hash": "6d708002baa66164e721dde3e37b71c3058fd07a",
+      "subject": "chatgpt-app: record the reply unissued-id NEXT guard's evidence"
+    },
+    {
+      "hash": "44fb43c0de4f7aa17789d8b79b6b8e30488bd91d",
+      "subject": "chatgpt-app: a reply to an id no send issued names the issued-id move first"
+    },
+    {
+      "hash": "191d3e655a2c90b36c0c32101a65cf694b576ee3",
+      "subject": "chatgpt-app: the reply section of ui-contract says metadata and update_time are not compared"
+    },
+    {
+      "hash": "da36fce2ef6d6a58c5e9c4d3856bcc32ace0b9c0",
+      "subject": "chatgpt-app: record the narrowed earlier-turns and fired-deadline guards' evidence"
+    },
+    {
+      "hash": "1bffc4a4d1b7209ef948b9dc2daf1b18efe905ae",
+      "subject": "chatgpt-app: a reply compares earlier messages by id, role, content and status, --new names reply, and a fired deadline counts all its time"
+    },
+    {
+      "hash": "2f0ed6e57f6ca12b630fb431c4c7d6a38d02c28d",
+      "subject": "chatgpt-app: record the caller-timer, busy-reply and unsettled-proof guards' evidence"
+    },
+    {
+      "hash": "443fcd497f4b6892d40f4dafba5816bddd342de1",
+      "subject": "chatgpt-app: a reply's busy conversation and unsettled proof say what they are, and the deadline restores a caller's timer in real time"
+    },
+    {
+      "hash": "9a4b48f9995198debcee56b5709028e4569fabdd",
+      "subject": "chatgpt-app: record the reply composer-draft and policy-modal guards' evidence"
+    },
+    {
+      "hash": "f4021b135173475e0d7b903eea8db76163de28e3",
+      "subject": "chatgpt-app: SKILL.md says a reply leaves a pre-existing composer draft as it is and dismisses the workspace-policy modal"
+    },
+    {
+      "hash": "9e318146b4fb70a2d23260e38e820421e1801422",
+      "subject": "chatgpt-app: a reply dismisses the workspace-policy modal, and a composer holding a draft before the reply is left as it is and named as not the reply's"
+    },
+    {
+      "hash": "02dd02940834365de9f18b5c2218026f01526040",
+      "subject": "chatgpt-app: ask.py's usage and check_rendering's docstring say render-check's fetches save the history proof, not that it is read-only"
+    },
+    {
+      "hash": "066e044f9e8b9a50a8bdda7aaaead6c31ce0fd85",
+      "subject": "chatgpt-app: record the reply proof-deadline, exit-5 meaning and unreadable-proof guards' evidence, and give nine contract guards an observation of their own"
+    },
+    {
+      "hash": "80f42b5c44294e11dac08130874a5c386dabfca9",
+      "subject": "chatgpt-app: a reply's deadline met in its proof write exits 11 with the id; only the reply mark refuses an unreadable proof; exit 5's meaning names the owner's check"
+    },
+    {
+      "hash": "99679f83de46a9d2202786fea53a92ec0332277a",
+      "subject": "chatgpt-app: record the pending-turn reply and mark-release fetch guards' evidence"
+    },
+    {
+      "hash": "14faf71685ca2b88658197b542640224a3b7a5b4",
+      "subject": "chatgpt-app: SKILL.md and ui-contract.md say render-check saves the proof as a fetch does, and name the pending-turn and mark exits"
+    },
+    {
+      "hash": "12c3db7636e745eaaf7221e2e77029ad38407c2a",
+      "subject": "chatgpt-app: a reply after an owner turn still being written exits 8; a refused unknown reply names its mark"
+    },
+    {
+      "hash": "5c6310d47fb089f4a93268486bdc607812469195",
+      "subject": "chatgpt-app: record the restored reply mark and kept fetch proof guards' evidence"
+    },
+    {
+      "hash": "9cdc9a845765f452edc761a05693eb77db32b501",
+      "subject": "chatgpt-app: SKILL.md and owner-view.md name the restored reply mark and the kept fetch proof"
+    },
+    {
+      "hash": "c8754d2b018e5e65b3ff80d5fd1b19f456eb2311",
+      "subject": "chatgpt-app: a reply click that sent nothing puts its mark back; a reply's proof keeps a fetch's longer one"
+    },
+    {
+      "hash": "b38787114c6b6c747b327a5df08809352ac875ec",
+      "subject": "chatgpt-app: record the reply own-turn and unknown-reply fetch guards' evidence"
+    },
+    {
+      "hash": "9945d157d414ec98f00ce4fce0b7ffde4a4e37e7",
+      "subject": "chatgpt-app: a reply settles on its own turn; a fetch after an unknown reply checks the stored turn"
+    },
+    {
+      "hash": "5d1389642553b76ea9c198a74c788a73ff137737",
+      "subject": "chatgpt-app: SKILL.md names the reply's own-turn proof and the reply mark's digest"
+    },
+    {
+      "hash": "7b233c160f35a042b3211292167cc9ad7a28164d",
+      "subject": "chatgpt-app: record the reply-mark, refused-fetch NEXT, reply-word and exit-5 guards' evidence"
+    },
+    {
+      "hash": "bee16cae629bb6a5e242098c80da4d6ff1fbeaa9",
+      "subject": "chatgpt-app: a reply marks its conversation before the click; refusals name read, show and --prompt-file"
+    },
+    {
+      "hash": "dd909b6c0c91dff982ff84f90967537741321fbf",
+      "subject": "chatgpt-app: SKILL.md names the pre-click reply mark, read/show after a refused fetch and the reply word"
+    },
+    {
+      "hash": "3715d5448c46232623a14eaa1b25671b80ee97fc",
+      "subject": "chatgpt-app: record the slow-registration reply guard's evidence"
+    },
+    {
+      "hash": "5d960bf225a1ed43e8d44a9667204fb73c443753",
+      "subject": "chatgpt-app: a reply's user turn still registering is read again, not refused"
+    },
+    {
+      "hash": "f4ca76f6b35162a9fbc025134150a042a90beeb6",
+      "subject": "Record the real-app receipt for the reply e2e case"
+    },
+    {
+      "hash": "d887cfc80249358db57cfa3156f1f67f1de1388d",
+      "subject": "chatgpt-app: record the unproven-read, moved-window and partial-insert reply guards' evidence"
+    },
+    {
+      "hash": "8b18e59dc982c95e666c5a1dfd099a11412ccf78",
+      "subject": "chatgpt-app: an unproven reply read or a moved window is not a refusal; a refused insert takes the reply back"
+    },
+    {
+      "hash": "64b0e46aebd3798bc45d7be0035d8552cc8960b4",
+      "subject": "chatgpt-app: SKILL.md names a reply's unproven-read exit 8, moved-window exit 5 and left-text NEXT"
+    },
+    {
+      "hash": "0ba9d1ee34f781341a90857e4ed07b8469b10cc1",
+      "subject": "chatgpt-app: record the own-turn proof, reply take-back and e2e reply guards' evidence"
+    },
+    {
+      "hash": "f17669d28efdba79d6cc1a8ec432c92b71cc3479",
+      "subject": "chatgpt-app: the real-app e2e suite gains a reply case"
+    },
+    {
+      "hash": "75d1defd2415ec64becc551fd537b066fd5b993c",
+      "subject": "chatgpt-app: a refused reply recheck takes the reply back on a guard armed again"
+    },
+    {
+      "hash": "069e424950852d26f73bdbeca5a432663ec950a1",
+      "subject": "chatgpt-app: SKILL.md names the send's own-turn proof and the reply take-back"
+    },
+    {
+      "hash": "c3103697477f8da40700d0e8cf6b2d46e05858a0",
+      "subject": "chatgpt-app: a send's history proof stops at its own turn"
+    },
+    {
+      "hash": "2acc202e0ed4bd2081f123494bbdbc4d16dc07fd",
+      "subject": "chatgpt-app: record the fetch-wording, registration-proof and guard re-arm guards' evidence"
+    },
+    {
+      "hash": "fa01a21af8491abbf6f3309b0e0592c7eacfa406",
+      "subject": "chatgpt-app: a reply arms its guard again after the recheck, before the click"
+    },
+    {
+      "hash": "6c0bdae24e9dc7365502ccb654819ef65f183abb",
+      "subject": "chatgpt-app: a reply whose registration proof cannot be saved is unsettled, not refused"
+    },
+    {
+      "hash": "264daabfffae92b37caef381a8aaed2abdb153eb",
+      "subject": "chatgpt-app: a fetch of a changed never-replied conversation says a reply is refused, not to fetch again"
+    },
+    {
+      "hash": "9f0d751b3062a400d541c48f9fe78536710aff7d",
+      "subject": "chatgpt-app: record the unsaved reply and fetch proof guards' evidence"
+    },
+    {
+      "hash": "95109b71250943f994af37ef4970e02ff28bfc67",
+      "subject": "chatgpt-app: a reply or fetch that cannot save its proof is unsettled, not refused"
+    },
+    {
+      "hash": "26ec42c5cd4c82e2e28acf93643671abbbe622e3",
+      "subject": "chatgpt-app: ask.py's docstring names reply and its exits 8 and 9"
+    },
+    {
+      "hash": "76c29c5a584b9df82892db0ebe7a35f94787ac6e",
+      "subject": "chatgpt-app: SKILL.md scopes the no-id exit 9 to a send; names the gained-turns fetch"
+    },
+    {
+      "hash": "5d66e9325460f6b339eb5fdecd998ff27999fc57",
+      "subject": "chatgpt-app: record the gained-turns, render-check and unsaved-proof guards' evidence"
+    },
+    {
+      "hash": "7ebedda0f8cdbcb849375a82416c363926b6ec0f",
+      "subject": "chatgpt-app: a reply after owner turns names a fetch; refusals reach send and render-check"
+    },
+    {
+      "hash": "e18bb1b916922f2ccb9986ce9c34d7265200efec",
+      "subject": "chatgpt-app: SKILL.md says a reply can exit 9 after printing its id"
+    },
+    {
+      "hash": "525d3bd08bca5fbe317a5f8375ec833ca6adf262",
+      "subject": "chatgpt-app: record the owner follow-up fetch guard's evidence"
+    },
+    {
+      "hash": "a48d96e7a1207906f031bb9cac6b130cce4ec1e6",
+      "subject": "chatgpt-app: only a registered reply makes fetch refuse changed turns"
+    },
+    {
+      "hash": "8855d16da79d3adee62f6a4997dd3df6c6f19c5b",
+      "subject": "chatgpt-app: record the fetch-before-reply guard's evidence"
+    },
+    {
+      "hash": "e097c40c329a7462c64d0e0cc394a354747912f7",
+      "subject": "chatgpt-app: fetch refuses changed earlier turns only once a reply continued it"
+    },
+    {
+      "hash": "868e29d945683e198d88fde74705df19f40d4dbd",
+      "subject": "chatgpt-app: record the unreadable-history fetch guard's evidence"
+    },
+    {
+      "hash": "304aa612079c94fe40de0b7e5d846d25cef15f79",
+      "subject": "chatgpt-app: an unreadable saved history refuses a fetch with exit 9"
+    },
+    {
+      "hash": "550c69a865eb87a495d48d69a8c152284df2b0a0",
+      "subject": "chatgpt-app: owner-view no longer says the script never adds a turn"
+    },
+    {
+      "hash": "8f0293482f2d29515f1c9199b05125755ce34598",
+      "subject": "chatgpt-app: record the reply timeout wording on its guard's evidence"
+    },
+    {
+      "hash": "eccb8ccdd743d35a776164a360adbc19c7b757e6",
+      "subject": "chatgpt-app: a reply's timeout does not say no id was issued"
+    },
+    {
+      "hash": "a1a8f9f9d2f1ab050dfbf7913f0174085d3d16b2",
+      "subject": "chatgpt-app: exit 9 meaning covers replies; quote the decision's choice"
+    },
+    {
+      "hash": "7101bd72035ed9dacfb3d2078127227a68e73ca9",
+      "subject": "chatgpt-app: name RED and GREEN revisions on the reply guards' evidence"
+    },
+    {
+      "hash": "9b0137423b25e3045b576485f2b11a77d87a8e13",
+      "subject": "chatgpt-app: a fetch refused by its saved history exits 9, not retry"
+    },
+    {
+      "hash": "705b3d39925c76fc107fbf98be2f45fec792767c",
+      "subject": "chatgpt-app: a reply after an unsettled reply asks for a fetch first"
+    },
+    {
+      "hash": "d7fcf5c507b58a498b4258874ee695921db4ff11",
+      "subject": "Add verified replies to issued ChatGPT conversations"
+    }
+  ]
+}

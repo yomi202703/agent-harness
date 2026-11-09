@@ -1,0 +1,8 @@
+{
+  "base_commit": "836818f233ae0c1be600a1a5080665a714281c57",
+  "contract": "contracts/deadcode-fix-1.toml",
+  "contract_sha256": "455bf3fe9b8542b957f1ded82af6d6b439127cf9468b08487640724facd472ee",
+  "lane": "deadcode-fix-1",
+  "opened_at": "2026-10-08T15:30:27Z",
+  "worktree": "~/harness/lane-deadcode-fix-1"
+}

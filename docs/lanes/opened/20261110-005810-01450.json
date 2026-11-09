@@ -1,0 +1,10 @@
+{
+  "base_commit": "e39de8481fcdd10b88993aa2d8541d9402f3b2b4",
+  "contract": "contracts/202951-1.toml",
+  "contract_sha256": "1ceb6cb55fbce889371060f2c613d42a5a28dc7f35f14e8efe9adf44331ec5be",
+  "lane": "202951-1",
+  "opened_at": "2026-11-07T11:35:37Z",
+  "row_id": "t-ah-20261107-202951",
+  "spec": "docs/specs/direct-fix.md",
+  "worktree": "~/harness/lane-202951-1"
+}

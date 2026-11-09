@@ -1,0 +1,8 @@
+{
+  "base_commit": "9d74828d6f05ac8af1b469518d99eef5000af8fd",
+  "contract": "contracts/grill-noseats-1.toml",
+  "contract_sha256": "9700ab8bb1fd8c2f42be212a91ad1947f9d983802da6d604f98122a6e3dc0dea",
+  "lane": "grill-noseats-1",
+  "opened_at": "2026-10-08T17:23:41Z",
+  "worktree": "~/harness/lane-grill-noseats-1"
+}

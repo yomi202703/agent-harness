@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261019-030433",
+  "spec": "docs/specs/owned-paths-derived.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 84e883ce3d0b270ad92550d0467b0984835d6988 t-ah-20261019-030433 DONE: Landed owned-derive-1; round 30 ok"
+}

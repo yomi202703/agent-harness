@@ -1,0 +1,10 @@
+{
+  "base_commit": "1aa4dfa0f35842c6ed41f3f6dde58513c31cd8c7",
+  "contract": "contracts/042700-1.toml",
+  "contract_sha256": "5d19b685a5c0ad59f0b40dc79be03527869015db08b59615fec27d09123aff99",
+  "lane": "042700-1",
+  "opened_at": "2026-10-25T07:25:13Z",
+  "row_id": "t-ah-20261020-042700",
+  "spec": "docs/specs/controller-exhausted-tabs.md",
+  "worktree": "~/harness/lane-042700-1"
+}

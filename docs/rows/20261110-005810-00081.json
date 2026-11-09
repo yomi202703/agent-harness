@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261018-050948",
+  "spec": "docs/specs/outside-check-split-material.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 6684a5580bc690f239b1dfc274a76f09f19533fb t-ah-20261018-050948 DONE: Oversized ChatGPT outside-check material is split into parts sent to separate conversations, and findings are combined."
+}

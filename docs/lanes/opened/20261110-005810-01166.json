@@ -1,0 +1,8 @@
+{
+  "base_commit": "d0a8cf881bf5bc6d2aeb6419215f0ecd58f2065b",
+  "contract": "contracts/farm-any-repo-1.toml",
+  "contract_sha256": "9091f8f3b83e8a3533bbefe41bece283ee38168edbf7e94847bb9d17acd04f56",
+  "lane": "farm-any-repo-1",
+  "opened_at": "2026-10-15T05:24:57Z",
+  "worktree": "~/harness/lane-farm-any-repo-1"
+}

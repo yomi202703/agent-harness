@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:45+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "`todo_v3.py admit --investigation agent-supervisor2` refused: \"ERROR: t-ah-20261103-150258 has an open lane or is carried by one; close it before readmission\".",
+    "decision": "UNKNOWN",
+    "premise": "The owner's `/adopt agent-supervisor2` readmits the investigated Spec while lane 150258-1 for its row stays open, and the lane then resumes on the readmitted Spec with an approach brief.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-07; kind=plan; observed=2026-11-07; git=eb862e0ad",
+    "source": "The session's plan for human-input item 212e290e890999f7cbbd (150258-1 left_behind), reported to the owner on 2026-11-06."
+  },
+  "id": "f-ah-20261107-023547",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "bfd8eadd5b45d7dbe6e0101d82ee6edd6055bc586a1990295ed587b91e17e84d",
+  "state": "collected"
+}

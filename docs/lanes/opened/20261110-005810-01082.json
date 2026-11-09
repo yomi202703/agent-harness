@@ -1,0 +1,8 @@
+{
+  "base_commit": "b639f50fe62c06d8c903c09cd884bd8f6cc25035",
+  "contract": "contracts/todo-timeout-1.toml",
+  "contract_sha256": "8abb4cbc479d0a35a7281055010d10e9cdd83cd77a49a411742d6805a346f884",
+  "lane": "todo-timeout-1",
+  "opened_at": "2026-10-08T18:10:34Z",
+  "worktree": "~/harness/lane-todo-timeout-1"
+}

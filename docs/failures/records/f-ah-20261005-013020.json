@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261005-013020",
+  "premise": "When the codex API refuses a request, the `error` event's `message` string is the API's message, so printing it is the ERROR line.",
+  "source": "skills/codex-ops/scripts/client.py, outcome() as first written on 2026-10-03",
+  "broke": "Live schema-refusal check on 2026-10-04: the message string held the whole pretty-printed JSON error object (several lines, with the real message nested in `error.message`), so the ERROR line was a JSON dump and the NEXT line came after it. codex-cli 0.159.3.",
+  "decision": "d-ah-20261003-101812",
+  "provenance": "date=2026-10-05; actor=claude-fable-5-1; model=claude-opus-5-5; kind=measurement; observed=2026-10-04; git=36672c9c; run=remeasure.py --live 2026-10-04"
+}

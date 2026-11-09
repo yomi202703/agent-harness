@@ -1,0 +1,10 @@
+{
+  "base_commit": "c568b344f1f486205ac32772ee86cddb786cf6f2",
+  "contract": "contracts/025822-1.toml",
+  "contract_sha256": "9518d4a7f97f337ac425696ae17af76151fb94e247985a100e5db91bba325ff3",
+  "lane": "025822-1",
+  "opened_at": "2026-11-08T18:22:16Z",
+  "row_id": "t-ah-20261107-025822",
+  "spec": "docs/specs/readmit-open-lane.md",
+  "worktree": "~/harness/lane-025822-1"
+}

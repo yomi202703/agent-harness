@@ -1,0 +1,18 @@
+{
+  "id": "t-ah-20261014-175149",
+  "status": "done",
+  "p": 1,
+  "decision": "d-ah-20261014-175140",
+  "owned_paths": [
+    "skills/chatgpt-app/scripts/ask.py",
+    "skills/chatgpt-app/SKILL.md",
+    "skills/chatgpt-app/reference/parallel.md"
+  ],
+  "body": "Raise chatgpt-app's default managed-instance cap from two to four (d-ah-20261014-175140): DEFAULT_MAX_INSTANCES = 4 in skills/chatgpt-app/scripts/ask.py, and SKILL.md and reference/parallel.md say four managed ports (9336 to 9339) instead of two instances or 9336 and 9337 by default. Nothing else changes. Done when the constant is 4 and the skill's unit tests pass.",
+  "acceptance": "grep -q 'DEFAULT_MAX_INSTANCES = 4' skills/chatgpt-app/scripts/ask.py",
+  "quote": {
+    "file": "docs/decisions/units/d-ah-20261014-175140.md",
+    "text": "Four, every managed port (9336 to 9339)"
+  },
+  "checked": "2026-10-14"
+}

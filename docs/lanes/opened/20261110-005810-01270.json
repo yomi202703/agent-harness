@@ -1,0 +1,10 @@
+{
+  "base_commit": "5cfe75191ee783083f2ffa2b25167bb65c9032ea",
+  "contract": "contracts/guard-removal-2.toml",
+  "contract_sha256": "79e5781b04c93a1d1fd27bfac45cc9ad4918c7eeafbeb4288b76645829eb58cb",
+  "lane": "guard-removal-2",
+  "opened_at": "2026-10-18T17:56:16Z",
+  "row_id": "t-ah-20261019-011011",
+  "spec": "docs/specs/guard-removal.md",
+  "worktree": "~/harness/lane-guard-removal-2"
+}

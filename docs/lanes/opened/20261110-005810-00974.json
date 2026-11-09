@@ -1,0 +1,8 @@
+{
+  "base_commit": "85ffca41c27e939a506d7c82d6c4735588101012",
+  "contract": "contracts/evidence-state-rm-1.toml",
+  "contract_sha256": "48a61fce7104cc6aa392de9bac9c05bf314443530931067f2564fe9828c8e8d9",
+  "lane": "evidence-state-rm-1",
+  "opened_at": "2026-10-05T10:08:19Z",
+  "worktree": "~/harness/lane-evidence-state-rm-1"
+}

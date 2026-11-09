@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261020-151023",
+  "premise": "Controller.start_check reads as a missing path only acceptance tokens that name files.",
+  "source": "harness/farm/controller.py lines 155-176 (Controller.start_check path guess)",
+  "broke": "On 2026-10-20 the controller escalated row t-ah-20261014-163314 as missing-path with `missing: origin/main`, from an acceptance running `git merge-base --is-ancestor f8481bbe origin/main`; `origin/main` is a git ref that resolves (e2322f9d), not a file.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-20; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-20; git=dbc04ab7; run=controller escalation 2a3b95ec6aa57b3be87c"
+}

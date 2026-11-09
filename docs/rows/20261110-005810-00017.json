@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261006-162131",
+  "body": "TODO row schema (d-ah-20261006-162029): scripts/check_todo.py admits and validates, for legacy queues, the optional fields id, owned_paths (list of globs under the repo), kind (a writer profile name), depends_on (list of ids) and parent (an id), keeps body, p and done required, refuses an unknown key as today, and tests/test_check_todo.py covers each. The reference governance-todo.md gains the one paragraph that says what the fields mean and that a row without them is planner input, not owner input.",
+  "p": 2,
+  "acceptance": "grep -q 'owned_paths' scripts/check_todo.py",
+  "status": "done",
+  "owned_paths": [
+    "scripts/check_todo.py",
+    "tests/test_check_todo.py",
+    "harness/global/reference/governance-todo.md"
+  ]
+}

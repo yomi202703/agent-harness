@@ -1,0 +1,15 @@
+{
+  "rows": [
+    "t-ah-20261018-050712"
+  ],
+  "type": "LANDING",
+  "recipient": "owner",
+  "decision": "Land lane chatgpt-uncertain-2 at 42fa5c9e0df39849a9b86a1e43dd814965f74f56",
+  "recommendation": "Approve landing after reviewing the acceptance and scope evidence.",
+  "evidence": [
+    "42fa5c9e0df39849a9b86a1e43dd814965f74f56",
+    "~/harness/agent-harness/_dev/farm/rounds/chatgpt-uncertain-2-r23/round-24.json",
+    "~/harness/agent-harness/_dev/farm/rounds/chatgpt-uncertain-2-r23/round-24/acceptance.txt"
+  ],
+  "id": "6803e7c10a0ae85251d1"
+}

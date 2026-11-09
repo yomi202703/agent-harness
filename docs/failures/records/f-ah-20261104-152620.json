@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261104-152620",
+  "premise": "Creating a private failure-validation clone with --no-checkout does not invoke the installed repository policy hook before its checkout exists.",
+  "source": "scripts/repo_policy.py, checkers structured-failure clone creation",
+  "broke": "The failures-json acceptance run failed two policy guards at clone creation; a targeted rerun reported a reference-transaction hook abort with fatal: bad object for the fixture commit before a checkout was created.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-04; actor=codex; model=gpt-6; kind=observed; observed=2026-11-04; git=883f4cff7@lane-223933-1; run=223933-1/round-1/63263fa7be3542c69fe90401f5e948f6"
+}

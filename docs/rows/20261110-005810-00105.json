@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261020-043104",
+  "spec": "docs/specs/chatgpt-app-windows-in-aerospace.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation da7f9f4eb24be54f88af3e058b0142a4a6cc18cd t-ah-20261020-043104 DONE: Landed 043104-2 at 79d03eb2b7b74b8168f8a6e6e2192b0cd07eee3e"
+}

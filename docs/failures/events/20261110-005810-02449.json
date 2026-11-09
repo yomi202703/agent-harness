@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:51+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The Claude Code auto mode classifier denied the call: \"Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Interfere With Workloads]\".",
+    "decision": "UNKNOWN",
+    "premise": "The session could stop its own detached controller.py wait process with pkill.",
+    "provenance": "date=2026-11-07; actor=claude-code; model=claude-opus-5-5; session=cede492a-9589-4c60-9387-989009236d69; observed=2026-11-07; git=23dce415a",
+    "source": "The session's Bash call on 2026-11-07 after answering ESCALATION b1e5754886220670c2fd."
+  },
+  "id": "f-ah-20261107-210053",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "90d69a4175165368b11c06663c00b7c677c8941b3fb999098326c8a074fcbd26",
+  "state": "collected"
+}

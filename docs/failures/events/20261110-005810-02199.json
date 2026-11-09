@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:36+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "On 2026-10-09 the session sent _dev/plan/verification-cost-design.md to chatgpt-app for seven successive admission reviews (conversations 6ac872b9, 6ac874b0, five more ending 6ac87a7d), revising the draft after each, until a verdict of ok; the draft grew to 242 lines, and the owner asked 「これは何のためのloopですかね？」.",
+    "decision": "d-ah-20261009-015116",
+    "premise": "A draft design receives one chatgpt-app admission review, and the fixed draft is not reviewed again, because a decision unit says so.",
+    "provenance": "date=2026-10-09; actor=session; model=claude-opus-5-5; kind=process; observed=2026-10-09; git=2c3ad116; run=verification-cost admission reviews 2026-10-09",
+    "source": "docs/decisions/units/d-ah-20261009-015116.md, choice"
+  },
+  "id": "f-ah-20261009-144252",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "fbcd2b8db81c824138b46e3058f9a176244a94a019b0affba5ba60e6925df6b6",
+  "state": "collected"
+}

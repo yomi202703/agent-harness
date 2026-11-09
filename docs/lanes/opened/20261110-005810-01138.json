@@ -1,0 +1,8 @@
+{
+  "base_commit": "1900076e62bc8683246138773e3c40992fc561db",
+  "contract": "contracts/prompt-file-1.toml",
+  "contract_sha256": "5178f5afb8fc7670625fc5bb23f78258912ceeccc234b035951d532e4f117a5f",
+  "lane": "prompt-file-1",
+  "opened_at": "2026-10-13T07:11:11Z",
+  "worktree": "~/harness/lane-prompt-file-1"
+}

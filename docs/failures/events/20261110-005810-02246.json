@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:50+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "owner, 2026-10-23: 「今ってあなたと私の2役以外も関わっているの？いないよね。それを私は指摘したかった.」; the options the owner chose from were all the session's own, one of them resting on an overstatement (f-ah-20261023-010012)",
+    "decision": "d-ah-20261021-161654",
+    "premise": "the session could run the refactor-guards discussion alone, composing every option itself, because only the Spec text is reserved to an investigator",
+    "provenance": "date=2026-10-23; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-23; git=f724ef5d; run=_dev/explore/refactor-guards/discussion",
+    "source": "session plan for the discussion log _dev/explore/refactor-guards/discussion/log.md, 2026-10-22"
+  },
+  "id": "f-ah-20261023-011310",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "5eff9acdfa09b8a86e2522ebc0aff3cf53f61017dc6aa822bea3856dbf7225f7",
+  "state": "collected"
+}

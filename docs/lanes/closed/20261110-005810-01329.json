@@ -1,0 +1,14 @@
+{
+  "lane": "034711-1",
+  "closed_at": "2026-10-24T07:51:49Z",
+  "abandoned": [
+    {
+      "hash": "53d1bacc7a6ebe12fc2b6b8d4c3afc9457c10e0e",
+      "subject": "Refuse answers to reboot-held workers before recording them"
+    },
+    {
+      "hash": "4afad7f9824bb9e9d62a26fe84880d0885e1f6ef",
+      "subject": "Recover reboot-interrupted rounds by verified agent session identity"
+    }
+  ]
+}

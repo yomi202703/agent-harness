@@ -1,0 +1,8 @@
+{
+  "base_commit": "789e50208782e4dc099306715bdee122e6a2b2bf",
+  "contract": "contracts/githooks-comment-1.toml",
+  "contract_sha256": "09f328e8163bc042048861bd41eee8cdab96b41b9e3971761bd3bad64d83c94b",
+  "lane": "githooks-comment-1",
+  "opened_at": "2026-10-06T02:09:44Z",
+  "worktree": "~/harness/lane-githooks-comment-1"
+}

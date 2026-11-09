@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261006-172958",
+  "body": "deadcode: Ruff 0.15.11 reports an aliased import as `os`, not `os as renamed` (captured fixture), so the alias branch in parse_ruff at skills/deadcode/scripts/deadcode.py never fires and one source line comes back as two findings (ruff `os` plus vulture/deadcode `renamed`) instead of one merged one; the Ruff findings fixture is also captured from stdin (filename `-`, skills/deadcode/scripts/tests/capture_detectors.py), so no fixture covers the absolute-filename shape a real per-file scan produces. Capture the Ruff findings fixture per file, merge the alias case, and add test_ruff_alias to skills/deadcode/scripts/tests/test_deadcode.py (lane deadcode-harness-1 round-4 reviewer minors 1 and 2).",
+  "p": 3,
+  "acceptance": "python3 -m pytest -q skills/deadcode/scripts/tests -k ruff_alias",
+  "status": "done",
+  "owned_paths": [
+    "skills/deadcode/scripts/deadcode.py",
+    "skills/deadcode/scripts/tests/capture_detectors.py",
+    "skills/deadcode/scripts/tests/test_deadcode.py"
+  ]
+}

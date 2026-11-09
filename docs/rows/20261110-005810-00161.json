@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261107-163346",
+  "spec": "docs/specs/spec-bare-check.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 2e7d8fea8b6ae16806b3e27bac75ebd216cee0d7 t-ah-20261107-163346 DONE: Landed PR #23 for 163346-1 at e67c79953cf13fe1bafd51b87a9977439a96e074",
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

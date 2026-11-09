@@ -1,0 +1,15 @@
+{
+  "id": "2f288fb1079427e0cc39",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261021-154916"
+  ],
+  "lane": "154916-1",
+  "decision": "open_lane.py refused the start",
+  "evidence": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "open-lane: refusing 154916-1 ── 1 check(s) failed:\n  (a) owned path 'docs/specs/t-ah-20261014-163314.md' intersects 'docs/specs/t-ah-20261014-163314.md', owned by open lane '163314-1'\nopen-lane: nothing was written: no registry entry, no worktree, no branch\n"
+  }
+}
