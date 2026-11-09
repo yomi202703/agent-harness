@@ -173,3 +173,6 @@
 - `python3 scripts/try_failure.py f-ah-20261005-012844` recorded `fix` proof;
   the record is `enforced` (commit cc72fafd7). `check_failure_records.py`:
   FAILURES-OK.
+
+Reconciliation d9ebd6a718770e9f31ec644eac89dfa849524f0d t-ah-20261109-175748 DONE: Landed PR #42 for 175748-1 at 5523d300ce9ef8e71d6a4cb771bc5a0c3bde92b4
+
