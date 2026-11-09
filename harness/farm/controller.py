@@ -243,6 +243,17 @@ class Controller:
                 # session-only row's runtime is Claude Code (row_origin).
                 if origin := row_origin(source):
                     item["runtime"] = origin.split(":", 1)[0]
+            elif not row and "session" not in item:
+                # A request with no row has no row origin to copy; its origin
+                # is the session the Supervisor verified as this pass's
+                # caller, never an inherited variable (Spec item 3).
+                try:
+                    caller = rpc(dict(op='controller_identity',
+                                      ticket=os.environ.get('FARM_CONTROLLER_REQUEST')))['key']
+                except (OSError, ValueError, KeyError, TypeError):
+                    caller = None
+                if caller and ":" in caller:
+                    item["runtime"], item["session"] = caller.split(":", 1)
             V.atomic_write(self.root / V.INPUTS, "".join(json.dumps(i, ensure_ascii=False) + "\n"
                                                         for i in records))
             try:
