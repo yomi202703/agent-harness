@@ -954,9 +954,16 @@ def land_once(repo: Path, lane: str, args):
     # --ff-only onto the candidate commit: main becomes exactly the commit
     # whose tree passed, and if main moved under us git refuses instead of
     # merging something nobody ran.
+    # The lane's contract and open record, which open_lane.py left untracked
+    # in the main checkout and committed on the lane branch, come in with the
+    # candidate; the equal untracked copies give way to them.
+    problems, kept = clear_added_untracked(repo, main, commit)
+    if problems:
+        return refuse(lane, problems)
     result = subprocess.run(
         ("git", "-C", str(repo), "merge", "--ff-only", commit))
     if result.returncode != 0:
+        restore_untracked(repo, kept)
         return MAIN_MOVED if main_head(repo) != main else result.returncode
     landed = git(repo, "rev-parse", "HEAD^{tree}").strip()
     if landed != tree:
@@ -1110,6 +1117,42 @@ def save_pr_journal(path, data):
     os.replace(temporary, path)
 
 
+def clear_added_untracked(repo, current, target):
+    """Remove each untracked file of the main checkout that `current..target`
+    adds with the same content, so a fast-forward can put the committed file
+    in its place (local-main-pr-only item 6). Returns (problems, kept): on any
+    differing file nothing is removed; `kept` lets a failed merge restore them.
+    """
+    added = [p for p in git(repo, "diff", "--name-only", "-z", "--diff-filter=A",
+                            current, target).split("\0") if p]
+    present = [p for p in added if (repo / p).is_file() and not (repo / p).is_symlink()]
+    equal, differing = [], []
+    if present:
+        local = subprocess.run(("git", "-C", str(repo), "hash-object", "--no-filters", "--stdin-paths"),
+                               input="".join(f"{p}\n" for p in present), capture_output=True,
+                               text=True, check=True).stdout.split()
+        listed = {}
+        for entry in git(repo, "ls-tree", "-z", target, "--", *present).split("\0"):
+            if entry:
+                meta, name = entry.split("\t", 1)
+                listed[name] = meta.split()[2]
+        for path, blob in zip(present, local):
+            (equal if listed.get(path) == blob else differing).append(path)
+    if differing:
+        return [f"{path}: untracked in the main checkout and different from the file "
+                f"{target[:12]} adds; nothing was changed" for path in differing], {}
+    kept = {path: (repo / path).read_bytes() for path in equal}
+    for path in equal:
+        (repo / path).unlink()
+    return [], kept
+
+
+def restore_untracked(repo, kept):
+    for path, data in kept.items():
+        if not (repo / path).exists():
+            (repo / path).write_bytes(data)
+
+
 def fast_forward_remote(repo, remote):
     """Fast-forward local main to `remote` (local-main-pr-only item 6).
 
@@ -1128,33 +1171,13 @@ def fast_forward_remote(repo, remote):
     if not _is_ancestor(repo, current, remote):
         return [f"local main {current[:12]} cannot fast-forward to {remote[:12]}: it holds "
                 "commits GitHub's main lacks; nothing was changed"]
-    added = [p for p in git(repo, "diff", "--name-only", "-z", "--diff-filter=A",
-                            current, remote).split("\0") if p]
-    present = [p for p in added if (repo / p).is_file() and not (repo / p).is_symlink()]
-    equal, differing = [], []
-    if present:
-        local = subprocess.run(("git", "-C", str(repo), "hash-object", "--no-filters", "--stdin-paths"),
-                               input="".join(f"{p}\n" for p in present), capture_output=True,
-                               text=True, check=True).stdout.split()
-        listed = {}
-        for entry in git(repo, "ls-tree", "-z", remote, "--", *present).split("\0"):
-            if entry:
-                meta, name = entry.split("\t", 1)
-                listed[name] = meta.split()[2]
-        for path, blob in zip(present, local):
-            (equal if listed.get(path) == blob else differing).append(path)
-    if differing:
-        return [f"{path}: untracked in the main checkout and different from the file "
-                f"{remote[:12]} adds; nothing was changed" for path in differing]
-    kept = {path: (repo / path).read_bytes() for path in equal}
-    for path in equal:
-        (repo / path).unlink()
+    problems, kept = clear_added_untracked(repo, current, remote)
+    if problems:
+        return problems
     result = subprocess.run(("git", "-C", str(repo), "merge", "--ff-only", "-q", remote),
                             capture_output=True, text=True)
     if result.returncode:
-        for path, data in kept.items():
-            if not (repo / path).exists():
-                (repo / path).write_bytes(data)
+        restore_untracked(repo, kept)
         return [f"git merge --ff-only {remote[:12]}: {(result.stderr or result.stdout).strip()}"]
     return []
 
