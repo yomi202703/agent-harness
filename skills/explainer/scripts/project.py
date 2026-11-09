@@ -33,16 +33,14 @@ JUDGE_DEFAULTS = {"model": "claude-sonnet-5-5", "api_key_env": "ANTHROPIC_API_KE
 # a command source's argv starts with one of its command prefixes. `*` also matches `/`.
 CODE = ["*.py", "*.js", "*.ts", "*.tsx", "*.go", "*.rs", "*.java", "*.kt", "*.c", "*.h", "*.cc", "*.cpp", "*.sh",
         "*.rb", "*.swift", "*.sql", "*.toml", "*.yaml", "*.yml", "*.json", "Makefile", "Dockerfile", "*.dsl"]
-# Code kept under data/ is not an original. Received documents keep every data format; elsewhere under data/ a JSON
-# or YAML file is a machine read-out (a cloud or system dump), not an original. A project that holds an original in
-# that form names its path in a class of evidence.classes. A read-out in any other form sits where the project
-# says: evidence.readouts names its path patterns, and a source matching one is evidence of no class.
-NOT_RECEIVED = [p for p in CODE if p not in ("*.sql", "*.toml", "*.yaml", "*.yml", "*.json")]
-NOT_ORIGINAL = [p for p in CODE if p not in ("*.sql", "*.toml")]
+# Code kept under data/ is not an original; data formats (JSON, YAML, CSV, SQL, TOML) stay originals. A machine
+# read-out (a cloud or system capture) sits where the project says: evidence.readouts names its path patterns, and a
+# source matching one is evidence of no class.
+NOT_ORIGINAL = [p for p in CODE if p not in ("*.sql", "*.toml", "*.yaml", "*.yml", "*.json")]
 EVIDENCE_SETS = {
     "business": [
         {"name": "decision", "kinds": ["file", "command"], "paths": ["docs/decisions/*", "main:docs/decisions/*"]},
-        {"name": "received", "kinds": ["file", "pdf", "xlsx"], "paths": ["data/received/*"], "exclude": NOT_RECEIVED},
+        {"name": "received", "kinds": ["file", "pdf", "xlsx"], "paths": ["data/received/*"], "exclude": NOT_ORIGINAL},
         {"name": "original", "kinds": ["file", "pdf", "xlsx"], "paths": ["data/*"], "exclude": NOT_ORIGINAL},
         {"name": "sent-deck", "kinds": ["sent"], "paths": ["*"]},
         {"name": "knowledge", "kinds": ["file"], "paths": []},
@@ -172,6 +170,8 @@ class Project:
         d.mkdir(exist_ok=True)
         with self._thread_lock, open(d / "lock", "w") as fh:
             fcntl.flock(fh, fcntl.LOCK_EX)
+            # another writer may have saved since this object read it; write over what is on disk now
+            self.config = json.loads((self.dir / CONFIG).read_text(encoding="utf-8"))
             self._held.depth = 1
             try:
                 yield
