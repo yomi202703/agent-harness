@@ -1453,6 +1453,23 @@ class Resident:
                 work.update(meaning=digest, progress_at=e.clock(), extraction='status semantic fields; non-heartbeat lines; report content')
         work['meaning_parts'] = meanings
         work['progress_observable'] = bool(meanings)
+        if work.get('kind') != 'worker' and work.get('pid') is not None and work.get('start'):
+            # A registered process identity is followed (item 5). Its end is
+            # recorded, never taken for finished work (item 4): a status the
+            # registration itself claimed becomes unknown, not done.
+            try:
+                process = e.table().get(work['pid'])
+            except (OSError, ValueError, subprocess.SubprocessError) as error:
+                e.fault(work['id'], 'process', f'process table unreadable: {error}')
+            else:
+                if process and process.get('start') == work['start']:
+                    work['process'] = 'running'
+                    e.fault(work['id'], 'process')
+                elif work.get('process') != 'vanished':
+                    work.update(process='vanished', process_vanished_at=e.clock())
+                    if not work.get('status_path'):
+                        work['status'] = 'unknown'
+                    e.fault(work['id'], 'process', 'registered process vanished')
         if work.get('kind') != 'worker':
             stall = (bool(meanings) and work.get('status') == 'running' and
                      e.clock() - work.get('progress_at', e.clock()) >= e.settings['stall_seconds'])
