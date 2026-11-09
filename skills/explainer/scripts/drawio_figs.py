@@ -95,14 +95,24 @@ def layout_errors(project: Project, lay: dict, model, claims: dict[str, dict], n
         if "claim" in b and b["claim"] not in claims:
             errs.append(f"{at}: box {b['id']} names claim {b['claim']}, which is not in the ledger")
         if "label" in b:
-            if re.search(r"\d", b["label"]):
-                errs.append(f"{at}: free box {b['id']} has a digit; make it a fact box naming a claim: {b['label']}")
-            from compose import norm
-            for n in nouns:
-                if n in norm(b["label"]):
-                    errs.append(f"{at}: free box {b['id']} names {n}; make it a fact box naming a claim: {b['label']}")
-                    break
+            errs += free_text_errors(f"{at}: free box {b['id']}", b["label"], nouns)
+    # The model text a figure draws is free text too: a part's description under its name, and every line's label.
+    for k, g in lay["parts"].items():
+        if g.get("describe") and k in model.elements:
+            errs += free_text_errors(f"{at}: description of part {k}", model.elements[k]["description"], nouns)
+    for key in sorted(v["relations"]):
+        if key in model.relations:
+            errs += free_text_errors(f"{at}: label of line {key}", model.relations[key]["description"], nouns)
     return errs
+
+
+def free_text_errors(what: str, text: str, nouns: list[str]) -> list[str]:
+    """A figure text no claim backs may hold no digit and no proper noun (Spec item 11)."""
+    from compose import norm
+    if re.search(r"\d", text):
+        return [f"{what} has a digit; make it a fact box naming a claim: {text}"]
+    n = next((n for n in nouns if n in norm(text)), None)
+    return [f"{what} names {n}; make it a fact box naming a claim: {text}"] if n else []
 
 
 # ---------- drawing
