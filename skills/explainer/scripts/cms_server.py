@@ -77,6 +77,8 @@ def handler(start: Project):
                 page = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             except ValueError as exc:
                 return self.json({"errors": [f"not JSON: {exc}"], "built": False})
+            if not isinstance(page, dict):
+                return self.json({"errors": ["the body is not a JSON object"], "built": False})
             if page.get("id") != m.group(1):
                 return self.json({"errors": ["the page id does not match the address"], "built": False})
             try:
