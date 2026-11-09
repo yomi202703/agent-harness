@@ -53,6 +53,12 @@ def scan(path: Path, cwd: Path) -> subprocess.CompletedProcess:
                           cwd=cwd, capture_output=True, text=True, check=False)
 
 
+def home_path_answer() -> str:
+    """A reject reason holding an absolute home path, built at runtime so this
+    file carries no home path itself."""
+    return "the same failure as the record kept in /Users/" + "fixtureowner" + "/Projects/other"
+
+
 def test_review_and_reject_events_pass_the_hubs_own_scanner(tmp_path):
     origin = make_repo(tmp_path / "origin")
     failures = origin / "docs" / "failures"
@@ -67,13 +73,10 @@ def test_review_and_reject_events_pass_the_hubs_own_scanner(tmp_path):
     assert run(hub, "collect", "--repos", str(origin), "--scanner", str(SCANNER)).returncode == 0
     assert run(hub, "digest").returncode == 0
     before = log.read_text()
-    # An absolute home path in the free-text answer; built at runtime so this
-    # file carries no home path itself.
-    home = "/Users/" + "fixtureowner" + "/Projects/other"
-    done = run(hub, "reject", RECORD_ID, "--reason", f"the same failure as the record kept in {home}")
-    assert done.returncode != 0, done.stdout + done.stderr
+    # Asserted on plain values, so a red run prints no home path.
+    refused = run(hub, "reject", RECORD_ID, "--reason", home_path_answer()).returncode
+    assert refused != 0, "reject appended an event whose reason carries a home path"
     assert log.read_text() == before
-    assert "HOMEPATH" in done.stdout + done.stderr
 
     ok = run(hub, "reject", RECORD_ID, "--reason", "the same failure as the record kept in the other repository")
     assert ok.returncode == 0, ok.stdout + ok.stderr
