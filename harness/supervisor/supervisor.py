@@ -410,14 +410,7 @@ class Supervisor:
             else:
                 changed = (prior.get('pid'), prior.get('start')) != (process['pid'], process['start'])
                 if changed:
-                    for delivery in self.s['deliveries'].values():
-                        if delivery['session'] == key and delivery.get('active'):
-                            active = self.s['attempts'][delivery['active']]
-                            active['phase'] = 'old_binding'
-                            delivery.update(active=None, eligible=True, slot=False)
-                        # Item 10: the owner resuming the same session manages it as open again.
-                        if delivery['session'] == key and delivery['state'] == 'closed_origin':
-                            delivery.update(state='resumed', slot=False)
+                    self.rebind_deliveries(key)
                 current.update(pid=process['pid'], start=process['start'], identity='confirmed',
                                binding=prior.get('binding', 0) + int(changed or not prior),
                                liveness='open', response='unknown' if changed else prior.get('response', 'unknown'))
@@ -579,6 +572,21 @@ class Supervisor:
             elif previous is False:
                 self.trigger(session['key'], 'waiter:' + uuid.uuid4().hex)
 
+    def rebind_deliveries(self, key):
+        # A new binding of the same session (register or fetch alike): only
+        # the hand-off in flight belongs to the old binding. A notice recorded
+        # as not acted stays so (item 9) and one held at the usage limit keeps
+        # its slot until its reset time (item 8).
+        for delivery in self.s['deliveries'].values():
+            if delivery['session'] != key:
+                continue
+            if delivery.get('active'):
+                self.s['attempts'][delivery['active']]['phase'] = 'old_binding'
+                delivery.update(active=None, eligible=True, slot=False)
+            # Item 10: the owner resuming the same session manages it as open again.
+            if delivery['state'] == 'closed_origin':
+                delivery.update(state='resumed', slot=False)
+
     def route(self, session):
         if session.get('worker'):
             return {'claude': 'herdr', 'codex': 'codex'}.get(session['runtime'], 'unsupported')
@@ -594,7 +602,9 @@ class Supervisor:
             if delivery['session'] == key and not delivery.get('confirmed') and delivery['state'] not in {'not_acted', 'closed_origin'}:
                 # A repeat that ended as a wake fault was sent, not held unsent:
                 # a return to waiting is no trigger for it (items 9 and 10).
-                if delivery['state'] == 'wake_fault' and identity.startswith('waiting:'):
+                # Nor is a waiter armed again after a turn: it is not linked to
+                # that wake fault (item 10).
+                if delivery['state'] == 'wake_fault' and identity.startswith(('waiting:', 'waiter:')):
                     continue
                 if identity not in delivery.setdefault('triggers', []):
                     delivery['triggers'].append(identity)
@@ -1487,9 +1497,7 @@ class Resident:
                             else:
                                 current.update(pid=facts['pid'], start=facts['start'], pane=facts['pane'],
                                     binding=current.get('binding', 0) + 1, identity='confirmed', response='unknown')
-                                for delivery in e.s['deliveries'].values():
-                                    if delivery['session'] == key and not delivery['confirmed']:
-                                        delivery.update(active=None, eligible=True, slot=False, state='resumed')
+                                e.rebind_deliveries(key)
                                 e.trigger(key, 'binding:' + str(current['binding']))
                 matches = [s for s in e.s['sessions'].values() if s.get('pid') == facts.get('pid')
                            and s.get('start') == facts.get('start') and facts.get('pid')]
