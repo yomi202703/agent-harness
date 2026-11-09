@@ -327,6 +327,7 @@ def test_routes_waiter_lock_and_handoff_text(engine, tmp_path):
     key = session(engine, worker=False)
     n = notice(engine, tmp_path, key)
     assert engine.route(engine.s['sessions'][key]) == 'waiter'
+    assert S.audit_sections(engine.s, engine.directory)['wake_kinds'][key] == 'waiter'  # Item 13.
     assert engine.reserve(key) is None
     assert engine.s['sessions'][key]['cannot_wake']
     lock_path = S.addressed_path(engine.directory, key, '.lock')

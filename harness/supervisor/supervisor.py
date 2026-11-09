@@ -609,9 +609,7 @@ class Supervisor:
                 delivery.update(state='resumed', slot=False)
 
     def route(self, session):
-        if session.get('worker'):
-            return {'claude': 'herdr', 'codex': 'codex'}.get(session['runtime'], 'unsupported')
-        return 'waiter' if session['runtime'] == 'claude' and session.get('agent') else 'unsupported'
+        return wake_kind(session)
 
     def route_healthy(self, key):
         self.s['sessions'][key].pop('cannot_wake', None)
@@ -1768,12 +1766,20 @@ class Resident:
             e.registry.save()
 
 
+def wake_kind(session):
+    """The route of item 8, from the session's registered runtime and kind."""
+    if session.get('worker'):
+        return {'claude': 'herdr', 'codex': 'codex'}.get(session['runtime'], 'unsupported')
+    return 'waiter' if session['runtime'] == 'claude' and session.get('agent') else 'unsupported'
+
+
 def audit_sections(state, directory):
     sessions = state.get('sessions', {})
     notices = state.get('notices', {})
     deliveries = state.get('deliveries', {})
     closed = {k for k, s in sessions.items() if s.get('liveness') == 'closed'}
     return dict(last_ten_starts=state.get('starts', [])[-10:],
+        wake_kinds={k: wake_kind(s) for k, s in sessions.items()},
         closed_origins=[d for d in deliveries.values() if d['session'] in closed and not d['confirmed']],
         orphaned_lanes=[dict(w, notices=[n['key'] for n in notices.values() if n['record'].get('lane') == w.get('lane')])
             for w in state.get('work', {}).values() if w.get('kind') == 'lane' and w.get('origin') in closed
