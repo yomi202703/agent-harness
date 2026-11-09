@@ -2338,19 +2338,17 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
             for lane in closing:
                 close_for_readmission(root, lane["lane"], check=True)
             records, withdrawn, reopened = input_records(root), [], False
-            if parent or prepared != original:
-                # Also without a lane: a rerun after a Readmit commit refused
-                # past the close finds the lane closed and the request pending.
+            if closing:
+                # Only the readmission that closes a lane withdraws a LANDING request.
                 names = ", ".join(lane["lane"] for lane in closing)
                 for item in records:
                     if (item.get("status") == "pending" and item.get("type") == "LANDING"
                             and existing["id"] in item.get("rows", [])):
                         item.update(status="withdrawn", closed_at=datetime.now().astimezone().isoformat(),
-                                    withdrawn=f"readmission of {path} as {existing['id']}"
-                                              + (f" closed lane {names}" if names else "")
-                                              + ": " + " ".join(why.split()))
+                                    withdrawn=f"readmission of {path} as {existing['id']} closed lane "
+                                              f"{names}: " + " ".join(why.split()))
                         withdrawn.append(item)
-            if closing or withdrawn:
+            if closing:
                 # withdraw-input's rule, unchanged, for every row the requests name.
                 reopened = reopen_unwaited(rows, records, withdrawn)
                 # An IRREVERSIBLE or RECURRENCE request only the owner closes still holds it.
@@ -2365,7 +2363,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                                if not committed.returncode else None)
             linking = parent is not None and (parent not in existing["depends_on"]
                                               or parent != previous_parent)
-            if prepared != original or linking or reopened or withdrawn or closing:
+            if prepared != original or linking or reopened or closing:
                 # Section 2.6: the reason for the re-derivation is recorded.
                 note = (f"Linked as Next step of {parent} on readmission: " if linking
                         else "Owned paths re-derived on readmission: ") + " ".join(why.split())
@@ -2376,8 +2374,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                 if linking or reopened:
                     check_receipt(queue, before)
                 # The lane is closed, then the readmission written (the Spec's
-                # order): a close refused here leaves everything unwritten, and
-                # a write refused after it is finished by rerunning the admit.
+                # order): a close refused here leaves everything unwritten.
                 for lane in closing:
                     close_for_readmission(root, lane["lane"], check=False)
                 inputs = root / INPUTS
@@ -2400,7 +2397,8 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                         atomic_write(queue, before)
                     if closing:
                         print(f"todo_v3: lane {', '.join(lane['lane'] for lane in closing)} is closed "
-                              "but the readmission is not written; rerun the same admit",
+                              "but the readmission is not written; rerun the same admit to write the Spec, "
+                              "and withdraw-input withdraws a LANDING request still pending",
                               file=sys.stderr)
                     raise
             return existing
