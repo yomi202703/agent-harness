@@ -189,8 +189,7 @@ def commit_row(repo: Path, registry_path: str, row: dict, subject: str,
 
     commit-tree does not invoke commit hooks. Run the configured hooks ourselves
     with the private index, including the dispatcher and its overwrite guard.
-    update-ref invokes reference-transaction normally. Hooks may inspect but
-    must not expand this commit's path set by staging additional changes.
+    Hooks may inspect but must not expand this commit's path set by staging additional changes.
     """
     ref = branch_ref(repo)
     line = json.dumps(row, sort_keys=True) + "\n"

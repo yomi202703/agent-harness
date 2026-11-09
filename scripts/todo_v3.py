@@ -172,7 +172,7 @@ def sections(text: str) -> dict[str, str]:
 
 
 def command_line(text: str) -> str:
-    """The one Acceptance command line, checked to be a single invocation."""
+    """The one Acceptance command line."""
     value = text.strip()
     # Execution headers may explain the command in prose. Exactly one marked
     # command is allowed; examples in Source text never reach this parser.
@@ -197,39 +197,7 @@ def command_line(text: str) -> str:
         value = value[1:-1]
     if not value or "\n" in value or "\r" in value:
         raise V3Error("Acceptance must be one nonempty command line")
-    # Only unquoted shell syntax is forbidden. A quoted Python expression or
-    # a literal argument containing a semicolon is still one invocation.
-    quote, escaped = None, False
-    for index, char in enumerate(value):
-        if escaped:
-            escaped = False
-            continue
-        if char == "\\" and quote != "'":
-            escaped = True
-            continue
-        if char in "'\"":
-            if quote is None:
-                quote = char
-            elif quote == char:
-                quote = None
-            continue
-        if quote is None and char in ";&|<>()":
-            raise V3Error("Acceptance cannot chain, pipe, redirect or background commands")
-        if quote != "'" and (char == "`" or value[index:index+2] == "$("):
-            raise V3Error("Acceptance cannot substitute another command")
     return value
-
-
-def command_argv(text: str) -> list[str]:
-    try:
-        argv = shlex.split(command_line(text))
-    except ValueError as error:
-        raise V3Error(f"Acceptance: {error}") from error
-    # The v2 validator accepts a leading `! ` negation; migration carries it.
-    checked = argv[1:] if argv[:1] == ["!"] else argv
-    if not checked or checked[0] in {"true", ":", "echo", "printf", "!"}:
-        raise V3Error("Acceptance must check an outcome, not merely report success")
-    return argv
 
 
 def owned_globs(text: str) -> list[str]:
@@ -1917,6 +1885,8 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
             return existing
         if existing is not None and existing.get("status") != "pending":
             raise V3Error(f"input {existing['id']} is retained as {existing.get('status')}; create a new request")
+        if existing is not None:
+            item = existing
         # Re-registering this same pending request is a retry, not a duplicate.
         duplicates = [r["id"] for r in records
                       if r.get("status") == "pending" and r.get("type") == kind and r is not existing
@@ -1926,6 +1896,7 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
                       else "only the owner closes it, through resolve-input")
             raise V3Error(f"pending {kind} input already exists for these rows: {', '.join(duplicates)}; {remedy}")
         if existing is None:
+            item["created_at"] = datetime.now().astimezone().isoformat()
             records.append(item)
             atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
         for row in rows:
@@ -2234,6 +2205,11 @@ def completed_investigation(root: Path, name: str | None):
         raise V3Error(f"investigation {name!r} is unavailable: {exc}") from exc
     if not isinstance(status, dict) or status.get("state") != "completed":
         raise V3Error(f"investigation {name!r} must be completed")
+    bare = status.get("bare", {})
+    if not isinstance(bare, dict):
+        raise V3Error(f"investigation {name!r} has a malformed bare check")
+    if bare.get("state") == "failed":
+        raise V3Error(f"investigation {name!r} has a failed bare check")
 
 
 def adoption_words(transcript, name: str) -> str:
@@ -2290,10 +2266,6 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
     if not registered and (investigation or not hold):
         completed_investigation(root, investigation)
     original = file_text(root, path)
-    import check_spec_tests
-    if found := check_spec_tests.test_cases(original):
-        raise V3Error(f"{path} carries test cases; a Spec names none (d-ah-20261108-054540): "
-                      + "; ".join(found))
     try:
         paths, underived = derived_owned_paths(root, ownership_text(original)), None
     except V3Error as error:

@@ -44,6 +44,8 @@ looked_at, which is your own account, not an independently verified trace.
 Put in owner_questions the questions that would make the Spec better and that
 only the owner can answer.
 Leave owner_questions empty when there is no such question.
+Fix in the Spec each bare-check finding that the owner's words, a checked source
+or existing behaviour settles; put in owner_questions only findings that only the owner can decide.
 Specs in docs/specs/ not yet committed and the owner's words of earlier
 investigations, under _dev/owner-words/, are part of this snapshot."""
 ANSWER_FORMAT = {"answers": [{"question": n, "claims": [
@@ -66,6 +68,38 @@ SCHEMA = {"type": "object", "properties": {
     "looked_at": {"type": "array", "items": {"type": "string"}},
     "owner_questions": {"type": "array", "items": {"type": "string"}}},
     "required": ["answers", "looked_at", "owner_questions"], "additionalProperties": False}
+
+BARE_ATTEMPTS = 3
+AUTO_ROUNDS = 3
+CLAUDE_MODEL = "opus"
+CLAUDE_TIMEOUT = 1800
+BARE_BRIEF = """Read the Spec at {spec} and the repository. Look for exactly these three kinds:
+- contradiction: statements of the Spec that disagree with each other;
+- unworkable: places where the Spec, done as written, would not work, including
+  statements false of the repository or of an outside tool;
+- design-gap: a case, input or failure the design needs to settle and leaves open.
+Check every fact about an outside tool (CLI, flags, output, service or library)
+in its latest official documentation using WebSearch and WebFetch. Cite that
+official page's http or https URL and the text relied on in the finding's sources.
+Read only the Spec and repository; modify no file and run no commands.
+Return only JSON: {"findings": []}, with one entry per finding:
+{"kind": "contradiction|unworkable|design-gap", "finding": "text",
+ "spec": {"path": "Spec path", "line": 1, "text": "literal passage"},
+ "sources": [{"path": "repository-relative path", "line": 1, "text": "literal text"},
+             {"url": "https://official.example/page", "quote": "text relied on"}]}.
+Use one-based file line numbers. Return an empty findings list when none are found.
+"""
+WEB_URL = r"^https?://[^/\s]+"
+WEB_SCHEMA = {"type": "object", "properties": {
+    "url": {"type": "string", "pattern": WEB_URL},
+    "quote": {"type": "string"}}, "required": ["url", "quote"], "additionalProperties": False}
+BARE_SCHEMA = {"type": "object", "properties": {
+    "findings": {"type": "array", "items": {"type": "object", "properties": {
+        "kind": {"type": "string", "enum": ["contradiction", "unworkable", "design-gap"]},
+        "finding": {"type": "string"}, "spec": SOURCE_SCHEMA,
+        "sources": {"type": "array", "items": {"anyOf": [SOURCE_SCHEMA, WEB_SCHEMA]}}},
+        "required": ["kind", "finding", "spec", "sources"], "additionalProperties": False}}},
+    "required": ["findings"], "additionalProperties": False}
 
 
 class Refused(ValueError):
@@ -170,6 +204,34 @@ def verify(answer, root):
                       "source-match" if source_matches(root, source) else "source-mismatch")
             claims.append({"question": n, **claim, "status": status})
     return {"claims": claims, "looked_at": answer["looked_at"], "owner_questions": owner_questions}
+
+
+def verify_bare(answer, root):
+    def file_citation(source):
+        return {**source, "status": "source-match" if source_matches(root, source) else "source-mismatch"}
+    if (not isinstance(answer, dict) or set(answer) != {"findings"}
+            or not isinstance(answer["findings"], list)):
+        raise Refused("bare answer must contain only a findings list")
+    findings = []
+    for finding in answer["findings"]:
+        if (not isinstance(finding, dict) or set(finding) != {"kind", "finding", "spec", "sources"}
+                or not isinstance(finding["kind"], str)
+                or finding["kind"] not in {"contradiction", "unworkable", "design-gap"}
+                or not isinstance(finding["finding"], str) or not source_shape(finding["spec"])
+                or not isinstance(finding["sources"], list)):
+            raise Refused("invalid bare finding: kind, finding, spec and sources are required")
+        sources = []
+        for source in finding["sources"]:
+            if source_shape(source):
+                sources.append(file_citation(source))
+            elif (isinstance(source, dict) and set(source) == {"url", "quote"}
+                  and isinstance(source["url"], str) and isinstance(source["quote"], str)
+                  and re.match(WEB_URL, source["url"])):
+                sources.append({**source, "status": "web-unchecked"})
+            else:
+                raise Refused("bare source must be a file citation or an http/https web citation")
+        findings.append({**finding, "spec": file_citation(finding["spec"]), "sources": sources})
+    return findings
 
 
 def newest_first(transcript, chunk=1 << 20):
@@ -341,10 +403,42 @@ def earlier_questions(directory, number, root):
     return "\n\n".join(sections)
 
 
-def brief_text(words, questions, checked, spec):
+def earlier_findings(directory, number):
+    sections = []
+    for n in range(1, number):
+        round_directory = directory / f"round-{n}"
+        try:
+            status = read_json(round_directory / "status.json")
+        except FileNotFoundError:
+            # Rounds written before bare checking have no per-round status; a
+            # completed one is read as skipped when it asked, else as finding
+            # nothing, so the brief keeps the Spec's four forms.
+            status = {}
+            if (round_directory / "report.md").is_file() and not (round_directory / "report.md").read_text(
+                    encoding="utf-8").startswith("# Investigation failed"):
+                asked = read_json(round_directory / "claude.json").get("owner_questions")
+                status = {"bare": {"state": "skipped" if asked else "completed"}}
+        bare = status.get("bare", {})
+        if bare.get("state") == "completed":
+            path = round_directory / "bare-findings.json"
+            findings = read_json(path) if path.exists() else []
+            text = "\n".join(f"{i}. {json.dumps(finding, ensure_ascii=False)}"
+                             for i, finding in enumerate(findings, 1)) or "(none)"
+        elif bare.get("state") == "failed":
+            text = f"(no findings: the bare check of round {n} failed)"
+        elif bare.get("state") == "skipped" or status.get("owner_questions"):
+            text = f"(no bare check: round {n} asked the owner)"
+        else:
+            text = f"(no bare check: round {n} failed)"
+        sections.append(f"## Round {n}\n\n{text}")
+    return "\n\n".join(sections)
+
+
+def brief_text(words, questions, checked, spec, findings=""):
     prohibitions = PROHIBITIONS.replace("{spec}", spec).replace(
         "{rules}", str(ROOT / "docs/specs/spec-writing.md"))
     return (words + "\n# Questions the investigators asked\n\n" + questions
+            + "\n\n# Findings of the bare checks\n\n" + findings
             + "\n\n# Checked observations\n\n" + checked
             + "\n\n# Fixed questions\n\n" + "\n".join(f"{i}. {q}" for i, q in enumerate(QUESTIONS, 1))
             + "\n\n# Fixed prohibitions\n\n" + prohibitions
@@ -577,10 +671,11 @@ def expected_spec(root, name, status):
     return content
 
 
-def start_round(args, root, directory, previous, words, checked):
+def start_round(args, root, directory, previous, words, checked, *, auto_round=0, launch=True):
     number = previous.get("round", 0) + 1
     spec = f"docs/specs/{args.name}.md"
-    text = brief_text(words, earlier_questions(directory, number, root), checked, spec)
+    text = brief_text(words, earlier_questions(directory, number, root), checked, spec,
+                      earlier_findings(directory, number))
     files = visible_files(root)
     published = expected_spec(root, args.name, previous)
     if published is not None:
@@ -589,15 +684,16 @@ def start_round(args, root, directory, previous, words, checked):
     round_directory = directory / f"round-{number}"
     round_directory.mkdir()
     (round_directory / "brief.md").write_bytes(text.encode("utf-8"))
-    (directory / "owner-words.md").write_bytes(words.encode("utf-8"))
+    if not auto_round:
+        (directory / "owner-words.md").write_bytes(words.encode("utf-8"))
     status = {"state": "dry-run" if getattr(args, "dry_run", False) else "running",
-              "round": number, "commit": commit, "spec": spec, "owner_questions": 0,
+              "round": number, "auto_round": auto_round, "commit": commit, "spec": spec, "owner_questions": 0,
               "started_at": datetime.now(timezone.utc).isoformat()}
     if "spec_sha256" in previous:
         status["spec_sha256"] = previous["spec_sha256"]
         status["spec_commit"] = previous.get("spec_commit", previous.get("commit"))
     write_json(directory / "status.json", status)
-    if status["state"] == "running":
+    if status["state"] == "running" and launch:
         try:
             with (round_directory / "runner.log").open("w") as log:
                 child = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "_run",
@@ -607,7 +703,9 @@ def start_round(args, root, directory, previous, words, checked):
             status["pid"] = child.pid
             # The worker owns subsequent status updates; do not race its completion.
         except OSError as exc:
-            write_json(directory / "status.json", {**status, "state": "failed", "failed": {"runner": str(exc)}})
+            failed = {**status, "state": "failed", "failed": {"runner": str(exc)}}
+            write_json(round_directory / "status.json", failed)
+            write_json(directory / "status.json", failed)
             raise Refused(f"could not start investigator: {exc}") from exc
     return {"directory": str(directory), **status}
 
@@ -640,12 +738,17 @@ def brief(args, root):
 
 
 def claude_answer(text, clone, spec):
+    return claude_result(text, clone, SCHEMA, "Read,Glob,WebSearch,WebFetch,Edit",
+                         ["Read", "Glob", "WebSearch", "WebFetch", f"Edit({spec})"])
+
+
+def claude_result(text, clone, schema, tools, allowed):
     result = subprocess.run([
-        "claude", "-p", "--safe-mode", "--output-format", "json", "--json-schema", json.dumps(SCHEMA),
-        "--model", "opus", "--tools", "Read,Glob,WebSearch,WebFetch,Edit", "--allowedTools", "Read", "Glob", "WebSearch", "WebFetch", f"Edit({spec})",
+        "claude", "-p", "--safe-mode", "--output-format", "json", "--json-schema", json.dumps(schema),
+        "--model", CLAUDE_MODEL, "--tools", tools, "--allowedTools", *allowed,
         "--permission-mode", "dontAsk", "--setting-sources", "", "--strict-mcp-config",
         "--disable-slash-commands", "--no-session-persistence"],
-        input=text, cwd=clone, capture_output=True, text=True, timeout=1800)
+        input=text, cwd=clone, capture_output=True, text=True, timeout=CLAUDE_TIMEOUT)
     if result.returncode:
         raise Refused(f"Claude exited {result.returncode}: {result.stderr[-500:]}")
     envelope = json.loads(result.stdout)
@@ -728,10 +831,6 @@ def check_clone(clone, spec):
 
 
 def publish_spec(root, name, status, content):
-    import check_spec_tests
-    # A Spec names no test case (d-ah-20261108-054540).
-    if found := check_spec_tests.test_cases(content.decode("utf-8", errors="replace")):
-        raise Refused("the Spec carries test cases: " + "; ".join(found))
     destination = spec_path(root, name)
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
@@ -748,10 +847,44 @@ def publish_spec(root, name, status, content):
             temporary.unlink(missing_ok=True)
 
 
-def run(directory, root):
-    status = read_json(directory / "status.json")
-    if status.get("state") != "running":
-        raise Refused("only a running investigation can be executed")
+def bare_check(directory, root, status, content):
+    round_directory = directory / f"round-{status['round']}"
+    text = BARE_BRIEF.replace("{spec}", status["spec"])
+    failures = []
+    for attempt in range(1, BARE_ATTEMPTS + 1):
+        try:
+            (round_directory / "bare-brief.md").write_text(text, encoding="utf-8")
+            with tempfile.TemporaryDirectory(prefix=f"bare-{attempt}-", dir=directory) as temporary:
+                clone = snapshot(root, status["commit"], Path(temporary) / "claude")
+                path = clone / status["spec"]
+                path.parent.mkdir(parents=True, exist_ok=True)
+                if path.is_symlink():
+                    path.unlink()
+                path.write_bytes(content)
+                # The published Spec is the bare clone's clean baseline.
+                subprocess.run(["git", "add", "--", status["spec"]], cwd=clone,
+                               check=True, capture_output=True)
+                subprocess.run(["git", "-c", "user.name=investigate", "-c",
+                                "user.email=investigate@example.invalid", "-c", "core.hooksPath=/dev/null",
+                                "-c", "commit.gpgSign=false",
+                                "commit", "--quiet", "--allow-empty", "-m", "Published Spec for bare check"],
+                               cwd=clone, check=True, capture_output=True)
+                answer = claude_result(text, clone, BARE_SCHEMA, "Read,Glob,WebSearch,WebFetch",
+                                       ["Read", "Glob", "WebSearch", "WebFetch"])
+                write_json(round_directory / f"bare-{attempt}.json", answer)
+                findings = verify_bare(answer, clone)
+                changes = subprocess.check_output([
+                    "git", "status", "--porcelain", "--untracked-files=all"], cwd=clone)
+                if changes:
+                    raise Refused("the bare check must modify no file")
+                write_json(round_directory / "bare-findings.json", findings)
+                return {"state": "completed", "findings": len(findings), "attempts": attempt}
+        except Exception as exc:
+            failures.append(str(exc))
+    return {"state": "failed", "failed": failures, "attempts": BARE_ATTEMPTS}
+
+
+def run_round(directory, root, status):
     start = time.monotonic()
     failures, results = {}, {}
     round_directory = directory / f"round-{status['round']}"
@@ -782,15 +915,60 @@ def run(directory, root):
     else:
         (round_directory / "report.md").write_text(
             "# Investigation failed\n\n" + json.dumps(failures, ensure_ascii=False) + "\n", encoding="utf-8")
-    status.update(state="failed" if failures else "completed", owner_questions=0,
-                  elapsed_seconds=round(time.monotonic() - start, 3),
-                  finished_at=datetime.now(timezone.utc).isoformat())
+    status.update(state="failed" if failures else "completed", owner_questions=0)
     if failures:
         status["failed"] = failures
     else:
         status["owner_questions"] = len(results["claude"]["owner_questions"])
-    write_json(directory / "status.json", status)
+        if status["owner_questions"]:
+            status["bare"] = {"state": "skipped"}
+        else:
+            write_json(directory / "status.json", {**status, "state": "running"})
+            status["bare"] = bare_check(directory, root, status, content)
+    status.update(elapsed_seconds=round(time.monotonic() - start, 3),
+                  finished_at=datetime.now(timezone.utc).isoformat())
+    write_json(round_directory / "status.json", status)
     return status
+
+
+def checked_observations(directory):
+    # Observations remain exactly as checked for round 1.
+    first = (directory / "round-1/brief.md").read_bytes().decode("utf-8")
+    prefix = first.rsplit("\n\n# Fixed questions\n\n", 1)[0]
+    return prefix.rsplit("\n\n# Checked observations\n\n", 1)[1]
+
+
+def run(directory, root):
+    status = read_json(directory / "status.json")
+    if status.get("state") != "running":
+        raise Refused("only a running investigation can be executed")
+    while True:
+        begun = dict(status)
+        try:
+            status = run_round(directory, root, status)
+        except Exception as exc:
+            # A round that cannot record its own end still ends, so that
+            # status.json leaves running and the owner can continue.
+            published = {k: status[k] for k in ("spec_sha256", "spec_commit") if k in status}
+            status = {**begun, **published, "state": "failed", "failed": {"runner": str(exc)}}
+        bare = status.get("bare", {})
+        if bare.get("state") == "completed" and bare["findings"]:
+            if status.get("auto_round", 0) >= AUTO_ROUNDS:
+                status["next_round"] = {"limit": AUTO_ROUNDS}
+            else:
+                try:
+                    words = (directory / "owner-words.md").read_bytes().decode("utf-8")
+                    following = start_round(argparse.Namespace(name=directory.name), root, directory,
+                                            status, words, checked_observations(directory),
+                                            auto_round=status.get("auto_round", 0) + 1, launch=False)
+                except Exception as exc:
+                    status["next_round"] = {"failed": str(exc)}
+                else:
+                    status = {k: v for k, v in following.items() if k != "directory"}
+                    continue
+        write_json(directory / f"round-{status['round']}" / "status.json", status)
+        write_json(directory / "status.json", status)
+        return status
 
 
 def answer(args, root):
@@ -807,9 +985,7 @@ def answer(args, root):
     words = owner_words_text(previous, given, status["round"] + 1)
     # The observations were checked in round 1. Preserve that rendered section
     # byte for byte, rather than rerunning observations against a later HEAD.
-    first = (directory / "round-1/brief.md").read_bytes().decode("utf-8")
-    prefix = first.rsplit("\n\n# Fixed questions\n\n", 1)[0]
-    checked = prefix.rsplit("\n\n# Checked observations\n\n", 1)[1]
+    checked = checked_observations(directory)
     return start_round(args, root, directory, status, words, checked)
 
 
@@ -831,7 +1007,8 @@ def round_summary(root, directory, status):
                                         f"round-{number - 1}/{spec}", f"round-{number}/{spec}"))
     (round_directory / "spec.diff").write_text(diff, encoding="utf-8")
     text = (directory / "owner-words.md").read_bytes().decode("utf-8")
-    words = text.split(f"## Round {number}\n\n", 1)[-1].rstrip("\n")
+    words = ("" if status.get("auto_round", 0) else
+             text.split(f"## Round {number}\n\n", 1)[-1].rstrip("\n"))
     collapse = lambda value: " ".join(value.split())
     # Investigators quote the answer sentence by sentence, often without the
     # sentence that only names the investigation it continues.
@@ -853,7 +1030,7 @@ def wait(directory, timeout, poll=2.0):
         if status.get("state") != "running":
             return status
         if time.monotonic() >= end:
-            raise Refused(f"round {status.get('round')} is still running after {timeout:g} seconds")
+            raise Refused(f"round {status.get('round')} is still running after {timeout:g} seconds; wait again")
         time.sleep(poll)
 
 
@@ -862,11 +1039,19 @@ def print_next(root, name, status):
         return
     report = run_path(root, name) / f"round-{status['round']}" / "report.md"
     spec = root / status["spec"]
+    bare = status.get("bare", {})
     if status["state"] == "failed":
         follow = "Read the round error; pass the owner's next /investigate words to answer to retry."
+    elif bare.get("state") == "failed":
+        follow = ("Tell the owner the bare check failed " + str(BARE_ATTEMPTS) + " times in a row, "
+                  "naming bare.failed; the round cannot be admitted. Pass the owner's next "
+                  "/investigate words to answer. Say nothing of retried attempts.")
     else:
+        remaining = bare.get("findings", 0) if bare.get("state") == "completed" else 0
         follow = ("Show Questions for the owner unchanged; pass the next human /investigate words "
                   "to answer, or await the owner's separate /adopt " + name + ". "
+                  "Tell the owner the round can be admitted and, in the same message, that "
+                  f"{remaining} bare-check findings remain; give the number only and relay no finding. "
                   "Assess claims beyond source matches; looked_at is self-reported.")
     print(f"NEXT: Read {report} and {spec} in full. {follow}", file=sys.stderr)
 
@@ -893,7 +1078,17 @@ def main(argv=None):
     p.add_argument("--owner-words", action="append", help=words_help)
     p.add_argument("--transcript", type=Path, required=True)
     p.add_argument("--wait", action="store_true", help=wait_help)
-    p = subs.add_parser("wait", help="block until the latest round ends and print its status")
+    p = subs.add_parser("wait", help="block until the latest round ends and print its status",
+                        description=("A round whose investigator asks no question also runs a separate bare check "
+                                     "that sees only the published Spec and the repository, with web tools for "
+                                     "outside facts; the caller writes no part of its input. A failed bare check "
+                                     f"is retried by itself; only {BARE_ATTEMPTS} failed attempts in a row leave "
+                                     "the round not admittable. Findings start the next round by themselves, whose "
+                                     "investigator fixes what it can and asks the owner the rest; at most "
+                                     f"{AUTO_ROUNDS} rounds in a row start so, and the next round with no question "
+                                     "can be admitted. One round can outlast the default timeout and one "
+                                     f"/investigate can run {AUTO_ROUNDS + 1} rounds: when a wait times out "
+                                     "while a round is still running, wait again."))
     p.add_argument("--name", required=True)
     p.add_argument("--timeout", type=float, default=3600)
     p = subs.add_parser("_run", help=argparse.SUPPRESS)

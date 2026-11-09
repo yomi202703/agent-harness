@@ -681,13 +681,36 @@ def _app_chunks(ws):
     deadline = time.monotonic() + 30
     while True:
         urls = [u for u in ws.script_urls()
-                if re.search(r"/assets/app-(?:shared|initial)-[A-Za-z0-9_-]+\.js$", u)]
+                if re.search(APP_CHUNK, u)]
         if urls or time.monotonic() >= deadline:
             break
         pause(0.5)
     if not urls:
         raise CDPError("the app chunk holding the native HTTP service never loaded")
     return urls
+
+
+# The app is an rspack build (ChatGPT.app update of 2026-11-09): a chunk
+# exports only the bundler runtime, whose module cache holds every loaded
+# module's exports. APP_EXPORTS_JS lists them as [name, value] pairs; a value
+# may be a cross-origin window, so a caller reads its properties under try.
+APP_CHUNK = r"/assets/[0-9]+\.[0-9a-f]+\.js$"
+APP_EXPORTS_JS = r"""async urls => {
+  for (const url of urls) {
+    const cache = (await import(url)).__webpack_require__?.c;
+    if (!cache) continue;
+    const pairs = [];
+    for (const entry of Object.values(cache)) {
+      const exports = entry?.exports;
+      if (exports && typeof exports === 'object')
+        for (const key of Object.keys(exports)) {
+          try { pairs.push([key, exports[key]]); } catch {}
+        }
+    }
+    return pairs;
+  }
+  return [];
+}"""
 
 
 def _gate_args(bridge, urls):
@@ -800,13 +823,12 @@ GATE_CORE_JS = r"""(() => {
     let services;
     for (let attempt = 0; attempt < 3000; attempt++) {
       services = new Set();
-      for (const url of urls) {
-        const module = await import(url);
-        for (const value of Object.values(module)) {
+      for (const [, value] of await (APP_EXPORTS)(urls)) {
+        try {
           if (value && typeof value === 'object' && value.httpFetch
               && typeof value.httpFetch.fetch === 'function'
               && typeof value.httpFetch.cancel === 'function') services.add(value);
-        }
+        } catch {}
       }
       if (services.size) break;
       await new Promise(resolve => setTimeout(resolve, 10));
@@ -1054,6 +1076,7 @@ GATE_PROXY_JS = r"""(async () => {
   if (!gate.bindings.includes(ARGS.binding)) gate.bindings.push(ARGS.binding);
   return {installed: true};
 })()"""
+GATE_CORE_JS = GATE_CORE_JS.replace("APP_EXPORTS", APP_EXPORTS_JS)
 
 
 def matching_windows(windows, selector):
@@ -2870,7 +2893,6 @@ def show(conv):
 # service fills the id in, as it does for the app's own reads.
 GRAPH_ROUTE = "/conversation/{conversation_id}"
 STREAM_ROUTE = "/conversation/{conversation_id}/stream_status"
-REQUEST_MODULE = r"/assets/chatgpt-request-[A-Za-z0-9_-]+\.js$"
 STREAM_COMPLETE = "COMPLETE"
 FINISHED = "finished_successfully"
 # The app's own read-retry policy (26.1007.30912, Bq/jjn): request timeout,
@@ -2978,13 +3000,11 @@ def _app_get_once(ws, route, conv):
     (body, error, status, retry_after_seconds). The app reads through a
     native HTTP service, not page fetch, and CDP Network does not see those
     bodies (ChatGPT.app 26.1007.21159, read-only investigation of
-    2026-10-11). Its loaded `chatgpt-request-<hash>.js` module exports
-    `Request`, whose `safeGet(route, {parameters: {path}})` is the call the
-    app itself makes; the app supplies its own credentials and nothing here
-    sees them. The module is found by name among the page's loaded
-    resources, falling back to CDP's parsed scripts for dynamic imports
-    (26.1013.40934, build 20770), and exactly one must match. The URL is
-    reused for later reads on the same connection. An error
+    2026-10-11). A loaded module exports `Request`, whose
+    `safeGet(route, {parameters: {path}})` is the call the app itself
+    makes; the app supplies its own credentials and nothing here sees them.
+    It is found by export name in the bundler's module cache
+    (APP_EXPORTS_JS). An error
     names only its kind and HTTP status. The response-header hook reads only
     Retry-After and returns a numeric delay, never headers, credentials or
     an error response body.
@@ -2995,7 +3015,6 @@ def _app_get_once(ws, route, conv):
     expression = r"""(async () => {
       const ARGS = %s;
       let retryAfter = 0;
-      let moduleURL = null;
       const responseHeaders = headers => {
         const value = headers.get('retry-after');
         if (typeof value !== 'string') return;
@@ -3005,26 +3024,14 @@ def _app_get_once(ws, route, conv):
         if (Number.isFinite(seconds)) retryAfter = Math.max(0, seconds);
       };
       try {
-        const seen = new Set(performance.getEntriesByType('resource')
-                               .map(e => e.name));
-        for (const el of document.querySelectorAll('script[src], link[href]'))
-          seen.add(el.src || el.href);
-        for (const url of ARGS.script_urls) seen.add(url);
-        const found = [...seen].filter(u => new RegExp(ARGS.module).test(u));
-        if (found.length !== 1)
-          return JSON.stringify({error: 'the app request module was found '
-                                 + found.length + ' times, not once',
-                                 request_module_missing: found.length === 0});
-        moduleURL = found[0];
-        const Request = (await import(moduleURL)).Request;
-        if (!Request || typeof Request.safeGet !== 'function')
-          return JSON.stringify({error: 'the app request module has no Request.safeGet',
-                                 request_module_url: moduleURL});
+        const Request = (await (APP_EXPORTS)(ARGS.script_urls)).find(([key, value]) =>
+          key === 'Request' && typeof value?.safeGet === 'function')?.[1];
+        if (!Request)
+          return JSON.stringify({error: 'the app exports no Request.safeGet'});
         const body = await Request.safeGet(ARGS.route,
           {parameters: {path: {conversation_id: ARGS.conversation_id}},
            onResponseHeadersReceived: responseHeaders});
-        return JSON.stringify({body: body === undefined ? null : body,
-                               request_module_url: moduleURL});
+        return JSON.stringify({body: body === undefined ? null : body});
       } catch (e) {
         const code = e && (e.responseStatus === undefined ? e.status : e.responseStatus);
         const status = Number.isInteger(code) && code >= 100 && code <= 599
@@ -3034,34 +3041,17 @@ def _app_get_once(ws, route, conv):
         return JSON.stringify({error: 'the app request failed: '
           + name + (status === null ? '' : ' (HTTP ' + status + ')'),
           status: status, network: !!e && e.errorKind === 'network',
-          retry_after: retryAfter, request_module_url: moduleURL});
+          retry_after: retryAfter});
       }
-    })()"""
-    cached = getattr(ws, "_request_module_url", None)
-    args = {"route": route, "conversation_id": conv,
-            "module": REQUEST_MODULE, "script_urls": [cached] if cached else []}
-    for discovery in range(2):
-        raw = ws.evaluate(expression % json.dumps(args))
-        try:
-            got = json.loads(raw) if isinstance(raw, str) else None
-        except ValueError:
-            got = None
-        if isinstance(got, dict):
-            url = got.get("request_module_url")
-            if isinstance(url, str) and re.search(REQUEST_MODULE, url):
-                ws._request_module_url = url
-        if (discovery == 0 and isinstance(got, dict)
-                and got.get("request_module_missing") is True):
-            try:
-                args["script_urls"] = [url for url in ws.script_urls()
-                                       if re.search(REQUEST_MODULE, url)]
-            except TimeoutError:
-                raise  # the command's deadline, not a listing failure
-            except (OSError, ValueError) as exc:
-                return (None, "the app request module could not be discovered "
-                        f"({type(exc).__name__}) for {route}", None, 0)
-            continue
-        break
+    })()""".replace("APP_EXPORTS", APP_EXPORTS_JS)
+    urls = getattr(ws, "_app_chunk_urls", None) or _app_chunks(ws)
+    ws._app_chunk_urls = urls
+    args = {"route": route, "conversation_id": conv, "script_urls": urls}
+    raw = ws.evaluate(expression % json.dumps(args))
+    try:
+        got = json.loads(raw) if isinstance(raw, str) else None
+    except ValueError:
+        got = None
     if not isinstance(got, dict) or not ("body" in got or "error" in got):
         return None, f"the app's request service gave no answer for {route}", None, 0
     if "error" in got:
@@ -4551,22 +4541,10 @@ def arm_issue_observer(ws, token):
     unsupported observer; the command's deadline still propagates.
     """
     try:
-        seen = ws.evaluate(r"""(() => {
-          const issue_module_urls = performance.getEntriesByType('resource').map(e => e.name);
-          for (const el of document.querySelectorAll('script[src], link[href]'))
-            issue_module_urls.push(el.src || el.href);
-          return issue_module_urls;
-        })()""")
-        urls = sorted({u for u in (seen or []) if isinstance(u, str)
-                       and re.search(REQUEST_MODULE, u)})
-        if not urls:
-            urls = sorted({u for u in ws.script_urls()
-                           if re.search(REQUEST_MODULE, u)})
-        if len(urls) != 1:
-            return False
-        ws._request_module_url = urls[0]
+        urls = getattr(ws, "_app_chunk_urls", None) or _app_chunks(ws)
+        ws._app_chunk_urls = urls
         return ws.evaluate(ISSUE_OBSERVER_JS % json.dumps({
-            "url": urls[0], "token": token})) is True
+            "urls": urls, "token": token})) is True
     except TimeoutError:
         raise  # the command's deadline, not an observer failure
     except (OSError, ValueError, TypeError):
@@ -4575,7 +4553,8 @@ def arm_issue_observer(ws, token):
 
 ISSUE_OBSERVER_JS = r"""(async () => {
   const ARGS = %s;
-  const Request = (await import(ARGS.url)).Request;
+  const Request = (await (APP_EXPORTS)(ARGS.urls)).find(([key, value]) =>
+    key === 'Request' && typeof value?.streamPost === 'function')?.[1];
   if (typeof Request?.streamPost !== 'function') return false;
   let tap = globalThis.__chatgptIssueObserver;
   if (!tap) {
@@ -4620,7 +4599,7 @@ ISSUE_OBSERVER_JS = r"""(async () => {
   tap.active = {token: ARGS.token, clicked: false,
                 message_id: null, conversation_id: null, conflict: false};
   return true;
-})()"""
+})()""".replace("APP_EXPORTS", APP_EXPORTS_JS)
 
 
 def observed_issue(ws, token):

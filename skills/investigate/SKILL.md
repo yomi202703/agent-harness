@@ -91,6 +91,16 @@ options:
 ```text
 usage: investigate.py wait [-h] --name NAME [--timeout TIMEOUT]
 
+A round whose investigator asks no question also runs a separate bare check
+that sees only the published Spec and the repository, with web tools for
+outside facts; the caller writes no part of its input. A failed bare check is
+retried by itself; only 3 failed attempts in a row leave the round not
+admittable. Findings start the next round by themselves, whose investigator
+fixes what it can and asks the owner the rest; at most 3 rounds in a row start
+so, and the next round with no question can be admitted. One round can outlast
+the default timeout and one /investigate can run 4 rounds: when a wait times
+out while a round is still running, wait again.
+
 options:
   -h, --help         show this help message and exit
   --name NAME

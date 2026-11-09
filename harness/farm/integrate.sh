@@ -12,6 +12,7 @@
 # only a conflict or failing earlier-row acceptance), 6 landed but
 # the lane's close (which a landing runs itself) did not finish.
 # 7 means landed but reconciliation is incomplete; rerun with the same owner input.
+# 8 (--check-only) means the configured remote's main could not be fetched: no verdict.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 exec python3 "$ROOT/harness/farm/integrate.py" "$@"

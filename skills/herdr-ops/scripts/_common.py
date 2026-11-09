@@ -276,7 +276,6 @@ NEXT = {
     "codex_thread_missing": "No prompt was sent. Any keyed answer remains recorded; use the round's "
                             "persisted stop_state for recovery.",
     "not_git": "Run from inside a git work tree; writers and worktrees.py need one.",
-    "farm_lane_required": "A writer needs a farm lane: use ~/harness/agent-harness/harness/farm/open_lane.py --repo REPOSITORY, then pass spawn.py --write --worktree LANE.",
     "bad_worktree": "--worktree must name an existing farm lane worktree; see spawn.py --help.",
     "worktree_without_write": "Add --write, or drop --worktree: a reader runs in your cwd.",
     "review_malformed": "Ask the reviewer to rewrite the report in the required shape within 1500 bytes; do not read its raw body.",

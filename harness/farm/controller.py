@@ -25,13 +25,41 @@ sys.path.insert(0, str(HERE.parents[1] / "skills/herdr-ops/scripts"))
 import _common as H
 import _reports as P
 
+# integrate.py --check-only: the configured remote's main could not be fetched.
+INTEGRATE_FETCH_FAILED = 8
+
+
+class MainFetchFailed(RuntimeError):
+    """The configured remote's main could not be fetched or read."""
+
+
+def fetched_main(root: Path) -> str:
+    """The main commit a send-back saves: the configured remote's, fetched now.
+
+    Without `.agent-harness.json` there is no remote main, and the local main
+    stays the target (docs/specs/main-sync.md item 6).
+    """
+    import repo_policy
+    config = repo_policy.settings(root)
+    if not config:
+        return V.git(root, "rev-parse", V.main_ref(root)).stdout.decode().strip()
+    remote, branch = config["remote"], config["main_branch"]
+    tracking = f"refs/remotes/{remote}/{branch}"
+    fetched = V.git(root, "fetch", "--no-tags", remote, f"+refs/heads/{branch}:{tracking}", check=False)
+    if fetched.returncode:
+        raise MainFetchFailed(f"git fetch {remote} {branch}: {fetched.stderr.decode(errors='replace').strip()}")
+    read = V.git(root, "rev-parse", "--verify", tracking + "^{commit}", check=False)
+    commit = read.stdout.decode().strip()
+    if read.returncode or len(commit) != 40:
+        raise MainFetchFailed(f"{tracking} cannot be read after the fetch")
+    return commit
+
+
 LANE = re.compile(r"[a-z0-9]+(?:[-.][a-z0-9]+)*\Z")
 RUNTIME = Path("_dev/farm/controller")
 # round.py refuses an infrastructure_hold retry while the outage is still open;
 # the driver retries it on its own after this pause, like a died round.
 INFRASTRUCTURE_PAUSE_S = 60
-# Waits whose answer resumes the lane; any other kind stays parked.
-RESUMABLE = (12, 14, "blocked", "reboot", "exhausted", "terminal", "landing")
 # Only the owner's checkout opens lanes and starts workers. A clone or a
 # temporary copy made to rehearse admit or an Acceptance would otherwise open
 # real lanes and real herdr workers (f-ah-20261021-162334, f-ah-20261025-181913).
@@ -157,6 +185,7 @@ class Controller:
     def __init__(self, root: Path):
         self.root = root
         self.directory = root / RUNTIME
+        self.fetch_stops = set()  # lanes this process stopped on a failed fetch
 
     def registry(self):
         path = self.root / "contracts/lanes.jsonl"
@@ -214,7 +243,8 @@ class Controller:
             previous = (self.root / V.INPUTS).read_bytes() if (self.root / V.INPUTS).exists() else None
             if item is None:
                 item = dict(id=identity, type="ESCALATION", recipient=recipient, status="pending",
-                            rows=rows, lane=lane, decision=shared(decision), evidence=shared(evidence))
+                            rows=rows, lane=lane, decision=shared(decision), evidence=shared(evidence),
+                            created_at=datetime.now().astimezone().isoformat())
                 records.append(item)
             if source.get("session"):
                 item["session"] = source["session"]
@@ -339,7 +369,6 @@ class Controller:
         if state["state"] != "waiting":
             return False
         return any(i.get("id") == state.get("input") and i.get("status") == "answered"
-                   and self.resume_kind(state, i) in RESUMABLE
                    for i in V.input_records(self.root))
 
     def idle(self, lane):
@@ -348,11 +377,13 @@ class Controller:
         with lock(self.directory / f"{lane}.lock") as free:
             return free
 
-    def pass_once(self):
+    def pass_once(self, skip=()):
         registry = {r["lane"]: r for r in self.registry()}
         for lane, state in self.files():
             if state["state"] == "closed":
                 continue
+            if lane in skip and state["state"] in ("running", "landing"):
+                continue  # stopped on a failed fetch by the driver that started this run
             if registry.get(lane, {}).get("closed_at"):
                 state["state"] = "closed"
                 self.save(lane, state)
@@ -361,7 +392,7 @@ class Controller:
                     self.starting(lane, state)
             elif state["state"] == "landing":
                 with lock(self.directory / f"{lane}.lock") as free:
-                    sent_back = free and self.recheck(lane, state)
+                    sent_back = free and not self.finished(lane) and self.recheck(lane, state)
                 if sent_back:
                     detach(self.root, "drive", lane)
             elif self.actionable(state) and self.idle(lane):
@@ -415,14 +446,17 @@ class Controller:
                           "Replacement ended unfinished. Answer drop to drop this row too, "
                           "or 戻す to return it to normal.", evidence, recipient="owner")
 
-    def run(self):
+    def run(self, skip=()):
         common = Path(V.git(self.root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.decode().strip())
         requests = common / "farm-controller.requests"
         # A shared flag loses the caller when a different session owns the
         # lock. Publish each request before trying the lock, and retain the
         # session and herdr context for the pass that eventually consumes it.
-        V.atomic_write(requests / f"{uuid.uuid4().hex}.json", json.dumps({
-            name: os.environ.get(name) for name in ("CLAUDE_CODE_SESSION_ID", "HERDR_ENV")}))
+        # "skip" names lanes this pass leaves alone; every other key is environment.
+        request = {name: os.environ.get(name) for name in ("CLAUDE_CODE_SESSION_ID", "HERDR_ENV")}
+        if skip:
+            request["skip"] = list(skip)
+        V.atomic_write(requests / f"{uuid.uuid4().hex}.json", json.dumps(request))
         failure = None
         while True:
             with lock(common / "farm-controller.lock") as free:
@@ -431,13 +465,14 @@ class Controller:
                 for path in sorted(requests.glob("*.json")):
                     request = json.loads(path.read_text())
                     path.unlink()
+                    skipped = request.pop("skip", [])
                     try:
                         with request_environment(request):
                             if os.environ.get("HERDR_ENV") != "1":
                                 self.escalate("", "", "not-in-herdr", "HERDR_ENV=1 is missing",
                                               dict(code="not_in_herdr", recovery="run controller.py run from a herdr pane"))
                             else:
-                                self.pass_once()
+                                self.pass_once(skipped)
                     except Exception as exc:
                         # A failed pass must still serve other queued callers.
                         logging.exception("controller pass failed")
@@ -535,20 +570,24 @@ class Controller:
             args.append("--owner-answer")
         return self.call(args)
 
+    def fetch_stopped(self, lane, detail):
+        # Only a stop and a log line: no escalation, no withdrawal, no commit,
+        # and the lane keeps its state. drive()'s closing run skips this lane,
+        # which it would find idle and drive again at once, and still serves
+        # the other lanes and ready rows. A later retry is deliberately left open.
+        self.fetch_stops.add(lane)
+        logging.error("lane %s: GitHub's main could not be fetched; stopped without a verdict: %s",
+                      lane, detail)
+
     def landing(self, lane, state, record, entry):
-        worktree = Path(entry["worktree"]).expanduser()
-        receipt = f"_dev/farm/receipts/{lane}/spec-acceptance.json"
-        (worktree / receipt).parent.mkdir(parents=True, exist_ok=True)  # run.sh does not create it
-        result = self.call(["bash", "harness/verify/run.sh", "--out", receipt, "--",
-                            "python3", "scripts/todo_v3.py", "acceptance", "--row", state["row"]], cwd=worktree)
-        combine_failed = False
-        if result.returncode == 0:
-            result = self.call(["bash", self.root / "harness/farm/integrate.sh", lane,
-                                "--repo", self.root, "--check-only"])
-            passed = result.returncode in (0, 3)
-            combine_failed = result.returncode == 5
-        else:
-            passed = False
+        # The round ran the row's acceptance at this head; it is not run again.
+        result = self.call(["bash", self.root / "harness/farm/integrate.sh", lane,
+                            "--repo", self.root, "--check-only"])
+        if result.returncode == INTEGRATE_FETCH_FAILED:
+            self.fetch_stopped(lane, f"{result.stdout} {result.stderr}")
+            return
+        passed = result.returncode in (0, 3)
+        combine_failed = result.returncode == 5
         if passed:
             state.update(state="landing", head=record["judged_commit"])
             self.save(lane, state)
@@ -568,22 +607,42 @@ class Controller:
             V.withdraw_input(self.root, item["id"], shared(failure))
 
     def rejoin(self, lane, state, failure):
-        # Save a commit, never a moving branch name, for the next round.
-        main = V.git(self.root, "rev-parse", V.main_ref(self.root)).stdout.decode().strip()
+        """Send the lane back to rejoin main; False when main cannot be fetched."""
+        # Save a commit, never a moving branch name, for the next round: the
+        # remote's main as fetched now, which the lane's landing is judged on.
+        try:
+            main = fetched_main(self.root)
+        except MainFetchFailed as exc:
+            self.fetch_stopped(lane, str(exc))
+            return False
         self.withdraw_landing(state, failure)
         state.update(state="running", flags=["--rejoin-main", main])
         state.pop("input", None)
         state.pop("resume_kind", None)
         self.save(lane, state)
+        return True
+
+    def finished(self, lane):
+        """Finish a landing lane whose PR the owner merged on GitHub; True once closed.
+
+        Without a configured GitHub main, landing is the owner's own integrate.sh run.
+        """
+        import repo_policy
+        if not repo_policy.settings(self.root):
+            return False
+        result = self.call(["bash", self.root / "harness/farm/integrate.sh", lane, "--repo", self.root])
+        return result.returncode == 0
 
     def recheck(self, lane, state):
         """Recheck an idle landing lane; True means its driver must restart."""
         result = self.call(["bash", self.root / "harness/farm/integrate.sh", lane,
                             "--repo", self.root, "--check-only"])
+        if result.returncode == INTEGRATE_FETCH_FAILED:
+            self.fetch_stopped(lane, f"{result.stdout} {result.stderr}")
+            return False
         if result.returncode != 5:
             return False
-        self.rejoin(lane, state, f"Landing no longer combines with main: {result.stdout} {result.stderr}")
-        return True
+        return self.rejoin(lane, state, f"Landing no longer combines with main: {result.stdout} {result.stderr}")
 
     def drive_loop(self, lane, state):
         entry = next(r for r in self.registry() if r["lane"] == lane)
@@ -595,7 +654,7 @@ class Controller:
         if state["state"] == "waiting":
             item = next((i for i in V.input_records(self.root) if i.get("id") == state.get("input")), None)
             kind = self.resume_kind(state, item) if item else None
-            if not item or item.get("status") != "answered" or kind not in RESUMABLE:
+            if not item or item.get("status") != "answered":
                 return
             if kind == 12:
                 record = self.history(state)[-1]
@@ -625,9 +684,6 @@ class Controller:
             elif kind == "exhausted":
                 self.continue_lane(lane, state, self.history(state)[-1]["round"])
                 flags = []
-            elif kind == "landing":
-                # A plain pass finds the done round and prepares its landing again.
-                flags = []
             elif kind == "terminal":
                 # A stopped terminal round is followed by a plain next round.
                 # A LANDING its cleanup stop left pending holds the row out of
@@ -635,7 +691,7 @@ class Controller:
                 # judges and requests landing again.
                 self.withdraw_landing(state, f"Terminal stop answered in {item['id']}; the next round judges again.")
                 flags = []
-            else:
+            elif kind == 14:
                 if (self.directory / "answers" / f"{item['id']}.owner").exists():
                     # The owner's own words change the approach for every
                     # left_behind item; round.py marks them as the owner's.
@@ -650,6 +706,9 @@ class Controller:
                     if not brief.is_absolute():
                         brief = self.root / brief
                 flags = ["--approach-brief", str(brief)]
+            else:
+                # Any other answered stop resumes with a plain pass.
+                flags = []
             state.update(state="running", flags=flags)
             self.save(lane, state)
         if state["state"] != "running":
@@ -839,12 +898,12 @@ class Controller:
                 self.save(lane, state)
                 self.waiting(lane, state, 2, None, None, dict(code="controller-driver", message=str(exc)))
             finally:
-                detach(self.root)
+                detach(self.root, "run", *(["--skip", lane] if lane in self.fetch_stops else []))
 
     def answer_item(self, identity):
         item = next((i for i in V.input_records(self.root) if i.get("id") == identity), None)
-        if not item or item.get("type") != "ESCALATION":
-            raise ValueError("answer requires an ESCALATION item; LANDING uses the owner's existing input route")
+        if not item or item.get("type") not in ("ESCALATION", "LANDING"):
+            raise ValueError("answer requires an ESCALATION or LANDING item")
         if not session_matches(item):
             raise ValueError(f"escalation {identity} belongs to another session ({item['session']})")
         return item
@@ -913,8 +972,10 @@ class Controller:
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("run", "plan", "wait"):
+    for name in ("plan", "wait"):
         sub.add_parser(name)
+    sub.add_parser("run").add_argument("--skip", action="append", default=[], metavar="LANE",
+                                       help=argparse.SUPPRESS)
     sub.add_parser("drive").add_argument("lane")
     answer = sub.add_parser("answer")
     answer.add_argument("--id", required=True)
@@ -923,6 +984,8 @@ def main(argv=None):
     words.add_argument("--owner-words", help="the owner's own words, verbatim; sent marked as the owner's")
     args = parser.parse_args(argv)
     if args.command == "drive" and not LANE.fullmatch(args.lane):
+        parser.error("invalid lane name")
+    if args.command == "run" and not all(LANE.fullmatch(lane) for lane in args.skip):
         parser.error("invalid lane name")
     try:
         root = main_root(Path.cwd())
@@ -945,6 +1008,8 @@ def main(argv=None):
                               owner=args.text is None)
         elif args.command == "drive":
             controller.drive(args.lane)
+        elif args.command == "run":
+            controller.run(args.skip)
         else:
             getattr(controller, args.command)()
         return 0
