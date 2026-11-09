@@ -464,9 +464,9 @@ def build(project: Project, *, log=print, pages_only: bool = False) -> tuple[lis
     ctx = st.ctx(project, full=True)
     if not pages_only:
         drawio_figs.build(project, st.layouts, st.model, ctx.claims, log=log)
-        keys = list(dict.fromkeys(k for p in st.pages for k in compose.page_sources(p, ctx)))
-        build_sources.build(project, st.claims, keys, build_pages.shots(st.pages))
-        if project.config.get("features", {}).get("docs_index"):
-            build_docs.build(project, log=log)
+    keys = list(dict.fromkeys(k for p in st.pages for k in compose.page_sources(p, ctx)))
+    build_sources.build(project, st.claims, keys, build_pages.shots(st.pages))   # a page edit can cite a new source
+    if not pages_only and project.config.get("features", {}).get("docs_index"):
+        build_docs.build(project, log=log)
     build_pages.build(project, st.pages, ctx, log=log)
     return errs, warns

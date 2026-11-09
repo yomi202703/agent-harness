@@ -444,7 +444,7 @@ usage: explainer.py build [-h] [--pages-only]
 
 options:
   -h, --help    show this help message and exit
-  --pages-only  rewrite the pages only, keeping figures and sources
+  --pages-only  rewrite the pages and sources only, keeping figures
 ```
 
 ### `python3 "$HOME/harness/agent-harness/skills/explainer/scripts/explainer.py" cms --help`

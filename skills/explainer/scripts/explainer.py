@@ -240,7 +240,7 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("check", help="every check; exit 1 naming each failure")
     s.set_defaults(fn=cmd_check)
     s = sub.add_parser("build", help="check, then draw the figures and write the deck; nothing is written when check fails")
-    s.add_argument("--pages-only", action="store_true", help="rewrite the pages only, keeping figures and sources")
+    s.add_argument("--pages-only", action="store_true", help="rewrite the pages and sources only, keeping figures")
     s.set_defaults(fn=cmd_build)
     s = sub.add_parser("cms", help="serve the editor on 127.0.0.1: pages as articles, edited through the same checks")
     s.add_argument("--port", type=int, default=8820)
