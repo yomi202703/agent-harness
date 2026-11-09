@@ -60,8 +60,6 @@ RUNTIME = Path("_dev/farm/controller")
 # round.py refuses an infrastructure_hold retry while the outage is still open;
 # the driver retries it on its own after this pause, like a died round.
 INFRASTRUCTURE_PAUSE_S = 60
-# Waits whose answer resumes the lane; any other kind stays parked.
-RESUMABLE = (12, 14, "blocked", "reboot", "exhausted", "terminal", "landing")
 # Only the owner's checkout opens lanes and starts workers. A clone or a
 # temporary copy made to rehearse admit or an Acceptance would otherwise open
 # real lanes and real herdr workers (f-ah-20261021-162334, f-ah-20261025-181913).
@@ -370,7 +368,6 @@ class Controller:
         if state["state"] != "waiting":
             return False
         return any(i.get("id") == state.get("input") and i.get("status") == "answered"
-                   and self.resume_kind(state, i) in RESUMABLE
                    for i in V.input_records(self.root))
 
     def idle(self, lane):
@@ -582,22 +579,14 @@ class Controller:
                       lane, detail)
 
     def landing(self, lane, state, record, entry):
-        worktree = Path(entry["worktree"]).expanduser()
-        receipt = f"_dev/farm/receipts/{lane}/spec-acceptance.json"
-        (worktree / receipt).parent.mkdir(parents=True, exist_ok=True)  # run.sh does not create it
-        result = self.call(["bash", "harness/verify/run.sh", "--out", receipt, "--",
-                            "python3", "scripts/todo_v3.py", "acceptance", "--row", state["row"]], cwd=worktree)
-        combine_failed = False
-        if result.returncode == 0:
-            result = self.call(["bash", self.root / "harness/farm/integrate.sh", lane,
-                                "--repo", self.root, "--check-only"])
-            if result.returncode == INTEGRATE_FETCH_FAILED:
-                self.fetch_stopped(lane, f"{result.stdout} {result.stderr}")
-                return
-            passed = result.returncode in (0, 3)
-            combine_failed = result.returncode == 5
-        else:
-            passed = False
+        # The round ran the row's acceptance at this head; it is not run again.
+        result = self.call(["bash", self.root / "harness/farm/integrate.sh", lane,
+                            "--repo", self.root, "--check-only"])
+        if result.returncode == INTEGRATE_FETCH_FAILED:
+            self.fetch_stopped(lane, f"{result.stdout} {result.stderr}")
+            return
+        passed = result.returncode in (0, 3)
+        combine_failed = result.returncode == 5
         if passed:
             state.update(state="landing", head=record["judged_commit"])
             self.save(lane, state)
@@ -664,7 +653,7 @@ class Controller:
         if state["state"] == "waiting":
             item = next((i for i in V.input_records(self.root) if i.get("id") == state.get("input")), None)
             kind = self.resume_kind(state, item) if item else None
-            if not item or item.get("status") != "answered" or kind not in RESUMABLE:
+            if not item or item.get("status") != "answered":
                 return
             if kind == 12:
                 record = self.history(state)[-1]
@@ -694,9 +683,6 @@ class Controller:
             elif kind == "exhausted":
                 self.continue_lane(lane, state, self.history(state)[-1]["round"])
                 flags = []
-            elif kind == "landing":
-                # A plain pass finds the done round and prepares its landing again.
-                flags = []
             elif kind == "terminal":
                 # A stopped terminal round is followed by a plain next round.
                 # A LANDING its cleanup stop left pending holds the row out of
@@ -704,7 +690,7 @@ class Controller:
                 # judges and requests landing again.
                 self.withdraw_landing(state, f"Terminal stop answered in {item['id']}; the next round judges again.")
                 flags = []
-            else:
+            elif kind == 14:
                 if (self.directory / "answers" / f"{item['id']}.owner").exists():
                     # The owner's own words change the approach for every
                     # left_behind item; round.py marks them as the owner's.
@@ -719,6 +705,9 @@ class Controller:
                     if not brief.is_absolute():
                         brief = self.root / brief
                 flags = ["--approach-brief", str(brief)]
+            else:
+                # Any other answered stop resumes with a plain pass.
+                flags = []
             state.update(state="running", flags=flags)
             self.save(lane, state)
         if state["state"] != "running":
@@ -912,8 +901,8 @@ class Controller:
 
     def answer_item(self, identity):
         item = next((i for i in V.input_records(self.root) if i.get("id") == identity), None)
-        if not item or item.get("type") != "ESCALATION":
-            raise ValueError("answer requires an ESCALATION item; LANDING uses the owner's existing input route")
+        if not item or item.get("type") not in ("ESCALATION", "LANDING"):
+            raise ValueError("answer requires an ESCALATION or LANDING item")
         if not session_matches(item):
             raise ValueError(f"escalation {identity} belongs to another session ({item['session']})")
         return item

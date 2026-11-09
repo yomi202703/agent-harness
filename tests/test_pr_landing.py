@@ -241,7 +241,6 @@ def pr_env(repo, tmp_path, monkeypatch):
         return actual_load(name)
     monkeypatch.setattr(I, '_load', load)
     monkeypatch.setattr(I, 'gather_issues', lambda root, lane, main=None: ([], head))
-    monkeypatch.setattr(I, 'earlier_acceptance', lambda *a: [])
     tested = []
     def accept(root, commit, acceptance):
         tested.append(dict(commit=commit, base=git(root, 'rev-parse', commit+'^1'),

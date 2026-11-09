@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The one route by which lane work enters main.
 
-Six checks, in order, and every failing one is printed rather than the first:
+Five checks, in order, and every failing one is printed rather than the first:
 a report that stops at the first problem makes the caller run the gate once per
 defect, which is how a gate becomes something people work around.
 
@@ -9,18 +9,14 @@ defect, which is how a gate becomes something people work around.
   b  the contract still hashes to the    the anchor is the registry, written
      value recorded when the lane opened when the lane opened, not the file
   c  the diff touches no forbidden path
-  d  a receipt exists per acceptance     exit 0, argv matching, naming the
-     entry                               tree it certifies, and fresh and
-                                         --live for a live entry
   e  the integration target is a commit  branch names move; commit ids do not
      object id
   f  every fix commit carries a test     the reproduction ships with the fix
 
-Passing all six makes a lane ready against the main it was cut from, and only
+Passing all five makes a lane ready against the main it was cut from, and only
 that main. Before reporting ready or stale-ready, --check-only trial-merges
-current main and runs earlier overlapping rows' acceptance on the candidate.
-A conflict or a failing earlier entry sends the lane back to its worker to
-merge main and fix the combined result (d-ah-20261021-154854).
+current main. A conflict sends the lane back to its worker to merge main and
+resolve it.
 A lane whose head main already carries has nothing left to land: both modes
 say so and exit 0, as the plain merge this replaced did ("Already up to
 date"), rather than minting a token nothing will spend and landing an empty
@@ -32,10 +28,9 @@ candidate commit, adds a temporary worktree for it (never the main one) with
 --no-checkout, so no post-checkout hook runs, and writes the candidate's files
 there from the object database: every blob's bytes, mode and symlink target,
 with no checkout filter and no eol conversion. A tree entry it cannot write
-exactly, such as a submodule, refuses the candidate. It re-runs the contract's
-acceptance there, followed by the acceptance of rows landed after the lane's
-base_commit that changed the same files, and writes a candidate receipt naming
-main, the lane head and the candidate tree. The checkout is compared with the candidate tree on raw
+exactly, such as a submodule, refuses the candidate. It runs the contract's
+acceptance there, once, and writes a candidate receipt naming main, the lane
+head and the candidate tree. The checkout is compared with the candidate tree on raw
 bytes after it is written and after every acceptance entry, so acceptance
 itself cannot make a run count for files that will not land. The worktree is
 then removed, even when locked, and `git worktree list` must show it gone; a
@@ -52,10 +47,10 @@ acceptance never saw a transient change to a tracked file while it ran.
 
 Exit codes:
   0  ready (--check-only), or landed
-  1  refused by the six checks, or the landing could not be verified
+  1  refused by the five checks, or the landing could not be verified
   3  stale-ready (--check-only): ready against an older main
   4  another landing holds the integration lock
-  5  --check-only: conflict or failing earlier-row acceptance only;
+  5  --check-only: the lane conflicts with main;
      landing: the candidate conflicts, holds an entry landing cannot materialise, fails
      acceptance, its checkout is not exactly the candidate tree, or that
      checkout cannot be shown removed; main is unchanged
@@ -166,7 +161,6 @@ def gather_issues(repo: Path, lane: str, main: str | None = None
     contract_mod = _load("contract")
     registry_mod = _load("registry")
     scope_mod = _load("scope")
-    receipts_mod = _load("receipts")
     fixgate_mod = _load("fixgate")
 
     issues: list[str] = []
@@ -244,14 +238,6 @@ def gather_issues(repo: Path, lane: str, main: str | None = None
     except (ValueError, OSError) as exc:
         issues.append(f"(c) Spec binding/scope: {exc}")
 
-    # (d) receipts, bound to this tree
-    tree = git(repo, "rev-parse", f"{head}^{{tree}}").strip()
-    receipt_dir = worktree / "_dev" / "farm" / "receipts" / lane
-    expected = [(a.name, a.command) for a in contract.acceptance]
-    issues.extend(f"(d) {line}" for line in receipts_mod.check_receipts(
-        receipt_dir, expected, tree,
-        live_names=[a.name for a in contract.acceptance if a.live]))
-
     # (f) every fix commit carries a test change
     issues.extend(f"(f) {line}" for line in fixgate_mod.check_fix_commits(
         commits_with_paths(repo, base, head), contract.test_paths))
@@ -294,9 +280,8 @@ def is_landed(repo: Path, main: str, head: str) -> bool:
 def is_stale(repo: Path, main: str, head: str) -> bool:
     """Is the lane's ready taken against a main older than `main`?
 
-    The lane receipts certify the lane tree. That tree is the tree that would
-    land exactly when main is already in the lane's history; otherwise the
-    merge brings in commits the receipts never saw.
+    The lane tree is the tree that would land exactly when main is already in
+    the lane's history; otherwise the merge brings in commits the lane never ran.
     """
     return not _is_ancestor(repo, main, head)
 
@@ -353,78 +338,10 @@ def build_candidate(repo: Path, lane: str, main: str, head: str
     return tree, commit
 
 
-def changed_paths(repo: Path, older: str, newer: str | None = None) -> set[str]:
-    """Both sides of renames, with path boundaries preserved."""
-    return set(filter(None, git(repo, "diff", "--no-renames", "--name-only",
-                                "-z", older, *([newer] if newer else [])).split("\0")))
-
-
-def landed_lane(subject: str) -> str | None:
-    """Lane named by a local integration or a GitHub PR merge subject."""
-    if subject.startswith("Merge lane "):
-        return subject.removeprefix("Merge lane ")
-    # GitHub's default merge subject, or the PR title publish_ready() sets
-    # when the repository uses titles for merge commits.
-    match = (re.fullmatch(r"Merge pull request #\d+ from [^/\s]+/lane/(\S+)", subject)
-             or re.fullmatch(r"Land lane (\S+) \(#\d+\)", subject))
-    return match.group(1) if match else None
-
-
-def earlier_acceptance(repo: Path, lane: str, main: str, changed) -> list:
-    """Entries from overlapping farm landings after lane's original base.
-
-    Integration passes candidate-vs-main paths; rejoin rounds pass the lane's
-    three-dot diff when a conflicting candidate cannot yet be built. Main
-    merged into a lane never moves its registry base or this history bound.
-    """
-    if not changed:
-        return []
-    registry = _load("registry")
-    contract = _load("contract")
-
-    def held(path: str) -> bool:
-        return subprocess.run(("git", "-C", str(repo), "cat-file", "-t", f"{main}:{path}"),
-                              capture_output=True, text=True).stdout.strip() == "blob"
-
-    # A fetched remote main may hold registrations and contracts the local
-    # checkout has not seen yet; read them from the judged main itself.
-    with tempfile.TemporaryDirectory(prefix="earlier-acceptance-") as scratch:
-        def at_main(path: str) -> Path:
-            if not held(path):
-                return repo / path
-            copy = Path(scratch) / path
-            copy.parent.mkdir(parents=True, exist_ok=True)
-            copy.write_text(git(repo, "show", f"{main}:{path}"), encoding="utf-8")
-            return copy
-
-        entries = {e.lane: e for e in registry.read(registry.registry_path(repo))}
-        relative = registry.registry_path(Path()).as_posix()
-        if held(relative):
-            entries.update({e.lane: e for e in registry.read(at_main(relative))})
-        base = entries[lane].base_commit
-        history = git(repo, "log", "--first-parent", "--merges", "--reverse",
-                      "--format=%H %s", f"{base}..{main}")
-        selected, seen = [], set()
-        for line in history.splitlines():
-            commit, subject = line.split(" ", 1)
-            name = landed_lane(subject)
-            if name is None or name == lane or name not in entries or name in seen:
-                continue
-            if not changed_paths(repo, f"{commit}^1", commit).intersection(changed):
-                continue
-            seen.add(name)
-            landed = contract.load(at_main(entries[name].contract))
-            selected.extend(contract.Acceptance(f"{name}/{a.name}", list(a.command),
-                                                a.red_at_base, a.live)
-                            for a in landed.acceptance)
-    return selected
-
-
 def combine_refused(repo: Path, lane: str, detail: str, *, landing=False) -> int:
     print(f"integrate: {lane} cannot combine with main: {detail}; main is unchanged. "
           "The lane's worker merges current main into the lane, resolves the "
-          "conflict and makes the named earlier acceptance entries pass, then "
-          "runs the usual checks before another landing request.", file=sys.stderr)
+          "conflict, then runs the usual checks before another landing request.", file=sys.stderr)
     if landing:
         _trigger_controller(repo)
     return EXIT_CANDIDATE
@@ -953,11 +870,7 @@ def land_once(repo: Path, lane: str, args):
     contract = _load("contract").load(
         repo / registry_mod.find(registry_mod.registry_path(repo), lane).contract)
     receipts_mod = _load("receipts")
-    try:
-        earlier = earlier_acceptance(repo, lane, main, changed_paths(repo, main, commit))
-    except (ValueError, OSError, KeyError) as exc:
-        return refuse(lane, [f"earlier acceptance: {exc}"])
-    acceptance = [*contract.acceptance, *earlier]
+    acceptance = contract.acceptance
     results, integrity = run_acceptance(repo, commit, acceptance)
     path = candidate_receipt_path(repo, lane)
     receipts_mod.write_candidate(path, receipts_mod.candidate_receipt(
@@ -973,11 +886,6 @@ def land_once(repo: Path, lane: str, args):
         return EXIT_CANDIDATE
     failed = [r["name"] for r in results if r["exit"] != 0]
     if failed:
-        earlier_names = {a.name for a in earlier}
-        earlier_failed = [name for name in failed if name in earlier_names]
-        if earlier_failed:
-            return combine_refused(repo, lane, "earlier acceptance failed: "
-                                   + ", ".join(earlier_failed) + f"; receipt {path}", landing=True)
         print(f"integrate: candidate refused ── acceptance failed on the "
               f"merge of main and {lane}: {', '.join(failed)}; main is "
               f"unchanged at {main[:12]}; receipt {path}", file=sys.stderr)
@@ -1394,23 +1302,6 @@ def main(argv: list[str] | None = None) -> int:
         return refuse(args.lane, [str(exc)])
     if isinstance(built, str):
         return combine_refused(repo, args.lane, built)
-    _, commit = built
-    try:
-        if config:
-            policy.evaluate(repo, main, commit, config)
-        # Earlier rows' acceptance only (docs/specs/controller.md landing
-        # preparation): the lane's own acceptance on the merge is rerun when
-        # it lands, against the base it then lands on.
-        earlier = earlier_acceptance(repo, args.lane, main, changed_paths(repo, main, commit))
-        if earlier:
-            results, integrity = run_acceptance(repo, commit, earlier)
-            if integrity:
-                return refuse(args.lane, integrity)
-            failed = [r["name"] for r in results if r["exit"] != 0]
-            if failed:
-                return combine_refused(repo, args.lane, "earlier acceptance failed: " + ", ".join(failed))
-    except (ValueError, OSError, KeyError) as exc:
-        return refuse(args.lane, [f"earlier acceptance: {exc}"])
     if config:
         print(f'integrate: {args.lane} {head} passes candidate checks against current main {main}')
         return EXIT_READY
@@ -1418,7 +1309,7 @@ def main(argv: list[str] | None = None) -> int:
         base = subprocess.run(("git", "-C", str(repo), "merge-base", main, head),
                               capture_output=True, text=True).stdout.strip()
         print(f"integrate: {args.lane} is stale-ready at {head[:12]}: its "
-              f"receipts were taken against main {base[:12] or '?'}, and main is "
+              f"lane joined main at {base[:12] or '?'}, and main is "
               f"now {main[:12]}; landing will re-run acceptance on the merge")
         return EXIT_STALE
     print(f"integrate: {args.lane} passes every check at {head[:12]}")

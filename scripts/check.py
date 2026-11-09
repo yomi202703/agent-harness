@@ -91,7 +91,7 @@ def route_commands() -> list[list[str]]:
         [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"],
         # Added 2026-11-08: two misplaced ledger lines reached main because the
         # evidence checker was on no route.
-        [sys.executable, "scripts/check_test_evidence.py", "--static"],
+        [sys.executable, "scripts/check_test_evidence.py"],
         # Added 2026-10-02: d-ah-20261002-123208 measured the gap and
         # d-ah-20261002-133327 decided the shape. The route ran this
         # repository's own `tests/` and no skill's suite, so a change
