@@ -87,8 +87,8 @@ An enabled skill cannot require a disabled skill. Disable its consumers before
 turning off a dependency; no implicit cascade changes another skill's state.
 `harnessctl.py` is the public lifecycle manager. `skillctl.py` exposes
 read-only `inventory`, source `validate`, and `commands NAME --write` to refresh
-generated help in SKILL.md. The herdr-ops, investigate and adopt skills declare
-their caller entrypoints in `scripts/script_ownership.json` inside each skill.
+generated help in SKILL.md. The herdr-ops, investigate, adopt and explainer skills
+declare their caller entrypoints in `scripts/script_ownership.json` inside each skill.
 Validation rejects stale generated help and obsolete documentation. Its
 physical lifecycle primitives are internal.
 
