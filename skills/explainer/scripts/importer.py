@@ -238,8 +238,6 @@ class Import:
         for i, s in enumerate(y.get("sections", ()), 1):
             at = f"{pid} section {i}"
             fig = s.get("fig", "")
-            if fig not in model.views and fig.removeprefix("f_") in model.views:
-                fig = fig.removeprefix("f_")
             sec = {"q": s.get("q", ""), "short": s.get("short", ""), "fig": fig, "subs": []}
             if s.get("original"):
                 sec["original"] = True
