@@ -981,3 +981,113 @@ def test_new_session_id_in_the_same_process_ends_the_older_binding(engine):
     engine.register(dict(runtime='claude', session_id='before-clear', pane='pane-1', repository='/repo'), 12)
     assert engine.identify(12)['key'] == old
     assert engine.s['sessions'][new]['liveness'] == 'closed'
+
+
+def test_herdr_ops_start_path_stores_worker_run_and_origin(engine, tmp_path, monkeypatch):
+    # The real round.py spawn function runs the real spawn.py CLI; only herdr
+    # and the Supervisor's identity answer are stand-ins (item 3, start paths).
+    import socket
+    import threading
+    from types import SimpleNamespace
+    root, lane = tmp_path / 'repo', tmp_path / 'lane'
+    root.mkdir()
+    run = lambda *a, cwd=root: subprocess.run(['git', '-C', str(cwd), *a], check=True, capture_output=True)
+    run('init', '-b', 'main')
+    run('config', 'core.hooksPath', '/dev/null')
+    (root / 'seed').write_text('fixture')
+    run('add', '.')
+    run('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-m', 'Fixture')
+    run('worktree', 'add', '-b', 'lane/test', str(lane))
+    (lane / 'docs').mkdir()
+    (lane / 'docs/TODO.jsonl').write_text(json.dumps(dict(id='row', runtime='codex', session='origin')) + '\n')
+    fake = tmp_path / 'herdr'
+    fake.write_text('#!' + sys.executable + '''
+import json, sys
+args = sys.argv[1:]
+if args[:2] == ['tab', 'create']:
+    result = dict(tab=dict(tab_id='tab-1'), root_pane=dict(pane_id='pane-9'))
+else:
+    result = dict(process_info=dict(shell_pid=1, foreground_processes=[]))
+print(json.dumps(dict(result=result)))
+''')
+    fake.chmod(0o755)
+    state = tmp_path / 'sv'
+    state.mkdir()
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    with S.socket_directory(state):
+        server.bind('control.sock')
+    server.listen()
+    asked = []
+    def answer():
+        while True:
+            try:
+                connection, _ = server.accept()
+            except OSError:
+                return
+            with connection, connection.makefile('rb') as stream:
+                message = json.loads(stream.readline())
+                asked.append(message['op'])
+                reply = dict(ok=True, key='claude:starter') if message['op'] == 'controller_identity' else dict(ok=True)
+                connection.sendall((json.dumps(reply) + '\n').encode())
+    threading.Thread(target=answer, daemon=True).start()
+    for name, value in dict(HERDR_ENV='1', HERDR_WORKSPACE_ID='fixture-workspace', HERDR_BIN_PATH=str(fake),
+                            HERDR_OPS_RUNS_ROOT=str(tmp_path / 'runs'), AGENT_SUPERVISOR_STATE_DIR=str(state)).items():
+        monkeypatch.setenv(name, value)
+    path = ROOT / 'skills/herdr-ops/scripts'
+    monkeypatch.syspath_prepend(str(path))
+    spec = importlib.util.spec_from_file_location('start_path_round', path / 'round.py')
+    r = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, r)
+    spec.loader.exec_module(r)
+    ledger = tmp_path / 'run' / 'ledger.json'
+    ledger.parent.mkdir()
+    try:
+        result = r.spawn_worker(SimpleNamespace(worktree=str(lane), row='row'),
+                                dict(round=1, loop_round=1, writer=dict(kind='claude')), 'writer', 'worker-w', ledger)
+    finally:
+        server.close()
+    assert 'controller_identity' in asked
+    S.Resident(engine, dict(ledgers=[str(ledger)], run_roots=[], queues=[], file_notifications=False)).read_files()
+    work = engine.s['work'][result['attempt_id']]
+    assert work['kind'] == 'worker' and work['worker_id'] == work['name'] == 'worker-w'
+    assert work['run_id'] == json.loads(ledger.read_text())['run_id'] and work['row'] == 'row'
+    assert work['pane_id'] == 'pane-9' and work['ledger'] == str(ledger)
+    # The work's origin is the row's; the session that started the run is kept apart.
+    assert work['origin'] == 'codex:origin' and work['started_by'] == 'claude:starter'
+
+
+@pytest.mark.parametrize('case', ['nothing_sent', 'deferred', 'wake_fault'])
+def test_wait_shows_a_notice_no_attempt_presented(engine, tmp_path, case):
+    # controller.py wait uses the backup's delivery state (item 11): a wake
+    # that sent nothing, was deferred or was never seen presented nothing.
+    key = session(engine)
+    n = notice(engine, tmp_path, key)
+    if case == 'nothing_sent':
+        send(engine, key, 'nothing_sent')
+    elif case == 'deferred':
+        attempt = engine.reserve(key)
+        observe(engine, key, 'working')
+        assert not engine.dispatching(attempt['id'])
+    else:
+        attempt = send(engine, key)
+        for _ in range(61):
+            engine.test_clock.advance(1)
+            engine.tick()
+        assert attempt['phase'] == 'timed_out'
+    answer = engine.handle(dict(op='backup', repository=str(tmp_path / 'queue'), event_id='wait', fresh=True), 12)
+    assert answer.get('text') and n in answer['text'], answer
+
+
+def test_wait_does_not_repeat_a_notice_already_presented(engine, tmp_path):
+    def wait(event):
+        return engine.handle(dict(op='backup', repository=str(tmp_path / 'queue'), event_id=event, fresh=True), 12) or {}
+    key = session(engine)
+    notice(engine, tmp_path, key)
+    first = wait('first')
+    engine.handle(dict(op='printed', attempt=first['attempt']), 12)
+    assert not wait('after-print').get('text')
+    other = session(engine, 'codex', 'two', 20, 'pane-2')
+    notice(engine, tmp_path, other, identity='B')
+    send(engine, other)
+    observe(engine, other, 'working')
+    assert engine.reserve(other) is None
