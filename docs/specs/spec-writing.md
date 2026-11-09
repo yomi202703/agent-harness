@@ -86,6 +86,10 @@ match unless the exact path is such a creation declaration.
 Ownership is supplied in full before a lane opens. If a worker still needs an
 outside path, report it to the controller; correct the hand-off, rerun `admit`
 on the corrected spec to rewrite its Owned paths, and open a new lane. Do not extend the open lane's contract (d-ah-20261019-030409).
+A readmission that rewrites a Spec whose row an open lane holds closes that lane
+itself, on the owner's `/adopt`: its unlanded commits and uncommitted changes are
+discarded, a pending LANDING request naming the row is withdrawn, and the
+controller opens a fresh lane from main (`docs/specs/todo-v3.md` section 5.4).
 
 ## Owned paths
 
