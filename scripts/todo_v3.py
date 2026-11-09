@@ -1475,8 +1475,16 @@ def validate_lane(root: Path, lane: str, rows, specs):
             base = joined
     # --no-renames yields both sides of a rename, even with odd path bytes.
     paths = git(root, "diff", "--no-renames", "--name-only", "-z", f"{base}..{head}").stdout
+    # The lane's own contract and open record, which open_lane.py committed on
+    # the lane branch, are the farm's, not the worker's change; integrate.py
+    # judges them against the open commit (local-main-pr-only item 4).
+    home = records.main_checkout(root)
+    own = {entry.get("contract")}
+    opened = records.lane_open_record(home, lane)
+    if opened is not None:
+        own.add(opened.relative_to(home).as_posix())
     scope = farm_modules()[0]
-    for name in [p.decode() for p in paths.split(b"\0") if p]:
+    for name in [p.decode() for p in paths.split(b"\0") if p and p.decode() not in own]:
         if name in {item.path for item in lane_specs}:
             old = git(root, "show", f"{base}:{name}", check=False)
             new = git(root, "show", f"{head}:{name}", check=False)
