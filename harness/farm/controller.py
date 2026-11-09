@@ -69,8 +69,8 @@ FAILURE_WORKERS = 2
 # A listed record's id with the status it had when its worker Spec was
 # written; an id a premise or source merely quotes is not listed.
 FAILURE_LISTED_RE = re.compile(r"^[ \t]*- `(f-[a-z][a-z0-9]*-\d{8}-\d{3,})`(?: \((\w+)\))?", re.M)
-# The owner's adoption of every failure-group row, from Finished 6 of the
-# Spec that starts them; the row waits for the owner only at its merge.
+# The owner's standing words under which the controller adopts every
+# failure-group row (Finished 6); the row waits for the owner only at its merge.
 FAILURE_ADOPTION = ("docs/specs/failure-auto-resolve.md Finished 6: A worker is an ordinary lane: "
                     "its row is admitted, its worktree opened and its rounds run without waiting "
                     "for the owner. 2026-11-09: 「2 mainではなくworkerの方が良い。controllerが失敗ごとに"
@@ -492,8 +492,9 @@ class Controller:
         asked again on every later pass while it recurs unchanged."""
         if any(i.get("type") == "ESCALATION" and i.get("evidence") == shared(evidence)
                for i in V.input_records(self.root)):
-            return
+            return False
         self.escalate("", "", condition, decision, evidence)
+        return True
 
     def failure_workers(self):
         """Finished 5: one worker row per candidate same-failure group on
@@ -534,12 +535,16 @@ class Controller:
                 # A member already enforced when the Spec was written is no
                 # resolution of this worker's.
                 covered |= named
+        # A refused group whose question still waits on the owner is not tried again.
+        asked = {i["evidence"]["group"] for i in V.input_records(self.root)
+                 if i.get("type") == "ESCALATION" and i.get("status") == "pending"
+                 and isinstance(i.get("evidence"), dict) and "group" in i["evidence"]}
         for group in collect.candidate_groups(records, links):
             if busy >= FAILURE_WORKERS:
                 return
             targets = {i for i in group if by_id[i]["status"] == "recorded"}
             # One failure is never worked on by two fixes at once.
-            if targets & at_work or targets <= covered:
+            if targets & (at_work | asked) or targets <= covered:
                 continue
             text, first = failure_group_spec(group, by_id)
             path, n = FAILURE_SPEC.format(first), 1
@@ -548,13 +553,16 @@ class Controller:
                 path = FAILURE_SPEC.format(f"{first}-{n}")
             V.atomic_write(self.root / path, text)
             try:
-                row = V.admit(self.root, path, owner_words=FAILURE_ADOPTION,
+                row = V.admit(self.root, path, owner_words=FAILURE_ADOPTION, actor="controller",
                               why=f"Resolve failure group {first}", hold=True)
             except (V.V3Error, OSError, ValueError) as exc:
                 # A refused group must not keep the later groups from starting.
                 (self.root / path).unlink(missing_ok=True)
                 logging.exception("failure group %s not admitted", first)
-                self.escalate_once(["failure-workers", first, str(exc)], str(exc), {"refusal": str(exc), "group": first})
+                # A new question to the owner takes one of the two slots, so
+                # one pass asks about at most two refused groups.
+                busy += self.escalate_once(["failure-workers", first, str(exc)], str(exc),
+                                           {"refusal": str(exc), "group": first})
                 continue
             except BaseException:
                 (self.root / path).unlink(missing_ok=True)
