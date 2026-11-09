@@ -120,6 +120,7 @@ class Project:
         self.config = json.loads(path.read_text(encoding="utf-8"))
         self._text: dict = {}
         self.dry = False   # a configuration trial: checks keep no cache
+        self._held_back: dict | None = None   # sentence results of a write not yet known to land
         self._held = threading.local()
         self._thread_lock = threading.Lock()
 
@@ -180,6 +181,34 @@ class Project:
             finally:
                 self._held.depth = 0
                 fcntl.flock(fh, fcntl.LOCK_UN)
+
+    def keep_sentences(self, fresh: dict[str, dict]) -> None:
+        """Merge {key: {field: result}} into the sentence cache; a trial keeps nothing, a write holds it back."""
+        if not fresh or self.dry:
+            return
+        if self._held_back is not None:
+            for k, v in fresh.items():
+                self._held_back.setdefault(k, {}).update(v)
+            return
+        with self.lock():
+            try:
+                cache = json.loads(self.sentences_judged.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                cache = {}
+            for k, v in fresh.items():
+                cache.setdefault(k, {}).update(v)
+            write_atomic(self.sentences_judged, dump(cache))
+
+    def hold_back(self, write) -> list[str]:
+        """Run a write, holding its sentence results back; keep them only when it returns no failure."""
+        self._held_back = {}
+        try:
+            errs = write()
+        finally:
+            held, self._held_back = self._held_back, None
+        if not errs:
+            self.keep_sentences(held)
+        return errs
 
     def save_config(self, config: dict) -> list[str]:
         errs = config_errors(config)

@@ -255,13 +255,10 @@ def judge_sentences(project: Project, units: list[tuple[str, str, list[dict]]], 
     with ThreadPoolExecutor(max_workers=4) as ex:
         results = list(ex.map(one, todo.items()))
     done = [(k, w, v) for k, w, v, _ in results if v is not None]
-    with project.lock():
-        cache = read_cache(project.sentences_judged)
-        for k, w, v in done:
-            cache.setdefault(k, {})["judge"] = v
-            log(f"judged {w}: {'ok' if v['ok'] else 'states a fact its claims do not: ' + v['reason']}")
-        if done:
-            write_atomic(project.sentences_judged, dump(cache))
+    for k, w, v in done:
+        cache.setdefault(k, {})["judge"] = v
+        log(f"judged {w}: {'ok' if v['ok'] else 'states a fact its claims do not: ' + v['reason']}")
+    project.keep_sentences({k: {"judge": v} for k, _, v in done})
     failed = [why for *_, why in results if why]
     if failed:
         raise ProjectError("; ".join(failed))

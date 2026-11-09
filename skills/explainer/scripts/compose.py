@@ -175,12 +175,7 @@ def sentence_errors(project: Project, page: dict, ctx: Context) -> list[str]:
             got = {"nouns": nouns_key, "errors": mechanical(s, cs, ctx.nouns)}
             fresh[k] = got
         errs += [f"page {page['id']} {where}: {e}: {s[:40]}" for e in got["errors"]]
-    if fresh and not project.dry:   # a configuration trial keeps nothing
-        with project.lock():
-            cache = read_cache(project.sentences_judged)
-            for k, v in fresh.items():
-                cache.setdefault(k, {})["mech"] = v
-            write_atomic(project.sentences_judged, dump(cache))
+    project.keep_sentences({k: {"mech": v} for k, v in fresh.items()})
     return errs
 
 

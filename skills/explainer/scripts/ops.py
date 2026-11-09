@@ -112,9 +112,8 @@ def claim_replace(project: Project, cid: str, c: dict) -> list[str]:
                 errs += ledger.claim_errors(project, x, by_id, st.model)
         if not errs:
             ctx = compose.Context.build(project, claims, st.model, st.pages)
-            for p in st.pages:
-                if any(cid in ids for ids in refs(p)):
-                    errs += compose.page_errors(p, ctx)
+            errs = project.hold_back(lambda: [e for p in st.pages if any(cid in ids for ids in refs(p))
+                                              for e in compose.page_errors(p, ctx)])
         if not errs:
             ledger.write(project, claims)
         return errs
@@ -223,9 +222,7 @@ def page_write(project: Project, page: dict, *, new: bool | None, judged: bool =
         floor = given_ids(project)
         page = give_ids(page, others, floor)
         ctx = compose.Context.build(project, st.claims, st.model, others)
-        errs = compose.page_errors(page, ctx)
-        if not errs and judged:
-            errs = judge_page(project, page, ctx)
+        errs = project.hold_back(lambda: compose.page_errors(page, ctx) or (judged and judge_page(project, page, ctx)) or [])
         if not errs:
             compose.write_page(project, page)
             n = next_ids([*others, page], floor)
