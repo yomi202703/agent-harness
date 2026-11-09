@@ -66,6 +66,13 @@ def handler(start: Project):
             m = re.fullmatch(r"/api/page/([a-z][a-z0-9-]*)", self.path)
             if not m:
                 return self.json({"error": "not found"}, 404)
+            # Only the editor's own page may write: a JSON body cannot be sent cross-origin without a preflight,
+            # which this server never answers, and a browser names the sending page in Origin.
+            origin = self.headers.get("Origin")
+            own = {f"http://{h}:{self.server.server_port}" for h in ("127.0.0.1", "localhost")}
+            if (self.headers.get("Content-Type") or "").split(";")[0].strip() != "application/json" \
+                    or (origin is not None and origin not in own):
+                return self.json({"errors": ["only the editor page may save"], "built": False}, 403)
             try:
                 page = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             except ValueError as exc:
