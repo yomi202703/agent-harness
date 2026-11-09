@@ -66,6 +66,8 @@ INFRASTRUCTURE_PAUSE_S = 60
 FAILURE_SPEC = "docs/specs/failure-group-{}.md"
 FAILURE_SPEC_RE = re.compile(r"docs/specs/failure-group-(f-[a-z][a-z0-9]*-\d{8}-\d{3,})(?:-\d+)?\.md\Z")
 FAILURE_WORKERS = 2
+# Finished 1: only agent-harness's own records, whose namespace is `f-ah-`.
+FAILURE_NAMESPACE = "f-ah-"
 # A listed record's id with the status it had when its worker Spec was
 # written; an id a premise or source merely quotes is not listed.
 FAILURE_LISTED_RE = re.compile(r"^[ \t]*- `(f-[a-z][a-z0-9]*-\d{8}-\d{3,})`(?: \((\w+)\))?", re.M)
@@ -503,6 +505,9 @@ class Controller:
             return
         import collect
         records, links = collect.hub_records(self.root)
+        # Another repository's records are not handled (Finished 1).
+        if not any(r["id"].startswith(FAILURE_NAMESPACE) for r in records):
+            return
         by_id = {r["id"]: r for r in records}
         rows = V.rows_from(V.read_utf8(self.root / V.QUEUE))
         at_work, covered = set(), set()
