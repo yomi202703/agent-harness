@@ -331,6 +331,9 @@ class Supervisor:
         self.registry = Registry(directory)
         self.s = self.registry.state
         self.clock, self.processes = clock, processes
+        # One process table read off the event loop serves a whole pass, so
+        # the pass costs one outside call however many sessions it observes.
+        self.pass_table = None
         self.settings = DEFAULTS | (settings or {})
         self.generation = uuid.uuid4().hex
         self.last_tick = self.clock()
@@ -362,7 +365,7 @@ class Supervisor:
             self.s.setdefault('fault_history', []).append(dict(target=target, kind=kind, event='cleared', at=self.clock()))
 
     def identify(self, pid):
-        table = self.processes()
+        table = self.table()
         for process in ancestors(pid, table):
             candidates = [s for s in self.s['sessions'].values()
                 if s.get('pid') == process['pid'] and s.get('start') == process['start']
@@ -377,7 +380,7 @@ class Supervisor:
         if message.get('agent_id'):
             return {'ignored': 'subagent SessionStart'}
         key = session_key(message['runtime'], message['session_id'])
-        table = self.processes()
+        table = self.table()
         runtime = runtime_name(message['runtime'])
         process = next((p for p in ancestors(pid, table) if p.get('start') and
                         (p['name'] == runtime or p['name'].startswith(runtime + '-'))), None)
@@ -458,7 +461,7 @@ class Supervisor:
                        and s.get('runtime') == work.get('runtime') and s.get('identity') == 'confirmed']
             if len(matches) == 1:
                 candidate = matches[0]
-                table = self.processes()
+                table = self.table()
                 native = work.get('agent_session') or {}
                 explicit = (native.get('kind') == 'id' and native.get('source') == f'herdr:{candidate["runtime"]}'
                             and native.get('value') == candidate['native'])
@@ -487,6 +490,9 @@ class Supervisor:
         if attach:  # A batch attaches once: per record it is quadratic in work.
             self.attach_workers()
 
+    def table(self):
+        return self.pass_table if self.pass_table is not None else self.processes()
+
     def observe(self, key, facts):
         session = self.s['sessions'][key]
         # An unknown read between two waitings is the same waiting fetched
@@ -495,7 +501,7 @@ class Supervisor:
         if facts.get('binding') != session.get('binding'):
             self.fault(key, 'observation', 'older or unmatched binding generation')
             return
-        table = self.processes()
+        table = self.table()
         process = table.get(session.get('pid'))
         if session.get('pid') is None or session.get('start') is None:
             # No running instance was ever bound, so no end can be confirmed (item 4).
@@ -980,7 +986,7 @@ class Supervisor:
         # reaches that process before any registered session runtime.
         requests = self.s.get('controller_requests', {})
         if ticket in requests:
-            table = self.processes()
+            table = self.table()
             chain = list(ancestors(pid, table))
             serving = self.s.setdefault('controller_serving', {})
             if ticket not in serving and chain:
@@ -995,7 +1001,7 @@ class Supervisor:
         try:
             return self.identify(pid)['key']
         except ValueError:
-            table = self.processes()
+            table = self.table()
             for process in ancestors(pid, table):
                 for work in self.s['work'].values():
                     if (work.get('kind') == 'controller' and work.get('pid') == process['pid']
@@ -1017,7 +1023,7 @@ class Supervisor:
             return dict(ticket=token)
         if op == 'controller_child':
             origin = self.controller_identity(pid, message.get('ticket'))
-            table = self.processes()
+            table = self.table()
             child = table.get(message['pid'])
             if not child or not any(p['pid'] == pid for p in ancestors(child['pid'], table)):
                 raise ValueError('controller child is not a live descendant of the caller')
@@ -1219,6 +1225,17 @@ class Resident:
         self.files = None
         self.last_files = self.last_herdr = 0
         self.recovery_generation = uuid.uuid4().hex
+
+    async def hold_table(self):
+        """Read the process table in a thread for the await-free pass that follows;
+        release_table ends it. A failed read leaves each call to read its own."""
+        try:
+            self.engine.pass_table = await asyncio.to_thread(self.engine.processes)
+        except (OSError, ValueError, subprocess.SubprocessError):
+            self.engine.pass_table = None
+
+    def release_table(self):
+        self.engine.pass_table = None
 
     def queue_paths(self):
         return [Path(p) / 'docs/human-input.jsonl' for p in self.engine.s.get('queues', {})]
@@ -1473,6 +1490,7 @@ class Resident:
             observations = await self.snapshot()
             if not isinstance(observations, list):
                 raise ValueError('unexpected herdr snapshot')
+            await self.hold_table()
             seen = set()
             for facts in observations:
                 runtime, native = facts.get('runtime'), facts.get('native')
@@ -1490,7 +1508,7 @@ class Resident:
                     elif facts.get('ready'):
                         current = e.s['sessions'][key]
                         if (current.get('pid'), current.get('start')) != (facts.get('pid'), facts.get('start')):
-                            table = e.processes()
+                            table = e.table()
                             old_process = table.get(current.get('pid'))
                             if old_process and old_process.get('start') == current.get('start'):
                                 current.update(identity='ambiguous', response='unknown')
@@ -1532,6 +1550,8 @@ class Resident:
                 session.update(liveness='unknown', response='unknown')
             e.fault('herdr', 'watch', str(error))
             e.watching = False
+        finally:
+            self.release_table()
         e.registry.save()
 
     async def subscribe(self):
@@ -1552,7 +1572,11 @@ class Resident:
                 message = json.loads(line)
                 if message.get('error'):
                     raise ValueError(str(message['error']))
-                self.status_event(message)
+                await self.hold_table()
+                try:
+                    self.status_event(message)
+                finally:
+                    self.release_table()
                 # A status event also triggers a fresh structured read.
                 self.last_herdr = 0
                 self.changed.set()
@@ -1583,7 +1607,11 @@ class Resident:
         self.recovery_generation = uuid.uuid4().hex
         e.s.setdefault('recoveries', []).append(dict(generation=self.recovery_generation, at=e.clock()))
         # Resolve queue answers first, then subscribe before the fresh herdr read.
-        self.read_files()
+        await self.hold_table()
+        try:
+            self.read_files()
+        finally:
+            self.release_table()
         if self.subscription_task:
             self.subscription_task.cancel()
             await asyncio.gather(self.subscription_task, return_exceptions=True)
@@ -1601,7 +1629,12 @@ class Resident:
             pid = peer_pid(writer.get_extra_info('socket'))
             raw = await asyncio.wait_for(reader.readline(), 4)
             message = json.loads(raw)
-            result = self.engine.handle(message, pid)
+            # The caller waits for this reply, so its chain is in the table.
+            await self.hold_table()
+            try:
+                result = self.engine.handle(message, pid)
+            finally:
+                self.release_table()
             response = dict(ok=True, **result)
             if message.get('op') not in {'audit', 'identity', 'whoami', 'controller_identity'}:
                 self.changed.set()
@@ -1671,7 +1704,11 @@ class Resident:
                 changed = self.changed.is_set()
                 self.changed.clear()
                 if changed or now - self.last_files >= e.settings['reconcile_seconds']:
-                    self.read_files()
+                    await self.hold_table()
+                    try:
+                        self.read_files()
+                    finally:
+                        self.release_table()
                     self.last_files = now
                 if now - self.last_herdr >= e.settings['herdr_seconds']:
                     await self.fetch()
