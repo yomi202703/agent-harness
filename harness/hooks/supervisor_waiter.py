@@ -6,11 +6,10 @@ import sys
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from harness.supervisor.supervisor import (addressed_path, private_directory, session_key, state_directory,
-                                           take_waiter_lock)
 
 
 def wait(directory, key):
+    from harness.supervisor.supervisor import addressed_path, private_directory, take_waiter_lock
     path = addressed_path(directory, key, '.notice')
     private_directory(path.parent)
     with addressed_path(directory, key, '.lock').open('a') as lock:
@@ -30,12 +29,14 @@ def wait(directory, key):
 
 def main():
     try:
+        # Imported inside the guard: a broken Supervisor never breaks the session.
+        from harness.supervisor.supervisor import session_key, state_directory
         payload = json.load(sys.stdin)
         if payload.get('agent_id'):
             return 0
         return wait(state_directory(), session_key('claude', payload['session_id']))
-    except (OSError, ValueError, KeyError):
-        return 0
+    except Exception:
+        return 0  # Fail open: the session goes on without a waiter.
 
 
 if __name__ == '__main__':
