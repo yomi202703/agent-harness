@@ -53,6 +53,7 @@
       "additionalProperties": false,
       "properties": {
         "open_questions": {"type": "string", "description": "project JSON: {key: {label, state, date, open}}"},
+        "open_question_colours": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^#[0-9A-Fa-f]{3,8}$"}, "description": "the status dot colour of each open-question state"},
         "sheets": {"type": "string", "description": "project JSON: {id: {label, html}}, written by a project hook"},
         "shots": {"type": "boolean"},
         "docs_index": {"type": "array", "items": {"type": "string"}, "description": "directories under source_root listed by the original-documents index"}

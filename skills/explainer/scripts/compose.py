@@ -400,7 +400,9 @@ def render_sub(h: dict, s: dict, ctx: Context) -> str:
 
 def render(page: dict, ctx: Context) -> str:
     out = []
-    qa = read_feature(ctx.project, "open_questions") if "open_questions" in ctx.project.config.get("features", {}) else {}
+    feats = ctx.project.config.get("features", {})
+    qa = read_feature(ctx.project, "open_questions") if "open_questions" in feats else {}
+    colours = feats.get("open_question_colours", {})
     for s in page["sections"]:
         hl = sorted({a for h in s["subs"] for a in lit(h["claims"], ctx, s["fig"])})
         out += ["", f'    <h3 class="beat" id="{s["id"]}" data-short="{html.escape(s["short"])}" data-fig="{s["fig"]}" '
@@ -413,7 +415,9 @@ def render(page: dict, ctx: Context) -> str:
             out.append('    <div class="open-q"><p class="open-h">まだ答えのない問い</p><ul>')
             for o in s["open"]:
                 q = qa.get(o["qa"], {})
-                out.append(f'      <li>{inline(o["q"])} <span class="qa-st" data-qa="{html.escape(str(q.get("state", "")))}">'
+                colour = colours.get(str(q.get("state", "")))
+                style = f' style="--qa: {html.escape(colour)}"' if colour else ""
+                out.append(f'      <li>{inline(o["q"])} <span class="qa-st" data-qa="{html.escape(str(q.get("state", "")))}"{style}>'
                            f'{html.escape(str(q.get("label", o["qa"])))} {html.escape(str(q.get("date") or "")[5:10])}'
                            f'・{html.escape(str(q.get("state", "")))}</span></li>')
             out.append("    </ul></div>")

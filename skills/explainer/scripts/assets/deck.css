@@ -153,10 +153,7 @@ body.noh3 header.top nav.h3s { display: none; }
 .open-q ul { margin: 0; padding-left: 1.2em; }
 .open-q li { margin: 3px 0; font-size: 14px; line-height: 1.6; }
 .qa-st { margin: 0 0 4px; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
-.qa-st::after { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-left: 6px; background: #9aa3a0; }
-.qa-st[data-qa="回答あり"]::after { background: #1e7a3a; }
-.qa-st[data-qa="回答待ち"]::after, .qa-st[data-qa="回答欄が空"]::after { background: #c98a12; }
-.qa-st[data-qa="送る前"]::after { background: #fff; border: 1.5px solid #8a6d1f; }
+.qa-st::after { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-left: 6px; background: var(--qa, #9aa3a0); }
 .beat ul { margin: 2px 0 0; padding-left: 1.2em; }
 .beat li { margin: 2px 0; }
 .figcap { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); min-height: 1.2em; }
