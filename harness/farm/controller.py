@@ -12,7 +12,6 @@ import logging
 import os
 from pathlib import Path
 import re
-import shlex
 import subprocess
 import sys
 import time
@@ -345,15 +344,6 @@ class Controller:
                 raise
         return item
 
-    def start_check(self, row):
-        """Every row is judged by the common check (d-ah-20261108-054540);
-        a row starts only when its Spec reads and that check is at HEAD."""
-        acceptance = V.acceptance_command(self.root, row)
-        script = shlex.split(acceptance)[1]
-        if V.git(self.root, "cat-file", "-e", f"HEAD:{script}", check=False).returncode:
-            return dict(reason="missing-path", detail=dict(spec=row["spec"], acceptance=acceptance, missing=script))
-        return None
-
     def lane_name(self, row, used):
         stem = row["id"].rsplit("-", 1)[-1]
         number = 1
@@ -373,13 +363,9 @@ class Controller:
         for row in V.ready_rows(view.root):
             if not session_matches(row):
                 continue
-            failure = view.start_check(row)
-            if failure:
-                escalate.append(dict(row=row["id"], **failure))
-            else:
-                lane = self.lane_name(row, used)
-                used.add(lane)
-                start.append(dict(row=row["id"], lane=lane))
+            lane = self.lane_name(row, used)
+            used.add(lane)
+            start.append(dict(row=row["id"], lane=lane))
         return dict(start=start, escalate=escalate,
                     lanes=[dict(lane=l, state=s["state"]) for l, s in files],
                     unmanaged=[r["lane"] for r in registry
@@ -625,11 +611,6 @@ class Controller:
             if row is None:
                 break
             seen.add(row["id"])
-            failure = self.start_check(row)
-            if failure:
-                self.escalate(row["id"], "", [failure["reason"], failure["detail"].get("missing", "")],
-                              failure["reason"], failure["detail"])
-                continue
             used = self.used_lanes()
             lane = self.lane_name(row, used)
             state = dict(state="starting", row=row["id"])
@@ -738,11 +719,6 @@ class Controller:
             recipient = "session" if match and match[1].startswith("outside-owned") else "owner"
             condition = ["question", question.get("question_key", ""), text]
             resume_kind = "blocked" if record.get("stop_state") == "blocked" else 12
-        elif record and code == 14:
-            text = "left_behind: the session must change the approach"
-            evidence["left_behind_items"] = record.get("left_behind_items", [])
-            condition = ["left_behind", evidence["left_behind_items"]]
-            resume_kind = 14
         elif record and record.get("error", {}).get("code") == "reboot_recovery":
             text = record["error"]["message"]
             condition = ["reboot-recovery", record["round"]]
@@ -912,21 +888,6 @@ class Controller:
                 # judges and requests landing again.
                 self.withdraw_landing(state, f"Terminal stop answered in {item['id']}; the next round judges again.")
                 flags = []
-            elif kind == 14:
-                if (self.directory / "answers" / f"{item['id']}.owner").exists():
-                    # The owner's own words change the approach for every
-                    # left_behind item; round.py marks them as the owner's.
-                    record = self.history(state)[-1]
-                    items = record.get("left_behind_items") or item.get("evidence", {}).get("left_behind_items", [])
-                    brief = self.directory / "answers" / f"{item['id']}.brief.json"
-                    V.atomic_write(brief, json.dumps(
-                        [{"item_id": i["id"], "owner_words": self.words(item)} for i in items],
-                        ensure_ascii=False) + "\n")
-                else:
-                    brief = Path(self.words(item)).expanduser()
-                    if not brief.is_absolute():
-                        brief = self.root / brief
-                flags = ["--approach-brief", str(brief)]
             else:
                 # Any other answered stop resumes with a plain pass.
                 flags = []
@@ -946,18 +907,12 @@ class Controller:
             last = history[-1] if history else None
             inflight = state.get("inflight")
             if last and "exit_code" not in last:
-                # A lost resume or approach invocation is a lost controller,
+                # A lost resume invocation is a lost controller,
                 # too. round.py normalizes it before applying its retry budget.
                 flags = ["--retry"]
             recovered = (inflight and last and last["round"] == inflight["number"]
                          and isinstance(last.get("exit_code"), int)
                          and hashlib.sha256(json.dumps(last, sort_keys=True).encode()).hexdigest() != inflight["before"])
-            if (advance_terminal and not recovered and last and last.get("stop_state") == "terminal"
-                    and (last.get("escalation") or last.get("left_behind") is True and "open_items" not in last)):
-                # A left_behind judged before the terminal stop still needs
-                # an approach brief; round.py refuses a plain next round.
-                self.waiting(lane, state, 14, last, Path(state["round_dir"]) / f"round-{last['round']}.json", {})
-                return
             # Recover a driver that disappeared after round.py persisted its outcome.
             if not recovered and not advance_terminal and not flags and last and last.get("stage") != "complete":
                 if (last.get("stop_state") == "died" and last.get("retry_count", 0) == 0
@@ -973,14 +928,11 @@ class Controller:
                     self.waiting(lane, state, last["exit_code"], last,
                                  Path(state["round_dir"]) / f"round-{last['round']}.json", {})
                     return
-            if not recovered and not advance_terminal and not flags and last and last.get("exit_code") in (0, 14):
-                if last["exit_code"] == 0:
-                    self.landing(lane, state, last, entry)
-                    if state["state"] == "running" and "--rejoin-main" in state.get("flags", []):
-                        flags = state["flags"]  # sent back to rejoin main
-                        continue
-                else:
-                    self.waiting(lane, state, 14, last, Path(state["round_dir"]) / f"round-{last['round']}.json", {})
+            if not recovered and not advance_terminal and not flags and last and last.get("exit_code") == 0:
+                self.landing(lane, state, last, entry)
+                if state["state"] == "running" and "--rejoin-main" in state.get("flags", []):
+                    flags = state["flags"]  # sent back to rejoin main
+                    continue
                 return
             recovery = "--retry" in flags or "--resume" in flags
             number = inflight["number"] if recovered else ((last["round"] if recovery else last["round"] + 1) if last else 1)
@@ -1017,30 +969,18 @@ class Controller:
                     record = None
             except (OSError, ValueError):
                 record = None
-            launched, flags = flags, []
+            flags = []
             state["flags"] = []
             state.pop("resume_kind", None)
             advance_terminal = False
             state.pop("inflight", None)
             refusal = stdout.get("error", stdout)
-            if record is None and "--approach-brief" in launched and refusal.get("code") == "round_approach_brief":
-                # The left_behind still awaits a brief, so ask again on a new
-                # item that resumes it when answered.
-                answered = state["input"]
-                refused = self.escalate(
-                    state["row"], lane, ["approach-refused", answered, refusal.get("message", "")],
-                    f"round.py refused the approach brief: {refusal.get('message', '')}",
-                    dict(exit_code=result.returncode, answered=answered, refusal=stdout))
-                state.update(state="waiting", input=refused["id"], resume_kind=14)
-                self.save(lane, state)
-                return
             if record is None:
                 self.waiting(lane, state, result.returncode, None, path, stdout)
                 if last and last.get("stop_state") == "terminal":
                     # The stopped terminal round is still the last record, so
-                    # a refusal before the next one (a failed tab cleanup),
-                    # plain or with an approach brief, resumes the same way
-                    # once answered.
+                    # a refusal before the next one (a failed tab cleanup)
+                    # resumes the same way once answered.
                     state["resume_kind"] = "terminal"
                     self.save(lane, state)
                 return
