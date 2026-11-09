@@ -300,15 +300,21 @@ def spec_path(root, name):
     return path
 
 
+def current_spec(root, name):
+    """The current Spec, or an empty prepared file when the working tree has none."""
+    path = spec_path(root, name)
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise Refused("the investigation Spec must be a regular file")
+    return path.read_bytes() if path.exists() else b""
+
+
 def start_round(args, root, directory, previous, words, *, auto_round=0, launch=True):
     number = previous.get("round", 0) + 1
     spec = f"docs/specs/{args.name}.md"
     text = brief_text(words, earlier_questions(directory, number), spec,
                       earlier_findings(directory, number))
     files = visible_files(root)
-    path = spec_path(root, args.name)
-    # The current Spec, or an empty prepared file when the working tree has none.
-    files[spec] = path.read_bytes() if path.is_file() else b""
+    files[spec] = current_spec(root, args.name)
     commit = snapshot_commit(root, args.name, files, directory)
     round_directory = directory / f"round-{number}"
     round_directory.mkdir()
@@ -341,6 +347,7 @@ def brief(args, root):
     if directory.exists() or directory.is_symlink():
         raise Refused("investigation NAME already exists")
     # An existing Spec is refined under its own name (d-ah-20261105-124214).
+    current_spec(root, args.name)
     given = owner_words(args)
     words = owner_words_text("", given, 1)
     directory.mkdir(parents=True, exist_ok=False)
