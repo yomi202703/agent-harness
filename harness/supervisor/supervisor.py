@@ -415,16 +415,20 @@ class Supervisor:
         if prior.get('registered_at', 0) > stamp:
             return {'ignored': 'old registration'}
         current = dict(prior, key=key, runtime=runtime, native=message['session_id'])
+        refused = None
         if token:
             launch = self.s['launches'].get(token)
             if not launch or launch.get('session') or not process:
-                self.fault(key, 'registration', 'missing, foreign, reused or unverifiable launch token')
-                return {'ignored': 'invalid launch token'}
+                refused = 'missing, foreign, reused or unverifiable launch token'
             # A token is accepted only in the pane and runtime allocated by its start path.
-            if launch.get('pane') != message.get('pane') or launch.get('runtime') != runtime:
-                self.fault(key, 'registration', 'foreign launch token')
-                return {'ignored': 'foreign launch token'}
-            current['pending_token'] = token
+            elif launch.get('pane') != message.get('pane') or launch.get('runtime') != runtime:
+                refused = 'foreign launch token'
+            else:
+                current['pending_token'] = token
+        if refused:
+            # Only the join is refused: the session itself still registers, so a
+            # /clear in a launched pane that keeps the exported token rebinds (item 3).
+            self.fault(key, 'registration', refused)
         if process:
             old = table.get(prior.get('pid'))
             if old and old.get('start') == prior.get('start') and prior.get('pid') != process['pid']:
@@ -451,7 +455,10 @@ class Supervisor:
         self.s['sessions'][key] = current
         self.enroll(current.get('repository'))
         self.attach_workers()
-        return {'session': key, 'identity': current['identity']}
+        result = {'session': key, 'identity': current['identity']}
+        if refused:
+            result['token_refused'] = refused
+        return result
 
     def end_other_bindings(self, key, process):
         """A runtime process holds one session at a time: when it registers a

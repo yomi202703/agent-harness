@@ -474,13 +474,15 @@ def test_launch_tokens_join_only_their_verified_session(engine):
     engine.handle(dict(op='launch_target', token=token, target=dict(pane='new-pane', tab='tab')), 12)
     engine.test_table[30] = dict(pid=30, parent=1, start='new', name='claude')
     foreign = engine.register(dict(runtime='claude', session_id='new', token=token, pane='wrong'), 30)
-    assert 'ignored' in foreign and not engine.s['launches'][token].get('session')
+    assert foreign.get('token_refused') and not engine.s['launches'][token].get('session')
     joined = engine.register(dict(runtime='claude', session_id='new', token=token, pane='new-pane'), 30)
     assert joined['session'] == 'claude:new' and not engine.s['launches'][token].get('session')
     observe(engine, 'claude:new', 'idle')
     assert engine.s['sessions']['claude:new']['opener'] == opener
     reused = engine.register(dict(runtime='claude', session_id='foreign', token=token, pane='new-pane'), 30)
-    assert 'ignored' in reused and 'claude:foreign' not in engine.s['sessions']
+    # the session still registers; only the join of a reused token is refused
+    assert reused.get('token_refused') and engine.s['launches'][token]['session'] == 'claude:new'
+    assert not engine.s['sessions']['claude:foreign'].get('opener')
     missing = engine.handle(dict(op='launch', record={}), 12)['token']
     assert missing in S.audit_sections(engine.s, engine.directory)['incomplete_launches']
 
