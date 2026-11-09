@@ -13,6 +13,9 @@
       "additionalProperties": false,
       "properties": {
         "set": {"enum": ["business", "study"]},
+        "knowledge": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "knowledge files under source_root, added to the knowledge class"},
+        "official": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "path patterns of official documents, added to the official-doc class"},
+        "decision_tool": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "the argv prefix of the project's decision tool; a command source starting with it is a decision record"},
         "classes": {"type": "array", "items": {"$ref": "#/$defs/class"}}
       }
     },
@@ -104,7 +107,9 @@
       "properties": {
         "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
         "kinds": {"type": "array", "items": {"$ref": "#/$defs/kind"}},
-        "paths": {"type": "array", "items": {"type": "string"}}
+        "paths": {"type": "array", "items": {"type": "string"}},
+        "exclude": {"type": "array", "items": {"type": "string"}, "description": "path patterns this class never admits"},
+        "commands": {"type": "array", "items": {"type": "array", "minItems": 1, "items": {"type": "string"}}, "description": "argv prefixes of command sources this class admits"}
       }
     },
     "kind": {"enum": ["file", "output", "command", "pdf", "xlsx", "sent", "url", "book"]},

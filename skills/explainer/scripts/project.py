@@ -24,29 +24,37 @@ ASSETS = HERE / "assets"
 CONFIG = "explainer.json"
 STATE = ".explainer"   # the write lock and engine caches that are not judgments
 
+GIT_PATH = re.compile(r"^[\w./-]+:[^/]")   # <ref>:<path>, read with git show
 DEFAULTS = {"ledger": "claims.jsonl", "pages_dir": "pages", "layouts_dir": "figures", "out_dir": "build"}
 JUDGE_DEFAULTS = {"model": "claude-sonnet-5-5", "api_key_env": "ANTHROPIC_API_KEY", "max_tokens": 600}
 
-# The two supplied sets. A class admits a source when the source's kind is one of its kinds and the source's
-# path (the URL, the book title, the command line, or script@commit) matches one of its patterns.
+# The two supplied sets. A class admits a source when the source's kind is one of its kinds, the source's path (the
+# URL, the book title, the command line, or script@commit) matches one of its patterns and none of its excludes, or
+# a command source's argv starts with one of its command prefixes. `*` also matches `/`.
 CODE = ["*.py", "*.js", "*.ts", "*.tsx", "*.go", "*.rs", "*.java", "*.kt", "*.c", "*.h", "*.cc", "*.cpp", "*.sh",
         "*.rb", "*.swift", "*.sql", "*.toml", "*.yaml", "*.yml", "*.json", "Makefile", "Dockerfile", "*.dsl"]
+# Code kept under data/ is not an original; data formats (JSON, YAML, CSV) stay originals. A project excludes its
+# cloud read-outs by adding their paths to the class's exclude (evidence.classes).
+NOT_ORIGINAL = [p for p in CODE if p not in ("*.sql", "*.toml", "*.yaml", "*.yml", "*.json")]
 EVIDENCE_SETS = {
     "business": [
         {"name": "decision", "kinds": ["file", "command"], "paths": ["docs/decisions/*", "main:docs/decisions/*"]},
-        {"name": "received", "kinds": ["file", "pdf", "xlsx"], "paths": ["data/received/*"]},
-        {"name": "original", "kinds": ["file", "pdf", "xlsx"], "paths": ["data/*"]},
+        {"name": "received", "kinds": ["file", "pdf", "xlsx"], "paths": ["data/received/*"], "exclude": NOT_ORIGINAL},
+        {"name": "original", "kinds": ["file", "pdf", "xlsx"], "paths": ["data/*"], "exclude": NOT_ORIGINAL},
         {"name": "sent-deck", "kinds": ["sent"], "paths": ["*"]},
         {"name": "knowledge", "kinds": ["file"], "paths": []},
     ],
     "study": [
-        {"name": "official-doc", "kinds": ["url", "pdf", "file"], "paths": []},
+        {"name": "official-doc", "kinds": ["pdf", "file"], "paths": ["*.pdf"]},
         {"name": "book", "kinds": ["book"], "paths": ["*"]},
         {"name": "web-page", "kinds": ["url"], "paths": ["http://*", "https://*"]},
         {"name": "code", "kinds": ["file"], "paths": CODE},
         {"name": "command-output", "kinds": ["output"], "paths": ["*"]},
     ],
 }
+# Paths and commands a project names in its evidence entry, added to a class of the set.
+NAMED = {"knowledge": ("knowledge", "paths"), "official": ("official-doc", "paths"),
+         "decision_tool": ("decision", "commands")}
 
 
 class ProjectError(Exception):
@@ -177,15 +185,17 @@ class Project:
     # ---------- evidence classes
     def classes(self) -> list[dict]:
         ev = self.config.get("evidence", {})
-        out = [dict(c, kinds=list(c["kinds"]), paths=list(c["paths"])) for c in EVIDENCE_SETS.get(ev.get("set"), [])]
-        for c in ev.get("classes", []):
+        fields = ("kinds", "paths", "exclude", "commands")
+        out = [{"name": c["name"], **{f: list(c.get(f, [])) for f in fields}} for c in EVIDENCE_SETS.get(ev.get("set"), [])]
+        named = [{"name": NAMED[k][0], NAMED[k][1]: [ev[k]] if k == "decision_tool" else ev[k]} for k in NAMED if ev.get(k)]
+        for c in [*named, *ev.get("classes", [])]:
             same = next((o for o in out if o["name"] == c["name"]), None)
             if same is None:
-                out.append({"name": c["name"], "kinds": list(c.get("kinds", [])), "paths": list(c.get("paths", []))})
-            else:
-                same["kinds"] += [k for k in c.get("kinds", []) if k not in same["kinds"]]
-                same["paths"] += [p for p in c.get("paths", []) if p not in same["paths"]]
-        return [c for c in out if c["kinds"] and c["paths"]]
+                same = {"name": c["name"], **{f: [] for f in fields}}
+                out.append(same)
+            for f in fields:
+                same[f] += [x for x in c.get(f, []) if x not in same[f]]
+        return [c for c in out if c["kinds"] and (c["paths"] or c["commands"])]
 
     def sources(self) -> dict[str, dict]:
         return self.config.get("sources", {})
@@ -194,8 +204,14 @@ class Project:
         """The evidence class a registered source belongs to, derived from its kind and registered path."""
         s = self.sources()[key]
         where = source_path(s)
-        return next((c["name"] for c in self.classes()
-                     if s["kind"] in c["kinds"] and any(fnmatch.fnmatchcase(where, p) for p in c["paths"])), None)
+
+        def admits(c: dict) -> bool:
+            if s["kind"] not in c["kinds"] or any(fnmatch.fnmatchcase(where, p) for p in c["exclude"]):
+                return False
+            return (any(fnmatch.fnmatchcase(where, p) for p in c["paths"])
+                    or (s["kind"] == "command" and any(s["command"][:len(p)] == p for p in c["commands"])))
+
+        return next((c["name"] for c in self.classes() if admits(c)), None)
 
     # ---------- the text at a locator
     def located(self, loc: dict) -> tuple[str | None, str | None]:
@@ -240,7 +256,10 @@ class Project:
             return self._text[key]
         s = self.sources()[key]
         text = None
-        if s["kind"] in ("file", "output"):
+        if s["kind"] == "file" and GIT_PATH.match(s["path"]) and not (self.root / s["path"]).exists():
+            r = subprocess.run(["git", "show", s["path"]], cwd=self.root, capture_output=True, text=True)
+            text = r.stdout if r.returncode == 0 else None
+        elif s["kind"] in ("file", "output"):
             p = (self.dir if s["kind"] == "output" else self.root) / s["path"]
             if s["kind"] == "output":
                 try:
