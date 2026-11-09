@@ -35,7 +35,8 @@ CODE = ["*.py", "*.js", "*.ts", "*.tsx", "*.go", "*.rs", "*.java", "*.kt", "*.c"
         "*.rb", "*.swift", "*.sql", "*.toml", "*.yaml", "*.yml", "*.json", "Makefile", "Dockerfile", "*.dsl"]
 # Code kept under data/ is not an original. Received documents keep every data format; elsewhere under data/ a JSON
 # or YAML file is a machine read-out (a cloud or system dump), not an original. A project that holds an original in
-# that form names its path in a class of evidence.classes.
+# that form names its path in a class of evidence.classes. A read-out in any other form sits where the project
+# says: evidence.readouts names its path patterns, and a source matching one is evidence of no class.
 NOT_RECEIVED = [p for p in CODE if p not in ("*.sql", "*.toml", "*.yaml", "*.yml", "*.json")]
 NOT_ORIGINAL = [p for p in CODE if p not in ("*.sql", "*.toml")]
 EVIDENCE_SETS = {
@@ -198,6 +199,8 @@ class Project:
                 out.append(same)
             for f in fields:
                 same[f] += [x for x in c.get(f, []) if x not in same[f]]
+        for c in out:   # read-outs the project names are evidence of no class
+            c["exclude"] += [x for x in ev.get("readouts", []) if x not in c["exclude"]]
         return [c for c in out if c["kinds"] and (c["paths"] or c["commands"])]
 
     def sources(self) -> dict[str, dict]:
