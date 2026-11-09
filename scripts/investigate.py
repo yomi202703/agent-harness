@@ -831,10 +831,6 @@ def check_clone(clone, spec):
 
 
 def publish_spec(root, name, status, content):
-    import check_spec_tests
-    # A Spec names no test case (d-ah-20261108-054540).
-    if found := check_spec_tests.test_cases(content.decode("utf-8", errors="replace")):
-        raise Refused("the Spec carries test cases: " + "; ".join(found))
     destination = spec_path(root, name)
     destination.parent.mkdir(parents=True, exist_ok=True)
     temporary = None
