@@ -1750,9 +1750,11 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
         # with the one origin its fellow rows carry.
         origins = {(r.get("runtime") or "claude", r["session"])
                    for r in rows if r["id"] in identities and r.get("session")}
-        # Rows of different origins name no one origin: the request is written
-        # without one and listed by the audit command (agent-supervisor2 item 6).
-        if len(origins) == 1:
+        if len(origins) > 1:
+            # Every new request has its row's origin (agent-supervisor2 item 3):
+            # rows of different origins name none, so nothing is written.
+            raise V3Error("rows have different origin sessions; register one request per origin")
+        if origins:
             runtime, session = next(iter(origins))
             item.update(session=session, runtime=runtime)
         existing = next((r for r in records if r.get("id") == item["id"]), None)
