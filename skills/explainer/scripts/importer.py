@@ -140,6 +140,10 @@ def old_blocks(text: str):
     return [(k, v) for k, v, _ in out]
 
 
+def row_says(head: list[str], cells: list[str]) -> str:
+    return "、".join(f"{clean(h)}は{c}" for h, c in zip(head, cells) if c)
+
+
 class Import:
     def __init__(self, src: Path, dest: Path):
         self.src, self.dest, self.report = src, dest, []
@@ -252,7 +256,7 @@ class Import:
                     mark = re.fullmatch(r"(ok|ng|plan|na):(.*)", r[-1]) if r else None
                     cells = [clean(c) for c in r[:-1]] + ([clean(mark.group(2)) if mark else clean(r[-1])] if r else [])
                     keys = [k for c in r for _, k in CITE.findall(c)]
-                    says = "、".join(f"{clean(h)}は{c}" for h, c in zip(t["head"], cells) if c)
+                    says = row_says(t["head"], cells)
                     cid = self.claim(project, model, says, keys, s.get("hl", []), f"{at} table {ti} row {ri}")
                     if cid is None:
                         self.note("table-row", f"{at} table {ti} row {ri}", "left with no written claim", {"cells": cells})
@@ -268,20 +272,29 @@ class Import:
                 text = a.get("text", "")
                 ids = []
                 for kind, v in old_blocks(text):
-                    items = v if kind == "ul" else [v] if kind == "p" else []
-                    for line in items:
-                        line, *hyps = HYP.split(line)   # what follows [仮説](hyp) is a reading, never a fact claim
-                        for h in hyps:
-                            self.note("hypothesis", sat, "a hypothesis lacking from: add it with the fact claims it was inferred from",
-                                      {"says": clean(h)})
-                        if not clean(line.removeprefix("- ")):
-                            continue
-                        if NOSRC.search(line):
-                            self.note("claim", sat, "a fact lacking evidence", {"says": clean(line)})
-                        keys = [k for _, k in CITE.findall(line)]
-                        cid = self.claim(project, model, clean(line.removeprefix("- ")), keys, a.get("hl", []), sat)
-                        if cid:
-                            ids.append(cid)
+                    if kind == "table":   # each cited row of a table in the text is a claim too
+                        for ri, r in enumerate(v["rows"], 1):
+                            keys = [k for c in r for _, k in CITE.findall(c)]
+                            cells = [clean(c) for c in r]
+                            cid = self.claim(project, model, row_says(v["head"], cells), keys, a.get("hl", []),
+                                             f"{sat} table row {ri}")
+                            if cid:
+                                ids.append(cid)
+                            else:
+                                self.note("table-row", f"{sat} table row {ri}", "left with no written claim", {"cells": cells})
+                        continue
+                    line, *hyps = HYP.split(v)   # what follows [仮説](hyp) is a reading, never a fact claim
+                    for h in hyps:
+                        self.note("hypothesis", sat, "a hypothesis lacking from: add it with the fact claims it was inferred from",
+                                  {"says": clean(h)})
+                    if not clean(line.removeprefix("- ")):
+                        continue
+                    if NOSRC.search(line):
+                        self.note("claim", sat, "a fact lacking evidence", {"says": clean(line)})
+                    keys = [k for _, k in CITE.findall(line)]
+                    cid = self.claim(project, model, clean(line.removeprefix("- ")), keys, a.get("hl", []), sat)
+                    if cid:
+                        ids.append(cid)
                 sub = {"h": clean(a.get("h", "")), "claims": list(dict.fromkeys(ids)),
                        "text": "\n".join(clean(x) for x in text.splitlines())}
                 if a.get("shots"):
