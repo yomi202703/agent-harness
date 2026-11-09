@@ -2348,7 +2348,6 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                                     withdrawn=f"readmission of {path} as {existing['id']} closed lane "
                                               f"{names}: " + " ".join(why.split()))
                         withdrawn.append(item)
-            if closing:
                 # withdraw-input's rule, unchanged, for every row the requests name.
                 reopened = reopen_unwaited(rows, records, withdrawn)
                 # An IRREVERSIBLE or RECURRENCE request only the owner closes still holds it.
