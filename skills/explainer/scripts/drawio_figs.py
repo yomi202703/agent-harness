@@ -207,24 +207,6 @@ def draw(lay: dict, model, claims: dict[str, dict]) -> Fig:
     return f
 
 
-KEYLIKE = re.compile(r"AKIA[0-9A-Z]{16}")
-
-
-def mark_base64_fp(svg: Path) -> None:
-    """A leak check reads a run of base64 in an embedded image as a cloud key; when every such run lies inside a
-    data: URI on the file's last line, end it with leak-ok. A run elsewhere stops the build."""
-    lines = svg.read_text(encoding="utf-8").split("\n")
-    for i, line in enumerate(lines):
-        hits = list(KEYLIKE.finditer(line))
-        if not hits:
-            continue
-        uris = [(m.start(), m.end()) for m in re.finditer(r"data:[\w/+.-]+;base64,[A-Za-z0-9+/=]+", line)]
-        if not all(any(a <= h.start() and h.end() <= b for a, b in uris) for h in hits) or not line.endswith("</svg>"):
-            raise SystemExit(f"{svg}: line {i + 1} has a key-like run outside an embedded image")
-        lines[i] = line + "<!-- base64 of an embedded image, not a key: leak-ok -->"
-    svg.write_text("\n".join(lines), encoding="utf-8")
-
-
 def build(project: Project, layouts: dict[str, dict], model, claims: dict[str, dict], *, log=print) -> None:
     """Every layout as build/fig/<id>.svg and build/figs.js; a figure whose draw.io source is unchanged is kept."""
     out = project.inside(project.path("out_dir") / "fig")
@@ -239,7 +221,6 @@ def build(project: Project, layouts: dict[str, dict], model, claims: dict[str, d
             r = subprocess.run(["drawio", "-x", "-f", "svg", "-b", "10", "-o", str(svg), str(src)], capture_output=True, text=True)
             if r.returncode or not svg.exists():
                 raise SystemExit(f"{fid}: drawio export failed: {(r.stderr or r.stdout).strip()[-300:]}")
-            mark_base64_fp(svg)
             write_atomic(meta, dump(f.regions(svg)))
             log(f"drew {fid}")
         spec = {"img": f"fig/{fid}.svg", "label": lay["label"], "parts": json.loads(meta.read_text(encoding="utf-8")),
