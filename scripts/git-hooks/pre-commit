@@ -1,17 +1,14 @@
 #!/bin/sh
-# agent-harness pre-commit: seven gates at the commit boundary.
+# agent-harness pre-commit: the gates at the commit boundary.
 #   1. leak-check  ── delegate to the leak-check skill's hook (staged PII/secret/real-data scan).
 #   2. render gate ── reject a commit whose rendered output is stale, so a stale
 #      harness/agents/codex/*.toml (or any rendered surface) never enters history.
 #      Previously the staleness check ran only at `harnessctl install`; a commit
 #      could carry stale rendered output that a second machine / the opencode
 #      surface / a parallel ~/.claude session would then read.
-#   3. decisions gate ── validate the ledger when the commit touches it, and
-#      refuse a staged rewrite of a record that already exists. Concurrent
-#      sessions in one working tree collide on hand-picked ids and the losing
-#      record is overwritten in place; an append-only ledger cannot notice
-#      that by itself, so the index is read at the boundary where the loss is
-#      still visible.
+#   3. always-loaded, roles and skills gates for agent-harness's own surfaces.
+#   Records (TODO, decisions, failures) are checked by the tool that writes
+#   them, not by every commit.
 # Adopted from folke/zaly's CI "Check generated artifacts" gate (ci.yml): run the
 # real generator's check at the commit/PR boundary, not only at apply time.
 # Wire once per machine: git config core.hooksPath scripts/git-hooks
@@ -31,8 +28,7 @@ quiet() {
   return "$_rc"
 }
 
-# Shared repository policy includes the staged leak/decision/failure checks;
-# repo_policy.py runs check_decision_records.py and check_failure_records.py.
+# Shared repository policy: the staged leak scan.
 install="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
 python3 "$install/scripts/repo_policy.py" pre-commit "$@"
 # The remaining validators belong to agent-harness itself. A configured test
@@ -59,21 +55,6 @@ if ! quiet python3 "$top/scripts/check_always_loaded.py" "$top/harness/global/CL
   echo ""
   echo "always-loaded: validation failed ── the commit was blocked."
   echo "  run 'python3 scripts/check_always_loaded.py harness/global/CLAUDE.md', fix the reported violations, then re-commit."
-  echo "  emergency bypass: git commit --no-verify"
-  exit 1
-fi
-
-# 5. todo gate (unconditional, fail-closed)
-if [ ! -f "$top/scripts/check_todo.py" ]; then
-  echo "todo: scripts/check_todo.py not found ── the commit was blocked."
-  echo "  restore the validator and run 'python3 scripts/check_todo.py docs/TODO.jsonl', then re-commit."
-  echo "  emergency bypass: git commit --no-verify"
-  exit 1
-fi
-if ! quiet python3 "$top/scripts/check_todo.py" "$top/docs/TODO.jsonl"; then
-  echo ""
-  echo "todo: validation failed ── the commit was blocked."
-  echo "  run 'python3 scripts/check_todo.py docs/TODO.jsonl', fix the reported violations, then re-commit."
   echo "  emergency bypass: git commit --no-verify"
   exit 1
 fi

@@ -946,13 +946,6 @@ def land_once(repo: Path, lane: str, args):
     if isinstance(built, str):
         return combine_refused(repo, lane, built, landing=True)
     tree, commit = built
-    try:
-        policy = repo_policy()
-        config = policy.settings(repo)
-        if config:
-            policy.evaluate(repo, main, commit, config)
-    except ValueError as exc:
-        return refuse(lane, [str(exc)])
     print(f"integrate: candidate {commit[:12]} (tree {tree[:12]}) = main "
           f"{main[:12]} + {lane} {head[:12]}", flush=True)
 

@@ -68,8 +68,8 @@ def repo(tmp_path):
     git(root, 'config', 'core.hooksPath', '/dev/null')
     write(root, '.gitignore', '_dev/farm/\n')
     write(root, P.CONFIG, (ROOT / P.CONFIG).read_bytes())
-    write(root, P.HUMAN, lines(human(), human('two')))
-    write(root, P.DONE, lines(done()))
+    write(root, 'docs/human-input.jsonl', lines(human(), human('two')))
+    write(root, 'docs/TODO.done.jsonl', lines(done()))
     commit(root)
     return root
 
@@ -80,10 +80,6 @@ def stage(root, path, content):
     else:
         write(root, path, content)
     git(root, 'add', '-A')
-
-
-def evaluate(root):
-    return P.staged(root, P.settings(root, required=True))
 
 
 def failure():
@@ -227,7 +223,7 @@ def pr_env(repo, tmp_path, monkeypatch):
     monkeypatch.setenv('FAKE_GH_STATE', str(state_path))
     item = {**human(), 'decision': f'Land PR #42 lane demo at {head}', 'evidence': [head],
             'status': 'answered', 'answer': '取り込み'}
-    stage(repo, P.HUMAN, lines(item, human('two')))
+    stage(repo, 'docs/human-input.jsonl', lines(item, human('two')))
     answer_commit = commit(repo, 'Record LANDING answer')
     # The real registry/acceptance functions have their own scratch-repo tests;
     # keep the PR tests focused on remote state and real object comparisons.
@@ -367,17 +363,3 @@ def test_hooks_let_git_create_a_repository(tmp_path, hook_set):
     run(tmp_path, 'git', '-c', f'core.hooksPath={hooks}', 'init', '-q', str(tmp_path / 'new'))
     run(tmp_path, 'git', '-c', f'core.hooksPath={hooks}', 'clone', '-q', str(tmp_path / 'new'),
         str(tmp_path / 'copy'))
-
-
-def test_numeric_claim_guard_reads_the_staged_unit_not_a_working_tree_repair(repo):
-    unit = (ROOT / 'docs/decisions/units/d-ah-20261028-172119.md').read_text()
-    stage(repo, 'docs/decisions/units/d-ah-20261028-172119.md', unit)
-    stage(repo, 'docs/decisions/relations/README.md', 'Relations\n')
-    commit(repo)
-    path = 'docs/decisions/units/d-ah-20261028-999999.md'
-    good = unit.replace('d-ah-20261028-172119', 'd-ah-20261028-999999')
-    stage(repo, path, good.replace('The owner changes the adopted purpose or requirements.',
-                                   'The owner changes it after 45 ms latency.'))
-    write(repo, path, good)
-    with pytest.raises(P.PolicyError, match='numeric claim'):
-        evaluate(repo)
