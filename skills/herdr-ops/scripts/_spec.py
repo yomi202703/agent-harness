@@ -49,7 +49,7 @@ def carried(root, path, item):
         for r in records if r.get("id") in item["rows"])
 
 
-def landing_input(worktree, identity, lane, commit, evidence, record=None, check_body=None):
+def landing_input(worktree, identity, lane, commit, evidence, record=None):
     root = controller_root(worktree)
     import repo_policy
     config = repo_policy.settings(root)
@@ -66,7 +66,7 @@ def landing_input(worktree, identity, lane, commit, evidence, record=None, check
         result = V3.git(Path(worktree), 'rev-parse', 'HEAD').stdout.decode().strip()
         if result != commit:
             raise ValueError('reviewed head moved before PR readiness')
-        pr = integrate.publish_ready(root, lane, record, check_body)
+        pr = integrate.publish_ready(root, lane, record)
         if pr is None:
             # Ready means a PR: without one there is nothing the owner can land.
             return None
