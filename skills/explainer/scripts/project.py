@@ -205,6 +205,16 @@ class Project:
             c["exclude"] += [x for x in ev.get("readouts", []) if x not in c["exclude"]]
         return [c for c in out if c["kinds"] and (c["paths"] or c["commands"])]
 
+    def engine_written(self, path: Path) -> bool:
+        """Whether path is a project file agents write: configuration, ledger, judgments, pages, layouts, build
+        output, engine state, import reports, and the model files with their exported workspace JSON."""
+        path = path.resolve()
+        files = {self.dir / CONFIG, self.ledger, self.judged, self.sentences_judged,
+                 *(f for m in self.models() for f in (m, m.with_suffix(".json")))}
+        dirs = [self.dir / STATE, *(self.path(k) for k in ("pages_dir", "layouts_dir", "out_dir"))]
+        return (path in files or any(d == path or d in path.parents for d in dirs)
+                or (path.parent == self.dir and fnmatch.fnmatchcase(path.name, "import-report-*.json")))
+
     def sources(self) -> dict[str, dict]:
         return self.config.get("sources", {})
 
@@ -212,6 +222,8 @@ class Project:
         """The evidence class a registered source belongs to, derived from its kind and registered path."""
         s = self.sources()[key]
         where = source_path(s)
+        if "path" in s and self.engine_written(self.root / s["path"]):
+            return None   # what agents wrote through the engine is no evidence of itself
 
         def admits(c: dict) -> bool:
             if s["kind"] not in c["kinds"] or any(fnmatch.fnmatchcase(where, p) for p in c["exclude"]):
