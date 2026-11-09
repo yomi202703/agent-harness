@@ -1338,8 +1338,9 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
 
     It is built in a temporary detached checkout of the judged head, which is
     removed afterwards, so neither the main checkout nor the lane's worktree
-    changes. GitHub main's records that the judged head lacks are put there
-    for `preflight` to judge the outcome against, and left out of the commit.
+    changes. GitHub main's records, and the Specs their rows name, that the
+    judged head lacks are put there for `preflight` to judge the outcome
+    against, and left out of the commit.
     The repository's common check runs at the record commit; when it fails,
     a ValueError names it and nothing is pushed.
     """
@@ -1352,7 +1353,8 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
     git(repo, "worktree", "add", "--detach", "-q", str(tree), head)
     try:
         overlay = [p for p in git(repo, "diff", "--name-only", "-z", "--diff-filter=A", head, remote,
-                                  "--", *records.ALL_DIRS).split("\0") if p and not (tree / p).exists()]
+                                  "--", *records.ALL_DIRS, "docs/specs").split("\0")
+                   if p and not (tree / p).exists()]
         for path in overlay:
             (tree / path).parent.mkdir(parents=True, exist_ok=True)
             (tree / path).write_bytes(subprocess.run(("git", "-C", str(repo), "show", f"{remote}:{path}"),
