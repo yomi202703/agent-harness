@@ -46,7 +46,9 @@ EVIDENCE_SETS = {
         {"name": "knowledge", "kinds": ["file"], "paths": []},
     ],
     "study": [
-        {"name": "official-doc", "kinds": ["pdf", "file"], "paths": []},   # only what evidence.official names
+        # A PDF is an official document; any other file is one only where evidence.official names it, since a text
+        # file may hold an explanation an AI wrote.
+        {"name": "official-doc", "kinds": ["pdf", "file"], "paths": ["*.pdf"]},
         {"name": "book", "kinds": ["book"], "paths": ["*"]},
         {"name": "web-page", "kinds": ["url"], "paths": ["http://*", "https://*"]},
         {"name": "code", "kinds": ["file"], "paths": CODE},
@@ -232,7 +234,7 @@ class Project:
         kind = s["kind"]
         place = {k for k in loc if k != "source"}
         want = {"file": [{"lines"}, {"heading"}], "output": [{"lines"}], "command": [{"lines"}, {"heading"}],
-                "pdf": [{"page"}], "sent": [{"page"}], "xlsx": [{"sheet"}, {"sheet", "range"}], "url": [{"heading"}],
+                "pdf": [{"page"}], "sent": [{"page"}], "xlsx": [{"sheet", "range"}], "url": [{"heading"}],
                 "book": [{"page", "excerpt"}]}[kind]
         if place not in want:
             return None, f"a {kind} source {key} is located by {' or '.join('+'.join(sorted(w)) for w in want)}, not {'+'.join(sorted(place)) or 'nothing'}"
@@ -247,7 +249,7 @@ class Project:
                 pdf = self.root / s["path"] if kind == "pdf" else self.sent_pdf(s)
                 return pdf_page(pdf, loc["page"])
             if kind == "xlsx":
-                return xlsx_range(self.root / s["path"], loc["sheet"], loc.get("range"))
+                return xlsx_range(self.root / s["path"], loc["sheet"], loc["range"])
             lines = self.source_lines(key)
             if lines is None:
                 return None, f"source {key}: {source_path(s)} is not readable"
