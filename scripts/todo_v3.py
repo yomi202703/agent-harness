@@ -1848,6 +1848,8 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
             return existing
         if existing is not None and existing.get("status") != "pending":
             raise V3Error(f"input {existing['id']} is retained as {existing.get('status')}; create a new request")
+        if existing is not None:
+            item = existing
         # Re-registering this same pending request is a retry, not a duplicate.
         duplicates = [r["id"] for r in records
                       if r.get("status") == "pending" and r.get("type") == kind and r is not existing
@@ -1857,6 +1859,7 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
                       else "only the owner closes it, through resolve-input")
             raise V3Error(f"pending {kind} input already exists for these rows: {', '.join(duplicates)}; {remedy}")
         if existing is None:
+            item["created_at"] = datetime.now().astimezone().isoformat()
             records.append(item)
             atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
         for row in rows:
