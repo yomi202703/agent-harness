@@ -18,8 +18,9 @@ STATIC = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".
           ".svg": "image/svg+xml", ".json": "application/json"}
 
 
-def handler(project: Project):
+def handler(start: Project):
     class Handler(BaseHTTPRequestHandler):
+
         def log_message(self, format, *args):  # noqa: A002
             pass
 
@@ -34,6 +35,7 @@ def handler(project: Project):
             self.send(json.dumps(obj, ensure_ascii=False).encode(), "application/json", code)
 
         def do_GET(self):
+            project = Project(start.dir)   # read afresh, so a change made through the subcommands is seen
             path = self.path.split("?")[0]
             if path == "/":
                 return self.send((ASSETS / "cms.html").read_bytes(), "text/html")
@@ -60,6 +62,7 @@ def handler(project: Project):
             self.json({"error": "not found"}, 404)
 
         def do_POST(self):
+            project = Project(start.dir)
             m = re.fullmatch(r"/api/page/([a-z][a-z0-9-]*)", self.path)
             if not m:
                 return self.json({"error": "not found"}, 404)
