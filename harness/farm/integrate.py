@@ -1394,7 +1394,8 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
     changes. The records and Specs GitHub's main added or modified, where the
     judged head left them as they were at its base, are put there for
     `preflight` to judge the outcome against, and left out of the commit
-    unless `finish` edits them there.
+    unless `finish` edits them there, or writes a state record for a row only
+    GitHub's main has, which needs them beside it.
     The repository's common check runs at the record commit; when it fails,
     a ValueError names it and nothing is pushed.
     """
@@ -1427,6 +1428,15 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
             spec.preflight(tree, contract, entry, head, outcome, judged=head)
             spec.finish(tree, contract, entry, head, outcome, lane=lane)
         registry.close(tree, lane, _now())
+        # A state record `finish` wrote for a row only GitHub's main has (a
+        # relinked dependant or moved next step) needs that row's records and
+        # Spec beside it, so the record commit keeps the whole overlay then:
+        # the tree `finish` judged, which merges cleanly with GitHub's main.
+        at_head = set(git(repo, "ls-tree", "--name-only", "-z", head, "--", records.ROWS + "/").split("\0"))
+        rows = [(f"{records.ROWS}/{name}.json", r["id"]) for name, r in records.listing(tree, records.ROWS)]
+        if ({row for path, row in rows if path not in at_head and path not in overlay}
+                - {row for path, row in rows if path in at_head}):
+            overlay = {}
         # A path `finish` edited keeps its edit: that edit is the record
         # commit's tree (item 4); one it left as GitHub's main has it goes back.
         for path, (original, shown) in overlay.items():
