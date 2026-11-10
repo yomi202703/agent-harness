@@ -331,7 +331,10 @@ class Controller:
                     item["session"] = source["session"]
                 # One new item file in the main checkout, committed nowhere
                 # there: the lane's PR, or the session's records PR, carries it.
-                V.write_input(self.root, V.records.INPUT_ITEMS, item)
+                # Its pending status follows from which records exist, so the
+                # file does not hold it (item 2).
+                V.write_input(self.root, V.records.INPUT_ITEMS,
+                              {k: v for k, v in item.items() if k != "status"})
         return item
 
     def start_check(self, row):
