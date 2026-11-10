@@ -5,8 +5,8 @@
 prepares `docs/specs/NAME.md`, writes `_dev/explore/NAME/status.json` and
 `brief.md`, and starts the investigate agent the herdr-ops way (`spawn.py`,
 then the first `deliver.py`). The owner then talks to that agent in its tab;
-the agent edits the Spec in the checkout and runs `idle` whenever it has no
-question left for the owner. `idle` starts `bare` in the background, which
+the agent edits the Spec in the checkout and runs `idle` once it has answered
+the owner and has no question left for them. `idle` starts `bare` in the background, which
 checks the current Spec in fresh clones, records the latest result in
 `status.json` for `/adopt` (docs/specs/investigate-session.md), publishes the
 report and delivers the findings to the agent's tab.
@@ -43,14 +43,16 @@ owner, who talks to you in this tab, and write and keep refining {spec} in
 this conversation. The Spec states only the finished behaviour, never the
 conversation that led to it. You ask the owner every question only the owner can answer. You do not aim to
 finish; the owner decides when the investigation ends.
-Whenever you have no question left for the owner, run, from this repository's
-checkout, without waiting for anything or mentioning it to the owner,
+Each time you have answered a message from the owner and have no question left
+for them, run, from this repository's checkout, without waiting for anything or
+mentioning it to the owner,
 
     {idle}
 
 A message that begins with `[bare check] ` lists findings on the Spec: fix
 those the owner's words, a source you read or existing behaviour settles, and
-ask the owner the rest. One that begins with `[main session] ` is the main
+ask the owner the rest; do not run the command above after handling it, since
+the next check follows the owner's next message. One that begins with `[main session] ` is the main
 session's. Every other message is the owner's. Talk to the owner only about
 the topic, never about these commands or messages."""
 REPORT = """# investigation {name}
