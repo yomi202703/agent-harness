@@ -1,8 +1,8 @@
 """The deck: one HTML page per page file, with the engine's deck.css and deck.js inlined, and the outline.
 
 A page's H2 is "label：ask". Its left column is the rendered fragment; its right pane shows the figure of the section
-being read and lights the parts that section's sub-headings are about. Section and sub-heading ids show beside their
-headings, and #<id> opens the page there.
+being read and lights the parts that section's sub-headings are about. Section and sub-heading ids are not shown;
+each heading carries its id as the element id, so #<id> opens the page there.
 """
 from __future__ import annotations
 

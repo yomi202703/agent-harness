@@ -101,14 +101,6 @@
       const i = all.indexOf(t);
       if (i > 0) $$("figure", dlg)[i].scrollIntoView({block: "start"});
     }, true);
-    // an id beside a heading copies itself, to name the place in a chat
-    document.addEventListener("click", ev => {
-      const x = ev.target.closest && ev.target.closest(".xid");
-      if (!x) return;
-      ev.stopPropagation();
-      try { navigator.clipboard.writeText(x.textContent); } catch (e) { /* no clipboard on file:// */ }
-      history.replaceState(null, "", "#" + x.textContent);
-    }, true);
 
     // ---- sheets fill in from EXPL.sheets ----
     for (const x of $$(".left div.xl-sheet", scr)) {

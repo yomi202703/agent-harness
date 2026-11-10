@@ -379,7 +379,7 @@ def render_table(t: dict, s: dict, ctx: Context) -> list[str]:
 
 def render_sub(h: dict, s: dict, ctx: Context) -> str:
     out = [f'    <div class="beat so" id="{h["id"]}" data-hl="{" ".join(lit(h["claims"], ctx, s["fig"]))}">'
-           f'<h4><span class="xid">{h["id"]}</span>{HYP if is_hyp(h["claims"], ctx) else ""}{inline(h["h"])}</h4>']
+           f'<h4>{HYP if is_hyp(h["claims"], ctx) else ""}{inline(h["h"])}</h4>']
     for kind, v in blocks(h["text"]):
         if kind == "p":
             out.append(f"      <p>{inline(v)}</p>")
@@ -406,7 +406,7 @@ def render(page: dict, ctx: Context) -> str:
     for s in page["sections"]:
         hl = sorted({a for h in s["subs"] for a in lit(h["claims"], ctx, s["fig"])})
         out += ["", f'    <h3 class="beat" id="{s["id"]}" data-short="{html.escape(s["short"])}" data-fig="{s["fig"]}" '
-                    f'data-hl="{" ".join(hl)}"><span class="xid">{s["id"]}</span>{inline(s["q"])}</h3>']
+                    f'data-hl="{" ".join(hl)}">{inline(s["q"])}</h3>']
         for t in s.get("table", ()):
             out += render_table(t, s, ctx)
         out += [f'      <div class="xl-sheet" data-sheet="{html.escape(x)}"></div>' for x in s.get("sheets", ())]
