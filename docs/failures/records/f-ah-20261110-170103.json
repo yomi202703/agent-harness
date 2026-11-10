@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261110-170103",
+  "premise": "The Supervisor launchd job rendered from harness/config/agent-supervisor.plist runs and answers once bootstrapped.",
+  "source": "launchctl print gui/501/local.agent-harness.agent-supervisor and supervisor.py whoami/audit, 2026-11-10 16:58-17:05",
+  "broke": "the first instance was \"running but not answering\" (timed out); afterwards the job exited with code 1 on every start (runs = 12, state spawn scheduled) and whoami got Connection refused. The same serve command started by hand, also with launchd's environment and cwd /, kept running. The template sets no StandardErrorPath, so the exit's cause is not recorded anywhere.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-10, actor=main session, model=claude-opus-5-5; observed=2026-11-10; git=777c17459; run=supervisor-install"
+}

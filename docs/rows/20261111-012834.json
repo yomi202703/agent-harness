@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261110-120304",
+  "spec": "docs/specs/investigate-session.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation d6d06fe09a7af0ab0714a23d883ae0184077ce87 t-ah-20261110-120304 DONE: Landed PR #53 for 120304-1 at d74e5d9a805d30b938d3cac111f0aa7785acc470",
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

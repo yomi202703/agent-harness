@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-20261110-164639",
+  "spec": null,
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Landed by https://github.com/yomi202703/agent-harness/pull/87",
+  "owner_words": "supervisor2 と local-main-pr-only の 2 本,そろそろ閉じていいはずなんだけどなぁ...",
+  "owner_date": "2026-11-10",
+  "landed": "https://github.com/yomi202703/agent-harness/pull/87"
+}

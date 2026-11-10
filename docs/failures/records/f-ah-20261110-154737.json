@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261110-154737",
+  "premise": "investigate.py bare, started by idle, publishes the report and delivers the findings to the agent's tab as a [bare check] message.",
+  "source": "_dev/explore/team-repo/bare.log; the team-repo agent told the owner no [bare check] message arrived after two idle runs, 2026-11-10 15:47",
+  "broke": "both runs logged 'ERROR investigation refused: publish_report.py exited 0:' after completing the check (5 findings); the findings never reached the agent.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-10, actor=main session, model=claude-opus-5-5; observed=2026-11-10; git=08e11603c"
+}

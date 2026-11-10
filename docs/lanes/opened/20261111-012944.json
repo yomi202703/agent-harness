@@ -1,0 +1,10 @@
+{
+  "base_commit": "d5c60f549b8c024039f7cc3feebd0a471d885e55",
+  "contract": "contracts/120304-1.toml",
+  "contract_sha256": "7d489f6ccab6df98b0ab4a90d0f9d8431a67055385053c401a6293e8e1bb243d",
+  "lane": "120304-1",
+  "opened_at": "2026-11-10T03:03:16Z",
+  "row_id": "t-ah-20261110-120304",
+  "spec": "docs/specs/investigate-session.md",
+  "worktree": "~/harness/lane-120304-1"
+}

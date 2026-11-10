@@ -1,0 +1,10 @@
+{
+  "base_commit": "2e9757341aa5e15e293531d3c22222593b2fa8ac",
+  "contract": "contracts/150140-1.toml",
+  "contract_sha256": "1b15fe01bc6954ba4c09d08868b81a961b946a78f62d689038cbf09dddb10dd1",
+  "lane": "150140-1",
+  "opened_at": "2026-11-10T06:01:56Z",
+  "row_id": "t-ah-20261110-150140",
+  "spec": "docs/specs/lane-review.md",
+  "worktree": "~/harness/lane-150140-1"
+}

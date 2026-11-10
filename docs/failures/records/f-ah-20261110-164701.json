@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261110-164701",
+  "premise": "integrate.py's PR body built from a lane's records is accepted by GitHub when the lane reaches landing.",
+  "source": "_dev/farm/rounds/004446-1-c3/round-12.json, escalation 778be4c5d0edc1223bac, 2026-11-10 16:41",
+  "broke": "the body carried the diffstat of 2559 files (154830 characters); gh api pulls answered \"Validation Failed (HTTP 422)\" and the round's retry was exhausted.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-10, actor=main session, model=claude-opus-5-5; observed=2026-11-10; git=93b73e54a; run=004446-1"
+}

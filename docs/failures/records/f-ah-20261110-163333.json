@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261110-163333",
+  "premise": "An investigate agent that runs idle whenever it has no question converges; after a bare check with 0 findings the investigation stays settled until the owner decides.",
+  "source": "_dev/explore/team-repo/bare.log and the team-repo tab, 2026-11-10 16:30",
+  "broke": "after the 0-finding check the agent ran idle again on the same Spec; the next bare check returned 1 new finding, the agent edited the Spec and ran idle again (state checking at 16:30:13).",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-10, actor=main session, model=claude-opus-5-5; observed=2026-11-10; git=9a323f08f; run=team-repo"
+}
