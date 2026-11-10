@@ -41,8 +41,8 @@ positional arguments:
     page                write pages; address a section or sub-heading by its
                         id
     layout              add, replace or remove the drawing of one model view
-    judge               judge, through the Claude API, the claims and
-                        sentences that changed
+    judge               judge, through the judge API, the claims and sentences
+                        that changed
     check               every check; exit 1 naming each failure
     build               check, then draw the figures and write the deck;
                         nothing is written when check fails

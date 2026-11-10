@@ -1,11 +1,13 @@
-"""Judgments by the light model, through the Claude API, cached beside the ledger.
+"""Judgments by the light model, through the judge API, cached beside the ledger.
 
 A claim's judgment is keyed by a hash of the claim, the text at each locator (for a hypothesis, its `from` claims)
 and the other claims it is compared with; a sentence's judgment by a hash of the sentence and the claims it rests
 on. Only what changed is judged again. Neither a judgment nor an excerpt is ever shown on a page.
 
-The API is read from ANTHROPIC_BASE_URL (default https://api.anthropic.com) with the key in the environment
-variable explainer.json names (default ANTHROPIC_API_KEY).
+The judge API is any endpoint speaking the Messages format (POST <base_url>/v1/messages with a forced tool), so a
+project brings its own provider and key: explainer.json `judge` names the `base_url`, the environment variable
+holding the key (`api_key_env`, default JUDGE_API_KEY), and how the key is sent (`auth`: `x-api-key`, the default,
+or `bearer` as an Authorization header).
 """
 from __future__ import annotations
 
@@ -137,21 +139,22 @@ def call(project: Project, system: str, content: str, tool: dict) -> dict:
     cfg = project.judge_config()
     key = os.environ.get(cfg["api_key_env"])
     if not key:
-        raise ProjectError(f"judgment needs the Claude API key in ${cfg['api_key_env']}")
-    base = os.environ.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com").rstrip("/")
+        raise ProjectError(f"judgment needs the judge API key in ${cfg['api_key_env']}")
+    auth = {"x-api-key": key} if cfg["auth"] == "x-api-key" else {"authorization": f"Bearer {key}"}
+    base = cfg["base_url"].rstrip("/")
     body = {"model": cfg["model"], "max_tokens": cfg["max_tokens"], "system": system, "tools": [tool],
             "tool_choice": {"type": "tool", "name": tool["name"]}, "messages": [{"role": "user", "content": content}]}
     req = urllib.request.Request(f"{base}/v1/messages", data=json.dumps(body).encode(), method="POST",
-                                 headers={"x-api-key": key, "anthropic-version": "2023-06-01",
+                                 headers={**auth, "anthropic-version": "2023-06-01",
                                           "content-type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=120) as r:
             reply = json.loads(r.read())
     except OSError as exc:
-        raise ProjectError(f"Claude API call failed: {exc}") from exc
+        raise ProjectError(f"judge API call failed: {exc}") from exc
     use = next((b for b in reply.get("content", ()) if b.get("type") == "tool_use"), None)
     if use is None:
-        raise ProjectError(f"Claude API reply has no verdict: {str(reply)[:300]}")
+        raise ProjectError(f"judge API reply has no verdict: {str(reply)[:300]}")
     return use["input"]
 
 

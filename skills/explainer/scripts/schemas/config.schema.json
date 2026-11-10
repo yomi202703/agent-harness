@@ -37,7 +37,9 @@
       "additionalProperties": false,
       "properties": {
         "model": {"type": "string", "minLength": 1},
+        "base_url": {"type": "string", "pattern": "^https?://"},
         "api_key_env": {"type": "string", "minLength": 1},
+        "auth": {"enum": ["bearer", "x-api-key"]},
         "max_tokens": {"type": "integer", "minimum": 64}
       }
     },
