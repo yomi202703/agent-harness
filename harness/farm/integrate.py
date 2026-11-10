@@ -1228,7 +1228,11 @@ def follow_remote(repo, config, also=()):
     if problems:
         return problems
     lanes = closed_by(repo, old, remote)
-    return remove_closed(repo, [*lanes, *(lane for lane in also if lane not in lanes)])
+    # A removal that failed on an earlier pass is retried: a closed lane whose
+    # branch main already holds is left with nothing to keep.
+    merged = git(repo, 'for-each-ref', '--merged', remote, '--format=%(refname:lstrip=3)',
+                 'refs/heads/lane/').split()
+    return remove_closed(repo, list(dict.fromkeys([*lanes, *also, *merged])))
 
 
 def finish_merged(repo, lane, args):
