@@ -1937,10 +1937,13 @@ def audit_sections(state, directory):
     notices = state.get('notices', {})
     deliveries = state.get('deliveries', {})
     closed = {k for k, s in sessions.items() if s.get('liveness') == 'closed'}
+    # An answered or withdrawn notice is resolved (item 7) and no longer orphaned.
+    unresolved = {k: n for k, n in notices.items() if not n.get('resolved')}
     return dict(last_ten_starts=state.get('starts', [])[-10:],
         wake_kinds={k: wake_kind(s) for k, s in sessions.items()},
-        closed_origins=[d for d in deliveries.values() if d['session'] in closed and not d['confirmed']],
-        orphaned_lanes=[dict(w, notices=[n['key'] for n in notices.values() if n['record'].get('lane') == w.get('lane')
+        closed_origins=[d for d in deliveries.values() if d['session'] in closed and not d['confirmed']
+            and d['notice'] in unresolved],
+        orphaned_lanes=[dict(w, notices=[n['key'] for n in unresolved.values() if n['record'].get('lane') == w.get('lane')
             or (w.get('row') and w['row'] in n['record'].get('rows', []))])
             for w in state.get('work', {}).values() if w.get('kind') == 'lane' and w.get('origin') in closed
             and w.get('status') not in {'closed', 'done', 'stopped'}],
