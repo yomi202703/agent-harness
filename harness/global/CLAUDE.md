@@ -5,6 +5,9 @@
 ```text
 <repo>/
 ├── README.md                         orientation; for a tool, also the interface contract
+├── AGENTS.md                         this repository's facts; CLAUDE.md is a symlink to it
+├── TEAM.md                           the team: one `| name | role |` table, role in plain words
+├── CONTRIBUTING.md                   branch and PR, one work per PR, AI user reviews, no secrets or real data
 ├── .gitignore
 ├── .env.example
 ├── .env                              secrets; gitignored; never committed
@@ -64,3 +67,5 @@ Bring a repository into shape with `~/harness/agent-harness/scripts/setup_repo.p
 - Read `~/harness/agent-harness/harness/global/reference/governance-todo.md` before reading a TODO queue to choose work, before writing to it, and when judging whether a line belongs on it. (d-ah-20261001-214241)
 - Read `~/harness/agent-harness/harness/global/reference/governance-failures.md` before filing a contradicted premise or collecting or reviewing failure records. (d-ah-20261005-013713)
 - Read `~/harness/agent-harness/harness/global/reference/governance-faq.md` when a governance rule needs explanation or a repository crosses a threshold it names. (d-ah-20261001-214241)
+
+- Run `python3 ~/harness/agent-harness/harness/supervisor/supervisor.py whoami` when you want to know who this session is in the Supervisor's registry. (d-ah-20261104-211852)

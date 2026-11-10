@@ -20,6 +20,7 @@ admits the Spec into that row.
 from __future__ import annotations
 
 import argparse
+import hashlib
 from datetime import datetime, timezone
 import json
 import os
@@ -435,6 +436,11 @@ def idle(args, root):
     bare check of the current Spec in the background."""
     directory = run_path(root, args.name)
     status = read_json(directory / "status.json")
+    checked = status.get("bare") or {}
+    if (checked.get("state") == "completed"
+            and checked.get("spec_sha256") == hashlib.sha256(current_spec(root, args.name)).hexdigest()):
+        # The bare check already read this Spec; another run would only redraw its findings.
+        return {"state": "unchanged"}
     status.update(state="checking", idle_at=now())
     write_json(directory / "status.json", status)
     with open(directory / "bare.log", "ab") as log:
@@ -485,6 +491,7 @@ def bare(args, root):
     rows = records.current_rows(root)
     idea = next((row for row in rows if row.get("id") == status.get("idea_row")), {})
     record, findings = bare_check(directory, root, spec, commit, content, idea.get("owner_words", ""))
+    record["spec_sha256"] = hashlib.sha256(content).hexdigest()
     status = read_json(directory / "status.json")
     status["bare"] = record
     status["state"] = "completed" if record["state"] == "completed" else "idle"

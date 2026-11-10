@@ -9,6 +9,10 @@ under docs/human-input/ (scripts/records.py); nothing is rewritten.
 """
 from __future__ import annotations
 
+import sys as _supervisor_sys
+from pathlib import Path as _SupervisorPath
+_supervisor_sys.path.insert(0, str(_SupervisorPath(__file__).resolve().parents[1]))
+
 import argparse
 from collections import Counter
 from contextlib import contextmanager
@@ -35,7 +39,7 @@ ARCHIVE = "docs/archive/TODO.v2.jsonl"
 CONSOLIDATED_SPEC = "docs/specs/todo-reconciliation-v02.md"
 FAILURE_RECORDS = "docs/failures/f-*.md"
 FIELDS = {"id", "spec", "status", "p", "depends_on", "reason"}
-OPTIONAL_FIELDS = {"session", "hold", "owner_words", "owner_date", "next_step_of", "landed"}
+OPTIONAL_FIELDS = {"runtime", "session", "hold", "owner_words", "owner_date", "next_step_of", "landed"}
 # Fields of a state record that are not the row's: a reconciliation's note.
 RECORD_ONLY = {"note"}
 # `idea` is a row with no Spec yet: the owner's verbatim words and their date,
@@ -747,6 +751,8 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
         seen[identity] = row
         if "session" in row and (not isinstance(row["session"], str) or not row["session"].strip()):
             raise V3Error(f"{identity}: session must be a nonempty string")
+        if "runtime" in row and (row["runtime"] not in {"claude", "codex"} or not row.get("session")):
+            raise V3Error(f"{identity}: runtime needs a supported runtime and session")
         if "hold" in row and type(row["hold"]) is not bool:
             raise V3Error(f"{identity}: hold must be a boolean")
         if not isinstance(row["status"], str) or row["status"] not in STATUSES:
@@ -1830,7 +1836,27 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
         records_ = input_records(root)
         item = dict(rows=sorted(set(identities)), type=kind, recipient="owner", decision=decision,
                     recommendation=recommendation, evidence=evidence, status="pending")
+        # The id hashes the request alone, as before origins were copied, so a
+        # request registered before the upgrade is still found on a retry.
         item["id"] = hashlib.sha256(json.dumps(item, sort_keys=True).encode()).hexdigest()[:20]
+        # Marks a record this origin-copying writer wrote, so the Supervisor's
+        # legacy set holds only records that existed at install, even when it
+        # first reads the queue later (agent-supervisor2 item 6).
+        item["origin_writer"] = True
+        # Copied from the row, like an ESCALATION.
+        # A row admitted before runtimes were recorded got its session only
+        # from CLAUDE_CODE_SESSION_ID, so its runtime is Claude Code (item 6).
+        # A legacy row with no session names no origin, so it never conflicts
+        # with the one origin its fellow rows carry.
+        origins = {(r.get("runtime") or "claude", r["session"])
+                   for r in rows if r["id"] in identities and r.get("session")}
+        # Rows of different origins name no one origin. Landing is unchanged
+        # (agent-supervisor2 item 14), so the request is still written, without
+        # an origin: the Supervisor lists it as an invalid origin and never
+        # broadcasts it (item 6).
+        if len(origins) == 1:
+            runtime, session = next(iter(origins))
+            item.update(session=session, runtime=runtime)
         existing = next((r for r in records_ if r.get("id") == item["id"]), None)
         if existing and existing.get("status") == "answered":
             return existing
@@ -2329,7 +2355,15 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                               file=sys.stderr)
                     raise
             return existing
-        # Readmission only re-derives; a new row needs the owner's adoption.
+        # Readmission only re-derives and writes no origin; a new row needs
+        # the owner's adoption and its admitting session. The resident checks
+        # the live peer's ancestry; inherited session variables cannot
+        # attribute a new row to another conversation.
+        try:
+            from harness.supervisor.supervisor import caller_identity
+            admitting = caller_identity()
+        except (OSError, ValueError) as error:
+            raise V3Error(f"cannot establish admitting session: {error}") from error
         if investigation or not hold:
             completed_investigation(root, investigation)
         if not owner_words.strip():
@@ -2361,8 +2395,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         # The adopting session, as for a new row: the controller starts an
         # assigned row only in its own session (section 3.2).
         row.pop("session", None)
-        if session := os.environ.get("CLAUDE_CODE_SESSION_ID"):
-            row["session"] = session
+        row.update(session=admitting["session"], runtime=admitting["runtime"])
         if hold:
             row["hold"] = True
         rows = [r for r in rows if r is not idea]

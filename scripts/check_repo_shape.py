@@ -37,6 +37,10 @@ place of `contracts/lanes.jsonl`, and its record directories are named docs
 paths.
 Every repository's .gitignore starts with
 the block in harness/global/gitignore.common (d-ah-20261014-140538).
+Every repository also holds AGENTS.md, TEAM.md and CONTRIBUTING.md; TEAM.md
+holds exactly one table headed `| name | role |`, and the AGENTS.md and
+CLAUDE.md pair is checked here by check_repo_doc_pair.py's rule, in any
+repository (docs/specs/team-repo.md).
 
 The client data rule is the one rule that is not applied unless asked for, with
 `--client`. It was left out entirely at first, because measured across all nine
@@ -49,6 +53,7 @@ is a client engagement, so the flag says it and the caller owns that.
 from __future__ import annotations
 
 import argparse
+import re
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -74,12 +79,17 @@ CLIENT_DATA = ("data", "_data")
 # is how a recipient learns the directory exists at all; lab_akatsuki tracks
 # exactly this file and nothing else.
 DATA_MARKER = "README.md"
+TEAM = "TEAM.md"
+# The one table TEAM.md holds starts with this header row (docs/specs/team-repo.md).
+TEAM_HEADER = "| name | role |"
+TEAM_DELIMITER = re.compile(r"\|\s*:?-+:?\s*\|\s*:?-+:?\s*\|")
 # Every entry the shape tree in harness/global/CLAUDE.md draws, in its order,
 # except README.md, which the orientation rule below answers, and the source
 # directory, which keeps its existing name (d-ah-20261014-121625). A trailing
-# slash is a directory; anything else is a file.
+# slash is a directory; anything else is a file. CLAUDE.md is drawn beside
+# AGENTS.md as its symlink and checked as the pair, not as an entry.
 REQUIRED = (
-    GITIGNORE, ENV_EXAMPLE, ENV,
+    "AGENTS.md", TEAM, "CONTRIBUTING.md", GITIGNORE, ENV_EXAMPLE, ENV,
     "data/", "data/raw/", "data/received/",
     "contracts/", "contracts/lanes.jsonl",
     "docs/", "docs/TODO.jsonl", "docs/TODO.policy.json",
@@ -299,6 +309,34 @@ def client_data_violations(root: Path) -> list[str]:
     return out
 
 
+def team_violations(root: Path) -> list[str]:
+    """TEAM.md holds exactly one table whose header row is TEAM_HEADER.
+
+    A table is a run of consecutive lines starting with `|`. Headings and prose
+    around it are free, and its data rows are not read.
+    """
+    path = root / TEAM
+    if not path.is_file():
+        return []
+    tables: list[list[str]] = []
+    previous = False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        row = line.strip().startswith("|")
+        if row:
+            if not previous:
+                tables.append([])
+            tables[-1].append(line.strip())
+        previous = row
+    if len(tables) != 1:
+        return [f"{root}: {TEAM} holds {len(tables)} tables; it holds exactly "
+                f"one, headed {TEAM_HEADER!r}"]
+    table = tables[0]
+    if table[0] != TEAM_HEADER or len(table) < 2 or not TEAM_DELIMITER.fullmatch(table[1]):
+        return [f"{root}: {TEAM}'s table does not start with the header row "
+                f"{TEAM_HEADER!r} and a delimiter row such as '| --- | --- |'"]
+    return []
+
+
 def is_markdown_spec(root: Path, path: str) -> bool:
     """Whether the index blob at ``path`` carries every section 2.3 heading."""
     import todo_v3
@@ -397,6 +435,13 @@ def check_root(root: Path, client: bool = False) -> Result:
             violations.append(
                 f"{root}: none of {' or '.join(ORIENTATION)}. A tree with no "
                 "orientation file makes its first reader guess what it is")
+
+        violations.extend(team_violations(root))
+
+        # The AGENTS.md and CLAUDE.md pair in every repository, by the same
+        # rule check_repo_doc_pair.py applies to this one (docs/specs/team-repo.md).
+        import check_repo_doc_pair
+        violations.extend(check_repo_doc_pair.check_root(root).violations)
 
         env = root / ENV
         if env.exists():
