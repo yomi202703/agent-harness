@@ -34,6 +34,8 @@ Client errors and unfinished answers are outside_incomplete; unreadable JSON
 or invalid answer shapes are outside_unreadable. These machinery errors stop
 the loop and never mean no findings. needs_of and findings_of validate every
 answer. Prompts, answers, requests and session ids are saved.
+--judgments names the controller's per-lane lane-review record; its judgments
+close the shared header for Opus and Codex alike (docs/specs/lane-review.md).
 
 Test seams: HERDR_OPS_CLAUDE_BIN selects the claude binary; run_process is
 Opus's process boundary and codex_client.run_exec is Codex's shared client.
@@ -52,6 +54,7 @@ import time
 import uuid
 
 import _common as C
+import _run_state as R
 import _worker_failure as F
 import codex_client as cx
 
@@ -316,6 +319,12 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
     return "\n\n".join(parts), files, {"changed": changed, "related": [],
                                          "omitted": list({**listed, **omitted}),
                                          "initial_paths": [authority_path, *documents]}
+
+
+def judgment_sections(path):
+    """The lane review's judgments close the shared header (docs/specs/lane-review.md Finished 4)."""
+    judgments = R.lane_judgments(path)
+    return (R.judgments_text(judgments).rstrip("\n"),) if judgments else ()
 
 
 def material(worktree, base, commit, row, unit):
@@ -801,6 +810,7 @@ def main(argv=None):
     parser.add_argument("--unit", default="", help="legacy/v2 only")
     parser.add_argument("--round", type=int, required=True, help="the loop round; it fixes the client")
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
+    parser.add_argument("--judgments", default="", help="the controller's per-lane lane-review record")
     args = parser.parse_args(argv)
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -811,7 +821,7 @@ def main(argv=None):
     extra = {"failure_event": F.TRANSIENT_FAILURE, "client": client, "commit": args.commit}
     try:
         header, files, summary = material_sections(args.worktree, args.base, args.commit, args.row, args.unit,
-                                                   reads=client == "opus")
+                                                   reads=client == "opus", extra=judgment_sections(args.judgments))
         text = "\n\n".join([header, *files])
         (out_dir / "material.md").write_text(text, encoding="utf-8")
         result.update(summary, material=str(out_dir / "material.md"), material_bytes=len(text.encode()))

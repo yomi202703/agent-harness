@@ -32,7 +32,8 @@ Round numbers are allocated under a lock from contiguous round-<N>.json records.
 The open row in the worktree's docs/TODO.jsonl supplies both workers' assignment.
 Spec rows name the Spec as the sole implementation instruction. Legacy/v2
 briefs name the queue and units. Both include unclosed earlier findings and
-recorded needs_decision answers. A legacy row carrying `quote` puts its file and
+recorded needs_decision answers, and --judgments's lane review judgments,
+which also reach the outside checks. A legacy row carrying `quote` puts its file and
 text in both briefs, with the reviewer's duty to raise every change whose
 basis is not in it and every citation too vague to decide that. Caller-written task files are not accepted.
 Findings retain review_summary's text in `finding`; `prior` lists R:I references
@@ -361,7 +362,8 @@ def task_text(args, previous, record):
                  "(`closed: <id> <disposition>: <reason>`). Use `same_theme_as: <id> left_behind` "
                  "only when you confirm the defect is still there:\n"
                  + json.dumps(handed, ensure_ascii=False) + "\n")
-    # Durable answers are the only caller-authored addition to an assignment.
+    # Durable answers and the lane review's judgments (below) are the only
+    # caller-authored additions to an assignment.
     answers = [R.read_json(path) for path in Path(args.round_dir).expanduser().resolve().rglob("answer-*.json")]
     answers.sort(key=lambda a: (a["question_key"], a["sequence"]))
     record["answers"] = [answer for answer in answers if answer.get("question_kind") == "needs_decision"]
@@ -374,6 +376,12 @@ def task_text(args, previous, record):
                 refuse("answer_not_quoted", str(exc))
     if record["answers"]:
         text += "\nRecorded answers to needs_decision:\n" + "\n\n".join(R.answer_prompt(a) for a in record["answers"]) + "\n"
+    # The other addition: the lane review's judgments, from the controller's
+    # per-lane record outside any round directory.
+    judgments = R.lane_judgments(getattr(args, "judgments", ""))
+    record["judgments"] = [j.get("item") for j in judgments]
+    if judgments:
+        text += "\n" + R.judgments_text(judgments)
     return text
 
 
@@ -1017,7 +1025,8 @@ def one_outside_check(args, record, commit, client_round):
                       judged_base(args.worktree, args.base),
                       "--commit", commit, "--row", args.row, "--unit", args.unit or "",
                       "--round", client_round, "--out-dir", out_dir,
-                      "--timeout-ms", args.outside_timeout_ms)
+                      "--timeout-ms", args.outside_timeout_ms,
+                      *(["--judgments", args.judgments] if getattr(args, "judgments", "") else []))
     except Refusal as exc:
         # A machinery error, never no findings: the round stops died and is not
         # spent; its one --retry resumes here on the same record.
@@ -1472,6 +1481,8 @@ def main(argv=None):
     recovery.add_argument("--retry", action="store_true")
     recovery.add_argument("--rejoin-main", metavar="COMMIT")
     parser.add_argument("--round-offset", type=int, default=0)
+    parser.add_argument("--judgments", default="",
+                        help="the controller's per-lane lane-review record; its judgments join every worker's brief")
     parser.add_argument("--acceptance-timeout-ms", type=int, default=ACCEPTANCE_TIMEOUT_MS)
     parser.add_argument("--outside-timeout-ms", type=int, default=OUTSIDE_TIMEOUT_MS)
     args = parser.parse_args(argv)
