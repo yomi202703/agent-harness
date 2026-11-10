@@ -282,11 +282,6 @@ def read_review_record(path: Path, lane: str) -> dict:
         return dict(lane=lane, judgments=[], owner_questions=[])
 
 
-def kind_owner(item):
-    """An owner escalation made from a lane review: its answer is the owner's judgment."""
-    return (item.get("evidence") or {}).get("kind") == REVIEW_OWNER
-
-
 class Controller:
     def __init__(self, root: Path):
         self.root = root
@@ -1234,8 +1229,7 @@ class Controller:
         if any(e.get("item") == item["id"] for e in read_review_record(
                 review_record_path(self.root, lane), lane).get("judgments", [])):
             return
-        self.record_judgment(lane, dict(item=item["id"], cycle=cycle, by="owner" if owner or kind_owner(item)
-                                        else "session", judgment=words, recorded_at=when))
+        self.record_judgment(lane, dict(item=item["id"], cycle=cycle, by="owner" if owner else "session", judgment=words, recorded_at=when))
 
     def wait(self):
         def pending():
