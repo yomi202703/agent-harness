@@ -1450,6 +1450,13 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
             if not (tree / path).exists():
                 (tree / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(home / path, tree / path)
+        # The derived REMAINDER or CONSOLIDATE Spec the controller wrote in the
+        # main checkout goes into the record commit (item 4).
+        derived = getattr(outcome, "remainder_spec", None)
+        if derived and (home / derived).is_file():
+            (tree / derived).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(home / derived, tree / derived)
+            overlay.pop(derived, None)
         if spec.binding(tree, contract, entry) is not None:
             spec.preflight(tree, contract, entry, head, outcome, judged=head)
             spec.finish(tree, contract, entry, head, outcome, lane=lane)
