@@ -189,9 +189,6 @@ table.xl col.xl-n { width: 34px; }
 section.scr { display: grid; height: 100%; grid-template-columns: minmax(320px, 40%) 1fr; }
 header.top .modes { grid-area: 2 / 3 / 3 / 5; display: flex; gap: 14px; justify-self: end; }
 .modes a.docs { margin: 0; }
-.xid { font-family: var(--f-mono); font-size: 11.5px; font-weight: 400; color: var(--muted); border: 1px solid var(--rule);
-  border-radius: 4px; padding: 0 5px; margin-right: 8px; vertical-align: .2em; cursor: copy; user-select: all; }
-.left h3 .xid { font-size: 12px; }
 svg .note { font-size: 13px; fill: var(--muted); }
 svg text { fill: var(--ink); font-family: var(--f-body); }
 .beat > h4 { font-size: 17.5px; line-height: 1.55; margin-bottom: 4px; color: var(--ink); }

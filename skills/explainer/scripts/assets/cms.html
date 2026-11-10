@@ -20,7 +20,6 @@ header select { font: inherit; max-width: 100%; }
 button { font: inherit; padding: 3px 12px; border: 1px solid var(--muted); border-radius: 6px; background: var(--surface); color: var(--ink); cursor: pointer; }
 button.save { background: var(--ink); color: var(--bg); }
 main { max-width: 860px; margin: 0 auto; padding: 16px 16px 120px; }
-.xid { font-family: var(--f-mono); font-size: 12px; color: var(--muted); border: 1px solid var(--rule); border-radius: 4px; padding: 0 5px; margin-right: 6px; }
 input.t, textarea { width: 100%; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
 textarea { min-height: 6em; resize: vertical; }
 input.h2 { font-size: 20px; font-weight: 700; }
@@ -74,7 +73,7 @@ function draw() {
   d.append(el("div", {className: "row"}, input(page, "label", "h2"), el("span", {textContent: "："}), input(page, "ask", "h2")));
   for (const s of page.sections) {
     const sec = el("section");
-    sec.append(el("div", {className: "row"}, el("span", {className: "xid", textContent: s.id}), input(s, "q", "h3")));
+    sec.append(el("div", {className: "row"}, input(s, "q", "h3")));
     sec.append(el("div", {className: "row"}, el("label", {textContent: "タブ名"}), input(s, "short"),
       el("label", {textContent: "図 " + s.fig})));
     for (const t of s.table || []) {
@@ -87,7 +86,7 @@ function draw() {
     }
     for (const h of s.subs) {
       const sub = el("div", {className: "sub"});
-      sub.append(el("div", {className: "row"}, el("span", {className: "xid", textContent: h.id}), input(h, "h", "h4")));
+      sub.append(el("div", {className: "row"}, input(h, "h", "h4")));
       sub.append(input(h, "text", "", true), claimList(h.claims));
       sec.append(sub);
     }
