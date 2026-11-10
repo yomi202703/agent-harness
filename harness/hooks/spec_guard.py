@@ -29,6 +29,9 @@ nothing here matches them. The investigate agent of investigation NAME edits
 `docs/specs/NAME.md` with Write/Edit: that one path passes when this hook runs
 in the herdr pane `_dev/explore/NAME/status.json` records for the agent
 (`herdr.pane_id` equal to `HERDR_PANE_ID`; docs/specs/investigate-session.md).
+Its permission rule names that relative spelling only, so the agent's write
+spelt any other way (an absolute or `~` path) is refused here with the spelling
+to retry, instead of by the permission mode with no hint.
 A herdr worker writes in its lane worktree, which is not the main checkout.
 
 Known gaps, by design: a write from inside any interpreter (`python3 -c`,
@@ -247,6 +250,21 @@ def find_violation(payload: dict, main: Path | None) -> str | None:
     return None
 
 
+def agent_spelling(payload: dict, main: Path | None) -> str | None:
+    """The relative path the investigate agent must write its Spec as, when
+    it spelt that Spec any other way; else None."""
+    if main is None or not isinstance(payload, dict) or payload.get("tool_name") not in {"Write", "Edit", "MultiEdit"}:
+        return None
+    tool_input, cwd = payload.get("tool_input"), payload.get("cwd")
+    path = tool_input.get("file_path") if isinstance(tool_input, dict) else None
+    if not isinstance(cwd, str):
+        cwd = os.getcwd()
+    if not isinstance(path, str) or not is_spec(path, cwd, main) or not investigate_agent(path, cwd, main):
+        return None
+    relative = f"docs/specs/{Path(resolve(path, cwd)).name}"
+    return None if path == relative else relative
+
+
 def main() -> int:
     try:
         payload = json.load(sys.stdin)
@@ -255,7 +273,13 @@ def main() -> int:
     raw = json.dumps(payload, ensure_ascii=False) if isinstance(payload, dict) else ""
     if "specs" not in raw:
         return 0  # cheap: no git call unless a Spec path could be involved
-    hit = find_violation(payload, main_checkout())
+    main_path = main_checkout()
+    spelling = agent_spelling(payload, main_path)
+    if spelling:
+        print(f"spec-guard: write your Spec as the relative path {spelling}; your permission rule "
+              "allows that spelling only, so retry with exactly that file_path.", file=sys.stderr)
+        return 2
+    hit = find_violation(payload, main_path)
     if hit is None:
         return 0
     print(
