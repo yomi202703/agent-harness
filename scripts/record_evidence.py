@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -54,7 +55,7 @@ def failure_line(output: str) -> str:
         if line.startswith(("FAILED ", "ERROR ")) and " - " in line:
             return line.split(" - ", 1)[1].strip()
     for line in output.splitlines():
-        if line.startswith("E   "):
+        if re.match(r"E {3}\S", line):
             return line[4:].strip()
     lines = [line for line in output.splitlines() if line.strip()]
     return lines[-1].strip() if lines else "no output"
@@ -62,7 +63,8 @@ def failure_line(output: str) -> str:
 
 def summary_line(output: str) -> str:
     lines = [line for line in output.splitlines() if line.strip()]
-    return lines[-1].strip("= ").strip() if lines else "no output"
+    last = lines[-1].strip("= ").strip() if lines else "no output"
+    return re.sub(r" in [\d.]+s( \(.*\))?$", "", last)
 
 
 def suite_of(root: Path, test_file: str) -> str:
