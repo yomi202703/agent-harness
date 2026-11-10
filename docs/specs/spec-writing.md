@@ -46,7 +46,9 @@ When the replacement is done, `reconcile` drops the old row with the original
 words and the done row's judged head in its reason, moves unfinished
 dependants to that done row, and makes direct next steps ordinary rows whose
 state records name their origin. This includes carried and previously done
-replacements; queue and Spec changes roll back together on failure.
+replacements. A relinked next step's new parent, or none, is the
+`next_step_of` field of its state record, which wins over its Spec's
+`## Next step of`; no reconciliation edits another row's Spec.
 
 A row's state is one record file under `docs/rows/`, written new for each
 change and never rewritten; its current state is its newest record

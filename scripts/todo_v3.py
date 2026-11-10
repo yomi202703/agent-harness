@@ -35,7 +35,7 @@ ARCHIVE = "docs/archive/TODO.v2.jsonl"
 CONSOLIDATED_SPEC = "docs/specs/todo-reconciliation-v02.md"
 FAILURE_RECORDS = "docs/failures/f-*.md"
 FIELDS = {"id", "spec", "status", "p", "depends_on", "reason"}
-OPTIONAL_FIELDS = {"session", "hold", "owner_words", "owner_date"}
+OPTIONAL_FIELDS = {"session", "hold", "owner_words", "owner_date", "next_step_of"}
 # Fields of a state record that are not the row's: a reconciliation's note.
 RECORD_ONLY = {"note"}
 # `idea` is a row with no Spec yet: the owner's verbatim words and their date,
@@ -609,6 +609,17 @@ def next_step_of(text: str) -> str | None:
     return body[1:-1]
 
 
+def parent_of(row, specs) -> str | None:
+    """The row whose next step `row` is. A reconciliation that relinks a
+    next step records the new parent (or None) as the `next_step_of` field of
+    the row's state record, which wins over the Spec's `## Next step of`, so
+    a lane's record commit never edits another row's Spec (local-main-pr-only
+    item 4)."""
+    if "next_step_of" in row:
+        return row["next_step_of"]
+    return next_step_of(specs[row["spec"]].text) if row["spec"] else None
+
+
 def check_next_step(parent, rows, identity=None):
     if parent is None:
         return
@@ -787,7 +798,9 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
         specs[path] = read_spec(root, path, texts)
     for row in rows:
         if row["spec"] is not None:
-            check_next_step(next_step_of(specs[row["spec"]].text), rows, row["id"])
+            if not isinstance(row.get("next_step_of", ""), (str, type(None))):
+                raise V3Error(f"{row['id']}: next_step_of must be a row id or null")
+            check_next_step(parent_of(row, specs), rows, row["id"])
             check_replaces(replaces(specs[row["spec"]].text), rows, row["id"])
     visiting, visited = set(), set()
 
@@ -1337,7 +1350,7 @@ def direct_next_steps(rows, specs, identity, replaced=frozenset()):
                    and r["id"] not in replaced
                    and r.get("session", session) == session
                    and identity in r["depends_on"]
-                   and next_step_of(specs[r["spec"]].text) == identity), key=lambda r: r["id"])
+                   and parent_of(r, specs) == identity), key=lambda r: r["id"])
 
 
 def next_steps(rows, specs, identity, replaced=frozenset()):
@@ -1574,8 +1587,8 @@ def landed(root: Path, commit: str) -> str:
     return revision
 
 
-def close_replaced_rows(root, rows, texts, marker, notes):
-    specs = {r["spec"]: read_spec(root, r["spec"], texts) for r in rows if r["spec"]}
+def close_replaced_rows(root, rows, marker, notes):
+    specs = {r["spec"]: read_spec(root, r["spec"]) for r in rows if r["spec"]}
     for replacement in replacements(rows, specs):
         old, done = replacement["target"], replacement["current"]
         if old["status"] not in {"open", "waiting_owner", "blocked"} or done["status"] != "done":
@@ -1595,9 +1608,8 @@ def close_replaced_rows(root, rows, texts, marker, notes):
                 done["id"] if dep == old["id"] else dep for dep in other["depends_on"]))
             if other["spec"] is None:
                 continue
-            text = texts.get(other["spec"], specs[other["spec"]].text)
-            if next_step_of(text) == old["id"]:
-                texts[other["spec"]] = replace_next_step(text, None)
+            if parent_of(other, specs) == old["id"]:
+                other["next_step_of"] = None
                 # The origin is a field of the row's state record, not a
                 # note in its Spec (local-main-pr-only item 4).
                 notes[other["id"]] = (f"{marker} Was a next step of {old['id']}; now depends on {done['id']} "
@@ -1608,9 +1620,9 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
               target: str | None = None, remainder_path: str | None = None):
     """Apply one controller judgement at the judged head; never perform a merge.
 
-    Writes only new state records (and a derived Spec, and the next-step
-    sections it moves); the reconciliation note is a field of the row's state
-    record, so two lane PRs never conflict over it."""
+    Writes only new state records (beside a derived Spec its caller wrote):
+    the reconciliation note and a relinked next step's parent are fields of
+    the state records, so two lane PRs never conflict over them."""
     revision = landed(root, commit)
     if outcome not in {"DONE", "CONTINUE", "REMAINDER", "CONSOLIDATE"} or not note.strip():
         raise V3Error("reconciliation needs a named outcome and evidence/reason in note")
@@ -1669,7 +1681,6 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
             if survivor is None or survivor is row or survivor["status"] in TERMINAL:
                 raise V3Error("CONSOLIDATE needs another unfinished surviving row")
             row.update(status="dropped", reason=f"{marker} Consolidated into {target}; {note}")
-        texts = {}
         if outcome in {"REMAINDER", "CONSOLIDATE"}:
             # A replacement hold only withholds dispatch and DONE carry; every
             # direct next step still moves with its parent (section 3.8).
@@ -1682,40 +1693,19 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
                         if not (other["id"] == target and dep == identity)))
             survivor_step = next((r for r in chain if r["id"] == target), None)
             if survivor_step is not None:
-                previous = next_step_of(specs[survivor_step["spec"]].text)
+                previous = parent_of(survivor_step, specs)
                 survivor_step["depends_on"] = [d for d in survivor_step["depends_on"] if d != previous]
             moved = [*direct]
             if survivor_step is not None and survivor_step not in moved:
                 moved.append(survivor_step)
             for child in moved:
-                old = specs[child["spec"]]
-                parent = None if child["id"] == target else target
-                texts[old.path] = replace_next_step(old.text, parent)
+                child["next_step_of"] = None if child["id"] == target else target
                 notes[child["id"]] = f"{marker} Next step of {identity} moved to {target}; {note}"
         # Notes are fields of the state records, not Spec edits (item 4).
         notes[identity] = f"{marker} {note}" + (f" Target: {target}." if target else "")
-        close_replaced_rows(root, rows, texts, marker, notes)
-        validate_rows(root, rows, texts)
-        originals = {name: (root / name).read_bytes() for name in texts}
-        try:
-            for name, value in texts.items():
-                atomic_write(root / name, value)
-            publish(root, before, rows, notes=notes)
-        except BaseException:
-            for name, value in originals.items():
-                atomic_write(root / name, value)
-            raise
+        close_replaced_rows(root, rows, marker, notes)
+        publish(root, before, rows, notes=notes)
         return row
-
-
-def replace_next_step(text: str, parent: str | None) -> str:
-    headers = header_positions(text)
-    for index, (name, start, body) in enumerate(headers):
-        if name == "Next step of":
-            end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
-            replacement = f"## Next step of\n\n`{parent}`\n\n" if parent else ""
-            return text[:start] + replacement + text[end:]
-    raise V3Error("cannot move a Spec without ## Next step of")
 
 
 def add_note(text: str, note: str) -> str:
@@ -2281,7 +2271,8 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                     existing.pop("hold", None)
                     reopened = True
             committed = git(root, "show", f"HEAD:{path}", check=False)
-            previous_parent = (next_step_of(committed.stdout.decode())
+            previous_parent = (existing["next_step_of"] if "next_step_of" in existing
+                               else next_step_of(committed.stdout.decode())
                                if not committed.returncode else None)
             linking = parent is not None and (parent not in existing["depends_on"]
                                               or parent != previous_parent)
@@ -2292,6 +2283,9 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                 text = add_note(prepared, note) if prepared != original or linking else original
                 if linking and parent not in existing["depends_on"]:
                     existing["depends_on"].append(parent)
+                if linking:
+                    # The readmitted Spec names the parent again.
+                    existing.pop("next_step_of", None)
                 validate_rows(root, rows, {path: text})
                 paths = [path]
                 closed, written = [], []
