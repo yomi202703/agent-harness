@@ -19,6 +19,13 @@ import subprocess
 import sys
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+try:
+    from harness.supervisor.supervisor import rpc
+except ImportError:  # A copy of this script alone has no Supervisor to record the opener with.
+    rpc = None
+
+
 class SessionError(Exception):
     pass
 
@@ -110,6 +117,14 @@ def open_session(root: Path, name: str, role: str) -> dict:
     if worktree.exists() or worktree.is_symlink():
         raise SessionError(f"Session worktree already exists: {worktree}")
     base = git(root, "rev-parse", "--verify", "refs/heads/main^{commit}").stdout.strip()
+    launch = None
+    if rpc is not None:
+        try:
+            launch = rpc(dict(op="launch", record=dict(name=name, repository=str(worktree))))
+        except (OSError, ValueError) as error:
+            # Opening does not depend on the Supervisor: the new session still
+            # registers itself on SessionStart, with no opener recorded.
+            result["opener_unrecorded"] = str(error)
     git(root, "worktree", "add", "-b", branch, str(worktree), base)
     try:
         created = herdr(root, "tab", "create", "--cwd", str(worktree),
@@ -118,9 +133,21 @@ def open_session(root: Path, name: str, role: str) -> dict:
         pane = created.get("root_pane", {}).get("pane_id")
         if not result["tab"] or not pane:
             raise SessionError("herdr tab create returned no tab or pane ID")
+        if launch:
+            try:
+                rpc(dict(op="launch_target", token=launch['token'], target=dict(tab=result["tab"], pane=pane)))
+            except (OSError, ValueError) as error:
+                # As above: the launch stays incomplete and no token is passed.
+                result["opener_unrecorded"] = str(error)
+                launch = None
+        if launch:
+            # Only a generated token enters the shell, before the runtime starts.
+            # The SessionStart hook reports it; the Supervisor owns the join.
+            herdr(root, "pane", "run", pane,
+                  "export AGENT_SUPERVISOR_LAUNCH_TOKEN=" + launch['token'])
         herdr(root, "agent", "start", name, "--kind", "claude", "--pane", pane,
               "--", "--name", name)
-    except (OSError, SessionError) as exc:
+    except (OSError, ValueError, SessionError) as exc:
         # Allocation/start failures do not authorize another herdr call or
         # discarding work. Return the allocated resources for the caller.
         result["reason"] = str(exc)

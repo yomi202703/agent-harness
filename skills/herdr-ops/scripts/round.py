@@ -794,6 +794,14 @@ def prepare_retry(args, record, save):
     save()
 
 
+def spawn_worker(args, record, role, name, ledger):
+    """The round's metadata travels through spawn into its durable run ledger."""
+    return call("spawn.py", "--name", name, "--kind", C.family(record[role]["kind"]), "--cwd", args.worktree,
+                "--created-file", ledger, "--write", "--worktree", args.worktree,
+                "--role", role, "--round", record['round'], "--loop-round", loop_round(record),
+                "--task-id", args.row, "--attempt-number", record.get("retry_count", 0) + 1)
+
+
 def run(args, previous, record, save, resume=False):
     directory = Path(record["paths"]["directory"])
     if "ledger" not in record["paths"]:
@@ -847,15 +855,12 @@ def run(args, previous, record, save, resume=False):
         if not resume or role != first_role or record["stage"] in ("allocated", "spawn_" + role):
             record["stage"] = "spawn_" + role
             save()
-            kind = C.family(record[role]["kind"])
             lane = re.sub(r"[^a-z0-9_-]", "-", args.lane.lower())[:8]
             name = record[role].setdefault(dispatch_name_key(record),
                 f"{role[0]}-{lane}-r{record['round']}-{uuid.uuid4().hex[:12]}")
             save()  # persist the dispatch identity before entering spawn
             # Both workers write: the reviewer fixes what it finds in the lane worktree.
-            entry = call("spawn.py", "--name", name, "--kind", kind, "--cwd", args.worktree,
-                         "--created-file", ledger, "--write", "--worktree", args.worktree,
-                         "--task-id", args.row, "--attempt-number", record.get("retry_count", 0) + 1)
+            entry = spawn_worker(args, record, role, name, ledger)
             record[role].update({key: entry.get(key) for key in
                                  ("model", "attempt_id", "dispatch_id", "report", "status_file", "pane_id")})
             record["stage"] = "deliver_" + role

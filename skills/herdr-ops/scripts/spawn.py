@@ -53,6 +53,9 @@ import flags  # noqa: E402
 import _reports as P
 import scratch  # noqa: E402
 import pin_check  # noqa: E402
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from harness.supervisor.supervisor import row_origin, submit, rpc
 
 VERB = "spawn"
 NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
@@ -157,6 +160,9 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
     parser.add_argument("--model", default=None)
     parser.add_argument("--effort", default=None)
     parser.add_argument("--name", required=True)
+    parser.add_argument("--role", choices=("writer", "reviewer"))
+    parser.add_argument("--round", type=int)
+    parser.add_argument("--loop-round", type=int)
     parser.add_argument("--task-id")
     parser.add_argument("--attempt-number", type=int, default=1)
     parser.add_argument("--created-file", required=True)
@@ -324,10 +330,26 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
             C.emit_error(VERB, "error", f"tab create returned no pane/tab id: {tab['json']}",
                          extra=F.fields(F.TRANSIENT_FAILURE))
 
+        try:
+            started_by = rpc(dict(op='controller_identity', ticket=os.environ.get('FARM_CONTROLLER_REQUEST')))['key']
+        except (OSError, ValueError):
+            started_by = None
+        row = None
+        try:
+            rows = [json.loads(line) for line in (Path(cwd) / 'docs/TODO.jsonl').read_text().splitlines() if line.strip()]
+            row = next((row for row in rows if row.get('id') == args.task_id), None)
+        except (OSError, ValueError):
+            pass
+        # Work outside a row has the session that started the run as origin; a
+        # row's origin is the row's own, and a legacy row without one has none
+        # (an unknown origin is never guessed, item 12).
+        origin = row_origin(row) if row is not None else started_by
         entry = {
             "tab_id": tab_id,
             "pane_id": pane_id,
             "name": args.name,
+            "started_by": started_by,
+            "origin": origin,
             "kind": args.kind,
             "model": args.model,
             "effort": args.effort,
@@ -347,6 +369,10 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
             "report": args.report,
             "status_file": args.report + ".status",
         }
+        for field in ('role', 'round', 'loop_round'):
+            value = getattr(args, field)
+            if value is not None:
+                entry[field] = value
         if writer is not None:
             entry["writer"] = writer
         if status_before is not None:
@@ -363,6 +389,9 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
         if info.get("exit") == 0 and process.get("shell_pid") is not None:
             entry["shell_pid"] = process["shell_pid"]
             C.write_ledger(args.created_file, ledger)
+
+        submit(dict(op='work', record=dict(entry, id=attempt_id, kind='worker', runtime=args.kind,
+            row=entry['task_id'], ledger=os.path.abspath(args.created_file), repository=cwd)))
 
         if environment and not export_environment(pane_id, environment):
             C.emit_error(VERB, "env_unconfirmed", "worker environment export was not confirmed; agent was not started",
