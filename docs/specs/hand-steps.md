@@ -90,3 +90,9 @@ Written by `scripts/todo_v3.py admit`.
 ## Acceptance
 
 `python3 scripts/check_test_evidence.py`
+
+## Execution notes
+
+- `python3 scripts/record_evidence.py NODE_ID --red REV --owner-words WORDS [--source PATH ...] [--root ROOT]`. Runs pytest (`sys.executable -m pytest`) on a disposable `git worktree add --detach` of REV with the current test file copied in, then on the current tree; removes the worktree. RED must exit non-zero, GREEN zero. The line has `ground: contract`, `contract` = the words verbatim, `red.rev` = "<sha> with the guard applied", `red.assertion` = pytest's first exception line (worktree path shown as `<red worktree>`), `green.rev` = HEAD, or "working tree based on <HEAD>" when the test or a named source is uncommitted, `green.guard_blob`, `green.source_blobs`, `green.assertion` = pytest's summary. No log path is stored.
+- The five tests in `tests/test_record_evidence.py` build a fresh `git init` repository in `tmp_path` (no clone) with hooks pointed at an empty directory. Their lines were written by the command itself, with RED = 4b00dc015 (no `scripts/record_evidence.py`) and the owner's round-2 words as the ground. Each test runs two pytest subprocesses at most; the file took 12 to 25 s in round 1 with other farm lanes running, and 5 to 6 s in round 2 at load average 8 to 14 (about 1 s per test).
+- `check_test_evidence.py` in this tree validates the ledgers only and does not run guards, so the 600-second budget in "How it works now" was not exercised.
