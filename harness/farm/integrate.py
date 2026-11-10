@@ -1545,6 +1545,11 @@ def _publish_ready(repo, lane, record):
     pr_head = record_commit(repo, lane, entry, contract, head, remote, outcome)
     combined = build_candidate(repo, lane, remote, pr_head)
     if isinstance(combined, str):
+        # Nothing is pushed, but the controller's check-only and every
+        # recheck trial-merge this record commit, not the bare judged head,
+        # so the conflict sends the lane back (item 4). `pr_head` stays the
+        # lease of the last push.
+        save_pr_journal(path, {**old, 'lane': lane, 'trial': dict(judged=head, commit=pr_head)})
         combine_refused(repo, lane, combined)
         return None
     body = pr_body(repo, lane, entry, contract, record, head, config)
@@ -1560,6 +1565,7 @@ def _publish_ready(repo, lane, record):
     policy.publication_scan(repo, [pr_head])
     git(repo, 'push', f'--force-with-lease=refs/heads/{branch}:{lease}', config['remote'],
         f'{pr_head}:refs/heads/{branch}')
+    old.pop('trial', None)
     save_pr_journal(path, {**old, 'lane': lane, 'pr_head': pr_head, 'judged': head,
                            'record': record.get('paths', {}).get('record')})
     # Recheck the remote branch before attaching a result or opening the PR.
@@ -1653,7 +1659,11 @@ def main(argv: list[str] | None = None) -> int:
             journal = json.loads(pr_journal(repo, args.lane).read_text())
         except (OSError, ValueError):
             journal = {}
-        if journal.get('judged') == head and journal.get('pr_head'):
+        trial = journal.get('trial') or {}
+        if trial.get('judged') == head and trial.get('commit'):
+            # The record commit last built at this head did not combine.
+            target = trial['commit']
+        elif journal.get('judged') == head and journal.get('pr_head'):
             target = journal['pr_head']
     try:
         built = build_candidate(repo, args.lane, main, target)
