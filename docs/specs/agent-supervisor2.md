@@ -1700,3 +1700,6 @@ Owned paths re-derived on readmission: A resident Supervisor that watches agents
 
 - 2026-11-07: Implemented the resident SQLite registry, durable fact inbox, herdr observation and recovery, origin-only delivery, serialized handoffs and usage holds, runtime wake and usage parts, registration and backup hooks, start-path registration, launchd template and audit/show commands. Acceptance: 46 passed with the isolated launchd bootstrap/crash/restart check enabled; final unit rerun: 38 passed. Real idle runtime wakes and logout/login were not tested. The production job is not installed by this lane. Focused failure records: f-ah-20261107-153626, -153627, -153628, -153854 and -153855. New guards have RED/GREEN evidence in tests/EVIDENCE.jsonl.
 - 2026-11-10: The 2026-11-07 counts predate later guards. Acceptance on this tree, with the isolated launchd check enabled: 69 passed (tests/test_supervisor.py, tests/test_supervisor_integration.py, tests/test_supervisor_launchd.py). Registered work processes are now followed (a vanished one is recorded, never taken as done), and audit-only histories and old dedup ids are bounded.
+
+Reconciliation c962767e0ee41a5f9a54a396fa3d872e5a46bcce t-ah-20261103-150258 DONE: Landed PR #85 for 150258-2 at 271603ff07adb41a30985f4a5cad0926a1fc3083
+
