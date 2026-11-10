@@ -956,8 +956,9 @@ class Controller:
                 flags = []
             elif kind == REVIEW_OWNER:
                 # The owner answered the review's question: the round it held
-                # back starts with the flags it would have started with.
+                # back starts as it would have started, a terminal advance too.
                 flags = state.get("flags", [])
+                state["resume_kind"] = state.pop("held_resume_kind", None)
             elif kind == "terminal":
                 # A stopped terminal round is followed by a plain next round.
                 # A LANDING its cleanup stop left pending holds the row out of
@@ -1011,15 +1012,17 @@ class Controller:
                     flags = state["flags"]  # sent back to rejoin main
                     continue
                 return
-            if not recovered:
-                # Before each round: an owner question from a lane review holds
-                # the lane until answered; a round in flight is never stopped.
+            recovery = "--retry" in flags or "--resume" in flags
+            if not recovered and not recovery:
+                # Before each new round: an owner question from a lane review
+                # holds the lane until answered; a round in flight, including
+                # one resumed or retried, is never stopped.
                 held = self.owner_stop(lane)
                 if held is not None:
-                    state.update(state="waiting", input=held["id"], resume_kind=REVIEW_OWNER, flags=flags)
+                    state.update(state="waiting", input=held["id"], held_resume_kind=state.get("resume_kind"),
+                                 resume_kind=REVIEW_OWNER, flags=flags)
                     self.save(lane, state)
                     return
-            recovery = "--retry" in flags or "--resume" in flags
             number = inflight["number"] if recovered else ((last["round"] if recovery else last["round"] + 1) if last else 1)
             # Save the invocation before launching: restart must not accidentally allocate another round.
             if recovered:
