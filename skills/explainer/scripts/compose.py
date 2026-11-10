@@ -278,6 +278,8 @@ def page_errors(page: dict, ctx: Context) -> list[str]:
                     errs.append(f"{hat}: shot {shot['source']} is not a registered pdf or sent-deck source")
                 elif project.source_class(shot["source"]) is None:
                     errs.append(f"{hat}: shot {shot['source']} is not in an admitted evidence class")
+                elif (why := project.located(shot)[1]) is not None:
+                    errs.append(f"{hat}: shot {why}")
     for where, text in texts(page):
         if re.search(r"<[a-zA-Z/!]", text):
             errs.append(f"page {pid} {where}: no raw HTML: {text[:30]}")
