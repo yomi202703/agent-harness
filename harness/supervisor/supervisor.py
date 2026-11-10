@@ -1113,7 +1113,7 @@ class Supervisor:
                 lines.append(f'{label}: {value(other)}')
         return '\n'.join(lines)
 
-    def controller_identity(self, pid, ticket=None):
+    def controller_identity(self, pid, ticket=None, ticket_only=False):
         # A ticket was minted for an authenticated caller; the pass serving it
         # may run under another session's process tree. The environment value
         # alone proves nothing (item 3): the ticket is bound to the first
@@ -1134,6 +1134,10 @@ class Supervisor:
                 if any(s.get('pid') == process['pid'] and s.get('start') == process['start']
                        and s.get('liveness') != 'closed' for s in self.s['sessions'].values()):
                     break
+        if ticket_only:
+            # A row-less request's origin is its ticket's requester; the
+            # session running this later step is never taken (item 3).
+            raise ValueError('the ticket names no requester for this caller')
         try:
             return self.identify(pid)['key']
         except ValueError:
@@ -1150,7 +1154,8 @@ class Supervisor:
         if op == 'whoami':
             return dict(text=self.whoami(pid))
         if op == 'controller_identity':
-            return dict(key=self.controller_identity(pid, message.get('ticket')))
+            return dict(key=self.controller_identity(pid, message.get('ticket'),
+                                                     bool(message.get('ticket_only'))))
         if op == 'controller_request':
             origin = self.controller_identity(pid, message.get('ticket'))
             token = uuid.uuid4().hex

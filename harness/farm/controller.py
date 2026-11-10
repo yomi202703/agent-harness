@@ -246,11 +246,12 @@ class Controller:
             elif not row and "session" not in item and os.environ.get('FARM_CONTROLLER_REQUEST'):
                 # A request with no row has no row origin to copy; its origin
                 # is the session whose ticket the Supervisor bound to this
-                # pass, never an inherited variable. Without a ticket the only
-                # identity left is the session running this later step, which
-                # need not be the requester, so none is taken (Spec item 3).
+                # pass, never an inherited variable. Without a ticket bound to
+                # this pass the only identity left is the session running this
+                # later step, which need not be the requester, so none is
+                # taken (Spec item 3).
                 try:
-                    caller = rpc(dict(op='controller_identity',
+                    caller = rpc(dict(op='controller_identity', ticket_only=True,
                                       ticket=os.environ['FARM_CONTROLLER_REQUEST']))['key']
                 except (OSError, ValueError, KeyError, TypeError):
                     caller = None
