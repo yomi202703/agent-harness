@@ -50,13 +50,13 @@ def run_test(where: Path, guard: str) -> subprocess.CompletedProcess:
 
 
 def failure_line(output: str) -> str:
-    """The short-summary reason pytest gives, else the last output line."""
+    """pytest's first exception line, else its short-summary reason, else the last line."""
+    for line in output.splitlines():
+        if re.match(r"E\s+\S", line):
+            return line[1:].strip()
     for line in output.splitlines():
         if line.startswith(("FAILED ", "ERROR ")) and " - " in line:
             return line.split(" - ", 1)[1].strip()
-    for line in output.splitlines():
-        if re.match(r"E {3}\S", line):
-            return line[4:].strip()
     lines = [line for line in output.splitlines() if line.strip()]
     return lines[-1].strip() if lines else "no output"
 
@@ -87,7 +87,7 @@ def named_guards(path: Path) -> set[str]:
 
 
 def red_run(root: Path, revision: str, test_file: str, guard: str) -> subprocess.CompletedProcess:
-    holder = Path(tempfile.mkdtemp(prefix="record-evidence-"))
+    holder = Path(tempfile.mkdtemp(prefix="record-evidence-")).resolve()
     tree = holder / "red"
     try:
         git(root, "worktree", "add", "--detach", "--quiet", str(tree), revision)
@@ -95,8 +95,7 @@ def red_run(root: Path, revision: str, test_file: str, guard: str) -> subprocess
             (tree / test_file).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(root / test_file, tree / test_file)
             done = run_test(tree, guard)
-            for shown in {str(tree.resolve()), str(tree)}:
-                done.stdout = done.stdout.replace(shown, "<red worktree>")
+            done.stdout = done.stdout.replace(str(tree), "<red worktree>")
             return done
         finally:
             git(root, "worktree", "remove", "--force", str(tree))
