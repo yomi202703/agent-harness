@@ -9,17 +9,30 @@ EVIDENCE.jsonl binds to HEAD, or Git's empty tree in an unborn repository.
 Git resolves that tree in every clone without an object or ref being written,
 and it grandfathers no tests. Empty directories stay on disk;
 setup does not add placeholder files or stage anything.
+A new AGENTS.md holds only its title line, and CLAUDE.md is created as a
+symlink to it in the same run; TEAM.md starts as the empty name and role
+table, and CONTRIBUTING.md holds the four team rules (docs/specs/team-repo.md).
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 
-from check_repo_shape import COMMON_IGNORE, REQUIRED, git
+from check_repo_shape import COMMON_IGNORE, REQUIRED, TEAM_HEADER, git
 from check_test_evidence import empty_tree
+
+
+CONTRIBUTING = """# Contributing
+
+1. Work on a branch through a PR.
+2. One PR carries one piece of work.
+3. The person who used AI is responsible for the change and reviews it themselves.
+4. No secrets and no real data are committed.
+"""
 
 
 def evidence_base(root: Path) -> str:
@@ -68,12 +81,18 @@ def setup(root: Path) -> None:
                 content = '{"grandfathered": []}\n'
             elif entry == "tests/EVIDENCE.jsonl":
                 content = json.dumps({"base": evidence_base(root)}) + "\n"
-            elif entry == "README.md":
+            elif entry in ("README.md", "AGENTS.md"):
                 content = f"# {root.name}\n"
+            elif entry == "TEAM.md":
+                content = f"{TEAM_HEADER}\n| --- | --- |\n"
+            elif entry == "CONTRIBUTING.md":
+                content = CONTRIBUTING
             else:
                 content = ""
             with path.open("x", encoding="utf-8") as output:
                 output.write(content)
+            if entry == "AGENTS.md":
+                os.symlink("AGENTS.md", root / "CLAUDE.md")
 
 
 def main(argv: list[str] | None = None) -> int:
