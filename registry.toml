@@ -46,10 +46,6 @@ enabled = true
 source = "skills/adopt"
 enabled = true
 
-[skills.discard]
-source = "skills/discard"
-enabled = true
-
 [skills.explainer]
 source = "skills/explainer"
 enabled = true
