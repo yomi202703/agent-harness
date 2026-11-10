@@ -195,7 +195,8 @@ the request available for the next input. `working` is wake evidence only;
 it never confirms a request or finishes background work.
 
 The launchd template is `harness/config/agent-supervisor.plist`. From the stable
-checkout, render its `@PYTHON@` and `@REPO_ROOT@` values to absolute paths and
+checkout, render its `@PYTHON@` and `@REPO_ROOT@` values to absolute paths,
+`@HOME@` to the user's home (its `~/.local/bin` holds a native `claude`) and
 `@HERDR_SOCKET_PATH@` to the local herdr socket (the `HERDR_SOCKET_PATH` of a
 herdr pane), and place it in `~/Library/LaunchAgents/local.agent-harness.agent-supervisor.plist`.
 The template names no state directory: the resident uses the default one that

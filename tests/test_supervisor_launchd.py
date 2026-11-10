@@ -23,7 +23,7 @@ def test_launch_agent_bootstrap_restart_and_audit(tmp_path):
     directory, repo, facts, calls, config = environment(tmp_path)
     label = 'local.agent-harness.supervisor-test-' + uuid.uuid4().hex
     template = (ROOT / 'harness/config/agent-supervisor.plist').read_text()
-    for key, value in {'@PYTHON@': sys.executable, '@REPO_ROOT@': str(ROOT),
+    for key, value in {'@PYTHON@': sys.executable, '@REPO_ROOT@': str(ROOT), '@HOME@': str(Path.home()),
                        '@HERDR_SOCKET_PATH@': str(tmp_path / 'no-herdr.sock')}.items():
         template = template.replace(key, value)
     job = plistlib.loads(template.encode())
