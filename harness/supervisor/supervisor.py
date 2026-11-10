@@ -41,6 +41,10 @@ HISTORIES = ('fault_history', 'show_uses', 'starts', 'recoveries', 'inbox_refuse
 _CWD_LOCK = threading.Lock()
 
 
+# Worker statuses after which its report, status and ledger stay as they are.
+FINISHED_WORK = frozenset({'result', 'retired', 'died'})
+
+
 def state_directory():
     return Path(os.environ.get('AGENT_SUPERVISOR_STATE_DIR',
                 '~/.local/state/agent-harness/supervisor')).expanduser().resolve()
@@ -1846,7 +1850,10 @@ class Resident:
 
     def watch_files(self):
         e = self.engine
+        # A finished worker's files never change again; watching every past
+        # round held thousands of descriptors and slowed every answer.
         paths = self.queue_paths() + [Path(w[f]) for w in e.s['work'].values()
+                    if w.get('status') not in FINISHED_WORK
                     for f in ('report', 'status_file', 'status_path', 'ledger') if w.get(f)]
         paths += [e.directory / 'inbox' / 'event.json']
         self.files.watch(paths if self.config.get('file_notifications', True) else [])
