@@ -175,8 +175,13 @@ def gather(repo: Path, contract_mod, registry_mod, self_lane: str,
             lane=name, owned_paths=owned, worktree=worktree,
             touched=_touched(repo, ref, worktree)))
 
+    # A new record file waiting untracked in the main checkout for the records
+    # PR is no work in flight: no two records share a file, so no lane can
+    # collide with it (local-main-pr-only items 2 and 6).
+    waiting = tuple(f"{d}/" for d in registry_mod.records.ALL_DIRS)
     dirty = [line[3:].strip().strip('"') for line in _lines(
-        _git(repo, "status", "--porcelain", "--untracked-files=all"))]
+        _git(repo, "status", "--porcelain", "--untracked-files=all"))
+        if not (line.startswith("?? ") and line[3:].strip().strip('"').startswith(waiting))]
     return lanes, dirty, registry_error
 
 
