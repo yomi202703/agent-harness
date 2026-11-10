@@ -35,7 +35,7 @@ ARCHIVE = "docs/archive/TODO.v2.jsonl"
 CONSOLIDATED_SPEC = "docs/specs/todo-reconciliation-v02.md"
 FAILURE_RECORDS = "docs/failures/f-*.md"
 FIELDS = {"id", "spec", "status", "p", "depends_on", "reason"}
-OPTIONAL_FIELDS = {"session", "hold", "owner_words", "owner_date", "next_step_of"}
+OPTIONAL_FIELDS = {"session", "hold", "owner_words", "owner_date", "next_step_of", "landed"}
 # Fields of a state record that are not the row's: a reconciliation's note.
 RECORD_ONLY = {"note"}
 # `idea` is a row with no Spec yet: the owner's verbatim words and their date,
@@ -582,16 +582,6 @@ def derived_owned_paths(root: Path, text: str) -> list[str]:
     return sorted(owned)
 
 
-def validate_owned_paths(root: Path, patterns: list[str], scope: str):
-    tracked = tracked_files(root)
-    created = {literal_glob(p) for p in created_paths(scope, tracked, checkout_names(root))}
-    matcher = farm_modules()[0]
-    for pattern in patterns:
-        if pattern not in created and not any(matcher.matches(name, [pattern]) for name in tracked):
-            raise V3Error(f"Owned path {pattern!r} matches no tracked file; "
-                          "Scope must explicitly name an untracked file to create")
-
-
 @dataclass(frozen=True)
 class Spec:
     path: str
@@ -766,10 +756,13 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
             raise V3Error(f"{identity}: owner_words must be a nonempty string")
         if "owner_date" in row and not valid_day(row["owner_date"]):
             raise V3Error(f"{identity}: owner_date must be a YYYY-MM-DD date")
+        if "landed" in row and (row["status"] != "done" or row["spec"] is not None
+                                or not isinstance(row["landed"], str) or not row["landed"].strip()):
+            raise V3Error(f"{identity}: landed names the PR that finished a spec-less idea row")
         if row["status"] == IDEA or row["spec"] is None:
-            # An idea row has no Spec; dropping it keeps none (section 3.7).
-            if row["status"] not in {IDEA, "dropped"}:
-                raise V3Error(f"{identity}: only an idea row, or a dropped one, has no Spec")
+            # An idea row has no Spec; dropping it, or landing it by a PR, keeps none (section 3.7).
+            if row["status"] not in {IDEA, "dropped"} and "landed" not in row:
+                raise V3Error(f"{identity}: only an idea row, a dropped one or a landed one has no Spec")
             if row["spec"] is not None:
                 raise V3Error(f"{identity}: an idea row has no Spec; adoption makes it open")
             if "owner_words" not in row or "owner_date" not in row:
@@ -2028,6 +2021,21 @@ def drop(root: Path, identity: str, owner_words: str):
         return row
 
 
+def land(root: Path, identity: str, pr: str):
+    """Mark an idea row done by the merged PR that carried it by one new state record."""
+    if not pr.strip():
+        raise V3Error("landing a row requires its merged PR")
+    with queue_lock(root):
+        rows, _ = load(root)
+        before = snapshot(rows)
+        row = next((r for r in rows if r["id"] == identity), None)
+        if row is None or row["status"] != IDEA:
+            raise V3Error(f"{identity} is not an idea row")
+        row.update(status="done", landed=pr, reason=f"Landed by {pr}")
+        publish(root, before, rows)
+        return row
+
+
 def human_messages(transcript) -> list[tuple[str, str]]:
     """(text, local YYYY-MM-DD) of each human-typed user message, in order.
 
@@ -2194,7 +2202,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         return {PurePosixPath(name).as_posix() for name in bullets}
     # Readmission may narrow the list the last admission wrote, or a migrated
     # one (sections 2.3, 2.6); any other bullet, committed by hand included,
-    # must be named in Scope.
+    # is kept as written (d-ah-20261109-190250).
     derived_before = set()
     if registered:
         last = git(root, "log", "-1", "--format=%H", "-F", f"--grep=Admit {path} as ",
@@ -2205,16 +2213,12 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         if commit or sections(before).get("Scope") == MIGRATED_SCOPE:
             derived_before = listed(before)
     if hand_written := listed(original) - derived_before:
-        dropped = sorted(hand_written - {*paths, *map(literal_glob, paths)})
-        if dropped:
-            raise V3Error("Owned paths missing from the derived list: " + ", ".join(dropped)
-                          + "; name each path in Scope")
-    if underived:
+        paths = [*paths, *sorted(hand_written - {*paths, *map(literal_glob, paths)})]
+    if underived and not paths:
         raise underived
     # The default is prepared in memory; only the allocated id is published.
     prepared = execution_header(original, paths=paths)
     spec = read_spec(root, path, {path: prepared})
-    validate_owned_paths(root, spec.owned_paths, ownership_scope(prepared))
     with queue_lock(root):
         rows, specs = load(root)
         before = snapshot(rows)
@@ -2407,7 +2411,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
 def main(argv=None):
     parser = argparse.ArgumentParser(add_help=False)
     subs = parser.add_subparsers(dest="mode", required=True)
-    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "release", "after", "drop", "idea", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
+    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "release", "after", "drop", "land", "idea", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
                  "acceptance-missing"):
         sub = subs.add_parser(name, add_help=False)
         sub.add_argument("--root", type=Path, default=Path.cwd())
@@ -2418,10 +2422,12 @@ def main(argv=None):
             sub.add_argument("--spec")
         if name == "owned":
             sub.add_argument("--spec", required=True)
-        if name in {"contract", "brief", "reconcile", "acceptance-missing", "acceptance", "after", "drop", "release"}:
+        if name in {"contract", "brief", "reconcile", "acceptance-missing", "acceptance", "after", "drop", "land", "release"}:
             sub.add_argument("--row", required=True)
         if name == "drop":
             sub.add_argument("--owner-words", required=True)
+        if name == "land":
+            sub.add_argument("--pr", required=True)
         if name == "after":
             sub.add_argument("--on", required=True)
         if name == "contract":
@@ -2471,7 +2477,6 @@ def main(argv=None):
                     row = next((r for r in rows if r["spec"] == args.spec), None)
                     check_next_step(parent, rows, row["id"] if row else None)
                     check_replaces(replacement, rows, row["id"] if row else None)
-                validate_owned_paths(root, spec.owned_paths, ownership_scope(spec.text))
                 print(f"SPEC-OK {args.spec}")
             else:
                 rows, specs = load(root)
@@ -2515,6 +2520,8 @@ def main(argv=None):
         elif args.mode == "idea":
             print(json.dumps(idea(root, args.transcript, words=args.owner_words, priority=args.p),
                              ensure_ascii=False))
+        elif args.mode == "land":
+            print(json.dumps(land(root, args.row, args.pr), ensure_ascii=False))
         elif args.mode == "drop":
             print(json.dumps(drop(root, args.row, args.owner_words), ensure_ascii=False))
         elif args.mode == "reconcile":

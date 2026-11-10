@@ -12,7 +12,6 @@ import logging
 import os
 from pathlib import Path
 import re
-import shlex
 import subprocess
 import sys
 import time
@@ -61,6 +60,14 @@ RUNTIME = Path("_dev/farm/controller")
 # round.py refuses an infrastructure_hold retry while the outage is still open;
 # the driver retries it on its own after this pause, like a died round.
 INFRASTRUCTURE_PAUSE_S = 60
+# Lane review (docs/specs/lane-review.md): every fifth cycle, a round that ran
+# its outside check and handed the result on to be fixed (exit 10 or 11), the
+# main session that admitted the row is asked to look at the lane's history.
+# Fixed, with no option (Finished 1).
+REVIEW_PERIOD = 5
+REVIEW = "lane-review"
+REVIEW_OWNER = "lane-review-owner"
+REVIEWS = "reviews"  # per-lane judgments, under RUNTIME and outside any round directory
 # Failure-group workers (docs/specs/failure-auto-resolve.md): one generated
 # Spec and row per candidate same-failure group, at most this many at work.
 FAILURE_SPEC = "docs/specs/failure-group-{}.md"
@@ -262,6 +269,18 @@ def request_environment(request):
                 os.environ[name] = value
 
 
+def review_record_path(root: Path, lane: str) -> Path:
+    """The lane's judgments; round.py and outside_check.py read the same file."""
+    return root / RUNTIME / REVIEWS / f"{lane}.json"
+
+
+def read_review_record(path: Path, lane: str) -> dict:
+    try:
+        return json.loads(path.read_text())
+    except FileNotFoundError:
+        return dict(lane=lane, judgments=[], owner_questions=[])
+
+
 class Controller:
     def __init__(self, root: Path):
         self.root = root
@@ -337,15 +356,6 @@ class Controller:
                               {k: v for k, v in item.items() if k != "status"})
         return item
 
-    def start_check(self, row):
-        """Every row is judged by the common check (d-ah-20261108-054540);
-        a row starts only when its Spec reads and that check is at HEAD."""
-        acceptance = V.acceptance_command(self.root, row)
-        script = shlex.split(acceptance)[1]
-        if V.git(self.root, "cat-file", "-e", f"HEAD:{script}", check=False).returncode:
-            return dict(reason="missing-path", detail=dict(spec=row["spec"], acceptance=acceptance, missing=script))
-        return None
-
     def lane_name(self, row, used):
         stem = row["id"].rsplit("-", 1)[-1]
         number = 1
@@ -365,13 +375,9 @@ class Controller:
         for row in V.ready_rows(view.root):
             if not session_matches(row):
                 continue
-            failure = view.start_check(row)
-            if failure:
-                escalate.append(dict(row=row["id"], **failure))
-            else:
-                lane = self.lane_name(row, used)
-                used.add(lane)
-                start.append(dict(row=row["id"], lane=lane))
+            lane = self.lane_name(row, used)
+            used.add(lane)
+            start.append(dict(row=row["id"], lane=lane))
         return dict(start=start, escalate=escalate,
                     lanes=[dict(lane=l, state=s["state"]) for l, s in files],
                     unmanaged=[r["lane"] for r in registry
@@ -638,11 +644,6 @@ class Controller:
             if row is None:
                 break
             seen.add(row["id"])
-            failure = self.start_check(row)
-            if failure:
-                self.escalate(row["id"], "", [failure["reason"], failure["detail"].get("missing", "")],
-                              failure["reason"], failure["detail"])
-                continue
             used = self.used_lanes()
             lane = self.lane_name(row, used)
             state = dict(state="starting", row=row["id"])
@@ -751,11 +752,6 @@ class Controller:
             recipient = "session" if match and match[1].startswith("outside-owned") else "owner"
             condition = ["question", question.get("question_key", ""), text]
             resume_kind = "blocked" if record.get("stop_state") == "blocked" else 12
-        elif record and code == 14:
-            text = "left_behind: the session must change the approach"
-            evidence["left_behind_items"] = record.get("left_behind_items", [])
-            condition = ["left_behind", evidence["left_behind_items"]]
-            resume_kind = 14
         elif record and record.get("error", {}).get("code") == "reboot_recovery":
             text = record["error"]["message"]
             condition = ["reboot-recovery", record["round"]]
@@ -878,6 +874,59 @@ class Controller:
             return False
         return self.rejoin(lane, state, f"Landing no longer combines with main: {result.stdout} {result.stderr}")
 
+    def round_dirs(self, lane):
+        """Every round directory the lane has used: its first and each continuation."""
+        rounds = self.root / "_dev/farm/rounds"
+        found = [rounds / lane] if (rounds / lane).is_dir() else []
+        continued = [p for p in rounds.glob(f"{lane}-c*")
+                     if re.fullmatch(re.escape(lane) + r"-c\d+", p.name) and p.is_dir()]
+        return [str(p) for p in found + sorted(continued, key=lambda p: int(p.name.rsplit("-c", 1)[1]))]
+
+    def cycles(self, lane):
+        """Rounds over every round directory that ended handing their outside check on (exit 10, 11)."""
+        return sum(1 for directory in self.round_dirs(lane)
+                   for record in self.history(dict(round_dir=directory))
+                   if record.get("exit_code") in (10, 11))
+
+    def review_due(self, lane, state):
+        """Ask the row's main session for a lane review on every fifth cycle (Finished 1, 2)."""
+        cycle = self.cycles(lane)
+        if not cycle or cycle % REVIEW_PERIOD:
+            return None
+        # One item per fifth cycle, whatever became of it: a recovered driver
+        # that sees the same count again does not ask a second time.
+        for item in V.input_records(self.root):
+            evidence = item.get("evidence") or {}
+            if (item.get("type") == "ESCALATION" and item.get("lane") == lane
+                    and isinstance(evidence, dict) and evidence.get("kind") == REVIEW
+                    and evidence.get("cycle") == cycle):
+                return item
+        directories = self.round_dirs(lane)
+        decision = (f"Lane review: lane {lane} has run {cycle} cycles (rounds that handed their outside check "
+                    "on to be fixed). Read its round records in the directories listed and look for a loop: "
+                    "whether the same point is being raised again; if so, which choice is right; whether the "
+                    "point, or the implementation itself, is needed at all. Record your judgment with "
+                    "`controller.py answer --id ID --text W`; it reaches every later worker of the lane. "
+                    "If you cannot decide, escalate to the owner with "
+                    "`controller.py answer --id ID --owner-question W`, which stops the lane before its next "
+                    "round. The lane goes on meanwhile.")
+        return self.escalate(state["row"], lane, [REVIEW, cycle], decision,
+                             dict(kind=REVIEW, cycle=cycle, round_dirs=directories), recipient="session")
+
+    def owner_stop(self, lane):
+        """A pending owner escalation made from this lane's review, if any (Finished 5)."""
+        return next((i for i in V.input_records(self.root)
+                     if i.get("type") == "ESCALATION" and i.get("status") == "pending"
+                     and i.get("lane") == lane and (i.get("evidence") or {}).get("kind") == REVIEW_OWNER), None)
+
+    def record_judgment(self, lane, entry, key="judgments"):
+        """Append to the lane's per-lane record; a later judgment never replaces an earlier one."""
+        path = review_record_path(self.root, lane)
+        with lock(path.with_suffix(".lock"), blocking=True):
+            record = read_review_record(path, lane)
+            record.setdefault(key, []).append(entry)
+            V.atomic_write(path, json.dumps(record, ensure_ascii=False, indent=2) + "\n")
+
     def drive_loop(self, lane, state):
         entry = next(r for r in self.registry() if r["lane"] == lane)
         if entry.get("closed_at"):
@@ -918,6 +967,11 @@ class Controller:
             elif kind == "exhausted":
                 self.continue_lane(lane, state, self.history(state)[-1]["round"])
                 flags = []
+            elif kind == REVIEW_OWNER:
+                # The owner answered the review's question: the round it held
+                # back starts as it would have started, a terminal advance too.
+                flags = state.get("flags", [])
+                state["resume_kind"] = state.pop("held_resume_kind", None)
             elif kind == "terminal":
                 # A stopped terminal round is followed by a plain next round.
                 # A LANDING its cleanup stop left pending holds the row out of
@@ -925,21 +979,6 @@ class Controller:
                 # judges and requests landing again.
                 self.withdraw_landing(state, f"Terminal stop answered in {item['id']}; the next round judges again.")
                 flags = []
-            elif kind == 14:
-                if (self.directory / "answers" / f"{item['id']}.owner").exists():
-                    # The owner's own words change the approach for every
-                    # left_behind item; round.py marks them as the owner's.
-                    record = self.history(state)[-1]
-                    items = record.get("left_behind_items") or item.get("evidence", {}).get("left_behind_items", [])
-                    brief = self.directory / "answers" / f"{item['id']}.brief.json"
-                    V.atomic_write(brief, json.dumps(
-                        [{"item_id": i["id"], "owner_words": self.words(item)} for i in items],
-                        ensure_ascii=False) + "\n")
-                else:
-                    brief = Path(self.words(item)).expanduser()
-                    if not brief.is_absolute():
-                        brief = self.root / brief
-                flags = ["--approach-brief", str(brief)]
             else:
                 # Any other answered stop resumes with a plain pass.
                 flags = []
@@ -959,18 +998,12 @@ class Controller:
             last = history[-1] if history else None
             inflight = state.get("inflight")
             if last and "exit_code" not in last:
-                # A lost resume or approach invocation is a lost controller,
+                # A lost resume invocation is a lost controller,
                 # too. round.py normalizes it before applying its retry budget.
                 flags = ["--retry"]
             recovered = (inflight and last and last["round"] == inflight["number"]
                          and isinstance(last.get("exit_code"), int)
                          and hashlib.sha256(json.dumps(last, sort_keys=True).encode()).hexdigest() != inflight["before"])
-            if (advance_terminal and not recovered and last and last.get("stop_state") == "terminal"
-                    and (last.get("escalation") or last.get("left_behind") is True and "open_items" not in last)):
-                # A left_behind judged before the terminal stop still needs
-                # an approach brief; round.py refuses a plain next round.
-                self.waiting(lane, state, 14, last, Path(state["round_dir"]) / f"round-{last['round']}.json", {})
-                return
             # Recover a driver that disappeared after round.py persisted its outcome.
             if not recovered and not advance_terminal and not flags and last and last.get("stage") != "complete":
                 if (last.get("stop_state") == "died" and last.get("retry_count", 0) == 0
@@ -986,16 +1019,23 @@ class Controller:
                     self.waiting(lane, state, last["exit_code"], last,
                                  Path(state["round_dir"]) / f"round-{last['round']}.json", {})
                     return
-            if not recovered and not advance_terminal and not flags and last and last.get("exit_code") in (0, 14):
-                if last["exit_code"] == 0:
-                    self.landing(lane, state, last, entry)
-                    if state["state"] == "running" and "--rejoin-main" in state.get("flags", []):
-                        flags = state["flags"]  # sent back to rejoin main
-                        continue
-                else:
-                    self.waiting(lane, state, 14, last, Path(state["round_dir"]) / f"round-{last['round']}.json", {})
+            if not recovered and not advance_terminal and not flags and last and last.get("exit_code") == 0:
+                self.landing(lane, state, last, entry)
+                if state["state"] == "running" and "--rejoin-main" in state.get("flags", []):
+                    flags = state["flags"]  # sent back to rejoin main
+                    continue
                 return
             recovery = "--retry" in flags or "--resume" in flags
+            if not recovered and not recovery:
+                # Before each new round: an owner question from a lane review
+                # holds the lane until answered; a round in flight, including
+                # one resumed or retried, is never stopped.
+                held = self.owner_stop(lane)
+                if held is not None:
+                    state.update(state="waiting", input=held["id"], held_resume_kind=state.get("resume_kind"),
+                                 resume_kind=REVIEW_OWNER, flags=flags)
+                    self.save(lane, state)
+                    return
             number = inflight["number"] if recovered else ((last["round"] if recovery else last["round"] + 1) if last else 1)
             # Save the invocation before launching: restart must not accidentally allocate another round.
             if recovered:
@@ -1008,7 +1048,8 @@ class Controller:
                 result = self.call([sys.executable, self.root / "skills/herdr-ops/scripts/round.py",
                                     "--lane", lane, "--worktree", str(Path(entry["worktree"]).expanduser()),
                                     "--branch", f"lane/{lane}", "--base", state["base"], "--row", state["row"],
-                                    "--round-dir", state["round_dir"], "--round-offset", str(state["offset"]), *flags])
+                                    "--round-dir", state["round_dir"], "--round-offset", str(state["offset"]),
+                                    "--judgments", review_record_path(self.root, lane), *flags])
                 try:
                     stdout = json.loads(result.stdout.strip().splitlines()[-1])
                     pointer = stdout.get("detail_path") or stdout.get("result", {}).get("detail_path")
@@ -1030,30 +1071,18 @@ class Controller:
                     record = None
             except (OSError, ValueError):
                 record = None
-            launched, flags = flags, []
+            flags = []
             state["flags"] = []
             state.pop("resume_kind", None)
             advance_terminal = False
             state.pop("inflight", None)
             refusal = stdout.get("error", stdout)
-            if record is None and "--approach-brief" in launched and refusal.get("code") == "round_approach_brief":
-                # The left_behind still awaits a brief, so ask again on a new
-                # item that resumes it when answered.
-                answered = state["input"]
-                refused = self.escalate(
-                    state["row"], lane, ["approach-refused", answered, refusal.get("message", "")],
-                    f"round.py refused the approach brief: {refusal.get('message', '')}",
-                    dict(exit_code=result.returncode, answered=answered, refusal=stdout))
-                state.update(state="waiting", input=refused["id"], resume_kind=14)
-                self.save(lane, state)
-                return
             if record is None:
                 self.waiting(lane, state, result.returncode, None, path, stdout)
                 if last and last.get("stop_state") == "terminal":
                     # The stopped terminal round is still the last record, so
-                    # a refusal before the next one (a failed tab cleanup),
-                    # plain or with an approach brief, resumes the same way
-                    # once answered.
+                    # a refusal before the next one (a failed tab cleanup)
+                    # resumes the same way once answered.
                     state["resume_kind"] = "terminal"
                     self.save(lane, state)
                 return
@@ -1069,6 +1098,8 @@ class Controller:
                 state["held_answer"] = held  # recovery is still pending
             if code in (10, 11):
                 self.save(lane, state)
+                # The lane is not paused for the review (Finished 2).
+                self.review_due(lane, state)
                 continue
             if code == 2 and (record.get("stop_state") == "died" and record.get("retry_count", 0) == 0
                               or record.get("stop_state") == "infrastructure_hold"):
@@ -1142,8 +1173,13 @@ class Controller:
             raise ValueError(f"escalation {identity} belongs to another session ({item['session']})")
         return item
 
-    def answer(self, identity, words, owner=False):
+    def answer(self, identity, words, owner=False, owner_question=None):
         item = self.answer_item(identity)
+        kind = (item.get("evidence") or {}).get("kind") if isinstance(item.get("evidence"), dict) else None
+        if owner_question is not None and kind != REVIEW:
+            raise ValueError("--owner-question answers only a lane review item")
+        if owner_question is not None:
+            words = owner_question
         lane = item.get("lane")
         path = self.directory / f"{lane}.json" if lane else None
         state = json.loads(path.read_text()) if path and path.exists() else None
@@ -1176,6 +1212,8 @@ class Controller:
         if owner:
             V.atomic_write(self.directory / "answers" / f"{identity}.owner", "")
         V.resolve_input(self.root, identity, shared(words))
+        if kind in (REVIEW, REVIEW_OWNER) and lane:
+            self.review_answered(item, words, owner, owner_question is not None)
         if question_wait and state.get("resume_kind") is None:
             # Recover lanes parked by the older error-envelope path, too.
             state["resume_kind"] = 12
@@ -1187,6 +1225,27 @@ class Controller:
             state["resume_kind"] = "terminal"
             self.save(lane, state)
         detach(self.root)
+
+    def review_answered(self, item, words, owner, ask_owner):
+        """Keep a review answer in the lane's record, or hold the lane for the owner (Finished 4, 5)."""
+        lane, evidence = item["lane"], item["evidence"]
+        when = datetime.now().astimezone().isoformat()
+        cycle = evidence.get("cycle")
+        if ask_owner:
+            if any(e.get("item") == item["id"] for e in read_review_record(
+                    review_record_path(self.root, lane), lane).get("owner_questions", [])):
+                return
+            question = self.escalate(item["rows"][0] if item.get("rows") else "", lane,
+                                     [REVIEW_OWNER, cycle, item["id"]], words,
+                                     dict(kind=REVIEW_OWNER, cycle=cycle, review=item["id"],
+                                          round_dirs=evidence.get("round_dirs", [])), recipient="owner")
+            self.record_judgment(lane, dict(item=item["id"], cycle=cycle, question=words,
+                                            owner_item=question["id"], recorded_at=when), "owner_questions")
+            return
+        if any(e.get("item") == item["id"] for e in read_review_record(
+                review_record_path(self.root, lane), lane).get("judgments", [])):
+            return
+        self.record_judgment(lane, dict(item=item["id"], cycle=cycle, by="owner" if owner else "session", judgment=words, recorded_at=when))
 
     def wait(self):
         def pending():
@@ -1216,6 +1275,7 @@ def main(argv=None):
     words = answer.add_mutually_exclusive_group(required=True)
     words.add_argument("--text")
     words.add_argument("--owner-words", help="the owner's own words, verbatim; sent marked as the owner's")
+    words.add_argument("--owner-question", help="a lane review's question for the owner; holds the lane until answered")
     args = parser.parse_args(argv)
     if args.command == "drive" and not LANE.fullmatch(args.lane):
         parser.error("invalid lane name")
@@ -1238,8 +1298,11 @@ def main(argv=None):
                             level=logging.INFO,
                             format="%(asctime)s %(levelname)s %(message)s")
         if args.command == "answer":
-            controller.answer(args.id, args.owner_words if args.text is None else args.text,
-                              owner=args.text is None)
+            if args.owner_question is not None:
+                controller.answer(args.id, None, owner_question=args.owner_question)
+            else:
+                controller.answer(args.id, args.owner_words if args.text is None else args.text,
+                                  owner=args.text is None)
         elif args.command == "drive":
             controller.drive(args.lane)
         elif args.command == "run":

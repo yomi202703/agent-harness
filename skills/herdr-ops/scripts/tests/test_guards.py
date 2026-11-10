@@ -428,3 +428,42 @@ def test_rounds_on_different_lanes_get_distinct_worker_names(monkeypatch, tmp_pa
         with pytest.raises(Spawned):
             ROUND.run(args, [], record, lambda: None, resume=False)
     assert len(set(names)) == 3, names
+
+
+def test_outside_material_names_bulk_added_records_without_their_text(tmp_path):
+    """Lane 004446-1: 2557 migrated record files made a 1 MB material the outside check never completed."""
+    repo = tmp_path / 'repo'
+    (repo / 'docs/specs').mkdir(parents=True)
+    def git(*args):
+        return subprocess.run(['git', '-C', str(repo), *args], check=True,
+                              capture_output=True, text=True).stdout.strip()
+    git('init', '-q')
+    git('config', 'user.email', 'guard@example.invalid')
+    git('config', 'user.name', 'Guard')
+    (repo / 'docs/TODO.jsonl').write_text(json.dumps(dict(id='row', spec='docs/specs/s.md', status='open')) + '\n')
+    (repo / 'docs/specs/s.md').write_text('Split records into files.\n')
+    git('add', '.')
+    git('commit', '-qm', 'base')
+    base = git('rev-parse', 'HEAD')
+    (repo / 'docs/records').mkdir()
+    for index in range(O.BULK_ADDED_FILES + 1):
+        (repo / f'docs/records/{index:03}.json').write_text(f'{{"record": "body-{index}"}}\n')
+    (repo / 'tool.py').write_text('print("judged code")\n')
+    git('add', '.')
+    git('commit', '-qm', 'migrate')
+    commit = git('rev-parse', 'HEAD')
+    for reads in (False, True):
+        header, files, summary = O.material_sections(repo, base, commit, 'row', None, reads=reads)
+        text = header + '\n'.join(files)
+        assert 'body-0' not in text and 'docs/records/007.json' not in text
+        assert f'docs/records/: {O.BULK_ADDED_FILES + 1} files, docs/records/000.json to docs/records/020.json' in text
+        assert 'tool.py' in text
+        assert len(summary['changed']) == O.BULK_ADDED_FILES + 2
+
+
+def test_only_minor_reviewer_and_outside_findings_let_a_round_be_done():
+    assert ROUND.minor({"source": "outside", "finding": "- [minor] a.py:1 wording"})
+    assert ROUND.minor({"source": "reviewer", "finding": "- [minor] a.py:1 wording"})
+    assert not ROUND.minor({"source": "outside", "finding": "- [blocking] a.py:1 broken"})
+    assert not ROUND.minor({"source": "acceptance", "finding": "- [minor] tests/t.py failed"})
+    assert not ROUND.minor({"source": "worktree", "finding": "the worktree is not clean"})

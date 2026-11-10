@@ -1,11 +1,11 @@
 ---
 name: investigate
-description: Investigate, write and refine a Spec in disposable rounds, only when the owner starts /investigate with their words.
+description: Investigate, write and refine a Spec with one live investigate agent the owner talks to in its own herdr tab, only when the owner starts /investigate NAME.
 ---
 
 # investigate
 
 | Caller choice | Selection |
 | --- | --- |
-| When to use | Investigate and refine a Spec only after the owner types `/investigate WORDS`. |
-| Owner authority | Initiation and continuation require human transcript evidence; admission requires separate adoption words. |
+| When to use | After the owner says in the main session what they want and then types `/investigate NAME`, the main session writes its understanding to a file and runs `python3 AGENT_HARNESS/scripts/investigate.py start --understanding FILE --transcript PATH --idea-row ID` from the investigated repository, ID being the idea row holding the owner's words on this topic (recorded first with `todo_v3.py idea` if there is none), which `/adopt` admits into,, AGENT_HARNESS being the agent-harness checkout, which starts one investigate agent in its own herdr tab and passes it only that understanding, which holds the owner's words on this topic and the facts they lean on and names no other row or topic and no proposal of the main session; the owner moves to that tab and talks to the agent directly, and the main session relays no question or finding. |
+| Owner authority | NAME comes only from the owner's own `/investigate NAME` in the transcript. The main session may message a running agent with herdr-ops `deliver.py --text '[main session] ...'`; after the owner returns, it reads the agent's report with `wait_report.py` and closes its tab with `cleanup.py`, using the ledger in `_dev/explore/NAME/status.json`. Adoption needs the owner's `/adopt NAME` in the main session. |

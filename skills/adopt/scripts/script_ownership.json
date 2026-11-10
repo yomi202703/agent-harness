@@ -1,9 +1,9 @@
 {
   "skill": "adopt",
   "status": "reviewed-clear",
-  "reviewed_sha256": "a8f93c515e7edf210adb8757b3627a8a0fefa47cfda86f43ff7e63489d63c6a8",
+  "reviewed_sha256": "5f24a0bec2455ba73bc79a51e86c9fd0005adc38c346f4bbd2e6f6aff4c93cf6",
   "caller_choices": [
-    "| When to use | Admit a completed investigation after the owner types `/adopt NAME`. |",
+    "| When to use | After the owner types `/adopt NAME`, run `HERDR_ENV=1 python3 AGENT_HARNESS/scripts/investigate.py adopt --transcript PATH` from the investigated repository, AGENT_HARNESS being the agent-harness checkout; it admits that investigation's Spec as a TODO row and closes its agent's tab. Report the row id it prints. |",
     "| Owner authority | Only the owner adopts a Spec; never initiate admission on the session's judgment. |"
   ],
   "remaining_rules": []
