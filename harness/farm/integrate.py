@@ -167,12 +167,14 @@ def lane_own_files(repo: Path, lane: str, entry) -> list[str]:
     return own
 
 
-def own_file_issues(repo: Path, entry, head: str, own: list[str]) -> list[str]:
-    """Each of the lane's own files that differs at head from the open commit."""
+def own_file_issues(repo: Path, entry, head: str, own: list[str]) -> tuple[list[str], list[str]]:
+    """(files left out of (c) and (f), issues): the lane's own files when the
+    open commit on the lane branch added them, each one that differs at head
+    from that commit an issue; nothing left out when no open commit exists."""
     added = git(repo, "log", "--format=%H", "--diff-filter=A",
                 f"{entry.base_commit}..{head}", "--", own[-1]).split()
     if len(own) < 2 or not added:
-        return []  # a lane opened before its files were committed on its branch
+        return [], []  # a lane opened before its files were committed on its branch
     opened = added[-1]
     issues = []
     for path in own:
@@ -183,7 +185,7 @@ def own_file_issues(repo: Path, entry, head: str, own: list[str]) -> list[str]:
         if then != now:
             issues.append(f"{path}: the lane's own file differs at {head[:12]} from what its open "
                           f"commit {opened[:12]} wrote")
-    return issues
+    return own, issues
 
 
 def _records():
@@ -275,10 +277,10 @@ def gather_issues(repo: Path, lane: str, main: str | None = None
     # record, which open_lane.py committed on the lane branch, are the farm's,
     # not the worker's change: they are judged against the open commit
     # instead (local-main-pr-only item 4).
-    own = lane_own_files(repo, lane, entry)
+    own, own_issues = own_file_issues(repo, entry, head, lane_own_files(repo, lane, entry))
     changed = [p for p in git(repo, "diff", "--name-only",
                               f"{base}..{head}").split("\n") if p and p not in own]
-    issues.extend(f"(c) {line}" for line in own_file_issues(repo, entry, head, own))
+    issues.extend(f"(c) {line}" for line in own_issues)
     issues.extend(f"(c) {line}" for line in scope_mod.check_scope(
         changed, contract.owned_paths, contract.forbidden_paths))
     try:
