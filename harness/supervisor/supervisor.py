@@ -1794,7 +1794,8 @@ class Resident:
             response = dict(ok=True, **result)
             if message.get('op') not in {'audit', 'identity', 'whoami', 'controller_identity'}:
                 self.changed.set()
-        except (OSError, ValueError, KeyError, TypeError, asyncio.TimeoutError) as error:
+        except (OSError, ValueError, KeyError, TypeError, asyncio.TimeoutError,
+                subprocess.SubprocessError) as error:
             response = dict(ok=False, reason=str(error))
         writer.write((json.dumps(response) + '\n').encode())
         try:
