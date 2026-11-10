@@ -7,6 +7,9 @@
 ```text
 <repo>/
 ├── README.md                         orientation; for a tool, also the interface contract
+├── AGENTS.md                         this repository's facts; CLAUDE.md is a symlink to it
+├── TEAM.md                           the team: one `| name | role |` table, role in plain words
+├── CONTRIBUTING.md                   branch and PR, one work per PR, AI user reviews, no secrets or real data
 ├── .gitignore
 ├── .env.example
 ├── .env                              secrets; gitignored; never committed
