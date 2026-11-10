@@ -156,4 +156,5 @@
 {"id": "t-ah-20261110-203531", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "閉じちゃうのは問題だね.supervisorで管理できるようにするべきかもね。後別セッションから見るとエスカレーション対応できないみたいだ。それも問題だと思う.そこらへんの自由度を許容させたい.todoに書いておいて", "owner_date": "2026-11-10"}
 {"id": "t-ah-20261110-204407", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "今ってbarecheckどうなってる？なんか過去質問を十分参照していない気がするんだけど.", "owner_date": "2026-11-10"}
 {"id": "t-ah-20261111-010414", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "確かにどっちものbareagentに反映するのも悪くないかも？と感じた.", "owner_date": "2026-11-11"}
+{"id": "t-ah-20261111-012017", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "思ったんだけど、絶対パスだけならleakcheckで拒否ではなく相対パスかするというロジックでも良さそうだけどね。私の絶対パスをハードコードせずに", "owner_date": "2026-11-11"}
 {"id": "t-ah-20261001-233739", "spec": "docs/specs/t-ah-20261001-233739.md", "status": "done", "p": 3, "depends_on": [], "reason": "Reconciliation 306f3b0ee73ab5c7f46db0a8e170793acc2120ce t-ah-20261001-233739 DONE: Decision unit records that a committed record cannot be relativised; landed on the owner's word"}
