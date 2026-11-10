@@ -30,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[3]
 # The owner removed work-report on 2026-11-03 and added fix-pr on 2026-11-10.
 # explainer was added by docs/specs/explainer-skill.md.
 SPEC_SKILLS = (
-    "adopt", "chatgpt-app", "codex-ops", "deadcode", "explainer", "fix-pr",
+    "adopt", "chatgpt-app", "codex-ops", "deadcode", "discard", "explainer", "fix-pr",
     "herdr-ops", "investigate", "leak-check", "opencode-ops", "xlsx-router",
 )
 EXCLUDED = {"grill", "grill-run"}
