@@ -441,31 +441,6 @@ class Manager:
         manifest = {"id": transaction_id, "operation": operation, "actions": []}
         return transaction_id, txdir, manifest
 
-    def _last_discovery_action(self, dest: Path) -> str | None:
-        """Kind of the last committed, unrestored link or disable action on dest."""
-        last: tuple[tuple[int, str], str] | None = None
-        for manifest_path in (self.state_root / "transactions").glob("*/manifest.json"):
-            try:
-                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-                # Commit order, not file mtime: a manifest rewritten later
-                # (marking an action restored, say) must not become the last.
-                # Manifests from before committed_ns order by their id.
-                stamp = (manifest.get("committed_ns", 0), manifest_path.parent.name)
-            except (OSError, json.JSONDecodeError):
-                continue
-            if manifest.get("status") != "committed" or manifest.get("rolled_back"):
-                continue
-            for action in manifest.get("actions", []):
-                kind = action.get("kind")
-                if kind is None and manifest.get("operation") == "install" and "postimage" in action:
-                    # Written before actions carried a kind: an install action
-                    # that left nothing at dest was a disable.
-                    kind = "disable" if action["postimage"] == {"kind": "absent"} else "link"
-                if action.get("dest") == str(dest) and kind and not action.get("restored"):
-                    if last is None or stamp >= last[0]:
-                        last = (stamp, kind)
-        return last[1] if last else None
-
     @staticmethod
     def _postimage_conflicts(actions: list[dict[str, Any]]) -> list[str]:
         return [
@@ -599,14 +574,6 @@ class Manager:
                         messages.append(f"OK {target_name}/{skill.name} already linked")
                         continue
                     if lexists(dest) and not (dest.is_symlink() and context.path_owner(dest.resolve(), directories=True) == skill.name):
-                        # A foreign entry where this harness last removed its
-                        # own link was made while the skill was OFF; --replace
-                        # does not claim it.
-                        if self._last_discovery_action(dest) == "disable":
-                            raise SkillError(
-                                f"collision: {dest}; it was created after this harness turned "
-                                f"{skill.name} off; move or remove it, then rerun {rerun}"
-                            )
                         if skill.name in keep_foreign:
                             raise SkillError(
                                 f"collision: {dest}; it is not this harness's link; "

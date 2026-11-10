@@ -106,8 +106,9 @@ Machine-specific values live in `harness/machines/<name>.toml`; select with
 `--machine`. `default.toml` holds the fallbacks (`device`, `python`,
 `personal_ops_home`, `telemetry_home`).
 
-If an install goes wrong: `harnessctl.py rollback <transaction_id>`. Retiring
-surfaces are moved aside, not deleted, and are restorable from the transaction.
+If an install goes wrong: `git revert` the change and install again. A
+committed install keeps no journal; retired surfaces are recoverable from Git
+history, not from `~/.local/state`.
 
 ## Reading an audit
 

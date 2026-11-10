@@ -50,26 +50,12 @@ class SkillLifecycleTests(unittest.TestCase):
         path.mkdir()
         (path / 'SKILL.md').write_text(f'---\nname: {name}\ndescription: Test skill.\n---\n')
 
-    def test_install_replace_keeps_foreign_directory_created_while_off(self):
+    def test_committed_install_leaves_no_journal(self):
         self.install()
-        registry = self.repo / 'registry.toml'
-        on = registry.read_text()
         self.manager.set_skill_enabled('demo', False)
-        foreign = self.manager.skills.targets['claude'] / 'demo'
-        foreign.mkdir()
-        notes = foreign / 'owner-notes.txt'
-        notes.write_bytes(b'foreign owner content')
-        # ON by a registry edit outside the skill command, then the documented install.
-        registry.write_text(on)
-        self.manager = fixtures.harnessctl.HarnessManager(self.repo, self.home, self.state)
-        with self.assertRaisesRegex(SkillError, 'collision') as raised:
-            self.install()
-        self.assertIn('created after this harness turned demo off', str(raised.exception))
-        self.assertFalse(foreign.is_symlink())
-        self.assertEqual(notes.read_bytes(), b'foreign owner content')
-        shutil.rmtree(foreign)
-        self.install()
-        self.assertEqual(lifecycle.check(self.manager.skills, live=True), [])
+        state = self.manager.state_root
+        self.assertEqual(list((state / 'groups').glob('*.json')), [])
+        self.assertEqual(list((state / 'transactions').glob('*')), [])
 
     def test_install_replace_keeps_foreign_directory_without_disable_record(self):
         self.install()
