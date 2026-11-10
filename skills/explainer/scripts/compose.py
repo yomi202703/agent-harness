@@ -72,7 +72,7 @@ def read_pages(project: Project, broken: dict | None = None) -> tuple[list[dict]
         if not bad:
             pages.append(doc)
     order = {x["id"]: i for i, x in enumerate(project.config["parts"])}
-    pages.sort(key=lambda d: (order.get(d["part"], 99), natural(d["id"])))
+    pages.sort(key=lambda d: (order.get(d["part"], 99), d.get("order", float("inf")), natural(d["id"])))
     return pages, errs
 
 

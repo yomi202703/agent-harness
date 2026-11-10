@@ -229,11 +229,11 @@ class Import:
         self.written["claims"] += 1
         return self.claims[-1]["id"]
 
-    def page(self, project: Project, model, pid: str, part: str, y: dict):
+    def page(self, project: Project, model, pid: str, part: str, y: dict, place: int):
         if compose.page_path(project, pid).exists():
             self.note("page", pid, "a page file exists; not overwritten")
             return
-        out = {"id": pid, "part": part, "label": y.get("label", ""), "ask": y.get("ask", ""), "sections": []}
+        out = {"id": pid, "part": part, "order": place, "label": y.get("label", ""), "ask": y.get("ask", ""), "sections": []}
         if y.get("lead"):
             self.note("page", pid, f"the lead is not imported: {y['lead'][:40]}")
         for i, s in enumerate(y.get("sections", ()), 1):
@@ -408,8 +408,8 @@ def run(src: Path, dest: Path) -> tuple[list[str], list[str]]:
     imp.locs = imp.sources(project, specs)
     from ledger import read
     imp.claims = read(project)[0]
-    for part, pid, y in order:
-        imp.page(project, model, pid, part, yaml.safe_load(y.read_text(encoding="utf-8")))
+    for place, (part, pid, y) in enumerate(order, 1):   # the deck's order: pages.json first, then the other YAML
+        imp.page(project, model, pid, part, yaml.safe_load(y.read_text(encoding="utf-8")), place)
     imp.layouts(project, model)
     imp.hand_drawn(model, compose.proper_nouns(project, model))
     return imp.finish()

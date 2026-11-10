@@ -8,6 +8,7 @@
   "properties": {
     "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
     "part": {"type": "string", "minLength": 1},
+    "order": {"type": "integer", "description": "the page's place in its part; pages without one follow, by id"},
     "label": {"type": "string", "minLength": 1},
     "ask": {"type": "string", "minLength": 1},
     "sections": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/section"}}
