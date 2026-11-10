@@ -371,10 +371,8 @@ def start(args, root):
         raise Refused("investigation NAME already exists")
     # An existing Spec is refined under its own name (d-ah-20261105-124214).
     current_spec(root, name)
-    understanding_file = args.understanding.resolve()
-    if understanding_file.is_relative_to(directory.resolve()):
-        raise Refused(f"--understanding must be outside {directory}")
-    understanding = understanding_file.read_text(encoding="utf-8")
+    # FILE is outside _dev/explore/NAME/, which does not exist yet.
+    understanding = args.understanding.read_text(encoding="utf-8")
     spec, path = f"docs/specs/{name}.md", spec_path(root, name)
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
