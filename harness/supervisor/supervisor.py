@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 import select
 import signal
+import shlex
 import socket
 import sqlite3
 import struct
@@ -266,7 +267,8 @@ def handoff(notice, destination):
     # Only a recorded origin naming this destination is an admission (item 11).
     origin = notice.get('origin')
     ownership = ' This session admitted the row.' if origin is not None and origin == destination else ''
-    command = f'python3 {ROOT}/harness/supervisor/supervisor.py show {notice["key"]}'
+    # Quoted, so a path or id with shell words stays one argument (item 14).
+    command = shlex.join(['python3', f'{ROOT}/harness/supervisor/supervisor.py', 'show', notice['key']])
     return (f'The agent-harness Supervisor sends this request to this session.{ownership}\n'
             f'Notice key: {notice["key"]}; type: {record.get("type")}; recipient: {record.get("recipient", "owner")}.\n'
             f'In this turn, run `{command}` to read the request. Then, if the recipient is the owner, '

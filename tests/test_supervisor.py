@@ -402,6 +402,17 @@ def test_routes_waiter_lock_and_handoff_text(engine, tmp_path):
     assert 'This session admitted' not in S.handoff(legacy, key)
 
 
+def test_handoff_show_command_keeps_path_and_key_as_single_shell_words(monkeypatch):
+    # protected: fixing review 150258-2-c2 round 10, handed item 43:2.
+    import re, shlex
+    monkeypatch.setattr(S, 'ROOT', Path('/tmp/a b/agent-harness'))
+    key = '/tmp/my repo;touch x#abc'
+    text = S.handoff(dict(key=key, record=dict(type='ESCALATION'), origin=None), ('claude', 's'))
+    command = re.search(r'run `([^`]*)`', text).group(1)
+    assert shlex.split(command) == ['python3', '/tmp/a b/agent-harness/harness/supervisor/supervisor.py',
+                                    'show', key]
+
+
 def test_usage_and_queue_builders_are_unchecked_without_changing_checked_api(monkeypatch):
     from harness.supervisor.wake_codex import client
     c = client()
