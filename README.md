@@ -84,8 +84,9 @@ Codex projections compare parsed settings before writing and refuse
 any unexpected change outside managed switches.
 An enabled skill cannot require a disabled skill. Disable its consumers before
 turning off a dependency; no implicit cascade changes another skill's state.
-`harnessctl.py` is the public lifecycle manager. `skillctl.py` exposes only
-read-only `inventory` and source `validate`; its physical primitives are internal.
+`harnessctl.py` is the public lifecycle manager. `skillctl.py` exposes
+read-only `inventory` and source `validate`. Its physical lifecycle primitives
+are internal.
 
 Skill ownership is built once per operation by `scripts/skill_identity.py`,
 including current/previous sources and discovery paths. `scripts/skill_policy.py`

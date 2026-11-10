@@ -34,13 +34,6 @@ pattern contained a blocked string, and a file write whose test fixture did.
 PreToolUse denies before the permission layer, so there is no prompt and
 nothing to approve; the run stops there. Anyone documenting this vocabulary,
 these records included, pays that.
-The farm rule is the one exception to the concealed-execution scope: it is
-there because integration without the gate is the failure this harness is
-being rebuilt to prevent, and because this hook sees only Claude Bash calls,
-it is the weaker of the two layers that enforce it. It refuses only a merge or
-rebase run as a command where it would land on main/master in a main
-checkout; text and lane worktrees pass (d-ah-20261105-124215, which keeps
-this narrowing and adds a pass for throwaway clones not yet implemented here).
 
 Grounded in a real donor: the 2026-07-21 agents-council harvest found an
 installer that ran `powershell -ExecutionPolicy Bypass -WindowStyle Hidden
@@ -59,9 +52,7 @@ call proceeds. Keep it stdlib-only and dependency-free for that reason.
 from __future__ import annotations
 
 import json
-import os
 import re
-import subprocess
 import sys
 
 # (name, compiled pattern, what the shape does). Case-insensitive throughout;
@@ -125,70 +116,11 @@ RULES: list[tuple[str, re.Pattern[str], str]] = [
     ),
 ]
 
-FARM_RULE = "farm-bare-merge"
-FARM_WHY = ("integrates into main/master in a main checkout without the contract "
-            "gate; lane work goes through ~/harness/agent-harness/harness/farm/"
-            "integrate.sh --repo <repository>, which checks the contract hash, the "
-            "diff scope and the receipts before anything moves")
-# Only a merge or rebase run as a command counts: at the start of the command
-# or after a separator, never inside quoted text or a heredoc body. The
-# maintenance forms (--abort, --continue, --quit, --skip) end or resume a merge
-# already underway and integrate nothing; blocking them strands the caller.
-GIT_INTEGRATE = re.compile(
-    r"(?:^|[;&|(\n])\s*(?:\w+=\S*\s+)*git"
-    r"((?:\s+-[^\s]+(?:\s+(?!merge\b|rebase\b)[^\s-][^\s]*)?)*)"
-    r"\s+(?:merge|rebase)\b(?!-)(?!\s+--(?:abort|continue|quit|skip))", re.I)
-HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1[^\n]*\n.*?^\s*\2\s*$", re.S | re.M)
-CD = re.compile(r"(?:^|[;&|(\n])\s*cd\s+(\"[^\"]*\"|'[^']*'|[^\s;&|)]+)")
-C_OPTION = re.compile(r"-C\s+(\"[^\"]*\"|'[^']*'|\S+)")
-
-
-def _path(word: str, base: str) -> str:
-    return os.path.join(base, os.path.expanduser(word.strip("'\"")))
-
-
-def _protected(directory: str) -> bool:
-    """True when directory is a main checkout on main/master, or cannot be read."""
-    try:
-        out = subprocess.run(
-            ["git", "-C", directory, "rev-parse", "--path-format=absolute",
-             "--git-dir", "--git-common-dir", "--abbrev-ref", "HEAD"],
-            capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.SubprocessError):
-        return True
-    parts = out.stdout.split()
-    if out.returncode or len(parts) != 3:
-        return True
-    git_dir, common, branch = parts
-    return (os.path.realpath(git_dir) == os.path.realpath(common)
-            and branch in ("main", "master"))
-
-
-def farm_violation(command: str, cwd: str | None = None) -> tuple[str, str] | None:
-    """Refuse a merge or rebase only where it lands on main in a main checkout.
-
-    Taking main into a lane branch in its linked worktree passes, and so does
-    the phrase inside text handed to a worker (d-ah-20261105-124215).
-    """
-    base = cwd or os.getcwd()
-    text = HEREDOC.sub("", command)
-    for match in GIT_INTEGRATE.finditer(text):
-        directory = base
-        for cd in CD.finditer(text, 0, match.start() + 1):
-            directory = _path(cd.group(1), directory)
-        option = C_OPTION.search(match.group(1) or "")
-        if option:
-            directory = _path(option.group(1), directory)
-        if _protected(directory):
-            return FARM_RULE, FARM_WHY
-    return None
-
-
-def find_violation(command: str, cwd: str | None = None) -> tuple[str, str] | None:
+def find_violation(command: str) -> tuple[str, str] | None:
     for name, pattern, why in RULES:
         if pattern.search(command):
             return name, why
-    return farm_violation(command, cwd)
+    return None
 
 
 def main() -> int:

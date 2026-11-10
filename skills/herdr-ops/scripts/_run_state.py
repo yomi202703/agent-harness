@@ -389,3 +389,24 @@ def emit_batch(verb, result, directory):
     C.emit_result(verb, {"kind": result.get("kind", "pending"), "overflow": True,
                         "detail_path": str(path), "event_count": len(result.get("events", [])),
                         "last_seq": result.get("last_seq"), "events": []})
+
+
+JUDGMENTS_HEADING = ("Lane review judgments (the main session's, and the owner's answers to its questions; "
+                     "they accumulate and each still stands). Follow them where they settle a point:\n")
+
+
+def lane_judgments(path):
+    """Every judgment the controller kept for this lane (docs/specs/lane-review.md Finished 4)."""
+    if not path:
+        return []
+    try:
+        record = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    return [entry for entry in record.get("judgments", []) if entry.get("judgment")]
+
+
+def judgments_text(judgments):
+    return JUDGMENTS_HEADING + "\n".join(
+        f"- cycle {j.get('cycle')} ({j.get('by', 'session')}, item {j.get('item')}): {j['judgment']}"
+        for j in judgments) + "\n"

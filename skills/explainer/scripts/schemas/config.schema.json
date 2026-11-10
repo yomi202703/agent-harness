@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "explainer/config",
+  "title": "explainer.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "evidence", "models", "parts"],
+  "properties": {
+    "title": {"type": "string", "minLength": 1},
+    "sent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["build", "pdf"],
+      "description": "how a sent source's generator is rebuilt: build runs at the root of a tree holding the script's directory as of the sent commit and writes pdf, relative to that root; {script} and {stem} name the script",
+      "properties": {
+        "build": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+        "pdf": {"type": "string", "minLength": 1}
+      }
+    },
+    "source_root": {"type": "string", "description": "where source paths resolve, relative to the project; default the project"},
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "set": {"enum": ["business", "study"]},
+        "readouts": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "path patterns of machine read-outs (cloud or system captures); a source matching one is evidence of no class"},
+        "classes": {"type": "array", "items": {"$ref": "#/$defs/class"}, "description": "classes of the project; one named like a class of the set adds its kinds, paths, excludes and commands to it, as the knowledge file, official documents or the decision tool"}
+      }
+    },
+    "models": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "\\.dsl$"}},
+    "ledger": {"type": "string", "pattern": "\\.jsonl$"},
+    "pages_dir": {"type": "string"},
+    "layouts_dir": {"type": "string"},
+    "out_dir": {"type": "string"},
+    "judge": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": {"type": "string", "minLength": 1},
+        "base_url": {"type": "string", "pattern": "^https?://"},
+        "api_key_env": {"type": "string", "minLength": 1},
+        "auth": {"enum": ["bearer", "x-api-key"]},
+        "max_tokens": {"type": "integer", "minimum": 64}
+      }
+    },
+    "parts": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "tab"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z][a-z0-9]*$"},
+          "name": {"type": "string", "minLength": 1},
+          "tab": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "sources": {"type": "object", "additionalProperties": {"$ref": "#/$defs/source"}},
+    "features": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "open_questions": {"type": "string", "description": "project JSON: {key: {label, state, date, open}}"},
+        "open_question_colours": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^#[0-9A-Fa-f]{3,8}$"}, "description": "the status dot colour of each open-question state"},
+        "sheets": {"type": "string", "description": "project JSON: {id: {label, html}}, written by a project hook"},
+        "shots": {"type": "boolean"},
+        "docs_index": {"type": "array", "items": {"type": "string"}, "description": "directories under source_root listed by the original-documents index"},
+        "docs_label": {"type": "string", "minLength": 1, "description": "the header link and title of the original-documents index"}
+      },
+      "dependentRequired": {"docs_index": ["docs_label"]}
+    },
+    "outbound_command": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+    "replace_words": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["word", "with"],
+        "properties": {"word": {"type": "string", "minLength": 1}, "with": {"type": "string"}}
+      }
+    },
+    "proper_nouns": {"type": "array", "items": {"type": "string", "minLength": 2}},
+    "masks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pattern", "with"],
+        "properties": {"pattern": {"type": "string"}, "with": {"type": "string"}}
+      }
+    },
+    "extra_pages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["label", "href"],
+        "properties": {
+          "label": {"type": "string", "minLength": 1},
+          "href": {"type": "string", "minLength": 1},
+          "command": {"type": "array", "minItems": 1, "items": {"type": "string"}}
+        }
+      }
+    },
+    "hooks": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "before_build": {"type": "array", "items": {"type": "array", "minItems": 1, "items": {"type": "string"}}}
+      }
+    }
+  },
+  "$defs": {
+    "class": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
+        "kinds": {"type": "array", "items": {"$ref": "#/$defs/kind"}},
+        "paths": {"type": "array", "items": {"type": "string"}},
+        "exclude": {"type": "array", "items": {"type": "string"}, "description": "path patterns this class never admits"},
+        "commands": {"type": "array", "items": {"type": "array", "minItems": 1, "items": {"type": "string"}}, "description": "argv prefixes of command sources this class admits"}
+      }
+    },
+    "kind": {"enum": ["file", "output", "command", "pdf", "xlsx", "sent", "url", "book"]},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "kind"],
+      "properties": {
+        "label": {"type": "string", "minLength": 1},
+        "title": {"type": "string"},
+        "kind": {"$ref": "#/$defs/kind"},
+        "path": {"type": "string", "minLength": 1},
+        "command": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "url": {"type": "string", "pattern": "^https?://"},
+        "book": {"type": "string", "minLength": 1},
+        "script": {"type": "string", "minLength": 1},
+        "commit": {"type": "string", "pattern": "^[0-9a-f]{7,40}$"}
+      },
+      "allOf": [
+        {"if": {"properties": {"kind": {"enum": ["file", "output", "pdf", "xlsx"]}}}, "then": {"required": ["path"]}},
+        {"if": {"properties": {"kind": {"const": "command"}}}, "then": {"required": ["command"]}},
+        {"if": {"properties": {"kind": {"const": "url"}}}, "then": {"required": ["url"]}},
+        {"if": {"properties": {"kind": {"const": "book"}}}, "then": {"required": ["book"]}},
+        {"if": {"properties": {"kind": {"const": "sent"}}}, "then": {"required": ["script", "commit"]}}
+      ]
+    }
+  }
+}

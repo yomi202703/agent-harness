@@ -12,7 +12,7 @@ import pytest
 
 # Sibling guards are imported by name, also under --import-mode=importlib.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_supervisor import engine, session, ROOT
+from test_supervisor import engine, session, ROOT, HERDR_PIN_STATUS, herdr_pin  # noqa: F401
 from harness.supervisor import supervisor as S
 
 
@@ -89,7 +89,7 @@ def git(root, *args):
 
 @pytest.mark.parametrize('role,number,offset', [('writer', 1, 0), ('reviewer', 1, 0),
                                               ('writer', 2, 4), ('reviewer', 2, 4)])
-def test_round_passes_metadata_through_real_spawn_ledger(tmp_path, monkeypatch, role, number, offset):
+def test_round_passes_metadata_through_real_spawn_ledger(tmp_path, monkeypatch, herdr_pin, role, number, offset):
     # The round's actual spawn function invokes the actual spawn CLI. Only herdr is a stand-in.
     root, lane = tmp_path / 'repo', tmp_path / 'lane'
     root.mkdir()
@@ -106,6 +106,9 @@ def test_round_passes_metadata_through_real_spawn_ledger(tmp_path, monkeypatch, 
     fake.write_text('#!' + sys.executable + '''
 import json, sys
 args = sys.argv[1:]
+if args[:1] == ['status']:
+    print(json.dumps(''' + repr(HERDR_PIN_STATUS) + '''))
+    sys.exit(0)
 if args[:2] == ['tab', 'create']:
     result = dict(tab=dict(tab_id='tab-1'), root_pane=dict(pane_id='pane-1'))
 else:

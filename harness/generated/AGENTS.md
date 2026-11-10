@@ -22,7 +22,7 @@
 │   │   ├── README.md                 freeze pointer
 │   │   ├── units/                    one file per decision
 │   │   └── relations/                supersedes, constrained-by, enabled-by
-│   ├── failures/                     what went wrong; one record per broken premise
+│   ├── failures/                     what went wrong; agent-harness uses failures.jsonl
 │   └── sources.md                    origin index of outside material
 ├── _dev/                             drafts; never gitignored wholesale
 │   ├── plan/                         settled <topic>-design.md and <topic>-impl.md
@@ -46,7 +46,7 @@ Bring a repository into shape with `~/harness/agent-harness/scripts/setup_repo.p
 | always-loaded knowledge | root `AGENTS.md` | at every session start | when learning a fact from outside the tree | facts no command in the tree can reproduce (d-ah-20261001-214241) |
 | what is next | `docs/TODO.jsonl` | before choosing work and reporting completion | when deciding next work | one item per line with an observation showing completion |
 | why | `docs/decisions/units/` | before changing a settled rule, default or path | when reaching a decision | one append-only fixed-field record per decision, plus relations |
-| what went wrong | `docs/failures/` | by leak-check `collect` on the owner's word, and when a check goes red | when a relied-on premise is contradicted | premise, source, how it broke, decision it realised; never cause or fix (d-ah-20261005-013713) |
+| what went wrong | `docs/failures/failures.jsonl` here; markdown elsewhere | by leak-check `collect` on the owner's word, and when a check goes red | when a relied-on premise is contradicted | premise, source, how it broke, decision it realised; never cause or fix. Status `recorded`, or `enforced` with `check`, `tried`, `prevented`. A `stop` guard / `fix` test emits `protected <id>: read docs/failures/failures.jsonl id <id> for the reason`. `scripts/try_failure.py` writes proof; handwritten proof needs replay. Lost protection: set `recorded`, drop `prevented`. (d-ah-20261005-013713) |
 
 ## Authoring a rule
 
@@ -54,7 +54,7 @@ Bring a repository into shape with `~/harness/agent-harness/scripts/setup_repo.p
 
 ## Authority
 
-- During delegated work, the owner decides landing on main (merge, farm integrate, fast-forward) and irreversible acts (deleting data, force-pushing, publishing outside this machine, non-refundable spending). A recurrence (`left_behind`, decided by `review_summary.py`) is the session's: it fixes its own scoping first, continues past repeats it settled, and reports a real defect left behind in plain words without asking the owner to decide. (d-ah-20261016-180016) The session decides and reports everything else: next steps, fixes, further rounds, and workers' `needs_decision`. Reviewer labels such as "security" or "required" do not widen scope. Specific owner-only rules remain in force until superseded by a decision unit. (d-ah-20261006-150646, d-ah-20261010-130955)
+- The owner decides landing on main (merge, farm integrate, fast-forward, pushing main) and irreversible acts: deleting data, branches or refs, force-pushing, killing processes, abandoning a lane with `close_lane --abandon`, and non-refundable spending. The session decides and reports everything else. (d-ah-20261108-070047)
 
 ## When the always-loaded layer is full
 

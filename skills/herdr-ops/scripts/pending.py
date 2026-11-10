@@ -60,7 +60,7 @@ def worker_row(entry, state, cleaned=False):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--root")
     parser.add_argument("--created-file", action="append", default=[])
     args = parser.parse_args(argv)

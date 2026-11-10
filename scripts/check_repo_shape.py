@@ -207,6 +207,14 @@ def staged_rewrites(root: Path, prefix: str) -> list[str]:
     return out
 
 
+def linked_worktree(root: Path) -> bool:
+    """Whether root is a linked worktree rather than the main checkout."""
+    common = git(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    own = git(root, "rev-parse", "--path-format=absolute", "--git-dir")
+    return (common.returncode == 0 and own.returncode == 0
+            and common.stdout.strip() != own.stdout.strip())
+
+
 def missing_entries(root: Path) -> list[str]:
     """Drawn entries absent or the wrong kind, except ignored exploration."""
     out: list[str] = []
@@ -215,6 +223,12 @@ def missing_entries(root: Path) -> list[str]:
         present = path.is_dir() if entry.endswith("/") else path.is_file()
         if (entry == f"{EXPLORE}/" and not path.exists()
                 and not path.is_symlink() and ignores_contents(root, EXPLORE)):
+            continue
+        # A linked worktree (a lane, a PR check) never holds the local-only
+        # entries git ignores, such as .env and data/; the main checkout does.
+        if (linked_worktree(root) and not path.exists() and not path.is_symlink()
+                and (ignores_contents(root, entry.rstrip("/")) if entry.endswith("/")
+                     else is_ignored(root, entry))):
             continue
         if not present:
             out.append(entry)

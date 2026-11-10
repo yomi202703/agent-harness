@@ -1,0 +1,11 @@
+lane = "182507-1"
+row_id = "t-ah-20261015-182507"
+spec = "docs/specs/t-ah-20261015-182507.md"
+owned_paths = ["skills/herdr-ops/scripts/scratch.py", "skills/herdr-ops/scripts/cleanup.py", "skills/herdr-ops/scripts/tests/**", "docs/specs/t-ah-20261015-182507.md", "docs/failures/f-*.md"]
+forbidden_paths = ["contracts/**", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261015-182507"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."

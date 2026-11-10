@@ -11,7 +11,6 @@ import os
 import re
 import shutil
 import stat
-import subprocess
 import sys
 import time
 import tomllib
@@ -143,12 +142,15 @@ MAX_SKILL_NAME_LENGTH = 64
 MAX_DESCRIPTION_LENGTH = 1024
 
 
+DECISION_ID_RE = re.compile(r"\b[dr]-[a-z]+-[0-9]{8}-[0-9]{3,6}\b")
+
+
 def decision_id_errors(path: Path) -> list[str]:
     """Report each decision or relation id in a skill's documentation."""
     return [
         f"{path}:{line_number}: decision id {match.group()} is not allowed"
         for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
-        for match in re.finditer(r"\b[dr]-[a-z]+-[0-9]{8}-[0-9]{3,6}\b", line)
+        for match in DECISION_ID_RE.finditer(line)
     ]
 
 

@@ -174,6 +174,12 @@ starts through `spawn.py`.
 
 `t-ah-20261103-150258`
 
+## Replaces
+
+`t-ah-20261021-142655`
+
+3 一本化
+
 ## Owned paths
 
 - `AGENTS.md`
@@ -297,16 +303,6 @@ starts through `spawn.py`.
 - `skills/codex-ops/reference/codex-manual.md`
 - `skills/deadcode/scripts/deadcode.py`
 - `skills/herdr-ops/SKILL.md`
-- `skills/herdr-ops/reference/contract-0.9.0.md`
-- `skills/herdr-ops/reference/model.md`
-- `skills/herdr-ops/reference/ops/hot-path.md`
-- `skills/herdr-ops/reference/ops/multiwait.md`
-- `skills/herdr-ops/reference/ops/orchestra.md`
-- `skills/herdr-ops/reference/ops/readers-writers.md`
-- `skills/herdr-ops/reference/ops/recipe-kinds.md`
-- `skills/herdr-ops/reference/ops/recipe-writer.md`
-- `skills/herdr-ops/reference/ops/refusals.md`
-- `skills/herdr-ops/reference/recipes.md`
 - `skills/herdr-ops/scripts/_common.py`
 - `skills/herdr-ops/scripts/_start.py`
 - `skills/herdr-ops/scripts/_worktree.py`

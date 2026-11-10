@@ -1,0 +1,134 @@
+"""The age sweep retries the runs of closed lanes whose scratch close_lane.py kept.
+
+t-ah-20261015-182507: a run tied to a closed lane is cleaned by the sweep once
+it is no longer live, with close_lane's keep rules (records always kept); a run
+tied to a lane still open is never touched. herdr is replaced in process.
+"""
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+import _common
+import cleanup
+import scratch
+
+
+def git_repo(path: Path) -> Path:
+    path.mkdir()
+    subprocess.run(["git", "init", "-q", str(path)], check=True)
+    return path.resolve()
+
+
+def registry(repo: Path, rows: list[dict]) -> None:
+    (repo / "contracts").mkdir(exist_ok=True)
+    (repo / "contracts" / "lanes.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+
+
+def lane_run(run_dir: Path, repo: Path, lane: str, tab_id: str) -> dict:
+    """A lane run as spawn.py leaves it: ledger, report records, worker scratch, indexed."""
+    attempt = run_dir / f"w-{tab_id}"
+    (attempt / "scratch").mkdir(parents=True)
+    (attempt / "scratch" / "build.log").write_text("scratch\n")
+    report = attempt / "report.md"
+    report.write_text("report\n")
+    Path(str(report) + ".status").write_text("activity: done\n")
+    (run_dir / "events.jsonl").write_text("")
+    (run_dir / "trace.jsonl").write_text("")
+    entry = {"attempt_id": f"a-{tab_id}", "tab_id": tab_id, "pane_id": f"p-{tab_id}", "report": str(report),
+             "lane": {"name": lane, "repo": str(repo)}}
+    ledger = {"run_id": f"run-{tab_id}", "workspace": "ws", "created": [entry]}
+    path = run_dir / "ledger.json"
+    path.write_text(json.dumps(ledger))
+    scratch.record_lane_run(entry["lane"], str(path))
+    return {"dir": run_dir, "ledger": path, "scratch": attempt / "scratch", "report": report}
+
+
+class Herdr:
+    """tab list / tab close for one workspace; every call is logged."""
+
+    def __init__(self):
+        self.tabs: dict[str, str] = {}
+        self.calls: list[list[str]] = []
+
+    def __call__(self, argv, timeout_s):
+        self.calls.append(argv)
+        if argv[:2] == ["tab", "list"]:
+            tabs = [{"tab_id": t, "agent_status": s, "pane_count": 1} for t, s in self.tabs.items()]
+            return {"exit": 0, "json": {"result": {"tabs": tabs}}}
+        if argv[:2] == ["tab", "close"]:
+            self.tabs.pop(argv[2], None)
+            return {"exit": 0, "json": {"result": {"type": "ok"}}}
+        return {"exit": 1, "json": {"error": {"code": "unexpected"}}}
+
+
+@pytest.fixture
+def farm(tmp_path, monkeypatch, request):
+    repo = git_repo(tmp_path / "repo")
+    registry(repo, [
+        {"lane": "closed-1", "worktree": "~/x", "contract": "c", "contract_sha256": "s", "base_commit": "b",
+         "opened_at": "2026-10-01T00:00:00Z", "closed_at": "2026-10-02T00:00:00Z"},
+        {"lane": "open-1", "worktree": "~/y", "contract": "c", "contract_sha256": "s", "base_commit": "b",
+         "opened_at": "2026-10-01T00:00:00Z"},
+    ])
+    root = tmp_path / "runs"
+    root.mkdir()
+    monkeypatch.setenv("HERDR_OPS_RUNS_ROOT", str(root))
+    monkeypatch.delenv("HERDR_TAB_ID", raising=False)
+    herdr = Herdr()
+    monkeypatch.setattr(_common, "run_herdr", herdr)
+    monkeypatch.setattr(cleanup, "owned_tab", lambda entry, tab: True)
+    # Runs under the runs root, or farm rounds in the repository found through its lane indexes.
+    base = root if getattr(request, "param", "root") == "root" else repo / "_dev" / "farm" / "rounds"
+    closed = lane_run(base / "closed-1", repo, "closed-1", "t1")
+    opened = lane_run(base / "open-1", repo, "open-1", "t2")
+    return {"repo": repo, "root": root, "herdr": herdr, "closed": closed, "open": opened}
+
+
+def records_kept(run: dict) -> None:
+    for path in (run["ledger"], run["report"], Path(str(run["report"]) + ".status"),
+                 run["dir"] / "events.jsonl", run["dir"] / "trace.jsonl"):
+        assert path.is_file(), path
+
+
+def test_sweep_cleans_a_closed_lanes_kept_run_once_it_settles_and_leaves_an_open_lanes_run(farm):
+    herdr, closed, opened = farm["herdr"], farm["closed"], farm["open"]
+
+    # close_lane kept the run: its worker was still working at close time.
+    herdr.tabs = {"t1": "working", "t2": "idle"}
+    first = scratch.sweep(farm["root"])
+    assert first["swept"] == []
+    assert [k["run"] for k in first["kept"]] == [str(closed["dir"])]
+    assert "t1 is working" in first["kept"][0]["reason"]
+    assert closed["scratch"].is_dir()
+
+    # The worker settled: the sweep closes its idle tab and removes its scratch.
+    herdr.tabs["t1"] = "idle"
+    second = scratch.sweep(farm["root"])
+    assert [s["run"] for s in second["swept"]] == [str(closed["dir"])]
+    assert second["swept"][0]["closed"] == ["t1"]
+    assert second["kept"] == []
+    assert not closed["scratch"].exists()
+    records_kept(closed)
+    assert json.loads(closed["ledger"].read_text()).get("scratch_removed_at")
+
+    # The open lane's run was never touched: tab, scratch and ledger as they were.
+    assert ["tab", "close", "t2"] not in herdr.calls
+    assert herdr.tabs == {"t2": "idle"}
+    assert (opened["scratch"] / "build.log").is_file()
+    assert "scratch_removed_at" not in json.loads(opened["ledger"].read_text())
+
+    # A swept run is not settled again.
+    assert scratch.sweep(farm["root"]) == {"swept": [], "kept": []}
+
+
+@pytest.mark.parametrize("farm", ["rounds"], indirect=True)
+def test_cleanup_of_a_farm_round_retries_its_repositorys_closed_lane_runs(farm):
+    """cleanup.py closing a farm round outside the runs root runs the sweep over its repository."""
+    found = cleanup.sweep_runs(str(farm["open"]["ledger"]))
+    assert found == {"swept": 1, "kept": 0}
+    assert not farm["closed"]["scratch"].exists()
+    records_kept(farm["closed"])
+    assert (farm["open"]["scratch"] / "build.log").is_file()
+    assert "scratch_removed_at" not in json.loads(farm["open"]["ledger"].read_text())

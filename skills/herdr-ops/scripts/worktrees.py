@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """List and close the worktrees writing workers ran in.
 
-The registry is the ref store, `refs/heads/deleg/`, never a file
-(d-ah-20260805-008). Nothing here merges: merging is the owner's act
-(d-ah-20261003-085907), and `close` removes a worktree only once its branch is
+The registry is the ref store, `refs/heads/deleg/`, never a file. Nothing here merges: merging is the owner's act, and `close` removes a worktree only once its branch is
 merged, or when `--discard` says the owner dropped it. A dirty worktree is
 refused either way. Farm lanes (`lane/*`) are closed by
 `~/harness/agent-harness/harness/farm/close_lane.py --repo <repository>`, never
@@ -52,12 +50,12 @@ def describe(root: Path, branch: str, into: str, paths: dict[str, str]) -> dict:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="worktrees.py", description=(__doc__ or "").splitlines()[0])
+    parser = argparse.ArgumentParser(prog="worktrees.py", add_help=False)
     sub = parser.add_subparsers(dest="verb", required=True)
-    p_list = sub.add_parser("list")
+    p_list = sub.add_parser("list", add_help=False)
     p_list.add_argument("--repo", default=".")
     p_list.add_argument("--into", default=None)
-    p_close = sub.add_parser("close")
+    p_close = sub.add_parser("close", add_help=False)
     p_close.add_argument("--repo", default=".")
     p_close.add_argument("--into", default=None)
     p_close.add_argument("--branch", required=True)

@@ -242,6 +242,13 @@ The optional hand-off section `## Next step of` contains exactly one existing
 TODO row id in backticks. `scripts/todo_v3.py validate` checks its syntax,
 that the row exists, and that it is not the Spec's own row (section 3.8).
 
+The optional `## Replaces` section starts with exactly one existing row id in
+backticks on its first nonblank line, followed by the owner's nonempty,
+verbatim words saying this row replaces it. `scripts/todo_v3.py validate`
+refuses malformed ids, missing words, unknown rows and self-replacement.
+A target that later becomes terminal remains valid. `admit` additionally
+refuses a done or dropped target, or one with an open lane or carried by one.
+
 `## Non-goals` is optional, for exclusions that need stating. New Specs omit
 `## Agent discretion`; existing Specs containing either section remain valid,
 and validation requires neither. Specs state the behaviour of the finished
@@ -334,7 +341,8 @@ Owner が採用した目的・要求は Agent が勝手に変更できない。
 
 The Controller may adjust Acceptance and rerun mechanical ownership derivation
 (`scripts/todo_v3.py admit`) before opening a lane. Owned paths are not selected by hand or added to an
-open lane.
+open lane; a readmission that rewrites a Spec an open lane holds closes that lane
+instead (section 5.4).
 
 変更理由を Execution notes に記録する。
 
@@ -461,6 +469,15 @@ Controller は次の順序で Lane を選択する。
 
 パス競合だけを理由に `waiting_owner` にしない。
 
+`scripts/todo_v3.py ready_rows` withholds a row named in `## Replaces`
+while the current replacing row is open, waiting_owner or blocked. A controller
+plan neither starts nor escalates it. A CONTINUE landing leaves this in place;
+REMAINDER and CONSOLIDATE pass the replacement to their surviving row.
+A row named in `## Replaces` whose replacement is not done is also never
+carried as another row's next step, so no lane implements it meanwhile;
+`admit` still counts a lane owning its Spec as carrying it.
+Section 3.8 defines completion and the case with no survivor.
+
 #### 3.6 依存関係
 
 `python3 scripts/todo_v3.py admit --spec SPEC --owner-words WORDS --why REASON --hold`
@@ -489,7 +506,14 @@ structure or other result another row builds. Do not use it for Design or
 Review completion, answers to questions, deadline updates, phases of one Spec,
 or file conflicts alone. A prerequisite is satisfied only when it is `done`.
 
-For a `dropped` dependency, the Controller does not re-evaluate or remove the
+When reconciliation drops a replaced row after its replacement is done,
+`scripts/todo_v3.py reconcile` moves every other unfinished row's dependency
+from the replaced row to the done row, deduplicated. Direct next steps lose
+`## Next step of` and become ordinary rows; their Execution notes name the
+old parent and the done dependency. These queue and Spec changes publish
+and roll back together.
+
+For other `dropped` dependencies, the Controller does not re-evaluate or remove the
 dependency by itself: it has the judge decide what happens to the waiting row,
 including a next step of the dropped row; the judge and its cancel or update
 answers are defined and built by admit-no-start.
@@ -530,6 +554,15 @@ Acceptance 成功だけでは `done` にしない。
 中止、置換、重複統合などによって、その row 自体を今後実行しない状態。
 
 部分実装後に残作業を別 Spec に移す場合も、元の Spec を満たしていなければ `done` ではなく `dropped` とする。
+
+A replacement closes the replaced row only when its current replacing row
+is done. `reconcile` changes only the old row's status and reason, leaving
+already done or dropped rows unchanged. The reason is
+`Replaced by ROW (SPEC), done in COMMIT: WORDS`, using the done row's own
+`Reconciliation COMMIT ROW DONE:` reason and the original `## Replaces`
+words verbatim. If a survivor took over, `, taking over from ORIGINAL_ROW`
+follows COMMIT. Every reconciliation that publishes a queue change applies
+this rule, including replacements already done before this feature landed.
 
 **idea**
 
@@ -580,8 +613,8 @@ The later Spec's writer adds `## Next step of` at hand-off, naming R in
 backticks. `admit` records R in its `depends_on` and commits the queue and
 Spec together. Readmission to link an existing row needs no new owner words;
 it records R and `--why` in Execution notes. Admission refuses an unknown,
-done or dropped R, self-links, a terminal later row, and a later row with an
-open lane or carried by one. An earlier TODO not yet admitted takes the later
+done or dropped R, self-links and a terminal later row; a later row with an
+open lane or carried by one has that lane closed first (section 5.4). An earlier TODO not yet admitted takes the later
 work from the writer of its Spec; this mechanism refuses that case.
 
 An open row is R's next step when its dependency and Spec section both name
@@ -624,6 +657,36 @@ given to the judge (section 3.6). A judge answering update for such a next step
 removes its `## Next step of` from the revised Spec, because `admit` refuses
 a hand-off naming a dropped row. The revised Spec is admitted as an ordinary
 row. The controller does not discover links or notify running workers.
+
+For `## Replaces`, `scripts/todo_v3.py` starts at the row holding that
+section and follows the survivor named in each dropped row's REMAINDER or
+CONSOLIDATE reason, repeatedly. No Spec is rewritten to transfer replacement;
+the owner words stay in the original section. If CONSOLIDATE reaches the
+replaced row itself, replacement ends and that row returns to normal without
+a question. If the current row becomes done, reconciliation closes the old
+row and moves dependants as described in sections 3.6 and 3.7; this also
+covers a replacing row completed as a carried next step.
+
+If the replacement ends unfinished without a surviving row, whatever landed
+before, `harness/farm/controller.py pass_once` records an owner-addressed
+ESCALATION for the replaced row with no lane. Its evidence names the current
+row, Spec, dropped reason, original replacing row if different, and original
+owner words. The pair of replaced row and original replacing row identifies
+the question across Spec changes, including answered or withdrawn items.
+The old row stays out of `ready_rows` while the question is unresolved.
+
+The owner answers with `controller.py answer --id ID --owner-words WORDS`.
+The controller acts on the whole answer after stripping surrounding whitespace:
+`drop` uses the same queue writer as `todo_v3.py drop`, retaining the answer
+in the reason; `戻す` releases the replacement hold without changing the row.
+Any other first answer, or a first item closed without an answer, changes no
+row and records one re-ask, whose evidence includes the first item and answer.
+Its answer is handled in the same way, except that when the re-ask is closed
+with neither `drop` nor `戻す`, answered or not, the hold is released as `戻す`
+does, so the old row is never left silently stopped. Only `--owner-words`
+answers a replacement question. There are at most two
+items per pair, including pending, answered and withdrawn items. Pending items
+keep the hold. The session takes no further step.
 
 #### 3.9 Row を追加できる主体
 
@@ -782,6 +845,19 @@ Owned paths are derived before opening a lane. They do not limit edits: a
 Worker may change any file outside the contract's forbidden paths, and
 conflicts are accepted at the PR (d-ah-20261029-131753).
 
+An open lane's contract is not extended. When `admit` readmits a Spec and
+would rewrite it (its re-derived Owned paths differ, or it has
+`## Next step of`) while the row is held by an open lane, as `held_rows`
+finds it, admit closes that lane itself with `close_lane.py --readmit`; the
+owner's `/adopt` is the word for it. Unlanded commits are abandoned as
+`--abandon` does, kept by hash and subject in `contracts/lanes.jsonl` and the
+close commit; uncommitted changes go with the worktree. A pending LANDING
+request naming the row is withdrawn as `withdraw-input` does. The row becomes
+`open` without `hold`, unless a pending IRREVERSIBLE or RECURRENCE request
+still holds it, and the controller is triggered to open a fresh lane from main.
+A working worker tab, or any other refusal of `close_lane.py` but unlanded
+commits and uncommitted changes, refuses the readmission and writes nothing.
+
 Owner への質問は作成しない。
 
 Spec 自身の Execution notes の編集は、その row に暗黙に許可する。
@@ -921,6 +997,7 @@ Batch 処理は維持する。
 - 必要な判断。
 - Controller の推奨。
 - 判断に必要な証拠または参照先。
+- Request creation time (`created_at`), optional for LANDING, IRREVERSIBLE and RECURRENCE records.
 
 #### 7.4 廃止する用途
 

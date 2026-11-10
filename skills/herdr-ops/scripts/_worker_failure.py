@@ -171,16 +171,7 @@ def policy(event, retry_count=0):
     return "terminal"
 
 
-NEXT = {
-    "blocked": "Resolve input or approval externally, never automatically; inspect pending.py and "
-               "reference/ops/mid-task-restart.md, then use --resume.",
-    "infrastructure_hold": "Failure overlaps a recorded outage or sleep; after recovery use --retry to recheck existing work without spending the normal retry.",
-    "needs_decision": "Inspect pending.py and reference/ops/mid-task-restart.md; record an answer for the "
-                      "question key with deliver.py --resolve-key, then use --resume.",
-    "died": "Retry this round once with --retry, preserving its number and commits.",
-    "exhausted": "The session handles the exhausted row; no resume or retry is allowed in this round directory.",
-    "terminal": "Inspect the named cause; no resume or retry is allowed in this round directory.",
-}
+STOP_STATES = ("blocked", "infrastructure_hold", "needs_decision", "died", "exhausted", "terminal")
 
 
 def exit_code(state):
@@ -190,11 +181,11 @@ def exit_code(state):
 
 def persist_stop(record, error, event):
     state = policy(event, record.get("retry_count", 0))
-    error = {**error, **fields(event)}
+    error = {k: v for k, v in {**error, **fields(event)}.items() if k != "next"}
     if state == "exhausted":
         error = {"code": "round_retry_exhausted", "message": "this round's retry failed; the session handles the exhausted row",
                  "cause": error, **fields(event)}
-    error.update(stop_state=state, next=NEXT[state])
+    error.update(stop_state=state)
     record.update(stop_state=state, error=error, exit_code=exit_code(state))
     if state == "needs_decision":
         record["question"] = next(q for q in error["questions"] if q["kind"] == "needs_decision")
@@ -246,7 +237,7 @@ def combine(events):
 def refusal(error, event):
     """Restore an already persisted state without treating it as a new event."""
     recorded = error.get("stop_state")
-    if recorded in NEXT and recorded == event:
+    if recorded in STOP_STATES and recorded == event:
         return child_event(error), recorded, exit_code(recorded)
     event = normalize(condition=event)
     state = policy(event)

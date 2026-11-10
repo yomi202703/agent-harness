@@ -8,11 +8,11 @@ times out still leaves a tab cleanup.py can close.
 
 A run spawned into a farm lane (`--worktree`, or a `--cwd` inside one)
 records the lane on its entry, and scratch.py removes its scratch when the
-lane closes (d-ah-20261013-205244).
+lane closes.
 
 `--write` makes the worker a writer: it runs in a worktree of its own
-(`_worktree.py`), cut here from HEAD on a `deleg/*` branch, or passed in with
-`--worktree` (a farm lane, which this script never cuts). The worktree
+(`_worktree.py`), passed in with `--worktree` (a farm lane, which this script
+never cuts), or cut here from HEAD on a `deleg/*` branch. The worktree
 outlives the tab; cleanup.py never removes it, worktrees.py does. Without
 `--write` the worker is a reader in `--cwd`, and the tree's status is recorded
 so cleanup.py can tell whether it wrote.
@@ -20,16 +20,19 @@ so cleanup.py can tell whether it wrote.
 A kind whose CLI takes a first prompt on its command line (claude, codex) is
 not started here: the entry is left `spawn_state: deferred` with its argv, and
 the first deliver.py launches it with one line naming the brief file as the
-last argument, so no prompt is typed into the agent (d-ah-20261009-120938,
-d-ah-20261009-190153, `_start.py`).
+last argument, so no prompt is typed into the agent (see `_start.py`).
 `--start-now` keeps the immediate start for those kinds.
 
 `--report` overrides a fresh per-attempt report path allocated beside the ledger.
 Report/status channels cannot overlap another live entry or an existing report.
+The client, server and socket pin is checked before any tab or writer worktree.
+Claude accepts --model and refuses --effort; Codex uses codex-ops' model and
+effort pin and updates before starting. Other kinds take explicit argv after --.
+For separate sign-ins pass --env KEY=VALUE (for example CLAUDE_CONFIG_DIR);
+credentials and HERDR_* keys are refused. Sign in before dispatch.
 """
 from __future__ import annotations
 
-import argparse
 import hashlib
 import json
 from contextlib import contextmanager
@@ -49,6 +52,7 @@ import _start as S  # noqa: E402
 import flags  # noqa: E402
 import _reports as P
 import scratch  # noqa: E402
+import pin_check  # noqa: E402
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from harness.supervisor.supervisor import row_origin, submit, rpc
@@ -63,7 +67,7 @@ ENV_TIMEOUT_S = 30
 PROCESS_INFO_TIMEOUT_S = 10
 AGENT_ARGV0 = {"claude", "codex"}
 # Refusals that leave nothing behind are usage errors, like bad_name.
-WRITER_USAGE_CODES = {"not_git", "farm_lane_required", "bad_worktree"}
+WRITER_USAGE_CODES = {"not_git", "bad_worktree"}
 
 
 def split_agent_args(argv: list[str]) -> tuple[list[str], list[str] | None]:
@@ -150,10 +154,8 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
     lifecycle = lifecycle if lifecycle is not None else {}
     raw = list(sys.argv[1:] if argv is None else argv)
     own, agent_args = split_agent_args(raw)
-    parser = C.ArgumentParser(prog="spawn.py", description=__doc__,
-                              formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--env", action="append", default=[], metavar="KEY=VALUE",
-                        help="repeatable; confirm exports before start, refuse credential/HERDR_* keys, record keys only")
+    parser = C.ArgumentParser(prog="spawn.py", add_help=False)
+    parser.add_argument("--env", action="append", default=[], metavar="KEY=VALUE")
     parser.add_argument("--kind", default="claude")
     parser.add_argument("--model", default=None)
     parser.add_argument("--effort", default=None)
@@ -161,7 +163,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
     parser.add_argument("--role", choices=("writer", "reviewer"))
     parser.add_argument("--round", type=int)
     parser.add_argument("--loop-round", type=int)
-    parser.add_argument("--task-id", help="unit/task identity, defaults to worker name")
+    parser.add_argument("--task-id")
     parser.add_argument("--attempt-number", type=int, default=1)
     parser.add_argument("--created-file", required=True)
     parser.add_argument("--cwd", default=None)
@@ -171,8 +173,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
     parser.add_argument("--label", default=None)
     parser.add_argument("--report", default=None)
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
-    parser.add_argument("--start-now", action="store_true",
-                        help="start the agent here even for a kind whose first prompt goes on its command line")
+    parser.add_argument("--start-now", action="store_true")
     args = parser.parse_args(own)
     C.set_trace_path(args.created_file)
     C.begin()
@@ -198,6 +199,8 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
     # Refuse a conflicting run before client updates or worker creation.
     with R.lock(R.run_dir(args.created_file) / "ledger.lock"):
         R.admit_ledger(args.created_file, load_admission_ledger(args.created_file))
+    with C.stage("pin_check"):
+        pin_check.check(verb=VERB)
     codex_update = None
     if agent_args is None and args.kind == "codex":
         # Update before the pane starts, never from the TUI's own prompt
@@ -534,7 +537,7 @@ def allocation_error(code: str, message: str, resources: dict, exit_code: int = 
         kept.append(f"worktree {writer['worktree']} on {writer['branch']}")
     recovery = f" Kept {'; '.join(kept)}; inspect before retrying." if kept else ""
     C.emit_error(VERB, code, message + recovery, exit_code=exit_code,
-                 extra={**resources, **F.fields(event), "next": C.NEXT.get(code, C.NEXT["error"]) + recovery})
+                 extra={**resources, **F.fields(event)})
 
 
 if __name__ == "__main__":

@@ -1087,7 +1087,43 @@ def test_new_session_id_in_the_same_process_ends_the_older_binding(engine):
     assert engine.s['sessions'][new]['liveness'] == 'closed'
 
 
-def test_herdr_ops_start_path_stores_worker_run_and_origin(engine, tmp_path, monkeypatch):
+# spawn.py checks the herdr pin first (pin_check.py): a stand-in herdr answers
+# `status --json` and the socket `ping` with the pinned 0.9.0 values.
+HERDR_PIN_STATUS = dict(
+    client=dict(version='0.9.0', protocol=22, endpoint_protocol_generation=1),
+    server=dict(running=True, version='0.9.0', protocol=22, compatible=True,
+                endpoint_compatible=True, restart_needed=False))
+
+
+@pytest.fixture
+def herdr_pin(monkeypatch):
+    import socket
+    import tempfile
+    import threading
+    directory = tempfile.mkdtemp(prefix='hp')  # short: AF_UNIX paths are limited
+    path = os.path.join(directory, 's')
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(path)
+    server.listen()
+    pong = dict(result=dict(version='0.9.0', protocol=22, capabilities=dict(endpoint_protocol_generation=1)))
+    def answer():
+        while True:
+            try:
+                connection, _ = server.accept()
+            except OSError:
+                return
+            with connection, connection.makefile('rb') as stream:
+                stream.readline()
+                connection.sendall((json.dumps(pong) + '\n').encode())
+    threading.Thread(target=answer, daemon=True).start()
+    monkeypatch.setenv('HERDR_SOCKET_PATH', path)
+    yield path
+    server.close()
+    os.unlink(path)
+    os.rmdir(directory)
+
+
+def test_herdr_ops_start_path_stores_worker_run_and_origin(engine, tmp_path, monkeypatch, herdr_pin):
     # The real round.py spawn function runs the real spawn.py CLI; only herdr
     # and the Supervisor's identity answer are stand-ins (item 3, start paths).
     import socket
@@ -1108,6 +1144,9 @@ def test_herdr_ops_start_path_stores_worker_run_and_origin(engine, tmp_path, mon
     fake.write_text('#!' + sys.executable + '''
 import json, sys
 args = sys.argv[1:]
+if args[:1] == ['status']:
+    print(json.dumps(''' + repr(HERDR_PIN_STATUS) + '''))
+    sys.exit(0)
 if args[:2] == ['tab', 'create']:
     result = dict(tab=dict(tab_id='tab-1'), root_pane=dict(pane_id='pane-9'))
 else:

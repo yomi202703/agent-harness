@@ -36,7 +36,7 @@ CONSOLIDATED_SPEC = "docs/specs/todo-reconciliation-v02.md"
 INPUTS = "docs/human-input.jsonl"
 FAILURE_RECORDS = "docs/failures/f-*.md"
 FIELDS = {"id", "spec", "status", "p", "depends_on", "reason"}
-OPTIONAL_FIELDS = {"runtime", "session", "hold", "owner_words", "owner_date"}
+OPTIONAL_FIELDS = {"runtime", "session", "hold", "owner_words", "owner_date", "landed"}
 # `idea` is a row with no Spec yet: the owner's verbatim words and their date,
 # never handed to a lane. Owner, 2026-11-07: 「todoってstatusがまだ構想段階なら
 # specなしでも受け入れるんじゃないの？……statusを追加するべきだと思う。」
@@ -44,7 +44,11 @@ IDEA = "idea"
 STATUSES = {"open", "waiting_owner", "blocked", "done", "dropped", IDEA}
 TERMINAL = {"done", "dropped"}
 INPUT_TYPES = {"LANDING", "IRREVERSIBLE", "RECURRENCE"}
-HEADINGS = ("Scope", "Owned paths", "Acceptance")
+HEADINGS = ("Scope", "Owned paths")
+# A lane is judged by the repository's common check, not by a check its Spec
+# names; a Spec carries no test case (owner, 2026-11-08: 「specでtestを作成する
+# こと自体が間違いだろう」, 「共通の検査で判定」; d-ah-20261108-054540).
+COMMON_CHECK = "python3 scripts/check.py"
 ID_RE = re.compile(r"t-ah-(\d{8}-\d{6})\Z")
 
 
@@ -172,7 +176,7 @@ def sections(text: str) -> dict[str, str]:
 
 
 def command_line(text: str) -> str:
-    """The one Acceptance command line, checked to be a single invocation."""
+    """The one Acceptance command line."""
     value = text.strip()
     # Execution headers may explain the command in prose. Exactly one marked
     # command is allowed; examples in Source text never reach this parser.
@@ -197,39 +201,7 @@ def command_line(text: str) -> str:
         value = value[1:-1]
     if not value or "\n" in value or "\r" in value:
         raise V3Error("Acceptance must be one nonempty command line")
-    # Only unquoted shell syntax is forbidden. A quoted Python expression or
-    # a literal argument containing a semicolon is still one invocation.
-    quote, escaped = None, False
-    for index, char in enumerate(value):
-        if escaped:
-            escaped = False
-            continue
-        if char == "\\" and quote != "'":
-            escaped = True
-            continue
-        if char in "'\"":
-            if quote is None:
-                quote = char
-            elif quote == char:
-                quote = None
-            continue
-        if quote is None and char in ";&|<>()":
-            raise V3Error("Acceptance cannot chain, pipe, redirect or background commands")
-        if quote != "'" and (char == "`" or value[index:index+2] == "$("):
-            raise V3Error("Acceptance cannot substitute another command")
     return value
-
-
-def command_argv(text: str) -> list[str]:
-    try:
-        argv = shlex.split(command_line(text))
-    except ValueError as error:
-        raise V3Error(f"Acceptance: {error}") from error
-    # The v2 validator accepts a leading `! ` negation; migration carries it.
-    checked = argv[1:] if argv[:1] == ["!"] else argv
-    if not checked or checked[0] in {"true", ":", "echo", "printf", "!"}:
-        raise V3Error("Acceptance must check an outcome, not merely report success")
-    return argv
 
 
 def owned_globs(text: str) -> list[str]:
@@ -252,8 +224,6 @@ def owned_globs(text: str) -> list[str]:
         except re.error as error:
             raise V3Error(f"invalid Owned paths glob {pattern!r}: {error}") from error
         patterns.append(pattern)
-    if not patterns:
-        raise V3Error("Owned paths needs at least one bullet containing a backticked glob")
     return list(dict.fromkeys(patterns))
 
 
@@ -617,16 +587,6 @@ def derived_owned_paths(root: Path, text: str) -> list[str]:
     return sorted(owned)
 
 
-def validate_owned_paths(root: Path, patterns: list[str], scope: str):
-    tracked = tracked_files(root)
-    created = {literal_glob(p) for p in created_paths(scope, tracked, checkout_names(root))}
-    matcher = farm_modules()[0]
-    for pattern in patterns:
-        if pattern not in created and not any(matcher.matches(name, [pattern]) for name in tracked):
-            raise V3Error(f"Owned path {pattern!r} matches no tracked file; "
-                          "Scope must explicitly name an untracked file to create")
-
-
 @dataclass(frozen=True)
 class Spec:
     path: str
@@ -654,6 +614,96 @@ def check_next_step(parent, rows, identity=None):
         raise V3Error(f"{identity}: a Spec cannot be its own next step")
 
 
+def replaces(text: str) -> tuple[str, str] | None:
+    if "Replaces" not in sections(text):
+        return None
+    # Section boundaries are Markdown layout; preserve spaces in the actual
+    # words, including trailing spaces, instead of sections()' stripped copy.
+    headers = header_positions(text)
+    index = next(i for i, (name, _, _) in enumerate(headers) if name == "Replaces")
+    end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
+    body = text[headers[index][2]:end].strip("\r\n")
+    first, _, words = body.partition("\n")
+    if not re.fullmatch(r"`t-ah-\d{8}-\d{6}`", first):
+        raise V3Error("## Replaces needs exactly one row id in backticks on its first line")
+    words = words.strip("\r\n")
+    if not words.strip():
+        raise V3Error("## Replaces needs nonempty owner words after the row id")
+    return first[1:-1], words
+
+
+def check_replaces(replacement, rows, identity=None):
+    if replacement is None:
+        return
+    target, _ = replacement
+    if not any(r["id"] == target for r in rows):
+        raise V3Error(f"unknown replaced row {target}")
+    if target == identity:
+        raise V3Error(f"{identity}: a Spec cannot replace its own row")
+
+
+def replacements(rows, specs):
+    """Follow recorded reconciliation survivors, retaining the original words."""
+    by_id = {r["id"]: r for r in rows}
+    for source in rows:
+        section = replaces(specs[source["spec"]].text) if source["spec"] else None
+        if section is None:
+            continue
+        target, words = section
+        current, seen = source, set()
+        while current["status"] == "dropped" and current["id"] != target:
+            if current["id"] in seen:
+                raise V3Error(f"replacement survivor cycle at {current['id']}")
+            seen.add(current["id"])
+            prefix = rf"Reconciliation \S+ {re.escape(current['id'])} "
+            match = re.match(prefix + r"(?:REMAINDER: Partial landing; remainder |"
+                             r"CONSOLIDATE: Consolidated into )(t-ah-\d{8}-\d{6})\b",
+                             current["reason"])
+            if match is None:
+                break
+            survivor = match.group(1)
+            if survivor not in by_id:
+                raise V3Error(f"unknown replacement survivor {survivor}")
+            current = by_id[survivor]
+        yield dict(source=source, target=by_id[target], current=current, words=words,
+                   pair=[target, source["id"]])
+
+
+def replacement_inputs(records, replacement):
+    return [item for item in records if item.get("type") == "ESCALATION"
+            and item.get("evidence", {}).get("replacement_pair") == replacement["pair"]]
+
+
+def replacement_answer(items):
+    """`drop` drops and `戻す` restores. Once both items are closed without
+    `drop`, answered or not, no further question can be asked, so the row
+    returns to normal rather than staying silently stopped (round-2 answer 2;
+    owner's answer 元に戻す to withdrawn-reask-hold, round 12)."""
+    if not items or any(i.get("status") == "pending" for i in items):
+        return None
+    last = items[-1]
+    answer = last.get("answer", "").strip() if last.get("status") == "answered" else None
+    if answer == "drop":
+        return "drop"
+    if answer == "戻す" or len(items) >= 2:
+        return "restore"
+    return None
+
+
+def replacement_holds(root, rows, specs):
+    records = input_records(root)
+    held = set()
+    for replacement in replacements(rows, specs):
+        current = replacement["current"]
+        if current["id"] == replacement["target"]["id"]:
+            continue
+        if current["status"] in {"open", "waiting_owner", "blocked"} or (
+                current["status"] == "dropped" and
+                replacement_answer(replacement_inputs(records, replacement)) != "restore"):
+            held.add(replacement["target"]["id"])
+    return held
+
+
 def read_spec(root: Path, path: str, texts: dict[str, str] | None = None) -> Spec:
     normal_path(path, spec=True)
     if not (root / path).resolve().is_relative_to(root.resolve()):
@@ -664,11 +714,11 @@ def read_spec(root: Path, path: str, texts: dict[str, str] | None = None) -> Spe
         raise V3Error(f"{path}: cannot read spec: {error}") from error
     parts = sections(text)
     next_step_of(text)
-    for heading in HEADINGS:
-        if not parts.get(heading, "").strip():
-            raise V3Error(f"{path}: missing or empty ## {heading}")
-    return Spec(path, text, owned_globs(parts["Owned paths"]),
-                command_argv(parts["Acceptance"]))
+    replaces(text)
+    if not parts.get("Scope", "").strip():
+        raise V3Error(f"{path}: missing or empty ## Scope")
+    # An empty Owned paths (an investigation's Spec before /adopt) refuses nothing.
+    return Spec(path, text, owned_globs(parts.get("Owned paths", "")), shlex.split(COMMON_CHECK))
 
 
 def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
@@ -702,10 +752,13 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
             raise V3Error(f"{identity}: owner_words must be a nonempty string")
         if "owner_date" in row and not valid_day(row["owner_date"]):
             raise V3Error(f"{identity}: owner_date must be a YYYY-MM-DD date")
+        if "landed" in row and (row["status"] != "done" or row["spec"] is not None
+                                or not isinstance(row["landed"], str) or not row["landed"].strip()):
+            raise V3Error(f"{identity}: landed names the PR that finished a spec-less idea row")
         if row["status"] == IDEA or row["spec"] is None:
-            # An idea row has no Spec; dropping it keeps none (section 3.7).
-            if row["status"] not in {IDEA, "dropped"}:
-                raise V3Error(f"{identity}: only an idea row, or a dropped one, has no Spec")
+            # An idea row has no Spec; dropping it, or landing it by a PR, keeps none (section 3.7).
+            if row["status"] not in {IDEA, "dropped"} and "landed" not in row:
+                raise V3Error(f"{identity}: only an idea row, a dropped one or a landed one has no Spec")
             if row["spec"] is not None:
                 raise V3Error(f"{identity}: an idea row has no Spec; adoption makes it open")
             if "owner_words" not in row or "owner_date" not in row:
@@ -735,6 +788,7 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
     for row in rows:
         if row["spec"] is not None:
             check_next_step(next_step_of(specs[row["spec"]].text), rows, row["id"])
+            check_replaces(replaces(specs[row["spec"]].text), rows, row["id"])
     visiting, visited = set(), set()
 
     def visit(identity):
@@ -1140,13 +1194,20 @@ def queue_lock(root: Path):
             os.close(descriptor)
 
 
-def publish(root: Path, queue: Path, before: str, rows: list[dict], texts=None):
-    validate_rows(root, rows, texts)
+def check_receipt(queue: Path, before: str):
+    """Refuse a queue whose uncommitted changes no script wrote; return HEAD's queue."""
     import check_todo
     head = check_todo.git_view(queue).head_queue
     if (head is not None and check_todo.unordered_lines(before) != check_todo.unordered_lines(head)
             and not check_todo.has_write_receipt(queue, head, before)):
         raise V3Error("current queue changes have no controller script receipt; do not launder a manual edit")
+    return head
+
+
+def publish(root: Path, queue: Path, before: str, rows: list[dict], texts=None):
+    validate_rows(root, rows, texts)
+    import check_todo
+    head = check_receipt(queue, before)
     for name, text in (texts or {}).items():
         normal_path(name, spec=True)
         path = root / name
@@ -1261,7 +1322,8 @@ def ready_rows(root: Path):
     rows, specs = load(root)
     by_id = {r["id"]: r for r in rows}
     lanes = active_contracts(root)
-    busy = held_rows(rows, specs, lanes)
+    holds = replacement_holds(root, rows, specs)
+    busy = held_rows(rows, specs, lanes, holds) | holds
     # Only open rows are ready: an idea row has no Spec and never is.
     return [r for r in sorted(rows, key=lambda r: (r["p"], r["id"]))
             if r["status"] == "open" and not r.get("hold") and r["id"] not in busy
@@ -1276,7 +1338,8 @@ def contract_for(root: Path, identity: str, lane: str, *, committed=True) -> str
     if row is None or row not in ready_rows(root):
         raise V3Error(f"{identity} is not executable (state, dependency or active lane)")
     spec = specs[row["spec"]]
-    carried = [specs[r["spec"]] for r in next_steps(rows, specs, identity)]
+    carried = [specs[r["spec"]] for r in next_steps(rows, specs, identity,
+                                                    replacement_holds(root, rows, specs))]
     if committed:
         for item in [spec, *carried]:
             result = git(root, "show", f"HEAD:{item.path}", check=False)
@@ -1288,6 +1351,8 @@ def contract_for(root: Path, identity: str, lane: str, *, committed=True) -> str
     # new record must be within its lane (f-ah-20261026-190134).
     if not farm_modules()[0].matches(FAILURE_RECORDS, owned):
         owned.append(FAILURE_RECORDS)
+    if not farm_modules()[0].matches("docs/failures/failures.jsonl", owned):
+        owned.append("docs/failures/failures.jsonl")
     forbidden = ["contracts/**"]
     if not farm_modules()[0].matches("registry.toml", owned):
         forbidden.append("registry.toml")
@@ -1316,27 +1381,29 @@ def worker_brief(root: Path, identity: str) -> str:
             "Report a need for a file outside Owned paths with needs-decision: "
             "[key=outside-owned-<slug>] <question>, and continue independent work. "
             "The controller writes TODO and decisions; acceptance success does not authorize landing.\n\n" + spec.text)
-    for child in next_steps(rows, specs, identity):
+    for child in next_steps(rows, specs, identity, replacement_holds(root, rows, specs)):
         brief += (f"\n\nImplement next-step row {child['id']} in this same lane after its earlier row. "
                   f"Its Spec is {child['spec']}, reproduced below.\n\n" + specs[child["spec"]].text)
     return brief
 
 
-def direct_next_steps(rows, specs, identity):
-    # A held row, or one another session admitted, is not carried: it waits
-    # for its parent to finish and then starts on its own.
+def direct_next_steps(rows, specs, identity, replaced=frozenset()):
+    # A held row, one another session admitted, or one a replacement still
+    # withholds (`replacement_holds`) is not carried: it waits for its parent
+    # to finish and then starts on its own once nothing withholds it.
     session = next((r.get("session") for r in rows if r["id"] == identity), None)
     return sorted((r for r in rows if r["status"] == "open" and not r.get("hold")
+                   and r["id"] not in replaced
                    and r.get("session", session) == session
                    and identity in r["depends_on"]
                    and next_step_of(specs[r["spec"]].text) == identity), key=lambda r: r["id"])
 
 
-def next_steps(rows, specs, identity):
+def next_steps(rows, specs, identity, replaced=frozenset()):
     """Breadth first, with each parent's direct steps ordered by row id."""
     result, pending, seen = [], [identity], {identity}
     for parent in pending:
-        for row in direct_next_steps(rows, specs, parent):
+        for row in direct_next_steps(rows, specs, parent, replaced):
             if row["id"] not in seen:
                 seen.add(row["id"])
                 result.append(row)
@@ -1344,17 +1411,48 @@ def next_steps(rows, specs, identity):
     return result
 
 
-def carried_rows(rows, specs, identity, owned_paths):
-    return [r for r in next_steps(rows, specs, identity) if r["spec"] in owned_paths]
+def carried_rows(rows, specs, identity, owned_paths, replaced):
+    return [r for r in next_steps(rows, specs, identity, replaced) if r["spec"] in owned_paths]
 
 
-def held_rows(rows, specs, lanes):
+def held_rows(rows, specs, lanes, replaced):
     """Rows an open lane implements: its own row and the next steps it carries."""
     held = {c["row_id"] for c in lanes if c["row_id"] is not None}
     for lane in lanes:
         held.update(r["id"] for r in carried_rows(rows, specs, lane["row_id"],
-                                                  lane.get("contract", {}).get("owned_paths", [])))
+                                                  lane.get("contract", {}).get("owned_paths", []),
+                                                  replaced))
     return held
+
+
+def holding_lanes(rows, specs, lanes, replaced, identity):
+    """The open lanes that hold a row, as held_rows counts them."""
+    return [lane for lane in lanes
+            if lane["row_id"] == identity
+            or identity in {r["id"] for r in carried_rows(
+                rows, specs, lane["row_id"], lane.get("contract", {}).get("owned_paths", []),
+                replaced)}]
+
+
+def close_for_readmission(root: Path, lane: str, *, check: bool):
+    """Close a lane the owner's /adopt readmits a Spec over, or only check it can be.
+
+    close_lane.py --readmit abandons unlanded commits and discards uncommitted
+    changes; every other refusal it makes, a working worker tab among them,
+    refuses the readmission before anything is written."""
+    command = [sys.executable, str(INSTALL_ROOT / "harness/farm/close_lane.py"), lane,
+               "--repo", str(root), "--target", main_ref(root), "--readmit",
+               *(["--check-only"] if check else [])]
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.stderr:
+        print(result.stderr, end="", file=sys.stderr)
+    if "CLOSE-LANE-OK" not in result.stdout:
+        reason = " ".join(result.stderr.split()) or f"close_lane.py exited {result.returncode}"
+        raise V3Error(f"lane {lane} cannot be closed for readmission; "
+                      + ("nothing written" if check else
+                         "the readmission is not written, and the lane's close may be "
+                         "partly done (see close-lane above)") + f": {reason}")
+    print(result.stdout, end="", file=sys.stderr)
 
 
 def lane_next_steps(root: Path, rows, specs, identity):
@@ -1363,13 +1461,16 @@ def lane_next_steps(root: Path, rows, specs, identity):
     A late next step on main is not the running lane's work, so its
     Acceptance is not that lane's either (section 3.8)."""
     lane = next((c for c in active_contracts(root) if c["row_id"] == identity), None)
+    replaced = replacement_holds(root, rows, specs)
     if lane is None:
-        return next_steps(rows, specs, identity)
-    return carried_rows(rows, specs, identity, lane["contract"].get("owned_paths", []))
+        return next_steps(rows, specs, identity, replaced)
+    return carried_rows(rows, specs, identity, lane["contract"].get("owned_paths", []), replaced)
 
 
 def late_next_steps(root: Path, identity: str, owned_paths):
-    return [r for r in sorted(next_steps(*load(root), identity), key=lambda r: r["id"])
+    rows, specs = load(root)
+    return [r for r in sorted(next_steps(rows, specs, identity, replacement_holds(root, rows, specs)),
+                              key=lambda r: r["id"])
             if r["spec"] not in owned_paths]
 
 
@@ -1382,7 +1483,7 @@ def unfinished_dependencies(rows, chain):
 
 def next_step_issues(root: Path, identity: str, owned_paths):
     rows, specs = load(root)
-    chain = next_steps(rows, specs, identity)
+    chain = next_steps(rows, specs, identity, replacement_holds(root, rows, specs))
     blocked = {r for r, dep in unfinished_dependencies(rows, [
         next(r for r in rows if r["id"] == identity), *chain])}
     return [r for r in sorted(chain, key=lambda r: r["id"])
@@ -1414,7 +1515,8 @@ def validate_lane(root: Path, lane: str, rows, specs):
         raise V3Error(f"lane {lane} has no bound row and spec")
     spec = specs[row["spec"]]
     carried = [specs[r["spec"]] for r in carried_rows(rows, specs, row["id"],
-                                                     current["contract"]["owned_paths"])]
+                                                     current["contract"]["owned_paths"],
+                                                     replacement_holds(root, rows, specs))]
     lane_specs = [spec, *carried]
     # The contract is the lane's ownership, as the farm grants it; a contract
     # opened before derivation may be narrower than the Spec's Owned paths, so
@@ -1452,9 +1554,10 @@ def validate_lane(root: Path, lane: str, rows, specs):
 
 
 def acceptance_command(root: Path, row: dict) -> str:
-    # The checked line goes to the shell as written, as the v2 runner does, so
-    # only unquoted patterns glob and a leading `!` stays the shell's negation.
-    return command_line(sections(read_spec(root, spec_of(row)).text)["Acceptance"])
+    # Every row has the same check; an Acceptance left in an older Spec is
+    # not run (d-ah-20261108-054540).
+    read_spec(root, spec_of(row))
+    return COMMON_CHECK
 
 
 def notes_only_issue(root: Path, spec: Spec) -> str | None:
@@ -1480,10 +1583,13 @@ def run_acceptance(root: Path, row: dict, *, timeout=600):
     rows, specs = load(root)
     # The existing runner owns process-group deadlines and child cleanup.
     import run_todo_done
-    details = []
+    details, ran = [], set()
     for item in [row, *lane_next_steps(root, rows, specs, row["id"])]:
+        if (command := acceptance_command(root, item)) in ran:
+            continue
+        ran.add(command)
         try:
-            completed = run_todo_done.run_in_group(acceptance_command(root, item), cwd=root, timeout=timeout)
+            completed = run_todo_done.run_in_group(command, cwd=root, timeout=timeout)
         except subprocess.TimeoutExpired:
             return 124, f"{item['id']}: acceptance exceeded {timeout}s"
         detail = (completed.stdout + completed.stderr).strip()
@@ -1500,6 +1606,35 @@ def landed(root: Path, commit: str) -> str:
     if f"refs/heads/{branch}" != main_ref(root) or git(root, "merge-base", "--is-ancestor", revision, "HEAD", check=False).returncode:
         raise V3Error("reconciliation requires an integration commit already landed on main by the owner")
     return revision
+
+
+def close_replaced_rows(root, rows, texts, marker):
+    specs = {r["spec"]: read_spec(root, r["spec"], texts) for r in rows if r["spec"]}
+    for replacement in replacements(rows, specs):
+        old, done = replacement["target"], replacement["current"]
+        if old["status"] not in {"open", "waiting_owner", "blocked"} or done["status"] != "done":
+            continue
+        match = re.match(rf"Reconciliation (\S+) {re.escape(done['id'])} DONE:", done["reason"])
+        if match is None:
+            raise V3Error(f"{done['id']}: done replacement has no integration commit")
+        takeover = (f", taking over from {replacement['source']['id']}"
+                    if done is not replacement["source"] else "")
+        old.update(status="dropped", reason=(
+            f"Replaced by {done['id']} ({done['spec']}), done in {match.group(1)}"
+            f"{takeover}: {replacement['words']}"))
+        for other in rows:
+            if other is old or other["status"] in TERMINAL:
+                continue
+            other["depends_on"] = list(dict.fromkeys(
+                done["id"] if dep == old["id"] else dep for dep in other["depends_on"]))
+            if other["spec"] is None:
+                continue
+            text = texts.get(other["spec"], specs[other["spec"]].text)
+            if next_step_of(text) == old["id"]:
+                text = replace_next_step(text, None)
+                texts[other["spec"]] = add_note(
+                    text, f"{marker} Was a next step of {old['id']}; now depends on {done['id']} "
+                    "after replacement completed; continues as an ordinary row.")
 
 
 def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str,
@@ -1521,8 +1656,9 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
         if row["status"] in TERMINAL:
             raise V3Error(f"{identity} is terminal")
         spec_of(row)
-        chain = next_steps(rows, specs, identity)
-        direct = direct_next_steps(rows, specs, identity)
+        holds = replacement_holds(root, rows, specs)
+        chain = next_steps(rows, specs, identity, holds)
+        direct = direct_next_steps(rows, specs, identity, holds)
         if outcome == "DONE":
             unmet = unfinished_dependencies(rows, [row, *chain])
             if unmet:
@@ -1564,6 +1700,10 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
             row.update(status="dropped", reason=f"{marker} Consolidated into {target}; {note}")
         texts = {}
         if outcome in {"REMAINDER", "CONSOLIDATE"}:
+            # A replacement hold only withholds dispatch and DONE carry; every
+            # direct next step still moves with its parent (section 3.8).
+            chain = next_steps(rows, specs, identity, set())
+            direct = direct_next_steps(rows, specs, identity, set())
             for other in rows:
                 if other["id"] != identity and other["status"] not in TERMINAL:
                     other["depends_on"] = list(dict.fromkeys(
@@ -1587,6 +1727,7 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
         entry = f"{marker} {note}" + (f" Target: {target}." if target else "")
         text = spec.text if entry in spec.text else add_note(spec.text, entry)
         texts[spec.path] = text
+        close_replaced_rows(root, rows, texts, marker)
         validate_rows(root, rows, texts)
         if read_utf8(queue) != before:
             raise V3Error("queue changed during reconciliation")
@@ -1620,9 +1761,9 @@ def add_note(text: str, note: str) -> str:
     for index, (name, start, body) in enumerate(headers):
         if name == "Execution notes":
             end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
-            return text[:end].rstrip() + "\n\n" + note + "\n\n" + text[end:]
+            return text[:end].rstrip("\r\n") + "\n\n" + note + "\n\n" + text[end:]
     source = next((start for name, start, body in headers if name == "Source text"), len(text))
-    return text[:source].rstrip() + "\n\n## Execution notes\n\n" + note + "\n\n" + text[source:]
+    return text[:source].rstrip("\r\n") + "\n\n## Execution notes\n\n" + note + "\n\n" + text[source:]
 
 
 def reply_scope(text: str) -> str:
@@ -1652,17 +1793,19 @@ def ownership_text(text: str) -> str:
     return "## Scope\n\n" + reply_scope(text)
 
 
-def execution_header(text: str, *, paths: list[str], acceptance=None) -> str:
+def execution_header(text: str, *, paths: list[str]) -> str:
     """Supply execution metadata while preserving the entire original reply."""
     parts = sections(text)
     paths_text = "\n".join(f"- `{literal_glob(p)}`" for p in paths)
-    if all(parts.get(h, "").strip() for h in HEADINGS if h != "Owned paths"):
+    if parts.get("Scope", "").strip():
         headers = header_positions(text)
-        # A reply with Scope and Acceptance needs only the derived section,
-        # placed before Acceptance; the rest of the reply stays as written.
+        # A reply with Scope needs only the derived section, placed after
+        # Scope; the rest of the reply stays as written.
         if "Owned paths" not in parts:
-            start = next(start for name, start, _ in headers if name == "Acceptance")
-            return text[:start] + "## Owned paths\n\n" + paths_text + "\n\n" + text[start:]
+            index = next(i for i, (name, _, _) in enumerate(headers) if name == "Scope")
+            start = headers[index + 1][1] if index + 1 < len(headers) else len(text)
+            gap = "" if text[:start].endswith("\n\n") else "\n" if text[:start].endswith("\n") else "\n\n"
+            return text[:start] + gap + "## Owned paths\n\n" + paths_text + "\n\n" + text[start:]
         # An empty Owned paths heading is still present; only its path bullets,
         # annotated ones included, are replaced, so other prose stays.
         for index, (name, start, body) in enumerate(headers):
@@ -1689,14 +1832,7 @@ def execution_header(text: str, *, paths: list[str], acceptance=None) -> str:
                     return text[:body] + "\n" + paths_text + "\n\n" + "".join(kept).lstrip("\n") + text[end:]
                 kept.insert(at, paths_text + "\n")
                 return text[:body] + "".join(kept) + text[end:]
-    check = parts.get("Acceptance") or acceptance
-    if not check:
-        raise V3Error("controller must supply --acceptance for a spec missing its execution check")
-    values = {
-        "Scope": reply_scope(text),
-        "Owned paths": paths_text,
-        "Acceptance": check if check.strip().startswith(("`", "```")) else f"`{check}`",
-    }
+    values = {"Scope": reply_scope(text), "Owned paths": paths_text}
     return "".join(f"## {h}\n\n{values[h]}\n\n" for h in HEADINGS) + "## Source text\n\n" + text
 
 
@@ -1707,6 +1843,8 @@ def placeholder(identity: str) -> str:
 
 def bind_acceptance_placeholder(text: str, identity: str) -> str:
     """Bind only the placeholder invocation, never a program quoting it."""
+    if "Acceptance" not in sections(text):
+        return text
     command = command_line(sections(text)["Acceptance"])
     argv = shlex.split(command)
     if len(argv) != 5 or argv[:4] != shlex.split(placeholder(identity))[:4]:
@@ -1766,6 +1904,8 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
             return existing
         if existing is not None and existing.get("status") != "pending":
             raise V3Error(f"input {existing['id']} is retained as {existing.get('status')}; create a new request")
+        if existing is not None:
+            item = existing
         # Re-registering this same pending request is a retry, not a duplicate.
         duplicates = [r["id"] for r in records
                       if r.get("status") == "pending" and r.get("type") == kind and r is not existing
@@ -1775,6 +1915,7 @@ def register_input(root: Path, identities: list[str], kind: str, decision: str,
                       else "only the owner closes it, through resolve-input")
             raise V3Error(f"pending {kind} input already exists for these rows: {', '.join(duplicates)}; {remedy}")
         if existing is None:
+            item["created_at"] = datetime.now().astimezone().isoformat()
             records.append(item)
             atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records))
         for row in rows:
@@ -1991,6 +2132,30 @@ def drop(root: Path, identity: str, owner_words: str):
         return row
 
 
+def land(root: Path, identity: str, pr: str):
+    """Mark an idea row done by the merged PR that carried it, and commit the queue."""
+    if not pr.strip():
+        raise V3Error("landing a row requires its merged PR")
+    queue = root / QUEUE
+    with queue_lock(root):
+        before = read_utf8(queue)
+        rows, _ = load(root)
+        row = next((r for r in rows if r["id"] == identity), None)
+        if row is None or row["status"] != IDEA:
+            raise V3Error(f"{identity} is not an idea row")
+        row.update(status="done", landed=pr, reason=f"Landed by {pr}")
+        published = False
+        try:
+            publish(root, queue, before, rows)
+            published = True
+            commit_paths(root, [QUEUE], f"Land {identity} by {pr}")
+        except BaseException:
+            if published:
+                atomic_write(queue, before)
+            raise
+        return row
+
+
 def human_messages(transcript) -> list[tuple[str, str]]:
     """(text, local YYYY-MM-DD) of each human-typed user message, in order.
 
@@ -2083,13 +2248,19 @@ def completed_investigation(root: Path, name: str | None):
         raise V3Error(f"investigation {name!r} is unavailable: {exc}") from exc
     if not isinstance(status, dict) or status.get("state") != "completed":
         raise V3Error(f"investigation {name!r} must be completed")
+    bare = status.get("bare", {})
+    if not isinstance(bare, dict):
+        raise V3Error(f"investigation {name!r} has a malformed bare check")
+    if bare.get("state") == "failed":
+        raise V3Error(f"investigation {name!r} has a failed bare check")
 
 
 def adoption_words(transcript, name: str) -> str:
     """The owner's latest human `/adopt NAME ...` command, as typed."""
     from investigate import check_owner_words
     try:
-        found = check_owner_words(transcript, [], command="adopt")
+        found = check_owner_words(transcript, [], command="adopt",
+                                  until=lambda found: any(w.split()[:1] == [name] for w in found))
     except ValueError as error:  # a refusal or an unreadable record
         raise V3Error(str(error)) from error
     named = [words for words in found if words.split()[:1] == [name]]
@@ -2114,8 +2285,8 @@ def spec_title(root: Path, path: str) -> str:
     return title[1].strip() if title else ""
 
 
-def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN", acceptance=None,
-          after=(), investigation=None, hold=False, idea_row=None):
+def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
+          after=(), investigation=None, hold=False, idea_row=None, actor="owner"):
     """Register an owner-adopted spec; no review or Design prerequisite.
 
     With idea_row, the adopted Spec goes to that idea row, which becomes open
@@ -2151,7 +2322,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         return {PurePosixPath(name).as_posix() for name in bullets}
     # Readmission may narrow the list the last admission wrote, or a migrated
     # one (sections 2.3, 2.6); any other bullet, committed by hand included,
-    # must be named in Scope.
+    # is kept as written (d-ah-20261109-190250).
     derived_before = set()
     if registered:
         last = git(root, "log", "-1", "--format=%H", "-F", f"--grep=Admit {path} as ",
@@ -2162,17 +2333,12 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         if commit or sections(before).get("Scope") == MIGRATED_SCOPE:
             derived_before = listed(before)
     if hand_written := listed(original) - derived_before:
-        dropped = sorted(hand_written - {*paths, *map(literal_glob, paths)})
-        if dropped:
-            raise V3Error("Owned paths missing from the derived list: " + ", ".join(dropped)
-                          + "; name each path in Scope")
-    if underived:
+        paths = [*paths, *sorted(hand_written - {*paths, *map(literal_glob, paths)})]
+    if underived and not paths:
         raise underived
     # The default is prepared in memory; only the allocated id is published.
-    prepared = execution_header(original, paths=paths,
-                                acceptance=acceptance or placeholder("PENDING"))
+    prepared = execution_header(original, paths=paths)
     spec = read_spec(root, path, {path: prepared})
-    validate_owned_paths(root, spec.owned_paths, ownership_scope(prepared))
     queue = root / QUEUE
     with queue_lock(root):
         before = read_utf8(queue)
@@ -2182,6 +2348,16 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         check_next_step(parent, rows, existing["id"] if existing else None)
         if parent and next(r for r in rows if r["id"] == parent)["status"] in TERMINAL:
             raise V3Error(f"next-step row {parent} is done or dropped")
+        replacement = replaces(prepared)
+        check_replaces(replacement, rows, existing["id"] if existing else None)
+        if replacement:
+            replaced = next(r for r in rows if r["id"] == replacement[0])
+            if replaced["status"] in TERMINAL:
+                raise V3Error(f"replaced row {replaced['id']} is done or dropped")
+            # Structural carry: a lane owning its Spec counts even when an
+            # earlier replacement already stops that lane carrying it.
+            if replaced["id"] in held_rows(rows, specs, active_contracts(root), replaced=set()):
+                raise V3Error(f"replaced row {replaced['id']} has an open lane or is carried by one")
         if existing:
             if hold:
                 raise V3Error(f"{existing['id']} is already admitted; --hold is for new admissions only")
@@ -2192,33 +2368,78 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
             # A done or dropped row is terminal (section 3.7); its Spec stays.
             if (parent or prepared != original) and existing["status"] in TERMINAL:
                 raise V3Error(f"{existing['id']} is terminal; returning work needs another spec")
-            if (parent or prepared != original) and existing["id"] in held_rows(
-                    rows, specs, active_contracts(root)):
-                raise V3Error(f"{existing['id']} has an open lane or is carried by one; close it before readmission")
+            # The owner's /adopt is the word for closing the lane that holds
+            # the row: the readmission closes it, then a fresh lane opens from
+            # main on the readmitted Spec. The lane is closed, not extended.
+            holding = holding_lanes(rows, specs, active_contracts(root),
+                                    replacement_holds(root, rows, specs), existing["id"])
+            closing = holding if parent or prepared != original else []
+            for lane in closing:
+                close_for_readmission(root, lane["lane"], check=True)
+            records, withdrawn, reopened = input_records(root), [], False
+            if closing:
+                # Only the readmission that closes a lane withdraws a LANDING request.
+                names = ", ".join(lane["lane"] for lane in closing)
+                for item in records:
+                    if (item.get("status") == "pending" and item.get("type") == "LANDING"
+                            and existing["id"] in item.get("rows", [])):
+                        item.update(status="withdrawn", closed_at=datetime.now().astimezone().isoformat(),
+                                    withdrawn=f"readmission of {path} as {existing['id']} closed lane "
+                                              f"{names}: " + " ".join(why.split()))
+                        withdrawn.append(item)
+                # withdraw-input's rule, unchanged, for every row the requests name.
+                reopened = reopen_unwaited(rows, records, withdrawn)
+                # An IRREVERSIBLE or RECURRENCE request only the owner closes still holds it.
+                waited = {i for r in records if r.get("status") == "pending"
+                          and r.get("type") in INPUT_TYPES for i in r.get("rows", [])}
+                if existing["id"] not in waited and (existing["status"] != "open" or "hold" in existing):
+                    existing.update(status="open", reason="")
+                    existing.pop("hold", None)
+                    reopened = True
             committed = git(root, "show", f"HEAD:{path}", check=False)
             previous_parent = (next_step_of(committed.stdout.decode())
                                if not committed.returncode else None)
             linking = parent is not None and (parent not in existing["depends_on"]
                                               or parent != previous_parent)
-            if prepared != original or linking:
+            if prepared != original or linking or reopened or closing:
                 # Section 2.6: the reason for the re-derivation is recorded.
                 note = (f"Linked as Next step of {parent} on readmission: " if linking
                         else "Owned paths re-derived on readmission: ") + " ".join(why.split())
-                text = add_note(prepared, note)
+                text = add_note(prepared, note) if prepared != original or linking else original
                 if linking and parent not in existing["depends_on"]:
                     existing["depends_on"].append(parent)
                 validate_rows(root, rows, {path: text})
+                if linking or reopened:
+                    check_receipt(queue, before)
+                inputs = root / INPUTS
+                previous = inputs.read_bytes() if withdrawn else b""
+                paths = ([QUEUE] if linking or reopened else []) + ([INPUTS] if withdrawn else []) + [path]
+                closed = []
                 try:
+                    # The lane is closed, then the readmission written (the
+                    # Spec's order): a close refused here writes nothing else.
+                    for lane in closing:
+                        close_for_readmission(root, lane["lane"], check=False)
+                        closed.append(lane["lane"])
                     atomic_write(root / path, text)
-                    if linking:
+                    if withdrawn:
+                        atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n"
+                                                     for r in records))
+                    if linking or reopened:
                         publish(root, queue, before, rows)
                     # Dispatch reads the committed Spec (section 4.1 step 5).
-                    commit_paths(root, [QUEUE, path] if linking else [path],
-                                 f"Readmit {existing['id']}: {why}")
+                    commit_paths(root, paths, f"Readmit {existing['id']}: {why}")
                 except BaseException:
                     atomic_write(root / path, original)
-                    if linking:
+                    if withdrawn:
+                        atomic_write(inputs, previous)
+                    if linking or reopened:
                         atomic_write(queue, before)
+                    if closed:
+                        print(f"todo_v3: lane {', '.join(closed)} is closed "
+                              "but the readmission is not written; rerun the same admit to write the Spec, "
+                              "and withdraw-input withdraws a LANDING request still pending",
+                              file=sys.stderr)
                     raise
             return existing
         # Readmission only re-derives and writes no origin; a new row needs
@@ -2271,13 +2492,15 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         directory.mkdir(parents=True, exist_ok=True)
         digest = hashlib.sha256(spec.text.encode()).hexdigest()
         clean = lambda s: " ".join(s.splitlines())
-        body = (f"- question: Which implementation specification did the owner adopt?\n"
+        # actor is who reached the adoption (governance-decisions.md); a
+        # controller-generated Spec is adopted under the owner's standing words.
+        body = (f"- question: Which implementation specification did the {actor} adopt?\n"
                 f"- choice: Adopt {path} as the implementation authority; SHA-256 {digest}.\n"
                 f"- rejected:\n  - UNKNOWN: no rejected alternative was supplied.\n"
-                f"- unknown-then: UNKNOWN: no further uncertainty was supplied with the owner's adoption.\n"
+                f"- unknown-then: UNKNOWN: no further uncertainty was supplied with the {actor}'s adoption.\n"
                 f"- retrigger: The owner changes the adopted purpose or requirements.\n"
                 f"- confirmation: `python3 scripts/todo_v3.py validate`\n"
-                f"- provenance: date={datetime.now():%Y-%m-%d}; actor=owner; model={clean(model)}; "
+                f"- provenance: date={datetime.now():%Y-%m-%d}; actor={actor}; model={clean(model)}; "
                 f"basis={clean(owner_words)}; note={clean(why)}; kind=spec\n")
         # The ledger's own namespace, as new_decision reads it, never a fixed one.
         prefix = new_decision.infer_prefix(directory, "d")
@@ -2398,11 +2621,11 @@ def staged_issues(queue: Path, view) -> list[str]:
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(add_help=False)
     subs = parser.add_subparsers(dest="mode", required=True)
-    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "release", "after", "drop", "idea", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
+    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "release", "after", "drop", "land", "idea", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
                  "acceptance-missing"):
-        sub = subs.add_parser(name)
+        sub = subs.add_parser(name, add_help=False)
         sub.add_argument("--root", type=Path, default=Path.cwd())
         if name in {"validate", "migrate"}:
             sub.add_argument("--queue", type=Path)
@@ -2411,35 +2634,30 @@ def main(argv=None):
             sub.add_argument("--spec")
         if name == "owned":
             sub.add_argument("--spec", required=True)
-        if name in {"contract", "brief", "reconcile", "acceptance-missing", "acceptance", "after", "drop", "release"}:
+        if name in {"contract", "brief", "reconcile", "acceptance-missing", "acceptance", "after", "drop", "land", "release"}:
             sub.add_argument("--row", required=True)
         if name == "drop":
             sub.add_argument("--owner-words", required=True)
+        if name == "land":
+            sub.add_argument("--pr", required=True)
         if name == "after":
-            sub.add_argument("--on", required=True, help="row that must be done first")
+            sub.add_argument("--on", required=True)
         if name == "contract":
             sub.add_argument("--lane", required=True)
         if name == "admit":
-            sub.add_argument("--spec", help="default: the Spec the --investigation recorded")
-            sub.add_argument("--investigation", metavar="NAME",
-                             help="completed investigation required for a new Spec unless --hold; readmission is unchanged")
-            sub.add_argument("--hold", action="store_true", help="admit without starting; release --row clears it")
+            sub.add_argument("--spec")
+            sub.add_argument("--investigation", metavar="NAME")
+            sub.add_argument("--hold", action="store_true")
             # Required for a new row; readmission re-derives without it.
             sub.add_argument("--owner-words", default="")
-            sub.add_argument("--transcript", type=Path,
-                             help="take the owner words from the latest human /adopt NAME in this transcript")
-            sub.add_argument("--why", default="", help="default: the Spec's title")
+            sub.add_argument("--transcript", type=Path)
+            sub.add_argument("--why", default="")
             sub.add_argument("--model", default="UNKNOWN")
-            sub.add_argument("--acceptance")
-            sub.add_argument("--after", action="append", default=[], metavar="ROW",
-                             help="row that must be done first (repeatable; new admissions only)")
-            sub.add_argument("--row", dest="idea_row", metavar="ID",
-                             help="the idea row this adopted Spec opens in place; needs --investigation")
+            sub.add_argument("--after", action="append", default=[], metavar="ROW")
+            sub.add_argument("--row", dest="idea_row", metavar="ID")
         if name == "idea":
-            sub.add_argument("--transcript", type=Path, required=True,
-                             help="the current session transcript; the words come only from its human messages")
-            sub.add_argument("--owner-words",
-                             help="verbatim words from one human message; default: the latest human message whole")
+            sub.add_argument("--transcript", type=Path, required=True)
+            sub.add_argument("--owner-words")
             sub.add_argument("--p", type=int, choices=(1, 2, 3), default=2)
         if name == "reconcile":
             sub.add_argument("--outcome", choices=("DONE", "REMAINDER", "CONSOLIDATE", "CONTINUE"), required=True)
@@ -2465,12 +2683,12 @@ def main(argv=None):
         if args.mode == "validate":
             if args.spec:
                 spec = read_spec(root, args.spec)
-                parent = next_step_of(spec.text)
-                if parent:
+                parent, replacement = next_step_of(spec.text), replaces(spec.text)
+                if parent or replacement:
                     rows, _ = load(root)
                     row = next((r for r in rows if r["spec"] == args.spec), None)
                     check_next_step(parent, rows, row["id"] if row else None)
-                validate_owned_paths(root, spec.owned_paths, ownership_scope(spec.text))
+                    check_replaces(replacement, rows, row["id"] if row else None)
                 print(f"SPEC-OK {args.spec}")
             else:
                 queue = args.queue.resolve() if args.queue else root / QUEUE
@@ -2503,7 +2721,7 @@ def main(argv=None):
                 owner_words = adoption_words(args.transcript, args.investigation)
             why = args.why or spec_title(root, spec)
             print(json.dumps(admit(root, spec, owner_words=owner_words, why=why, model=args.model,
-                                   acceptance=args.acceptance, after=args.after, investigation=args.investigation,
+                                   after=args.after, investigation=args.investigation,
                                    hold=args.hold, **({"idea_row": args.idea_row} if args.idea_row else {}))))
             if not args.hold:
                 trigger_controller(root)
@@ -2515,6 +2733,8 @@ def main(argv=None):
         elif args.mode == "idea":
             print(json.dumps(idea(root, args.transcript, words=args.owner_words, priority=args.p),
                              ensure_ascii=False))
+        elif args.mode == "land":
+            print(json.dumps(land(root, args.row, args.pr), ensure_ascii=False))
         elif args.mode == "drop":
             print(json.dumps(drop(root, args.row, args.owner_words), ensure_ascii=False))
         elif args.mode == "reconcile":

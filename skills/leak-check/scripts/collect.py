@@ -13,6 +13,7 @@ Design: `_dev/plan/failures-design.md`; the role: `governance-failures.md`.
     collect.py review  f-ah-20261005-012844 --became check=skills/codex-ops/scripts/remeasure.py
     collect.py reject  f-ah-20261005-013019 --reason "a fix in epistemic language"
     collect.py digest
+    collect.py groups [--json]
 
 What `collect` does, and the reasons that are not obvious from the code:
 
@@ -41,6 +42,11 @@ What `collect` does, and the reasons that are not obvious from the code:
 failure turned into, never a prose lesson (owner, 2026-10-05). `digest` prints
 the review's worklist: unreviewed records by repository with their premises,
 the `open` shapes, and the records whose `source` or `decision` is UNKNOWN.
+`groups` reads agent-harness's own `failures.jsonl` and `relations.jsonl` and
+prints the candidate same-failure groups that hold a `recorded` record: records
+already linked as the same failure, joined with records whose premise, as
+digest presents it, has the same shape. A candidate is not a decision; the
+worker started for the group decides which records are the same failure.
 Review requires a current collected verdict displayed by digest and refuses a
 second answer for the same record revision unless the earlier answer is `open`. Digest receipts are local state in
 the hub's Git directory (or .leak-check/ for a standalone --hub directory).
@@ -51,6 +57,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -156,28 +163,82 @@ def denylist_hash(repo: Path, scanner: Path) -> str:
     return digest.hexdigest()[:12] if found else "none"
 
 
-def committed_records(repo: Path) -> dict[str, bytes]:
-    """`{id: blob bytes}` for every failure record in HEAD."""
-    directory = None
+def failure_directory(repo: Path) -> str | None:
+    """The first failure directory HEAD holds, else None."""
     for rel in form.FAILURE_DIRS:
         if git(repo, "cat-file", "-e", f"HEAD:{rel}").returncode == 0:
-            directory = rel
-            break
+            return rel
+    return None
+
+
+def structured_storage(repo: Path) -> bool:
+    """Whether HEAD keeps its failure records in the one JSON file."""
+    directory = failure_directory(repo)
+    return directory is not None and git(
+        repo, "cat-file", "-e", f"HEAD:{directory}/{form.JSON_NAME}").returncode == 0
+
+
+def committed_records(repo: Path) -> tuple[dict[str, tuple[bytes, dict[str, str] | None]], list[str]]:
+    """`{id: (blob bytes, fields)}` for every valid failure record in HEAD, and
+    one message per record or line left out as invalid, so one bad repository
+    is reported as the markdown path reports it instead of ending the run.
+    A JSON record's fields are its own values, never reparsed from markdown,
+    which would fold blank lines and indentation; a markdown record's fields
+    are None until its blob is parsed."""
+    directory = failure_directory(repo)
     if directory is None:
-        return {}
+        return {}, []
+    structured = git(repo, "show", f"HEAD:{directory}/{form.JSON_NAME}")
+    if structured.returncode == 0:
+        rel = f"{directory}/{form.JSON_NAME}"
+        records, issues = form.parse_json(structured.stdout, Path(rel))
+        invalid = [issue.format() for issue in issues]
+        ids = [r.get("id") for r in records]
+        links = git(repo, "show", f"HEAD:{directory}/{form.RELATIONS_NAME}")
+        group_of = form.groups([i for i in ids if isinstance(i, str)], form.parse_links(
+            links.stdout, Path(directory) / form.RELATIONS_NAME, ids)[0] if links.returncode == 0 else [])
+        out = {}
+        for record in records:
+            record_id = record.get("id")
+            if ids.count(record_id) > 1:
+                continue
+            problems = form.record_shape(record, group_of.get(record_id), earlier_stop=True)
+            if problems:
+                invalid.append(f"{rel} id {record_id!r}: " + "; ".join(problems))
+                continue
+            fields = {k: record[k] for k in FIELDS}
+            # The collection identity predates storage. Reuse the original
+            # markdown bytes when history has them and all six fields agree.
+            old_path = f"{directory}/{record_id}.md"
+            revision = git(repo, "log", "-1", "--format=%H", "--diff-filter=AM", "HEAD", "--", old_path)
+            if revision.returncode == 0 and revision.stdout.strip():
+                old = git(repo, "show", f"{revision.stdout.strip()}:{old_path}")
+                parsed, problems = form.parse_record(Path(record_id + ".md"), old.stdout)
+                if old.returncode == 0 and not problems and all(parsed.fields.get(k) == record.get(k) for k in form.FIELDS):
+                    out[record_id] = old.stdout.encode("utf-8"), fields
+                    continue
+            lines = [f"# {record_id}", ""]
+            for key in form.FIELDS:
+                value = record[key].replace("\n", "\n  ")
+                lines.append(f"- {key}: {value}")
+            out[record_id] = ("\n".join(lines) + "\n").encode("utf-8"), fields
+        return out, invalid
     listing = git(repo, "ls-tree", "-r", "--name-only", "-z", f"HEAD:{directory}")
-    out: dict[str, bytes] = {}
+    out: dict[str, tuple[bytes, dict[str, str] | None]] = {}
     for name in listing.stdout.split("\0"):
         if not name.endswith(".md") or name in form.SKIP_NAMES or "/" in name:
             continue
         blob = subprocess.run(("git", "-C", str(repo), "show", f"HEAD:{directory}/{name}"),
                               capture_output=True, check=False)
         if blob.returncode == 0:
-            out[name[:-3]] = blob.stdout
-    return out
+            out[name[:-3]] = blob.stdout, None
+    return out, []
 
 
-def parse_blob(record_id: str, blob: bytes, scratch: Path) -> tuple[dict[str, str] | None, list[str]]:
+def parse_blob(record_id: str, blob: bytes, scratch: Path,
+               known: dict[str, str] | None = None) -> tuple[dict[str, str] | None, list[str]]:
+    if known is not None:
+        return known, []
     path = scratch / f"{record_id}.md"
     path.write_bytes(blob)
     record, issues = form.parse_record(path)
@@ -267,16 +328,36 @@ def collect(args: argparse.Namespace) -> int:
                 errors.append(f"{label}: not a git repository")
                 continue
             policy = denylist_hash(repo, scanner)
-            for record_id, blob in sorted(committed_records(repo).items()):
+            migrated = structured_storage(repo)
+            records, unreadable = committed_records(repo)
+            for problem in unreadable:
+                invalid.append(f"{label}/{problem}")
+                counts[label]["invalid"] += 1
+            for record_id, (blob, known) in sorted(records.items()):
                 sha = hashlib.sha256(blob).hexdigest()
                 key = (label, record_id, sha)
                 previous = verdicts.get(key)
+                if previous is None and migrated:
+                    # Only a change of storage keeps an identity across bytes:
+                    # a shallow origin may no longer hold the markdown blob,
+                    # and cleared immutable fields still identify the record.
+                    # A markdown repository reconciles by sha256 alone.
+                    fields, problems = parse_blob(record_id, blob, scratch, known)
+                    # A withheld verdict carries no fields, so the latest
+                    # verdict on any byte revision collected with these fields
+                    # decides, a later withheld one included.
+                    if fields is not None:
+                        shas = {e["sha256"] for e in events if e["repo"] == label and e["id"] == record_id
+                                and e["state"] == "collected" and e["fields"] == fields}
+                        previous = next((e for e in reversed(events) if e["repo"] == label and
+                                         e["id"] == record_id and e["state"] in ("collected", "withheld")
+                                         and e["sha256"] in shas), None)
                 if previous is not None:
                     same_policy = previous["scanner"] == scanner_rev and previous["denylist"] == policy
                     if same_policy or not args.rescan:
                         counts[label]["unchanged"] += 1
                         continue
-                fields, problems = parse_blob(record_id, blob, scratch)
+                fields, problems = parse_blob(record_id, blob, scratch, known)
                 if fields is None:
                     invalid.append(f"{label}/{record_id}: " + "; ".join(problems))
                     counts[label]["invalid"] += 1
@@ -438,13 +519,89 @@ def digest(args: argparse.Namespace) -> int:
     return 0
 
 
+# Words that carry no shape: a premise's shape is what is left of it.
+SHAPE_STOPWORDS = frozenset(
+    "the a an and or of to in is are be by for on at as it its that this with from not no was were "
+    "has have had so but when which than then into only one any each also every does do can".split())
+# Two premises whose shapes share this much of their words are candidates.
+SHAPE_OVERLAP = 0.4
+
+
+def premise_shape(premise: str) -> frozenset[str]:
+    """The premise's words, with quoted spans (commands, paths, ids) as one
+    placeholder, so two premises about different lanes or files still match."""
+    text = re.sub(r"`[^`]*`", " code ", premise.lower())
+    return frozenset(w for w in re.findall(r"[a-z][a-z_-]{2,}", text) if w not in SHAPE_STOPWORDS)
+
+
+def candidate_groups(records: list[dict], links: list[dict]) -> list[list[str]]:
+    """Groups that hold a recorded record, each as its sorted ids, ordered by
+    their first id. Linked records stay together; records of any status join
+    by premise shape, so a recorded failure meets an enforced one it repeats."""
+    ids = [r["id"] for r in records]
+    shapes = {r["id"]: premise_shape(r["premise"]) for r in records}
+    edges = list(links)
+    for i, a in enumerate(ids):
+        for b in ids[i + 1:]:
+            if shapes[a] and shapes[b] and \
+                    len(shapes[a] & shapes[b]) / len(shapes[a] | shapes[b]) >= SHAPE_OVERLAP:
+                edges.append(dict(subject=a, object=b))
+    status = {r["id"]: r.get("status") for r in records}
+    found = {g for g in form.groups(ids, edges).values() if any(status[i] == "recorded" for i in g)}
+    return sorted((sorted(g) for g in found), key=lambda g: g[0])
+
+
+def hub_records(hub: Path) -> tuple[list[dict], list[dict]]:
+    """agent-harness's own failure records and same-failure links, as tracked:
+    read from HEAD, since a worker lane is cut from it."""
+    directory = Path("docs/failures")
+    path = directory / form.JSON_NAME
+    shown = git(hub, "show", f"HEAD:{path}")
+    if shown.returncode:
+        return [], []
+    records, issues = form.parse_json(shown.stdout, path)
+    if issues:
+        raise ValueError("; ".join(i.format() for i in issues))
+    for number, record in enumerate(records, 1):
+        if any(not isinstance(record.get(k), str) or not record[k] for k in form.FIELDS) \
+                or record.get("status") not in ("recorded", "enforced"):
+            raise ValueError(f"{path}:{number}: a failure record needs its six original fields "
+                             "as non-empty strings and status recorded or enforced")
+    links = git(hub, "show", f"HEAD:{directory / form.RELATIONS_NAME}")
+    if links.returncode:
+        return records, []
+    return records, form.parse_links(links.stdout, directory / form.RELATIONS_NAME,
+                                     [r["id"] for r in records])[0]
+
+
+def groups_command(args: argparse.Namespace) -> int:
+    hub = Path(args.hub).expanduser().resolve()
+    records, links = hub_records(hub)
+    found = candidate_groups(records, links)
+    if args.json:
+        for group in found:
+            print(json.dumps(group))
+        return 0
+    by_id = {r["id"]: r for r in records}
+    print("# Candidate same-failure groups\n")
+    print(f"groups {len(found)}, recorded {sum(r['status'] == 'recorded' for r in records)}\n")
+    for group in found:
+        print(f"## {group[0]}\n")
+        for record_id in group:
+            record = by_id[record_id]
+            print(f"- {record_id} ({record['status']}): {record['premise']}")
+            print(f"  broke: {record['broke']}")
+        print()
+    return 0
+
+
 def gate(args: argparse.Namespace) -> int:
     """Phase 1 of the design ends when enough records exist across enough
     repositories for the form to have been shaped by real cases. Counted from
     the committed records, like `collect`, so a record still being written is
     not counted."""
     repos = [Path(r).expanduser().resolve() for r in args.repos.split(",") if r.strip()]
-    counts = {locator(repo): len(committed_records(repo)) for repo in repos}
+    counts = {locator(repo): len(committed_records(repo)[0]) for repo in repos}
     total = sum(counts.values())
     with_records = sum(1 for n in counts.values() if n)
     for repo, n in counts.items():
@@ -477,6 +634,8 @@ def main(argv: list[str] | None = None) -> int:
     j.add_argument("--reason", required=True, help="why this is not a failure, at least 20 characters")
     j.add_argument("--repo", default=None, help="origin repository, required when the id is ambiguous")
     sub.add_parser("digest", help="the review's worklist, as markdown")
+    gr = sub.add_parser("groups", help="candidate same-failure groups holding a recorded record")
+    gr.add_argument("--json", action="store_true", help="one JSON array of ids per line")
     g = sub.add_parser("gate", help="whether the fleet holds enough committed records for phase 1 to end")
     g.add_argument("--repos", required=True)
     g.add_argument("--min-records", type=int, default=10)
@@ -485,6 +644,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "gate":
             return gate(args)
+        if args.command == "groups":
+            return groups_command(args)
         if args.command == "collect":
             return collect(args)
         if args.command == "review":

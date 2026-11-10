@@ -27,7 +27,9 @@ The body is the field list without a title line and without `id`:
 - provenance: date=YYYY-MM-DD; actor=...; model=...; kind=...
 ```
 
-The tool allocates the id from the clock (`f-<ns>-YYYYMMDD-HHMMSS`, the namespace read off the repository's decision ids), creates the file with `O_EXCL` under `docs/failures/` beside the ledger, and appends `observed=`, `git=` and `run=` to provenance. `--observed` is when reality contradicted the premise, which is not the filing time the id carries; it defaults to today. `--run` is a locator several records from one run share, so a review does not count one incident four times.
+The tool allocates the id from the clock (`f-<ns>-YYYYMMDD-HHMMSS`, the namespace read off the repository's decision ids), claims it across worktrees and captures `observed=`, `git=` and `run=` in provenance. In agent-harness it appends one JSON object with status `recorded` to the tracked `docs/failures/failures.jsonl` and prints that file's path followed by `id <id>`, the id to cite. In repositories without that file it creates a markdown file with `O_EXCL` as before. A defective body costs no id and writes no record. `--observed` is when reality contradicted the premise, which is not the filing time the id carries; it defaults to today. `--run` is a locator several records from one run share, so a review does not count one incident four times.
+
+Lane sessions file failures from their own worktrees with the same command as main sessions. Their appended records reach main with their lane's work. The JSON file uses Git's union merge driver: parallel appends survive both merge and merge-tree; concurrent edits to one record produce duplicate ids that validation refuses until reconciled. Filing and trial updates share an exclusive lock in the Git common directory; trial updates replace the file atomically.
 
 What is asked of the filer:
 
@@ -36,7 +38,34 @@ What is asked of the filer:
 - `source` and `decision` only when already known. `UNKNOWN` means "not identified at filing" and nothing more; the filer does no searching. `NONE` in `decision` is reserved for the review's finding that no unit covered the premise.
 - Not: cause, fix, severity, owner. The validator refuses those fields. The agent that just made the fix is the reader least placed to say what the failure was, and a form that asked would be filled from the fix.
 
-The directory is append-only, like the ledger: a committed record is never edited or deleted; a wrong record is answered by another record. The repository's own validators are unchanged by filing, and nothing is written outside the repository.
+The six original fields (`id`, `premise`, `source`, `broke`, `decision`, `provenance`) are immutable; a wrong observation is answered by another record. In JSON only `status`, `check`, `tried` and `prevented` may change. Markdown records in other repositories remain append-only. `scripts/check_failure_records.py` checks both forms and their staged changes.
+
+## Recording protection
+
+`recorded` means only that the contradiction was recorded. It may carry a pending `check` and `tried`, even if the check file does not exist, but never `prevented`. All migrated records start here, including records whose collection review names a check. Policy and environment responses stay `recorded`.
+
+`enforced` needs a tracked repository-relative `check` file containing the failure id, structured `tried`, and a successful `prevented` result. There are two mechanism kinds:
+
+- `stop`: the mechanism receives and stops the failing operation. `tried` holds exactly `kind: "stop"`, `command: ["python3", "<check>", ...]`, `input` (stdin: the Claude Code hook input of the failing operation, naming its `hook_event_name`), `commit` (the full commit with the mechanism) and `before` (a strict ancestor commit before the mechanism was added).
+- `fix`: a construction change prevents the failure, confirmed by a test. `tried` holds exactly `kind: "fix"`, `command: ["python3", "-m", "pytest", "-q", "-s", "<check>::<test name>"]`, `commit` (after the fix) and `before` (a different ancestor commit). The selector must collect exactly one pytest item; class methods and individual parameter ids are allowed. A guard that detects repository state is proved this way with a test, rather than as a stop operation.
+
+The mechanism itself emits this exact whole line where it confirms protection (the hook for `stop`, the test for `fix`):
+
+```text
+protected <id>: read docs/failures/failures.jsonl id <id> for the reason
+```
+
+Run `python3 scripts/try_failure.py <id>` inside the origin repository. It runs argv without a shell in a clean checkout of `tried.commit`. For `stop`, the whole marker line decides success regardless of exit code; it first replays the same `input` in a clean checkout of `tried.before` through every hook that commit's `harness/config/hooks.toml` declares for the input's `hook_event_name` and `tool_name`, each rendered from that commit's `harness/config/hooks.toml` by the current `scripts/render_harness.py` (an external script runs as the file this machine holds now), and the trial is refused, recording nothing, unless every one of them lets the operation through (no exit 2, no deny or block answer, no marker). For `fix`, it first verifies one collected item, then brings only the check test file into a clean checkout of `tried.before`: that test must exit nonzero without the marker before the fix, and exit zero with the marker after it. Importing a component absent before the fix counts as red. The runner never emits the marker itself.
+
+Only `scripts/try_failure.py` writes `prevented` in the normal workflow. It records exactly `exit_code` (integer) and `output` (combined stdout/stderr string), plus `before`: an object with those same fields for `fix`, or for `stop` a list of each earlier hook's `hook`, `exit_code` and `output`; it sets status to `enforced`. A failed trial writes nothing. The staged-change guard replays every added or changed proof and compares exit codes and whole-marker presence: a handwritten `prevented` is refused unless the claimed trial actually succeeds. No free prose is accepted in either trial field.
+
+Every validator run also runs enforced mechanisms in the current working tree. A missing or untracked check file, an id removed from it, a missing marker, or a failing `fix` test warns that the failure may reproduce and needs checking again. Validation stays red until someone sets status to `recorded` and removes `prevented`. Any person or agent may do that; `check` and `tried` can remain for a later trial. Removing a test or script is never itself refused; only validation stays red until its record is set back to `recorded`.
+
+## Same-failure groups and automatic resolution
+
+`docs/failures/relations.jsonl` links failure records, one JSON object per line: `subject`, `type` (only `same-failure`), `object` (two ids of `failures.jsonl`) and `provenance`. Append one with `python3 scripts/new_decision.py failure-link --subject <id> --object <id> --actor <who>`. Links are append-only; the validator refuses an absent id, another type and a staged change that rewrites or removes a committed link. Records joined by links, transitively, are one group: one check and one `try_failure.py <id>` trial resolve it, every member then becomes `enforced` with the same `check`, `tried` and `prevented`, and the validator accepts the proof for each member because it carries a member's marker.
+
+On every run, `harness/farm/controller.py` starts work on agent-harness's `recorded` records: `skills/leak-check/scripts/collect.py groups` forms candidate groups from existing links and premise shape, and the controller writes one `docs/specs/failure-group-<id>.md`, admits and releases its row, so it runs as an ordinary lane with at most two groups at work. The worker decides which records are the same failure, reproduces, analyses, writes the check, sees it fail, fixes, sees it pass, and runs the trial; a reproduced `enforced` member is set back to `recorded` and reported. A failure that does not reproduce for an unknown condition stays `recorded` and is escalated to the owner. Only the pull request's merge waits for the owner.
 
 ## Collection
 
@@ -46,7 +75,7 @@ Only the owner's word starts it, and only leak-check's `collect` crosses a repos
 python3 ~/harness/agent-harness/skills/leak-check/scripts/collect.py --repos ~/Projects/TDF,~/Projects/ivy
 ```
 
-For each repository it lists the committed `docs/failures/*.md`, subtracts the (repository, id, sha256) triples the hub already holds (set reconciliation; no clock watermark, so a record that arrives late through a merge or a restored tree is never skipped), runs `leak_scan.sh` over the exact bytes that would be appended, and appends one event per record to `~/harness/agent-harness/docs/failures/collected.jsonl`: `collected` with the five fields, or `withheld` with the detector's fingerprint and never the text. Each event records the scanner revision and the denylist hash it passed under; `--rescan` re-runs earlier verdicts under a changed policy. It writes nothing into the repository it reads. The report ends with a `NEXT:` line when anything was withheld or when a record's `source` or `decision` is UNKNOWN, which is where the review starts.
+For each repository it reads committed `docs/failures/failures.jsonl` when present, otherwise committed markdown records. Migration alone does not cause another collection: the original immutable fields keep their collection identity. It subtracts the (repository, id, sha256) triples the hub already holds (set reconciliation; no clock watermark, so a record that arrives late through a merge or a restored tree is never skipped), runs `leak_scan.sh` over the exact bytes that would be appended, and appends one event per record to `~/harness/agent-harness/docs/failures/collected.jsonl`: `collected` with the five fields, or `withheld` with the detector's fingerprint and never the text. Each event records the scanner revision and the denylist hash it passed under; `--rescan` re-runs earlier verdicts under a changed policy. It writes nothing into the repository it reads. The report ends with a `NEXT:` line when anything was withheld or when a record's `source` or `decision` is UNKNOWN, which is where the review starts.
 
 ## Review: a failure becomes a check
 

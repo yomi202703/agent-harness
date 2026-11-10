@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """Run one round of the writer-once, fixing-reviewer loop on an existing lane.
 
-d-ah-20261010-161500 (R1 to R8) as amended by d-ah-20261013-124703. The loop
-round is --round-offset plus the directory's round number. Loop round 1
+The loop round is --round-offset plus the directory's round number. Loop round 1
 spawns a writer on the row; every round then spawns a fixing reviewer as a
 writer in the lane worktree, only after the previous pane is closed, handed
 the previous round's open items. No round after the first spawns a writer.
 The read-only outside check (outside_check.py: bare Opus in odd loop rounds,
 a shell-less Codex in even ones) then judges the reviewer's last commit; a check
-with no findings is repeated there by the other family. The row's
+with no blocking finding is repeated there by the other family. The row's
 acceptance runs on that same commit. A round's open items are the outside
 findings, each failing acceptance test with its output, and every finding the
 reviewer reported unfixed; they go to the next round's reviewer. Done (exit 0)
 only when, on one commit with a clean worktree, both families' outside checks
-completed with no findings, acceptance passed and no item is open. An outside check
+completed with no blocking finding, acceptance passed and every open item is a
+minor reviewer or outside finding, which stays on record. An outside check
 that did not complete or cannot be read stops the round with stop_state died,
 or infrastructure_hold when it overlaps a recorded outage or sleep, and spends
 no round: --retry resumes at the outside check on the same record.
@@ -33,28 +33,20 @@ Round numbers are allocated under a lock from contiguous round-<N>.json records.
 The open row in the worktree's docs/TODO.jsonl supplies both workers' assignment.
 Spec rows name the Spec as the sole implementation instruction. Legacy/v2
 briefs name the queue and units. Both include unclosed earlier findings and
-recorded needs_decision answers. A legacy row carrying `quote` puts its file and
+recorded needs_decision answers, and --judgments's lane review judgments,
+which also reach the outside checks. A legacy row carrying `quote` puts its file and
 text in both briefs, with the reviewer's duty to raise every change whose
-basis is not in it and every citation too vague to decide that
-(d-ah-20261007-111159). Caller-written task files are not accepted.
+basis is not in it and every citation too vague to decide that. Caller-written task files are not accepted.
 Findings retain review_summary's text in `finding`; `prior` lists R:I references
-(1-based indices) at the exact same path and line. Reviewers append the optional
-`same_theme_as: R:I <label>` suffix; the validator admits only earlier ids and
-the labels left_behind, introduced and moved. `repeats` counts marked findings.
-A failing acceptance test that was handed to this round is labelled
-left_behind by the script. Ids are <loop round>:<index> over the open items.
-An item is followed to its root through left_behind and moved marks. Each left_behind on a root goes to the orchestrator (exit 14): the next round
-is refused until the session passes --approach-brief FILE, a JSON array of
-handed item ids and verbatim quotations from any file tracked at the lane's base,
-or the owner's own words as {item_id, owner_words} (owner, 2026-10-29)
-(d-ah-20261017-022706, superseded by d-ah-20261017-183604; a split or a proposed decision change happens outside
-this script and starts no writer). Repeated left_behind on the same root uses
-the same session approach-brief requirement. The owner decides Spec changes, undelegated
-acts and landing. An introduced or moved repeat is an ordinary open item.
+(1-based indices) at the exact same path and line. Ids are <loop round>:<index>
+over the open items. Nothing marks a finding as a repeat of an earlier one;
+the lane review reads the history (owner, 2026-11-10). The owner decides Spec changes, undelegated acts and
+landing.
 
-Exit codes: 0 done; 10 open items; 11 open items with a blocking one;
-12 needs_decision or blocked; 14 left_behind for the orchestrator; 2 died,
-infrastructure_hold, exhausted or terminal, with code/message/next. Persisted
+Exit codes: 0 done (only minor reviewer or outside findings remain, kept in
+the record); 10 open items; 11 open items with a blocking one;
+12 needs_decision or blocked; 2 died,
+infrastructure_hold, exhausted or terminal, with code/message. Persisted
 stop_state controls recovery: only an answered needs_decision or an externally
 resolved blocked worker resumes; only died and infrastructure_hold retry, and an
 infrastructure_hold retry spends no counted retry.
@@ -64,25 +56,20 @@ Questions preserve tabs for the caller; only recorded answers are replayed.
 Use --resume after the caller records the question's answer with
 --resolve-key. Use --retry once for a died round, keeping its number and commits, and for an
 infrastructure_hold round without spending that retry; a failed retry is
-exhausted and the session handles it. Use --resume for a blocked worker once its
+exhausted and the session handles it; neither --resume nor --retry is allowed in that directory. Use --resume for a blocked worker once its
 input or approval was given outside this script. Terminal refusals permit
 neither recovery flag; after resolving the cause, a plain call closes the stopped
-round's tabs and starts the next round in the same directory. Each worker has a 60-minute deadline.
+round's tabs and starts the next round in the same directory. A worker has no
+deadline: it ends by its report, or as died when it is gone (d-ah-20261110-120551).
 Completed reviews clean up only that round's ledger tabs, never the worktree.
 Nothing lands a branch.
 
-Example (reuse the round directory for subsequent rounds):
-  python3 round.py --lane LANE --worktree WORKTREE --branch BRANCH --base BASE_COMMIT --row ROW --round-dir RUN
-For parallel assignments or recovery outside a completed round, use
-spawn.py / deliver.py / wait_any.py / cleanup.py; see reference/ops/multiwait.md.
-wait_report.py is diagnostic only. On restart, inspect pending.py first and
-read reference/ops/mid-task-restart.md before choosing recovery.
+For recovery, run pending.py to inspect the stopped attempt before choosing --resume or --retry.
 """
 from __future__ import annotations
 
 import argparse
 import datetime as _dt
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -104,9 +91,7 @@ import wait_any as A
 VERB = "round"
 SCRIPTS = Path(__file__).resolve().parent
 EXITS = {"ok": 0, "changes-needed": 10, "blocking": 11}
-ORCHESTRATOR_EXIT = 14
-STOP_STATES = set(F.NEXT)
-DEFAULT_TIMEOUT_MS = 60 * 60 * 1000
+STOP_STATES = set(F.STOP_STATES)
 ACCEPTANCE_TIMEOUT_MS = 10 * 60 * 1000
 OUTSIDE_TIMEOUT_MS = 30 * 60 * 1000
 LEGACY_ROLES = ["writer", "reviewer"]
@@ -127,8 +112,8 @@ class Refusal(Exception):
         super().__init__(error["message"])
 
 
-def refuse(code, message, next_step, stop_state="terminal"):
-    raise Refusal({"code": code, "message": message, "next": next_step}, stop_state)
+def refuse(code, message, stop_state="terminal"):
+    raise Refusal({"code": code, "message": message}, stop_state)
 
 
 def run_child(script, args):
@@ -147,8 +132,7 @@ def call(script, *args):
         if pointer:
             out = R.read_json(pointer)
         if returncode or "error" in out:
-            error = out.get("error") or {"code": "child_failed", "message": script,
-                                          "next": "Inspect the round record and ledger."}
+            error = out.get("error") or {"code": "child_failed", "message": script}
             event = F.child_event(error, returncode, script)
             # An answer the child received and judged unusable is its own
             # failure even when an outage or sleep fell elsewhere in its run.
@@ -161,7 +145,6 @@ def call(script, *args):
         return out["result"]
     except (ValueError, KeyError, TypeError) as exc:
         refuse("child_output", f"{script}: invalid JSON envelope: {exc}",
-               "Inspect the round record and child trace before retrying.",
                F.child_event({}, returncode, script))
 
 
@@ -174,8 +157,7 @@ def located(finding):
 def location(finding):
     where = located(finding)
     if where is None:
-        refuse("round_history", "a saved finding has an invalid location",
-               "Repair the round record's finding shape before continuing.")
+        refuse("round_history", "a saved finding has an invalid location")
     return where
 
 
@@ -192,16 +174,15 @@ def items_of(record):
     return record["open_items"] if isinstance(record.get("open_items"), list) else record["findings"]
 
 
-ITEM_KEYS = ("source", "test", "output", "same_theme_as", "label")
+ITEM_KEYS = ("source", "test", "output")
 UNLOCATED = ("acceptance", "worktree", "verdict", "rejoin")
 
 
 def prior_findings(previous, include_closed=False):
     """Earlier items with stable ids, excluding explicitly closed defects.
 
-    History stays intact on disk for ancestry and recurrence accounting.
-    Closing a repeated/moved item also retires its earlier occurrences from
-    briefs and registries (d-ah-20261016-190818).
+    History stays intact on disk; a closed item leaves briefs and registries
+    (d-ah-20261016-190818).
     """
     rows = []
     for record in previous:
@@ -210,8 +191,7 @@ def prior_findings(previous, include_closed=False):
             text = item.get("finding")
             if item.get("source") in UNLOCATED:
                 if not isinstance(text, str) or not text.strip():
-                    refuse("round_history", "a saved open item has no text",
-                           "Repair the round record's item shape before continuing.")
+                    refuse("round_history", "a saved open item has no text")
             else:
                 location(text)  # refuse malformed history even when the new review has no findings
             row = {"id": f"{loop_round(record)}:{index}", "finding": text}
@@ -219,25 +199,14 @@ def prior_findings(previous, include_closed=False):
             rows.append(row)
     if include_closed:
         return rows
-    closed_roots = set()
-    for record in previous:
-        closed_roots.update(root_of(item["id"], rows) for item in record.get("closed_items", []))
-        # A fresh confirmation (including a failing acceptance test) overrides
-        # a closure of that defect in the same round or an earlier one.
-        closed_roots.difference_update(root_of(f"{loop_round(record)}:{index}", rows)
-                                       for index, _ in enumerate(items_of(record), 1))
-    return [row for row in rows if root_of(row["id"], rows) not in closed_roots]
+    closed = {item["id"] for record in previous for item in record.get("closed_items", [])}
+    return [row for row in rows if row["id"] not in closed]
 
 
 def annotate(findings, previous):
     rows = [row for row in prior_findings(previous, include_closed=True) if located(row["finding"])]
     return [{**finding, "prior": [row["id"] for row in rows
              if location(row["finding"]) == location(finding["finding"])]} for finding in findings]
-
-
-def root_of(item_id, rows):
-    """Follow left_behind and moved marks back to the item they repeat."""
-    return C.finding_root(item_id, rows)
 
 
 def row_of(args):
@@ -299,20 +268,20 @@ def assignment(args):
     queue = Path(args.worktree) / "docs/TODO.jsonl"
     rows = [json.loads(line) for line in queue.read_text(encoding="utf-8").splitlines() if line.strip()]
     if any(not isinstance(row, dict) for row in rows):
-        refuse("round_row", "queue contains a non-object row", "Repair the queue before retrying.")
+        refuse("round_row", "queue contains a non-object row")
     matches = [row for row in rows if row.get("id") == args.row]
     if len(matches) != 1:
-        refuse("round_row", "row id must identify exactly one TODO row", "Pass an existing row id.")
+        refuse("round_row", "row id must identify exactly one TODO row")
     row = matches[0]
     if main_status(args.worktree, args.row, row.get("status"), landing_stops(getattr(args, "round_dir", None))) != "open":
-        refuse("round_row", "row status must be open", "Work an open row.")
+        refuse("round_row", "row status must be open")
     if "spec" in row:
         S.V3.validate_lane(Path(args.worktree), args.lane, *S.V3.load(Path(args.worktree)))
         return S.V3.worker_brief(Path(args.worktree), args.row)
     if row.get("decision") != args.unit:
-        refuse("round_row", "row does not name the supplied unit", "Pass the row's decision unit.")
+        refuse("round_row", "row does not name the supplied unit")
     if not (queue.parent / "decisions/units" / f"{args.unit}.md").is_file():
-        refuse("round_unit", "row decision unit does not exist", "Restore the admitted unit before dispatch.")
+        refuse("round_unit", "row decision unit does not exist")
     return (f"Work TODO row {args.row}. Read it in {queue}.\n"
             f"Decision units live in {queue.parent / 'decisions/units'}; this row names {args.unit}.\n"
             "Build what the row and its unit state. If they do not say what to build, report needs_decision.\n"
@@ -357,42 +326,12 @@ def handed_items(previous, record):
     return [row for row in rows if row["id"].startswith(prefix)]
 
 
-def approach_entries(args, entries, previous, record):
-    """d-ah-20261017-022706, superseded by d-ah-20261017-183604: a handed id and one sourced quotation per entry."""
-    try:
-        if not isinstance(entries, list) or not entries:
-            raise ValueError("the approach brief must be a non-empty JSON array")
-        handed = {item["id"] for item in handed_items(previous, record)}
-        sources = C.quotation_sources(args.worktree, args.base)
-        for entry in entries:
-            # The owner's own words stand in for a quotation (owner, 2026-10-29: 「GO」).
-            if not isinstance(entry, dict) or set(entry) not in ({"item_id", "quote"}, {"item_id", "owner_words"}):
-                raise ValueError("each approach entry needs only item_id and quote, or item_id and owner_words")
-            if not isinstance(entry["item_id"], str) or entry["item_id"] not in handed:
-                raise ValueError("item_id must name an item handed to this reviewer")
-            if "owner_words" in entry:
-                if not isinstance(entry["owner_words"], str) or not entry["owner_words"].strip():
-                    raise ValueError("owner_words must be the owner's non-empty words")
-                continue
-            quote = entry["quote"]
-            if (not isinstance(quote, dict) or set(quote) != {"file", "text"}
-                    or not isinstance(quote["file"], str)):
-                raise ValueError("quote needs only file and text")
-            C.require_quotation(quote["text"], sources, quote["file"])
-        return entries
-    except (OSError, ValueError, TypeError) as exc:
-        refuse("round_approach_brief", str(exc),
-               "Use a JSON array of {item_id, quote: {file, text}} from files tracked at the lane's base commit; "
-               "if no quotation answers the item, ask the owner and pass {item_id, owner_words}.")
-
-
 def task_text(args, previous, record):
     text = assignment(args) + quotation(args)
     rejoin = latest_rejoin(previous, record)
     if rejoin and not joined_main(args.worktree, rejoin["main"], head_of(args.worktree)):
         text += ("\nRejoin main in this lane worktree: merge commit " + rejoin["main"]
-                 + ", resolve any conflict, make the named earlier acceptance entries pass "
-                 "within the row's requirements, and commit. Then run the usual review and checks. "
+                 + ", resolve any conflict within the row's requirements, and commit. Then run the usual review and checks. "
                  "This task authorizes that merge into the lane despite the generic worker no-merge wording; "
                  "landing on main remains the owner's act. "
                  "Do not rebase, discard work or change another row's contract.\n"
@@ -405,16 +344,10 @@ def task_text(args, previous, record):
         text += ("\nOpen items handed to this round's reviewer (outside findings, failing acceptance tests "
                  "with their output, findings reported unfixed). Verify each on the current branch. "
                  "Close it as fixed, already resolved, wrong or out of scope with a one-line reason "
-                 "(`closed: <id> <disposition>: <reason>`). Use `same_theme_as: <id> left_behind` "
-                 "only when you confirm the defect is still there:\n"
+                 "(`closed: <id> <disposition>: <reason>`):\n"
                  + json.dumps(handed, ensure_ascii=False) + "\n")
-    change = record.get("approach_change")
-    if change:
-        entries = approach_entries(args, change.get("entries"), previous, record)
-        text += (f"\nThe orchestrator changed the approach after loop round {change['after_round']}'s "
-                 "left_behind. Quotations, or the owner's own words, for the handed items:\n"
-                 + json.dumps(entries, ensure_ascii=False) + "\n")
-    # Durable answers are the only caller-authored addition to an assignment.
+    # Durable answers and the lane review's judgments (below) are the only
+    # caller-authored additions to an assignment.
     answers = [R.read_json(path) for path in Path(args.round_dir).expanduser().resolve().rglob("answer-*.json")]
     answers.sort(key=lambda a: (a["question_key"], a["sequence"]))
     record["answers"] = [answer for answer in answers if answer.get("question_kind") == "needs_decision"]
@@ -424,13 +357,19 @@ def task_text(args, previous, record):
                 C.bounded_answer(answer["answer"], {"cwd": args.worktree, "task_id": args.row,
                                                      "quotation_base": args.base})
             except (OSError, ValueError, TypeError) as exc:
-                refuse("answer_not_quoted", str(exc), C.NEXT["answer_not_quoted"])
+                refuse("answer_not_quoted", str(exc))
     if record["answers"]:
         text += "\nRecorded answers to needs_decision:\n" + "\n\n".join(R.answer_prompt(a) for a in record["answers"]) + "\n"
+    # The other addition: the lane review's judgments, from the controller's
+    # per-lane record outside any round directory.
+    judgments = R.lane_judgments(getattr(args, "judgments", ""))
+    record["judgments"] = [j.get("item") for j in judgments]
+    if judgments:
+        text += "\n" + R.judgments_text(judgments)
     return text
 
 
-def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
+def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None):
     while True:
         # A resumed caller may have already consumed result events, and answered
         # questions remain in the append-only event log after their key closes.
@@ -444,24 +383,7 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
         if questions:
             batch = {"open_questions": questions, "last_seq": state["last_seq"], "events": []}
         else:
-            options = []
-            if deadline is not None:
-                now = time.time()
-                since = entry.get("work_started_at", now)
-                remaining = int((deadline + F.excluded(since, now) - now) * 1000)
-                if remaining <= 0:
-                    # A sleep is recorded only at the first observation after
-                    # wake, and an outage only when confirmed with a backdated
-                    # start; either may still extend this deadline.
-                    F.held(since, now, settle=True)
-                    now = time.time()
-                    remaining = int((deadline + F.excluded(since, now) - now) * 1000)
-                    if remaining <= 0 and F.confirming(now):
-                        remaining = 30000
-                if remaining <= 0:
-                    refuse("timeout", "worker did not report before its deadline", "Retry this round once with --retry; after that the session handles the exhausted row.", F.INFRASTRUCTURE_HELD if F.active(now) else F.TRANSIENT_FAILURE)
-                options = ["--timeout-ms", min(remaining, 30000)]
-            batch = call("wait_any.py", "--created-file", ledger, "--after-seq", cutoff, *options)
+            batch = call("wait_any.py", "--created-file", ledger, "--after-seq", cutoff)
         checkpoint(batch["last_seq"])
         # Questions survive concurrent report publication and never get answered.
         questions = batch.get("open_questions", [])
@@ -487,18 +409,17 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
                 continue
             if kind == "blocked":
                 raise Refusal({"code": "worker_blocked", "message": str(event["payload"]),
-                               "next": "Resolve the worker's input or approval externally, then --resume.",
                                "event": event, "ledger": str(ledger)},
                               event["payload"].get("failure_event") or F.normalize(condition=kind))
             if kind in ("died", "failed", "worker_error"):
-                refuse(kind, str(event["payload"]), "Inspect the round ledger and worker before retrying.",
+                refuse(kind, str(event["payload"]),
                        event["payload"].get("failure_event") or F.normalize(condition=kind))
         if any(e["kind"] == "result" and e["attempt_id"] == entry["attempt_id"]
                for e in batch.get("events", [])):
             return batch["last_seq"]
         cutoff = batch["last_seq"]
         if batch.get("kind") == "run_complete":
-            refuse("missing_result", "run completed without this attempt's result", "Inspect the round ledger.", F.TRANSIENT_FAILURE)
+            refuse("missing_result", "run completed without this attempt's result", F.TRANSIENT_FAILURE)
 
 
 def cleanup_retry(record, ledger):
@@ -742,9 +663,7 @@ def recover_reboot(record, save):
                 worker.pop(key, None)
         record["wait_seq"] = state["last_seq"]
         R.commit(R.run_dir(path), state, [])
-    # Resume observation with a fresh work deadline, never an interrupted send.
-    record[role].pop("deadline", None)
-    record[role].pop("work_started_at", None)
+    # Resume observation, never an interrupted send.
     if record["stage"] != "pane_close":
         record["stage"] = "wait_" + role
     # The restored worker replaces any stop saved before the reboot.
@@ -768,8 +687,7 @@ def prepare_retry(args, record, save):
         # A fresh observation time makes this a new outcome the driver can see.
         raise Refusal({**record["error"], "observed_at": C.now_iso()}, F.INFRASTRUCTURE_HELD)
     if not infrastructure_retry and record.get("retry_count", 0) >= 1:
-        refuse("round_retry_exhausted", "this round has already been retried once",
-               "The session handles the exhausted row; keep this round record and its commits.", F.TRANSIENT_FAILURE)
+        refuse("round_retry_exhausted", "this round has already been retried once", F.TRANSIENT_FAILURE)
     ledger = record["paths"].get("ledger")
     retry_observed = None
     if ledger and Path(ledger).exists():
@@ -781,7 +699,7 @@ def prepare_retry(args, record, save):
             role = next((role for role in ("writer", "reviewer")
                          if record[role].get("attempt_id") == questions[0]["attempt_id"]), None)
             if role is None:
-                refuse("round_state", "question names no recorded worker", "Preserve the round for inspection.")
+                refuse("round_state", "question names no recorded worker")
             record["stage"] = "wait_" + role
             raise Refusal({"code": "needs_decision", "message": questions[0]["line"],
                            "questions": questions, "ledger": str(ledger)}, "needs_decision")
@@ -818,11 +736,7 @@ def prepare_retry(args, record, save):
         live = infrastructure_retry and name and next((
             e for e in C.load_ledger(ledger).get("created", [])
             if e.get("name") == name and e.get("spawn_state") in ("deferred", "running")), None)
-        if live:
-            # The reused attempt keeps the budget it started with.
-            record[role].setdefault("work_started_at",
-                                    _dt.datetime.fromisoformat(live["created_at"].replace("Z", "+00:00")).timestamp())
-        else:
+        if not live:
             cleanup_retry(record, ledger)
             if infrastructure_retry or unspent:
                 # The held or pre-reboot dispatch stays recorded and the retry
@@ -877,17 +791,12 @@ def prepare_retry(args, record, save):
                 record["stage"] = "spawn_" + role
             else:
                 record["stage"] = "wait_" + role
-        # A kept attempt keeps its deadline: wait() extends it by the recorded
-        # outage or sleep, which a held timeout's closed interval now covers.
-        if not infrastructure_retry:
-            record[role].pop("deadline", None)
-            record[role].pop("work_started_at", None)
     save()
 
 
 def spawn_worker(args, record, role, name, ledger):
     """The round's metadata travels through spawn into its durable run ledger."""
-    return call("spawn.py", "--name", name, "--kind", record[role]["kind"], "--cwd", args.worktree,
+    return call("spawn.py", "--name", name, "--kind", C.family(record[role]["kind"]), "--cwd", args.worktree,
                 "--created-file", ledger, "--write", "--worktree", args.worktree,
                 "--role", role, "--round", record['round'], "--loop-round", loop_round(record),
                 "--task-id", args.row, "--attempt-number", record.get("retry_count", 0) + 1)
@@ -954,9 +863,6 @@ def run(args, previous, record, save, resume=False):
             entry = spawn_worker(args, record, role, name, ledger)
             record[role].update({key: entry.get(key) for key in
                                  ("model", "attempt_id", "dispatch_id", "report", "status_file", "pane_id")})
-            if not (entry.get("reused") and "work_started_at" in record[role]):
-                record[role]["work_started_at"] = time.time()
-            record[role]["deadline"] = record[role]["work_started_at"] + args.timeout_ms / 1000
             record["stage"] = "deliver_" + role
             save()
         elif record["stage"] in ("deliver_" + role, "wait_" + role):
@@ -1000,9 +906,7 @@ def run(args, previous, record, save, resume=False):
             save()
         # The reviewer starts after the writer's last durable batch, not at zero.
         cutoff = record.get("wait_seq", record["writer"].get("last_seq", 0))
-        record[role].setdefault("work_started_at", record[role].get("deadline", time.time() + args.timeout_ms / 1000) - args.timeout_ms / 1000)
-        record[role].setdefault("deadline", record[role]["work_started_at"] + args.timeout_ms / 1000)
-        record[role]["last_seq"] = wait(record[role], ledger, cutoff, checkpoint, record[role]["deadline"])
+        record[role]["last_seq"] = wait(record[role], ledger, cutoff, checkpoint)
         save()
     if record["stage"] == "cleanup" and "open_items" not in record:
         record["stage"] = "review_summary"  # a record from before the outside check was judged
@@ -1013,7 +917,6 @@ def run(args, previous, record, save, resume=False):
         record.update(review_verdict=summary["verdict"], checks=summary["checks"], diffstat=summary["diffstat"],
                       findings=annotate(summary["findings"], previous), closed_items=summary.get("closed_items", []),
                       rejected_closures=summary.get("rejected_closures", []))
-        record["repeats"] = sum("same_theme_as" in finding for finding in record["findings"])
         if "closed" not in record["reviewer"] and record["reviewer"].get("attempt_id"):
             # The reviewer's report is sealed and validated; its tab does not stay
             # open through the outside check and acceptance (f-ah-20261023-023714).
@@ -1034,29 +937,27 @@ def run(args, previous, record, save, resume=False):
     if S.row(args.worktree, args.row) and record["verdict"] == "ok":
         try:
             record["human_input"] = S.landing_input(args.worktree, args.row, args.lane,
-                record["judged_commit"], [record["paths"]["record"], record["acceptance"]["output"]], record=record,
-                check_body=body_check(args, record, save))
+                record["judged_commit"], [record["paths"]["record"], record["acceptance"]["output"]], record=record)
         except (OSError, ValueError) as exc:
             # The review is already judged; registering the request is
             # idempotent, so a --retry resumes here rather than ending the row.
             refuse("landing_input", str(exc),
-                   "Fix the cause, then --retry this round once; it resumes at the LANDING request.",
                    F.TRANSIENT_FAILURE)
         save()
     record["cleanup"] = call("cleanup.py", "--created-file", ledger)
-    escalation = escalation_of(record)
-    record.update(stage="complete", stop_state=None, exit_code=(
-        ORCHESTRATOR_EXIT if escalation == "orchestrator" else EXITS[record["verdict"]]))
-    if escalation == "orchestrator":
-        record["next"] = ("A left_behind goes to the session: change the approach within the "
-                          "row's requirements and acceptance with a structured quotation brief passed as "
-                          "--approach-brief FILE. Spec changes, undelegated acts and landing remain the "
-                          "owner's. Never start a writer again.")
+    record.update(stage="complete", stop_state=None, exit_code=EXITS[record["verdict"]])
     save()
 
 
 def head_of(worktree):
     return W.git(worktree, "rev-parse", "HEAD").stdout.strip()
+
+
+def worktree_clean(worktree):
+    """No change in the lane worktree except the farm's records under
+    _dev/farm/, which the controller writes there untracked by design
+    (close_lane.py, f-ah-20261107-222005)."""
+    return not W.git(worktree, "status", "--porcelain", "--", ".", ":(exclude)_dev/farm/").stdout.strip()
 
 
 def judged_base(worktree, base):
@@ -1077,15 +978,16 @@ def judged_base(worktree, base):
 def outside_check(args, record, save):
     """R2 on the reviewer's last commit; a machinery error stops without spending a round.
 
-    A check with no findings is repeated on the same commit by the other
-    family, the client of the next loop round, so a round is done only when
-    both families found nothing there (d-ah-20261028-211649). record["outside"]
+    A check with no blocking finding is repeated on the same commit by the
+    other family, the client of the next loop round, so a round is done only
+    when neither family found a blocking defect there (d-ah-20261028-211649;
+    minor findings, owner 2026-11-10). record["outside"]
     holds the last check with every check's findings; record["outside_checks"]
     keeps each one so a --retry resumes at the check that is missing.
     """
     commit = head_of(args.worktree)
     record["judged_commit"] = commit
-    record["clean_before_check"] = not W.git(args.worktree, "status", "--porcelain").stdout.strip()
+    record["clean_before_check"] = worktree_clean(args.worktree)
     save()
     checks = [c for c in record.get("outside_checks", []) if c.get("complete") and c.get("commit") == commit]
     previous = record.get("outside") or {}
@@ -1095,7 +997,7 @@ def outside_check(args, record, save):
         checks.append(one_outside_check(args, record, commit, loop_round(record)))
         record["outside_checks"] = checks
         save()
-    if not checks[0]["findings"] and len(checks) < 2:
+    if all(text.startswith("- [minor]") for text in checks[0]["findings"]) and len(checks) < 2:
         checks.append(one_outside_check(args, record, commit, loop_round(record) + 1))
         record["outside_checks"] = checks
         save()
@@ -1112,7 +1014,8 @@ def one_outside_check(args, record, commit, client_round):
                       judged_base(args.worktree, args.base),
                       "--commit", commit, "--row", args.row, "--unit", args.unit or "",
                       "--round", client_round, "--out-dir", out_dir,
-                      "--timeout-ms", args.outside_timeout_ms)
+                      "--timeout-ms", args.outside_timeout_ms,
+                      *(["--judgments", args.judgments] if getattr(args, "judgments", "") else []))
     except Refusal as exc:
         # A machinery error, never no findings: the round stops died and is not
         # spent; its one --retry resumes here on the same record.
@@ -1122,81 +1025,8 @@ def one_outside_check(args, record, commit, client_round):
     if not result.get("complete") or not isinstance(result.get("findings"), list) or result.get("commit") != commit:
         record["outside"] = {"client": result.get("client"), "commit": commit, "complete": False}
         refuse("outside_unreadable", "the outside check's result is not a complete answer on the judged commit",
-               "Fix the cause, then --retry this round once; it resumes at the outside check.",
                F.TRANSIENT_FAILURE)
     return result
-
-
-def body_check(args, record, save):
-    """Design L2: the read-only reviewer checks the PR body against the diff and records.
-
-    A machinery error stops the round like the outside check; findings mean
-    the body is not ready and nothing is published.
-    """
-    def check(body):
-        commit = record["judged_commit"]
-        out_dir = Path(record["paths"]["directory"]) / f"pr-body-{len(record.get('pr_body_checks', [])) + 1}"
-        out_dir.mkdir(parents=True, exist_ok=True)
-        record.setdefault("pr_body_checks", []).append(str(out_dir))
-        (out_dir / "PR_BODY.md").write_text(body, encoding="utf-8")
-        keys = ("verdict", "review_verdict", "findings", "checks", "diffstat", "acceptance", "judged_commit")
-        (out_dir / "records.json").write_text(json.dumps({k: record.get(k) for k in keys}, ensure_ascii=False,
-                                                         indent=1), encoding="utf-8")
-        save()
-        result = call("round.py", BODY_CHECK, "--worktree", args.worktree, "--base",
-                      judged_base(args.worktree, args.base), "--commit", commit, "--row", args.row,
-                      "--unit", args.unit or "", "--round", loop_round(record), "--out-dir", out_dir,
-                      "--timeout-ms", args.outside_timeout_ms, "--pr-body", out_dir / "PR_BODY.md",
-                      "--pr-records", out_dir / "records.json")
-        record["pr_body_check"] = result
-        save()
-        if not result.get("complete") or not isinstance(result.get("findings"), list) or result.get("commit") != commit:
-            raise ValueError("the PR body check's result is not a complete answer on the judged commit")
-        if result["findings"]:
-            raise ValueError("the read-only reviewer found the PR body unsupported: " + "; ".join(result["findings"]))
-    return check
-
-
-BODY_CHECK = "--pr-body-check"
-BODY_TASK = ("You are the read-only reviewer of one pull request body before its lane is declared ready. "
-             "Use the material in this conversation and only read; you cannot change anything. Do not "
-             "review the code itself. Check the PR BODY against the diff, the row, the authority and the "
-             "RECORDS it was assembled from: report as a finding each statement in the body that they "
-             "contradict or do not support, each of the sections Why, Change, Verification, Limitations "
-             "and Depends on that is missing, and each section without a source that does not say so. "
-             "Use path PR_BODY.md and the body's line number in each finding. ")
-
-
-def body_check_main(argv):
-    """Child process of body_check: outside_check.py's machinery with the PR-body task.
-
-    The commit check's own task is replaced; its access note, answer format
-    and material stay, and the body and its records join the material.
-    """
-    import outside_check as O
-    parser = argparse.ArgumentParser(add_help=False)
-    parser.add_argument("--pr-body", required=True)
-    parser.add_argument("--pr-records", required=True)
-    known, rest = parser.parse_known_args(argv)
-    body = Path(known.pr_body).read_text(encoding="utf-8")
-    records = Path(known.pr_records).read_text(encoding="utf-8")
-    numbered = "\n".join(f"{n}: {line}" for n, line in enumerate(body.splitlines(), 1))
-    commit_prompt, commit_material = O.prompt, O.material_sections
-
-    def prompt(text, reads=False):
-        whole = commit_prompt(text, reads)
-        access = whole.find(O.READS_NOTE if reads else "There is no repository access")
-        if access < 0:
-            raise ValueError("outside_check.py's prompt no longer has the access note the PR-body task follows")
-        return BODY_TASK + whole[access:]
-
-    def material_sections(*a, **k):
-        # Passed as extra so every whole-file fit check counts them.
-        return commit_material(*a, extra=["RECORDS (JSON):\n" + records,
-                                          "PR BODY (PR_BODY.md, numbered lines):\n" + numbered], **k)
-
-    O.prompt, O.material_sections = prompt, material_sections
-    O.main(rest)
 
 
 def run_acceptance(command, worktree, timeout_s):
@@ -1249,15 +1079,6 @@ def failure_output(test, output):
     return "".join(selected + summary)
 
 
-def integration_module():
-    """Use integration's single earlier-row selector, from this installation."""
-    path = SCRIPTS.parents[2] / "harness/farm/integrate.py"
-    spec = importlib.util.spec_from_file_location("herdr_integrate", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def rejoin_conflicts(worktree, main):
     result = W.git(worktree, "merge-tree", "--write-tree", "--name-only", "-z",
                    main, "HEAD", check=False)
@@ -1273,14 +1094,6 @@ def rejoin_conflicts(worktree, main):
     return sorted(set(paths)) if result.returncode else []
 
 
-def rejoin_acceptance(lane, worktree, main):
-    integrate = integration_module()
-    root = S.controller_root(worktree)
-    changed = integrate.changed_paths(Path(worktree), f"{main}...HEAD")
-    return [{"name": a.name, "argv": list(a.command)}
-            for a in integrate.earlier_acceptance(root, lane, main, changed)]
-
-
 def joined_main(worktree, main, head):
     return W.git(worktree, "merge-base", "--is-ancestor", main, head, check=False).returncode == 0
 
@@ -1289,40 +1102,24 @@ def latest_rejoin(previous, record):
     return next((r["rejoin"] for r in reversed([*previous, record]) if r.get("rejoin")), None)
 
 
-def acceptance(args, record, save, previous=None):
+def acceptance(args, record, save):
     row = row_of(args)
     command = (shlex.join([sys.executable, "scripts/todo_v3.py", "acceptance", "--row", args.row])
                if "spec" in row else row.get("acceptance"))
     commit = record["judged_commit"]
-    rejoin = latest_rejoin(previous or [], record)
-    failed_rejoin = []
     try:
         code, output = (run_acceptance(command, args.worktree, args.acceptance_timeout_ms / 1000)
                         if command else (0, ""))
-        for entry in (rejoin or {}).get("acceptance", []):
-            try:
-                result = subprocess.run(entry["argv"], cwd=args.worktree, capture_output=True,
-                                        text=True, timeout=args.acceptance_timeout_ms / 1000)
-                entry_code, entry_output = result.returncode, result.stdout + result.stderr
-            except OSError as exc:
-                entry_code, entry_output = 127, str(exc)
-            output += f"\nEarlier acceptance {entry['name']} exit {entry_code}:\n{entry_output}"
-            if entry_code:
-                failed_rejoin.append(entry["name"])
     except subprocess.TimeoutExpired:
-        refuse("acceptance_timeout", "acceptance did not finish before its deadline",
-               "Retry this round once with --retry; it resumes at acceptance.", F.TRANSIENT_FAILURE)
+        refuse("acceptance_timeout", "acceptance did not finish before its deadline", F.TRANSIENT_FAILURE)
     if head_of(args.worktree) != commit:
-        refuse("round_commit_moved", "the lane moved while the outside check and acceptance judged it",
-               "Keep one writer on the lane, then --retry this round once.", F.TRANSIENT_FAILURE)
+        refuse("round_commit_moved", "the lane moved while the outside check and acceptance judged it", F.TRANSIENT_FAILURE)
     path = Path(record["paths"]["directory"]) / "acceptance.txt"
     path.write_text(output, encoding="utf-8")
-    failed = ([] if code == 0 else (failing_tests(output) or [command])) + failed_rejoin
-    if failed_rejoin and code == 0:
-        code = 1
+    failed = [] if code == 0 else (failing_tests(output) or [command])
     record["acceptance"] = {"command": command, "commit": commit, "passed": code == 0, "exit": code,
                             "output": str(path), "failed": failed}
-    record["clean"] = record["clean_before_check"] and not W.git(args.worktree, "status", "--porcelain").stdout.strip()
+    record["clean"] = record["clean_before_check"] and worktree_clean(args.worktree)
     save()
 
 
@@ -1336,16 +1133,11 @@ def judge(args, previous, record):
     rejoin = latest_rejoin(previous, record)
     if rejoin and not joined_main(args.worktree, rejoin["main"], record["judged_commit"]):
         items.append({"source": "rejoin", "finding": f"merge main {rejoin['main']} into the lane and resolve conflicts"})
-    rows = prior_findings(previous, include_closed=True)
-    handed = {row["test"]: row["id"] for row in handed_items(previous, record) if row.get("test")}
     output = Path(record["acceptance"]["output"]).read_text(encoding="utf-8") if record["acceptance"].get("output") else ""
     for test in record["acceptance"]["failed"]:
         item = {"source": "acceptance", "test": test,
                 "finding": f"acceptance test {test} fails on {record['judged_commit'][:12]}",
                 "output": failure_output(test, output)}
-        if test in handed:
-            # R4: the same test still failing after a round that was handed it.
-            item.update(same_theme_as=handed[test], label="left_behind")
         items.append(item)
     if not record.get("clean", False):
         items.append({"source": "worktree", "finding": "the worktree is not clean at the judged commit; "
@@ -1354,17 +1146,16 @@ def judge(args, previous, record):
     for index, item in enumerate(items, 1):
         item["id"] = f"{number}:{index}"
     record["open_items"] = items
-    behind = [item for item in items if item.get("label") == "left_behind"]
-    record["left_behind"] = bool(behind)
-    record["left_behind_items"] = [{"id": item["id"], "same_theme_as": item["same_theme_as"],
-                                    "root": root_of(item["same_theme_as"], rows)} for item in behind]
-    roots = sorted({item["root"] for item in record["left_behind_items"]})
-    if roots:
-        record["escalation"] = {"to": "orchestrator", "roots": roots}
-    record["done"] = (not items and record["outside"].get("complete") is True and not record["outside"]["findings"]
+    # A minor reviewer or outside finding stays on record but does not stop
+    # the lane (owner, 2026-11-10).
+    record["done"] = (all(minor(item) for item in items) and record["outside"].get("complete") is True
                       and record["acceptance"]["passed"] and record.get("clean", False)
                       and record["outside"]["commit"] == record["acceptance"]["commit"] == record["judged_commit"])
     record["verdict"] = round_verdict(record)
+
+
+def minor(item):
+    return item["source"] in {"reviewer", "outside"} and str(item.get("finding", "")).startswith("- [minor]")
 
 
 def round_verdict(record):
@@ -1379,9 +1170,6 @@ def stop(record, exc):
     if exc.error.get("code") == "reboot_recovery":
         if record.get("reboot_recovery"):
             record["reboot_recovery"]["pending"] = True
-        exc.error["next"] = ("Restore herdr sessions with herdr --resume, then use --retry to recheck identity. "
-                             "Unmatched sessions and interrupted dispatch/tool stages need manual recovery; "
-                             "no work or tool call is resent and no normal retry is spent.")
 
 
 def ledger_for(record):
@@ -1392,14 +1180,14 @@ def ledger_for(record):
     if not path or not Path(path).exists():
         if unspawned and not (Path(record["paths"]["directory"]) / "run-owner.json").exists():
             return None
-        refuse("ledger_missing", "the round's ledger is missing", "Preserve the round for inspection.")
+        refuse("ledger_missing", "the round's ledger is missing")
     try:
         saved = C.load_ledger(path)
     except (OSError, ValueError) as exc:
-        refuse("ledger_invalid", f"round ledger {path}: {exc}", "Preserve the round for inspection.")
+        refuse("ledger_invalid", f"round ledger {path}: {exc}")
     if (not R.is_ledger(saved) or not isinstance(saved["run_id"], str) or not saved["run_id"]
             or any(not isinstance(e, dict) for e in saved["created"])):
-        refuse("ledger_invalid", "the round's ledger is corrupt", "Preserve the round for inspection.")
+        refuse("ledger_invalid", "the round's ledger is corrupt")
     with R.lock(R.run_dir(path) / "ledger.lock"):
         R.admit_ledger(path, saved)
     return saved
@@ -1456,8 +1244,6 @@ def history(directory):
                 raise ValueError("invalid round stage or stop_state")
             if old.get("retry_count", 0) not in (0, 1):
                 raise ValueError("invalid round retry count")
-            if not isinstance(old.get("left_behind", False), bool):
-                raise ValueError("invalid round left_behind")
             for key in ("lane", "branch", "base", "unit", "row", "worktree", "writer", "reviewer", "paths", "findings"):
                 old[key]
             if not isinstance(old["findings"], list) or not isinstance(old["paths"], dict):
@@ -1487,7 +1273,7 @@ def history(directory):
             state = old.get("stop_state")
             if state:
                 error = old["error"]
-                if not isinstance(error, dict) or not all(isinstance(error[k], str) for k in ("code", "message", "next")):
+                if not isinstance(error, dict) or not all(isinstance(error[k], str) for k in ("code", "message")):
                     raise ValueError("invalid stopped round error")
             if state == "needs_decision":
                 question = old["question"]
@@ -1508,15 +1294,8 @@ def history(directory):
         raise refusal
 
 
-ARG_DEFAULTS = {"approach_brief": None, "rejoin_main": None, "round_offset": 0,
+ARG_DEFAULTS = {"rejoin_main": None, "round_offset": 0,
                 "acceptance_timeout_ms": ACCEPTANCE_TIMEOUT_MS, "outside_timeout_ms": OUTSIDE_TIMEOUT_MS}
-
-
-def escalation_of(record):
-    """Pending session hand-off, including records made under the old owner stop."""
-    if record.get("escalation") or (record.get("left_behind") is True and "open_items" not in record):
-        return "orchestrator"
-    return None
 
 
 def drive(args, directory):
@@ -1534,27 +1313,16 @@ def drive(args, directory):
         # after the cause is resolved allocates the next round, not a recovery.
         for index, old in enumerate(previous):
             if any(old[k] != v for k, v in identity.items()):
-                refuse("round_identity", "round directory belongs to a different assignment", "Use its original assignment or a new round directory.")
+                refuse("round_identity", "round directory belongs to a different assignment")
             if old["stage"] != "complete" and old.get("stop_state") != "terminal" and index != len(previous) - 1:
-                refuse("round_incomplete", "a prior round is unfinished", "Inspect the round directory.")
+                refuse("round_incomplete", "a prior round is unfinished")
             if loop_round(old) != (args.round_offset + old["round"] if "loop_round" in old else old["round"]):
-                refuse("round_identity", "--round-offset differs from the directory's loop rounds",
-                       "Pass the round offset the directory was started with.")
+                refuse("round_identity", "--round-offset differs from the directory's loop rounds")
         record = (previous[-1] if previous and previous[-1]["stage"] != "complete"
                   and previous[-1].get("stop_state") != "terminal" else None)
-        if args.rejoin_main and (args.resume or args.retry or args.approach_brief
+        if args.rejoin_main and (args.resume or args.retry
                                  or record or not previous or previous[-1].get("exit_code") != 0):
-            refuse("round_rejoin", "--rejoin-main requires the last round to have exited 0, without recovery flags",
-                   "Finish the existing round before sending it back to rejoin main.")
-        pending = escalation_of(previous[-1]) if not record and previous else None
-        if pending == "orchestrator" and not args.approach_brief:
-            refuse("round_left_behind_orchestrator",
-                   f"round {previous[-1]['round']} found a left_behind; the orchestrator changes the approach",
-                   "Pass a structured quotation brief as --approach-brief FILE; propose a Spec change "
-                   "to the owner only if needed. Never start a writer again.")
-        if args.approach_brief and pending != "orchestrator":
-            refuse("round_approach_brief", "there is no left_behind awaiting the orchestrator",
-                   "Omit --approach-brief.")
+            refuse("round_rejoin", "--rejoin-main requires the last round to have exited 0, without recovery flags")
         if record:
             path = directory / f"round-{record['round']}.json"
             def save():
@@ -1624,12 +1392,12 @@ def drive(args, directory):
             elif args.retry and state not in ("died", "infrastructure_hold"):
                 code, message = "round_retry_question", "use --resume for input or approval; --retry requires died or infrastructure_hold"
             if code:
-                raise Refusal({"code": code, "message": message, "next": record["error"]["next"]},
+                raise Refusal({"code": code, "message": message},
                               state, exit_code=2)
             previous.pop()
         else:
             if args.resume or args.retry:
-                refuse("round_resume", "there is no unfinished round to recover", "Omit recovery flags to start a new round.")
+                refuse("round_resume", "there is no unfinished round to recover")
             stopped = previous[-1]["paths"].get("ledger") if previous and previous[-1].get("stop_state") == "terminal" else None
             if stopped and Path(stopped).exists():
                 # A terminal stop leaves its tabs open; close them, keeping
@@ -1637,35 +1405,21 @@ def drive(args, directory):
                 call("cleanup.py", "--created-file", stopped, "--discard-unfinished")
             number = len(previous) + 1
             path = directory / f"round-{number}.json"
-            change = None
-            if args.approach_brief:
-                try:
-                    entries = json.loads(Path(args.approach_brief).read_text(encoding="utf-8"))
-                except (OSError, ValueError) as exc:
-                    refuse("round_approach_brief", str(exc),
-                           "Pass a JSON array of {item_id, quote: {file, text}} or {item_id, owner_words}; other free text is refused.")
-                entries = approach_entries(args, entries, previous,
-                                           {"round": number, "loop_round": args.round_offset + number})
-                change = {"kind": "reviewer_brief", "after_round": loop_round(previous[-1]),
-                          "roots": (previous[-1].get("escalation") or {}).get("roots", []), "path": str(args.approach_brief),
-                          "entries": entries}
             number_in_loop = args.round_offset + number
             rejoin = latest_rejoin(previous, {})
             if args.rejoin_main:
                 main = W.git(args.worktree, "rev-parse", "--verify", args.rejoin_main + "^{commit}").stdout.strip()
-                rejoin = {"main": main, "conflicts": rejoin_conflicts(args.worktree, main),
-                          "acceptance": rejoin_acceptance(args.lane, args.worktree, main)}
+                rejoin = {"main": main, "conflicts": rejoin_conflicts(args.worktree, main)}
             record = {**identity, "round": number, "loop_round": number_in_loop,
                       "boot_id": P.current_boot_id(), "boot_observed_at": C.now_iso(),
                       # d-ah-20261013-124703: a writer works loop round 1 only.
                       "roles": LEGACY_ROLES if number_in_loop == 1 else ["reviewer"],
                       "stage": "allocated", "stop_state": None, "verdict": None,
-                      "retry_count": 0, "retries": [], "checks": None, "diffstat": None, "findings": [], "repeats": 0,
-                      "left_behind": False,
-                      **({"approach_change": change} if change else {}),
+                      "retry_count": 0, "retries": [], "checks": None, "diffstat": None, "findings": [],
                       **({"rejoin": rejoin} if rejoin else {}),
-                      "writer": {"kind": args.writer_kind, "model": None},
-                      "reviewer": {"kind": "claude" if args.writer_kind == "codex" else "codex", "model": None},
+                      "writer": {"kind": C.family(args.writer_kind), "model": None},
+                      "reviewer": {"kind": C.family("claude" if args.writer_kind == "codex" else "codex"),
+                                   "model": None},
                       "paths": {"record": str(path), "directory": str(directory / f"round-{number}")}}
             def save():
                 R.atomic_json(path, record)
@@ -1676,8 +1430,6 @@ def drive(args, directory):
                 if record.get("stop_state") == "needs_decision":
                     resume_ready(record)
                 role = worker_role(record["stage"])
-                record[role].pop("deadline", None)
-                record[role].pop("work_started_at", None)
                 if record.get("stop_state") == "blocked" and record[role].get("attempt_id"):
                     ledger = record["paths"]["ledger"]
                     with R.lock(R.run_dir(ledger) / "state.lock"):
@@ -1702,40 +1454,34 @@ def drive(args, directory):
 
 
 def main(argv=None):
-    parser = RoundParser(prog="round.py", description=__doc__,
-                         formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = RoundParser(prog="round.py", add_help=False)
     for flag in ("lane", "worktree", "branch", "base", "row", "round-dir"):
         parser.add_argument("--" + flag, required=True)
-    parser.add_argument("--unit", default="", help="legacy/v2 decision unit; unused for Spec rows")
+    parser.add_argument("--unit", default="")
     parser.add_argument("--writer-kind", choices=("codex", "claude"), default="codex")
     recovery = parser.add_mutually_exclusive_group()
-    recovery.add_argument("--resume", action="store_true", help="resume needs_decision after its keyed answer was recorded, or blocked after its input or approval was given")
-    recovery.add_argument("--retry", action="store_true", help="retry a died round once, or an infrastructure_hold round without spending that retry, preserving its number and commits")
-    recovery.add_argument("--approach-brief", metavar="FILE",
-                          help="JSON array of {item_id, quote: {file, text}} or {item_id, owner_words} after a left_behind (exit 14)")
-    recovery.add_argument("--rejoin-main", metavar="COMMIT",
-                          help="after exit 0, merge main and fix conflicts or earlier-row acceptance in the next round")
-    parser.add_argument("--round-offset", type=int, default=0,
-                        help="loop rounds before this directory's first; 0 by default")
-    parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS, help="deadline per writer/reviewer (default 3600000)")
-    parser.add_argument("--acceptance-timeout-ms", type=int, default=ACCEPTANCE_TIMEOUT_MS,
-                        help="deadline for the row's acceptance (default 600000)")
-    parser.add_argument("--outside-timeout-ms", type=int, default=OUTSIDE_TIMEOUT_MS,
-                        help="deadline for the outside check (default 1800000)")
+    recovery.add_argument("--resume", action="store_true")
+    recovery.add_argument("--retry", action="store_true")
+    recovery.add_argument("--rejoin-main", metavar="COMMIT")
+    parser.add_argument("--round-offset", type=int, default=0)
+    parser.add_argument("--judgments", default="",
+                        help="the controller's per-lane lane-review record; its judgments join every worker's brief")
+    parser.add_argument("--acceptance-timeout-ms", type=int, default=ACCEPTANCE_TIMEOUT_MS)
+    parser.add_argument("--outside-timeout-ms", type=int, default=OUTSIDE_TIMEOUT_MS)
     args = parser.parse_args(argv)
-    if min(args.timeout_ms, args.acceptance_timeout_ms, args.outside_timeout_ms) <= 0:
-        parser.error("--timeout-ms, --acceptance-timeout-ms and --outside-timeout-ms must be positive")
+    if min(args.acceptance_timeout_ms, args.outside_timeout_ms) <= 0:
+        parser.error("--acceptance-timeout-ms and --outside-timeout-ms must be positive")
     if args.round_offset < 0:
         parser.error("--round-offset must not be negative")
     try:
         if os.environ.get("HERDR_ENV") != "1":
-            refuse("not_in_herdr", "HERDR_ENV is not 1", "Run inside a herdr pane.")
+            refuse("not_in_herdr", "HERDR_ENV is not 1")
         args.worktree = str(Path(args.worktree).expanduser().resolve())
         if W.branch_of(Path(args.worktree)) != args.branch:
-            refuse("branch_mismatch", "worktree is not on the given branch", "Pass the lane's checked-out branch.")
+            refuse("branch_mismatch", "worktree is not on the given branch")
         args.base = W.git(args.worktree, "rev-parse", "--verify", args.base + "^{commit}").stdout.strip()
         if W.git(args.worktree, "merge-base", "--is-ancestor", args.base, "HEAD", check=False).returncode:
-            refuse("base_mismatch", "base is not an ancestor of the lane", "Pass the lane's base commit.")
+            refuse("base_mismatch", "base is not an ancestor of the lane")
         assignment(args)
         directory = Path(args.round_dir).expanduser().resolve()
         directory.mkdir(parents=True, exist_ok=True)
@@ -1747,18 +1493,15 @@ def main(argv=None):
         print(C.output_line({"id": "herdr-ops:round", "result": record}, VERB), end="")
         raise SystemExit(record["exit_code"])
     except R.LockBusy:
-        C.emit_error(VERB, "round_busy", "another command holds the round lock", exit_code=2,
-                     extra={"next": "Keep the running round; inspect its record."})
+        C.emit_error(VERB, "round_busy", "another command holds the round lock", exit_code=2)
     except Refusal as exc:
         error = exc.error
         C.emit_error(VERB, error["code"], error["message"], exit_code=exc.exit_code,
                      extra={**error, "stop_state": exc.stop_state})
     except (OSError, ValueError, KeyError, TypeError, W.WorktreeError) as exc:
         C.emit_error(VERB, "round_error", str(exc), exit_code=2,
-                     extra={"next": "Inspect the round record and ledger.", "stop_state": "terminal"})
+                     extra={"stop_state": "terminal"})
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == [BODY_CHECK]:
-        body_check_main(sys.argv[2:])
     main()

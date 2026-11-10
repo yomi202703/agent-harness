@@ -34,6 +34,8 @@ Client errors and unfinished answers are outside_incomplete; unreadable JSON
 or invalid answer shapes are outside_unreadable. These machinery errors stop
 the loop and never mean no findings. needs_of and findings_of validate every
 answer. Prompts, answers, requests and session ids are saved.
+--judgments names the controller's per-lane lane-review record; its judgments
+close the shared header for Opus and Codex alike (docs/specs/lane-review.md).
 
 Test seams: HERDR_OPS_CLAUDE_BIN selects the claude binary; run_process is
 Opus's process boundary and codex_client.run_exec is Codex's shared client.
@@ -52,6 +54,7 @@ import time
 import uuid
 
 import _common as C
+import _run_state as R
 import _worker_failure as F
 import codex_client as cx
 
@@ -71,6 +74,9 @@ OPUS_TOOLS = "WebSearch,WebFetch,Read,Glob"
 # dontAsk refuses every path outside it (measured 2026-10-24).
 OPUS_ALLOWED = ("WebSearch", "WebFetch")
 OPUS_DIFF_CONTEXT = 3
+# A directory gaining more files than this in one change holds generated
+# records; the material names it with a count instead of its files.
+BULK_ADDED_FILES = 20
 # GitHub fetch domains remain withheld; other web fetches are allowed.
 OPUS_DISALLOWED = ("Agent", "Task", "Bash", "Edit", "Write", "MultiEdit", "NotebookEdit",
                    "Grep", "Skill", "TodoWrite", "WebFetch(domain:github.com)",
@@ -100,8 +106,9 @@ class Unreadable(Exception):
 
 
 def client_for(loop_round):
-    """The loop round alone fixes the client."""
-    return "opus" if loop_round % 2 == 1 else "codex"
+    """The loop round alone fixes the client, except that Opus runs every
+    round while Codex is paused (_common.CODEX_PAUSE)."""
+    return "opus" if loop_round % 2 == 1 or C.CODEX_PAUSE.exists() else "codex"
 
 
 def run_process(argv, *, stdin=None, timeout, cwd=None, env=None):
@@ -151,11 +158,19 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
     changed = [p for p in git(worktree, "diff", "-z", "--name-only", "--no-renames", f"{base}..{commit}").split("\0") if p]
     deleted = {p for p in git(worktree, "diff", "-z", "--name-only", "--no-renames", "--diff-filter=D",
                               f"{base}..{commit}").split("\0") if p}
+    added = [p for p in git(worktree, "diff", "-z", "--name-only", "--no-renames", "--diff-filter=A",
+                            f"{base}..{commit}").split("\0") if p]
+    directories = {}
+    for path in added:
+        directories.setdefault(os.path.dirname(path), []).append(path)
+    bulk = {directory: sorted(paths) for directory, paths in directories.items() if len(paths) > BULK_ADDED_FILES}
+    generated = {path for paths in bulk.values() for path in paths}
+    judged = [path for path in changed if path not in generated]
     parts = ["ROW:\n" + json.dumps(matches[0], ensure_ascii=False, indent=1),
              f"AUTHORITY ({authority_path}):\n" + decision]
     if reads:
         parts.append("CHANGED FILES (read their full text at the judged commit in your working directory):\n"
-                     + "\n".join(changed))
+                     + "\n".join(judged))
     # Classify files before collecting a diff: an added large file would
     # otherwise be embedded whole in the shared header of every conversation.
     # A rewrite's diff carries old and new text, so it can outgrow the file.
@@ -163,7 +178,7 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
     # A changed file that is not UTF-8 text still has a diff that must fit;
     # only that diff is checked, and its notice gives the file's stored size.
     changed_text = {path: (body, git(worktree, *diff_args, f":(top,literal){path}"))
-                    for path in changed if path not in deleted
+                    for path in judged if path not in deleted
                     for body in [show(worktree, commit, path)]}
     # omitted: left out of the shared diff; listed: text too large to send
     # whole, while its own diff still fits and stays in the shared diff.
@@ -171,6 +186,11 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
     # Every header section counts in each fit check below, the deleted names too.
     tail = (["DELETED FILES (names only; judge the state after the change):\n" + "\n".join(sorted(deleted))]
             if deleted else []) + list(extra)
+    if bulk:
+        tail.insert(0, "ADDED IN BULK (generated records; their text and diff are not sent; "
+                    + ("read any of them in your working directory" if reads else "request any of them by path")
+                    + "):\n" + "\n".join(f"{directory}/: {len(paths)} files, {paths[0]} to {paths[-1]}"
+                                          for directory, paths in sorted(bulk.items())))
 
     def stored(path):
         body = changed_text[path][0]
@@ -218,7 +238,8 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
         # A moved diff that still cannot fit beside the final header is oversized.
         moved = []
         while True:
-            diff = git(worktree, *diff_args, ".", *(f":(top,literal,exclude){path}" for path in [*omitted, *moved]))
+            diff = git(worktree, *diff_args, ".",
+                       *(f":(top,literal,exclude){path}" for path in [*omitted, *moved, *sorted(generated)]))
             sections = [f"DIFF {base}..{commit}:\n" + diff, *notices()]
             if moved and reads:
                 sections.append("DIFFS NOT IN THE SHARED DIFF (they do not fit together; read these changed files "
@@ -300,6 +321,12 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
                                          "initial_paths": [authority_path, *documents]}
 
 
+def judgment_sections(path):
+    """The lane review's judgments close the shared header (docs/specs/lane-review.md Finished 4)."""
+    judgments = R.lane_judgments(path)
+    return (R.judgments_text(judgments).rstrip("\n"),) if judgments else ()
+
+
 def material(worktree, base, commit, row, unit):
     """The collected material, as one text, and its summary."""
     header, files, summary = material_sections(worktree, base, commit, row, unit)
@@ -316,10 +343,13 @@ def prompt(text, reads=False):
     return ("You are an outside check of one commit on a lane. Use the material in this conversation and only "
             "read; you cannot change anything. Perform both spec verification and bug finding against "
             "the row and authority (the Spec for v3, including Scope, Non-goals and acceptance even for "
-            "edits under docs/specs/**). Check all three directions: "
+            "edits under docs/specs/**). Check all four directions: "
             "spec to code: the required behaviour is implemented; "
             "code to spec: no behaviour was added that the Spec or an existing contract does not lead to; "
-            "code to existing behaviour: nothing working was broken, including unchanged callers and callees. "
+            "code to existing behaviour: nothing working was broken, including unchanged callers and callees; "
+            "code to generality: no exception handling, special case or fine-grained branch was added that "
+            "the Spec does not ask for, where one general rule would do. "
+            "Do not report a missing handler for a rare case the Spec does not name. "
             "Do not reject internal implementation code merely because the Spec does not name it. "
             "Each finding must cite the relevant Spec passage (or legacy authority) and code path/line, "
             "explaining the defect; include those citations in the finding sentence. "
@@ -780,6 +810,7 @@ def main(argv=None):
     parser.add_argument("--unit", default="", help="legacy/v2 only")
     parser.add_argument("--round", type=int, required=True, help="the loop round; it fixes the client")
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
+    parser.add_argument("--judgments", default="", help="the controller's per-lane lane-review record")
     args = parser.parse_args(argv)
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -790,7 +821,7 @@ def main(argv=None):
     extra = {"failure_event": F.TRANSIENT_FAILURE, "client": client, "commit": args.commit}
     try:
         header, files, summary = material_sections(args.worktree, args.base, args.commit, args.row, args.unit,
-                                                   reads=client == "opus")
+                                                   reads=client == "opus", extra=judgment_sections(args.judgments))
         text = "\n\n".join([header, *files])
         (out_dir / "material.md").write_text(text, encoding="utf-8")
         result.update(summary, material=str(out_dir / "material.md"), material_bytes=len(text.encode()))

@@ -96,7 +96,8 @@ def findings(repo: Path) -> list[str]:
                and isinstance(node.func, ast.Attribute) and node.func.attr == 'add_parser'] if parser else []
     commands = [node.args[0].value for node in entries
                 if node.args and isinstance(node.args[0], ast.Constant)]
-    if set(commands) != {'inventory', 'validate'} or len(commands) != 2 or len(entries) != 2:
+    public = {'inventory', 'validate'}
+    if set(commands) != public or len(commands) != len(public) or len(entries) != len(public):
         errors.append('skillctl public commands must be inventory/validate only; use harnessctl for lifecycle operations')
     main = cli.get('main')
     if main is None or any(isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)

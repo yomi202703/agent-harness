@@ -84,6 +84,12 @@ What is shown where: Acceptance shows only the local behaviour above. That the w
 - Adopting the standing repair row; the owner does that once after this lane lands.
 - GitHub branch protection or required checks; the judgement stays in the farm's landing.
 
+## Replaces
+
+`t-ah-20261020-022512`
+
+4 t-ah-20261020-022512 を置き換える。
+
 ## Owned paths
 
 - `.agent-harness.json`
@@ -326,7 +332,6 @@ What is shown where: Acceptance shows only the local behaviour above. That the w
 - `skills/chatgpt-app/scripts/tests/test_send_guards.py`
 - `skills/codex-ops/reference/codex-manual.md`
 - `skills/codex-ops/scripts/tests/EVIDENCE.jsonl`
-- `skills/herdr-ops/reference/ops/hot-path.md`
 - `skills/herdr-ops/scripts/_common.py`
 - `skills/herdr-ops/scripts/_spec.py`
 - `skills/herdr-ops/scripts/round.py`
