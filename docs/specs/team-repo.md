@@ -412,3 +412,7 @@ Create `TEAM.md` and `CONTRIBUTING.md` in agent-harness.
 - `tests/test_harnessctl.py`
 - `tests/test_pr_landing.py`
 
+## Execution notes
+
+Reconciliation f30f2b31525300e1f335089f82f98668c8ddf00a t-ah-20261110-163430 DONE: Landed PR #86 for 163430-1 at b2c353fbd92dffb836dc3383980f255334601065
+
