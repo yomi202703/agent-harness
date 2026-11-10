@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Make a small agent-harness fix on its own branch and open a PR for it.
 
-start NAME   cut fix/NAME from GitHub's main in a sibling worktree
+start NAME   record the owner's words as an idea row, then cut fix/NAME
+             from GitHub's main in a sibling worktree
 publish      run the common check in that worktree and, only if it passes,
              push the branch and open the PR
-clean NAME   after the PR is merged, remove the worktree and both branches;
-             the owner runs this, since it deletes refs
+clean NAME   after the PR is merged, mark the idea row done by that PR and
+             remove the worktree and both branches; the owner runs this,
+             since it deletes refs
 
 The fix itself is committed by the session in the worktree between start and
 publish. Landing stays the owner's: they merge the PR on GitHub.
@@ -35,11 +37,21 @@ def worktree(name):
     return REPO.parent / f"fix-{name}"
 
 
+def todo(*argv):
+    """One todo_v3.py command's printed row."""
+    return json.loads(run(sys.executable, "scripts/todo_v3.py", *argv, capture=True).splitlines()[-1])
+
+
 def start(args):
     run("git", "fetch", "-q", "origin")
+    row = todo("idea", "--transcript", str(args.transcript), "--owner-words", args.owner_words)
+    if row["status"] != "idea":
+        sys.exit(f"fix-pr: {row['id']} is {row['status']}, not an idea row")
     path = worktree(args.name)
     run("git", "worktree", "add", "-q", "-b", f"fix/{args.name}", str(path), "origin/main")
-    print(path)
+    # The branch's own config, removed with the branch.
+    run("git", "config", f"branch.fix/{args.name}.idea-row", row["id"])
+    print(f"{path}\nidea row {row['id']}")
 
 
 def publish(args):
@@ -58,9 +70,11 @@ def publish(args):
 
 def clean(args):
     branch = f"fix/{args.name}"
-    state = json.loads(run("gh", "pr", "view", branch, "--json", "state", capture=True))["state"]
-    if state != "MERGED":
-        sys.exit(f"fix-pr: the PR for {branch} is {state}, not merged")
+    pr = json.loads(run("gh", "pr", "view", branch, "--json", "state,url", capture=True))
+    if pr["state"] != "MERGED":
+        sys.exit(f"fix-pr: the PR for {branch} is {pr['state']}, not merged")
+    row = run("git", "config", f"branch.{branch}.idea-row", capture=True)
+    todo("land", "--row", row, "--pr", pr["url"])
     run("git", "worktree", "remove", str(worktree(args.name)))
     run("git", "branch", "-D", branch)
     run("git", "push", "-q", "origin", "--delete", branch)
@@ -74,6 +88,9 @@ def main():
         child = sub.add_parser(mode)
         child.add_argument("name")
         child.set_defaults(handler=handler)
+        if mode == "start":
+            child.add_argument("--owner-words", required=True)
+            child.add_argument("--transcript", type=Path, required=True)
     child = sub.add_parser("publish")
     child.add_argument("--title", required=True)
     child.add_argument("--body", required=True)

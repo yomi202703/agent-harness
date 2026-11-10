@@ -13,7 +13,8 @@ report and delivers the findings to the agent's tab.
 
 `adopt` runs in the main session after the owner's `/adopt NAME`: it admits
 the investigation's Spec with `todo_v3.py admit` and closes the agent's tab.
-An investigation started with `--idea-row ID` is admitted into that idea row.
+Every investigation starts from an idea row (`--idea-row ID`), and adopt
+admits the Spec into that row.
 """
 
 from __future__ import annotations
@@ -362,11 +363,10 @@ def start(args, root):
     current_spec(root, name)
     # FILE is outside _dev/explore/NAME/, which does not exist yet.
     understanding = args.understanding.read_text(encoding="utf-8")
-    if args.idea_row:
-        rows = [json.loads(line) for line in (root / "docs/TODO.jsonl").read_text(encoding="utf-8").splitlines()
-                if line.strip()]
-        if not any(row.get("id") == args.idea_row and row.get("status") == "idea" for row in rows):
-            raise Refused(f"{args.idea_row} is not an idea row")
+    rows = [json.loads(line) for line in (root / "docs/TODO.jsonl").read_text(encoding="utf-8").splitlines()
+            if line.strip()]
+    if not any(row.get("id") == args.idea_row and row.get("status") == "idea" for row in rows):
+        raise Refused(f"{args.idea_row} is not an idea row")
     spec, path = f"docs/specs/{name}.md", spec_path(root, name)
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -375,8 +375,7 @@ def start(args, root):
     directory.mkdir(parents=True, mode=0o700)
     (directory / "herdr").mkdir(mode=0o700)
     ledger, report = directory / "herdr/ledger.json", directory / "report.md"
-    status = {"state": "running", "spec": spec, "started_at": now(),
-              **({"idea_row": args.idea_row} if args.idea_row else {})}
+    status = {"state": "running", "spec": spec, "started_at": now(), "idea_row": args.idea_row}
     write_json(directory / "status.json", status)
     herdr = {"ledger": str(ledger), "report": str(report)}
     try:
@@ -522,7 +521,7 @@ def main(argv=None):
     p = subs.add_parser("start", add_help=False)
     p.add_argument("--understanding", type=Path, required=True)
     p.add_argument("--transcript", type=Path, required=True)
-    p.add_argument("--idea-row", metavar="ID")
+    p.add_argument("--idea-row", metavar="ID", required=True)
     p = subs.add_parser("adopt", add_help=False)
     p.add_argument("--transcript", type=Path, required=True)
     for mode in ("idle", "bare"):
