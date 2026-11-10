@@ -429,6 +429,16 @@ def main(argv: list[str] | None = None) -> int:
                   "no branch", file=sys.stderr)
         return 1
 
+    # A repository that lands locally keeps its direct commits on main: the
+    # same files go on main too, and identical adds merge cleanly.
+    import todo_v3
+    try:
+        todo_v3.commit_local(registry_path, [contract_rel, record.relative_to(registry_path).as_posix()],
+                             f"farm: open {args.lane}")
+    except todo_v3.V3Error as exc:
+        print(f"open-lane: open record {record.name} committed on lane/{args.lane} but not on "
+              f"main: {exc}", file=sys.stderr)
+
     print(f"open-lane: {args.lane} at {entry.worktree}")
     print(f"  contract {contract_rel} anchored at {digest[:12]}")
     print(f"  base {base_commit[:12]}")
