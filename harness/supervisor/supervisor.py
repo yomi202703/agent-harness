@@ -631,6 +631,12 @@ class Supervisor:
                     and latest.get('fault_watched', 0) < self.settings['late_tie_seconds']):
                 latest.update(phase='submitted', working=True, late_working_at=self.clock())
                 self.route_healthy(key)
+                delivery = self.s['deliveries'][latest['delivery']]
+                busy = any(d.get('active') for d in self.s['deliveries'].values() if d['session'] == key)
+                if delivery['state'] == 'wake_fault' and not busy:
+                    # The repeat's fault is cleared, so its turn settles it
+                    # again: ending without show records not acted (item 9).
+                    delivery.update(active=latest['id'], slot=True, eligible=False, state='attempted')
         for attempt in self.s['attempts'].values():
             # A wake call may still be returning when the woken turn starts or
             # even ends; what herdr shows meanwhile belongs to that attempt.
