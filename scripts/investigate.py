@@ -8,11 +8,6 @@ then the first `deliver.py`). The owner then talks to that agent in its tab;
 the agent edits the Spec in the checkout and runs `bare` itself, which checks
 the current Spec in fresh clones and records the latest result in
 `status.json` for `/adopt` (docs/specs/investigate-session.md).
-
-`discard` runs in the main session after the owner's `/discard NAME...`: an
-investigation that will not be adopted leaves an untracked Spec behind, so it
-closes the agent's tab and puts `docs/specs/NAME.md` and `_dev/explore/NAME/`
-in the Trash. A Spec git tracks was adopted and is refused.
 """
 
 from __future__ import annotations
@@ -29,8 +24,6 @@ import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-# Finder's Put Back restores what it moves (scripts/explore_sweep.py).
-TRASH = "/usr/bin/trash"
 HERDR_OPS = ROOT / "skills/herdr-ops/scripts"
 PROHIBITIONS = """Do not read or disclose secrets, credentials, other people's conversations,
 business repository content, or private material unrelated to the owner's request.
@@ -413,36 +406,6 @@ def start(args, root):
     return {"directory": str(directory), "name": name, **herdr}
 
 
-def trash(paths):
-    subprocess.run([TRASH, *map(str, paths)], check=True, stdin=subprocess.DEVNULL,
-                   capture_output=True)
-
-
-def discard(args, root):
-    names = [component(name) for name in check_owner_words(args.transcript, [], command="discard")[-1].split()]
-    if not names:
-        raise Refused("the owner types: /discard NAME...")
-    targets = []
-    for name in names:
-        spec, directory = spec_path(root, name), run_path(root, name)
-        tracked = subprocess.run(["git", "-C", str(root), "ls-files", "--error-unmatch", "--",
-                                  str(spec.relative_to(root))], capture_output=True).returncode == 0
-        if tracked:
-            raise Refused(f"docs/specs/{name}.md is tracked: an adopted Spec is not discarded")
-        found = [path for path in (spec, directory) if path.exists() or path.is_symlink()]
-        if not found:
-            raise Refused(f"no investigation named {name}")
-        targets.append((name, directory, found))
-    for name, directory, found in targets:
-        status = directory / "status.json"
-        ledger = read_json(status).get("herdr", {}).get("ledger") if status.is_file() else None
-        if ledger and Path(ledger).is_file():
-            herdr_call("cleanup.py", ["--created-file", ledger, "--discard-unfinished"], root)
-        trash(found)
-    return {"discarded": [{"name": name, "trashed": [str(path.relative_to(root)) for path in found]}
-                          for name, _, found in targets]}
-
-
 def bare_check(directory, root, spec, commit, content):
     """Today's bare check of the given Spec content; (record, findings)."""
     text = BARE_BRIEF.replace("{spec}", spec)
@@ -507,15 +470,11 @@ def main(argv=None):
     p.add_argument("--transcript", type=Path, required=True)
     p = subs.add_parser("bare", add_help=False)
     p.add_argument("--name", required=True)
-    p = subs.add_parser("discard", add_help=False)
-    p.add_argument("--transcript", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         root = Path.cwd().resolve()
         if args.mode == "start":
             result, failed = start(args, root), False
-        elif args.mode == "discard":
-            result, failed = discard(args, root), False
         else:
             result = bare(args, root)
             failed = result["bare"]["state"] == "failed"
