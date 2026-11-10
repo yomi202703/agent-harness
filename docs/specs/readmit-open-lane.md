@@ -252,3 +252,28 @@ they describe this behaviour instead.
 
 Owned paths re-derived on readmission: Readmitting a Spec whose row has an open lane
 
+Implemented (lane 025822-1): `harness/farm/close_lane.py --readmit` is the close
+admit makes. It abandons unlanded commits as `--abandon` does, or closes as an
+ordinary close when there are none, and removes the worktree with `--force` so
+uncommitted changes go with it. A working worker tab and every other refusal still
+stand, and it does not trigger the controller. `scripts/todo_v3.py admit` finds
+the holding lanes with `holding_lanes` (the `held_rows` rule). Under the queue
+lock it runs `--readmit --check-only` for each lane, then withdraws pending
+LANDING requests naming the row through `reopen_unwaited`. The row is set `open`
+without `hold` unless a pending owner input still names it. After `validate_rows`
+the lanes are closed for real, and only then are Spec, queue and inputs written
+and committed in one `Readmit` commit, so a refused close writes nothing. The
+queue's write receipt is checked before the close. Only a readmission that closes
+a lane withdraws a LANDING request; a write refused after the close is not
+specially handled: a rerun writes the Spec, and `withdraw-input` withdraws a
+request still pending. The CLI's
+existing trigger then starts the controller. A readmission that rewrites nothing
+closes no lane. Disposable trials in a clone covered
+unlanded commits, none, IRREVERSIBLE pending, a working tab (refused, nothing
+written), a carried next step and a no-rewrite readmission (no close, no write).
+Acceptance: 20/20 passed. Not fixed, outside this Spec: `check_spec_tests`
+refuses the readmission of every open Spec whose derived Owned paths list a
+`tests/` file, this one included.
+
+Reconciliation 73cdf5c83fae4eb97f3d312cd2d1934684d4639f t-ah-20261107-025822 DONE: Landed PR #37 for 025822-1 at 2bcdc582e3ebd901316f712a1728ceeaf9f25643
+

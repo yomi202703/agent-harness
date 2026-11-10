@@ -262,7 +262,7 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--created-file", required=True)
     parser.add_argument("--timeout-ms", type=int)
     parser.add_argument("--poll-ms", type=int, default=DEFAULT_POLL_MS)

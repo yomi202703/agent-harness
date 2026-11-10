@@ -232,7 +232,8 @@ PreToolUse = "Bash"
 # refuses Write/Edit/MultiEdit and shell writes (redirection, tee, sed -i, cp,
 # mv and the like) onto docs/specs/*.md of the main worktree of the repository
 # holding the hook. investigate.py and todo_v3.py admit write from inside
-# Python and pass; lane worktrees and investigation clones are other paths and
+# Python and pass; an investigate agent's Write/Edit of its own Spec passes from
+# the herdr pane its status.json records; lane worktrees are other paths and
 # pass. Owner, 2026-11-07: 「specをmainが書くことを禁止するスクリプトを用意するべきだ。」
 # Fails OPEN on an unreadable payload like git-gate (exec-guard already denies
 # that Bash case) and CLOSED on an identified write. Claude only: codex was not

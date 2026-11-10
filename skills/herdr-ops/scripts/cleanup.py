@@ -12,8 +12,11 @@ pending.py's list. A `close_failed` run keeps no mark and stays listed.
 the next spawn: round.py closes a finished writer's pane this way before its
 fixing reviewer starts.
 
-Closing a run under the runs root also runs scratch.py's age sweep, which
-removes the scratch of runs tied to no lane a week after their cleanup; the result counts it under `sweep`.
+Closing a run under the runs root, or a run tied to a farm lane, also runs
+scratch.py's age sweep, which removes the scratch of runs tied to no lane a week
+after their cleanup, and retries the runs of closed lanes whose scratch
+close_lane.py kept, in the runs root and in the lane indexes of the closed run's
+repositories; the result counts it under `sweep`.
 
 A worker that is still alive and has published no report is not closed: its
 unfinished state would be lost before anyone read it (f-ah-20261021-151831,
@@ -157,12 +160,11 @@ def review(ledger: dict) -> dict:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="cleanup.py", description=(__doc__ or "").splitlines()[0])
+    parser = argparse.ArgumentParser(prog="cleanup.py", add_help=False)
     parser.add_argument("--created-file", required=True)
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--attempt-id", help="close only this attempt's tab; the ledger stays open")
-    parser.add_argument("--discard-unfinished", action="store_true",
-                        help="also close live workers with no published report, after saving their screens")
+    parser.add_argument("--attempt-id")
+    parser.add_argument("--discard-unfinished", action="store_true")
     args = parser.parse_args(argv)
     C.set_trace_path(args.created_file)
     C.require_herdr_env()
@@ -254,12 +256,17 @@ def main(argv: list[str] | None = None) -> None:
 
 
 def sweep_runs(ledger_path: str) -> dict | None:
-    """Run the age sweep after closing a run under the runs root; never fails the close."""
+    """Run the age sweep after closing a run under the runs root or in a lane; never fails the close."""
     root = os.path.realpath(C.runs_root())
-    if not os.path.realpath(ledger_path).startswith(root + os.sep):
+    try:
+        ledger = C.load_ledger(ledger_path)
+    except (OSError, ValueError):
+        ledger = None
+    repos = [lane["repo"] for lane in scratch.lanes_of(ledger if isinstance(ledger, dict) else {}) if lane.get("repo")]
+    if not os.path.realpath(ledger_path).startswith(root + os.sep) and not repos:
         return None
     try:
-        found = scratch.sweep(root)
+        found = scratch.sweep(root, repos=repos)
     except (OSError, ValueError) as exc:
         return {"error": str(exc)}
     return {"swept": len(found["swept"]), "kept": len(found["kept"])}

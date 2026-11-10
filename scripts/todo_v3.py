@@ -583,16 +583,6 @@ def derived_owned_paths(root: Path, text: str) -> list[str]:
     return sorted(owned)
 
 
-def validate_owned_paths(root: Path, patterns: list[str], scope: str):
-    tracked = tracked_files(root)
-    created = {literal_glob(p) for p in created_paths(scope, tracked, checkout_names(root))}
-    matcher = farm_modules()[0]
-    for pattern in patterns:
-        if pattern not in created and not any(matcher.matches(name, [pattern]) for name in tracked):
-            raise V3Error(f"Owned path {pattern!r} matches no tracked file; "
-                          "Scope must explicitly name an untracked file to create")
-
-
 @dataclass(frozen=True)
 class Spec:
     path: str
@@ -1195,13 +1185,20 @@ def queue_lock(root: Path):
             os.close(descriptor)
 
 
-def publish(root: Path, queue: Path, before: str, rows: list[dict], texts=None):
-    validate_rows(root, rows, texts)
+def check_receipt(queue: Path, before: str):
+    """Refuse a queue whose uncommitted changes no script wrote; return HEAD's queue."""
     import check_todo
     head = check_todo.git_view(queue).head_queue
     if (head is not None and check_todo.unordered_lines(before) != check_todo.unordered_lines(head)
             and not check_todo.has_write_receipt(queue, head, before)):
         raise V3Error("current queue changes have no controller script receipt; do not launder a manual edit")
+    return head
+
+
+def publish(root: Path, queue: Path, before: str, rows: list[dict], texts=None):
+    validate_rows(root, rows, texts)
+    import check_todo
+    head = check_receipt(queue, before)
     for name, text in (texts or {}).items():
         normal_path(name, spec=True)
         path = root / name
@@ -1417,6 +1414,36 @@ def held_rows(rows, specs, lanes, replaced):
                                                   lane.get("contract", {}).get("owned_paths", []),
                                                   replaced))
     return held
+
+
+def holding_lanes(rows, specs, lanes, replaced, identity):
+    """The open lanes that hold a row, as held_rows counts them."""
+    return [lane for lane in lanes
+            if lane["row_id"] == identity
+            or identity in {r["id"] for r in carried_rows(
+                rows, specs, lane["row_id"], lane.get("contract", {}).get("owned_paths", []),
+                replaced)}]
+
+
+def close_for_readmission(root: Path, lane: str, *, check: bool):
+    """Close a lane the owner's /adopt readmits a Spec over, or only check it can be.
+
+    close_lane.py --readmit abandons unlanded commits and discards uncommitted
+    changes; every other refusal it makes, a working worker tab among them,
+    refuses the readmission before anything is written."""
+    command = [sys.executable, str(INSTALL_ROOT / "harness/farm/close_lane.py"), lane,
+               "--repo", str(root), "--target", main_ref(root), "--readmit",
+               *(["--check-only"] if check else [])]
+    result = subprocess.run(command, capture_output=True, text=True)
+    if result.stderr:
+        print(result.stderr, end="", file=sys.stderr)
+    if "CLOSE-LANE-OK" not in result.stdout:
+        reason = " ".join(result.stderr.split()) or f"close_lane.py exited {result.returncode}"
+        raise V3Error(f"lane {lane} cannot be closed for readmission; "
+                      + ("nothing written" if check else
+                         "the readmission is not written, and the lane's close may be "
+                         "partly done (see close-lane above)") + f": {reason}")
+    print(result.stdout, end="", file=sys.stderr)
 
 
 def lane_next_steps(root: Path, rows, specs, identity):
@@ -2206,7 +2233,7 @@ def spec_title(root: Path, path: str) -> str:
 
 
 def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
-          after=(), investigation=None, hold=False, idea_row=None):
+          after=(), investigation=None, hold=False, idea_row=None, actor="owner"):
     """Register an owner-adopted spec; no review or Design prerequisite.
 
     With idea_row, the adopted Spec goes to that idea row, which becomes open
@@ -2242,7 +2269,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         return {PurePosixPath(name).as_posix() for name in bullets}
     # Readmission may narrow the list the last admission wrote, or a migrated
     # one (sections 2.3, 2.6); any other bullet, committed by hand included,
-    # must be named in Scope.
+    # is kept as written (d-ah-20261109-190250).
     derived_before = set()
     if registered:
         last = git(root, "log", "-1", "--format=%H", "-F", f"--grep=Admit {path} as ",
@@ -2253,16 +2280,12 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         if commit or sections(before).get("Scope") == MIGRATED_SCOPE:
             derived_before = listed(before)
     if hand_written := listed(original) - derived_before:
-        dropped = sorted(hand_written - {*paths, *map(literal_glob, paths)})
-        if dropped:
-            raise V3Error("Owned paths missing from the derived list: " + ", ".join(dropped)
-                          + "; name each path in Scope")
-    if underived:
+        paths = [*paths, *sorted(hand_written - {*paths, *map(literal_glob, paths)})]
+    if underived and not paths:
         raise underived
     # The default is prepared in memory; only the allocated id is published.
     prepared = execution_header(original, paths=paths)
     spec = read_spec(root, path, {path: prepared})
-    validate_owned_paths(root, spec.owned_paths, ownership_scope(prepared))
     queue = root / QUEUE
     with queue_lock(root):
         before = read_utf8(queue)
@@ -2292,33 +2315,78 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
             # A done or dropped row is terminal (section 3.7); its Spec stays.
             if (parent or prepared != original) and existing["status"] in TERMINAL:
                 raise V3Error(f"{existing['id']} is terminal; returning work needs another spec")
-            if (parent or prepared != original) and existing["id"] in held_rows(
-                    rows, specs, active_contracts(root), replacement_holds(root, rows, specs)):
-                raise V3Error(f"{existing['id']} has an open lane or is carried by one; close it before readmission")
+            # The owner's /adopt is the word for closing the lane that holds
+            # the row: the readmission closes it, then a fresh lane opens from
+            # main on the readmitted Spec. The lane is closed, not extended.
+            holding = holding_lanes(rows, specs, active_contracts(root),
+                                    replacement_holds(root, rows, specs), existing["id"])
+            closing = holding if parent or prepared != original else []
+            for lane in closing:
+                close_for_readmission(root, lane["lane"], check=True)
+            records, withdrawn, reopened = input_records(root), [], False
+            if closing:
+                # Only the readmission that closes a lane withdraws a LANDING request.
+                names = ", ".join(lane["lane"] for lane in closing)
+                for item in records:
+                    if (item.get("status") == "pending" and item.get("type") == "LANDING"
+                            and existing["id"] in item.get("rows", [])):
+                        item.update(status="withdrawn", closed_at=datetime.now().astimezone().isoformat(),
+                                    withdrawn=f"readmission of {path} as {existing['id']} closed lane "
+                                              f"{names}: " + " ".join(why.split()))
+                        withdrawn.append(item)
+                # withdraw-input's rule, unchanged, for every row the requests name.
+                reopened = reopen_unwaited(rows, records, withdrawn)
+                # An IRREVERSIBLE or RECURRENCE request only the owner closes still holds it.
+                waited = {i for r in records if r.get("status") == "pending"
+                          and r.get("type") in INPUT_TYPES for i in r.get("rows", [])}
+                if existing["id"] not in waited and (existing["status"] != "open" or "hold" in existing):
+                    existing.update(status="open", reason="")
+                    existing.pop("hold", None)
+                    reopened = True
             committed = git(root, "show", f"HEAD:{path}", check=False)
             previous_parent = (next_step_of(committed.stdout.decode())
                                if not committed.returncode else None)
             linking = parent is not None and (parent not in existing["depends_on"]
                                               or parent != previous_parent)
-            if prepared != original or linking:
+            if prepared != original or linking or reopened or closing:
                 # Section 2.6: the reason for the re-derivation is recorded.
                 note = (f"Linked as Next step of {parent} on readmission: " if linking
                         else "Owned paths re-derived on readmission: ") + " ".join(why.split())
-                text = add_note(prepared, note)
+                text = add_note(prepared, note) if prepared != original or linking else original
                 if linking and parent not in existing["depends_on"]:
                     existing["depends_on"].append(parent)
                 validate_rows(root, rows, {path: text})
+                if linking or reopened:
+                    check_receipt(queue, before)
+                inputs = root / INPUTS
+                previous = inputs.read_bytes() if withdrawn else b""
+                paths = ([QUEUE] if linking or reopened else []) + ([INPUTS] if withdrawn else []) + [path]
+                closed = []
                 try:
+                    # The lane is closed, then the readmission written (the
+                    # Spec's order): a close refused here writes nothing else.
+                    for lane in closing:
+                        close_for_readmission(root, lane["lane"], check=False)
+                        closed.append(lane["lane"])
                     atomic_write(root / path, text)
-                    if linking:
+                    if withdrawn:
+                        atomic_write(inputs, "".join(json.dumps(r, ensure_ascii=False) + "\n"
+                                                     for r in records))
+                    if linking or reopened:
                         publish(root, queue, before, rows)
                     # Dispatch reads the committed Spec (section 4.1 step 5).
-                    commit_paths(root, [QUEUE, path] if linking else [path],
-                                 f"Readmit {existing['id']}: {why}")
+                    commit_paths(root, paths, f"Readmit {existing['id']}: {why}")
                 except BaseException:
                     atomic_write(root / path, original)
-                    if linking:
+                    if withdrawn:
+                        atomic_write(inputs, previous)
+                    if linking or reopened:
                         atomic_write(queue, before)
+                    if closed:
+                        print(f"todo_v3: lane {', '.join(closed)} is closed "
+                              "but the readmission is not written; rerun the same admit to write the Spec, "
+                              "and withdraw-input withdraws a LANDING request still pending",
+                              file=sys.stderr)
                     raise
             return existing
         # Readmission only re-derives; a new row needs the owner's adoption.
@@ -2364,13 +2432,15 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         directory.mkdir(parents=True, exist_ok=True)
         digest = hashlib.sha256(spec.text.encode()).hexdigest()
         clean = lambda s: " ".join(s.splitlines())
-        body = (f"- question: Which implementation specification did the owner adopt?\n"
+        # actor is who reached the adoption (governance-decisions.md); a
+        # controller-generated Spec is adopted under the owner's standing words.
+        body = (f"- question: Which implementation specification did the {actor} adopt?\n"
                 f"- choice: Adopt {path} as the implementation authority; SHA-256 {digest}.\n"
                 f"- rejected:\n  - UNKNOWN: no rejected alternative was supplied.\n"
-                f"- unknown-then: UNKNOWN: no further uncertainty was supplied with the owner's adoption.\n"
+                f"- unknown-then: UNKNOWN: no further uncertainty was supplied with the {actor}'s adoption.\n"
                 f"- retrigger: The owner changes the adopted purpose or requirements.\n"
                 f"- confirmation: `python3 scripts/todo_v3.py validate`\n"
-                f"- provenance: date={datetime.now():%Y-%m-%d}; actor=owner; model={clean(model)}; "
+                f"- provenance: date={datetime.now():%Y-%m-%d}; actor={actor}; model={clean(model)}; "
                 f"basis={clean(owner_words)}; note={clean(why)}; kind=spec\n")
         # The ledger's own namespace, as new_decision reads it, never a fixed one.
         prefix = new_decision.infer_prefix(directory, "d")
@@ -2491,11 +2561,11 @@ def staged_issues(queue: Path, view) -> list[str]:
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(add_help=False)
     subs = parser.add_subparsers(dest="mode", required=True)
     for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "release", "after", "drop", "idea", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
                  "acceptance-missing"):
-        sub = subs.add_parser(name)
+        sub = subs.add_parser(name, add_help=False)
         sub.add_argument("--root", type=Path, default=Path.cwd())
         if name in {"validate", "migrate"}:
             sub.add_argument("--queue", type=Path)
@@ -2509,29 +2579,23 @@ def main(argv=None):
         if name == "drop":
             sub.add_argument("--owner-words", required=True)
         if name == "after":
-            sub.add_argument("--on", required=True, help="row that must be done first")
+            sub.add_argument("--on", required=True)
         if name == "contract":
             sub.add_argument("--lane", required=True)
         if name == "admit":
-            sub.add_argument("--spec", help="default: the Spec the --investigation recorded")
-            sub.add_argument("--investigation", metavar="NAME",
-                             help="completed investigation required for a new Spec unless --hold; readmission is unchanged")
-            sub.add_argument("--hold", action="store_true", help="admit without starting; release --row clears it")
+            sub.add_argument("--spec")
+            sub.add_argument("--investigation", metavar="NAME")
+            sub.add_argument("--hold", action="store_true")
             # Required for a new row; readmission re-derives without it.
             sub.add_argument("--owner-words", default="")
-            sub.add_argument("--transcript", type=Path,
-                             help="take the owner words from the latest human /adopt NAME in this transcript")
-            sub.add_argument("--why", default="", help="default: the Spec's title")
+            sub.add_argument("--transcript", type=Path)
+            sub.add_argument("--why", default="")
             sub.add_argument("--model", default="UNKNOWN")
-            sub.add_argument("--after", action="append", default=[], metavar="ROW",
-                             help="row that must be done first (repeatable; new admissions only)")
-            sub.add_argument("--row", dest="idea_row", metavar="ID",
-                             help="the idea row this adopted Spec opens in place; needs --investigation")
+            sub.add_argument("--after", action="append", default=[], metavar="ROW")
+            sub.add_argument("--row", dest="idea_row", metavar="ID")
         if name == "idea":
-            sub.add_argument("--transcript", type=Path, required=True,
-                             help="the current session transcript; the words come only from its human messages")
-            sub.add_argument("--owner-words",
-                             help="verbatim words from one human message; default: the latest human message whole")
+            sub.add_argument("--transcript", type=Path, required=True)
+            sub.add_argument("--owner-words")
             sub.add_argument("--p", type=int, choices=(1, 2, 3), default=2)
         if name == "reconcile":
             sub.add_argument("--outcome", choices=("DONE", "REMAINDER", "CONSOLIDATE", "CONTINUE"), required=True)
@@ -2563,7 +2627,6 @@ def main(argv=None):
                     row = next((r for r in rows if r["spec"] == args.spec), None)
                     check_next_step(parent, rows, row["id"] if row else None)
                     check_replaces(replacement, rows, row["id"] if row else None)
-                validate_owned_paths(root, spec.owned_paths, ownership_scope(spec.text))
                 print(f"SPEC-OK {args.spec}")
             else:
                 queue = args.queue.resolve() if args.queue else root / QUEUE

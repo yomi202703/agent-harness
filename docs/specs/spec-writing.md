@@ -18,9 +18,9 @@ derives Owned paths from those names and their direct tracked referrers;
 `scripts/todo_v3.py admit` writes that list into the spec. Do not supply a
 hand-written ownership list. A spec names no test case: no Acceptance
 section, test runner, test file or test name. Every lane is judged by the
-repository's common check, `python3 scripts/check.py`, and
-`scripts/check_spec_tests.py` makes `investigate` and `admit` refuse a spec
-that names a test (d-ah-20261108-054540). Non-goals is included only
+repository's common check, `python3 scripts/check.py`
+(d-ah-20261108-054540). No script looks for test names in a spec; the rule
+is kept by the spec's writer. Non-goals is included only
 when a particular exclusion needs stating. New specs omit Agent discretion;
 existing specs containing either optional section remain valid.
 
@@ -86,6 +86,10 @@ match unless the exact path is such a creation declaration.
 Ownership is supplied in full before a lane opens. If a worker still needs an
 outside path, report it to the controller; correct the hand-off, rerun `admit`
 on the corrected spec to rewrite its Owned paths, and open a new lane. Do not extend the open lane's contract (d-ah-20261019-030409).
+A readmission that rewrites a Spec whose row an open lane holds closes that lane
+itself, on the owner's `/adopt`: its unlanded commits and uncommitted changes are
+discarded, a pending LANDING request naming the row is withdrawn, and the
+controller opens a fresh lane from main (`docs/specs/todo-v3.md` section 5.4).
 
 ## Owned paths
 

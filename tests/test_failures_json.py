@@ -85,13 +85,31 @@ def trial(repo):
     return run(repo, sys.executable, str(ROOT / "scripts/try_failure.py"), ID)
 
 
+# A stop trial replays the failing Claude Code operation at tried.before
+# through the hooks that commit declares (failure-auto-resolve Finished 8).
+OPERATION = json.dumps(dict(hook_event_name="PreToolUse", tool_name="Bash", tool_input=dict(command="danger")))
+
+
+def hook_config(repo, hooks="version = 1\n"):
+    """The hook declarations tried.before is replayed through, and what renders them."""
+    (repo / "harness/config").mkdir(parents=True, exist_ok=True)
+    (repo / "harness/machines").mkdir(parents=True, exist_ok=True)
+    (repo / "harness/config/hooks.toml").write_text(hooks)
+    (repo / "harness/config/surfaces.toml").write_text(
+        'version = 1\n[surfaces.claude]\nevents = ["PreToolUse"]\n[surfaces.codex]\nevents = []\n')
+    (repo / "harness/machines/default.toml").write_text('version = 1\npython = "python3"\n')
+    return commit(repo)
+
+
 def stop(repo, output=None, code=2):
+    before = hook_config(repo)
     (repo / "hook.py").write_text(
         "import sys\noperation = sys.stdin.read()\n"
-        f"if operation == 'danger':\n    print({(output or marker())!r})\n    sys.exit({code})\n")
+        f"if operation == {OPERATION!r}:\n    print({(output or marker())!r})\n    sys.exit({code})\n")
     sha = commit(repo)
     r = record()
-    r.update(check="hook.py", tried=dict(kind="stop", command=["python3", "hook.py"], input="danger", commit=sha))
+    r.update(check="hook.py", tried=dict(kind="stop", command=["python3", "hook.py"], input=OPERATION, commit=sha,
+                                         before=before))
     write(repo, r)
     return r
 
@@ -117,7 +135,7 @@ def test_stop_uses_stdin_and_marker_not_exit_code(repo, code):
     assert p.returncode == 0, p.stderr
     r = read(repo)[0]
     assert r["status"] == "enforced"
-    assert r["prevented"] == dict(exit_code=code, output=marker() + "\n")
+    assert r["prevented"] == dict(exit_code=code, output=marker() + "\n", before=[])
     # The runner must never print the proof itself.
     assert marker() not in p.stdout + p.stderr
     assert validate(repo).returncode == 0
@@ -221,7 +239,7 @@ def test_fix_selects_one_collected_item_including_class_and_parameter(repo, node
 def test_staged_handwritten_prevented_requires_successful_retrial(repo):
     r = stop(repo)
     r["tried"]["input"] = "harmless"
-    r.update(status="enforced", prevented=dict(exit_code=0, output=marker() + "\n"))
+    r.update(status="enforced", prevented=dict(exit_code=0, output=marker() + "\n", before=[]))
     write(repo, r)
     git(repo, "add", REL)
     # A valid working copy must not hide a forged staged proof.
@@ -328,11 +346,13 @@ def prepare_filer(repo):
 def test_filing_during_trial_and_two_parallel_filings_keep_every_change(repo):
     prepare_filer(repo)
     ready = repo.parent / "trial-running"
+    before = hook_config(repo)
     (repo / "hook.py").write_text(
-        "import time, sys\nfrom pathlib import Path\nassert sys.stdin.read() == 'danger'\n"
+        f"import time, sys\nfrom pathlib import Path\nassert sys.stdin.read() == {OPERATION!r}\n"
         f"Path({str(ready)!r}).touch()\ntime.sleep(1)\nprint({marker()!r})\n")
     r = record()
-    r.update(check="hook.py", tried=dict(kind="stop", command=["python3", "hook.py"], input="danger", commit=commit(repo)))
+    r.update(check="hook.py", tried=dict(kind="stop", command=["python3", "hook.py"], input=OPERATION,
+                                         commit=commit(repo), before=before))
     write(repo, r)
     with subprocess.Popen([sys.executable, str(ROOT / "scripts/try_failure.py"), ID], cwd=repo,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as p:
@@ -669,3 +689,136 @@ def test_collect_hands_the_hub_json_fields_verbatim(repo, tmp_path):
     assert p.returncode == 0, p.stdout + p.stderr
     fields = json.loads((hub / "docs/failures/collected.jsonl").read_text())["fields"]
     assert (fields["premise"], fields["broke"]) == (r["premise"], r["broke"])
+
+
+# --- failure-auto-resolve (t-ah-20261029-161110) ---
+
+LINKS = "docs/failures/relations.jsonl"
+OTHER = "f-ah-20261103-000002"
+
+
+def link(subject=OTHER, object_=ID, type_="same-failure"):
+    return dict(subject=subject, type=type_, object=object_, provenance="date=2026-11-09; actor=test")
+
+
+def write_links(repo, *links):
+    (repo / LINKS).write_text("".join(json.dumps(x) + "\n" for x in links))
+
+
+@pytest.mark.parametrize("bad", ["absent", "type"])
+def test_links_refuse_an_absent_id_and_any_other_type(repo, bad):
+    write(repo, record(), record(OTHER))
+    write_links(repo, link(subject="f-ah-20261103-000009") if bad == "absent" else link(type_="supersedes"))
+    p = validate(repo)
+    assert p.returncode != 0
+    assert ("absent from" if bad == "absent" else "is not same-failure") in p.stderr, p.stderr
+
+
+@pytest.mark.parametrize("change", ["rewrite", "remove", "append"])
+def test_staged_change_cannot_rewrite_or_remove_a_committed_link(repo, change):
+    third = "f-ah-20261103-000003"
+    write(repo, record(), record(OTHER), record(third))
+    write_links(repo, link())
+    commit(repo)
+    if change == "rewrite":
+        write_links(repo, link(subject=third))
+    elif change == "remove":
+        (repo / LINKS).write_text("")
+    else:
+        write_links(repo, link(), link(subject=third))
+    git(repo, "add", LINKS)
+    p = validate(repo)
+    if change == "append":
+        assert p.returncode == 0, p.stderr
+    else:
+        assert p.returncode != 0 and "committed failure link" in p.stderr, p.stderr
+
+
+def test_one_trial_resolves_every_record_linked_as_the_same_failure(repo):
+    r = stop(repo)
+    write(repo, r, record(OTHER))
+    write_links(repo, link())
+    p = trial(repo)
+    assert p.returncode == 0, p.stderr
+    first, second = read(repo)
+    assert first["status"] == second["status"] == "enforced"
+    assert second["prevented"] == first["prevented"] and second["tried"] == first["tried"]
+    v = validate(repo)
+    assert v.returncode == 0, v.stderr
+    # Without the link, the member's proof names another failure.
+    (repo / LINKS).write_text("")
+    assert validate(repo).returncode != 0
+
+
+HOOKS_TOML = """version = 1
+
+[[hooks]]
+id = "unrelated"
+script = "unrelated.py"
+claude_events = ["PreToolUse"]
+
+[hooks.matchers]
+PreToolUse = "Bash"
+"""
+
+
+@pytest.mark.parametrize("earlier", [0, 2])
+def test_stop_counts_only_when_every_earlier_hook_lets_the_operation_through(repo, earlier):
+    (repo / "unrelated.py").write_text(f"import sys\nsys.stdin.read()\nsys.exit({earlier})\n")
+    before = hook_config(repo, HOOKS_TOML)
+    (repo / "hook.py").write_text(f"import sys\nsys.stdin.read()\nprint({marker()!r})\nsys.exit(2)\n")
+    r = record()
+    r.update(check="hook.py", tried=dict(kind="stop", command=["python3", "hook.py"], input=OPERATION,
+                                         commit=commit(repo), before=before))
+    write(repo, r)
+    p = trial(repo)
+    if earlier == 2:
+        assert p.returncode != 0 and "stopped the operation at tried.before" in p.stderr, p.stderr
+        assert read(repo)[0]["status"] == "recorded"
+    else:
+        assert p.returncode == 0, p.stderr
+        proof = read(repo)[0]["prevented"]
+        assert proof["before"] == [dict(hook="unrelated", exit_code=0, output="")]
+        assert validate(repo).returncode == 0
+
+
+def load_collect():
+    spec = importlib.util.spec_from_file_location("collect", ROOT / "skills/leak-check/scripts/collect.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_candidate_groups_join_links_and_premise_shape_around_a_recorded_record():
+    collect = load_collect()
+    rows = [dict(record("f-ah-20261103-00000%d" % n), premise=p, status=s) for n, p, s in [
+        (1, "the controller keeps running rounds for lane `a` without the session", "enforced"),
+        (2, "the controller keeps running rounds for lane `b` without the session", "recorded"),
+        (3, "a quoted heredoc reaches the shell unchanged", "recorded"),
+        (4, "codex resume runs in the opened directory", "recorded"),
+        (5, "unrelated enforced premise about timeouts", "enforced")]]
+    found = collect.candidate_groups(rows, [link("f-ah-20261103-000003", "f-ah-20261103-000004")])
+    assert found == [["f-ah-20261103-000001", "f-ah-20261103-000002"],
+                     ["f-ah-20261103-000003", "f-ah-20261103-000004"]]
+
+
+def test_controller_starts_one_worker_per_group_and_at_most_two(tmp_path, monkeypatch):
+    sys.path.insert(0, str(ROOT / "harness/farm"))
+    import controller as C
+    root = tmp_path / "hub"
+    (root / "docs/failures").mkdir(parents=True)
+    (root / "docs").joinpath("TODO.jsonl").write_text("")
+    (root / "docs/failures/failures.jsonl").write_text("".join(
+        json.dumps(dict(record("f-ah-20261103-00000%d" % n), premise=w)) + "\n"
+        for n, w in enumerate(["the resume runs in its directory", "a heredoc reaches the shell",
+                               "timeouts stop the probe"], 1)))
+    for c in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x", "--no-verify"]):
+        subprocess.run(["git", *c], cwd=root, check=True)
+    admitted = []
+    monkeypatch.setattr(C.V, "admit", lambda root, path, **kw: admitted.append(path) or dict(id=path))
+    monkeypatch.setattr(C.V, "release", lambda root, identity: None)
+    C.Controller(root).failure_workers()
+    assert admitted == ["docs/specs/failure-group-f-ah-20261103-000001.md",
+                        "docs/specs/failure-group-f-ah-20261103-000002.md"]
+    text = (root / admitted[0]).read_text()
+    assert "`f-ah-20261103-000001`" in text and "`f-ah-20261103-000002`" not in text

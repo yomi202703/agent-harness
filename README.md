@@ -50,7 +50,6 @@ former `docs/` paths.
 python3 scripts/render_harness.py
 python3 scripts/harnessctl.py --machine mac-main doctor --source-only
 python3 scripts/skillctl.py validate --all
-python3 scripts/skillctl.py commands herdr-ops --write
 python3 scripts/harnessctl.py --machine mac-main install --replace --retire-legacy --dry-run
 python3 scripts/harnessctl.py --machine mac-main install --replace --retire-legacy
 python3 scripts/harnessctl.py --machine mac-main audit
@@ -86,11 +85,8 @@ any unexpected change outside managed switches.
 An enabled skill cannot require a disabled skill. Disable its consumers before
 turning off a dependency; no implicit cascade changes another skill's state.
 `harnessctl.py` is the public lifecycle manager. `skillctl.py` exposes
-read-only `inventory`, source `validate`, and `commands NAME --write` to refresh
-generated help in SKILL.md. The herdr-ops, investigate, adopt and explainer skills
-declare their caller entrypoints in `scripts/script_ownership.json` inside each skill.
-Validation rejects stale generated help and obsolete documentation. Its
-physical lifecycle primitives are internal.
+read-only `inventory` and source `validate`. Its physical lifecycle primitives
+are internal.
 
 Skill ownership is built once per operation by `scripts/skill_identity.py`,
 including current/previous sources and discovery paths. `scripts/skill_policy.py`

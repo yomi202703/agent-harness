@@ -113,7 +113,8 @@ not block it.
    observations, no investigator answer, report, claims or `owner_questions`,
    and no earlier round's findings (round 1 answer 3). `BARE_BRIEF` tells it
    to read the Spec at `{spec}` and the repository, and to look for exactly
-   these three things (round 2 answer 4):
+   these four things (round 2 answer 4; `over-built` and the narrowed
+   `design-gap` by the owner, 2026-11-09):
    - `contradiction`: statements of the Spec that disagree with each other;
    - `unworkable`: places where the Spec, done as written, would not work,
      including a statement that is false of the repository or of an outside
@@ -121,8 +122,11 @@ not block it.
      service, a library) is checked in that tool's latest official
      documentation, fetched with WebSearch and WebFetch, and the finding
      cites that page's URL;
-   - `design-gap`: a case, input or failure the design needs to settle and
-     the Spec leaves open.
+   - `design-gap`: a case the ordinary path always reaches that the Spec
+     leaves open; a rare case, input or failure left open is not a gap;
+   - `over-built`: the Spec settles exceptional cases, special handling or
+     implementation detail that the owner's words do not ask for, or splits
+     by case where one general rule would do.
    It also tells it to modify no file and to return only the JSON answer of
    item 3. It runs `claude -p` with the same model, isolation options
    (`--safe-mode`, `--output-format json`, `--setting-sources ""`,
@@ -139,7 +143,7 @@ not block it.
 3. **Its answer.** `BARE_SCHEMA` is `{"findings": [FINDING, ...]}` with no
    other key; an empty `findings` list means it found nothing. Each FINDING
    is `{"kind", "finding", "spec", "sources"}` and nothing else: `kind` is
-   `contradiction`, `unworkable` or `design-gap`; `finding` is text; `spec`
+   `contradiction`, `unworkable`, `design-gap` or `over-built`; `finding` is text; `spec`
    is a file citation `{"path","line","text"}` of the Spec passage it
    concerns; `sources` is a list whose items are either a file citation
    `{"path","line","text"}` or a web citation `{"url","quote"}` (an `http` or
@@ -248,7 +252,7 @@ not block it.
      afterwards; after a round with a question, no second call runs and
      `bare` is `{"state": "skipped"}`;
    - its standard input equals `bare-brief.md` and `BARE_BRIEF` with `{spec}`
-     replaced, names the three kinds and the official-documentation rule,
+     replaced, names the four kinds and the official-documentation rule,
      and holds none of the round's owner words, observations, claims,
      `owner_questions` or report text;
    - a failed investigator part starts no bare check and leaves no `bare`

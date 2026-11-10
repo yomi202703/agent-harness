@@ -29,6 +29,7 @@ Usage, from anywhere inside a repository that keeps a unit-form ledger:
     python3 scripts/new_decision.py unit < body.md
     python3 scripts/new_decision.py relation < body.md
     python3 scripts/new_decision.py failure [--observed WHEN] [--run LOCATOR] < body.md
+    python3 scripts/new_decision.py failure-link --subject F1 --object F2 [--actor WHO]
 
 The body on stdin is the field list without the title line and without the
 `id` field; both are written from the allocated id. A failure record lives in
@@ -43,6 +44,10 @@ record appended to `failures.jsonl` it is followed by ` id <record id>`.
 When failures.jsonl exists, failure filing appends one recorded object under
 the shared failure lock instead of creating markdown. Other repositories keep
 the markdown writer.
+
+`failure-link` appends one "same failure as" link between two records of
+failures.jsonl to `docs/failures/relations.jsonl`, under the same lock; it
+reads no body, and its provenance carries the date, actor and git locator.
 
 Nothing about the ledger is assumed. The decisions root is found by walking
 up from the working directory, because repos put it in different places
@@ -341,7 +346,7 @@ def with_captured(body: str, observed: str, locator: str, run: str | None) -> st
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=sorted(KINDS), help="what to write")
+    parser.add_argument("kind", choices=sorted([*KINDS, "failure-link"]), help="what to write")
     parser.add_argument("--observed", default=None,
                         help="failure only: when reality contradicted the premise "
                              "(default: today), which is not the filing time the id carries")
@@ -361,7 +366,28 @@ def main(argv: list[str] | None = None) -> int:
         help="namespace prefix such as d-ah- "
         "(default: read off the ids already in the directory)",
     )
+    parser.add_argument("--subject", help="failure-link only: the record joining a group")
+    parser.add_argument("--object", dest="object_", help="failure-link only: a record of that group")
+    parser.add_argument("--actor", default="UNKNOWN", help="failure-link only: who decided the link")
     args = parser.parse_args(argv)
+
+    if args.kind == "failure-link":
+        if not args.subject or not args.object_:
+            raise SystemExit("failure-link needs --subject and --object")
+        base = args.root or find_root(Path.cwd())
+        if base is None:
+            raise SystemExit("no decisions root at or above the working directory; pass --root")
+        directory = Path(os.path.normpath(base / "../failures"))
+        if not (directory / failure_checker.JSON_NAME).is_file():
+            raise SystemExit(f"{directory / failure_checker.JSON_NAME} does not exist")
+        provenance = (f"date={datetime.now():%Y-%m-%d}; actor={' '.join(args.actor.split())}; "
+                      f"git={git_locator(Path.cwd())}")
+        try:
+            failure_checker.append_link(directory, args.subject, args.object_, provenance)
+        except ValueError as exc:
+            raise SystemExit(f"failure link refused: {exc}")
+        print(f"{directory / failure_checker.RELATIONS_NAME} {args.subject} same-failure {args.object_}")
+        return 0
 
     root = args.root or find_root(Path.cwd())
     if root is None:

@@ -20,7 +20,6 @@ except (ValueError, AttributeError):
     tool = "this tool"
 reason = C.error_diagnostic("deny_delegation", {
     "code": "delegation_refused", "message": f"{tool} is refused while herdr-ops is in use",
-    "next": "Delegate through spawn.py / deliver.py / wait_any.py so work runs in a visible, resumable pane.",
 })
 json.dump({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
                                   "permissionDecisionReason": reason}}, sys.stdout)

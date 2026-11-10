@@ -341,7 +341,8 @@ Owner が採用した目的・要求は Agent が勝手に変更できない。
 
 The Controller may adjust Acceptance and rerun mechanical ownership derivation
 (`scripts/todo_v3.py admit`) before opening a lane. Owned paths are not selected by hand or added to an
-open lane.
+open lane; a readmission that rewrites a Spec an open lane holds closes that lane
+instead (section 5.4).
 
 変更理由を Execution notes に記録する。
 
@@ -612,8 +613,8 @@ The later Spec's writer adds `## Next step of` at hand-off, naming R in
 backticks. `admit` records R in its `depends_on` and commits the queue and
 Spec together. Readmission to link an existing row needs no new owner words;
 it records R and `--why` in Execution notes. Admission refuses an unknown,
-done or dropped R, self-links, a terminal later row, and a later row with an
-open lane or carried by one. An earlier TODO not yet admitted takes the later
+done or dropped R, self-links and a terminal later row; a later row with an
+open lane or carried by one has that lane closed first (section 5.4). An earlier TODO not yet admitted takes the later
 work from the writer of its Spec; this mechanism refuses that case.
 
 An open row is R's next step when its dependency and Spec section both name
@@ -843,6 +844,19 @@ Worker の通常の成果物は以下とする。
 Owned paths are derived before opening a lane. They do not limit edits: a
 Worker may change any file outside the contract's forbidden paths, and
 conflicts are accepted at the PR (d-ah-20261029-131753).
+
+An open lane's contract is not extended. When `admit` readmits a Spec and
+would rewrite it (its re-derived Owned paths differ, or it has
+`## Next step of`) while the row is held by an open lane, as `held_rows`
+finds it, admit closes that lane itself with `close_lane.py --readmit`; the
+owner's `/adopt` is the word for it. Unlanded commits are abandoned as
+`--abandon` does, kept by hash and subject in `contracts/lanes.jsonl` and the
+close commit; uncommitted changes go with the worktree. A pending LANDING
+request naming the row is withdrawn as `withdraw-input` does. The row becomes
+`open` without `hold`, unless a pending IRREVERSIBLE or RECURRENCE request
+still holds it, and the controller is triggered to open a fresh lane from main.
+A working worker tab, or any other refusal of `close_lane.py` but unlanded
+commits and uncommitted changes, refuses the readmission and writes nothing.
 
 Owner への質問は作成しない。
 

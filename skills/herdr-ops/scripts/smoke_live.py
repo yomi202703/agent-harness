@@ -230,7 +230,7 @@ def write_summary(out: str, summary: dict) -> None:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(prog="smoke_live.py", description=(__doc__ or "").splitlines()[0])
+    parser = argparse.ArgumentParser(prog="smoke_live.py", add_help=False)
     parser.add_argument("--out", required=True)
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--kind", default="claude")

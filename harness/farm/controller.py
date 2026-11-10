@@ -12,7 +12,6 @@ import logging
 import os
 from pathlib import Path
 import re
-import shlex
 import subprocess
 import sys
 import time
@@ -24,6 +23,7 @@ import todo_v3 as V
 sys.path.insert(0, str(HERE.parents[1] / "skills/herdr-ops/scripts"))
 import _common as H
 import _reports as P
+sys.path.insert(0, str(HERE.parents[1] / "skills/leak-check/scripts"))
 
 # integrate.py --check-only: the configured remote's main could not be fetched.
 INTEGRATE_FETCH_FAILED = 8
@@ -60,6 +60,22 @@ RUNTIME = Path("_dev/farm/controller")
 # round.py refuses an infrastructure_hold retry while the outage is still open;
 # the driver retries it on its own after this pause, like a died round.
 INFRASTRUCTURE_PAUSE_S = 60
+# Failure-group workers (docs/specs/failure-auto-resolve.md): one generated
+# Spec and row per candidate same-failure group, at most this many at work.
+FAILURE_SPEC = "docs/specs/failure-group-{}.md"
+FAILURE_SPEC_RE = re.compile(r"docs/specs/failure-group-(f-[a-z][a-z0-9]*-\d{8}-\d{3,})(?:-\d+)?\.md\Z")
+FAILURE_WORKERS = 2
+# Finished 1: only agent-harness's own records, whose namespace is `f-ah-`.
+FAILURE_NAMESPACE = "f-ah-"
+# A listed record's id with the status it had when its worker Spec was
+# written; an id a premise or source merely quotes is not listed.
+FAILURE_LISTED_RE = re.compile(r"^[ \t]*- `(f-[a-z][a-z0-9]*-\d{8}-\d{3,})`(?: \((\w+)\))?", re.M)
+# The owner's standing words under which the controller adopts every
+# failure-group row (Finished 6); the row waits for the owner only at its merge.
+FAILURE_ADOPTION = ("docs/specs/failure-auto-resolve.md Finished 6: A worker is an ordinary lane: "
+                    "its row is admitted, its worktree opened and its rounds run without waiting "
+                    "for the owner. 2026-11-09: 「2 mainではなくworkerの方が良い。controllerが失敗ごとに"
+                    "workerを立てる。」「3 私が決めるのはPRのmergeだけ。」")
 # Only the owner's checkout opens lanes and starts workers. A clone or a
 # temporary copy made to rehearse admit or an Acceptance would otherwise open
 # real lanes and real herdr workers (f-ah-20261021-162334, f-ah-20261025-181913).
@@ -147,6 +163,71 @@ def shared(value):
     return value
 
 
+def failure_group_spec(group: list[str], records: dict) -> str:
+    """The generated Spec of one candidate same-failure group's worker."""
+    first = next(i for i in group if records[i]["status"] == "recorded")
+
+    def quoted(text):
+        return " ".join(text.split())
+    listing = "\n".join(
+        f"  - `{i}` ({records[i]['status']}): " + quoted(records[i]["premise"])
+        + "\n    Source: " + quoted(records[i]["source"]) for i in group)
+    hook = f"harness/hooks/{first.replace('-', '_')}.py"
+    return f"""# Resolve failure group {first}
+
+## Scope
+
+### The owner's words (verbatim)
+
+- 2026-11-09, quoted in `docs/specs/failure-auto-resolve.md`: 「1 全部対象。ただし先に過去の失敗と同じものかをチェックする段階を通す。2 mainではなくworkerの方が良い。controllerが失敗ごとにworkerを立てる。」
+- 2026-11-09, quoted there too: 「4 そのまとまりに入れて直し直す。statusはrecordedに戻す。私には報告だけ。」「4 まとまりで1つの確かめと試しで足りる。」
+
+### Now
+
+- `harness/farm/controller.py` started this lane for one candidate group
+  that `skills/leak-check/scripts/collect.py groups` formed from the records'
+  premise shape in `docs/failures/failures.jsonl` and the links in
+  `docs/failures/relations.jsonl`:
+
+{listing}
+
+- Where the work lands: a `stop` check is a hook declared in
+  `harness/config/hooks.toml`; when no existing hook fits, the worker may
+  create `{hook}` for it. A `fix` is made in the files the listed records
+  name as their source, and its check beside the code it changes.
+
+### Finished
+
+1. The worker decides which listed records are the same failure. Each
+   decision is one link appended with
+   `python3 scripts/new_decision.py failure-link --subject <id> --object <id> --actor <lane>`;
+   when no link exists yet, `docs/failures/relations.jsonl` will be created
+   by the first one;
+   a listed record judged a different failure gets no link and is not
+   changed here, and the report names it.
+2. When a listed `enforced` record is the same failure and that failure
+   reproduces, it joins the group: it is set back to `recorded` and its
+   `prevented` is removed in `docs/failures/failures.jsonl`, and the group is
+   fixed again. The report and Execution notes name each such record as
+   reopened; this is told to the owner, not asked.
+3. In this order: check that the failure reproduces, analyse the cause, write
+   the check, see it fail, fix, see it pass.
+4. The group is resolved by one check and one trial: one record of the group
+   carries `check` and `tried` (`stop` with its earlier commit, or `fix`), and
+   `python3 scripts/try_failure.py <id>` run once makes every record of the
+   group `enforced`. `python3 scripts/check_failure_records.py` passes. The
+   cause and the fix are not written into any failure record.
+5. A failure that does not reproduce and whose condition is not known stays
+   `recorded`: the worker appends
+   `blocked: [key=not-reproduced] <ids>: <what was tried>` to its status file,
+   which escalates it to the owner. No network check or link to other
+   metadata is added.
+
+## Execution notes
+
+""", first
+
+
 def recorded_answer(stdout):
     """An unconfirmed delivery whose answer record exists still answers the question."""
     try:
@@ -185,6 +266,8 @@ class Controller:
     def __init__(self, root: Path):
         self.root = root
         self.directory = root / RUNTIME
+        # Rows this pass sent to work (pass_once); failure_workers counts them.
+        self.resumed = set()
         self.fetch_stops = set()  # lanes this process stopped on a failed fetch
 
     def registry(self):
@@ -261,15 +344,6 @@ class Controller:
                 raise
         return item
 
-    def start_check(self, row):
-        """Every row is judged by the common check (d-ah-20261108-054540);
-        a row starts only when its Spec reads and that check is at HEAD."""
-        acceptance = V.acceptance_command(self.root, row)
-        script = shlex.split(acceptance)[1]
-        if V.git(self.root, "cat-file", "-e", f"HEAD:{script}", check=False).returncode:
-            return dict(reason="missing-path", detail=dict(spec=row["spec"], acceptance=acceptance, missing=script))
-        return None
-
     def lane_name(self, row, used):
         stem = row["id"].rsplit("-", 1)[-1]
         number = 1
@@ -289,13 +363,9 @@ class Controller:
         for row in V.ready_rows(view.root):
             if not session_matches(row):
                 continue
-            failure = view.start_check(row)
-            if failure:
-                escalate.append(dict(row=row["id"], **failure))
-            else:
-                lane = self.lane_name(row, used)
-                used.add(lane)
-                start.append(dict(row=row["id"], lane=lane))
+            lane = self.lane_name(row, used)
+            used.add(lane)
+            start.append(dict(row=row["id"], lane=lane))
         return dict(start=start, escalate=escalate,
                     lanes=[dict(lane=l, state=s["state"]) for l, s in files],
                     unmanaged=[r["lane"] for r in registry
@@ -377,8 +447,136 @@ class Controller:
         with lock(self.directory / f"{lane}.lock") as free:
             return free
 
+    def resolved_since(self, spec, ids, by_id):
+        """Whether any of ids is enforced now or was made enforced in a commit
+        after spec was added, so a group set back to recorded is reopened."""
+        if any(by_id.get(i, {}).get("status") == "enforced" for i in ids):
+            return True
+        added = V.git(self.root, "log", "-1", "--diff-filter=A", "--format=%H", "--", spec, check=False)
+        start = added.stdout.decode().strip()
+        if not ids or added.returncode or not start:
+            return False
+        diff = V.git(self.root, "log", "-p", "-U0", "--format=", f"{start}..HEAD", "--",
+                     "docs/failures/failures.jsonl", check=False)
+        for line in diff.stdout.decode(errors="replace").splitlines():
+            if not line.startswith("+{"):
+                continue
+            try:
+                record = json.loads(line[1:])
+            except ValueError:
+                continue
+            if isinstance(record, dict) and record.get("id") in ids and record.get("status") == "enforced":
+                return True
+        return False
+
+    def escalate_once(self, condition, decision, evidence):
+        """A failure-worker refusal the owner has seen, answered or not, is not
+        asked again on every later pass while it recurs unchanged."""
+        if any(i.get("type") == "ESCALATION" and i.get("evidence") == shared(evidence)
+               for i in V.input_records(self.root)):
+            return False
+        self.escalate("", "", condition, decision, evidence)
+        return True
+
+    def failure_workers(self):
+        """Finished 5: one worker row per candidate same-failure group on
+        every run, with at most FAILURE_WORKERS groups at work."""
+        if not (self.root / "docs/failures/failures.jsonl").is_file():
+            return
+        import collect
+        records, links = collect.hub_records(self.root)
+        # Another repository's records are not handled (Finished 1).
+        if not any(r["id"].startswith(FAILURE_NAMESPACE) for r in records):
+            return
+        by_id = {r["id"]: r for r in records}
+        rows = V.rows_from(V.read_utf8(self.root / V.QUEUE))
+        at_work, covered = set(), set()
+        busy = 0
+        for row in rows:
+            if not FAILURE_SPEC_RE.fullmatch(row.get("spec") or ""):
+                continue
+            blob = V.git(self.root, "show", f"HEAD:{row['spec']}", check=False)
+            # Only the generated listing names records; Execution notes may
+            # name others the worker judged a different failure.
+            listing = blob.stdout.decode().partition("\n## Execution notes")[0]
+            listed = FAILURE_LISTED_RE.findall(listing) if blob.returncode == 0 else []
+            named = {i for i, _ in listed}
+            if row["status"] not in V.TERMINAL:
+                if row.get("hold"):
+                    # An earlier pass admitted it but its release failed.
+                    V.release(self.root, row["id"])
+                # A worker parked on the owner (its LANDING merge or an
+                # escalation) is not being worked on, but its records stay
+                # its own (Finished 5, 6, 9); pass_once keeps it parked while
+                # two others are at work (slot_taken).
+                # A parked worker this pass sent back to work takes a slot
+                # before its driver reopens the row.
+                busy += row["status"] == "open" or row["id"] in self.resumed
+                at_work |= named
+            elif not self.resolved_since(row["spec"], {i for i, was in listed if was != "enforced"}, by_id):
+                # A finished worker that resolved nothing is not restarted;
+                # one that resolved part of its group judged the rest a
+                # different failure, which gets a worker of its own (Finished 1, 2, 5).
+                # A member already enforced when the Spec was written is no
+                # resolution of this worker's.
+                covered |= named
+        # A refused group whose question still waits on the owner is not tried again.
+        asked = {i["evidence"]["group"] for i in V.input_records(self.root)
+                 if i.get("type") == "ESCALATION" and i.get("status") == "pending"
+                 and isinstance(i.get("evidence"), dict) and "group" in i["evidence"]}
+        for group in collect.candidate_groups(records, links):
+            if busy >= FAILURE_WORKERS:
+                return
+            targets = {i for i in group if by_id[i]["status"] == "recorded"}
+            # One failure is never worked on by two fixes at once.
+            if targets & (at_work | asked) or targets <= covered:
+                continue
+            text, first = failure_group_spec(group, by_id)
+            path, n = FAILURE_SPEC.format(first), 1
+            while (self.root / path).exists():
+                n += 1
+                path = FAILURE_SPEC.format(f"{first}-{n}")
+            V.atomic_write(self.root / path, text)
+            try:
+                row = V.admit(self.root, path, owner_words=FAILURE_ADOPTION, actor="controller",
+                              why=f"Resolve failure group {first}", hold=True)
+            except (V.V3Error, OSError, ValueError) as exc:
+                # A refused group must not keep the later groups from starting.
+                (self.root / path).unlink(missing_ok=True)
+                logging.exception("failure group %s not admitted", first)
+                # A new question to the owner takes one of the two slots, so
+                # one pass asks about at most two refused groups.
+                busy += self.escalate_once(["failure-workers", first, str(exc)], str(exc),
+                                           {"refusal": str(exc), "group": first})
+                continue
+            except BaseException:
+                (self.root / path).unlink(missing_ok=True)
+                raise
+            V.release(self.root, row["id"])
+            logging.info("failure group %s admitted as %s", first, row["id"])
+            busy += 1
+            at_work |= set(group)
+            covered |= set(group)
+
+    def slot_taken(self, identity):
+        """Whether a failure worker parked off the two slots (its row not
+        open) must stay parked because two other workers are at work
+        (Finished 5)."""
+        if not identity or not (self.root / V.QUEUE).is_file():
+            return False
+        rows = V.rows_from(V.read_utf8(self.root / V.QUEUE))
+        row = next((r for r in rows if r["id"] == identity), {})
+        if row.get("status") == "open" or not FAILURE_SPEC_RE.fullmatch(row.get("spec") or ""):
+            return False
+        # A worker this pass already sent back takes a slot before its driver
+        # reopens the row.
+        return sum((r["status"] == "open" or r["id"] in self.resumed)
+                   and bool(FAILURE_SPEC_RE.fullmatch(r.get("spec") or ""))
+                   for r in rows) >= FAILURE_WORKERS
+
     def pass_once(self, skip=()):
         registry = {r["lane"]: r for r in self.registry()}
+        self.resumed = set()
         for lane, state in self.files():
             if state["state"] == "closed":
                 continue
@@ -387,16 +585,25 @@ class Controller:
             if registry.get(lane, {}).get("closed_at"):
                 state["state"] = "closed"
                 self.save(lane, state)
+            elif state["state"] == "waiting" and self.slot_taken(state.get("row")):
+                continue
             elif state["state"] == "starting":
                 if session_matches(self.queue_row(state["row"])):
                     self.starting(lane, state)
             elif state["state"] == "landing":
                 with lock(self.directory / f"{lane}.lock") as free:
-                    sent_back = free and not self.finished(lane) and self.recheck(lane, state)
+                    # A merged worker is finished even while two others work;
+                    # only sending it back to work waits for a slot.
+                    sent_back = (free and not self.finished(lane) and not self.slot_taken(state.get("row"))
+                                 and self.recheck(lane, state))
                 if sent_back:
+                    self.resumed.add(state["row"])
                     detach(self.root, "drive", lane)
             elif self.actionable(state) and self.idle(lane):
+                self.resumed.add(state.get("row"))
                 detach(self.root, "drive", lane)
+        # New failure-group workers are paused until the records are sorted
+        # by whether removing a mechanism removes the failure (d-ah-20261109-183525).
         seen = set()
         while True:
             row = next((r for r in V.ready_rows(self.root)
@@ -404,11 +611,6 @@ class Controller:
             if row is None:
                 break
             seen.add(row["id"])
-            failure = self.start_check(row)
-            if failure:
-                self.escalate(row["id"], "", [failure["reason"], failure["detail"].get("missing", "")],
-                              failure["reason"], failure["detail"])
-                continue
             used = self.used_lanes()
             lane = self.lane_name(row, used)
             state = dict(state="starting", row=row["id"])
@@ -517,13 +719,8 @@ class Controller:
             recipient = "session" if match and match[1].startswith("outside-owned") else "owner"
             condition = ["question", question.get("question_key", ""), text]
             resume_kind = "blocked" if record.get("stop_state") == "blocked" else 12
-        elif record and code == 14:
-            text = "left_behind: the session must change the approach"
-            evidence["left_behind_items"] = record.get("left_behind_items", [])
-            condition = ["left_behind", evidence["left_behind_items"]]
-            resume_kind = 14
         elif record and record.get("error", {}).get("code") == "reboot_recovery":
-            text = record["error"]["message"] + "; " + record["error"]["next"]
+            text = record["error"]["message"]
             condition = ["reboot-recovery", record["round"]]
             resume_kind = "reboot"
         else:
@@ -691,21 +888,6 @@ class Controller:
                 # judges and requests landing again.
                 self.withdraw_landing(state, f"Terminal stop answered in {item['id']}; the next round judges again.")
                 flags = []
-            elif kind == 14:
-                if (self.directory / "answers" / f"{item['id']}.owner").exists():
-                    # The owner's own words change the approach for every
-                    # left_behind item; round.py marks them as the owner's.
-                    record = self.history(state)[-1]
-                    items = record.get("left_behind_items") or item.get("evidence", {}).get("left_behind_items", [])
-                    brief = self.directory / "answers" / f"{item['id']}.brief.json"
-                    V.atomic_write(brief, json.dumps(
-                        [{"item_id": i["id"], "owner_words": self.words(item)} for i in items],
-                        ensure_ascii=False) + "\n")
-                else:
-                    brief = Path(self.words(item)).expanduser()
-                    if not brief.is_absolute():
-                        brief = self.root / brief
-                flags = ["--approach-brief", str(brief)]
             else:
                 # Any other answered stop resumes with a plain pass.
                 flags = []
@@ -725,18 +907,12 @@ class Controller:
             last = history[-1] if history else None
             inflight = state.get("inflight")
             if last and "exit_code" not in last:
-                # A lost resume or approach invocation is a lost controller,
+                # A lost resume invocation is a lost controller,
                 # too. round.py normalizes it before applying its retry budget.
                 flags = ["--retry"]
             recovered = (inflight and last and last["round"] == inflight["number"]
                          and isinstance(last.get("exit_code"), int)
                          and hashlib.sha256(json.dumps(last, sort_keys=True).encode()).hexdigest() != inflight["before"])
-            if (advance_terminal and not recovered and last and last.get("stop_state") == "terminal"
-                    and (last.get("escalation") or last.get("left_behind") is True and "open_items" not in last)):
-                # A left_behind judged before the terminal stop still needs
-                # an approach brief; round.py refuses a plain next round.
-                self.waiting(lane, state, 14, last, Path(state["round_dir"]) / f"round-{last['round']}.json", {})
-                return
             # Recover a driver that disappeared after round.py persisted its outcome.
             if not recovered and not advance_terminal and not flags and last and last.get("stage") != "complete":
                 if (last.get("stop_state") == "died" and last.get("retry_count", 0) == 0
@@ -752,14 +928,11 @@ class Controller:
                     self.waiting(lane, state, last["exit_code"], last,
                                  Path(state["round_dir"]) / f"round-{last['round']}.json", {})
                     return
-            if not recovered and not advance_terminal and not flags and last and last.get("exit_code") in (0, 14):
-                if last["exit_code"] == 0:
-                    self.landing(lane, state, last, entry)
-                    if state["state"] == "running" and "--rejoin-main" in state.get("flags", []):
-                        flags = state["flags"]  # sent back to rejoin main
-                        continue
-                else:
-                    self.waiting(lane, state, 14, last, Path(state["round_dir"]) / f"round-{last['round']}.json", {})
+            if not recovered and not advance_terminal and not flags and last and last.get("exit_code") == 0:
+                self.landing(lane, state, last, entry)
+                if state["state"] == "running" and "--rejoin-main" in state.get("flags", []):
+                    flags = state["flags"]  # sent back to rejoin main
+                    continue
                 return
             recovery = "--retry" in flags or "--resume" in flags
             number = inflight["number"] if recovered else ((last["round"] if recovery else last["round"] + 1) if last else 1)
@@ -796,30 +969,18 @@ class Controller:
                     record = None
             except (OSError, ValueError):
                 record = None
-            launched, flags = flags, []
+            flags = []
             state["flags"] = []
             state.pop("resume_kind", None)
             advance_terminal = False
             state.pop("inflight", None)
             refusal = stdout.get("error", stdout)
-            if record is None and "--approach-brief" in launched and refusal.get("code") == "round_approach_brief":
-                # The left_behind still awaits a brief, so ask again on a new
-                # item that resumes it when answered.
-                answered = state["input"]
-                refused = self.escalate(
-                    state["row"], lane, ["approach-refused", answered, refusal.get("message", "")],
-                    f"round.py refused the approach brief: {refusal.get('message', '')}",
-                    dict(exit_code=result.returncode, answered=answered, refusal=stdout))
-                state.update(state="waiting", input=refused["id"], resume_kind=14)
-                self.save(lane, state)
-                return
             if record is None:
                 self.waiting(lane, state, result.returncode, None, path, stdout)
                 if last and last.get("stop_state") == "terminal":
                     # The stopped terminal round is still the last record, so
-                    # a refusal before the next one (a failed tab cleanup),
-                    # plain or with an approach brief, resumes the same way
-                    # once answered.
+                    # a refusal before the next one (a failed tab cleanup)
+                    # resumes the same way once answered.
                     state["resume_kind"] = "terminal"
                     self.save(lane, state)
                 return

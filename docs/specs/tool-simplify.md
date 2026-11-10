@@ -281,3 +281,12 @@ This reverses the "command list generated from --help" part of `docs/specs/skill
 - `tests/test_pr_landing.py`
 - `tests/test_skill_lifecycle.py`
 
+
+## Execution notes
+
+Implemented in d06cb776b. Without `refs/heads/investigate/NAME` the snapshot commit is reachable from no ref, so `snapshot` now fetches it by id into an empty clone (`git fetch --upload-pack "git -c uploadpack.allowAnySHA1InWant=true upload-pack"`); a disposable three-round run against a stub `claude` completed every round, carried the Spec forward, wrote no `report.md` and created no ref. herdr-ops `round.py` `refuse` lost its `next` argument (33 calls), stopped-round validation no longer requires `error.next`, and `harness/farm/controller.py` no longer reads it for `reboot_recovery`. The orchestrator hand-off `record["next"]` on a successful exit-14 round result is not an error object and stays. `C.ArgumentParser` keeps its default `--help`, since `pin_check.py`, `outside_check.py` and `review_summary.py` use it; the entrypoints pass `add_help=False`. `scripts/check_skill_policy.py` now expects skillctl's public commands to be `inventory` and `validate` only. Item 9 (deleting the `investigate/*` branches) is the owner's act after landing and was not done here. `python3 scripts/check.py` passed 20/20.
+
+Merged main 03caaab15, which added the bare check (`t-ah-20261107-163346`), into this lane. Its rounds, reruns, automatic next rounds, `bare` status and `# Findings of the bare checks` brief section stay. Its parts that rest on what this row removes go: bare file citations get no source status (`source_matches` is gone), its NEXT text and `wait` description go with `print_next` and help text, an automatic round copies no observations and moves no investigation ref, and `earlier_findings` no longer reads `report.md` for pre-bare rounds. A disposable stub-`claude` run completed four rounds with `next_round` `{"limit": 3}`, and three invalid bare answers ended `bare` `failed`.
+
+Reconciliation ebd5d0c15d5641cfc9df17b97e8d7756cec6d177 t-ah-20261109-040153 DONE: Landed PR #26 for 040153-1 at 3fcdd61274cb6c98c258705f29160f508c05c81f
+

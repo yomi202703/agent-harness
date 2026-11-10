@@ -269,3 +269,20 @@ Derived by `scripts/todo_v3.py admit`.
 
 Owned paths re-derived on readmission: Main agents work each record-only failure through to a resolution
 
+
+Implemented in lane 161110-1 (worker c29c5ac7):
+- Links: `docs/failures/relations.jsonl` (`subject`, `type` = `same-failure`, `object`, `provenance`), written by `scripts/new_decision.py failure-link`; union merge in `.gitattributes`; staged guard compares committed lines as a multiset, so appends anywhere pass.
+- Group proof: one trial's `check`/`tried`/`prevented` are copied to every member; the validator accepts a proof carrying any group member's marker and runs each distinct trial once.
+- `stop` now requires `tried.before`; `prevented.before` lists each declared hook's `hook`, `exit_code`, `output`. "Lets through" follows Claude Code: not exit 2, no deny/block JSON answer, no marker. Hooks are chosen by `hook_event_name`/`tool_name` in `input` and run as `render_harness.render_hooks` renders that commit's hooks.toml (external scripts and arguments included); an `input` naming no event, or a commit whose hooks do not render, refuses the trial. Round 2: the staged `relations.jsonl` is judged against the staged records.
+- Candidates: `collect.py groups` joins links and premise-shape overlap (word Jaccard >= 0.4, backticked spans as one placeholder); on the 325 current records this gives 314 groups, 9 with several records.
+- Controller: `failure_workers()` runs in each pass before ready rows; it writes `docs/specs/failure-group-<id>.md`, admits it with `--hold` and releases it (the owner's adoption words quote this Spec's Finished 6). A group is skipped when a recorded member is named by a non-terminal worker Spec, or when every recorded member was named by a finished worker Spec none of whose records listed there as `recorded` became `enforced`. A finished worker that resolved part of its group judged the rest a different failure, so those records get a new worker (Spec `failure-group-<id>-<n>.md` when the name is taken); one that resolved nothing is not restarted.
+- Round 3: the worker Spec lists each record's premise and source, so the files a source names, `harness/config/hooks.toml` and a new hook `harness/hooks/<id>.py` fall within the worker's Owned paths; a test file or runner named in a record is written `(a test)` there, since a Spec naming one is refused at admission.
+- Round 4: the worker Spec says `relations.jsonl` will be created by the first link, so a worker owns it before any link exists; a refused group is escalated and the later groups still start; only the listing's own lines count as the ids a worker Spec names.
+- Round 5: a worker Spec's ids are read only above its `## Execution notes`, so ids a worker names in its notes are not counted; a non-terminal worker row still held (its release failed after admission) is released on the next pass.
+- Round 7: a finished worker counts as having resolved something when a record it listed as `recorded` is `enforced` now or was made `enforced` in a commit after its Spec was added, so a resolved group set back to `recorded` gets a new worker.
+- Round 9: only `open` worker rows count toward the two at work; a worker waiting on its LANDING merge or blocked on an escalation keeps its records but not a slot. A `tried.before` hooks.toml is rendered by the current renderer; the reference says so.
+- Round 14: a parked worker that pass_once sends back to work counts as at work in the same pass's failure_workers, so its free slot is not also given to a new group.
+- Owner notice for a reopened `enforced` record (Finished 4) goes through the worker's report and Execution notes, which its PR carries; no new notice channel was added.
+
+Reconciliation cbb2e1f600e7ae6ace1d16ffa24985763501ac1d t-ah-20261029-161110 DONE: Landed PR #27 for 161110-1 at eb8bc3592df5837fc49c9e965171b62b16ed7988
+
