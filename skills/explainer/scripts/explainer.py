@@ -142,7 +142,10 @@ def cmd_cms(a, p: Project):
 
 def cmd_import(a, _):
     import importer
-    d = Path(a.project or ".").resolve()
+    try:   # an existing project above the working directory is the default, as for every other command
+        d = find_project(Path(a.project) if a.project else None)
+    except ProjectError:   # no project yet: import starts one here
+        d = Path.cwd().resolve()
     return report(*importer.run(Path(a.source).resolve(), d), ok=f"imported into {d}")
 
 
