@@ -20,6 +20,7 @@ from pathlib import Path
 import select
 import signal
 import shlex
+import resource
 import socket
 import sqlite3
 import struct
@@ -2024,6 +2025,12 @@ def main(argv=None):
             print(f'Supervisor: {error}', file=sys.stderr)
             return 1
     config = json.loads(args.config.read_text()) if args.config else {}
+    # launchd starts a job with a soft limit of 256 open files, which a
+    # reconcile pass exceeds; a shell's start never showed it.
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    wanted = 65536 if hard == resource.RLIM_INFINITY else min(hard, 65536)
+    if soft != resource.RLIM_INFINITY and soft < wanted:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (wanted, hard))
     try:
         engine = Supervisor(directory, settings=config.get('settings'))
     except (OSError, ValueError) as error:
