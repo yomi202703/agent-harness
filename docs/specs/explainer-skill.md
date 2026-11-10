@@ -259,3 +259,6 @@
 - `import` reads an old deck in the `parts/<p>/<page>.yaml` + `build_sources.py` shape without writing to it: its subprocesses run with `-B`, so no bytecode is written. A disposable run against the first project wrote 358 sources and 0 claims, pages and layouts, and listed 2318 items in its import report. The main reasons: the answers' `hl` ids are not model identifiers, and the figure views are defined in Python rather than in the DSL. Resolving these is the per-repository migration listed in Non-goals.
 - Verified in disposable exploration with a demo project, real Structurizr export and a fake judge API. That covered each refusal named in Finished behaviour, including a contradiction stopping `check` and `build`, judgment caching (only the changed sentence is judged again), and the editor's GET/POST with a rebuild. No permanent tests were added.
 - On the owner's answer, the lane was rebased onto main (`24110b712`). The first run had stopped only at `check_leak_wiring.py`, because the installed global hooks had been reinstalled from a newer main. After the rebase, `python3 scripts/todo_v3.py acceptance --row t-ah-20261109-140925` gives `CHECK-SUMMARY 19/19 passed`.
+
+Reconciliation dd25b9b2227692057288eadd30a53879416fc5e9 t-ah-20261109-140925 DONE: Landed PR #55 for 140925-1 at bbb506b16c791c8e075d2957d532d1f09a82c2d1
+
