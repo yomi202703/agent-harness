@@ -6,8 +6,9 @@ start NAME   record the owner's words as an idea row, then cut fix/NAME
 publish      run the common check in that worktree and, only if it passes,
              push the branch and open the PR
 clean NAME   after the PR is merged, mark the idea row done by that PR and
-             remove the worktree and both branches; the owner runs this,
-             since it deletes refs
+             remove the worktree and the local branch; GitHub deletes the
+             merged branch itself (delete_branch_on_merge). The owner runs
+             this, since it deletes refs
 
 The fix itself is committed by the session in the worktree between start and
 publish. Landing stays the owner's: they merge the PR on GitHub.
@@ -77,7 +78,6 @@ def clean(args):
     todo("land", "--row", row, "--pr", pr["url"])
     run("git", "worktree", "remove", str(worktree(args.name)))
     run("git", "branch", "-D", branch)
-    run("git", "push", "-q", "origin", "--delete", branch)
     print(f"removed {branch}")
 
 
