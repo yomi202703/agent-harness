@@ -492,6 +492,7 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     # run, and is only observed again, never submitted twice (d-ah-20261009-190153).
     lifecycle = selected.get("spawn_state") if selected else None
     deferred = lifecycle in ("deferred", "submitted")
+    prior_seq = None
     if deferred:
         prior_status = "idle" if lifecycle == "deferred" else lifecycle
     else:
@@ -503,7 +504,15 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         if prior_status is None:
             error("delivery_unconfirmed", "cannot establish prior agent status; no prompt sent",
                   event=F.TRANSIENT_FAILURE)
+        if prior_status != "working":
+            prior_seq = (prior["json"]["result"].get("agent") or {}).get("state_change_seq")
         restored(prior)
+
+    def moved(observation):
+        """The agent changed state after the prompt: it took the input, even
+        when a fast turn was over before any observation."""
+        seq = (((observation.get("json") or {}).get("result") or {}).get("agent") or {}).get("state_change_seq")
+        return isinstance(prior_seq, int) and isinstance(seq, int) and seq > prior_seq
 
     # A completed pane can stay done throughout a fast new attempt. Snapshot
     # disk evidence before sending, so old report/status files cannot confirm it.
@@ -570,6 +579,8 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
             status = ((waited["json"]["result"].get("agent") or {}).get("agent_status"))
             if status == "working" or (status == "done" and prior_status != "done"):
                 delivered()
+            if moved(waited):
+                delivered("state_change")
         if fresh_evidence():
             delivered("attempt_files")
         # A timeout may miss a fast working -> done transition. Never repeat a
@@ -582,6 +593,8 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         if observed["exit"] == 0:
             if status == "working" or (status == "done" and prior_status != "done"):
                 delivered("agent_get")
+            if moved(observed):
+                delivered("state_change")
             if prior_status == "done":
                 if status is not None and status != "done":
                     delivered("agent_get")
