@@ -1208,6 +1208,11 @@ class Supervisor:
                 if (notice['repository'] == repository and notice['legacy'] and notice['record'].get('status') == 'pending'
                         and notice['record'].get('type') in {'LANDING', 'ESCALATION', 'IRREVERSIBLE', 'RECURRENCE'}):
                     self.delivery(notice, s['key'])
+            # identify just matched the caller to this binding's live runtime pid
+            # and start time, so the instance is open even while herdr is
+            # unreadable or not yet fetched after a restart (items 4, 10, 11).
+            if s.get('liveness') == 'unknown':
+                s['liveness'] = 'open'
             # The backup answered this input, so it is usable again (items 5, 13).
             self.fault('backup', 'unavailable')
             attempt = self.reserve(s['key'], backup_event=event or message['input_id'],
