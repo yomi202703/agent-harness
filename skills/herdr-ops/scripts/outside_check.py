@@ -71,6 +71,9 @@ OPUS_TOOLS = "WebSearch,WebFetch,Read,Glob"
 # dontAsk refuses every path outside it (measured 2026-10-24).
 OPUS_ALLOWED = ("WebSearch", "WebFetch")
 OPUS_DIFF_CONTEXT = 3
+# A directory gaining more files than this in one change holds generated
+# records; the material names it with a count instead of its files.
+BULK_ADDED_FILES = 20
 # GitHub fetch domains remain withheld; other web fetches are allowed.
 OPUS_DISALLOWED = ("Agent", "Task", "Bash", "Edit", "Write", "MultiEdit", "NotebookEdit",
                    "Grep", "Skill", "TodoWrite", "WebFetch(domain:github.com)",
@@ -152,11 +155,19 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
     changed = [p for p in git(worktree, "diff", "-z", "--name-only", "--no-renames", f"{base}..{commit}").split("\0") if p]
     deleted = {p for p in git(worktree, "diff", "-z", "--name-only", "--no-renames", "--diff-filter=D",
                               f"{base}..{commit}").split("\0") if p}
+    added = [p for p in git(worktree, "diff", "-z", "--name-only", "--no-renames", "--diff-filter=A",
+                            f"{base}..{commit}").split("\0") if p]
+    directories = {}
+    for path in added:
+        directories.setdefault(os.path.dirname(path), []).append(path)
+    bulk = {directory: sorted(paths) for directory, paths in directories.items() if len(paths) > BULK_ADDED_FILES}
+    generated = {path for paths in bulk.values() for path in paths}
+    judged = [path for path in changed if path not in generated]
     parts = ["ROW:\n" + json.dumps(matches[0], ensure_ascii=False, indent=1),
              f"AUTHORITY ({authority_path}):\n" + decision]
     if reads:
         parts.append("CHANGED FILES (read their full text at the judged commit in your working directory):\n"
-                     + "\n".join(changed))
+                     + "\n".join(judged))
     # Classify files before collecting a diff: an added large file would
     # otherwise be embedded whole in the shared header of every conversation.
     # A rewrite's diff carries old and new text, so it can outgrow the file.
@@ -164,7 +175,7 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
     # A changed file that is not UTF-8 text still has a diff that must fit;
     # only that diff is checked, and its notice gives the file's stored size.
     changed_text = {path: (body, git(worktree, *diff_args, f":(top,literal){path}"))
-                    for path in changed if path not in deleted
+                    for path in judged if path not in deleted
                     for body in [show(worktree, commit, path)]}
     # omitted: left out of the shared diff; listed: text too large to send
     # whole, while its own diff still fits and stays in the shared diff.
@@ -172,6 +183,11 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
     # Every header section counts in each fit check below, the deleted names too.
     tail = (["DELETED FILES (names only; judge the state after the change):\n" + "\n".join(sorted(deleted))]
             if deleted else []) + list(extra)
+    if bulk:
+        tail.insert(0, "ADDED IN BULK (generated records; their text and diff are not sent; "
+                    + ("read any of them in your working directory" if reads else "request any of them by path")
+                    + "):\n" + "\n".join(f"{directory}/: {len(paths)} files, {paths[0]} to {paths[-1]}"
+                                          for directory, paths in sorted(bulk.items())))
 
     def stored(path):
         body = changed_text[path][0]
@@ -219,7 +235,8 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
         # A moved diff that still cannot fit beside the final header is oversized.
         moved = []
         while True:
-            diff = git(worktree, *diff_args, ".", *(f":(top,literal,exclude){path}" for path in [*omitted, *moved]))
+            diff = git(worktree, *diff_args, ".",
+                       *(f":(top,literal,exclude){path}" for path in [*omitted, *moved, *sorted(generated)]))
             sections = [f"DIFF {base}..{commit}:\n" + diff, *notices()]
             if moved and reads:
                 sections.append("DIFFS NOT IN THE SHARED DIFF (they do not fit together; read these changed files "
