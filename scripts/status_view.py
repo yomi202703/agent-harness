@@ -127,7 +127,9 @@ def commit_times(reader, identities, directory="docs/human-input/items", *, stat
 
     A record id is the local clock time it was written at (`YYYYMMDD-HHMMSS`),
     so no history is read. With `status`, the time is that of the first record
-    of the id's latest run of records in that status (Finished 1, 4).
+    of the id's latest run of records in that status (Finished 1, 4). A
+    migrated record's name holds the migration's second, not when its line was
+    written, so a run that starts with one has no known time.
     """
     if not identities:
         return {}
@@ -146,10 +148,11 @@ def commit_times(reader, identities, directory="docs/human-input/items", *, stat
             found.pop(identity, None)
         elif identity not in found:
             try:
-                found[identity] = datetime.strptime(name[:15], '%Y%m%d-%H%M%S').astimezone().isoformat()
+                found[identity] = (None if len(name) > 15 else
+                                   datetime.strptime(name, '%Y%m%d-%H%M%S').astimezone().isoformat())
             except ValueError:
-                pass
-    return found
+                found[identity] = None
+    return {identity: stamp for identity, stamp in found.items() if stamp}
 
 
 def round_records(reader, directory):
