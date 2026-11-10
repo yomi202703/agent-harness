@@ -369,7 +369,9 @@ def main_moves(root, config, text):
     Judged in the `prepared` state, after git has locked the refs. The current
     value is read here rather than taken from the old value git passes, which is
     all zeroes for `git update-ref` without an old value, `git branch -f` and a
-    creation alike (githooks). A no-op update (`git pack-refs`) moves nothing.
+    creation alike (githooks). `git pack-refs` (and so `git gc`) runs this hook
+    for the removal of main's loose copy once it is packed at the same value;
+    main is not deleted there, so that removal is not judged.
     """
     main = 'refs/heads/' + config['main_branch']
     remote = f"refs/remotes/{config['remote']}/{config['main_branch']}"
@@ -386,8 +388,6 @@ def main_moves(root, config, text):
             if current is not None and old == current and pruned(root, main, current):
                 continue
             raise PolicyError(f"deleting local {config['main_branch']} is refused")
-        if current == new:
-            continue
         tip = git(root, 'rev-parse', '-q', '--verify', remote + '^{commit}', check=False)
         upstream = tip.stdout.decode().strip() if tip.returncode == 0 else None
         if (upstream is not None
