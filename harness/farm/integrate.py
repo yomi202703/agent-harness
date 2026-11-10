@@ -1258,6 +1258,34 @@ def finish_merged(repo, lane, args):
 
 
 
+def choose_outcome(repo, lane, args):
+    """Reconcile an unmerged lane's PR with the controller's outcome.
+
+    The reconciliation is in the record commit, built at the push
+    (local-main-pr-only item 4), so the given outcome is kept in the PR
+    journal and the record commit is rebuilt and pushed with it.
+    """
+    try:
+        config = repo_policy().settings(repo, required=True)
+        path = pr_journal(repo, lane)
+        journal = json.loads(path.read_text())
+        pr = pr_read(repo, config, journal['number'])
+        if pr.get('merged') or pr.get('state') != 'open':
+            print(f"integrate: PR #{journal['number']} for {lane} is no longer open; its record "
+                  f"commit already holds its reconciliation", file=sys.stderr)
+            return EXIT_REFUSED
+        record = json.loads(Path(journal['record']).read_text())
+        chosen = {flag: getattr(args, flag) for flag in ('outcome', 'note', 'target', 'remainder_spec')
+                  if getattr(args, flag, None) is not None}
+        save_pr_journal(path, {**journal, 'outcome': chosen})
+        publish_ready(repo, lane, record)
+    except (ValueError, OSError, KeyError, TypeError) as exc:
+        print(f'integrate: {lane}: the outcome was not published: {exc}', file=sys.stderr)
+        return EXIT_REFUSED
+    print(f"integrate: {lane} PR #{journal['number']} now reconciles {chosen.get('outcome', 'DONE')}")
+    return EXIT_READY
+
+
 def publication_ready(repo, config, head):
     # The exceptional initial publish is the owner's operation. Its proof is
     # Git metadata, not a second policy file and not a standing force exception.
@@ -1449,12 +1477,18 @@ def _publish_ready(repo, lane, record):
     registry = _load('registry')
     entry = registry.find(registry.registry_path(repo), lane)
     contract = _load('contract').load(repo / entry.contract)
-    # The outcome the record commit reconciles: the controller's when given,
-    # otherwise DONE with a note naming the lane and the judged head.
+    path = pr_journal(repo, lane)
+    old = json.loads(path.read_text()) if path.exists() else {}
+    if old.get('lane') != lane:
+        old = {}
+    # The outcome the record commit reconciles: the controller's when given
+    # (`integrate.sh LANE --outcome ...`, kept in the PR journal), otherwise
+    # DONE with a note naming the lane and the judged head.
+    chosen = old.get('outcome') or {}
     outcome = argparse.Namespace(
-        outcome=record.get('outcome') or 'DONE',
-        note=record.get('note') or f'Landed lane {lane} at judged head {head}',
-        target=record.get('target'), remainder_spec=record.get('remainder_spec'))
+        outcome=chosen.get('outcome') or 'DONE',
+        note=chosen.get('note') or f'Landed lane {lane} at judged head {head}',
+        target=chosen.get('target'), remainder_spec=chosen.get('remainder_spec'))
     remote = fetch_main(repo, config)
     pr_head = record_commit(repo, lane, entry, contract, head, remote, outcome)
     combined = build_candidate(repo, lane, remote, pr_head)
@@ -1468,15 +1502,14 @@ def _publish_ready(repo, lane, record):
     if len(prs) > 1:
         raise ValueError('multiple open PRs for the ready lane')
     pr = prs[0] if prs else None
-    path = pr_journal(repo, lane)
-    old = json.loads(path.read_text()) if path.exists() else {}
     # The lease is the PR head this farm last pushed; a branch never pushed
     # must not exist on GitHub yet.
-    lease = old.get('pr_head', old.get('head', '')) if old.get('lane') == lane else ''
+    lease = old.get('pr_head', old.get('head', ''))
     policy.publication_scan(repo, [pr_head])
     git(repo, 'push', f'--force-with-lease=refs/heads/{branch}:{lease}', config['remote'],
         f'{pr_head}:refs/heads/{branch}')
-    save_pr_journal(path, {**old, 'lane': lane, 'pr_head': pr_head, 'judged': head})
+    save_pr_journal(path, {**old, 'lane': lane, 'pr_head': pr_head, 'judged': head,
+                           'record': record.get('paths', {}).get('record')})
     # Recheck the remote branch before attaching a result or opening the PR.
     if git(repo, 'ls-remote', '--exit-code', config['remote'], 'refs/heads/' + branch).split()[0] != pr_head:
         raise ValueError('pushed head differs from the record commit')
@@ -1500,7 +1533,9 @@ def _publish_ready(repo, lane, record):
             time.sleep(delay)
     pr_identity(pr, config, lane, pr_head, pr['number'])
     result = dict(lane=lane, repository=config['repository'], number=pr['number'],
-                  head=pr_head, pr_head=pr_head, judged=head, url=pr['html_url'], stage='ready')
+                  head=pr_head, pr_head=pr_head, judged=head, url=pr['html_url'], stage='ready',
+                  record=record.get('paths', {}).get('record'),
+                  **({'outcome': chosen} if chosen else {}))
     # Retain the merge-attempt journal on an idempotent readiness retry.
     if old.get('head') == pr_head and old.get('number') == result['number']:
         result = {**old, **result}
@@ -1537,7 +1572,9 @@ def main(argv: list[str] | None = None) -> int:
             with integration_lock(repo) as holder:
                 if holder is not None:
                     return EXIT_BUSY
-                result = finish_merged(repo, args.lane, args)
+                given = any(getattr(args, f) is not None
+                            for f in ('outcome', 'note', 'target', 'remainder_spec'))
+                result = (choose_outcome if given else finish_merged)(repo, args.lane, args)
         else:
             result = land(repo, args.lane, args)
         if result == EXIT_READY:
