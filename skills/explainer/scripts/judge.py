@@ -5,7 +5,8 @@ and the other claims it is compared with; a sentence's judgment by a hash of the
 on. Only what changed is judged again. Neither a judgment nor an excerpt is ever shown on a page.
 
 The API is read from ANTHROPIC_BASE_URL (default https://api.anthropic.com) with the key in the environment
-variable explainer.json names (default ANTHROPIC_API_KEY).
+variable explainer.json names (default ANTHROPIC_API_KEY), or with ANTHROPIC_AUTH_TOKEN sent as a Bearer token,
+the Claude SDK convention for an Anthropic-compatible endpoint.
 """
 from __future__ import annotations
 
@@ -136,13 +137,15 @@ def fetch_url(url: str, heading: str) -> str:
 def call(project: Project, system: str, content: str, tool: dict) -> dict:
     cfg = project.judge_config()
     key = os.environ.get(cfg["api_key_env"])
-    if not key:
-        raise ProjectError(f"judgment needs the Claude API key in ${cfg['api_key_env']}")
+    token = os.environ.get("ANTHROPIC_AUTH_TOKEN")
+    if not key and not token:
+        raise ProjectError(f"judgment needs the Claude API key in ${cfg['api_key_env']} or a token in $ANTHROPIC_AUTH_TOKEN")
+    auth = {"authorization": f"Bearer {token}"} if token else {"x-api-key": key}
     base = os.environ.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com").rstrip("/")
     body = {"model": cfg["model"], "max_tokens": cfg["max_tokens"], "system": system, "tools": [tool],
             "tool_choice": {"type": "tool", "name": tool["name"]}, "messages": [{"role": "user", "content": content}]}
     req = urllib.request.Request(f"{base}/v1/messages", data=json.dumps(body).encode(), method="POST",
-                                 headers={"x-api-key": key, "anthropic-version": "2023-06-01",
+                                 headers={**auth, "anthropic-version": "2023-06-01",
                                           "content-type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=120) as r:
