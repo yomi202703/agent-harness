@@ -590,6 +590,22 @@ def test_inbox_registration_written_while_down_is_taken_up_on_recovery(engine):
     assert late['identity'] == 'identity_pending' and late['liveness'] == 'unknown'
     assert not list((engine.directory / 'inbox').glob('*.json'))
 
+def test_inbox_tokened_registration_keeps_the_session_and_leaves_its_launch_incomplete(engine):
+    # Item 1 and item 3: an open_session.py pane's SessionStart written to the
+    # inbox while the Supervisor was down carries its launch token but has no
+    # caller to verify on recovery. The session still registers as
+    # identity_pending; only the join is refused, so the launch stays incomplete.
+    session(engine)
+    token = engine.handle(dict(op='launch', record=dict(name='child')), 12)['token']
+    out = S.submit(dict(op='register', runtime='claude', session_id='late', source='startup',
+                        token=token, event_id='offline-tokened'), engine.directory)
+    assert out['ok'] is False
+    S.Resident(engine, dict(run_roots=[])).read_files()
+    late = engine.s['sessions'].get(S.session_key('claude', 'late'))
+    assert late and late['identity'] == 'identity_pending'
+    assert not engine.s['launches'][token].get('session')
+    assert token in S.audit_sections(engine.s, engine.directory)['incomplete_launches']
+
 def test_parts_receive_usage_before_each_wake_and_never_switch_routes(engine, tmp_path):
     key = session(engine)
     notice(engine, tmp_path, key)

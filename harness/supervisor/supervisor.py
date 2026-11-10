@@ -442,8 +442,6 @@ class Supervisor:
             # The pane shell keeps the exported token: a resume of the session it
             # was joined to is an ordinary registration, not a second join.
             token = None
-        if token and not process:
-            raise ValueError('launch registration awaits a verified runtime binding')
         stamp = message.get('observed_at', self.clock())
         # Ordered against earlier registrations only: a herdr fetch that found
         # the session first never makes its own SessionStart old (item 3).
