@@ -1549,13 +1549,24 @@ def run_acceptance(root: Path, row: dict, *, timeout=600):
 
 
 def landed(root: Path, commit: str) -> str:
-    """The judged head a reconciliation names, which must be this checkout's HEAD.
+    """The commit a reconciliation names.
 
     Reconciliation runs before the merge, in the farm's temporary detached
-    checkout of the judged head, and its records go into the lane's PR
-    (local-main-pr-only item 4); the merge commit does not exist yet.
+    checkout of the judged head, whose HEAD must be that head, and its records
+    go into the lane's PR (local-main-pr-only item 4); the merge commit does
+    not exist yet. A repository with no `.agent-harness.json` lands locally
+    and reconciles on main an integration commit main already holds, so a
+    retry after its own record commits still finds it.
     """
     revision = git(root, "rev-parse", "--verify", f"{commit}^{{commit}}").stdout.decode().strip()
+    branch = git(root, "symbolic-ref", "-q", "HEAD", check=False).stdout.decode().strip()
+    if branch:
+        import repo_policy
+        if (repo_policy.settings(root) or branch != main_ref(root)
+                or git(root, "merge-base", "--is-ancestor", revision, "HEAD", check=False).returncode):
+            raise V3Error("reconciliation requires an integration commit already landed on main "
+                          "of a repository that lands locally")
+        return revision
     head = git(root, "rev-parse", "--verify", "HEAD").stdout.decode().strip()
     if head != revision:
         raise V3Error("reconciliation runs in a checkout whose HEAD is the judged head it names")
