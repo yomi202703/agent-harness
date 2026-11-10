@@ -482,3 +482,14 @@ def test_deliver_confirms_a_done_agent_whose_state_moved_after_the_prompt(monkey
     code, value = invoke(deliver.main, ['--target', 'w', '--text', 'hello'])
     assert code == 0 and value['result']['confirmed_by'] == 'state_change', value
     assert value['result']['prompts'] == 1, 'a moved agent is never prompted twice'
+
+
+def test_cleanup_counts_the_tabs_of_a_closed_workspace_as_gone(monkeypatch, tmp_path):
+    """A workspace herdr no longer has holds no tabs: its ledger's tabs are already gone, not a failure."""
+    entry = worker(tmp_path, 'gone-workspace')
+    path = tmp_path / 'ledger-gone-workspace.json'
+    R.atomic_json(path, {'run_id': entry['run_id'], 'workspace': 'wGone', 'created': [entry]})
+    monkeypatch.setattr(C, 'run_herdr', lambda argv, timeout: {
+        'exit': 1, 'json': {'error': {'code': 'workspace_not_found', 'message': 'workspace wGone not found'}}})
+    code, value = invoke(cleanup.main, ['--created-file', path])
+    assert code == 0 and value['result']['already_gone'] == [entry['tab_id']], value

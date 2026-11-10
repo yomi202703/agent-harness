@@ -54,6 +54,9 @@ def list_tabs(workspace: str | None) -> tuple[dict[str, dict], dict | None]:
     if workspace:
         argv += ["--workspace", workspace]
     call = C.run_herdr(argv, LIST_TIMEOUT_S)
+    if call["exit"] != 0 and C.error_code(call) == "workspace_not_found":
+        # A closed workspace took its tabs with it: they are already gone.
+        return {}, None
     if call["exit"] != 0:
         return {}, call
     tabs = (call["json"].get("result") or {}).get("tabs") or []
