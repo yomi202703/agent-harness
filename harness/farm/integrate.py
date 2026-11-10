@@ -1148,8 +1148,11 @@ def pr_body(repo, lane, entry, contract, record, head, config):
                 # the body check refused it (lanes 223933-1, 202951-1).
                 + ([f'Owner words: verbatim in `{contract.spec}`.']
                    if '「' in spec_text else [])),
+        # GitHub refuses a body over 65536 characters; a long diffstat keeps
+        # its first files and its summary line (lane 004446-1).
         section('Change', [f'Lane `{lane}`; contract `{entry.contract}`; head `{head}`; base `{base}`.',
-                           '', '```', diffstat, '```']),
+                           '', '```', diffstat if len(diffstat) <= 20000 else '\n'.join(
+                               diffstat.splitlines()[:100] + ['...', diffstat.splitlines()[-1]]), '```']),
         section('Verification', [
             f'Reviewer verdict: {record["verdict"]} (review summary: {record.get("review_verdict")}).',
             f'Acceptance at `{head}`: '

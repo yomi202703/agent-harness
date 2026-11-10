@@ -32,6 +32,9 @@ and removes its profile afterwards; run_exec() refuses ISOLATED.
 Under any sandbox, a path outside cwd fails quietly, so a caller keeps the
 run's inputs and outputs inside cwd.
 
+queue_argv_unchecked() and usage_argv_unchecked() are the only builders that
+do not check the version; the Supervisor judges their observed results.
+
 Every refusal and failure is a CodexOpsError whose report() is an ERROR line
 and a NEXT line. Measured facts and their dates are in
 ../reference/codex-manual.md; scripts/remeasure.py re-measures them.
@@ -575,6 +578,18 @@ def queue_argv(thread, message, bin="codex"):
     check_version(bin)
     return [bin, "queue", "--thread", thread, "--message", message]
 
+
+
+def queue_argv_unchecked(thread, message, bin="codex"):
+    """Supervisor queue operation; deliberately does not gate on a build version."""
+    if not thread:
+        raise CodexOpsError("argument", "queue_argv_unchecked needs a thread id")
+    return [bin, "queue", "--thread", thread, "--message", message]
+
+
+def usage_argv_unchecked(bin="codex"):
+    """Supervisor-owned app-server, solely for account/rateLimits/read."""
+    return [bin, "app-server"]
 
 def _subprocess_runner(argv, *, cwd, env, timeout, input):
     proc = subprocess.run(argv, cwd=cwd, env=env, capture_output=True,
