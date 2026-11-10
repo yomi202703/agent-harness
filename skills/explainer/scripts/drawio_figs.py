@@ -3,15 +3,18 @@
 Which parts and lines a figure shows is the view in the Structurizr DSL; the layout gives every part of the view a
 box (x, y, w, h), optionally routes its lines, and adds boxes. A fact box names one claim and shows its checked `short` or
 `says` (a hypothesis marked 仮説); a free box and the caption carry a short label with no digit and no proper noun. A part is drawn
-by its name and a line without a label: no DSL description reaches a figure. A part with children in the view, or
-tagged `b:<tone>`, is drawn as a band behind them. A part's default tone is its tag
-`t:<tone>`; a line's kind is its tag (user, data, out, plan, block, line).
+by its name, its DSL technology (a container's or component's, such as the file it is) on a small second line, and a line
+without a label: no DSL description reaches a figure. A part's tag `s:<shape>` draws it as a store (cylinder), gate
+(rhombus), worker (hexagon) or person (round box); a rectangular part's tag `i:<icon>` puts the icon assets/icons/<icon>.svg
+at its left (simple-icons, CC0). A part with children in the view, or tagged `b:<tone>`, is drawn as a band behind them.
+A part's default tone is its tag `t:<tone>`; a line's kind is its tag (user, data, out, plan, block, line).
 
 Each cell's id is the element identifier, `from->to` for a line, and the box id for a box. figs.js carries every
 id with its place in the SVG, and the deck lights the parts a sub-heading's claims are about.
 """
 from __future__ import annotations
 
+import base64
 import html
 import json
 import re
@@ -42,6 +45,10 @@ EDGE = ("edgeStyle=orthogonalEdgeStyle;rounded=0;html=0;endArrow=block;endFill=1
 EDGES = {"": "strokeColor=#545B64;", "plan": "strokeColor=#9AA0A6;dashed=1;", "block": "strokeColor=#D13212;dashed=1;fontColor=#D13212;",
          "user": "strokeColor=#2F6FD6;fontColor=#2F6FD6;strokeWidth=2;", "data": "strokeColor=#0F8A7E;fontColor=#0F8A7E;strokeWidth=2;",
          "out": "strokeColor=#D0581A;fontColor=#D0581A;", "line": "strokeColor=#9AA0A6;endArrow=none;dashed=1;"}
+SHAPES = {"store": "shape=cylinder3;boundedLbl=1;size=8;", "gate": "shape=rhombus;perimeter=rhombusPerimeter;",
+          "worker": "shape=hexagon;perimeter=hexagonPerimeter2;size=0.1;", "person": "arcSize=50;"}
+ICONS = Path(__file__).parent / "assets" / "icons"
+ICON_COLORS = {"python": "#3776AB", "git": "#F05032", "claude": "#D97757", "github": "#181717"}
 REL_KIND = (("Blocked", "block"), ("Planned", "plan"), ("plan", "plan"), ("user", "user"), ("data", "data"),
             ("out", "out"), ("line", "line"))
 
@@ -74,6 +81,22 @@ def read_layouts(project: Project, broken: dict | None = None) -> tuple[dict[str
         if not bad:
             out[lay["id"]] = lay
     return out, errs
+
+
+def look(e: dict) -> tuple[str, str]:
+    """A part's label (its name, and its technology on a small second line) and the shape and icon style its tags give."""
+    label = f"<b>{html.escape(e['name'])}</b>"
+    if e.get("technology"):
+        label += f'<br><font style="font-size:11px" color="#56645F">{html.escape(e["technology"])}</font>'
+    shape = tag(e["tags"], "s:")
+    style = SHAPES.get(shape, "")
+    icon = tag(e["tags"], "i:")
+    if icon and not shape and (ICONS / f"{icon}.svg").is_file():
+        svg = (ICONS / f"{icon}.svg").read_text(encoding="utf-8")
+        svg = svg.replace("<svg ", f'<svg fill="{ICON_COLORS.get(icon, "#1D2422")}" ', 1)
+        style += (f"shape=label;image=data:image/svg+xml,{base64.b64encode(svg.encode()).decode()};imageWidth=22;"
+                  "imageHeight=22;imageAlign=left;imageVerticalAlign=middle;spacingLeft=36;align=left;")
+    return label, style
 
 
 def layout_errors(project: Project, lay: dict, model, claims: dict[str, dict], nouns: list[str]) -> list[str]:
@@ -181,7 +204,9 @@ def draw(lay: dict, model, claims: dict[str, dict]) -> Fig:
         if k in groups:
             continue
         e = model.elements[k]
-        f.box(k, e["name"], g["x"], g["y"], g["w"], g["h"], g.get("tone") or tag(e["tags"], "t:"), g.get("style", ""))
+        label, style = look(e)
+        f.rect(k, label, BOX + TONES.get(g.get("tone") or tag(e["tags"], "t:"), TONES[""]) + style + g.get("style", ""),
+               g["x"], g["y"], g["w"], g["h"])
     for b in lay.get("boxes", ()):
         if "claim" in b:
             c = claims[b["claim"]]

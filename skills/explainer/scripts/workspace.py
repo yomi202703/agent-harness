@@ -55,7 +55,7 @@ def export(dsl: Path) -> Path:
 @dataclass
 class Model:
     """Every model of the project, merged: identifiers are unique across them."""
-    elements: dict[str, dict] = field(default_factory=dict)    # identifier -> {name, description, tags, parent, model}
+    elements: dict[str, dict] = field(default_factory=dict)    # identifier -> {name, description, technology, tags, parent, model}
     relations: dict[str, dict] = field(default_factory=dict)   # "from->to" -> {description, tags, model}
     views: dict[str, dict] = field(default_factory=dict)       # key -> {title, elements, relations, model}
     errors: list[str] = field(default_factory=list)
@@ -100,6 +100,7 @@ def read(m: Model, ws: dict, name: str) -> None:
             if ident in m.elements:
                 m.errors.append(f"{name}: identifier {ident} is also in {m.elements[ident]['model']}")
             m.elements[ident] = {"name": e.get("name", ""), "description": e.get("description", ""),
+                                 "technology": e.get("technology", ""),
                                  "tags": [t.strip() for t in e.get("tags", "").split(",") if t.strip()],
                                  "parent": parent, "model": name}
             by_id[e["id"]] = ident
