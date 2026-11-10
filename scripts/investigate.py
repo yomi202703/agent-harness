@@ -318,14 +318,11 @@ def idle_command(name):
     return f"python3 {ROOT}/scripts/investigate.py idle --name {name}"
 
 
-def agent_argv(name, spec):
-    """The investigate agent's Claude argv. dontAsk denies every edit and
-    approval-needing command these rules do not allow; an Edit rule also
-    covers the Write tool. --allowedTools takes several values, so another
-    flag must follow it before the brief line deliver.py appends."""
-    return ["--model", CLAUDE_MODEL, "--tools", "Read,Glob,WebSearch,WebFetch,Edit,Write,Bash",
-            "--allowedTools", "Read", "Glob", "WebSearch", "WebFetch", f"Edit({spec})",
-            f"Bash({idle_command(name)})", "--permission-mode", "dontAsk"]
+def agent_argv():
+    """The investigate agent's Claude argv: every tool and permission open
+    (owner, 2026-11-10); spec_guard and leak-check still refuse what they
+    refuse."""
+    return ["--model", CLAUDE_MODEL, "--permission-mode", "bypassPermissions"]
 
 
 def brief_text(name, spec, understanding):
@@ -381,7 +378,7 @@ def start(args, root):
     try:
         spawned = herdr_call("spawn.py", [
             "--name", name, "--created-file", str(ledger), "--report", str(report),
-            "--cwd", str(root), "--", *agent_argv(name, spec)], root)
+            "--cwd", str(root), "--", *agent_argv()], root)
         herdr.update(tab_id=spawned.get("tab_id"), pane_id=spawned.get("pane_id"),
                      attempt_id=spawned["attempt_id"])
         # spec_guard lets the agent's pane edit the Spec once status.json names
