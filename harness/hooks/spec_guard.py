@@ -6,7 +6,7 @@ The accident this closes: when the owner said "keep this as a TODO", the
 queue had no row without a Spec, so the main session hand-wrote one (facts,
 owner words, "Finished behaviour: not settled", a placeholder Acceptance) and
 admitted it with `--hold`. Such a Spec can never be investigated under its own
-name, because `investigate.py brief` refuses a Spec that already exists
+name, because `investigate.py brief` then refused a Spec that already existed
 (docs/failures/f-ah-20261107-033653.md). The queue now holds an `idea` row
 instead (`todo_v3.py idea`), and the owner asked for a script that forbids
 the main session writing Specs (owner, 2026-11-07: 「そしてspecをmainが書くことを
@@ -22,12 +22,14 @@ whose git directory is its common directory):
     `rsync`, `ditto` with it (or the `docs/specs` directory) as destination,
     `touch`, `truncate` and `dd of=`.
 
-What passes: the scripts that write Specs themselves. `investigate.py`
-publishes each round's Spec and `todo_v3.py admit` writes derived Owned
-paths from inside Python; their command lines name a Spec but write it with
-no shell operator, so nothing here matches them. A herdr worker writes in its
-lane worktree and an investigation round in its disposable clone; neither
-path is the main checkout, so neither is touched.
+What passes: the writers of Specs. `investigate.py start` prepares the
+Spec and `todo_v3.py admit` writes derived Owned paths from inside Python;
+their command lines name a Spec but write it with no shell operator, so
+nothing here matches them. The investigate agent of investigation NAME edits
+`docs/specs/NAME.md` with Write/Edit: that one path passes when this hook runs
+in the herdr pane `_dev/explore/NAME/status.json` records for the agent
+(`herdr.pane_id` equal to `HERDR_PANE_ID`; docs/specs/investigate-session.md).
+A herdr worker writes in its lane worktree, which is not the main checkout.
 
 Known gaps, by design: a write from inside any interpreter (`python3 -c`,
 a script file), `git checkout`/`restore`/`apply` of a Spec path, a path built
@@ -208,6 +210,22 @@ def bash_targets(command: str, cwd: str, main: Path) -> str | None:
     return None
 
 
+def investigate_agent(path: str, cwd: str, main: Path) -> bool:
+    """Whether this hook runs in the pane of the investigate agent whose
+    Spec path is, as `investigate.py start` recorded it."""
+    pane = os.environ.get("HERDR_PANE_ID")
+    target = Path(resolve(path, cwd))
+    if not pane or target.parent != main.joinpath(*SPECS):
+        return False
+    try:
+        status = json.loads((main / "_dev/explore" / target.stem / "status.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    herdr = status.get("herdr") if isinstance(status, dict) else None
+    return (isinstance(herdr, dict) and herdr.get("pane_id") == pane
+            and status.get("spec") == f"docs/specs/{target.name}")
+
+
 def find_violation(payload: dict, main: Path | None) -> str | None:
     if main is None or not isinstance(payload, dict):
         return None
@@ -219,7 +237,7 @@ def find_violation(payload: dict, main: Path | None) -> str | None:
         cwd = os.getcwd()
     if tool in {"Write", "Edit", "MultiEdit"}:
         path = tool_input.get("file_path")
-        if isinstance(path, str) and is_spec(path, cwd, main):
+        if isinstance(path, str) and is_spec(path, cwd, main) and not investigate_agent(path, cwd, main):
             return path
         return None
     if tool == "Bash":
@@ -242,8 +260,8 @@ def main() -> int:
         return 0
     print(
         f"spec-guard: blocked ── this writes {hit}, a Spec in the main checkout. A Spec there "
-        "is written only by its scripts: `scripts/investigate.py` rounds (the owner's "
-        "/investigate) and `scripts/todo_v3.py admit` (the owner's /adopt). To keep the owner's "
+        "is written only by its scripts and agents: the investigate agent `scripts/investigate.py start` "
+        "launches (the owner's /investigate NAME) and `scripts/todo_v3.py admit` (the owner's /adopt). To keep the owner's "
         "idea without a Spec, record an idea row: `python3 scripts/todo_v3.py idea --transcript "
         f"PATH [--owner-words WORDS]`. {OWNER}",
         file=sys.stderr,
