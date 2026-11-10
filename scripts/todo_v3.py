@@ -32,7 +32,7 @@ CONSOLIDATED_SPEC = "docs/specs/todo-reconciliation-v02.md"
 INPUTS = "docs/human-input.jsonl"
 FAILURE_RECORDS = "docs/failures/f-*.md"
 FIELDS = {"id", "spec", "status", "p", "depends_on", "reason"}
-OPTIONAL_FIELDS = {"session", "hold", "owner_words", "owner_date"}
+OPTIONAL_FIELDS = {"session", "hold", "owner_words", "owner_date", "landed"}
 # `idea` is a row with no Spec yet: the owner's verbatim words and their date,
 # never handed to a lane. Owner, 2026-11-07: 「todoってstatusがまだ構想段階なら
 # specなしでも受け入れるんじゃないの？……statusを追加するべきだと思う。」
@@ -746,10 +746,13 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
             raise V3Error(f"{identity}: owner_words must be a nonempty string")
         if "owner_date" in row and not valid_day(row["owner_date"]):
             raise V3Error(f"{identity}: owner_date must be a YYYY-MM-DD date")
+        if "landed" in row and (row["status"] != "done" or row["spec"] is not None
+                                or not isinstance(row["landed"], str) or not row["landed"].strip()):
+            raise V3Error(f"{identity}: landed names the PR that finished a spec-less idea row")
         if row["status"] == IDEA or row["spec"] is None:
-            # An idea row has no Spec; dropping it keeps none (section 3.7).
-            if row["status"] not in {IDEA, "dropped"}:
-                raise V3Error(f"{identity}: only an idea row, or a dropped one, has no Spec")
+            # An idea row has no Spec; dropping it, or landing it by a PR, keeps none (section 3.7).
+            if row["status"] not in {IDEA, "dropped"} and "landed" not in row:
+                raise V3Error(f"{identity}: only an idea row, a dropped one or a landed one has no Spec")
             if row["spec"] is not None:
                 raise V3Error(f"{identity}: an idea row has no Spec; adoption makes it open")
             if "owner_words" not in row or "owner_date" not in row:
@@ -2103,6 +2106,30 @@ def drop(root: Path, identity: str, owner_words: str):
         return row
 
 
+def land(root: Path, identity: str, pr: str):
+    """Mark an idea row done by the merged PR that carried it, and commit the queue."""
+    if not pr.strip():
+        raise V3Error("landing a row requires its merged PR")
+    queue = root / QUEUE
+    with queue_lock(root):
+        before = read_utf8(queue)
+        rows, _ = load(root)
+        row = next((r for r in rows if r["id"] == identity), None)
+        if row is None or row["status"] != IDEA:
+            raise V3Error(f"{identity} is not an idea row")
+        row.update(status="done", landed=pr, reason=f"Landed by {pr}")
+        published = False
+        try:
+            publish(root, queue, before, rows)
+            published = True
+            commit_paths(root, [QUEUE], f"Land {identity} by {pr}")
+        except BaseException:
+            if published:
+                atomic_write(queue, before)
+            raise
+        return row
+
+
 def human_messages(transcript) -> list[tuple[str, str]]:
     """(text, local YYYY-MM-DD) of each human-typed user message, in order.
 
@@ -2563,7 +2590,7 @@ def staged_issues(queue: Path, view) -> list[str]:
 def main(argv=None):
     parser = argparse.ArgumentParser(add_help=False)
     subs = parser.add_subparsers(dest="mode", required=True)
-    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "release", "after", "drop", "idea", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
+    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "release", "after", "drop", "land", "idea", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
                  "acceptance-missing"):
         sub = subs.add_parser(name, add_help=False)
         sub.add_argument("--root", type=Path, default=Path.cwd())
@@ -2574,10 +2601,12 @@ def main(argv=None):
             sub.add_argument("--spec")
         if name == "owned":
             sub.add_argument("--spec", required=True)
-        if name in {"contract", "brief", "reconcile", "acceptance-missing", "acceptance", "after", "drop", "release"}:
+        if name in {"contract", "brief", "reconcile", "acceptance-missing", "acceptance", "after", "drop", "land", "release"}:
             sub.add_argument("--row", required=True)
         if name == "drop":
             sub.add_argument("--owner-words", required=True)
+        if name == "land":
+            sub.add_argument("--pr", required=True)
         if name == "after":
             sub.add_argument("--on", required=True)
         if name == "contract":
@@ -2671,6 +2700,8 @@ def main(argv=None):
         elif args.mode == "idea":
             print(json.dumps(idea(root, args.transcript, words=args.owner_words, priority=args.p),
                              ensure_ascii=False))
+        elif args.mode == "land":
+            print(json.dumps(land(root, args.row, args.pr), ensure_ascii=False))
         elif args.mode == "drop":
             print(json.dumps(drop(root, args.row, args.owner_words), ensure_ascii=False))
         elif args.mode == "reconcile":
