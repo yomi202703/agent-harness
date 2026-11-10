@@ -151,4 +151,5 @@
 {"id": "t-ah-20261110-172208", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "本来、investigateとか関係なく,agent自体を監視できる方が理想なんだろうね.", "owner_date": "2026-11-10"}
 {"id": "t-ah-20261110-194639", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "やっぱこのapiしか対応していないの不便だな. herdrと結びつけてopencodeやcodex, claudecodeなど呼んで使えるようにしたい.", "owner_date": "2026-11-10"}
 {"id": "t-ah-20261110-200400", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "ほんらいrepoに入るべきものと外に出すべきものを切り分けたい", "owner_date": "2026-11-10"}
+{"id": "t-ah-20261110-200840", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "はい作り直します。完了条件は全て呼べるまでにしたい。　ただ、今codexって利用枠切れてるんだよね..完了条件の設定次第では失敗する可能性がある.", "owner_date": "2026-11-10"}
 {"id": "t-ah-20261001-233739", "spec": "docs/specs/t-ah-20261001-233739.md", "status": "done", "p": 3, "depends_on": [], "reason": "Reconciliation 306f3b0ee73ab5c7f46db0a8e170793acc2120ce t-ah-20261001-233739 DONE: Decision unit records that a committed record cannot be relativised; landed on the owner's word"}
