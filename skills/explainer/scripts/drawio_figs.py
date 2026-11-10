@@ -2,7 +2,7 @@
 
 Which parts and lines a figure shows is the view in the Structurizr DSL; the layout gives every part of the view a
 box (x, y, w, h), optionally routes its lines, and adds boxes. A fact box names one claim and shows its checked `short` or
-`says` (a hypothesis marked 仮説); a free box carries a short label with no digit and no proper noun. A part is drawn
+`says` (a hypothesis marked 仮説); a free box and the caption carry a short label with no digit and no proper noun. A part is drawn
 by its name and a line without a label: no DSL description reaches a figure. A part with children in the view, or
 tagged `b:<tone>`, is drawn as a band behind them. A part's default tone is its tag
 `t:<tone>`; a line's kind is its tag (user, data, out, plan, block, line).
@@ -88,6 +88,7 @@ def layout_errors(project: Project, lay: dict, model, claims: dict[str, dict], n
     errs += [f"{at}: part {k} is not in view {lay['id']}" for k in lay["parts"] if k in model.elements and k not in v["elements"]]
     errs += [f"{at}: view part {k} has no place" for k in sorted(v["elements"]) if k not in lay["parts"]]
     errs += [f"{at}: line {k} is not a line of view {lay['id']}" for k in lay.get("lines", {}) if k not in v["relations"]]
+    errs += free_text_errors(f"{at}: caption", lay["label"], nouns, "write a caption without it")
     seen = set(lay["parts"])
     for b in lay.get("boxes", ()):
         if b["id"] in seen:
@@ -100,13 +101,13 @@ def layout_errors(project: Project, lay: dict, model, claims: dict[str, dict], n
     return errs
 
 
-def free_text_errors(what: str, text: str, nouns: list[str]) -> list[str]:
+def free_text_errors(what: str, text: str, nouns: list[str], fix: str = "make it a fact box naming a claim") -> list[str]:
     """A figure text no claim backs may hold no digit and no proper noun (Spec item 11)."""
     from compose import norm
     if re.search(r"\d", text):
-        return [f"{what} has a digit; make it a fact box naming a claim: {text}"]
+        return [f"{what} has a digit; {fix}: {text}"]
     n = next((n for n in nouns if n in norm(text)), None)
-    return [f"{what} names {n}; make it a fact box naming a claim: {text}"] if n else []
+    return [f"{what} names {n}; {fix}: {text}"] if n else []
 
 
 # ---------- drawing
