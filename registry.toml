@@ -50,10 +50,6 @@ enabled = true
 source = "skills/explainer"
 enabled = true
 
-[skills.fix-pr]
-source = "skills/fix-pr"
-enabled = true
-
 [skills.investigate]
 source = "skills/investigate"
 enabled = true
