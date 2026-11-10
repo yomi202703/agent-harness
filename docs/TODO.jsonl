@@ -141,4 +141,5 @@
 {"id": "t-ah-20261110-160809", "spec": null, "status": "done", "p": 2, "depends_on": [], "reason": "Landed by https://github.com/yomi202703/agent-harness/pull/83", "owner_words": "でも送ったか、って入力がenterされたら確定なんじゃ？　もしくはその動作によってagentが直後動き始めたか。", "owner_date": "2026-11-10", "landed": "https://github.com/yomi202703/agent-harness/pull/83"}
 {"id": "t-ah-20261110-162600", "spec": "docs/specs/hand-steps.md", "status": "open", "p": 2, "depends_on": [], "reason": "", "session": "cede492a-9589-4c60-9387-989009236d69"}
 {"id": "t-ah-20261110-162923", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "decisions-jsonはideaに戻しておいて.", "owner_date": "2026-11-10"}
+{"id": "t-ah-20261110-163238", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "finding0なのに再度走っている.", "owner_date": "2026-11-10"}
 {"id": "t-ah-20261001-233739", "spec": "docs/specs/t-ah-20261001-233739.md", "status": "done", "p": 3, "depends_on": [], "reason": "Reconciliation 306f3b0ee73ab5c7f46db0a8e170793acc2120ce t-ah-20261001-233739 DONE: Decision unit records that a committed record cannot be relativised; landed on the owner's word"}
