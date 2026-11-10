@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explainer Editor</title>
+<style>
+:root { --bg: #f5f6f4; --surface: #fff; --ink: #1d2422; --muted: #56645f; --rule: #d4dbd8; --border: #8a9893; --gap: #c0262d; --ok: #2f7d3a;
+  --warn: #9a5b12; --hl: #eaf1ff; --f-mono: ui-monospace, Menlo, monospace; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #121615; --surface: #1b2120; --ink: #e6ecea;
+  --muted: #9aa8a4; --rule: #2e3735; --border: #6a7774; --gap: #ff7b7b; --ok: #7fd08a; --warn: #f0b467; --hl: #1c2a4a; } }
+:root[data-theme="dark"] { --bg: #121615; --surface: #1b2120; --ink: #e6ecea; --muted: #9aa8a4; --rule: #2e3735; --border: #6a7774;
+  --gap: #ff7b7b; --ok: #7fd08a; --warn: #f0b467; --hl: #1c2a4a; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.7 "Hiragino Sans", "Yu Gothic", sans-serif; word-break: auto-phrase; }
+header { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 8px 16px;
+  background: var(--surface); border-bottom: 1px solid var(--border); }
+header h1 { font-size: 15px; margin: 0; }
+header select { font: inherit; max-width: 100%; }
+button { font: inherit; padding: 3px 12px; border: 1px solid var(--muted); border-radius: 6px; background: var(--surface); color: var(--ink); cursor: pointer; }
+button.save { background: var(--ink); color: var(--bg); }
+main { max-width: 860px; margin: 0 auto; padding: 16px 16px 120px; }
+.xid { font-family: var(--f-mono); font-size: 12px; color: var(--muted); border: 1px solid var(--rule); border-radius: 4px; padding: 0 5px; margin-right: 6px; }
+input.t, textarea { width: 100%; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
+textarea { min-height: 6em; resize: vertical; }
+input.h2 { font-size: 20px; font-weight: 700; }
+input.h3 { font-size: 18px; font-weight: 700; }
+input.h4 { font-weight: 700; }
+section { margin: 28px 0 0; padding-top: 8px; border-top: 2px solid var(--rule); }
+.sub { margin: 14px 0 0 12px; padding-left: 12px; border-left: 3px solid var(--rule); }
+.row { display: flex; gap: 8px; align-items: center; }
+.row label { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.claims { margin: 6px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); }
+.claims li::before { content: attr(data-id) " "; font-family: var(--f-mono); }
+.hyp { font-size: 11.5px; font-weight: 700; color: var(--warn); border: 1px solid var(--warn); border-radius: 999px; padding: 0 6px; margin-right: 4px; }
+table { width: 100%; border-collapse: collapse; margin: 8px 0; }
+td { border: 1px solid var(--rule); padding: 2px; }
+td input { width: 100%; font: inherit; border: 0; background: transparent; color: inherit; }
+#errs { position: fixed; bottom: 0; left: 0; right: 0; max-height: 38vh; overflow: auto; margin: 0; padding: 8px 16px; background: var(--surface);
+  border-top: 2px solid var(--gap); font-size: 13px; }
+#errs:empty { display: none; }
+#errs.ok { border-top-color: var(--ok); }
+#errs li { list-style: none; }
+@media (max-width: 600px) { .sub { margin-left: 0; } }
+</style>
+</head>
+<body>
+<header><h1 id="title">Editor</h1><select id="pick" aria-label="ページ"></select>
+  <button class="save" id="save">保存</button><a id="deck" target="_blank">スライドで見る</a></header>
+<main id="doc"></main>
+<ul id="errs" aria-live="polite"></ul>
+<script>
+const $ = s => document.querySelector(s);
+const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); Object.assign(e, attrs); e.append(...kids); return e; };
+let page = null, claims = {};
+function input(obj, key, cls, area) {
+  const e = area ? el("textarea", {value: obj[key] || ""}) : el("input", {value: obj[key] || "", className: "t " + (cls || "")});
+  e.oninput = () => { obj[key] = e.value; };
+  return e;
+}
+function claimList(ids) {
+  return el("ul", {className: "claims"}, ...ids.map(id => {
+    const c = claims[id] || {says: "（台帳にない）"};
+    const li = el("li");
+    li.dataset.id = id;
+    if (c.kind === "hypothesis") li.append(el("span", {className: "hyp", textContent: "仮説"}));
+    li.append(c.says);
+    return li;
+  }));
+}
+function draw() {
+  const d = $("#doc");
+  d.textContent = "";
+  d.append(el("div", {className: "row"}, input(page, "label", "h2"), el("span", {textContent: "："}), input(page, "ask", "h2")));
+  for (const s of page.sections) {
+    const sec = el("section");
+    sec.append(el("div", {className: "row"}, el("span", {className: "xid", textContent: s.id}), input(s, "q", "h3")));
+    sec.append(el("div", {className: "row"}, el("label", {textContent: "タブ名"}), input(s, "short"),
+      el("label", {textContent: "図 " + s.fig})));
+    for (const t of s.table || []) {
+      const tb = el("table");
+      tb.append(el("tr", {}, ...t.head.map((_, i) => el("td", {}, input(t.head, i)))));
+      for (const r of t.rows) {
+        tb.append(el("tr", {}, ...r.cells.map((_, i) => el("td", {}, input(r.cells, i)))));
+      }
+      sec.append(tb);
+    }
+    for (const h of s.subs) {
+      const sub = el("div", {className: "sub"});
+      sub.append(el("div", {className: "row"}, el("span", {className: "xid", textContent: h.id}), input(h, "h", "h4")));
+      sub.append(input(h, "text", "", true), claimList(h.claims));
+      sec.append(sub);
+    }
+    d.append(sec);
+  }
+}
+function show(errs, ok) {
+  const u = $("#errs");
+  u.className = ok ? "ok" : "";
+  u.textContent = "";
+  for (const e of errs) u.append(el("li", {textContent: e}));
+}
+async function open(id) {
+  const r = await (await fetch("/api/page/" + id)).json();
+  page = r.page; claims = r.claims;
+  $("#deck").href = "/deck/" + id + ".html";
+  draw(); show(r.errors);
+  try { history.replaceState(null, "", "#" + id); } catch (e) {}
+}
+async function init() {
+  const r = await (await fetch("/api/pages")).json();
+  $("#title").textContent = r.title;
+  for (const p of r.pages) $("#pick").append(el("option", {value: p.id, textContent: `${p.id}  ${p.label}：${p.ask}`}));
+  $("#pick").onchange = () => open($("#pick").value);
+  const want = location.hash.slice(1);
+  if (want && r.pages.some(p => p.id === want)) $("#pick").value = want;
+  if (r.pages.length) open($("#pick").value);
+  show(r.errors);
+}
+$("#save").onclick = async () => {
+  show(["保存して確かめている…"], true);
+  const r = await (await fetch("/api/page/" + page.id, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(page)})).json();
+  if (r.errors.length) return show(r.errors);
+  show(r.built ? ["保存した。スライドも作り直した。"] : ["保存した。スライドは作り直していない：", ...r.build_errors], r.built);
+};
+init();
+</script>
+</body>
+</html>
