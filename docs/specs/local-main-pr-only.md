@@ -988,6 +988,10 @@ Lane 004446-1, round 1 (implementation of items 1-10 on `lane/004446-1`):
   `gather_issues` removes the lane's contract and open record from (c)/(f)
   and reports a (c) issue when either differs at the judged head from the
   open commit (the commit that added the open record).
+- Item 4 outcome: in a configured repository `integrate.sh LANE --outcome
+  ... [--note --target --remainder-spec]` keeps the outcome in the PR journal
+  and rebuilds and pushes the record commit with it; every later push reuses
+  it. Without one the record commit reconciles DONE.
 - Item 6: `integrate.fast_forward_remote` (removal of equal untracked added
   files, refusal naming each differing one, `merge --ff-only`),
   `closed_by` and `remove_closed` (`close_lane.py --after-merge`) are shared
