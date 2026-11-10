@@ -25,7 +25,10 @@ ancestor of the judged head; its acceptance entries join the usual checks.
 
 Required: --lane --worktree --branch --base --row --round-dir.
 V3 dispatch uses the Spec brief and acceptance adapter, validates the bound
-lane, and queues a LANDING request on main after a clean completed review.
+lane, and after a clean completed review opens or updates the lane's PR,
+which is its landing report; it writes no LANDING item and commits nothing on
+main (local-main-pr-only item 3). A repository with no .agent-harness.json
+still queues a LANDING request.
 --unit and the row admission gate apply only to legacy/v2 rows.
 --writer-kind defaults to codex; the reviewer is always the other family.
 Round numbers are allocated under a lock from contiguous round-<N>.json records.
