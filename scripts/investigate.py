@@ -390,6 +390,10 @@ def start(args, root):
             "--cwd", str(root), "--", *agent_argv(name, spec, report)], root)
         herdr.update(tab_id=spawned.get("tab_id"), pane_id=spawned.get("pane_id"),
                      attempt_id=spawned["attempt_id"])
+        # spec_guard lets the agent's pane edit the Spec once status.json names
+        # it, so record it before the launch.
+        status["herdr"] = herdr
+        write_json(directory / "status.json", status)
         brief = directory / "brief.md"
         brief.write_text(brief_text(name, spec, understanding, report, herdr["attempt_id"]),
                          encoding="utf-8")
@@ -399,8 +403,6 @@ def start(args, root):
         write_json(directory / "status.json", {**status, "state": "failed", "failed": str(exc),
                                                "herdr": herdr})
         raise
-    status["herdr"] = herdr
-    write_json(directory / "status.json", status)
     return {"directory": str(directory), "name": name, **herdr}
 
 
