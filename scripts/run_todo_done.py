@@ -267,7 +267,10 @@ def complete(path: Path, row_id: str) -> int:
             row = next((r for r in rows if r["id"] == row_id), None)
             if row is None or row["status"] != "open":
                 raise todo_v3.V3Error(f"{row_id} is not open")
-            if unmet_dependencies(path, rows, row["depends_on"]):
+            # Every dependency is a row of the state records (validate_rows),
+            # so it is judged there; the old shared files are read by no tool.
+            status = {r["id"]: r["status"] for r in rows}
+            if any(status.get(dep) != "done" for dep in row["depends_on"]):
                 raise todo_v3.V3Error(f"{row_id} has unfinished dependencies")
             # Through evaluate, so callers classify a failed or unrun
             # acceptance as v2 does.
@@ -349,10 +352,23 @@ def main(argv: list[str] | None = None) -> int:
     if args.sweep and (args.reviewer_ok or args.exit_on_satisfied):
         parser.error("--sweep runs alone")
     path = Path(args.path)
-    # The working file is what runs here, so it is what is validated; the
-    # staged view is the commit's business, not this command's.
-    validation = check_todo.check_file(path, staged=False)
-    if validation.returncode:
+    import todo_v3
+    if todo_v3.v3_queue(path):
+        # A v3 repository's rows are its state records; the path only
+        # locates the repository, and its old queue file is read by no tool.
+        try:
+            todo_v3.load(todo_v3.queue_root(path))
+        except (ValueError, OSError) as error:
+            print(f"refusing to run: {error}", file=sys.stderr)
+            return 2
+        if args.sweep:
+            return 0  # v3 never sweeps rows
+        validation = None
+    else:
+        # The working file is what runs here, so it is what is validated; the
+        # staged view is the commit's business, not this command's.
+        validation = check_todo.check_file(path, staged=False)
+    if validation is not None and validation.returncode:
         for message in (*validation.errors, *validation.violations):
             print(message, file=sys.stderr)
         print(f"refusing to run: {path} does not pass check_todo.py, and this "
