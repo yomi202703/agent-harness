@@ -1,27 +1,14 @@
 #!/usr/bin/env python3
 """Validate a bounded reviewer report without exposing malformed content.
 
-Finding lines may append ` same_theme_as: R:I <label>`, one space apart, the
-label last; --prior-findings supplies the JSON list of existing earlier ids
-(`id` and `finding`). The label is exactly one of (d-ah-20261010-130955, superseded by d-ah-20261010-161500, d-ah-20261013-124703, d-ah-20261013-210432, d-ah-20261019-215321, d-ah-20261016-180016):
-
-- `left_behind`: the earlier finding's defect is still there after the fix round
-  meant to close it; the session changes its approach (d-ah-20261018-042134);
-- `introduced`: a new defect the fix created;
-- `moved`: the earlier defect, now at another site.
-
-Unknown ids, a mark without a label and any other label do not establish a
-repeat; the finding remains. Findings in the envelope are objects with `finding` and, when
-marked, `same_theme_as` and `label`; the finding text excludes the suffix. The
-envelope's `left_behind` is true when any finding is labelled left_behind.
+--prior-findings supplies the JSON list of existing earlier ids (`id` and
+`finding`). Findings in the envelope are objects with `finding`.
 `closed: R:I <disposition>: <reason>` retires a verified handed item; the
 disposition is fixed, already resolved, wrong or out of scope
 (d-ah-20261016-190818). A wrong closure requires
 `closed: R:I wrong: test <path> passed: <reason>`, with a path starting
 `_dev/explore/`; the admitted item also carries that path in `test`.
 Only the shape is checked, not the file or its execution.
-A closure and a left_behind finding on the same root
-in one report are refused (d-ah-20261017-183604).
 Only the 1500-byte bound and a verdict are required. Checks and diffstat are
 retained when supplied; other prose is ignored and counted. Unlocated findings
 are located at report:1, and invalid closures are listed by line number in
@@ -39,7 +26,6 @@ import _common as C
 
 VERB = "review_summary"
 MAX_BYTES = 1500
-LABELS = ("left_behind", "introduced", "moved")
 CLOSURE = re.compile(r"(?:- )?closed: ([1-9][0-9]*:[1-9][0-9]*) (fixed|already resolved|wrong|out of scope): (\S.*)")
 WRONG_TEST = re.compile(r"test (_dev/explore/\S+) passed: (\S.*)")
 
@@ -112,9 +98,8 @@ def parse_report(body: bytes, prior_ids=(), prior_findings=()) -> dict:
     The owner does not read reports, so their shape is not enforced
     (d-ah-20261016-170728): only the 1500-byte bound and a verdict line are
     required. A line starting `- [blocking]` or `- [minor]` is a finding; one
-    with no <path>:<line> is located at report:1 rather than dropped. A
-    same_theme_as mark that does not name a prior id with a label is removed
-    from the finding. Explicit closure lines name a prior id, disposition and
+    with no <path>:<line> is located at report:1 rather than dropped. Explicit
+    closure lines name a prior id, disposition and
     one-line reason. A wrong closure must name a passing test under
     `_dev/explore/`, returned in its `test` field; a `closed:` line that
     does not meet its shape is listed by line number
@@ -132,7 +117,6 @@ def parse_report(body: bytes, prior_ids=(), prior_findings=()) -> dict:
     diffstat = next((m[1] for m in (re.fullmatch(r"diffstat: (.+)", l.strip()) for l in lines) if m), "")
     prior_ids = set(prior_ids) | {row["id"] for row in prior_findings}
     findings, closed, rejected, ignored = [], {}, [], 0
-    closure_lines = {}
     for number, line in enumerate(lines, 1):
         line = line.strip()
         if re.match(r"(?:- )?closed:", line):
@@ -146,7 +130,6 @@ def parse_report(body: bytes, prior_ids=(), prior_findings=()) -> dict:
                 closed[closure[1]] = {"id": closure[1], "disposition": closure[2], "reason": closure[3]}
                 if test:
                     closed[closure[1]]["test"] = test[1]
-                closure_lines[closure[1]] = number
             else:
                 rejected.append(number)
             continue
@@ -154,30 +137,11 @@ def parse_report(body: bytes, prior_ids=(), prior_findings=()) -> dict:
         if not head:
             ignored += bool(line) and not re.fullmatch(r"(?:verdict|checks|diffstat): .*", line)
             continue
-        theme = label = None
-        mark = re.fullmatch(r"(.+?) same_theme_as: ([1-9][0-9]*:[1-9][0-9]*)(?: (\S+))?", line)
-        if mark:
-            line = mark[1]
-            if mark[2] in prior_ids and mark[3] in LABELS:
-                theme, label = mark[2], mark[3]
         if not re.fullmatch(r"- \[(blocking|minor)\] \S+:[1-9][0-9]* \S.*", line):
             line = line[:head.end()] + "report:1 " + (line[head.end():] or "(no sentence)")
-        finding = {"finding": line}
-        if theme:
-            finding["same_theme_as"], finding["label"] = theme, label
-        findings.append(finding)
-    behind_roots = {C.finding_root(f["same_theme_as"], prior_findings)
-                    for f in findings if f.get("label") == "left_behind"}
-    for item_id in closed:
-        if C.finding_root(item_id, prior_findings) in behind_roots:
-            raise Malformed("a report cannot close an item and mark the same root left_behind",
-                            closure_lines[item_id])
-    # Preserve the existing handling of moved findings, which are not recurrences.
-    unfixed = {f["same_theme_as"] for f in findings if f.get("label") in ("left_behind", "moved")}
+        findings.append({"finding": line})
     return {"verdict": verdict[1], "checks": checks, "diffstat": diffstat, "findings": findings,
-            "closed_items": [item for key, item in closed.items() if key not in unfixed],
-            "rejected_closures": rejected, "ignored": ignored,
-            "left_behind": any(f.get("label") == "left_behind" for f in findings)}
+            "closed_items": list(closed.values()), "rejected_closures": rejected, "ignored": ignored}
 
 
 def main(argv: list[str] | None = None) -> None:
