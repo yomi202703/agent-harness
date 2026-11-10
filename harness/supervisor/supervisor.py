@@ -894,13 +894,17 @@ class Supervisor:
                 delivery.update(active=None, slot=False, eligible=False)
             self.registry.save()
             return False
-        if session.get('binding') != attempt['binding'] or session.get('liveness') != 'open':
+        if session.get('binding') != attempt['binding'] or session.get('liveness') == 'closed':
             self.result(attempt_id, {'result': 'nothing_sent', 'reason': 'binding changed before dispatch'})
             return False
-        if not attempt['backup'] and session.get('response') != 'waiting':
-            delivery = self.s['deliveries'][attempt['delivery']]
-            delivery.update(active=None, eligible=True)
-            attempt.update(phase='deferred', result='nothing_sent')
+        if session.get('liveness') != 'open' or not attempt['backup'] and session.get('response') != 'waiting':
+            # A normal wait, not a broken route (item 10). nothing_sent ends
+            # the hand-off and frees the slot; only an item 10 trigger, such
+            # as a return to waiting after a response or blocked, tries the
+            # notice again, never the same waiting fetched again (item 8).
+            attempt.update(phase='deferred', result='nothing_sent', answer_at=self.clock())
+            if delivery.get('active') == attempt_id:
+                delivery.update(active=None, slot=False, eligible=False, state='nothing_sent')
             self.registry.save()
             return False
         attempt.update(phase='dispatching', dispatched_at=self.clock())

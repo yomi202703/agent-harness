@@ -1154,3 +1154,23 @@ def test_ticket_trim_keeps_the_newest_tickets_across_a_restart(tmp_path, monkeyp
         assert set(e.s['controller_requests']) == set(minted[1:])
     finally:
         e.close()
+
+
+def test_a_wait_found_at_dispatch_frees_the_slot_and_is_not_a_route_fault(engine, tmp_path):
+    # Item 8: nothing_sent ends the hand-off and frees the slot; item 10:
+    # the same waiting fetched again is no trigger, and a normal wait is
+    # told apart from a broken route.
+    key = session(engine)
+    notice(engine, tmp_path, key)
+    a = engine.reserve(key)
+    observe(engine, key, 'weird')
+    assert not engine.dispatching(a['id'])
+    assert not engine.s['deliveries'][a['delivery']]['slot']
+    observe(engine, key, 'idle')
+    assert engine.reserve(key) is None
+    other = session(engine, 'claude', 'two', 10, 'pane-2')
+    notice(engine, tmp_path, other, 'B')
+    b = engine.reserve(other)
+    engine.s['sessions'][other]['liveness'] = 'unknown'
+    assert not engine.dispatching(b['id'])
+    assert 'cannot_wake' not in engine.s['sessions'][other]
