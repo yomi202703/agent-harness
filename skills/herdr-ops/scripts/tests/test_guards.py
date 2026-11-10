@@ -467,3 +467,18 @@ def test_only_minor_reviewer_and_outside_findings_let_a_round_be_done():
     assert not ROUND.minor({"source": "outside", "finding": "- [blocking] a.py:1 broken"})
     assert not ROUND.minor({"source": "acceptance", "finding": "- [minor] tests/t.py failed"})
     assert not ROUND.minor({"source": "worktree", "finding": "the worktree is not clean"})
+
+
+def test_deliver_confirms_a_done_agent_whose_state_moved_after_the_prompt(monkeypatch):
+    """t-ah-20261110-160809: a fast turn went done -> done; herdr's state_change_seq moving proves the input was taken."""
+    entry = dict(name='w', pane_id='w-pane', tab_id='w-tab', kind='claude')
+    seq = [7]
+    monkeypatch.setattr(C, 'run_herdr', lambda *args: agent(entry, 'done', state_change_seq=seq[0]))
+    def send(*args):
+        seq[0] += 1
+        return {'exit': 0, 'json': {'result': {}}}
+    monkeypatch.setattr(deliver, 'send_prompt', send)
+    monkeypatch.setattr(deliver, 'wait_working', lambda *args: agent(entry, 'done', state_change_seq=seq[0]))
+    code, value = invoke(deliver.main, ['--target', 'w', '--text', 'hello'])
+    assert code == 0 and value['result']['confirmed_by'] == 'state_change', value
+    assert value['result']['prompts'] == 1, 'a moved agent is never prompted twice'
