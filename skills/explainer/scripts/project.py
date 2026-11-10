@@ -46,8 +46,8 @@ EVIDENCE_SETS = {
         {"name": "knowledge", "kinds": ["file"], "paths": []},
     ],
     "study": [
-        # Official documentation is a file kept under official/, or a path evidence.official names: neither a PDF nor
-        # a text file is official by its extension, and either may hold an explanation an AI wrote.
+        # Official documentation is a file kept under official/, or a path an official-doc entry in evidence.classes
+        # adds: neither a PDF nor a text file is official by its extension, and either may hold an AI's explanation.
         {"name": "official-doc", "kinds": ["pdf", "file"], "paths": ["official/*"]},
         {"name": "book", "kinds": ["book"], "paths": ["*"]},
         {"name": "web-page", "kinds": ["url"], "paths": ["http://*", "https://*"]},
@@ -55,9 +55,6 @@ EVIDENCE_SETS = {
         {"name": "command-output", "kinds": ["output"], "paths": ["*"]},
     ],
 }
-# Paths and commands a project names in its evidence entry, added to a class of the set.
-NAMED = {"knowledge": ("knowledge", "paths"), "official": ("official-doc", "paths"),
-         "decision_tool": ("decision", "commands")}
 
 
 class ProjectError(Exception):
@@ -222,8 +219,7 @@ class Project:
         ev = self.config.get("evidence", {})
         fields = ("kinds", "paths", "exclude", "commands")
         out = [{"name": c["name"], **{f: list(c.get(f, [])) for f in fields}} for c in EVIDENCE_SETS.get(ev.get("set"), [])]
-        named = [{"name": NAMED[k][0], NAMED[k][1]: [ev[k]] if k == "decision_tool" else ev[k]} for k in NAMED if ev.get(k)]
-        for c in [*named, *ev.get("classes", [])]:
+        for c in ev.get("classes", []):   # a class named like one of the set extends it
             same = next((o for o in out if o["name"] == c["name"]), None)
             if same is None:
                 same = {"name": c["name"], **{f: [] for f in fields}}

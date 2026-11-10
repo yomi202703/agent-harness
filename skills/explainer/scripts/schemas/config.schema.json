@@ -23,11 +23,8 @@
       "additionalProperties": false,
       "properties": {
         "set": {"enum": ["business", "study"]},
-        "knowledge": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "knowledge files under source_root, added to the knowledge class"},
         "readouts": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "path patterns of machine read-outs (cloud or system captures); a source matching one is evidence of no class"},
-        "official": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "path patterns of official documents, added to the official-doc class, which already admits official/*"},
-        "decision_tool": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "the argv prefix of the project's decision tool; a command source starting with it is a decision record"},
-        "classes": {"type": "array", "items": {"$ref": "#/$defs/class"}}
+        "classes": {"type": "array", "items": {"$ref": "#/$defs/class"}, "description": "classes of the project; one named like a class of the set adds its kinds, paths, excludes and commands to it, as the knowledge file, official documents or the decision tool"}
       }
     },
     "models": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "\\.dsl$"}},
