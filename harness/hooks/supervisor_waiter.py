@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """One addressed-file wait. A held per-session lock excludes duplicate waiters."""
 import json
+import os
 from pathlib import Path
 import sys
 import time
@@ -28,6 +29,8 @@ def wait(directory, key):
 
 
 def main():
+    if os.environ.get('AGENT_SUPERVISOR_USAGE_READ'):
+        return 0  # Inside the Supervisor's own /usage read, which is no session.
     try:
         # Imported inside the guard: a broken Supervisor never breaks the session.
         from harness.supervisor.supervisor import session_key, state_directory

@@ -11,6 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 
 def main():
+    if os.environ.get('AGENT_SUPERVISOR_USAGE_READ'):
+        return 0  # Inside the Supervisor's own /usage read, which is no session.
     try:
         # Imported inside the guard: a broken Supervisor never breaks the session.
         from harness.supervisor.supervisor import submit

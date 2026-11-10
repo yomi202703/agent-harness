@@ -1,16 +1,19 @@
 """Read /usage only. Unrecognized output is explicitly unreadable."""
 import datetime as dt
 import json
+import os
 import re
 import subprocess
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # JSON output carries num_turns and total_cost_usd, so a read that ran a model
 # turn or cost money is seen as a usage-part fault (Spec item 11).
-# disableAllHooks: a usage read is not a session (items 11 and 12), so the
-# user's SessionStart registration and backup hooks never run inside it.
-ARGV = ['claude', '-p', '/usage', '--output-format', 'json',
-        '--settings', '{"disableAllHooks": true}']
+# Only /usage is passed and no hook or trust setting is changed (items 11, 14):
+# the user's hooks run as in any session. A usage read is not a session
+# (items 11 and 12), so USAGE_READ_ENV keeps only the Supervisor's own
+# registration, waiter and backup hooks silent inside it.
+ARGV = ['claude', '-p', '/usage', '--output-format', 'json']
+USAGE_READ_ENV = 'AGENT_SUPERVISOR_USAGE_READ'
 # Measured 27.7 s on 2026-11-07 at load ~50; a timeout reads as unreadable.
 TIMEOUT = 90
 MONTHS = {m: i for i, m in enumerate(('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug',
@@ -84,7 +87,8 @@ def parse(output, now=None):
 
 def read():
     try:
-        result = subprocess.run(ARGV, capture_output=True, text=True, timeout=TIMEOUT)
+        result = subprocess.run(ARGV, capture_output=True, text=True, timeout=TIMEOUT,
+                                env=dict(os.environ, **{USAGE_READ_ENV: '1'}))
         if result.returncode:
             raise ValueError(f'/usage exit {result.returncode}')
         return parse(result.stdout)

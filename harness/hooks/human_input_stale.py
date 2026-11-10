@@ -27,7 +27,8 @@ def queue_root(directory):
 
 
 def main():
-    if rpc is None:
+    if rpc is None or os.environ.get('AGENT_SUPERVISOR_USAGE_READ'):
+        # Also silent inside the Supervisor's own /usage read, which is no session.
         return 0
     try:
         payload = json.load(sys.stdin)
