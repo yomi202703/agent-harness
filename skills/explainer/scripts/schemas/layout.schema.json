@@ -19,7 +19,6 @@
           "x": {"type": "number"}, "y": {"type": "number"},
           "w": {"type": "number", "exclusiveMinimum": 0}, "h": {"type": "number", "exclusiveMinimum": 0},
           "tone": {"type": "string", "minLength": 1},
-          "describe": {"type": "boolean", "description": "show the model description under the name"},
           "style": {"type": "string", "description": "draw.io style appended to the cell"}
         }
       }

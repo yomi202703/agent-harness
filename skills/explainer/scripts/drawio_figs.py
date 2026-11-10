@@ -2,8 +2,9 @@
 
 Which parts and lines a figure shows is the view in the Structurizr DSL; the layout gives every part of the view a
 box (x, y, w, h), optionally routes its lines, and adds boxes. A fact box names one claim and shows its checked `short` or
-`says` (a hypothesis marked 仮説); a free box carries a short label with no digit and no proper noun. A part with
-children in the view, or tagged `b:<tone>`, is drawn as a band behind them. A part's default tone is its tag
+`says` (a hypothesis marked 仮説); a free box carries a short label with no digit and no proper noun. A part is drawn
+by its name and a line without a label: no DSL description reaches a figure. A part with children in the view, or
+tagged `b:<tone>`, is drawn as a band behind them. A part's default tone is its tag
 `t:<tone>`; a line's kind is its tag (user, data, out, plan, block, line).
 
 Each cell's id is the element identifier, `from->to` for a line, and the box id for a box. figs.js carries every
@@ -128,14 +129,13 @@ class Fig:
               "align=left;spacingLeft=10;spacingTop=4;fontSize=14;fontStyle=1;fontColor=#1D2422;" + style)
         self.rect(cid, html.escape(title), st, x, y, w, h)
 
-    def box(self, cid, title, x, y, w, h, tone="", sub="", style=""):
-        v = f"<b>{html.escape(title)}</b>" + (f'<br><font style="font-size:12px">{html.escape(sub)}</font>' if sub else "")
-        self.rect(cid, v, BOX + TONES.get(tone, TONES[""]) + style, x, y, w, h)
+    def box(self, cid, title, x, y, w, h, tone="", style=""):
+        self.rect(cid, f"<b>{html.escape(title)}</b>", BOX + TONES.get(tone, TONES[""]) + style, x, y, w, h)
 
-    def edge(self, cid, s, t, label="", kind="", via=(), style=""):
+    def edge(self, cid, s, t, kind="", via=(), style=""):
         pts = "".join(f'<mxPoint x="{x}" y="{y}"/>' for x, y in via)
         arr = f'<Array as="points">{pts}</Array>' if pts else ""
-        self.cell(cid, {"value": label, "style": EDGE + EDGES.get(kind, EDGES[""]) + style, "edge": "1", "source": s, "target": t},
+        self.cell(cid, {"value": "", "style": EDGE + EDGES.get(kind, EDGES[""]) + style, "edge": "1", "source": s, "target": t},
                   f'<mxGeometry relative="1" as="geometry">{arr}</mxGeometry>')
 
     def xml(self) -> str:
@@ -180,8 +180,7 @@ def draw(lay: dict, model, claims: dict[str, dict]) -> Fig:
         if k in groups:
             continue
         e = model.elements[k]
-        f.box(k, e["name"], g["x"], g["y"], g["w"], g["h"], g.get("tone") or tag(e["tags"], "t:"),
-              e["description"] if g.get("describe") else "", g.get("style", ""))
+        f.box(k, e["name"], g["x"], g["y"], g["w"], g["h"], g.get("tone") or tag(e["tags"], "t:"), g.get("style", ""))
     for b in lay.get("boxes", ()):
         if "claim" in b:
             c = claims[b["claim"]]
@@ -196,7 +195,7 @@ def draw(lay: dict, model, claims: dict[str, dict]) -> Fig:
         if src not in parts or dst not in parts:
             continue
         kind = opt.get("kind") or next((k for t, k in REL_KIND if t in r["tags"]), "")
-        f.edge(key, src, dst, r["description"], kind, [tuple(p) for p in opt.get("via", ())], opt.get("style", ""))
+        f.edge(key, src, dst, kind, [tuple(p) for p in opt.get("via", ())], opt.get("style", ""))
     return f
 
 
