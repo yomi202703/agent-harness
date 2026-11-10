@@ -577,6 +577,19 @@ def test_durable_registration_and_show_inbox_recovery_never_forges_confirmation(
     assert not list((engine.directory / 'inbox').glob('*.json'))
 
 
+
+def test_inbox_registration_written_while_down_is_taken_up_on_recovery(engine):
+    # Item 1: a SessionStart registration made while the Supervisor is down is
+    # kept in the durable inbox and registered on recovery, with no caller to
+    # verify, so no binding or destination is guessed (item 3).
+    out = S.submit(dict(op='register', runtime='claude', session_id='late', source='startup',
+                        event_id='offline-register'), engine.directory)
+    assert out['ok'] is False and list((engine.directory / 'inbox').glob('*.json'))
+    S.Resident(engine, dict(run_roots=[])).read_files()
+    late = engine.s['sessions'][S.session_key('claude', 'late')]
+    assert late['identity'] == 'identity_pending' and late['liveness'] == 'unknown'
+    assert not list((engine.directory / 'inbox').glob('*.json'))
+
 def test_parts_receive_usage_before_each_wake_and_never_switch_routes(engine, tmp_path):
     key = session(engine)
     notice(engine, tmp_path, key)
@@ -701,6 +714,27 @@ def test_closed_binding_ends_handoff_without_later_timeout_or_repeat(engine, tmp
     assert attempt['phase'] == 'closed_origin' and delivery['repeats'] == 0
     assert S.audit_sections(engine.s, engine.directory)['closed_origins']
 
+
+
+def test_closed_origin_is_handed_again_only_when_the_same_session_resumes(engine, tmp_path):
+    # Item 10: a closed origin is only listed; the owner resuming the same
+    # session key manages it as open again, and no other session gets it.
+    key = session(engine)
+    other = session(engine, 'codex', 'two', 20, 'pane-2')
+    n = notice(engine, tmp_path, key)
+    attempt = send(engine, key)
+    del engine.test_table[10]
+    observe(engine, key, 'unknown')
+    assert attempt['phase'] == 'closed_origin' and engine.reserve(other) is None
+    engine.test_table[30] = dict(pid=30, parent=1, start='runtime-3', name='claude')
+    engine.register(dict(runtime='claude', session_id='one', source='resume'), 30)
+    bind_pane(engine, key, 'pane-3')
+    observe(engine, key, 'idle')
+    again = engine.reserve(key)
+    assert again and again['delivery'] == attempt['delivery']
+    assert engine.s['deliveries'][again['delivery']]['notice'] == n
+    assert engine.reserve(other) is None
+    assert not [d for d in engine.s['deliveries'].values() if d['session'] == other]
 
 def test_unreadable_process_identity_is_unknown_instead_of_closed(engine):
     key = session(engine)
