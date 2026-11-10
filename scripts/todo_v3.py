@@ -252,7 +252,8 @@ def ownership_excluded(path: str) -> bool:
     parts = PurePosixPath(path).parts
     return (path.startswith(("docs/decisions/", "contracts/", "_dev/plan/"))
             or path.startswith(tuple(f"{d}/" for d in records.ALL_DIRS))
-            or any(part.lower() in {"archive", "archives", "_archive"} for part in parts[:-1]))
+            or any(part.lower() in {"archive", "archives", "_archive"} for part in parts[:-1])
+            or path in {"docs/TODO.jsonl", "docs/TODO.done.jsonl"})
 
 
 def checkout_names(root: Path) -> set[str]:
