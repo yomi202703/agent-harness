@@ -52,7 +52,7 @@ def run_test(where: Path, guard: str) -> subprocess.CompletedProcess:
 def failure_line(output: str) -> str:
     """pytest's first exception line, else its short-summary reason, else the last line."""
     for line in output.splitlines():
-        if re.match(r"E\s+\S", line):
+        if re.match(r"E {3,7}\S", line):
             return line[1:].strip()
     for line in output.splitlines():
         if line.startswith(("FAILED ", "ERROR ")) and " - " in line:
