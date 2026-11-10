@@ -1134,3 +1134,23 @@ def test_wait_does_not_repeat_a_notice_already_presented(engine, tmp_path):
     send(engine, other)
     observe(engine, other, 'working')
     assert engine.reserve(other) is None
+
+
+def test_ticket_trim_keeps_the_newest_tickets_across_a_restart(tmp_path, monkeypatch):
+    # The registry is stored with sorted keys, so after a reload dict order is
+    # ticket order, not age; trimming must still drop only the oldest tickets.
+    table = {10: dict(pid=10, parent=1, start='runtime-1', name='claude'),
+             12: dict(pid=12, parent=10, start='show-1', name='python')}
+    ids = iter(['f' * 32, 'e' * 32, 'd' * 32, 'c' * 32] + ['%032x' % i for i in range(1, 50)])
+    monkeypatch.setattr(S.uuid, 'uuid4', lambda: type('U', (), {'hex': next(ids)})())
+    clock, settings = Clock(), dict(history_limit=3)
+    e = S.Supervisor(tmp_path / 'state', clock=clock, processes=lambda: table, settings=settings)
+    e.register(dict(runtime='claude', session_id='one'), 10)
+    minted = [e.handle(dict(op='controller_request'), 12)['ticket'] for _ in range(3)]
+    e.close()
+    e = S.Supervisor(tmp_path / 'state', clock=clock, processes=lambda: table, settings=settings)
+    try:
+        minted.append(e.handle(dict(op='controller_request'), 12)['ticket'])
+        assert set(e.s['controller_requests']) == set(minted[1:])
+    finally:
+        e.close()

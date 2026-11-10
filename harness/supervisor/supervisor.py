@@ -387,8 +387,13 @@ class Supervisor:
         for event in [k for k, at in events.items() if at < horizon]:
             del events[event]
         requests = self.s.get('controller_requests') or {}
-        for ticket in list(requests)[:-limit]:  # Oldest tickets first (insertion order).
+        minted = self.s.setdefault('controller_minted', {})
+        # The registry is stored with sorted keys, so dict order after a
+        # reload is ticket order, not age: age comes from the mint sequence.
+        for ticket in sorted(requests, key=lambda t: minted.get(t, 0))[:-limit]:
             del requests[ticket]
+        for ticket in [t for t in minted if t not in requests]:
+            del minted[ticket]
         serving = self.s.get('controller_serving') or {}
         for ticket in [t for t in serving if t not in requests]:
             del serving[ticket]
@@ -1133,6 +1138,8 @@ class Supervisor:
             origin = self.controller_identity(pid, message.get('ticket'))
             token = uuid.uuid4().hex
             self.s.setdefault('controller_requests', {})[token] = origin
+            minted = self.s.setdefault('controller_minted', {})
+            minted[token] = max(minted.values(), default=0) + 1
             self.registry.save()
             return dict(ticket=token)
         if op == 'controller_child':
