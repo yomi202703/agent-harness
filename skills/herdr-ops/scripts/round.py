@@ -38,14 +38,9 @@ which also reach the outside checks. A legacy row carrying `quote` puts its file
 text in both briefs, with the reviewer's duty to raise every change whose
 basis is not in it and every citation too vague to decide that. Caller-written task files are not accepted.
 Findings retain review_summary's text in `finding`; `prior` lists R:I references
-(1-based indices) at the exact same path and line. Reviewers append the optional
-`same_theme_as: R:I <label>` suffix; the validator admits only earlier ids and
-the labels left_behind, introduced and moved. `repeats` counts marked findings.
-A failing acceptance test that was handed to this round is labelled
-left_behind by the script. Ids are <loop round>:<index> over the open items.
-An item is followed to its root through left_behind and moved marks. A
-left_behind is an ordinary open item handed to the next round
-(d-ah-20261109-190138). The owner decides Spec changes, undelegated acts and
+(1-based indices) at the exact same path and line. Ids are <loop round>:<index>
+over the open items. Nothing marks a finding as a repeat of an earlier one;
+the lane review reads the history (owner, 2026-11-10). The owner decides Spec changes, undelegated acts and
 landing.
 
 Exit codes: 0 done (only minor reviewer or outside findings remain, kept in
@@ -179,16 +174,15 @@ def items_of(record):
     return record["open_items"] if isinstance(record.get("open_items"), list) else record["findings"]
 
 
-ITEM_KEYS = ("source", "test", "output", "same_theme_as", "label")
+ITEM_KEYS = ("source", "test", "output")
 UNLOCATED = ("acceptance", "worktree", "verdict", "rejoin")
 
 
 def prior_findings(previous, include_closed=False):
     """Earlier items with stable ids, excluding explicitly closed defects.
 
-    History stays intact on disk for ancestry and recurrence accounting.
-    Closing a repeated/moved item also retires its earlier occurrences from
-    briefs and registries (d-ah-20261016-190818).
+    History stays intact on disk; a closed item leaves briefs and registries
+    (d-ah-20261016-190818).
     """
     rows = []
     for record in previous:
@@ -205,25 +199,14 @@ def prior_findings(previous, include_closed=False):
             rows.append(row)
     if include_closed:
         return rows
-    closed_roots = set()
-    for record in previous:
-        closed_roots.update(root_of(item["id"], rows) for item in record.get("closed_items", []))
-        # A fresh confirmation (including a failing acceptance test) overrides
-        # a closure of that defect in the same round or an earlier one.
-        closed_roots.difference_update(root_of(f"{loop_round(record)}:{index}", rows)
-                                       for index, _ in enumerate(items_of(record), 1))
-    return [row for row in rows if root_of(row["id"], rows) not in closed_roots]
+    closed = {item["id"] for record in previous for item in record.get("closed_items", [])}
+    return [row for row in rows if row["id"] not in closed]
 
 
 def annotate(findings, previous):
     rows = [row for row in prior_findings(previous, include_closed=True) if located(row["finding"])]
     return [{**finding, "prior": [row["id"] for row in rows
              if location(row["finding"]) == location(finding["finding"])]} for finding in findings]
-
-
-def root_of(item_id, rows):
-    """Follow left_behind and moved marks back to the item they repeat."""
-    return C.finding_root(item_id, rows)
 
 
 def row_of(args):
@@ -361,8 +344,7 @@ def task_text(args, previous, record):
         text += ("\nOpen items handed to this round's reviewer (outside findings, failing acceptance tests "
                  "with their output, findings reported unfixed). Verify each on the current branch. "
                  "Close it as fixed, already resolved, wrong or out of scope with a one-line reason "
-                 "(`closed: <id> <disposition>: <reason>`). Use `same_theme_as: <id> left_behind` "
-                 "only when you confirm the defect is still there:\n"
+                 "(`closed: <id> <disposition>: <reason>`):\n"
                  + json.dumps(handed, ensure_ascii=False) + "\n")
     # Durable answers and the lane review's judgments (below) are the only
     # caller-authored additions to an assignment.
@@ -930,7 +912,6 @@ def run(args, previous, record, save, resume=False):
         record.update(review_verdict=summary["verdict"], checks=summary["checks"], diffstat=summary["diffstat"],
                       findings=annotate(summary["findings"], previous), closed_items=summary.get("closed_items", []),
                       rejected_closures=summary.get("rejected_closures", []))
-        record["repeats"] = sum("same_theme_as" in finding for finding in record["findings"])
         if "closed" not in record["reviewer"] and record["reviewer"].get("attempt_id"):
             # The reviewer's report is sealed and validated; its tab does not stay
             # open through the outside check and acceptance (f-ah-20261023-023714).
@@ -1147,16 +1128,11 @@ def judge(args, previous, record):
     rejoin = latest_rejoin(previous, record)
     if rejoin and not joined_main(args.worktree, rejoin["main"], record["judged_commit"]):
         items.append({"source": "rejoin", "finding": f"merge main {rejoin['main']} into the lane and resolve conflicts"})
-    rows = prior_findings(previous, include_closed=True)
-    handed = {row["test"]: row["id"] for row in handed_items(previous, record) if row.get("test")}
     output = Path(record["acceptance"]["output"]).read_text(encoding="utf-8") if record["acceptance"].get("output") else ""
     for test in record["acceptance"]["failed"]:
         item = {"source": "acceptance", "test": test,
                 "finding": f"acceptance test {test} fails on {record['judged_commit'][:12]}",
                 "output": failure_output(test, output)}
-        if test in handed:
-            # R4: the same test still failing after a round that was handed it.
-            item.update(same_theme_as=handed[test], label="left_behind")
         items.append(item)
     if not record.get("clean", False):
         items.append({"source": "worktree", "finding": "the worktree is not clean at the judged commit; "
@@ -1165,10 +1141,6 @@ def judge(args, previous, record):
     for index, item in enumerate(items, 1):
         item["id"] = f"{number}:{index}"
     record["open_items"] = items
-    behind = [item for item in items if item.get("label") == "left_behind"]
-    record["left_behind"] = bool(behind)
-    record["left_behind_items"] = [{"id": item["id"], "same_theme_as": item["same_theme_as"],
-                                    "root": root_of(item["same_theme_as"], rows)} for item in behind]
     # A minor reviewer or outside finding stays on record but does not stop
     # the lane (owner, 2026-11-10).
     record["done"] = (all(minor(item) for item in items) and record["outside"].get("complete") is True
@@ -1267,8 +1239,6 @@ def history(directory):
                 raise ValueError("invalid round stage or stop_state")
             if old.get("retry_count", 0) not in (0, 1):
                 raise ValueError("invalid round retry count")
-            if not isinstance(old.get("left_behind", False), bool):
-                raise ValueError("invalid round left_behind")
             for key in ("lane", "branch", "base", "unit", "row", "worktree", "writer", "reviewer", "paths", "findings"):
                 old[key]
             if not isinstance(old["findings"], list) or not isinstance(old["paths"], dict):
@@ -1440,8 +1410,7 @@ def drive(args, directory):
                       # d-ah-20261013-124703: a writer works loop round 1 only.
                       "roles": LEGACY_ROLES if number_in_loop == 1 else ["reviewer"],
                       "stage": "allocated", "stop_state": None, "verdict": None,
-                      "retry_count": 0, "retries": [], "checks": None, "diffstat": None, "findings": [], "repeats": 0,
-                      "left_behind": False,
+                      "retry_count": 0, "retries": [], "checks": None, "diffstat": None, "findings": [],
                       **({"rejoin": rejoin} if rejoin else {}),
                       "writer": {"kind": C.family(args.writer_kind), "model": None},
                       "reviewer": {"kind": C.family("claude" if args.writer_kind == "codex" else "codex"),

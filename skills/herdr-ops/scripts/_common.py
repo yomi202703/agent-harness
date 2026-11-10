@@ -125,19 +125,6 @@ def bounded_answer(text, entry, owner=False):
     return text
 
 
-def finding_root(item_id, rows):
-    """Follow only left_behind/moved ancestry, matching round recurrence accounting."""
-    by_id = {row["id"]: row for row in rows}
-    seen = set()
-    while item_id in by_id and item_id not in seen:
-        seen.add(item_id)
-        row = by_id[item_id]
-        if row.get("label") not in ("left_behind", "moved") or not row.get("same_theme_as"):
-            break
-        item_id = row["same_theme_as"]
-    return item_id
-
-
 def now_iso() -> str:
     return _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds")
 
@@ -342,7 +329,7 @@ FIXING_REVIEWER = (
     "and only outside the contract's forbidden paths; commit that tracked guard on the lane branch. "
     "Any other kept test goes with the worktree when the lane closes and the worktree is removed. "
     "Close handed items as fixed, already resolved, wrong or out of scope using the shapes below. "
-    "Use left_behind only when you confirm the defect is still there. Report as a finding only what you left "
+    "Report as a finding only what you left "
     "unfixed, with the reason in its sentence: a fix outside the row's requirements or acceptance, "
     "or one that needs the owner or an irreversible act. "
     "Refactor only within scope when needed and verify the final code.\n"
@@ -378,20 +365,10 @@ def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attem
         "using its earlier id and a disposition of fixed, already resolved or out of scope. "
         "For a wrong bug finding use `closed: R:I wrong: test <path> passed: <one-line reason>`, "
         "where <path> starts with `_dev/explore/`. "
-        "Closure lines are separate from findings and count toward the 1500-byte bound. "
-        "Do not close an item and mark a finding left_behind on that item or another item with the same root; "
-        "that contradictory report is refused.\n"
+        "Closure lines are separate from findings and count toward the 1500-byte bound.\n"
         if fixing else ""
     ) + task + ("\n\nEarlier findings (id and text):\n" +
-        json.dumps(list(prior_findings), ensure_ascii=False) +
-        "\nJudge semantic repeats, including at different paths or lines. For each finding "
-        "that follows on from an earlier finding, append ` same_theme_as: <round>:<index> <label>` "
-        "on that finding's line, using an id above and exactly one label:\n"
-        "left_behind: you confirmed the earlier finding's defect is still there on the current branch;\n"
-        "introduced: a new defect the fix created;\n"
-        "moved: the earlier defect now at another site.\n"
-        "Example: - [minor] src/b.py:4 Empty input still crashes. same_theme_as: 1:1 left_behind\n"
-        "A mark without a label is refused. Otherwise omit the mark.\n"
+        json.dumps(list(prior_findings), ensure_ascii=False) + "\n"
         if prior_findings is not None else "")
 
 
@@ -404,7 +381,7 @@ _OUTPUT_FIELDS = frozenset((
     "status_lines", "line", "linked", "commits", "uncommitted", "confirmed_by", "prior_status", "next",
     "status_file", "run_id", "worker_id", "attempt_id", "overflow", "last_seq", "event_count",
     "answer_id", "answer_record", "prompt_sent", "resolved_key", "resend", "question_key", "question_event", "receipt",
-    "brief_bytes", "prompt_s", "prompt_timeout_ms", "repeats", "left_behind",
+    "brief_bytes", "prompt_s", "prompt_timeout_ms",
 ))
 
 
