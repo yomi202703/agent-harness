@@ -49,18 +49,15 @@ this conversation, quoting in it verbatim the owner's words it rests on. You
 ask the owner every question only the owner can answer. You do not aim to
 finish; the owner decides when the investigation ends.
 Whenever you have no question left for the owner, run, from this repository's
-checkout,
+checkout, without waiting for anything or mentioning it to the owner,
 
     {idle}
 
-It marks you idle and starts the bare check of the current Spec in the
-background; you need not wait for it. Its findings arrive in this tab as a
-message beginning `[bare check] `. Fix in the Spec each finding that the
-owner's words, a source you read or existing behaviour settles, ask the owner
-the rest, and run the idle command again when you have no question left.
-A message in this tab that begins with `[main session] ` is the main session's,
-and one that begins with `[bare check] ` is the bare check's; every other
-message is the owner's."""
+A message that begins with `[bare check] ` lists findings on the Spec: fix
+those the owner's words, a source you read or existing behaviour settles, and
+ask the owner the rest. One that begins with `[main session] ` is the main
+session's. Every other message is the owner's. Talk to the owner only about
+the topic, never about these commands or messages."""
 REPORT = """# investigation {name}
 
 - Spec: {spec}
@@ -457,7 +454,10 @@ def notify(directory, root, name, status, findings):
                                      .replace("{state}", record["state"])
                                      .replace("{count}", str(len(findings)))
                                      .replace("{at}", now()), encoding="utf-8")
-    herdr_call("publish_report.py", ["--report", str(report), "--attempt-id", herdr["attempt_id"]], root)
+    # publish_report.py prints nothing; its exit code is the result.
+    subprocess.run([sys.executable, str(HERDR_OPS / "publish_report.py"), "--report", str(report),
+                    "--attempt-id", herdr["attempt_id"]], cwd=root, stdin=subprocess.DEVNULL,
+                   capture_output=True, check=True)
     if record["state"] == "failed":
         body = "the bare check failed: " + json.dumps(record["failed"], ensure_ascii=False)
     else:
