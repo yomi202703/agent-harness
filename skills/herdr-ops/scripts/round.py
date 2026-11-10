@@ -61,7 +61,8 @@ infrastructure_hold round without spending that retry; a failed retry is
 exhausted and the session handles it; neither --resume nor --retry is allowed in that directory. Use --resume for a blocked worker once its
 input or approval was given outside this script. Terminal refusals permit
 neither recovery flag; after resolving the cause, a plain call closes the stopped
-round's tabs and starts the next round in the same directory. Each worker has a 60-minute deadline.
+round's tabs and starts the next round in the same directory. A worker has no
+deadline: it ends by its report, or as died when it is gone (d-ah-20261110-120551).
 Completed reviews clean up only that round's ledger tabs, never the worktree.
 Nothing lands a branch.
 
@@ -93,7 +94,6 @@ VERB = "round"
 SCRIPTS = Path(__file__).resolve().parent
 EXITS = {"ok": 0, "changes-needed": 10, "blocking": 11}
 STOP_STATES = set(F.STOP_STATES)
-DEFAULT_TIMEOUT_MS = 60 * 60 * 1000
 ACCEPTANCE_TIMEOUT_MS = 10 * 60 * 1000
 OUTSIDE_TIMEOUT_MS = 30 * 60 * 1000
 LEGACY_ROLES = ["writer", "reviewer"]
@@ -377,7 +377,7 @@ def task_text(args, previous, record):
     return text
 
 
-def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
+def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None):
     while True:
         # A resumed caller may have already consumed result events, and answered
         # questions remain in the append-only event log after their key closes.
@@ -391,24 +391,7 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None, deadline=None):
         if questions:
             batch = {"open_questions": questions, "last_seq": state["last_seq"], "events": []}
         else:
-            options = []
-            if deadline is not None:
-                now = time.time()
-                since = entry.get("work_started_at", now)
-                remaining = int((deadline + F.excluded(since, now) - now) * 1000)
-                if remaining <= 0:
-                    # A sleep is recorded only at the first observation after
-                    # wake, and an outage only when confirmed with a backdated
-                    # start; either may still extend this deadline.
-                    F.held(since, now, settle=True)
-                    now = time.time()
-                    remaining = int((deadline + F.excluded(since, now) - now) * 1000)
-                    if remaining <= 0 and F.confirming(now):
-                        remaining = 30000
-                if remaining <= 0:
-                    refuse("timeout", "worker did not report before its deadline", F.INFRASTRUCTURE_HELD if F.active(now) else F.TRANSIENT_FAILURE)
-                options = ["--timeout-ms", min(remaining, 30000)]
-            batch = call("wait_any.py", "--created-file", ledger, "--after-seq", cutoff, *options)
+            batch = call("wait_any.py", "--created-file", ledger, "--after-seq", cutoff)
         checkpoint(batch["last_seq"])
         # Questions survive concurrent report publication and never get answered.
         questions = batch.get("open_questions", [])
@@ -688,9 +671,7 @@ def recover_reboot(record, save):
                 worker.pop(key, None)
         record["wait_seq"] = state["last_seq"]
         R.commit(R.run_dir(path), state, [])
-    # Resume observation with a fresh work deadline, never an interrupted send.
-    record[role].pop("deadline", None)
-    record[role].pop("work_started_at", None)
+    # Resume observation, never an interrupted send.
     if record["stage"] != "pane_close":
         record["stage"] = "wait_" + role
     # The restored worker replaces any stop saved before the reboot.
@@ -763,11 +744,7 @@ def prepare_retry(args, record, save):
         live = infrastructure_retry and name and next((
             e for e in C.load_ledger(ledger).get("created", [])
             if e.get("name") == name and e.get("spawn_state") in ("deferred", "running")), None)
-        if live:
-            # The reused attempt keeps the budget it started with.
-            record[role].setdefault("work_started_at",
-                                    _dt.datetime.fromisoformat(live["created_at"].replace("Z", "+00:00")).timestamp())
-        else:
+        if not live:
             cleanup_retry(record, ledger)
             if infrastructure_retry or unspent:
                 # The held or pre-reboot dispatch stays recorded and the retry
@@ -822,11 +799,6 @@ def prepare_retry(args, record, save):
                 record["stage"] = "spawn_" + role
             else:
                 record["stage"] = "wait_" + role
-        # A kept attempt keeps its deadline: wait() extends it by the recorded
-        # outage or sleep, which a held timeout's closed interval now covers.
-        if not infrastructure_retry:
-            record[role].pop("deadline", None)
-            record[role].pop("work_started_at", None)
     save()
 
 
@@ -894,9 +866,6 @@ def run(args, previous, record, save, resume=False):
                          "--task-id", args.row, "--attempt-number", record.get("retry_count", 0) + 1)
             record[role].update({key: entry.get(key) for key in
                                  ("model", "attempt_id", "dispatch_id", "report", "status_file", "pane_id")})
-            if not (entry.get("reused") and "work_started_at" in record[role]):
-                record[role]["work_started_at"] = time.time()
-            record[role]["deadline"] = record[role]["work_started_at"] + args.timeout_ms / 1000
             record["stage"] = "deliver_" + role
             save()
         elif record["stage"] in ("deliver_" + role, "wait_" + role):
@@ -940,9 +909,7 @@ def run(args, previous, record, save, resume=False):
             save()
         # The reviewer starts after the writer's last durable batch, not at zero.
         cutoff = record.get("wait_seq", record["writer"].get("last_seq", 0))
-        record[role].setdefault("work_started_at", record[role].get("deadline", time.time() + args.timeout_ms / 1000) - args.timeout_ms / 1000)
-        record[role].setdefault("deadline", record[role]["work_started_at"] + args.timeout_ms / 1000)
-        record[role]["last_seq"] = wait(record[role], ledger, cutoff, checkpoint, record[role]["deadline"])
+        record[role]["last_seq"] = wait(record[role], ledger, cutoff, checkpoint)
         save()
     if record["stage"] == "cleanup" and "open_items" not in record:
         record["stage"] = "review_summary"  # a record from before the outside check was judged
@@ -1471,8 +1438,6 @@ def drive(args, directory):
                 if record.get("stop_state") == "needs_decision":
                     resume_ready(record)
                 role = worker_role(record["stage"])
-                record[role].pop("deadline", None)
-                record[role].pop("work_started_at", None)
                 if record.get("stop_state") == "blocked" and record[role].get("attempt_id"):
                     ledger = record["paths"]["ledger"]
                     with R.lock(R.run_dir(ledger) / "state.lock"):
@@ -1507,12 +1472,11 @@ def main(argv=None):
     recovery.add_argument("--retry", action="store_true")
     recovery.add_argument("--rejoin-main", metavar="COMMIT")
     parser.add_argument("--round-offset", type=int, default=0)
-    parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
     parser.add_argument("--acceptance-timeout-ms", type=int, default=ACCEPTANCE_TIMEOUT_MS)
     parser.add_argument("--outside-timeout-ms", type=int, default=OUTSIDE_TIMEOUT_MS)
     args = parser.parse_args(argv)
-    if min(args.timeout_ms, args.acceptance_timeout_ms, args.outside_timeout_ms) <= 0:
-        parser.error("--timeout-ms, --acceptance-timeout-ms and --outside-timeout-ms must be positive")
+    if min(args.acceptance_timeout_ms, args.outside_timeout_ms) <= 0:
+        parser.error("--acceptance-timeout-ms and --outside-timeout-ms must be positive")
     if args.round_offset < 0:
         parser.error("--round-offset must not be negative")
     try:
