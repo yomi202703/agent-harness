@@ -404,7 +404,7 @@ def run(src: Path, dest: Path) -> tuple[list[str], list[str]]:
             imp.note("page", pid, f"not imported: {CONFIG} could not be written")
         return imp.finish()
     imp.kept_ledger = project.ledger.exists()
-    model = workspace.load(project, export_dsl=True)
+    model = workspace.load(project, export_dsl=dest != src)   # importing into the deck itself must not rewrite its model JSON
     imp.locs = imp.sources(project, specs)
     from ledger import read
     imp.claims = read(project)[0]
