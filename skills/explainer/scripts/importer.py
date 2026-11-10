@@ -157,7 +157,7 @@ class Import:
                             **({"proposed": proposed} if proposed is not None else {})})
 
     # ---------- configuration and model
-    def config(self, specs: dict[str, list], parts: list[dict]) -> Project:
+    def config(self, specs: dict[str, list], parts: list[dict]) -> Project | None:
         self.dest.mkdir(parents=True, exist_ok=True)
         models = []
         for dsl in sorted((self.src / "model").glob("*.dsl")):
@@ -172,8 +172,9 @@ class Import:
             cfg = {"title": old_title(self.src), "source_root": os.path.relpath(self.root, self.dest),
                    "evidence": {"set": "business"}, "models": models, "parts": parts, "sources": {}}
             errs = config_errors(cfg)
-            if errs:
-                raise ProjectError("; ".join(errs))
+            if errs:   # e.g. a deck with no model/: report it, so the writer adds the model and imports again
+                self.note("config", CONFIG, errs + ([] if models else ["the deck has no model/*.dsl: write the model first"]), cfg)
+                return None
             write_atomic(self.dest / CONFIG, dump(cfg))
         return Project(self.dest)
 
@@ -364,6 +365,14 @@ class Import:
                               {"text": " ".join(value.split())})
 
 
+    def finish(self) -> tuple[list[str], list[str]]:
+        path = self.dest / f"import-report-{time.strftime('%Y%m%d-%H%M%S')}.json"
+        write_atomic(path, dump({"from": str(self.src), "written": self.written, "unresolved": self.report}))
+        w = self.written
+        return [], [f"wrote {w['sources']} sources, {w['claims']} claims, {w['pages']} pages, {w['layouts']} layouts; "
+                    f"{len(self.report)} items to resolve in {path.name}"]
+
+
 def html_unescape(t: str) -> str:
     import html
     return html.unescape(html.unescape(t))
@@ -390,6 +399,10 @@ def run(src: Path, dest: Path) -> tuple[list[str], list[str]]:
         order += [(part, pid, pdir / f"{pid}.yaml") for pid in listed if (pdir / f"{pid}.yaml").exists()]
     specs = old_sources(src)
     project = imp.config(specs, parts)
+    if project is None:
+        for part, pid, y in order:
+            imp.note("page", pid, f"not imported: {CONFIG} could not be written")
+        return imp.finish()
     imp.kept_ledger = project.ledger.exists()
     model = workspace.load(project, export_dsl=True)
     imp.locs = imp.sources(project, specs)
@@ -399,8 +412,4 @@ def run(src: Path, dest: Path) -> tuple[list[str], list[str]]:
         imp.page(project, model, pid, part, yaml.safe_load(y.read_text(encoding="utf-8")))
     imp.layouts(project, model)
     imp.hand_drawn(model, compose.proper_nouns(project, model))
-    path = dest / f"import-report-{time.strftime('%Y%m%d-%H%M%S')}.json"
-    write_atomic(path, dump({"from": str(src), "written": imp.written, "unresolved": imp.report}))
-    w = imp.written
-    return [], [f"wrote {w['sources']} sources, {w['claims']} claims, {w['pages']} pages, {w['layouts']} layouts; "
-                f"{len(imp.report)} items to resolve in {path.name}"]
+    return imp.finish()
