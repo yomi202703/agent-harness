@@ -1396,9 +1396,9 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
     changes. The records and Specs GitHub's main added or modified, where the
     judged head left them as they were at its base, are put there for
     `preflight` to judge the outcome against, and left out of the commit
-    unless `finish` edits them there, or writes a state record for a row only
-    GitHub's main has, which needs them beside it.
-    The repository's common check runs at the record commit; when it fails,
+    unless `finish` edits them there.
+    The repository's common check runs at the record commit, with those
+    records and Specs of GitHub's main beside it as the merge has them; when it fails,
     a ValueError names it and nothing is pushed.
     """
     records = _records()
@@ -1430,20 +1430,13 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
             spec.preflight(tree, contract, entry, head, outcome, judged=head)
             spec.finish(tree, contract, entry, head, outcome, lane=lane)
         registry.close(tree, lane, _now())
-        # A state record `finish` wrote for a row only GitHub's main has (a
-        # relinked dependant or moved next step) needs that row's records and
-        # Spec beside it, so the record commit keeps the whole overlay then:
-        # the tree `finish` judged, which merges cleanly with GitHub's main.
-        at_head = set(git(repo, "ls-tree", "--name-only", "-z", head, "--", records.ROWS + "/").split("\0"))
-        rows = [(f"{records.ROWS}/{name}.json", r["id"]) for name, r in records.listing(tree, records.ROWS)]
-        if ({row for path, row in rows if path not in at_head and path not in overlay}
-                - {row for path, row in rows if path in at_head}):
-            overlay = {}
         # A path `finish` edited keeps its edit: that edit is the record
         # commit's tree (item 4); one it left as GitHub's main has it goes back.
+        kept_out = {}
         for path, (original, shown) in overlay.items():
             if (tree / path).exists() and (tree / path).read_bytes() != shown:
                 continue
+            kept_out[path] = shown
             if original is None:
                 (tree / path).unlink(missing_ok=True)
             else:
@@ -1454,6 +1447,13 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
         commit = git(repo, "commit-tree", written, "-p", head,
                      "-m", f"farm: records of lane {lane} at {head}").strip()
         git(tree, "checkout", "-q", "--detach", commit)
+        # The check sees the record commit beside what GitHub's main added, as
+        # the merge does: a state record `finish` wrote for a row only GitHub's
+        # main has (a relinked dependant) stands with that row's records and
+        # Spec, which the commit itself does not carry.
+        for path, shown in kept_out.items():
+            (tree / path).parent.mkdir(parents=True, exist_ok=True)
+            (tree / path).write_bytes(shown)
         checked = subprocess.run((sys.executable, "scripts/check.py"), cwd=tree,
                                  capture_output=True, text=True)
         if checked.returncode:
