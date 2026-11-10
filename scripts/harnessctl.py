@@ -647,6 +647,13 @@ class HarnessManager:
             atomic_write_json(txdir / "manifest.json", manifest)
             raise
 
+    def _discard_journal(self, group: dict) -> None:
+        """A committed group's journal has no further use: the tree is in git."""
+        for key in ("skill_transaction", "surface_transaction"):
+            if group.get(key):
+                shutil.rmtree(self.state_root / "transactions" / group[key], ignore_errors=True)
+        (self.state_root / "groups" / f"{group['id']}.json").unlink(missing_ok=True)
+
     def _prepare_group(self, *, dry_run: bool = False, registry_edit: dict | None = None) -> dict:
         group = {
             'id': dt.datetime.now().strftime('%Y%m%dT%H%M%S') + '-' + uuid.uuid4().hex[:8],
@@ -744,6 +751,7 @@ class HarnessManager:
                 return None, skill_messages + surface_messages + hooks_messages
             group['status'] = 'committed'
             atomic_write_json(path, group)
+            self._discard_journal(group)
             return group_id, skill_messages + surface_messages + hooks_messages
         except Exception:
             if not dry_run:
@@ -907,48 +915,6 @@ class HarnessManager:
             atomic_write_text(path, edit['before'], mode=path.stat().st_mode & 0o777)
             self.skills = Manager(self.repo, self.state_root, self.home)
 
-    def rollback(self, group_id: str) -> list[str]:
-        path = self.state_root / "groups" / f"{group_id}.json"
-        if not path.is_file():
-            raise SkillError(f"harness transaction not found: {group_id}")
-        group = json.loads(path.read_text(encoding="utf-8"))
-        if group.get("rolled_back"):
-            return [f"ALREADY RESTORED {group_id}"]
-        self._check_registry_rollback(group)
-        self._check_global_hooks_rollback(group)
-        messages: list[str] = []
-        pending = [
-            group[key]
-            for key in ("surface_transaction", "skill_transaction")
-            if group.get(key) and not group.get(f"{key}_rolled_back")
-        ]
-        conflicts = {
-            transaction: found
-            for transaction in pending
-            if (found := self.skills.rollback_conflicts(transaction))
-        }
-        if conflicts:
-            detail = "; ".join(
-                f"{transaction}: {', '.join(paths)}"
-                for transaction, paths in conflicts.items()
-            )
-            raise SkillError(f"harness rollback conflict: {detail}")
-        group['status'] = 'rolling-back'
-        atomic_write_json(path, group)
-        messages.extend(self._restore_global_hooks(group))
-        for key in ("surface_transaction", "skill_transaction"):
-            done_key = f"{key}_rolled_back"
-            if group.get(key) and not group.get(done_key):
-                messages.extend(self.skills.rollback(group[key]))
-                group[done_key] = True
-                group["status"] = "rolling-back"
-                atomic_write_json(path, group)
-        self._restore_registry_edit(group)
-        group["rolled_back"] = dt.datetime.now(dt.timezone.utc).isoformat()
-        group["status"] = "rolled-back"
-        atomic_write_json(path, group)
-        return messages
-
     def audit(self) -> list[dict[str, str]]:
         context = self.skills.identity_context()
         rows = self.skills.audit(context=context)
@@ -1030,6 +996,7 @@ class HarnessManager:
             group['skill_transaction'] = txid
             group['status'] = 'committed'
             atomic_write_json(path, group)
+            self._discard_journal(group)
             return group['id'], messages
         except Exception:
             self.recover_incomplete_groups()
@@ -1278,8 +1245,6 @@ def parser() -> argparse.ArgumentParser:
     adopt.add_argument("names", nargs="+")
     adopt.add_argument("--from-target", default="claude")
     adopt.add_argument("--dry-run", action="store_true")
-    rollback = sub.add_parser("rollback")
-    rollback.add_argument("transaction_id")
     doctor = sub.add_parser("doctor")
     doctor.add_argument("--source-only", action="store_true")
     probe = sub.add_parser("probe")
@@ -1321,7 +1286,7 @@ def main(argv: list[str] | None = None) -> int:
             args.state_root,
             args.machine,
         )
-        if args.command in {"install", "rollback", "skill", "register", "adopt-state"} and not getattr(
+        if args.command in {"install", "skill", "register", "adopt-state"} and not getattr(
             args, "dry_run", False
         ):
             guard = mutation_lock(manager.state_root)
@@ -1362,8 +1327,6 @@ def main(argv: list[str] | None = None) -> int:
                 print(" ".join(f"{key}={value}" for key, value in row.items()))
             if any(row["status"] not in GOOD_STATUSES for row in rows):
                 return 1
-        elif args.command == "rollback":
-            print("\n".join(manager.rollback(args.transaction_id)))
         elif args.command == "doctor":
             render = subprocess.run(
                 [

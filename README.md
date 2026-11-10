@@ -23,7 +23,7 @@ rather than injected into every session as prose.
 - `harness/config/mcp.toml`: secret-free shared MCP declarations.
 - `harness/config/surfaces.toml`: supported capabilities and hook events per client.
 - `harness/machines/`: path, interpreter, and device overlays for each PC.
-- `scripts/harnessctl.py`: transactional install, audit, and rollback.
+- `scripts/harnessctl.py`: transactional install and audit.
 
 Machine-local settings, credentials, transcripts, telemetry, caches, and
 private datasets stay outside this repository. Protected ignored state such as
@@ -57,7 +57,6 @@ python3 scripts/harnessctl.py --machine mac-main skill deadcode off
 python3 scripts/harnessctl.py --machine mac-main skill deadcode on
 python3 scripts/check_skill_lifecycle.py --live
 python3 scripts/harnessctl.py --machine mac-main probe --check-binaries
-python3 scripts/harnessctl.py rollback <transaction-id>
 python3 scripts/harnessctl.py --machine mac-main sync pull
 python3 scripts/check.py
 ```
@@ -116,10 +115,13 @@ Global guidance is linked into `~/.claude/CLAUDE.md` and
 `~/.codex/AGENTS.md`. Codex custom agents live under `~/.codex/agents` and
 Claude typed agents under `~/.claude/agents`.
 
-Install and rollback commands serialize through one per-user lock.
-Each transaction writes its journal and preimage before mutation, records a
-postimage afterward, and refuses to roll back a target changed by another
-actor. An interrupted group is recovered before the next install. The managed
+Install commands serialize through one per-user lock.
+Each transaction writes its journal and preimage before mutation and records a
+postimage afterward. An interrupted group is recovered before the next
+install; a committed group's journal is deleted, because the installed tree is
+in Git: undo a change with `git revert` and install again.
+`scripts/git-hooks/post-merge` runs install after a merge into `main` of this
+tree, so a plain `git pull` reflects the merged tree too. The managed
 set ledger retires removed skills, typed agents, and MCP entries only while
 they still match the last harness-written value.
 
@@ -151,7 +153,7 @@ For another PC, clone this repository, add or select a machine overlay, run
 requires an explicit machine, uses `git pull --ff-only`, refuses a dirty
 worktree, then installs the pulled tree, retires removed managed entries, and
 audits live parity. Runtime state never flows back into Git automatically; use
-the public `harnessctl.py adopt-state NAME --from-target claude` command to preserve runtime-only protected data before installation. It refuses conflicting canonical data and supports dry-run and grouped rollback.
+the public `harnessctl.py adopt-state NAME --from-target claude` command to preserve runtime-only protected data before installation. It refuses conflicting canonical data and supports dry-run.
 
 ## Creating a shared skill
 
