@@ -1592,10 +1592,12 @@ def close_replaced_rows(root, rows, marker, notes):
         match = re.match(rf"Reconciliation (\S+) {re.escape(done['id'])} DONE:", done["reason"])
         if match is None:
             raise V3Error(f"{done['id']}: done replacement has no judged head")
+        in_lane = re.search(r" \(lane ([^\s)]+)\)$", done["reason"])
         takeover = (f", taking over from {replacement['source']['id']}"
                     if done is not replacement["source"] else "")
         old.update(status="dropped", reason=(
             f"Replaced by {done['id']} ({done['spec']}), done at {match.group(1)}"
+            f"{f' in lane {in_lane.group(1)}' if in_lane else ''}"
             f"{takeover}: {replacement['words']}"))
         for other in rows:
             if other is old or other["status"] in TERMINAL:
@@ -1613,15 +1615,20 @@ def close_replaced_rows(root, rows, marker, notes):
 
 
 def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str,
-              target: str | None = None, remainder_path: str | None = None):
+              target: str | None = None, remainder_path: str | None = None,
+              lane: str | None = None):
     """Apply one controller judgement at the judged head; never perform a merge.
 
     Writes only new state records (beside a derived Spec its caller wrote):
     the reconciliation note and a relinked next step's parent are fields of
-    the state records, so two lane PRs never conflict over them."""
+    the state records, so two lane PRs never conflict over them. With `lane`,
+    each reason names the lane beside the judged head, since the merge commit
+    does not exist yet (local-main-pr-only item 4)."""
     revision = landed(root, commit)
     if outcome not in {"DONE", "CONTINUE", "REMAINDER", "CONSOLIDATE"} or not note.strip():
         raise V3Error("reconciliation needs a named outcome and evidence/reason in note")
+    named = f" (lane {lane})" if lane else ""
+    note = note + named
     with queue_lock(root):
         rows, specs = load(root)
         before = snapshot(rows)
@@ -1665,7 +1672,7 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
                 raise V3Error("derived spec must name its parent and originating judged head")
             target = allocate_id(rows, root=root)
             rows.append(new_row(target, remainder_path, row["p"]))
-            row.update(status="dropped", reason=f"{marker} Partial landing; remainder {target} ({remainder_path}).")
+            row.update(status="dropped", reason=f"{marker} Partial landing; remainder {target} ({remainder_path}).{named}")
         else:
             if target is None and remainder_path:
                 child = read_spec(root, remainder_path)

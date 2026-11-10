@@ -138,7 +138,7 @@ def finish(repo, contract, entry, commit, args, *, lane=None):
             V3.atomic_write(derived, V3.add_note(child.text, f"Derived from {row['spec']}; {origin}."))
     try:
         V3.reconcile(root, row["id"], args.outcome, commit, note=args.note,
-                     target=args.target, remainder_path=args.remainder_spec)
+                     target=args.target, remainder_path=args.remainder_spec, lane=lane)
     except BaseException:
         if derived is not None:
             V3.atomic_write(derived, original)
