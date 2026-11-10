@@ -1,0 +1,19 @@
+{
+  "id": "e66d896c86b59e59c4cb",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261110-004446"
+  ],
+  "lane": "004446-1",
+  "decision": "tab list after close failed: {'error': {'code': 'workspace_not_found', 'message': 'workspace wB1 not found'}, 'id': 'cli:tab:list'}",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": "terminal",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/004446-1-c4/round-2.json"
+  },
+  "created_at": "2026-11-10T17:43:28.114386+09:00",
+  "origin_writer": true,
+  "session": "cede492a-9589-4c60-9387-989009236d69",
+  "runtime": "claude"
+}

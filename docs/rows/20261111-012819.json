@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261103-150258",
+  "spec": "docs/specs/agent-supervisor2.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation c962767e0ee41a5f9a54a396fa3d872e5a46bcce t-ah-20261103-150258 DONE: Landed PR #85 for 150258-2 at 271603ff07adb41a30985f4a5cad0926a1fc3083",
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261107-153626",
+  "premise": "A queue answer read before dispatch prevents the reserved notice from being sent.",
+  "source": "docs/specs/agent-supervisor2.md Finished 7 and 12; Supervisor.dispatching",
+  "broke": "test_resolved_notice_cancels_reserved_dispatch returned True from dispatching after the queue answer was read. Command: python3 -m pytest -q tests/test_supervisor.py -k \"resolved_notice_cancels or backup_confirmation_does_not_heal or content_notifications\"; 3 failed. Log: _dev/farm/rounds/150258-2/round-1/w-150258-2-r1-a9b9bf6526b6-ac9838c098a14faabf31c5a10f074098/scratch/red-races.log",
+  "decision": "d-ah-20261103-150258",
+  "provenance": "date=2026-11-07; actor=agent; model=GPT-6; kind=observation; observed=2026-11-07; git=bcd9b78e6@lane-150258-2; run=lane-150258-2 supervisor focused guards"
+}

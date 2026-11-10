@@ -1,0 +1,10 @@
+{
+  "base_commit": "4b00dc015c61778ddd9e32d1b482fc5a010d1db3",
+  "contract": "contracts/162600-1.toml",
+  "contract_sha256": "e84351b341bbdb7d009265e2295b40e3601f78648a95ddd66958e2bdc990986e",
+  "lane": "162600-1",
+  "opened_at": "2026-11-10T07:29:50Z",
+  "row_id": "t-ah-20261110-162600",
+  "spec": "docs/specs/hand-steps.md",
+  "worktree": "~/harness/lane-162600-1"
+}

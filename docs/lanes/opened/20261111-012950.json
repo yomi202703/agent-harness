@@ -1,0 +1,10 @@
+{
+  "base_commit": "6fa7701ddd71d73cfc8c355000f69b38074c6318",
+  "contract": "contracts/163430-1.toml",
+  "contract_sha256": "dfcb88929d3ef4e3f91fa1cfbb7dd94a6e44a086e4a2a692b636f7fb719f2b94",
+  "lane": "163430-1",
+  "opened_at": "2026-11-10T07:34:47Z",
+  "row_id": "t-ah-20261110-163430",
+  "spec": "docs/specs/team-repo.md",
+  "worktree": "~/harness/lane-163430-1"
+}

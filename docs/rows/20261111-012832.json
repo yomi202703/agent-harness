@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261109-140925",
+  "spec": "docs/specs/explainer-skill.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation dd25b9b2227692057288eadd30a53879416fc5e9 t-ah-20261109-140925 DONE: Landed PR #55 for 140925-1 at bbb506b16c791c8e075d2957d532d1f09a82c2d1",
+  "session": "61be4f3d-d7a2-4896-81a9-89371e5c64b8"
+}

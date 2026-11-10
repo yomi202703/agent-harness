@@ -1,0 +1,74 @@
+{
+  "lane": "190743-2",
+  "closed_at": "2026-11-10T03:57:37Z",
+  "abandoned": [
+    {
+      "hash": "a95aaeda8856cb6e6c14241e93b07482ecd6c845",
+      "subject": "Keep other lanes' abandonment records and admitted-first fixing order"
+    },
+    {
+      "hash": "bf65550e543171f78b1d1e4bc3c1af97bc81cfaa",
+      "subject": "Check that a done or dropped fixing row then green main starts nothing"
+    },
+    {
+      "hash": "ec2266b52a3998f14e434872db08450c1cf4d3c6",
+      "subject": "Count only a non-abandoned closed repair lane as landed"
+    },
+    {
+      "hash": "8d16aa2b9e2bbf26d038cedb1463efd9c8bf6cf0",
+      "subject": "Do not restart repair for a main run a landed repair lane fixed"
+    },
+    {
+      "hash": "bb770d4ab75b927e019d7b7376d020bdb9885af9",
+      "subject": "Keep the unfinished-row check in the local test, not the workflow body"
+    },
+    {
+      "hash": "0161a3ee492cc8ff39d00872bdac42812a9bea70",
+      "subject": "Print LANDINGOK as the owner's answer in the PR landing command"
+    },
+    {
+      "hash": "312ca1bc56131e1f54d5c42dc8b5834e497981f1",
+      "subject": "Name a superseded repair head's failure to its lane before the next attempt"
+    },
+    {
+      "hash": "8dd8d8509b5dc7e5cabdf07d07daf4aaf9d1c8a7",
+      "subject": "Count every pushed repair head as a failed attempt"
+    },
+    {
+      "hash": "dfcabd20f165b577baa121ee536b13b0766e596a",
+      "subject": "Commit only the Spec's named fields in repair ESCALATION evidence"
+    },
+    {
+      "hash": "8a2ac5b28880908feb57095b2ad48dcd0fb9df4c",
+      "subject": "Require LANDINGOK for every repair landing and name it on refusal"
+    },
+    {
+      "hash": "71c21728e6eb7d07a240b0d306d7af820bb36238",
+      "subject": "Give the next-step Acceptance the fixed LANDINGOK answer"
+    },
+    {
+      "hash": "fb795207de5860f0c8215dd22cc05e11c7aa78af",
+      "subject": "Read the earliest-admitted fixing row by admission commit"
+    },
+    {
+      "hash": "ba63768004187cac7ab37d48be9802edb60ac80a",
+      "subject": "Let admission derive the repair Spec's Owned paths"
+    },
+    {
+      "hash": "5fdc89c354e6b507edbe0717e1062cd6fb0b00bb",
+      "subject": "Approve landings only with the fixed word LANDINGOK"
+    },
+    {
+      "hash": "d36efc1cb35d13062bfe194aa8107b4d5d94c8d8",
+      "subject": "Keep repair failures and history size from stalling controller passes"
+    },
+    {
+      "hash": "72f44be8506eaf91cdeb77ed4224b633c969bb2b",
+      "subject": "Resolve suite directories from the source root in the workflow guard"
+    },
+    {
+      "hash": "d1b222ba85aeebdfa0c0d6b64e2929d78e5635f0",
+      "subject": "Add cross-platform CI checks and bounded main repair"
+    }
+  ]
+}

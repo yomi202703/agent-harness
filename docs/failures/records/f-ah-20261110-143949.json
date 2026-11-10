@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261110-143949",
+  "premise": "spec_guard's relative-path check (PR #62) refuses only an investigate agent's Spec write spelt other than docs/specs/NAME.md, so a relative write passes.",
+  "source": "harness/hooks/spec_guard.py agent_spelling; owner screenshot of the lane-review tab, 2026-11-10 14:39",
+  "broke": "the lane-review agent's Update(docs/specs/lane-review.md) was refused six times with 'write your Spec as the relative path docs/specs/lane-review.md', and the agent stopped without saving the owner's answers.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-10, actor=main session, model=claude-opus-5-5; observed=2026-11-10; git=befa3777c"
+}

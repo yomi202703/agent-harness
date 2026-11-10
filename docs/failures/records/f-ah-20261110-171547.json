@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261110-171547",
+  "premise": "The human-input-stale UserPromptSubmit hook finishes within its 5-second timeout.",
+  "source": "Claude Code hook notice on the owner's prompt, 2026-11-10 17:15; a manual run of harness/hooks/human_input_stale.py took 3.8 s, nearly all of it waiting on the Supervisor rpc",
+  "broke": "once the Supervisor was running, the hook timed out after 5 s and Claude Code discarded its output, so that prompt carried no human-input notice.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-10, actor=main session, model=claude-opus-5-5; observed=2026-11-10; git=bb6ec8af2; run=supervisor-install"
+}

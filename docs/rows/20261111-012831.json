@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261107-202951",
+  "spec": "docs/specs/direct-fix.md",
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Owner approved dropping this row: OK",
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-20261110-153558",
+  "spec": null,
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Landed by https://github.com/yomi202703/agent-harness/pull/81",
+  "owner_words": "これ、廃止した方が良いと思うんだよな。今後mainが5周ごとに確認するってなったら勝手にエスカレーションしてくるとか確認するのって冗長だと思う。",
+  "owner_date": "2026-11-10",
+  "landed": "https://github.com/yomi202703/agent-harness/pull/81"
+}
