@@ -1199,12 +1199,20 @@ def closed_by(repo, old, new):
 
 def remove_closed(repo, lanes):
     """Remove the worktree and branch of each closed lane still holding them,
-    committing nothing (`close_lane.py --after-merge`); returns the failures."""
+    committing nothing (`close_lane.py --after-merge`); returns the failures.
+    A lane closed with `close_lane.py --keep-worktree` keeps them."""
     registry = _load("registry")
+    tree = registry.registry_path(repo)
+    try:
+        kept = {r.get("lane") for r in _records().lanes(tree) if r.get("kept_worktree")}
+    except _records().RecordError:
+        kept = set()
     failed = []
     for lane in lanes:
+        if lane in kept:
+            continue
         try:
-            entry = registry.find(registry.registry_path(repo), lane)
+            entry = registry.find(tree, lane)
         except registry.RegistryError:
             continue
         branch = subprocess.run(("git", "-C", str(repo), "rev-parse", "--verify", "-q",
