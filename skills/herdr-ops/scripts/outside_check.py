@@ -139,8 +139,13 @@ def show(worktree, commit, path):
 
 def rows_at(worktree, commit, identity):
     """The row's latest state record at commit, as a one-item list, or []."""
+    # A commit with no rows has no row to find, as a missing queue had none.
+    proc = subprocess.run(["git", "-C", str(worktree), "ls-tree", "-z", f"{commit}:docs/rows"],
+                          capture_output=True, check=False)
+    if proc.returncode:
+        return []
     # In id order, the record's name: the newest record by the clock wins.
-    listed = sorted((e for e in git(worktree, "ls-tree", "-z", f"{commit}:docs/rows").split("\0") if e),
+    listed = sorted((e for e in proc.stdout.decode("utf-8", "replace").split("\0") if e),
                     key=lambda e: e.split("\t", 1)[1])
     oids = [e.split("\t", 1)[0].split()[2] for e in listed]
     proc = subprocess.run(["git", "-C", str(worktree), "cat-file", "--batch"],
