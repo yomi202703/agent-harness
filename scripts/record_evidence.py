@@ -94,7 +94,10 @@ def red_run(root: Path, revision: str, test_file: str, guard: str) -> subprocess
         try:
             (tree / test_file).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(root / test_file, tree / test_file)
-            return run_test(tree, guard)
+            done = run_test(tree, guard)
+            for shown in {str(tree.resolve()), str(tree)}:
+                done.stdout = done.stdout.replace(shown, "<red worktree>")
+            return done
         finally:
             git(root, "worktree", "remove", "--force", str(tree))
     finally:
