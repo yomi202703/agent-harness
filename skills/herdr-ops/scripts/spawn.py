@@ -331,14 +331,16 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
             started_by = rpc(dict(op='controller_identity', ticket=os.environ.get('FARM_CONTROLLER_REQUEST')))['key']
         except (OSError, ValueError):
             started_by = None
-        origin = None
+        row = None
         try:
             rows = [json.loads(line) for line in (Path(cwd) / 'docs/TODO.jsonl').read_text().splitlines() if line.strip()]
-            origin = next((row_origin(row) for row in rows if row.get('id') == args.task_id), None)
+            row = next((row for row in rows if row.get('id') == args.task_id), None)
         except (OSError, ValueError):
             pass
-        # Work outside a row has the session that started the run as origin.
-        origin = origin or started_by
+        # Work outside a row has the session that started the run as origin; a
+        # row's origin is the row's own, and a legacy row without one has none
+        # (an unknown origin is never guessed, item 12).
+        origin = row_origin(row) if row is not None else started_by
         entry = {
             "tab_id": tab_id,
             "pane_id": pane_id,
