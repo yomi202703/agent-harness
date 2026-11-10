@@ -1174,3 +1174,20 @@ def test_a_wait_found_at_dispatch_frees_the_slot_and_is_not_a_route_fault(engine
     engine.s['sessions'][other]['liveness'] = 'unknown'
     assert not engine.dispatching(b['id'])
     assert 'cannot_wake' not in engine.s['sessions'][other]
+
+
+def test_a_worker_not_ready_in_an_unknown_state_is_a_wait_not_a_route_fault(engine, tmp_path):
+    # Item 10: a gone target, a broken route and a normal wait are told
+    # apart; item 4: an unknown state hands nothing over and records why.
+    key = session(engine)
+    notice(engine, tmp_path, key)
+    a = engine.reserve(key)
+    assert engine.dispatching(a['id'])
+    s = engine.s['sessions'][key]
+    seen = dict(agent='agent-one', pane=s['pane'], pid=s['pid'], start=s['start'], ready=True, status='unknown')
+    engine.result(a['id'], dict(result='nothing_sent', accepted=False, reason='worker not ready', observation=seen))
+    assert 'cannot_wake' not in engine.s['sessions'][key]
+    assert not [f for f in engine.s['faults'].values() if f['kind'] == 'route' and f['active']]
+    assert not engine.s['deliveries'][a['delivery']]['slot']
+    observe(engine, key, 'idle')
+    assert engine.reserve(key) is None

@@ -929,15 +929,20 @@ class Supervisor:
                 delivery.update(active=None, slot=False, eligible=False, state='closed_origin')
         elif attempt['result'] == 'nothing_sent' and (
                 result.get('reason') == 'agent_blocked'
-                or (result.get('observation') or {}).get('status') in {'working', 'blocked'}):
-            # A busy or blocked target is a normal wait, not a broken route
-            # (item 10): its observed state is read as herdr's, and the notice
-            # waits as when the session was not waiting before dispatch.
-            # nothing_sent ends the hand-off and frees the slot (item 8).
+                or result.get('observation') and result['observation'].get('status') not in {'idle', 'done'}):
+            # A target observed busy, blocked or not ready is a normal wait,
+            # not a broken route (item 10): its observed state is read as
+            # herdr's, and the notice waits as when the session was not
+            # waiting before dispatch. nothing_sent ends the hand-off and
+            # frees the slot (item 8). A state whose readiness is unknown
+            # waits for an item 10 trigger, never the same waiting fetched
+            # again (item 4).
             blocked = result.get('reason') == 'agent_blocked'
+            status = (result.get('observation') or {}).get('status')
             attempt['phase'] = 'deferred_blocked' if blocked else 'deferred'
             if not attempt['backup'] and delivery.get('active') == attempt_id:
-                delivery.update(slot=False, active=None, eligible=True, state='nothing_sent')
+                delivery.update(slot=False, active=None, eligible=blocked or status in {'working', 'blocked'},
+                                state='nothing_sent')
             if result.get('observation'):
                 self.observe(session['key'], dict(result['observation'], binding=attempt['binding']))
             elif blocked:
