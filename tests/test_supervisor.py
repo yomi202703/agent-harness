@@ -1291,3 +1291,26 @@ def test_a_worker_not_ready_in_an_unknown_state_is_a_wait_not_a_route_fault(engi
     assert not engine.s['deliveries'][a['delivery']]['slot']
     observe(engine, key, 'idle')
     assert engine.reserve(key) is None
+
+
+def test_finished_work_and_its_faults_leave_the_registry(engine, tmp_path):
+    # The registry was rewritten whole on every save; finished workers and
+    # faults about their vanished files made it 40MB and never shrank.
+    run = tmp_path / 'runs' / 'run-1'
+    run.mkdir(parents=True)
+    entry = lambda name: dict(worker_id=name, kind='claude', task_id='row', cwd=str(tmp_path),
+                              status_file=str(run / f'{name}.status'))
+    (run / 'ledger.json').write_text(json.dumps(dict(created=[entry('done-w'), entry('live-w')])))
+    (run / 'wait-state.json').write_text(json.dumps(dict(workers={
+        'done-w': dict(terminal='result'), 'live-w': dict(pane_status='working')})))
+    resident = S.Resident(engine, dict(run_roots=[str(tmp_path / 'runs')], queues=[], file_notifications=False))
+    engine.fault('gone-w', 'status_file', 'missing')
+    engine.fault('cleared', 'queue', 'x')
+    engine.fault('cleared', 'queue')
+    resident.read_files()
+    engine.trim()
+    assert set(engine.s['work']) == {'live-w'}
+    targets = {f['target'] for f in engine.s['faults'].values()}
+    assert 'gone-w' not in targets and 'done-w' not in targets and 'cleared' not in targets
+    resident.read_files()
+    assert set(engine.s['work']) == {'live-w'}

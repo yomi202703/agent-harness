@@ -43,6 +43,8 @@ _CWD_LOCK = threading.Lock()
 
 # Worker statuses after which its report, status and ledger stay as they are.
 FINISHED_WORK = frozenset({'result', 'retired', 'died'})
+# Faults about one work item's files; they go when the work does.
+WORK_FAULTS = frozenset({'status_file', 'report', 'status', 'process'})
 
 
 def state_directory():
@@ -389,6 +391,9 @@ class Supervisor:
                 del self.s[name][:-limit]
         # A duplicate of an event comes while its inbox file or hook retry is
         # recent; an id older than the retention can no longer recur.
+        # A cleared fault is in fault_history; only active ones steer anything.
+        for key in [k for k, f in self.s['faults'].items() if not f.get('active')]:
+            del self.s['faults'][key]
         horizon = self.clock() - self.settings['event_retention_seconds']
         events = self.s['events']
         for event in [k for k, at in events.items() if at < horizon]:
@@ -1434,6 +1439,11 @@ class Resident:
                         row=entry.get('task_id'), ledger=path, repository=entry.get('repository', entry.get('cwd')),
                         origin=entry.get('origin'), started_by=entry.get('started_by'))
                     verdict = wait_state.get('workers', {}).get(identity, {})
+                    if verdict.get('terminal', verdict.get('pane_status')) in FINISHED_WORK:
+                        # Its ledger and run directory keep the result; the
+                        # registry holds only work that can still change.
+                        e.s['work'].pop(identity, None)
+                        continue
                     if verdict:
                         record.update(stalled_suspect=bool(verdict.get('stall_sent')),
                             infrastructure_hold=bool(verdict.get('infra_held') or verdict.get('reboot_held')),
@@ -1443,6 +1453,13 @@ class Resident:
                 e.fault(path, 'ledger')
             except (OSError, ValueError, KeyError, TypeError) as error:
                 e.fault(path, 'ledger', str(error))
+        for identity in [k for k, w in e.s['work'].items() if w.get('status') in FINISHED_WORK]:
+            del e.s['work'][identity]
+        ledgers = paths | {w['ledger'] for w in e.s['work'].values() if w.get('ledger')}
+        for key, fault in list(e.s['faults'].items()):
+            if ((fault['kind'] in WORK_FAULTS and fault['target'] not in e.s['work'])
+                    or (fault['kind'] == 'ledger' and fault['target'] not in ledgers)):
+                del e.s['faults'][key]
         e.attach_workers()
         for work in e.s['work'].values():
             self.read_work(work)
