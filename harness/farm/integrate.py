@@ -1199,18 +1199,11 @@ def closed_by(repo, old, new):
 
 def remove_closed(repo, lanes):
     """Remove the worktree and branch of each closed lane still holding them,
-    committing nothing (`close_lane.py --after-merge`); returns the failures.
-    A lane closed with `close_lane.py --keep-worktree` keeps them."""
+    committing nothing (`close_lane.py --after-merge`); returns the failures."""
     registry = _load("registry")
     tree = registry.registry_path(repo)
-    try:
-        kept = {r.get("lane") for r in _records().lanes(tree) if r.get("kept_worktree")}
-    except _records().RecordError:
-        kept = set()
     failed = []
     for lane in lanes:
-        if lane in kept:
-            continue
         try:
             entry = registry.find(tree, lane)
         except registry.RegistryError:
@@ -1236,11 +1229,30 @@ def follow_remote(repo, config, also=()):
     if problems:
         return problems
     lanes = closed_by(repo, old, remote)
-    # A removal that failed on an earlier pass is retried: a closed lane whose
-    # branch main already holds is left with nothing to keep.
-    merged = git(repo, 'for-each-ref', '--merged', remote, '--format=%(refname:lstrip=3)',
-                 'refs/heads/lane/').split()
-    return remove_closed(repo, list(dict.fromkeys([*lanes, *also, *merged])))
+    # A removal that failed on an earlier pass is retried: a lane whose branch
+    # main already holds and whose close record main carries is left with
+    # nothing to keep. A close record still untracked in the main checkout
+    # waits for the fast-forward that brings it in.
+    merged = set(git(repo, 'for-each-ref', '--merged', remote, '--format=%(refname:lstrip=3)',
+                     'refs/heads/lane/').split())
+    retry = [lane for lane in committed_closed(repo, remote) if lane in merged]
+    return remove_closed(repo, list(dict.fromkeys([*lanes, *also, *retry])))
+
+
+def committed_closed(repo, rev):
+    """Lanes whose close record is committed at rev."""
+    out = []
+    for path in git(repo, "ls-tree", "-r", "-z", "--name-only", rev, "--",
+                    _records().LANES_CLOSED).split("\0"):
+        if not path:
+            continue
+        try:
+            lane = json.loads((Path(repo) / path).read_text(encoding="utf-8")).get("lane")
+        except (OSError, ValueError):
+            lane = json.loads(git(repo, "show", f"{rev}:{path}")).get("lane")
+        if isinstance(lane, str):
+            out.append(lane)
+    return out
 
 
 def finish_merged(repo, lane, args):

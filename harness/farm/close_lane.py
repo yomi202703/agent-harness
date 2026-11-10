@@ -766,9 +766,6 @@ def main(argv: list[str] | None = None) -> int:
             extra["readmit"] = True
         if args.keep_branch:
             extra["kept_branch"] = True
-        if args.keep_worktree:
-            # The pass's removal of closed lanes leaves this one (integrate.remove_closed).
-            extra["kept_worktree"] = True
         record = registry_mod.close(registry, args.lane, when, **extra)
         # A repository that lands locally keeps its direct commits on main.
         import todo_v3
