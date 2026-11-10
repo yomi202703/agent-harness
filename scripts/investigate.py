@@ -5,9 +5,8 @@
 prepares `docs/specs/NAME.md`, writes `_dev/explore/NAME/status.json` and
 `brief.md`, and starts the investigate agent the herdr-ops way (`spawn.py`,
 then the first `deliver.py`). The owner then talks to that agent in its tab;
-the agent edits the Spec in the checkout and runs `idle` whenever it has no
-question left for the owner, or `wait` when the owner puts the work after
-another investigation. `idle` starts `bare` in the background, which
+the agent edits the Spec in the checkout and runs `idle` once it has answered
+the owner and has no question left for them. `idle` starts `bare` in the background, which
 checks the current Spec in fresh clones, records the latest result in
 `status.json` for `/adopt` (docs/specs/investigate-session.md), publishes the
 report and delivers the findings to the agent's tab.
@@ -44,18 +43,16 @@ owner, who talks to you in this tab, and write and keep refining {spec} in
 this conversation. The Spec states only the finished behaviour, never the
 conversation that led to it. You ask the owner every question only the owner can answer. You do not aim to
 finish; the owner decides when the investigation ends.
-Whenever you have no question left for the owner, run, from this repository's
-checkout, without waiting for anything or mentioning it to the owner,
+Each time you have answered a message from the owner and have no question left
+for them, run, from this repository's checkout, without waiting for anything or
+mentioning it to the owner,
 
     {idle}
 
 A message that begins with `[bare check] ` lists findings on the Spec: fix
 those the owner's words, a source you read or existing behaviour settles, and
-ask the owner the rest. When the owner puts this work after another
-investigation, run
-    {wait}
-with that investigation's name; no bare check runs until its Spec's row is
-done. One that begins with `[main session] ` is the main
+ask the owner the rest; do not run the command above after handling it, since
+the next check follows the owner's next message. One that begins with `[main session] ` is the main
 session's. Every other message is the owner's. Talk to the owner only about
 the topic, never about these commands or messages."""
 REPORT = """# investigation {name}
@@ -315,18 +312,6 @@ def idle_command(name):
     return f"python3 {ROOT}/scripts/investigate.py idle --name {name}"
 
 
-def wait_command(name):
-    return f"python3 {ROOT}/scripts/investigate.py wait --name {name} --after OTHER"
-
-
-def spec_row(root, name):
-    """The TODO row that adopted investigation NAME's Spec, or None."""
-    for line in (root / "docs/TODO.jsonl").read_text(encoding="utf-8").splitlines():
-        if line.strip() and (row := json.loads(line)).get("spec") == f"docs/specs/{name}.md":
-            return row
-    return None
-
-
 def agent_argv():
     """The investigate agent's Claude argv: every tool and permission open
     (owner, 2026-11-10); spec_guard and leak-check still refuse what they
@@ -337,8 +322,7 @@ def agent_argv():
 def brief_text(name, spec, understanding):
     prohibitions = (PROHIBITIONS.replace("{spec}", spec)
                     .replace("{rules}", str(ROOT / "docs/specs/spec-writing.md")))
-    role = (ROLE.replace("{name}", name).replace("{spec}", spec).replace("{idle}", idle_command(name))
-            .replace("{wait}", wait_command(name)))
+    role = ROLE.replace("{name}", name).replace("{spec}", spec).replace("{idle}", idle_command(name))
     return ("# The main session's understanding\n\n" + understanding.rstrip("\n")
             + "\n\n# Your role\n\n" + role + "\n\n# Fixed prohibitions\n\n" + prohibitions + "\n")
 
@@ -452,10 +436,6 @@ def idle(args, root):
     bare check of the current Spec in the background."""
     directory = run_path(root, args.name)
     status = read_json(directory / "status.json")
-    after = status.get("after")
-    if after and (spec_row(root, after) or {}).get("status") != "done":
-        # The owner put this work after another investigation; checking it now only churns the Spec.
-        return {"state": "waiting", "after": after}
     checked = status.get("bare") or {}
     if (checked.get("state") == "completed"
             and checked.get("spec_sha256") == hashlib.sha256(current_spec(root, args.name)).hexdigest()):
@@ -468,16 +448,6 @@ def idle(args, root):
                          cwd=root, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                          start_new_session=True)
     return {"state": "checking"}
-
-
-def wait(args, root):
-    """The owner put this investigation after investigation AFTER: record it,
-    so idle starts no bare check until AFTER's Spec row is done."""
-    directory = run_path(root, args.name)
-    status = read_json(directory / "status.json")
-    status["after"] = component(args.after)
-    write_json(directory / "status.json", status)
-    return {"state": "waiting", "after": status["after"]}
 
 
 def notify(directory, root, name, status, findings):
@@ -540,8 +510,6 @@ def adopt(args, root):
     name = component(check_owner_words(args.transcript, [], command="adopt")[-1].split()[0])
     status = read_json(run_path(root, name) / "status.json")
     idea_row = ["--row", status["idea_row"]] if status.get("idea_row") else []
-    after = spec_row(root, status["after"]) if status.get("after") else None
-    idea_row += ["--after", after["id"]] if after else []
     result = subprocess.run([sys.executable, str(ROOT / "scripts/todo_v3.py"), "admit",
                              "--investigation", name, "--transcript", str(args.transcript), *idea_row],
                             cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True)
@@ -563,10 +531,9 @@ def main(argv=None):
     p.add_argument("--idea-row", metavar="ID", required=True)
     p = subs.add_parser("adopt", add_help=False)
     p.add_argument("--transcript", type=Path, required=True)
-    for mode in ("idle", "bare", "wait"):
+    for mode in ("idle", "bare"):
         p = subs.add_parser(mode, add_help=False)
         p.add_argument("--name", required=True)
-    p.add_argument("--after", required=True)
     args = parser.parse_args(argv)
     try:
         root = Path.cwd().resolve()
@@ -576,8 +543,6 @@ def main(argv=None):
             result, failed = adopt(args, root), False
         elif args.mode == "idle":
             result, failed = idle(args, root), False
-        elif args.mode == "wait":
-            result, failed = wait(args, root), False
         else:
             result = bare(args, root)
             failed = result["bare"]["state"] == "failed"
