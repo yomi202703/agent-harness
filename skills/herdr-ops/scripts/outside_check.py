@@ -133,7 +133,9 @@ def show(worktree, commit, path):
 
 def rows_at(worktree, commit, identity):
     """The row's latest state record at commit, as a one-item list, or []."""
-    listed = sorted(e for e in git(worktree, "ls-tree", "-z", f"{commit}:docs/rows").split("\0") if e)
+    # In id order, the record's name: the newest record by the clock wins.
+    listed = sorted((e for e in git(worktree, "ls-tree", "-z", f"{commit}:docs/rows").split("\0") if e),
+                    key=lambda e: e.split("\t", 1)[1])
     oids = [e.split("\t", 1)[0].split()[2] for e in listed]
     proc = subprocess.run(["git", "-C", str(worktree), "cat-file", "--batch"],
                           input="".join(f"{o}\n" for o in oids).encode(), capture_output=True, check=False)
