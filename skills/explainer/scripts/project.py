@@ -26,7 +26,8 @@ STATE = ".explainer"   # the write lock and engine caches that are not judgments
 
 GIT_PATH = re.compile(r"^[\w./-]+:[^/]")   # <ref>:<path>, read with git show
 DEFAULTS = {"ledger": "claims.jsonl", "pages_dir": "pages", "layouts_dir": "figures", "out_dir": "build"}
-JUDGE_DEFAULTS = {"model": "claude-sonnet-5-5", "api_key_env": "ANTHROPIC_API_KEY", "max_tokens": 600}
+JUDGE_DEFAULTS = {"model": "claude-sonnet-5-5", "base_url": "https://api.anthropic.com", "api_key_env": "JUDGE_API_KEY",
+                  "auth": "x-api-key", "max_tokens": 600}
 
 # The two supplied sets. A class admits a source when the source's kind is one of its kinds, the source's path (the
 # URL, the book title, the command line, or script@commit) matches one of its patterns and none of its excludes, or
