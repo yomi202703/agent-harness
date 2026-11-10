@@ -271,6 +271,10 @@ def render_hooks(context: RenderContext) -> tuple[dict[str, Any], dict[str, Any]
                         event, spec.get("default_timeout", 5)
                     ),
                 }
+                if spec.get("asyncRewake"):
+                    if surface != "claude":
+                        raise ValueError("asyncRewake is supported only for Claude Code")
+                    hook["asyncRewake"] = True
                 if surface == "codex" and event in spec.get("status_messages", {}):
                     hook["statusMessage"] = spec["status_messages"][event]
                 group: dict[str, Any] = {"hooks": [hook]}

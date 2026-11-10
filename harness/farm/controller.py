@@ -23,6 +23,8 @@ import todo_v3 as V
 sys.path.insert(0, str(HERE.parents[1] / "skills/herdr-ops/scripts"))
 import _common as H
 import _reports as P
+sys.path.insert(0, str(HERE.parents[1]))
+from harness.supervisor.supervisor import caller_identity, row_origin, rpc, submit
 sys.path.insert(0, str(HERE.parents[1] / "skills/leak-check/scripts"))
 
 # integrate.py --check-only: the configured remote's main could not be fetched.
@@ -131,17 +133,30 @@ def detach(root: Path, command: str = "run", *args: str):
         return
     # The shell execs Python, so $$ is the child's pid: its output and its own
     # log share the one file Spec item 1 names.
-    script = 'export FARM_CONTROLLER_LOG="$0$$.log"; exec "$@" >>"$FARM_CONTROLLER_LOG" 2>&1'
-    subprocess.Popen(["/bin/sh", "-c", script, log_stem(root, command), sys.executable, str(path), command, *args],
-                     cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+    script = 'read -r supervisor_gate || exit 1; export FARM_CONTROLLER_LOG="$0$$.log"; exec "$@" >>"$FARM_CONTROLLER_LOG" 2>&1'
+    child = subprocess.Popen(["/bin/sh", "-c", script, log_stem(root, command), sys.executable, str(path), command, *args],
+                     cwd=root, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+    try:
+        # Registration precedes exec so the child's identity is known before
+        # it acts. Only a lane start needs it (Spec item 3): an unregistered
+        # pass still runs, and its lane starts are refused there.
+        rpc(dict(op='controller_child', pid=child.pid, repository=str(root), ticket=os.environ.get('FARM_CONTROLLER_REQUEST')))
+    except (OSError, ValueError) as exc:
+        print(f"controller: {command} runs unregistered: {exc}", file=sys.stderr)
+    finally:
+        try:
+            child.stdin.write(b'released\n')
+            child.stdin.close()
+        except BrokenPipeError:  # The shell is already gone; nothing to release.
+            pass
 
 
 def trigger(repo: Path):
     # The caller's own work is already done; a failed trigger must not undo its exit status.
     try:
         detach(main_root(repo))
-    except (V.V3Error, OSError) as exc:
+    except (V.V3Error, OSError, ValueError) as exc:
         print(f"controller: run not triggered: {exc}", file=sys.stderr)
 
 
@@ -246,9 +261,24 @@ def recorded_answer(stdout):
     return failure.get("code") == "delivery_unconfirmed" and bool(record) and Path(record).expanduser().is_file()
 
 
-def session_matches(item):
-    """Unassigned legacy records remain visible to every caller."""
-    return not item.get("session") or item["session"] == os.environ.get("CLAUDE_CODE_SESSION_ID")
+def session_matches(item, unreachable=None):
+    """Unassigned legacy records remain visible to every caller.
+
+    A row whose origin cannot be checked because the Supervisor cannot be
+    reached is not started; its id goes into `unreachable` so the pass
+    reports the failure (Spec item 3).
+    """
+    if not item.get("session"):
+        return True
+    try:
+        identity = rpc(dict(op='controller_identity', ticket=os.environ.get('FARM_CONTROLLER_REQUEST')))
+    except OSError:
+        if unreachable is not None:
+            unreachable.append(item.get("id"))
+        return False
+    except ValueError:
+        return False
+    return row_origin(item) == identity['key']
 
 
 @contextmanager
@@ -347,10 +377,29 @@ class Controller:
             if item is None:
                 item = dict(id=identity, type="ESCALATION", recipient=recipient, status="pending",
                             rows=rows, lane=lane, decision=shared(decision), evidence=shared(evidence),
-                            created_at=datetime.now().astimezone().isoformat())
+                            created_at=datetime.now().astimezone().isoformat(),
+                            origin_writer=True)  # never in the Supervisor's legacy set (item 6)
                 records.append(item)
             if source.get("session"):
                 item["session"] = source["session"]
+                # Spec item 3: a new request carries its row's runtime too; a
+                # session-only row's runtime is Claude Code (row_origin).
+                if origin := row_origin(source):
+                    item["runtime"] = origin.split(":", 1)[0]
+            elif not row and "session" not in item and os.environ.get('FARM_CONTROLLER_REQUEST'):
+                # A request with no row has no row origin to copy; its origin
+                # is the session whose ticket the Supervisor bound to this
+                # pass, never an inherited variable. Without a ticket bound to
+                # this pass the only identity left is the session running this
+                # later step, which need not be the requester, so none is
+                # taken (Spec item 3).
+                try:
+                    caller = rpc(dict(op='controller_identity', ticket_only=True,
+                                      ticket=os.environ['FARM_CONTROLLER_REQUEST']))['key']
+                except (OSError, ValueError, KeyError, TypeError):
+                    caller = None
+                if caller and ":" in caller:
+                    item["runtime"], item["session"] = caller.split(":", 1)
             V.atomic_write(self.root / V.INPUTS, "".join(json.dumps(i, ensure_ascii=False) + "\n"
                                                         for i in records))
             try:
@@ -379,14 +428,14 @@ class Controller:
         files = self.files()
         registry = self.registry()
         used = self.used_lanes() | view.used_lanes()
-        start, escalate = [], []
+        start, escalate, unreachable = [], [], []
         for row in V.ready_rows(view.root):
-            if not session_matches(row):
+            if not session_matches(row, unreachable):
                 continue
             lane = self.lane_name(row, used)
             used.add(lane)
             start.append(dict(row=row["id"], lane=lane))
-        return dict(start=start, escalate=escalate,
+        return dict(start=start, escalate=escalate, supervisor_unreachable=unreachable,
                     lanes=[dict(lane=l, state=s["state"]) for l, s in files],
                     unmanaged=[r["lane"] for r in registry
                                if not r.get("closed_at") and r["lane"] not in dict(files)])
@@ -406,6 +455,19 @@ class Controller:
                 state["state"] = "closed"
                 self.save(lane, state)
                 return
+            source = self.queue_row(row)
+            origin = row_origin(source)
+            # A legacy row admitted before rows carried a session starts with
+            # no origin, its lane listed with none (item 6); a row naming a
+            # session that is not runtime-qualified is refused.
+            if source.get("session") and not origin:
+                raise ValueError("lane has no runtime-qualified origin")
+            # Registered before the contract or worktree exists: a failed registry
+            # transaction leaves no lane opened (item 3). Its status follows the
+            # state file, so a refused open is read as closed.
+            rpc(dict(op="work", record=dict(id="lane:" + lane, kind="lane", lane=lane, row=row,
+                repository=str(self.root), origin=origin, status="starting",
+                status_path=str(self.directory / f"{lane}.json"))))
             if entry is None:
                 contract = f"contracts/{lane}.toml"
                 # Drivers commit escalations to main under this lock too.
@@ -596,6 +658,7 @@ class Controller:
 
     def pass_once(self, skip=()):
         registry = {r["lane"]: r for r in self.registry()}
+        unreachable = []
         self.resumed = set()
         for lane, state in self.files():
             if state["state"] == "closed":
@@ -608,7 +671,7 @@ class Controller:
             elif state["state"] == "waiting" and self.slot_taken(state.get("row")):
                 continue
             elif state["state"] == "starting":
-                if session_matches(self.queue_row(state["row"])):
+                if session_matches(self.queue_row(state["row"]), unreachable):
                     self.starting(lane, state)
             elif state["state"] == "landing":
                 with lock(self.directory / f"{lane}.lock") as free:
@@ -627,7 +690,7 @@ class Controller:
         seen = set()
         while True:
             row = next((r for r in V.ready_rows(self.root)
-                        if r["id"] not in seen and session_matches(r)), None)
+                        if r["id"] not in seen and session_matches(r, unreachable)), None)
             if row is None:
                 break
             seen.add(row["id"])
@@ -639,6 +702,9 @@ class Controller:
         # Last, so a failing question or drop cannot stop lane handling; the
         # replaced row stays out of ready_rows until its question resolves.
         self.replacement_questions()
+        if unreachable:
+            raise ValueError("Supervisor unreachable; rows with an origin session not started: "
+                             + ", ".join(sorted(set(map(str, unreachable)))))
 
     def replacement_questions(self):
         rows, specs = V.load(self.root)
@@ -678,6 +744,13 @@ class Controller:
         request = {name: os.environ.get(name) for name in ("CLAUDE_CODE_SESSION_ID", "HERDR_ENV")}
         if skip:
             request["skip"] = list(skip)
+        try:
+            request['FARM_CONTROLLER_REQUEST'] = rpc(dict(op='controller_request',
+                ticket=os.environ.get('FARM_CONTROLLER_REQUEST')))['ticket']
+        except (OSError, ValueError) as exc:
+            # Without a ticket the pass has no caller identity; it still runs.
+            logging.warning("controller request has no Supervisor ticket: %s", exc)
+            request['FARM_CONTROLLER_REQUEST'] = None  # Never an inherited ticket.
         V.atomic_write(requests / f"{uuid.uuid4().hex}.json", json.dumps(request))
         failure = None
         while True:
@@ -1235,18 +1308,30 @@ class Controller:
         self.record_judgment(lane, dict(item=item["id"], cycle=cycle, by="owner" if owner else "session", judgment=words, recorded_at=when))
 
     def wait(self):
-        def pending():
-            return [i for i in V.input_records(self.root) if i.get("status") == "pending"
-                    and i.get("type") in ("ESCALATION", "LANDING") and session_matches(i)]
-        seen = {i["id"] for i in pending()}
-        V.atomic_write(self.directory / "wait-seen.txt", json.dumps(sorted(seen)) + "\n")
+        # Each wait is a backup attempt in the same delivery ledger as hooks.
+        # It neither consumes another session's notices nor confirms stdout.
+        # A Supervisor down or refusing makes the backup unusable; that is
+        # recorded as the hook records it (item 11) before the error escapes.
+        def call(request):
+            try:
+                return request()
+            except (OSError, ValueError) as error:
+                try:
+                    submit(dict(op="backup_unavailable", reason=f"controller wait: {error}"))
+                except (OSError, ValueError):
+                    pass
+                raise
+        call(caller_identity)  # Refuse before waiting when there is no live binding.
         while True:
-            time.sleep(30)
-            new = [i for i in pending() if i["id"] not in seen]
-            if new:
-                for item in new:
-                    print(json.dumps(item, ensure_ascii=False), flush=True)
+            result = call(lambda: rpc(dict(op="backup", repository=str(self.root),
+                                           event_id=uuid.uuid4().hex, fresh=True)))
+            if result.get("unidentified"):
+                raise ValueError(f"wait has no identified session: {result['unidentified']}")
+            if result.get("text"):
+                print(result["text"], flush=True)
+                call(lambda: rpc(dict(op="printed", attempt=result["attempt"])))
                 return
+            time.sleep(1)
 
 
 def main(argv=None):
