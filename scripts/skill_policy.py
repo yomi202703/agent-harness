@@ -251,16 +251,8 @@ def active_clients(context: SkillContext):
 
 
 def project_override_paths(spec, context: SkillContext) -> list[Path]:
-    """Known projects are checked from any invocation; hooks enroll new ones."""
-    # The state path is supplied by SkillContext, including isolated test homes.
-    inventory = context.state_root / 'managed/claude-projects.json'
-    directories = json.loads(inventory.read_text()) if inventory.is_file() else []
-    if not isinstance(directories, list) or any(not isinstance(p, str) or not Path(p).is_absolute() for p in directories):
-        raise ValueError('invalid Claude project inventory')
-    paths = set(local_override_paths(spec, context.home))
-    for directory in directories:
-        paths.update(local_override_paths(spec, context.home, Path(directory)))
-    return sorted(paths)
+    """Local overrides in HOME scope; per-project overrides are not tracked."""
+    return sorted(set(local_override_paths(spec, context.home)))
 
 
 def native_plans(context: SkillContext, modes=None, *, documents=None, originals=None):

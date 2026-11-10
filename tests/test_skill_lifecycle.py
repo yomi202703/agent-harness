@@ -38,7 +38,7 @@ class SkillLifecycleTests(unittest.TestCase):
                             '[inventory_roots]')
         registry.write_text(text)
         subprocess.run(['git', 'init', '-q', str(self.repo)], check=True)
-        for name in ('skillctl.py', 'skill_policy.py', 'skill_identity.py', 'check_skill_policy.py', 'check_skill_lifecycle.py', 'harnessctl.py', 'claude_skill_guard.py'):
+        for name in ('skillctl.py', 'skill_policy.py', 'skill_identity.py', 'check_skill_policy.py', 'check_skill_lifecycle.py', 'harnessctl.py'):
             shutil.copy(fixtures.SCRIPTS / name, self.repo / 'scripts' / name)
         self.manager = fixtures.harnessctl.HarnessManager(self.repo, self.home, self.state)
 

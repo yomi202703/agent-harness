@@ -1013,49 +1013,6 @@ class HarnessManager:
             rows.append({"target": "surface", "name": "mcp", "status": "not-managed"})
         return rows
 
-    def reconcile_claude_project(self, directory: Path):
-        """Enroll first use and reconcile only Claude through the common journal."""
-        context = self.skills.identity_context()
-        spec = skill_policy.client('claude')
-        inventory = self.state_root / 'managed/claude-projects.json'
-        directories = read_json(inventory, [])
-        if not isinstance(directories, list) or any(not isinstance(p, str) or not Path(p).is_absolute() for p in directories):
-            raise SkillError('invalid Claude project inventory')
-        directories = sorted(set([*directories, str(directory.resolve())]))
-        paths = {spec.path(self.home): False}
-        for project in directories:
-            paths.update((p, True) for p in skill_policy.local_override_paths(spec, self.home, Path(project)))
-        plans = [spec.prepare(spec.read(p), context, path=p, local=local) for p, local in paths.items()]
-        group = self._prepare_group()
-        group_path = self.state_root / 'groups' / f"{group['id']}.json"
-        txid, txdir, manifest = self.skills._new_transaction('install-surfaces')
-        manifest.update(group_id=group['id'], status='prepared')
-        manifest_path = txdir / 'manifest.json'
-        atomic_write_json(manifest_path, manifest)
-        try:
-            writes = [(plan.path, spec.serialize(plan.after)) for plan in plans if plan.changed]
-            inventory_text = json.dumps(directories, indent=2) + '\n'
-            if not inventory.is_file() or inventory.read_text() != inventory_text:
-                writes.append((inventory, inventory_text))
-            for index, (path, value) in enumerate(writes):
-                self._backup_and_write(path, value, backup=txdir / 'backups' / str(index),
-                                       manifest=manifest, manifest_path=manifest_path, mode=0o600)
-            manifest['status'] = 'committed'
-            atomic_write_json(manifest_path, manifest)
-            group.update(surface_transaction=txid, status='committed')
-            atomic_write_json(group_path, group)
-        except Exception:
-            self.recover_incomplete_groups()
-            raise
-
-    def claude_project_drift(self, directory: Path) -> list[str]:
-        context = self.skills.identity_context()
-        spec = skill_policy.client('claude')
-        paths = [(spec.path(self.home), False), *(
-            (p, True) for p in skill_policy.local_override_paths(spec, self.home, directory))]
-        return [str(p) for p, local in paths
-                if spec.prepare(spec.read(p), context, path=p, local=local).changed]
-
     def _validate_proposed_registry(self, proposed: str):
         proposed_manager = Manager(self.repo, self.state_root, self.home, registry_text=proposed)
         errors = proposed_manager.validate()
