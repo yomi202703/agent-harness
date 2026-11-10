@@ -1,0 +1,14 @@
+{
+  "lane": "163314-1",
+  "closed_at": "2026-10-24T08:41:18Z",
+  "abandoned": [
+    {
+      "hash": "af9877d2dac9ad3ecc9f0a5530ba615787e81615",
+      "subject": "leak-check: ground merge coverage in the history comparison, drop lane status"
+    },
+    {
+      "hash": "01dc02b64316602ac1db5a3c5efc05f5456a042f",
+      "subject": "leak-check: record unpublished history scan evidence"
+    }
+  ]
+}

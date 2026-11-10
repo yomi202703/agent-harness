@@ -1,0 +1,8 @@
+{
+  "base_commit": "31abaa9731f7166f87201785dfed79d4c09f603d",
+  "contract": "contracts/farm-close-commit-1.toml",
+  "contract_sha256": "88d146ad36701f91cbe08249797165c4cee2a6293d9c1ed51fc12023c550508f",
+  "lane": "farm-close-commit-1",
+  "opened_at": "2026-10-06T04:17:09Z",
+  "worktree": "~/.local/state/herdr-ops/worktrees/agent-harness/farm-close-commit-1"
+}

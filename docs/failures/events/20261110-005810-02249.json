@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:50+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "All four commits add ground=contract guards; ground=finding guards stayed at 53 with none added since 2026-10-18; no source was found for the figure of about 60.",
+    "decision": "d-ah-20261021-161654",
+    "premise": "Failure record f-ah-20261023-010012 cited commits d9cb6bb3, 428e8bb6, ebf04b04 and bec1ecd8 as lanes adding guards for fixed defects, and the session told the owner about 60 accumulated past defects.",
+    "provenance": "date=2026-10-23; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-23; git=6c59da68; run=_dev/explore/refactor-guards/check1",
+    "source": "_dev/explore/refactor-guards/check1/report.md (Q6); EVIDENCE.jsonl ground fields at those commits"
+  },
+  "id": "f-ah-20261023-012152",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "07a6b673c48401db5145616326fd80661b2d0dd44174e3d8f31a5823d0cba36a",
+  "state": "collected"
+}

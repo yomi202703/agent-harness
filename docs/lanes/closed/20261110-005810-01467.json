@@ -1,0 +1,66 @@
+{
+  "lane": "181937-1",
+  "closed_at": "2026-11-09T10:06:07Z",
+  "abandoned": [
+    {
+      "hash": "b87eada474542149659fa17943eed8c9d289bd88",
+      "subject": "Merge remote-tracking branch 'origin/main' into lane/181937-1"
+    },
+    {
+      "hash": "15059e3fc4a6051d8b61810285057b66e67de9a7",
+      "subject": "Merge pull request #46 from yomi202703/lane/183916-1"
+    },
+    {
+      "hash": "f9cee2e552487206c088cd338746dcd71d5417f6",
+      "subject": "Merge main 626b82dfa into lane/181937-1"
+    },
+    {
+      "hash": "a047c4a2b58562767574eae7091cfeb41c1f503a",
+      "subject": "Correct the f-ah-20261005-013020 note on where the nested unwrap entered client.py"
+    },
+    {
+      "hash": "49fb4c6fbe94ca33d0468fa3ab95fc70b0d6343a",
+      "subject": "Merge main d9ebd6a71 into lane/181937-1"
+    },
+    {
+      "hash": "02f5acea857c4a7bc37529fb3b38614ab514120f",
+      "subject": "Enforce f-ah-20261005-013020 with the nested error message fix trial"
+    },
+    {
+      "hash": "0d3121fa29a7c899b863d39d47b7dbc5a14dc6d2",
+      "subject": "Restore the codex-ops nested error unwrap (fix for f-ah-20261005-013020)"
+    },
+    {
+      "hash": "da72ca6a830bd1782c6ba419f86d2e79f3457016",
+      "subject": "Trial base for f-ah-20261005-013020: client.py without the nested error unwrap"
+    },
+    {
+      "hash": "9062a7c8b7a8fa388241bcb55933d7942744e3cf",
+      "subject": "Say why the f-ah-20261005-013019 trial rebuilds its before commit"
+    },
+    {
+      "hash": "2ade5a7e96bf4907b4097de42c7c8f2025460fe1",
+      "subject": "Align the codex-ops cwd guard evidence with the recorded trial"
+    },
+    {
+      "hash": "62ebd63830c77430a433b66fd4600dd3d00f4901",
+      "subject": "Retry f-ah-20261005-013019 from a before commit that shows the defect"
+    },
+    {
+      "hash": "bd721ac60f96be1f578a02fb224b630482277b0b",
+      "subject": "Restore the codex-ops cwd resolve (fix for f-ah-20261005-013019)"
+    },
+    {
+      "hash": "390556dc57619c96f6809f133bfe80c04fb9497f",
+      "subject": "Trial base for f-ah-20261005-013019: client.py without the cwd resolve"
+    },
+    {
+      "hash": "680072e60495127486012298faacf9f997d10b63",
+      "subject": "Enforce f-ah-20261005-013019 with the relative-cwd fix trial"
+    },
+    {
+      "hash": "b5c10dff91c8e83d9c2cfb5e8cdb70d83db5b021",
+      "subject": "Guard codex-ops relative cwd against a doubled -C (f-ah-20261005-013019)"
+    }
+  ]
+}

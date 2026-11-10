@@ -1,0 +1,13 @@
+{
+  "rows": [
+    "t-ah-20261019-012406"
+  ],
+  "type": "LANDING",
+  "recipient": "owner",
+  "decision": "Land lane chatgpt-module-1 at 6221476b7b15cb8e98cc6facb5d56dc5b68240e3",
+  "recommendation": "Approve landing: acceptance passes (guards and a real-app fetch settle); four minor outside findings stay for a follow-up row.",
+  "evidence": [
+    "6221476b7b15cb8e98cc6facb5d56dc5b68240e3"
+  ],
+  "id": "a5c397c1edc3827bf200"
+}

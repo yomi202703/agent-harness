@@ -1,0 +1,10 @@
+{
+  "base_commit": "3067ad92053b5a581972714710b2733bc3757e69",
+  "contract": "contracts/request-minors-1.toml",
+  "contract_sha256": "652cd82464580f65588a14c6df4c674a991c8312a18101438953c92b1f7ed2ae",
+  "lane": "request-minors-1",
+  "opened_at": "2026-10-19T10:55:12Z",
+  "row_id": "t-ah-20261019-022525",
+  "spec": "docs/specs/chatgpt-app-request-module-minors.md",
+  "worktree": "~/harness/lane-request-minors-1"
+}

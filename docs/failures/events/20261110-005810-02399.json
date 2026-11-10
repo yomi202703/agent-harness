@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:33+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "Both PR-body checks (pr-body-1, pr-body-2) returned the minor finding at PR_BODY.md:37 that the Limitations section reads \"No record supplies this section.\" while the Spec's Execution notes state limitations. harness/farm/integrate.py pr_body fills Limitations only from the round's findings. The round stopped as exhausted with exit 2 at stage cleanup.",
+    "decision": "UNKNOWN",
+    "premise": "A round with verdict ok, passing acceptance and no open item passes the PR-body step and reaches Landing.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-04; kind=tool; observed=2026-11-04; git=3911012c9",
+    "source": "Escalation b95e434fa98d453b677a (row t-ah-20261103-221822, lane 221822-1), _dev/farm/rounds/221822-1-c1/round-5.json."
+  },
+  "id": "f-ah-20261104-204419",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "fe903ec0b1a618bafefb47861642178c7285323c4b50b33565515614565d2901",
+  "state": "collected"
+}

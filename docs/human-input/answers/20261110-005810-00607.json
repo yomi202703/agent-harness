@@ -1,0 +1,4 @@
+{
+  "input": "a51e09883346f2003e13",
+  "answer": "The staged migration of the twelve failure records was committed in the lane as 23ba87918 by the owner with hooks off (the reference-transaction hook refused it under no-verify). At 23ba87918 the row's Acceptance and scripts/check.py both exit 0. Continue the row from that head; do not redo the migration."
+}

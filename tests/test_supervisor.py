@@ -10,6 +10,8 @@ import subprocess
 import sys
 import time
 
+import shutil
+
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,18 +63,43 @@ def observe(e, key, status, **override):
         start=s.get('start'), agent='agent-' + s['native'], ready=True, status=status, **override))
 
 
+INPUTS = 'docs/human-input'
+
+
+def queue_records(repo):
+    """The queue's items as a reader sees them, status derived."""
+    sys.path.insert(0, str(ROOT / 'scripts'))
+    import records as R
+    return R.input_items(repo) if (repo / INPUTS).is_dir() else []
+
+
+def resolve(repo, identity, status):
+    """An answer or withdrawal is a new file naming the item; the item is unchanged."""
+    kind = dict(answered='answers', withdrawn='withdrawals')[status]
+    directory = repo / INPUTS / kind
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / f'20990101-{len(list(directory.iterdir())):06d}.json').write_text(json.dumps(dict(input=identity)))
+
+
 def queue(tmp_path, records=()):
+    # The queue as record files (local-main-pr-only item 2): one file per
+    # item, and an answer or withdrawal file where an item is resolved.
     repo = tmp_path / 'queue'
-    (repo / 'docs').mkdir(parents=True, exist_ok=True)
-    (repo / 'docs/human-input.jsonl').write_text(''.join(json.dumps(r) + '\n' for r in records))
-    (repo / 'docs/TODO.jsonl').write_text('')
+    (repo / 'docs/rows').mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(repo / INPUTS, ignore_errors=True)
+    (repo / INPUTS / 'items').mkdir(parents=True)
+    for number, record in enumerate(records):
+        record = dict(record)
+        status = record.pop('status', 'pending')
+        (repo / INPUTS / 'items' / f'20260101-{number:06d}.json').write_text(json.dumps(record))
+        if status in {'answered', 'withdrawn'}:
+            resolve(repo, record['id'], status)
     return repo
 
 
 def notice(e, tmp_path, key, identity='A', recipient='owner', **extra):
     repo = tmp_path / 'queue'
-    path = repo / 'docs/human-input.jsonl'
-    records = [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+    records = queue_records(repo)
     runtime, native = key.split(':', 1)
     record = dict(id=identity, type='ESCALATION', recipient=recipient, status='pending',
                   runtime=runtime, session=native, rows=['row'], decision='Please inspect the result', **extra)
@@ -188,22 +215,23 @@ def test_migration_is_fixed_once_and_new_missing_origins_never_broadcast(engine,
 def test_only_queue_answer_or_withdrawal_resolves_and_bad_reads_keep_last_state(engine, tmp_path):
     key = session(engine)
     n = notice(engine, tmp_path, key)
-    path = tmp_path / 'queue/docs/human-input.jsonl'
+    repo = tmp_path / 'queue'
+    [path] = (repo / INPUTS / 'items').iterdir()
     saved = path.read_text()
-    (path.parent / 'TODO.jsonl').write_text(json.dumps(dict(id='row', status='done')) + '\n')
-    engine.read_queue(path.parents[1])
+    (repo / 'docs/rows/20260101-000000.json').write_text(json.dumps(dict(id='row', status='done')) + '\n')
+    engine.read_queue(repo)
     assert engine.s['notices'][n]['stale_reason']
     assert not engine.s['notices'][n]['resolved']
     path.write_text('{')
-    engine.read_queue(path.parents[1])
+    engine.read_queue(repo)
     assert not engine.s['notices'][n]['resolved']
-    path.unlink()
-    engine.read_queue(path.parents[1])
+    shutil.rmtree(repo / INPUTS)
+    engine.read_queue(repo)
     assert not engine.s['notices'][n]['resolved']
-    record = json.loads(saved)
-    record['status'] = 'withdrawn'
-    path.write_text(json.dumps(record))
-    engine.read_queue(path.parents[1])
+    (repo / INPUTS / 'items').mkdir(parents=True)
+    path.write_text(saved)
+    resolve(repo, json.loads(saved)['id'], 'withdrawn')
+    engine.read_queue(repo)
     assert engine.s['notices'][n]['resolved']
 
 
@@ -659,11 +687,9 @@ def test_resolved_notice_cancels_reserved_dispatch(engine, tmp_path):
     key = session(engine)
     n = notice(engine, tmp_path, key)
     attempt = engine.reserve(key)
-    path = tmp_path / 'queue/docs/human-input.jsonl'
-    record = json.loads(path.read_text())
-    record['status'] = 'answered'
-    path.write_text(json.dumps(record))
-    engine.read_queue(path.parents[1])
+    repo = tmp_path / 'queue'
+    resolve(repo, queue_records(repo)[0]['id'], 'answered')
+    engine.read_queue(repo)
     assert not engine.dispatching(attempt['id'])
     assert engine.s['notices'][n]['resolved']
     assert not engine.s['deliveries'][attempt['delivery']]['slot']
@@ -849,9 +875,8 @@ def test_audit_lists_an_orphaned_lane_with_its_notices_and_invalid_origins(engin
     del engine.test_table[10]
     observe(engine, key, 'unknown')
     assert engine.s['sessions'][key]['liveness'] == 'closed'
-    path = tmp_path / 'queue/docs/human-input.jsonl'
-    path.write_text(path.read_text() + json.dumps(dict(id='X', type='ESCALATION', recipient='owner',
-        status='pending', rows=['row'], decision='No origin')) + '\n')
+    queue(tmp_path, queue_records(tmp_path / 'queue') + [dict(id='X', type='ESCALATION', recipient='owner',
+        status='pending', rows=['row'], decision='No origin')])
     engine.read_queue(tmp_path / 'queue')
     sections = S.audit_sections(engine.s, engine.directory)
     [orphan] = sections['orphaned_lanes']
@@ -1138,8 +1163,8 @@ def test_herdr_ops_start_path_stores_worker_run_and_origin(engine, tmp_path, mon
     run('add', '.')
     run('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-m', 'Fixture')
     run('worktree', 'add', '-b', 'lane/test', str(lane))
-    (lane / 'docs').mkdir()
-    (lane / 'docs/TODO.jsonl').write_text(json.dumps(dict(id='row', runtime='codex', session='origin')) + '\n')
+    (lane / 'docs/rows').mkdir(parents=True)
+    (lane / 'docs/rows/20260101-000000.json').write_text(json.dumps(dict(id='row', runtime='codex', session='origin')) + '\n')
     fake = tmp_path / 'herdr'
     fake.write_text('#!' + sys.executable + '''
 import json, sys

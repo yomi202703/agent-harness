@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:34+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The text sent (sha256 5e21c181...) differs from the published Spec recorded in _dev/explore/cross-platform-mac-linux/status.json (spec_sha256 a4a762cf...); it lacks the round-7 rule refusing dropped and nonexistent rows, and ChatGPT's finding 6 was raised against that missing rule.",
+    "decision": "UNKNOWN",
+    "premise": "The investigation ref refs/heads/investigate/cross-platform-mac-linux holds the latest published Spec, so its docs/specs/cross-platform-mac-linux.md is the round-7 text to send to ChatGPT.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-05; kind=tool; observed=shasum of scratchpad cpml-spec.md versus docs/specs/cross-platform-mac-linux.md; git=9f80257a2",
+    "source": "claude-session reading of the investigate skill line \"The investigation ref names the latest round's snapshot\""
+  },
+  "id": "f-ah-20261105-133700",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "568b28924d4cf730e5edd230a542e4159a804aade0b265d28797714e043d1bc3",
+  "state": "collected"
+}

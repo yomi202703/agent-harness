@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:15+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The first live E2E run used TMPDIR=scratch/tmp and placed home-9337.json and its window locks beneath scratch/tmp/chatgpt-app-windows; a probe using the normal runtime directory reported that window not busy while child pid 26964 was operating it. The run ended with CDP socket closed and exit 11 after issuing 6ae087a0-158c-83e8-b128-41182afdea21. Its later fetch returned one settled turn.",
+    "decision": "UNKNOWN",
+    "premise": "Setting TMPDIR to the worker scratch directory changes test temporary files without changing the running ChatGPT instances' lifecycle ownership.",
+    "provenance": "date=2026-10-27; actor=agent; model=GPT-6; kind=observation; observed=2026-10-27; git=ad1eecb8@lane-035535-2; run=farm/035535-2/round-1/ffdc5525e4684540a132ec159b1a87ee/live-e2e",
+    "source": "UNKNOWN"
+  },
+  "id": "f-ah-20261027-204143",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "f59d534457bdb1555c05102e6720fe784c6c7f262b5a7127339c5799f931ba2e",
+  "state": "collected"
+}

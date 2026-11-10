@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:32+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "generation g13 over 450456f4, destinations g13-r2 and g13-r3 (`--runtime claude`, 2026-10-06 15:03 and 15:12 JST): `dispatch.py` wrote header.json and gates.json and stopped with `ERROR: blocked:sandbox; the boundary is not qualified` before any seat opened; gates.json's worker_boundary state is `fail` with probes symlink-escape and connect-listener (g13-r2) and connect-listener (g13-r3) at `probe did not run: the worker did not run the probe command`, the other probes and the runner boundary's seven at pass; with the two codex dispatches (g13, g13-r1, every seat `hole:turn-failed`) the cap of four dispatches per seat is reached and g13 is INCOMPLETE, every seat `seat-retry exhausted`",
+    "decision": "d-ah-20261006-125452",
+    "premise": "The `claude` runtime is the fallback runtime of grill-run's dispatch loop: a seat that is a hole on `codex` is re-run once more on `codex` and then on `claude`, whose worker boundary qualifies on this machine (seven of seven probes in generation g12's destination g12-r2, header worker.runtime `claude`, 2026-10-06).",
+    "provenance": "date=2026-10-06; actor=Claude Fable 5.1 as the main session running the grill-run mock, the one who dispatched g13; model=claude-fable-5-1; kind=process; observed=2026-10-06; git=b48af044; run=grill-run Phase 0 generation g13 over 450456f4",
+    "source": "_dev/plan/grill-run/plan.md section 3, the Failures paragraph (\"first on the same runtime and then once on the other runtime of `runtimes.py` (`claude`)\"), as P-o amended it; runs/g12-r2/gates.json under the state directory (worker_boundary state pass)"
+  },
+  "id": "f-ah-20261006-150744",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "2f148dac00f04d1d8fa68252f0826c12e3924a39ca06fe036d53610ddaddce72",
+  "state": "collected"
+}

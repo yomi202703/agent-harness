@@ -1,0 +1,10 @@
+{
+  "at": "2026-10-05T12:42:26+09:00",
+  "became": "check=skills/rika-chan/reference/shape_gate.py",
+  "denylist": "90364e818f95",
+  "id": "f-ah-20261005-121312",
+  "repo": "~/harness/agent-harness",
+  "scanner": "a8862fda",
+  "sha256": "5c86f1498066d77f9d46a3ebee81b3d463f4c41b1ab887e16181f0ea1a4b2385",
+  "state": "reviewed"
+}

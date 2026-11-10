@@ -1,0 +1,10 @@
+{
+  "base_commit": "6c0206b466259576fe43f7a267f9fa2e0b3cba70",
+  "contract": "contracts/024348-1.toml",
+  "contract_sha256": "e190522218085237a548bafdb2769e7f0c86727825ee052930b0ec51d195cde5",
+  "lane": "024348-1",
+  "opened_at": "2026-10-24T09:38:08Z",
+  "row_id": "t-ah-20261020-024348",
+  "spec": "docs/specs/retired-skill-live-names.md",
+  "worktree": "~/harness/lane-024348-1"
+}

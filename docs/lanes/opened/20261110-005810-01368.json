@@ -1,0 +1,10 @@
+{
+  "base_commit": "dcf29e242895cf9f496aec4c070cf6b007ac5c14",
+  "contract": "contracts/160322-1.toml",
+  "contract_sha256": "465c0943a688ddf4be492c9295db61e5582ac0f245f769aa3faaf55c00c2bd22",
+  "lane": "160322-1",
+  "opened_at": "2026-10-25T07:07:49Z",
+  "row_id": "t-ah-20261025-160322",
+  "spec": "docs/specs/script-owned-work-report.md",
+  "worktree": "~/harness/lane-160322-1"
+}

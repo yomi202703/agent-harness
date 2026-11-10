@@ -1,0 +1,8 @@
+{
+  "base_commit": "c23583bdbb0b27baa0a0c7c1c717f813fe470c73",
+  "contract": "contracts/reviewer-fixes-1.toml",
+  "contract_sha256": "625ed3bd08ad0ba6cffafbf9ea0be56e09f3e89dc0ce08163cfd33f667c12218",
+  "lane": "reviewer-fixes-1",
+  "opened_at": "2026-10-13T05:40:17Z",
+  "worktree": "~/harness/lane-reviewer-fixes-1"
+}

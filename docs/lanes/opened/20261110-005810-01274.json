@@ -1,0 +1,10 @@
+{
+  "base_commit": "5c66bdd44bc91c5bbdbc7c5a89427f79086be9a1",
+  "contract": "contracts/todo-after-landing-1.toml",
+  "contract_sha256": "8987b05b86ef3d17109cc7ce5db0818174a19d8d939011cfe9a769ada84f9a98",
+  "lane": "todo-after-landing-1",
+  "opened_at": "2026-10-18T18:28:10Z",
+  "row_id": "t-ah-20261018-000114",
+  "spec": "docs/specs/todo-v3-after-landing.md",
+  "worktree": "~/harness/lane-todo-after-landing-1"
+}

@@ -1,0 +1,18 @@
+{
+  "id": "t-ah-20261007-113141",
+  "status": "dropped",
+  "body": "Build the pre-admission spec review as d-ah-20261007-030940 states: a script that extracts the owner's words verbatim from the session transcripts and chatgpt-app conversations a spec cites, and the chatgpt-app step that asks for the three-way basis classification of every spec statement and the design review, listing every no-basis statement to the owner.",
+  "p": 2,
+  "decision": "d-ah-20261007-030940",
+  "acceptance": "python3 -m pytest -q skills/grill-run/scripts/tests/test_spec_review.py",
+  "owned_paths": [
+    "skills/grill-run/scripts/spec_review.py",
+    "skills/grill-run/scripts/tests/test_spec_review.py"
+  ],
+  "checked": "2026-10-15",
+  "kept": "Owner 2026-10-15: keep; behind the herdr-ops farm and test-reset work.",
+  "reason": "stale; dropped on the owner's word 2026-10-16 (d-ah-20261016-135447)",
+  "depends_on": [
+    "t-ah-20261009-172308"
+  ]
+}

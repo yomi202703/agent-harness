@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261028-172119",
+  "spec": "docs/specs/inv-pr-landing6.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 73912bc13b7722a966ecd839bb603e4e62b9de9f t-ah-20261028-172119 DONE: Landed 172119-2 at d8aba5e944f6d7fe3da60736d99f4ea902d6aa2a",
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

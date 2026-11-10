@@ -1,0 +1,10 @@
+{
+  "base_commit": "883f4cff71f905695fb220b076d0a3ad9f4cd534",
+  "contract": "contracts/223933-1.toml",
+  "contract_sha256": "1c76f5865095c2ea1393a9a6b33f37f9c97f10d76a937fcd26a6d065954893e3",
+  "lane": "223933-1",
+  "opened_at": "2026-11-03T15:10:40Z",
+  "row_id": "t-ah-20261103-223933",
+  "spec": "docs/specs/failures-json.md",
+  "worktree": "~/harness/lane-223933-1"
+}

@@ -1,0 +1,10 @@
+{
+  "base_commit": "c512c81fe61ffcae995f2aa02120c20cc34bcf62",
+  "contract": "contracts/repo-shape-1.toml",
+  "contract_sha256": "f701987ae73f6203edff82c13444a13431933b2e6a5551cd231df51bbedeb831",
+  "lane": "repo-shape-1",
+  "opened_at": "2026-10-18T12:30:16Z",
+  "row_id": "t-ah-20261015-132553",
+  "spec": "docs/specs/t-ah-20261015-132553.md",
+  "worktree": "~/harness/lane-repo-shape-1"
+}

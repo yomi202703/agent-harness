@@ -1,0 +1,18 @@
+{
+  "id": "28c0f82b542fce1262bf",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261020-130217"
+  ],
+  "lane": "130217-1",
+  "decision": "Controller landing preparation failed (exit 1):  integrate: refusing 130217-1 ── 2 check(s) failed:\n  (c) registry.toml: touches forbidden_paths\n  (c) Spec binding/scope: registry.toml: touches forbidden_paths\n",
+  "evidence": {
+    "exit_code": 1,
+    "stop_state": null,
+    "refusal": {
+      "code": "landing-preparation",
+      "message": "Controller landing preparation failed (exit 1):  integrate: refusing 130217-1 ── 2 check(s) failed:\n  (c) registry.toml: touches forbidden_paths\n  (c) Spec binding/scope: registry.toml: touches forbidden_paths\n"
+    }
+  }
+}

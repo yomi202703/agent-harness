@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:05+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "on 2026-10-26 round.py exited 12 (WORKER_BLOCKED) at launch: the codex TUI in /private/tmp/e2e-land/lane4 stopped at 'Trust this folder?' for the clone root, which only an edit under ~/.codex or a key sent to the pane can answer; the session did neither and closed the tab with cleanup.py.",
+    "decision": "UNKNOWN",
+    "premise": "a real round.py round can run end to end on a lane of a throwaway clone under /tmp, so the herdr-ops fixes can be checked with live workers without touching the real queue.",
+    "provenance": "date=2026-10-26; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-26; git=56d04e4b; run=fix/all-failures e2e round",
+    "source": "the session's own final e2e plan for the fix-all order."
+  },
+  "id": "f-ah-20261026-021734",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "1cd455550ee42c70b47d7c45da7f2ee7741751bf33aed072a990678c52f875aa",
+  "state": "collected"
+}

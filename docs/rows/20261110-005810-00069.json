@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261018-000115",
+  "spec": "docs/specs/herdr-ops-whole-tree-quotes.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 3aed0a02a9d52fff18a524fa811ab1b27c2a987e t-ah-20261018-000115 DONE: Whole-tree quotes landed; 8:2 to a new row."
+}

@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:48+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The follow-up-todo worker found scripts/new_todo.py update --id ROW (stdin JSON) calls todo_v3.update on a v3 queue, and new_todo.py drop does too; so a command-line route to edit depends_on exists (it writes the queue and commits nothing).",
+    "decision": "d-ah-20261021-161654",
+    "premise": "On main, only todo_v3.update (which has no command-line mode) and reconcile change a row's depends_on, so the only route after admit is a hand edit with no command.",
+    "provenance": "date=2026-10-21; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-21; git=b0ac8ad8; run=_dev/explore/followup-todo/try1",
+    "source": "_dev/explore/admit-no-start/rev5/report.md (Facts), passed unchecked by the session into the brief _dev/explore/followup-todo/try1/task.md"
+  },
+  "id": "f-ah-20261021-184124",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "9bbf30946f816bfc4bd2f1b05c29b5a3978066a98970f303270b198e83a465d0",
+  "state": "collected"
+}

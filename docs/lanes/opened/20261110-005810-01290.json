@@ -1,0 +1,10 @@
+{
+  "base_commit": "e493e0547b9bb81341aac56b450207ebbd81e8a1",
+  "contract": "contracts/132553-1.toml",
+  "contract_sha256": "d369032f050134212dfc6bab5f484d0f406223d4dbcb66a0ffc60fb8ea0ba55f",
+  "lane": "132553-1",
+  "opened_at": "2026-10-19T16:33:46Z",
+  "row_id": "t-ah-20261015-132553",
+  "spec": "docs/specs/t-ah-20261015-132553.md",
+  "worktree": "~/harness/lane-132553-1"
+}

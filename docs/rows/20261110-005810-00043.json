@@ -1,0 +1,17 @@
+{
+  "id": "t-ah-20261005-122520",
+  "body": "Failures role, phase 1 gate (_dev/plan/failures-design.md, owner agreed 2026-10-05 「２は賛成だ」): the record form is settled only after 10 to 20 failure records have been filed by hand across at least three repositories and the form revised against them. On 2026-10-05 (evening) the needle reads 10 records in 1 repository (agent-harness): the records gate is met, the repositories gate is not; TDF, ivy, MSprimary and xlsx-jsf have empty ledgers that `new_decision.py failure` fills without a flag, so the two missing repositories come only from premises actually broken in sessions working there. Until the gate, file every contradicted premise you meet in any repository with `python3 ~/harness/agent-harness/scripts/new_decision.py failure` (the reference is governance-failures.md), revise the form by a new unit when a field will not fill honestly, and do not generate records from hooks or sweeps. The needle counts committed records over the fleet that has ledgers today; add a repository to its list when one joins.",
+  "p": 2,
+  "acceptance": "python3 skills/leak-check/scripts/collect.py gate --repos ~/harness/agent-harness,~/Projects/TDF,~/Projects/ivy,~/Projects/MSprimary,~/harness/xlsx-jsf",
+  "status": "dropped",
+  "owned_paths": [
+    "docs/failures/*.md",
+    "docs/decisions/units/*.md",
+    "docs/decisions/relations/*.md",
+    "harness/global/reference/governance-failures.md",
+    "_dev/plan/failures-design.md"
+  ],
+  "checked": "2026-10-13",
+  "kept": "the records gate is met but the three-repositories gate is not; the missing records come only from premises broken in sessions working in other repositories, which this session does not do",
+  "reason": "stale; dropped on the owner's word 2026-10-16 (d-ah-20261016-135447)"
+}

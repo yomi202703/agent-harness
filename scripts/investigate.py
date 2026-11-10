@@ -30,6 +30,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import records  # noqa: E402
+
 
 ROOT = Path(__file__).resolve().parents[1]
 HERDR_OPS = ROOT / "skills/herdr-ops/scripts"
@@ -354,8 +357,7 @@ def start(args, root):
     current_spec(root, name)
     # FILE is outside _dev/explore/NAME/, which does not exist yet.
     understanding = args.understanding.read_text(encoding="utf-8")
-    rows = [json.loads(line) for line in (root / "docs/TODO.jsonl").read_text(encoding="utf-8").splitlines()
-            if line.strip()]
+    rows = records.current_rows(root)
     if not any(row.get("id") == args.idea_row and row.get("status") == "idea" for row in rows):
         raise Refused(f"{args.idea_row} is not an idea row")
     spec, path = f"docs/specs/{name}.md", spec_path(root, name)
@@ -488,8 +490,7 @@ def bare(args, root):
     files = visible_files(root)
     files[spec] = content
     commit = snapshot_commit(root, args.name, files, directory)
-    rows = [json.loads(line) for line in (root / "docs/TODO.jsonl").read_text(encoding="utf-8").splitlines()
-            if line.strip()]
+    rows = records.current_rows(root)
     idea = next((row for row in rows if row.get("id") == status.get("idea_row")), {})
     record, findings = bare_check(directory, root, spec, commit, content, idea.get("owner_words", ""))
     record["spec_sha256"] = hashlib.sha256(content).hexdigest()

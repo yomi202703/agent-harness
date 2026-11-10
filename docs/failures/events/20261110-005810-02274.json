@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:58+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "spawn.py printed no result object (KeyError result in the pane-id parse) and wrote no created2.json; the spawn succeeded in a fresh subdirectory r2",
+    "decision": "d-ah-20261021-161654",
+    "premise": "a second investigator could be spawned with a new created-file in the same run directory _dev/explore/reviewer-tests",
+    "provenance": "date=2026-10-24; actor=session; model=claude-opus-5-5; kind=failure; observed=_dev/explore/reviewer-tests (no created2.json); git=d4a7b598; run=reviewer-tests-2 spawn",
+    "source": "session spawn command, 2026-10-24"
+  },
+  "id": "f-ah-20261024-032428",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "eae2a73757a9285a35fb9c386401b91f40c7069806183cae2767621cbed62f1d",
+  "state": "collected"
+}

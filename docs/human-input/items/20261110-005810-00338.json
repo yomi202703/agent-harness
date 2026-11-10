@@ -1,0 +1,15 @@
+{
+  "id": "1a700967b58c3f767e02",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261020-160327"
+  ],
+  "lane": "",
+  "decision": "missing-path",
+  "evidence": {
+    "spec": "docs/specs/farm-session-rows.md",
+    "acceptance": "python3 -c 'import os,sys,json,tempfile,subprocess as s,pathlib as p;os.environ.pop(\"HERDR_ENV\",None);t=p.Path(tempfile.mkdtemp())/\"r\";s.run([\"git\",\"clone\",\"-q\",\".\",str(t)],check=True);q=chr(96);(t/\"docs/specs/zz.md\").write_text(\"# z\\n\\n## Scope\\n\\nChange \"+q+\"scripts/check.py\"+q+\".\\n\\n## Acceptance\\n\\n\"+q+\"python3 scripts/check.py\"+q+\"\\n\");E=lambda sid:{**os.environ,\"CLAUDE_CODE_SESSION_ID\":sid};A=lambda *a,sid=\"A\":s.run([sys.executable,str(p.Path(\"scripts/todo_v3.py\").resolve()),*a,\"--root\",str(t)],cwd=t,env=E(sid),capture_output=True,text=True);r=A(\"admit\",\"--spec\",\"docs/specs/zz.md\",\"--owner-words\",\"x\",\"--why\",\"x\",\"--hold\");assert r.returncode==0,r;row=[r for r in map(json.loads,filter(str.strip,(t/\"docs/TODO.jsonl\").read_text().splitlines())) if r[\"spec\"]==\"docs/specs/zz.md\"][0];assert row.get(\"session\")==\"A\",row;sys.path[:0]=[\"scripts\",\"harness/farm\"];import todo_v3 as V,controller as C;assert row[\"id\"] not in [x[\"id\"] for x in V.ready_rows(t)];r=A(\"release\",\"--row\",row[\"id\"]);assert r.returncode==0,r;assert row[\"id\"] in [x[\"id\"] for x in V.ready_rows(t)];os.environ[\"CLAUDE_CODE_SESSION_ID\"]=\"B\";c=C.Controller(t);started=[];c.starting=lambda lane,st:started.append(st[\"row\"]);c.start_check=lambda r:None;c.pass_once();assert row[\"id\"] not in started,started;i=c.escalate(row[\"id\"],\"zz-1\",[\"probe\"],\"probe\",{});assert i.get(\"session\")==\"A\",i;N=lambda sid:s.run([sys.executable,str(p.Path(\"harness/farm/controller.py\").resolve()),\"answer\",\"--id\",i[\"id\"],\"--text\",\"w\"],cwd=t,env=E(sid),capture_output=True,text=True);assert N(\"B\").returncode,\"answered from session B\";r=N(\"A\");assert r.returncode==0,r'",
+    "missing": "docs/specs/zz.md"
+  }
+}

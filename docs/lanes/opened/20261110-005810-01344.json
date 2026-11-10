@@ -1,0 +1,10 @@
+{
+  "base_commit": "229dee967238ab6725afdb04a60df5b3af850ca0",
+  "contract": "contracts/043109-1.toml",
+  "contract_sha256": "bcf6946690960aa4fd808da41eac917bf2d10d69c0064cb301511f3fd9c3768f",
+  "lane": "043109-1",
+  "opened_at": "2026-10-24T09:39:02Z",
+  "row_id": "t-ah-20261020-043109",
+  "spec": "docs/specs/chatgpt-app-helper-orphans.md",
+  "worktree": "~/harness/lane-043109-1"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "t-ah-20261009-172308",
+  "status": "dropped",
+  "decision": "d-ah-20261009-165958",
+  "origin": "rows t-ah-20261009-144319 and t-ah-20261009-144947; owner 2026-10-09 「そのままでOK」",
+  "p": 3,
+  "owned_paths": [
+    "skills/grill-run/scripts/**",
+    "skills/chatgpt-app/SKILL.md",
+    "skills/chatgpt-app/reference/**"
+  ],
+  "body": "Build S2 to S4 of _dev/plan/spec-discipline-design.md as admitted by d-ah-20261009-165958: one script beside skills/grill-run/scripts/spec_contract.py is the only admission-review route; it sends the spec bytes and the owner's words to chatgpt-app in a conversation shown to the owner, asks only the three questions of d-ah-20261009-015116, writes a receipt naming the spec's SHA-256 and the conversation id, and refuses a second review of the same spec unless the owner's words asking for it are passed and recorded; admission of a unit naming a spec requires a receipt for those bytes or the bytes the owner settled; the chatgpt-app skill names this one exception to showing only on the owner's request. U1 and U2 of the design are the owner's to settle if they arise.",
+  "reason": "stale; dropped on the owner's word 2026-10-16 (d-ah-20261016-135447)"
+}

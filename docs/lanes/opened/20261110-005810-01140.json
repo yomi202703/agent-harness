@@ -1,0 +1,8 @@
+{
+  "base_commit": "5ec2e1600e37db72fbb1667bce26296229835db5",
+  "contract": "contracts/large-insert-1.toml",
+  "contract_sha256": "53b61f7134ee00ad66c50c3bd0ac082aa88439bd7bd7c71d2fd91caea557c114",
+  "lane": "large-insert-1",
+  "opened_at": "2026-10-13T09:19:48Z",
+  "worktree": "~/harness/lane-large-insert-1"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261021-154639",
+  "premise": "An Acceptance that builds its probe path with \"/\".join keeps the probe file name out of start_check's path tokens.",
+  "source": "the session's Acceptance for docs/specs/admit-placeholder-id.md",
+  "broke": "On 2026-10-21 start_check on t-ah-20261021-154515 (b1fdab8c) returned missing-path for zz-adm.md: a token with a file extension and no slash is still a path candidate (harness/farm/controller.py start_check).",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-21; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-21; git=b1fdab8c; run=controller start_check on t-ah-20261021-154515"
+}

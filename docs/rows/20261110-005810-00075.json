@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261018-042228",
+  "spec": "docs/specs/herdr-ops-review-roles.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation e62d6b9f8d8eed8bf8e9db902f458138d0a75066 t-ah-20261018-042228 DONE: herdr-ops review roles: fixing reviewer owns findings; landed on the owner's word"
+}

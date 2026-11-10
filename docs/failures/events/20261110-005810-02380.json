@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:29+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "a send run with that change in the working tree spent 1055.1 s in stage check before issuing conversation 6ae580ea (invocation eaf43703aacc54c5a8c47694a7176ae5)",
+    "decision": "UNKNOWN",
+    "premise": "the uncommitted _path_turns/_open_tool_call change in skills/chatgpt-app/scripts/ask.py brings the send check stage down to seconds, as the 12.8 s probe in conversation 6ae38dde showed",
+    "provenance": "date=2026-10-31; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-31; git=a21018410; run=chatgpt-app invocation eaf43703aacc54c5a8c47694a7176ae5",
+    "source": "session repair of chatgpt-app (uncommitted working-tree change, linked live through ~/.claude/skills/chatgpt-app)"
+  },
+  "id": "f-ah-20261031-150626",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "6112a6df7bb72fd0ae12060e509beeb5196fa441c30aa2ffad1eb016a953215c",
+  "state": "collected"
+}

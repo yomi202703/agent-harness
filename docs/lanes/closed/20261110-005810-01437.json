@@ -1,0 +1,90 @@
+{
+  "lane": "190743-1",
+  "closed_at": "2026-11-06T20:07:01Z",
+  "abandoned": [
+    {
+      "hash": "ce7092d42e45f83c5ea6d76f5b70445b4b59df5b",
+      "subject": "Let the standing repair row own the files a failing main run can implicate"
+    },
+    {
+      "hash": "08108e0fcd9551d3686db3ff40ff8c2226c7be6f",
+      "subject": "Leave the standing repair row out of the controller plan's Acceptance"
+    },
+    {
+      "hash": "85e15ec1831b109146a73e7db427e82dc6f11602",
+      "subject": "Schedule a repair retry until its scheduling is saved, not only when first seen"
+    },
+    {
+      "hash": "82ec178a55f26bf52a0f0b52a6869ed654afc190",
+      "subject": "Reopen the repair row held by a failed head's answered LANDING; gate repair starts by session"
+    },
+    {
+      "hash": "e72404e8fda19e886aae36c5ccc9acc98202bbed",
+      "subject": "Stop repairing a main run after its post-wait repair lane also exhausts"
+    },
+    {
+      "hash": "4e52dbfdcfa828132406fc4763525e568e5cbb7a",
+      "subject": "Show the standing repair row stays open after a real landing reconcile"
+    },
+    {
+      "hash": "0b1c8bdc2b4b155426cb8f45496cf0bda7a2fee5",
+      "subject": "Do not restart repair for a main run a landed repair lane finished"
+    },
+    {
+      "hash": "a3fc2b94ead4911653558b160681f5672634877c",
+      "subject": "Repair a still-red main run again after its post-wait lane exhausted"
+    },
+    {
+      "hash": "26c8bad22aa781d4d1d890ae21658230be5289f3",
+      "subject": "Let a CI retry round past an answered LANDING for its failed head"
+    },
+    {
+      "hash": "f72b87f28ae57f070f5f1353a3b4d202aa5c2031",
+      "subject": "Note paged main reads and exhausted repair runs in execution notes"
+    },
+    {
+      "hash": "a181de9305c59624c8557256f58e2b9c21221d32",
+      "subject": "Show that a done or dropped fixing row with green main starts nothing"
+    },
+    {
+      "hash": "198a0573407de2735db6794f906a39629cfcefe2",
+      "subject": "Page main run reads and stop repairing a run whose post-wait lane exhausted"
+    },
+    {
+      "hash": "3fb2f5c333ce605ac44463623c1d40f7b9628dea",
+      "subject": "Count every pushed head of a repair PR as an attempt"
+    },
+    {
+      "hash": "723bb4c0e78878f88570538e358e0579c809b600",
+      "subject": "Offer LANDINGOK in the standing repair's landing command"
+    },
+    {
+      "hash": "def28a6356244013547bb8eb562e0f5023163a51",
+      "subject": "Let admission derive the standing repair Spec's Owned paths"
+    },
+    {
+      "hash": "b76f5a120c728f35fe65e7a2b70687230018e38c",
+      "subject": "Collect known-failure ids from the runner each command uses"
+    },
+    {
+      "hash": "c5a299158b74ebc082b74cd673ba1bc419bf84b2",
+      "subject": "Observe standing repair attempts while landing waits, release the wait on escalation, bound main run reads"
+    },
+    {
+      "hash": "8bd68135f02bf10e68f4d5755228e1200aff51b8",
+      "subject": "Resolve suite paths from the repository root in the cross-platform guard"
+    },
+    {
+      "hash": "f17c4b5d2b897cc0bce9fa3cf3cb5dbde7a95be8",
+      "subject": "Keep cross-platform escalation waits ended after a green rerun"
+    },
+    {
+      "hash": "407a701077a1bf639d5c25df47a3421d79f69fd6",
+      "subject": "Name LANDINGOK in standing repair approval refusals"
+    },
+    {
+      "hash": "b53f962a51419cc5698e47cd9239424de01a6557",
+      "subject": "Run cross-platform tests and judge PR and main repair results"
+    }
+  ]
+}

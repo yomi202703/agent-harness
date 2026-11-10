@@ -1,0 +1,10 @@
+{
+  "lane": "032005-1",
+  "closed_at": "2026-10-25T06:52:45Z",
+  "abandoned": [
+    {
+      "hash": "a9a36e15e2844800e1b85385a22d29dec343fd0f",
+      "subject": "Add owner-authorized drop command for TODO v3 rows"
+    }
+  ]
+}

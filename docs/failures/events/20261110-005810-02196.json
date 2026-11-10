@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:35+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The disposable Claude 2.1.292 stream-json startup repaired the local OFF override and returned reloadSkills true, but its first init catalog still omitted demo; a clean baseline and a subsequent startup included demo. The model endpoint was a closed localhost port and usage stayed zero.",
+    "decision": "UNKNOWN",
+    "premise": "Returning reloadSkills after a SessionStart edit of skillOverrides makes a previously hidden managed skill visible in that same Claude session.",
+    "provenance": "date=2026-10-07; actor=session; model=GPT-6; kind=runtime-observation; observed=2026-10-07; git=fae0af84; run=claude-native-policy-round8",
+    "source": "Round 8 local prototype of scripts/claude_skill_guard.py before the session barrier; recorded in data/received/skill-sharing-20261007/review-round8-input.md under Actual Claude 2.1.292 experiment."
+  },
+  "id": "f-ah-20261007-191121",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "ba8a1a6cd9255113e98b0de090db171d1a9d21c70bcf30f225d21612fecc6354",
+  "state": "collected"
+}

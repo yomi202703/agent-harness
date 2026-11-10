@@ -1,0 +1,4 @@
+{
+  "input": "3a9c9dea3091ecbc3b43",
+  "answer": "Continue: rewrite the PR body. Quote only owner words still in force, and say when a later round withdrew an earlier one (for example 「テストは全般いらない」 replaced Acceptance for direct-fix). Report verification exactly as run."
+}

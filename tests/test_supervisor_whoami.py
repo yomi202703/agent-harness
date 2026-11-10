@@ -100,8 +100,8 @@ def test_round_passes_metadata_through_real_spawn_ledger(tmp_path, monkeypatch, 
     git(root, 'commit', '-m', 'Fixture')
     git(root, 'worktree', 'add', '-b', 'lane/test', str(lane))
     # The row's origin reaches the worker's ledger entry through the real spawn path.
-    (lane / 'docs').mkdir()
-    (lane / 'docs/TODO.jsonl').write_text(json.dumps(dict(id='row', runtime='codex', session='origin')) + '\n')
+    (lane / 'docs/rows').mkdir(parents=True)
+    (lane / 'docs/rows/20260101-000000.json').write_text(json.dumps(dict(id='row', runtime='codex', session='origin')) + '\n')
     fake = tmp_path / 'herdr'
     fake.write_text('#!' + sys.executable + '''
 import json, sys

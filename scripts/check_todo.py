@@ -1117,7 +1117,9 @@ def check_staged(path: Path, view: GitView, working_policy: bool = False) -> Res
             or (staged_archive is not None and not (view.staged_queue or "").strip())):
         if view.undecodable_queue:
             return Result(errors=view.undecodable_queue)
-        problems = [f"{path}: {p}" for p in todo_v3.staged_issues(path, view)]
+        # A v3 repository keeps its rows as state records; check_records.py
+        # judges them, and the shared queue file is read by no tool.
+        problems = []
         # V3 never sweeps rows, so the swept v2 history HEAD holds stays as it
         # is: d-ah-20261013-122756 made it append-only, and nothing appends now.
         if view.head_done is not None and view.staged_done != view.head_done:

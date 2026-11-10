@@ -221,10 +221,6 @@ def pr_env(repo, tmp_path, monkeypatch):
     fake.chmod(0o755)
     monkeypatch.setenv('PATH', str(fake.parent) + os.pathsep + os.environ['PATH'])
     monkeypatch.setenv('FAKE_GH_STATE', str(state_path))
-    item = {**human(), 'decision': f'Land PR #42 lane demo at {head}', 'evidence': [head],
-            'status': 'answered', 'answer': '取り込み'}
-    stage(repo, 'docs/human-input.jsonl', lines(item, human('two')))
-    answer_commit = commit(repo, 'Record LANDING answer')
     # The real registry/acceptance functions have their own scratch-repo tests;
     # keep the PR tests focused on remote state and real object comparisons.
     contract = SimpleNamespace(row_id='t-ah-20261028-100000', spec='docs/specs/demo.md', acceptance=[])
@@ -249,12 +245,14 @@ def pr_env(repo, tmp_path, monkeypatch):
     monkeypatch.setattr(I, 'run_acceptance', accept)
     monkeypatch.setattr(P, 'publication_scan', lambda *a: [])
     closed = []
-    monkeypatch.setattr(I, 'after_merge', lambda *a: closed.append(a) or 0)
+    # The lane's removal after the fast-forward (close_lane.py --after-merge).
+    monkeypatch.setattr(I, 'remove_closed', lambda root, lanes: closed.append(
+        (lanes, git(root, 'rev-parse', 'HEAD'))) or [])
     I.save_pr_journal(I.pr_journal(repo, 'demo'), dict(repository='yomi202703/agent-harness',
         lane='demo', number=42, head=head, stage='ready'))
     args = SimpleNamespace(owner_input='one', pr=42, outcome=None, note=None)
     return SimpleNamespace(I=I, repo=repo, bare=bare, path=state_path, args=args, head=head,
-                           answer=answer_commit, tested=tested, closed=closed)
+                           tested=tested, closed=closed)
 
 
 def update_state(env, **updates):
@@ -297,9 +295,8 @@ def test_landing_retries_a_transient_5xx_on_reads_only(pr_env, monkeypatch, caps
     merged = merge_on_github(e)
     update_state(e, calls=[], http_errors=[dict(match='/pulls/42', code=502, count=1)])
     assert e.I.finish_merged(e.repo, 'demo', e.args) == 0
-    assert e.closed and e.closed[0][-1] == merged
-    # Local main holds a record GitHub's main lacks, so it takes GitHub's main by a merge.
-    assert run(e.repo, 'git', 'merge-base', '--is-ancestor', merged, 'main').returncode == 0
+    # Local main only fast-forwards to GitHub's main, then the lane is removed.
+    assert e.closed and e.closed[0] == (['demo'], merged)
     # A persistent 5xx stops after a bounded number of reads.
     e.closed.clear()
     update_state(e, calls=[], http_errors=[dict(match='/pulls/42', code=503, count=99)])

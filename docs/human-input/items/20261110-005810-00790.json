@@ -1,0 +1,16 @@
+{
+  "id": "d864302bea4d7bc534a9",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261104-182021"
+  ],
+  "lane": "182021-2",
+  "decision": "this round's retry failed; the session handles the exhausted row",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": "exhausted",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/182021-2-c3/round-17.json"
+  },
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-20261006-162133",
+  "body": "Prior attempts in the brief (d-ah-20261006-162027): herdr-ops deliver.py --writer takes --prior-report PATH (repeatable) and writes the paths into the brief under a fixed heading so a fresh writer on a revision round reads what earlier attempts tried and reverted; the test asserts the heading and the paths appear in the composed brief.",
+  "p": 3,
+  "acceptance": "grep -q 'prior-report' skills/herdr-ops/scripts/deliver.py",
+  "status": "done",
+  "owned_paths": [
+    "skills/herdr-ops/scripts/deliver.py",
+    "skills/herdr-ops/scripts/tests/test_deliver.py"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261007-011922",
+  "premise": "round.py rounds on different lanes can run at the same time",
+  "source": "skills/herdr-ops/scripts/round.py:184",
+  "broke": "three round.py runs started beside a running herdr-effort-1 round (lanes docs-clear-1, docs-clear-ivy, docs-clear-xlsx-jsf) each exited 2 with agent_name_taken: agent name w-r1 is already used, because the worker name is the role and round number alone",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-07; actor=session; model=claude-opus-5-5; kind=tool-behaviour; observed=2026-10-07; git=03dabc63; run=round dirs docs-clear-1, docs-clear-ivy, docs-clear-xlsx-jsf"
+}

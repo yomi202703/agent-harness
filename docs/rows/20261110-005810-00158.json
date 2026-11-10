@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261107-031413",
+  "spec": "docs/specs/sleep-timeout-spent-retry.md",
+  "status": "open",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "session": "cede492a-9589-4c60-9387-989009236d69",
+  "hold": true
+}

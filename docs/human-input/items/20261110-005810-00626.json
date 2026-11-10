@@ -1,0 +1,15 @@
+{
+  "id": "c2460ec641c14fb0d866",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261015-182507"
+  ],
+  "lane": "",
+  "decision": "missing-path",
+  "evidence": {
+    "spec": "docs/specs/t-ah-20261015-182507.md",
+    "acceptance": "python3 -m pytest -q skills/herdr-ops/scripts/tests/test_scratch.py",
+    "missing": "skills/herdr-ops/scripts/tests/test_scratch.py"
+  }
+}

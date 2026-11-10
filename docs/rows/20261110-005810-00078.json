@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261018-045618",
+  "spec": "docs/specs/todo-v3-blocked-wording.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 57c179ff9b4d01127c85ed4354998a18cd122ddf t-ah-20261018-045618 DONE: todo-v3 section 3.7 blocked no longer requires attempted alternatives."
+}

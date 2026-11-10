@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261019-020725",
+  "spec": "docs/specs/human-input-stale.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 4d980815bbbb542596c8a6b51cfc24aa0e9a85c2 t-ah-20261019-020725 DONE: Landed human-input-stale-1; round 11 ok"
+}

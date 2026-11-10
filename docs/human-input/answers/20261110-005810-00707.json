@@ -1,0 +1,4 @@
+{
+  "input": "96363cc40090208d29f4",
+  "answer": "The code passed acceptance; only PR_BODY.md was refused. Rewrite PR_BODY.md only: give one diffstat, the one of the diff this PR lands (git diff --stat from the base to the head the body names), and drop the reviewer-round diffstat or say in one line that it counts every round's changes, including ones later reverted. Change nothing outside PR_BODY.md."
+}

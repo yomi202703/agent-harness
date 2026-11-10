@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261020-034625",
+  "spec": "docs/specs/infra-failure-phase2.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 7a2a6f86484e629aec6fe54453218a64257dde77 t-ah-20261020-034625 DONE: Owner said merge; c7 round 4 ok at 0b259dba, acceptance 31 passed"
+}

@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:35+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "the copied file carried tabby1's report path and attempt id, so worker cmux1 was briefed to write and publish tabby1's report; cmux1 was closed with cleanup.py --discard-unfinished before it wrote anything.",
+    "decision": "UNKNOWN",
+    "premise": "After deliver.py, the task file passed as --task-file still holds only the caller's task text, so it can be copied as the base of another worker's brief.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-05; kind=tool; observed=grep of _dev/explore/cmux-sweep/brief.txt lines 7-8; git=HEAD",
+    "source": "claude-session, deriving the cmux brief from _dev/explore/tabby-sweep/brief.txt with sed"
+  },
+  "id": "f-ah-20261105-151406",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "ebffbc74cca57cc6ea4cdf290b0401846471fd5b7fda6f08312e3dd66858ae60",
+  "state": "collected"
+}

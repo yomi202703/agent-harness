@@ -1,0 +1,8 @@
+{
+  "base_commit": "9a3a4ba513ac0d557ac9e16876c9a10819b3621c",
+  "contract": "contracts/realqueue-v6-1.toml",
+  "contract_sha256": "73ebaae4a571f9362dbf4163b6d09984a183d2b9fd00f2756a9b17021b175404",
+  "lane": "realqueue-v6-1",
+  "opened_at": "2026-10-10T12:17:42Z",
+  "worktree": "~/harness/lane-realqueue-v6-1"
+}

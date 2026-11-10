@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261110-162600",
+  "spec": "docs/specs/hand-steps.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation e11a42df81c62564835467315a01aef231f4880f t-ah-20261110-162600 DONE: Landed PR #88 for 162600-1 at f3199f880dbc3fb68975ce7308f534defb784d05",
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

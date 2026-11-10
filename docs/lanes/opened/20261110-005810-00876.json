@@ -1,0 +1,8 @@
+{
+  "base_commit": "aca4e0351c6e440f3462e8a9594946c097a315ff",
+  "contract": "contracts/seats-execguard-3.toml",
+  "contract_sha256": "faa8e787e02fbd2ed423eb8218653cf6e9931f7aef88dd2a86e8771d97931bc5",
+  "lane": "seats-execguard-3",
+  "opened_at": "2026-09-09T20:31:04Z",
+  "worktree": "~/harness/lane-seats-execguard-3"
+}

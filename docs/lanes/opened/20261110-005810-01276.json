@@ -1,0 +1,10 @@
+{
+  "base_commit": "38a3391dde8a516dd5686759dcde74716824d511",
+  "contract": "contracts/human-input-stale-1.toml",
+  "contract_sha256": "309489cef0e63de3b01e519e4fe94c3bd612a06988b6deefa84cf8d043e27256",
+  "lane": "human-input-stale-1",
+  "opened_at": "2026-10-19T10:54:44Z",
+  "row_id": "t-ah-20261019-020725",
+  "spec": "docs/specs/human-input-stale.md",
+  "worktree": "~/harness/lane-human-input-stale-1"
+}

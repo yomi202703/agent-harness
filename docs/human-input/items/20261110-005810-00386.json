@@ -1,0 +1,13 @@
+{
+  "id": "93a3635d6a038e80c2d8",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261020-042700"
+  ],
+  "lane": "042700-1",
+  "decision": "~/harness/agent-harness\nfatal: cannot lock ref 'HEAD': is at 0e40495353ce2a887c33e8b626a7fc930960024d but expected da27ba8763f794e3ad8f801287695d4974df7d98",
+  "evidence": {
+    "refusal": "~/harness/agent-harness\nfatal: cannot lock ref 'HEAD': is at 0e40495353ce2a887c33e8b626a7fc930960024d but expected da27ba8763f794e3ad8f801287695d4974df7d98"
+  }
+}

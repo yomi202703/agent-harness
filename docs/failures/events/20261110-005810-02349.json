@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:17+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "_dev/farm/controller/035535-2.json still reads state waiting, input d613989f5635fd4a2232, resume_kind null after several controller passes; controller.py answer sets resume_kind terminal only when the item's evidence holds record and a top-level stop_state terminal, while this item's evidence has stop_state null and the terminal stop only inside refusal.error.",
+    "decision": "UNKNOWN",
+    "premise": "Answering escalation d613989f5635fd4a2232 with controller.py answer resumes lane 035535-2 on the controller's next pass.",
+    "provenance": "date=2026-10-28; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-28; git=7b19ff3e; run=_dev/farm/controller/035535-2.json",
+    "source": "The session's answer of 2026-10-28 via controller.py answer, after moving the lane's failure record to main."
+  },
+  "id": "f-ah-20261028-031940",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "d38babd7c764ca5a6d0deac91845132b8898ab40c66eefd72b921ccb1b6777b5",
+  "state": "collected"
+}

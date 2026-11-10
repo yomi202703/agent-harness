@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261019-022525",
+  "spec": "docs/specs/chatgpt-app-request-module-minors.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 74309f94b338f7c9daf46e8cff70bc55cac4935c t-ah-20261019-022525 DONE: Landed request-minors-1; round 2 ok"
+}

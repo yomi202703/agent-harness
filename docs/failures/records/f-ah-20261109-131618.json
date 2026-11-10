@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261109-131618",
+  "premise": "With the owner's word (2026-11-09: 「揃えましょう」), local main could take origin/main by `git merge --no-edit origin/main` and then be pushed, since `git merge-tree --write-tree main origin/main` exited 0.",
+  "source": "the session's sync command handed to the owner on 2026-11-09, run by the owner with `!`.",
+  "broke": "the merge commit's ref update was aborted by the reference-transaction hook: \"hookcheck: no attestation for 2e7d8fea8b6a; integrate through ~/harness/agent-harness/harness/farm/integrate.sh rather than merging directly\", \"repo-policy: integration reference check failed\", \"fatal: ref updates aborted by hook\"; local main stayed at 83e455993, MERGE_HEAD and the merged index were left behind, and nothing was pushed.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-09, actor=claude-code session, model=claude-opus-5-5; observed=2026-11-09; git=83e455993; run=session-cede492a"
+}

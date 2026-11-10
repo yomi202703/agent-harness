@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261110-170700",
+  "premise": "docs/failures/failures.jsonl merges without conflict across lanes because .gitattributes sets merge=union.",
+  "source": "PR #86 (lane 163430-1), gh api pulls/86/update-branch, 2026-11-10 17:15",
+  "broke": "GitHub reported PR #86 as CONFLICTING and update-branch answered \"merge conflict between base and head\" (HTTP 422), while a local git merge of the same commits succeeded; GitHub's merge does not apply the union driver.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-10, actor=main session, model=claude-opus-5-5; observed=2026-11-10; git=2ac4684c2; run=163430-1"
+}

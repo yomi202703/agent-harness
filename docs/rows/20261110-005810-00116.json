@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261021-153821",
+  "spec": "docs/specs/session-peer-identity.md",
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 58cfaef42dc176ac9fa5325a4a94f43b78009633 t-ah-20261021-153821 CONSOLIDATE: Consolidated into t-ah-20261019-224528; The owner merged this row into t-ah-20261019-224528 on 2026-10-23 (「9まとめる」); its Spec is docs/specs/multiple-main-sessions.md."
+}

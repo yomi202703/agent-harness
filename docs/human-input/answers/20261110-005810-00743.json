@@ -1,0 +1,4 @@
+{
+  "input": "48e39e81321453ff8c3e",
+  "answer": "The lane had merged local main before main was rebased, so rewritten controller commits (contracts/182507-1.toml, contracts/lanes.jsonl) read as this lane's change. Current main is merged into the lane (no contracts/ change remains against main) and scripts/check.py passes 20/20. Retry the landing."
+}

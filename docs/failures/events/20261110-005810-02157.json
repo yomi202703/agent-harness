@@ -1,0 +1,10 @@
+{
+  "at": "2026-10-05T10:36:29+09:00",
+  "became": "check=skills/codex-ops/scripts/remeasure.py",
+  "denylist": "90364e818f95",
+  "id": "f-ah-20261005-012844",
+  "repo": "~/harness/agent-harness",
+  "scanner": "a8862fda",
+  "sha256": "4c351bfcac8ab5ded75bbf5cdc6eb3520e3199ba9eb41106e30b535b32beae3e",
+  "state": "reviewed"
+}

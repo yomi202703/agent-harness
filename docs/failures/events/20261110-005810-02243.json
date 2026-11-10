@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:49+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "the network dropped (owner: 「ネット切れてた」); the worker went idle about 21:26 with no report and stayed idle until 23:56",
+    "decision": "d-ah-20261021-161654",
+    "premise": "a spawned herdr spec worker runs to its report",
+    "provenance": "date=2026-10-22; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-21; git=52a054d6; run=_dev/explore/followup-todo/try9",
+    "source": "_dev/explore/followup-todo/try9/events.jsonl (stalled_suspect, status idle); spec.md unchanged since 21:04, worker scratch last written 21:26"
+  },
+  "id": "f-ah-20261022-124546",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "adb7f8022cc922bbb1473ce2d8e9a84f8f373eb5b27dc6b552dfb588e8d1973c",
+  "state": "collected"
+}

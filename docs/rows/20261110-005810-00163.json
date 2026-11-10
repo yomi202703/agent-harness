@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261107-171848",
+  "spec": "docs/specs/skill-commands.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation c4da9840912eccdb8c014373d826eead34ac477a t-ah-20261107-171848 DONE: Landed PR #15 for 171848-1 at 991e660b41ae1fc7fce7950d7f6b4eefa364c8e3",
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

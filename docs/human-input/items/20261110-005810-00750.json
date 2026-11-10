@@ -1,0 +1,19 @@
+{
+  "id": "7bb432db8549000157cd",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261107-170738"
+  ],
+  "lane": "170738-1",
+  "decision": "Controller landing preparation failed (exit 1):  integrate: refusing 170738-1 ── 1 check(s) failed:\n  (d) spec-acceptance: receipt tree '0c24a41c721f1a8c7ff70d3e5c94e1014b7df229' does not certify '97b2bfa60a20d03efbaa37cb9747007e7d9c4bca'\n",
+  "evidence": {
+    "exit_code": 1,
+    "stop_state": null,
+    "refusal": {
+      "code": "landing-preparation",
+      "message": "Controller landing preparation failed (exit 1):  integrate: refusing 170738-1 ── 1 check(s) failed:\n  (d) spec-acceptance: receipt tree '0c24a41c721f1a8c7ff70d3e5c94e1014b7df229' does not certify '97b2bfa60a20d03efbaa37cb9747007e7d9c4bca'\n"
+    }
+  },
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

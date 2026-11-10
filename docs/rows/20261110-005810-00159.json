@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261107-042628",
+  "spec": "docs/specs/row-replacement.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation a3e04fe0c7c4c86ea69802940f5061cc9fdbd3a3 t-ah-20261107-042628 DONE: Landed PR #4 for 042628-1 at 8bf2843816a334cc1e4a2467dad816250d935520",
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

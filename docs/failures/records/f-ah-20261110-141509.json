@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261110-141509",
+  "premise": "The investigate agent can edit its prepared Spec through the permission rule Edit(docs/specs/NAME.md) that investigate.py agent_argv grants.",
+  "source": "scripts/investigate.py agent_argv; docs/specs/investigate-session.md.",
+  "broke": "In the lane-review tab on 2026-11-10 the agent's Write and Edit of ~/harness/agent-harness/docs/specs/lane-review.md were denied under dontAsk, while its earlier Write of docs/specs/lane-review.md succeeded; the owner's answers did not reach the Spec until main told the agent to use the relative path.",
+  "decision": "d-ah-20261110-120304",
+  "provenance": "date=2026-11-10, actor=session cede492a, model=claude-opus-5-5; observed=2026-11-10; git=72874275c"
+}

@@ -1,0 +1,8 @@
+{
+  "base_commit": "2f9d7a1f7df2547ec51a5655d661ee3ae3b18edc",
+  "contract": "contracts/herdr-brief-scope-1.toml",
+  "contract_sha256": "9be1af2d151f1f8e42ea9fc2b6bd82c3b3ce2eb5e773d6131c20e0e5af9aeb78",
+  "lane": "herdr-brief-scope-1",
+  "opened_at": "2026-10-16T17:18:49Z",
+  "worktree": "~/harness/lane-herdr-brief-scope-1"
+}

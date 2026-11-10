@@ -1,0 +1,8 @@
+{
+  "base_commit": "87e9a6c7d9f20141b08a87f6977ec7e50a32bd00",
+  "contract": "contracts/grok-ops-1.toml",
+  "contract_sha256": "55f5585ce2d81b63a9f06bb19a85295926141f9607c780fd704e0eb3f6e7745a",
+  "lane": "grok-ops-1",
+  "opened_at": "2026-09-19T18:31:08Z",
+  "worktree": "~/harness/lane-grok-ops-1"
+}

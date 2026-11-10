@@ -1,0 +1,16 @@
+{
+  "at": "2026-10-05T12:22:41+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "On 2026-10-05 the suite it ran (`_dev/tests`) could not be collected at all: `test_primitives_properties.py` imports `hypothesis` and `test_html_regression.py` needs the `data_regression` fixture of pytest-regressions, and neither package is installed on this machine, so pytest exited non-zero on every run and the hook reported a regression for any edit, whatever the edit was. The suite now lives in `scripts/tests` with the property cases skipping when hypothesis is absent and the goldens carried as a dict (c346e2e8); the hook script was repointed there.",
+    "decision": "UNKNOWN",
+    "premise": "The owner's PostToolUse hook `~/.claude/skills/xlsx-router/_dev/hook_check.sh` runs xlsx-router's test suite after every edit under the skill, so its red result (`REGRESSION DETECTED`, exit 2) means the edit broke the converter.",
+    "provenance": "date=2026-10-05; actor=claude-fable-5-1; model=claude-fable-5-1; observed=2026-10-05; git=e0ce5f00",
+    "source": "`~/.claude/settings.json` hooks block and `skills/xlsx-router/_dev/hook_check.sh` (untracked), as found on 2026-10-05."
+  },
+  "id": "f-ah-20261005-122201",
+  "repo": "~/harness/agent-harness",
+  "scanner": "a8862fda",
+  "sha256": "5dc78ea18aa78766c11cb3e30be7d2788927f91dd11af65b118452ccec069972",
+  "state": "collected"
+}

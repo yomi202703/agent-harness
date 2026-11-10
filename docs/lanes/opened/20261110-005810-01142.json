@@ -1,0 +1,8 @@
+{
+  "base_commit": "94db74e4ac55d9bca1455607510ae69ba6e4da2c",
+  "contract": "contracts/controller-design-1.toml",
+  "contract_sha256": "4a6302fed1dac72ae95893fdda3e6350adede6ba23e873f972bf94541571a339",
+  "lane": "controller-design-1",
+  "opened_at": "2026-10-13T10:11:42Z",
+  "worktree": "~/harness/lane-controller-design-1"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261029-013339",
+  "premise": "a left_behind escalation is answered by passing the quotation itself as controller.py answer --text",
+  "source": "session's own handling of escalation 532d5879ce1bba120a13",
+  "broke": "the controller treats the answer as the path of an approach-brief JSON file; round.py refused it (round_approach_brief, No such file or directory) and escalation 6b2adea4a433ec505dcc opened",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-29; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-29; git=b054d567; run=_dev/farm/rounds/172119-2"
+}

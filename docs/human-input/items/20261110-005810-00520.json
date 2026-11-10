@@ -1,0 +1,16 @@
+{
+  "id": "743399a6e03764fd9de7",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261028-172119"
+  ],
+  "lane": "172119-2",
+  "decision": "needs-decision: [key=outside-owned-phase0-history] The required initial history rewrite includes the deleted test paths named in report.md, outside this lane's Owned paths. Will the controller own or extend that exceptional migration scope before the owner publishes?",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/172119-2/round-1.json"
+  },
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

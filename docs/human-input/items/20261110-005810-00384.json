@@ -1,0 +1,15 @@
+{
+  "id": "f7a7850885aa84c165cc",
+  "type": "ESCALATION",
+  "recipient": "owner",
+  "rows": [
+    "t-ah-20261020-130217"
+  ],
+  "lane": "130217-2",
+  "decision": "needs-decision: [key=stray-clone-controller] My disposable probe (admit-dropped-paths Acceptance run at base f9fa9a51 in temp clone /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmpjt52_ikv/r) triggered that clone's controller.py run, PID 72326, started 16:21:00; it is committing lane contracts there (e.g. 160302-1, 160306-1) and may open worktrees/herdr workers, as in f-ah-20261021-162334. My kill was denied by the permission classifier. Please stop PID 72326 (and its children) and check ~/harness/lane-* and herdr tabs for anything it opened; reply when done so I can finish the review.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/130217-2/round-1.json"
+  }
+}

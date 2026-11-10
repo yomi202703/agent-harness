@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261021-172152",
+  "premise": "The session checks the wait_any event kind before running cleanup.py, so a blocked worker's tab stays open for inspection.",
+  "source": "skills/herdr-ops SKILL.md (deliver.py and wait_report.py stop on blocked; wait_any.py batches it) and the session's own standing rule: check kind before cleanup; blocked is not completion",
+  "broke": "For worker spec-farm-session-rows-rev the session ran cat of the waiter output, cat of report.md and cleanup.py in one command. The event kind was blocked (WORKER_BLOCKED, recoverable, no code), report.md did not exist, and cleanup closed tab wB1:tXW before the session read the kind. The cause of the block is not recorded anywhere left on disk.",
+  "decision": "d-ah-20261021-161654",
+  "provenance": "date=2026-10-21; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-21; git=536482c7; run=_dev/explore/farm-session-rows-rev"
+}

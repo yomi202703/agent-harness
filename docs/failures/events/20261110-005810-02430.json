@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:43+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "spawn.py refused with error code \"farm_lane_required\".",
+    "decision": "UNKNOWN",
+    "premise": "A herdr worker that edits and commits in a plain git worktree (<HOME>/harness/fix-inv-admitted, branch fix/investigate-admitted) could be spawned with `spawn.py --kind claude --write`.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-06; kind=plan; observed=2026-11-06; git=735b36b0c",
+    "source": "The session's spawn of worker invfix on 2026-11-06 for the investigate admitted-Spec fix."
+  },
+  "id": "f-ah-20261106-183115",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "ed2192433a6d4ddf1d273a5ed3a07f639f8047d85690bbc4accb45ddd6d139eb",
+  "state": "collected"
+}

@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:01+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "zsh does not word-split unquoted $P, so $1 held the whole pair: resolve-input reported \"no human input\", commit 9e21179c got an empty lane name, and integrate.sh ran with an empty lane (exit 2).",
+    "decision": "d-ah-20261021-161654",
+    "premise": "A zsh for-loop using `set -- $P` would split each \"id lane\" pair into $1 and $2.",
+    "provenance": "date=2026-10-24; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-24; git=17ae3f9d; run=_dev/explore/watch",
+    "source": "session landing loop 2026-10-24 for lanes 024348-1, 040442-1, 160348-1."
+  },
+  "id": "f-ah-20261024-193839",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "d54d13a43692332d663c0da45696e36c92fbcb1fead302c545305a281fc10607",
+  "state": "collected"
+}

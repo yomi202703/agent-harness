@@ -1,0 +1,8 @@
+{
+  "base_commit": "654e59dd682335256ace9ecd0e7bbb3720474805",
+  "contract": "contracts/todo-stale-1.toml",
+  "contract_sha256": "999be5957c6691bcf1bf0a637cc9954d1c6160942d6027339455640e8abea988",
+  "lane": "todo-stale-1",
+  "opened_at": "2026-10-07T15:08:32Z",
+  "worktree": "~/harness/lane-todo-stale-1"
+}

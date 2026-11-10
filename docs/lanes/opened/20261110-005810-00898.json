@@ -1,0 +1,8 @@
+{
+  "base_commit": "4c7b84d7db9bb3d7c8a44a9ec75cd012719198ff",
+  "contract": "contracts/herdr-lean-1.toml",
+  "contract_sha256": "5355a8c29d1f17aac47bd63075c505e4759defc5fb30d5ed400143e1c245fe67",
+  "lane": "herdr-lean-1",
+  "opened_at": "2026-10-04T16:39:41Z",
+  "worktree": "~/harness/lane-herdr-lean-1"
+}

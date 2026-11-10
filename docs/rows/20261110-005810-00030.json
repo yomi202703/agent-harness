@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261006-162130",
+  "body": "Controller (d-ah-20261006-162027): write _dev/plan/controller-design.md, one page, before any code: the row state machine (pending, claimed, writing, precheck, reviewing, revision, ready@sha, validating, landed; side states waiting-collision, waiting-dependency, transient-failure, blocked-authority, exhausted, abandoned), the event policy for every outcome that never reaches a reviewer (writer dies without report, timeout, dirty worktree, malformed report or envelope, flaky acceptance, vendor unavailable, controller crash, branch moved), the separate budgets for transient retries and substantive rounds (K=3), what is recorded per attempt so a row exhausted after three rounds is diagnosable from disk, and the owner-facing ready list. Owner adopted 2026-10-06 「修正案はgreateだな,採用するべきだと思う」.",
+  "p": 2,
+  "acceptance": "grep -q 'waiting-collision' _dev/plan/controller-design.md",
+  "status": "done",
+  "owned_paths": [
+    "_dev/plan/controller-design.md"
+  ]
+}

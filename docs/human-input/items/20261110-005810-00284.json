@@ -1,0 +1,23 @@
+{
+  "id": "c44caac876a6abcc4dac",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261020-150938"
+  ],
+  "lane": "150938-2",
+  "decision": "docs/failures/f-ah-20261020-152245.md: outside owned_paths",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": null,
+    "refusal": {
+      "id": "herdr-ops:round",
+      "error": {
+        "code": "round_error",
+        "message": "docs/failures/f-ah-20261020-152245.md: outside owned_paths",
+        "next": "Inspect the round record and ledger.",
+        "stop_state": "terminal"
+      }
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "id": "fdc16235872c5b6ef5d9",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261020-160338"
+  ],
+  "lane": "",
+  "decision": "missing-path",
+  "evidence": {
+    "spec": "docs/specs/controller-terminal-resume.md",
+    "acceptance": "python3 -c 'import os,sys,tempfile,subprocess as s,pathlib as p;os.environ.pop(\"HERDR_ENV\",None);t=p.Path(tempfile.mkdtemp())/\"r\";s.run([\"git\",\"clone\",\"-q\",\".\",str(t)],check=True);sys.path[:0]=[\"scripts\",\"harness/farm\"];import controller as C;c=C.Controller(t);c.directory.mkdir(parents=True,exist_ok=True);st=dict(state=\"running\",row=\"t-ah-20261020-150938\",round_dir=str(t/\"rd\"),offset=0,continued=False,flags=[]);c.waiting(\"zz-1\",st,2,{\"round\":2,\"stop_state\":\"terminal\",\"error\":{\"code\":\"round_error\",\"message\":\"x: outside owned_paths\"}},t/\"rd/round-2.json\",{});assert st[\"state\"]==\"waiting\" and not c.actionable(st),st;c.answer(st[\"input\"],\"fixed\");assert c.actionable(st),st'",
+    "missing": "rd/round-2.json"
+  }
+}

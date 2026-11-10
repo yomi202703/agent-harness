@@ -1,0 +1,8 @@
+{
+  "base_commit": "c770bb23002f10ae86bcff77860322be90d33408",
+  "contract": "contracts/farm-closebranch-1.toml",
+  "contract_sha256": "777927309fb98f335bcc9412768bbe35d036ed979a1649c841ce817265b440b6",
+  "lane": "farm-closebranch-1",
+  "opened_at": "2026-10-05T03:58:12Z",
+  "worktree": "~/harness/lane-farm-closebranch-1"
+}

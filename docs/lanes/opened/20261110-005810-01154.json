@@ -1,0 +1,8 @@
+{
+  "base_commit": "ca8f31c923b180aaafe55e519f130068758f1b01",
+  "contract": "contracts/seats-retire-1.toml",
+  "contract_sha256": "999d81ff31612971b66bf60062a2d9b167f04e7eeef49e6652fdb4a732232a14",
+  "lane": "seats-retire-1",
+  "opened_at": "2026-10-14T05:33:15Z",
+  "worktree": "~/harness/lane-seats-retire-1"
+}

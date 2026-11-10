@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:54+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "outside_incomplete, stop_state died: chatgpt-app started managed instances 9336-9339, stage claim took 901.4 s, then \"ERROR: window E51067C7 is a closed window's leftover page\" with NEXT \"report the diagnostic to the owner\"",
+    "decision": "d-ah-20261021-161654",
+    "premise": "after the owner signed in port 9337, the hand-run round in 034625-2-c2 could complete its ChatGPT outside check",
+    "provenance": "date=2026-10-23; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-23; git=0c769800; run=_dev/farm/rounds/034625-2-c2/detail-round-27325.json",
+    "source": "owner ran ask.py signin --port 9337 (\"port 9337 is signed in\"); round.py --round-dir _dev/farm/rounds/034625-2-c2 --round-offset 7"
+  },
+  "id": "f-ah-20261023-122153",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "0b1132d3802f6bd1436a64e6d768550a32dbe5d13871f800075e3cfc839241c1",
+  "state": "collected"
+}

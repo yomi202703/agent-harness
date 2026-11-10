@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:57+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "during a network outage the bare Opus outside check exited 1 with no message on loop round 19 (round-11.json) and again on its one retry; the round stopped as exhausted, escalation b937811d6bef542d80d0 went to the session, and the controller processes exited",
+    "decision": "d-ah-20261021-161654",
+    "premise": "the controller, once handed lane 034625-2, would keep running its rounds without the session",
+    "provenance": "date=2026-10-24; actor=session; model=claude-opus-5-5; kind=failure; observed=_dev/farm/rounds/034625-2-c3/round-11.json; git=fab5853b; run=lane 034625-2",
+    "source": "session report to the owner after the handback (controller.py run pid 81697, 2026-10-23)"
+  },
+  "id": "f-ah-20261024-012014",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "c472fec2a10904e24dc739ea12020b4d602e49c2fbd0edcd61e1c82c7a44da2d",
+  "state": "collected"
+}

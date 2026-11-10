@@ -1,0 +1,4 @@
+{
+  "input": "d28407fd646b63144b73",
+  "answer": "A lane does not rewrite its Spec outside ## Execution notes; Spec text changes only through the owner's /investigate. Restore docs/specs/acceptance-rules.md to the lane base everywhere except ## Execution notes. In ## Execution notes, record one note: the Finished items that ask for the fixed --spec Acceptance, the EVIDENCE specs field and Spec-grounded tests are not implemented, because the owner's decision d-ah-20261108-054540 (「Spec 由来のもの今すぐに全部削除して」) removed them; every lane is judged by python3 scripts/check.py. Keep the remaining work as it is."
+}

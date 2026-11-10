@@ -1,0 +1,24 @@
+{
+  "id": "de371488c0a5d5067a8d",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261107-202951"
+  ],
+  "lane": "202951-1",
+  "decision": "round directory belongs to a different assignment",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": null,
+    "refusal": {
+      "id": "herdr-ops:round",
+      "error": {
+        "code": "round_identity",
+        "message": "round directory belongs to a different assignment",
+        "next": "Use its original assignment or a new round directory.",
+        "stop_state": "terminal"
+      }
+    }
+  },
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

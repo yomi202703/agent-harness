@@ -43,7 +43,10 @@ def route_commands() -> list[list[str]]:
         # one record per premise that reality contradicted, append-only like the
         # ledger, and the hub's collection log beside them.
         [sys.executable, "scripts/check_failure_records.py"],
-        [sys.executable, "scripts/check_todo.py", "docs/TODO.jsonl"],
+        # Replaces check_todo.py over docs/TODO.jsonl (local-main-pr-only item
+        # 2): every record is one file, never rewritten, and the rows its state
+        # records hold must validate.
+        [sys.executable, "scripts/check_records.py"],
         [sys.executable, "scripts/check_doc_roles.py"],
         # Added 2026-10-01 with the role split: the layer became an index plus
         # four conditional-read documents, and nothing checked that a pointer

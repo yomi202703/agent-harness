@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261104-191445",
+  "spec": "docs/specs/acceptance-scope-gate.md",
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261104-182021"
+  ],
+  "reason": "Owner approved dropping this row: OK",
+  "session": "cede492a-9589-4c60-9387-989009236d69",
+  "hold": true
+}

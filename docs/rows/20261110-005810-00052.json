@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261013-124717",
+  "spec": "docs/specs/t-ah-20261013-124717.md",
+  "status": "done",
+  "p": 1,
+  "depends_on": [],
+  "reason": "Reconciliation 87c6ce5ef7d6e05ef078b3c1ad6e2d351885c597 t-ah-20261013-124717 DONE: In-force clauses already built on main (round.py writer only in loop round 1, outside order, bare-Opus limits, done binding); superseded clauses recorded in Execution notes; acceptance passes on main"
+}

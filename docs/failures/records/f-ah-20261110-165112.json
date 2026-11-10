@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261110-165112",
+  "premise": "The session an escalation names as its recipient can answer it with controller.py answer.",
+  "source": "python3 harness/farm/controller.py answer --id 778be4c5d0edc1223bac, run by session cede492a-9589-4c60-9387-989009236d69, 2026-11-10 16:50",
+  "broke": "the controller refused with \"escalation 778be4c5d0edc1223bac belongs to another session (cede492a-9589-4c60-9387-989009236d69)\", naming the answering session itself as the other session.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-10, actor=main session, model=claude-opus-5-5; observed=2026-11-10; git=26770cf1c; run=004446-1"
+}

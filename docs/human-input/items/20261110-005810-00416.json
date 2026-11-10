@@ -1,0 +1,15 @@
+{
+  "id": "3a13cd01c2bcbd5118aa",
+  "type": "ESCALATION",
+  "recipient": "owner",
+  "rows": [
+    "t-ah-20261020-160327"
+  ],
+  "lane": "160327-1",
+  "decision": "needs-decision: [key=merge-commit-gate] The merge of main f5074f54 into lane/160327-1 is resolved and staged with MERGE_HEAD set. I resolved the conflicts in docs/specs/controller.md and harness/farm/controller.py, and Acceptance passes on the merged code. pre-commit refuses the commit with \"v3 queue changes require a controller script receipt\": main changed docs/TODO.jsonl, and no script issues a receipt for a merge (f-ah-20261024-135345). The staged queue files equal main's bytes, and every other pre-commit check passes. git-gate lets only the owner bypass hooks. Will the owner commit the staged merge in that worktree with hooks skipped, using the message in scratch/merge-msg.txt of this round, or is there another route?",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/160327-1/round-2.json"
+  }
+}

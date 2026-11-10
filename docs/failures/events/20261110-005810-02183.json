@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:31+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "`bash harness/farm/integrate.sh seats-redesign-3 --repo ~/harness/agent-harness && python3 harness/farm/close_lane.py seats-redesign-3 ...` at main 68a0f323 with harness/farm/lanes.jsonl modified in the working tree by another session: integrate printed `error: Your local changes to the following files would be overwritten by merge: harness/farm/lanes.jsonl`, `Merge with strategy ort failed.` and then `integrate: seats-redesign-3 passes every check at 2fec2d7f3801`; the chain went on to close_lane, which listed the unmerged commit 2fec2d7f and did not close; main HEAD was still 68a0f323. A rerun minutes later, with that file no longer staged, merged as 02e3fd84 and exited 0.",
+    "decision": "UNKNOWN",
+    "premise": "harness/farm/integrate.sh exits non-zero when the lane's merge into main does not land, so `integrate.sh <lane> && close_lane.py <lane>` cannot reach the close step with the lane's work still off main.",
+    "provenance": "date=2026-10-06; actor=claude-fable-5-1 under the owner's standing instruction (「これ逐一確認取るのがだるいですね」); model=claude-fable-5-1; kind=integration; observed=2026-10-06; git=045ef37f; run=lane seats-redesign-3 integration 2026-10-06",
+    "source": "harness/farm/integrate.sh header (\"The only route by which lane work enters main ... the judgement lives in integrate.py\"); the recipe in skills/seats/SKILL.md and the herdr-ops readers-writers reference, which chain integrate and close"
+  },
+  "id": "f-ah-20261006-131848",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "0457db16488f538cfae8f38e4c910b512fe014afc7ec30a782e2b9b67d413e7c",
+  "state": "collected"
+}

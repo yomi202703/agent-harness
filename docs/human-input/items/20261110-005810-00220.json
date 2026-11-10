@@ -1,0 +1,15 @@
+{
+  "rows": [
+    "t-ah-20261019-011011"
+  ],
+  "type": "LANDING",
+  "recipient": "owner",
+  "decision": "Land lane guard-removal-2 at 7f860490ddd19c46d90cb11b1451a4ea372b748e",
+  "recommendation": "Approve landing after reviewing the acceptance and scope evidence.",
+  "evidence": [
+    "7f860490ddd19c46d90cb11b1451a4ea372b748e",
+    "~/harness/agent-harness/_dev/farm/rounds/guard-removal-2/round-1.json",
+    "~/harness/agent-harness/_dev/farm/rounds/guard-removal-2/round-1/acceptance.txt"
+  ],
+  "id": "a94e7ad9b227b3fb54cc"
+}

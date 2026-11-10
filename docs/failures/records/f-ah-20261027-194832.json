@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261027-194832",
+  "premise": "the session's todo_v3.py withdraw-input for lane 160338-1 can run while the controller opens lanes.",
+  "source": "escalation 232533423f42b64fd800; commits 34d781dc (withdraw) and 413ad474 (farm: open 043109-2).",
+  "broke": "open_lane.py refused 043109-2: the registry row was not committed because docs/TODO.jsonl carried a v3 queue change without a controller script receipt at that moment; a later controller pass opened 043109-2.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-27; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-27; git=413ad474; run=docs/human-input.jsonl#232533423f42b64fd800"
+}

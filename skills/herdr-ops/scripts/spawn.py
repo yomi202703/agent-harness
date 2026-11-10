@@ -336,7 +336,10 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
             started_by = None
         row = None
         try:
-            rows = [json.loads(line) for line in (Path(cwd) / 'docs/TODO.jsonl').read_text().splitlines() if line.strip()]
+            # Each row as its latest state record holds it (local-main-pr-only item 2).
+            sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'scripts'))
+            import records
+            rows = records.current_rows(Path(cwd))
             row = next((row for row in rows if row.get('id') == args.task_id), None)
         except (OSError, ValueError):
             pass

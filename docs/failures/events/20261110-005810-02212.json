@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:39+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "On 2026-10-20 the worker's first offline run of skills/chatgpt-app/scripts/tests gave 2 failed, 89 passed, 3 skipped: the retained run still called the patched Popen.",
+    "decision": "UNKNOWN",
+    "premise": "A test helper that keeps a reference to subprocess.run escapes the chatgpt-app world fixture's subprocess prohibition.",
+    "provenance": "date=2026-10-20; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-20; git=f05b688c; run=controller escalation 9888df6860db01ddb163",
+    "source": "_dev/farm/rounds/150938-2/round-1.json (worker question key outside-owned-failure-record, lane 150938-2)"
+  },
+  "id": "f-ah-20261020-152025",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "85ec95e9c2855bb8d8aed8a6579fe48eeaf11cf0b021a46b34e16676afb9fb8e",
+  "state": "collected"
+}

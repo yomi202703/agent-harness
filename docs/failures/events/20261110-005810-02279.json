@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:00+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "landing 034625-2 (7a2a6f86) closed the lane but scratch.py kept run _dev/farm/rounds/034625-2-c6/round-1 with runs_kept \"worker tab wB1:t14C is unknown\"; the Claude project <HOME>/.claude/projects/-Users-ivymee-harness-lane-034625-2 was kept too",
+    "decision": "d-ah-20261021-161654",
+    "premise": "integrate.sh closes a landed lane completely, including scratch of herdr runs tied to it",
+    "provenance": "date=2026-10-24; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-24; git=00c853f2; run=_dev/farm/rounds/034625-2-c6/round-1",
+    "source": "skills/herdr-ops/SKILL.md \"a run spawned into a farm lane is cleaned when close_lane.py closes the lane, which a landing by integrate.sh does itself\""
+  },
+  "id": "f-ah-20261024-150249",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "d9985018b9dd976cbf426469251541298a8c4826fec45fb3f1cab0c323a9efe0",
+  "state": "collected"
+}

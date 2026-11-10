@@ -1,0 +1,10 @@
+{
+  "base_commit": "875ae21fb2f1f3bdf875039196383de212f49e55",
+  "contract": "contracts/163314-1.toml",
+  "contract_sha256": "1f85e40a4614adc7d3a583e96da0ea34cba5b6ab5a07b60a44e0bb57a2f027e3",
+  "lane": "163314-1",
+  "opened_at": "2026-10-20T06:28:00Z",
+  "row_id": "t-ah-20261014-163314",
+  "spec": "docs/specs/t-ah-20261014-163314.md",
+  "worktree": "~/harness/lane-163314-1"
+}

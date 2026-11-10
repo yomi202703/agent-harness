@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261025-160326",
+  "spec": "docs/specs/script-owned-xlsx-router.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261015-213020"
+  ],
+  "reason": "Reconciliation ae34a699a3cd8187313d5a292efe762a1d86a562 t-ah-20261025-160326 DONE: Landed 160326-1 at 45388fb80a8ad9e9df3707c4fd7e58c8661485a6"
+}

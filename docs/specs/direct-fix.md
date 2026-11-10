@@ -253,8 +253,11 @@ the existing landing route already require.
      `owned_paths` is computed as for any row, so it is `**` and the Spec
      path. Check (c) of `integrate.py` therefore refuses any change to a path
      these globs match, including the lane's own Spec and its Execution notes;
-   - a direct-fix lane writes no Execution notes. Reconciliation still adds
-     its note to the Spec on main after landing, as now (round 5: 「それでよい」);
+   - a direct-fix lane writes no Execution notes. Reconciliation still writes
+     its note (round 5: 「それでよい」), now as a field of the row's state
+     record in the lane's record commit on its PR, before the merge, and
+     nothing is committed on main after landing
+     (`docs/specs/local-main-pr-only.md` items 4 and 6);
    - `open_lane.py` runs no check (b) for a lane whose contract binds a
      direct-fix row, so no dirty or untracked file in the main checkout halts
      its opening (round 5: 「direct-fix の lane は、main の作業場所が汚れていても開く」).

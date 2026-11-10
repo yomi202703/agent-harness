@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:02+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "_dev/farm/controller/answers/6e26185781e9d87a7d92.txt holds the owner's words followed by a parenthesised session gloss, marked .owner, so the controller delivers the gloss to the worker as the owner's words.",
+    "decision": "d-ah-20261025-165358",
+    "premise": "the owner-words answer the session recorded for escalation 6e26185781e9d87a7d92 (lane 160338-1) holds only the owner's exact words.",
+    "provenance": "date=2026-10-25; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-25; git=4997dfb5; run=_dev/farm/controller/answers/6e26185781e9d87a7d92.txt",
+    "source": "owner rule that owner-words fields hold only the exact words; session answer recorded 2026-10-25 via controller.py answer."
+  },
+  "id": "f-ah-20261025-174833",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "664ec92bb87cab76ceaefe38c056ada9368fc617f8a1ae22d9fc82ab52c2782e",
+  "state": "collected"
+}

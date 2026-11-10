@@ -1,0 +1,22 @@
+{
+  "lane": "130217-1",
+  "closed_at": "2026-10-25T07:03:46Z",
+  "abandoned": [
+    {
+      "hash": "fb2185691570fc0855e68018ff2595f11c10ca5d",
+      "subject": "Keep investigator clones and answers out of each other's reach"
+    },
+    {
+      "hash": "f9967443b4a5a43edfcd7c1a4e8dd27a6bc83924",
+      "subject": "Record investigation acceptance and live execution evidence"
+    },
+    {
+      "hash": "f9542ccd4b30f8196c780b04ff5aab4211b40897",
+      "subject": "Pin investigation clone history and reject option-shaped values"
+    },
+    {
+      "hash": "769e7a7c117f49524fd5a27e0738c185f51a261a",
+      "subject": "Add owner-started investigation runner and Spec admission gate"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261109-021417",
+  "premise": "`investigate.py brief --observations` takes the JSON list itself, as its help text \"JSON list (empty allowed)\" reads.",
+  "source": "session ran `investigate.py brief --name readmit-open-lane --observations '[]' ...`.",
+  "broke": "refused: \"investigation refused: [Errno 2] No such file or directory: '[]'\".",
+  "decision": "d-ah-20261105-124214",
+  "provenance": "date=2026-11-09, actor=session cede492a, model=claude-opus-5-5; observed=2026-11-09; git=21ecde028; run=investigate.py brief --name readmit-open-lane"
+}

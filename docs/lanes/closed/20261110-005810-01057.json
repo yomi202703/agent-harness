@@ -1,0 +1,10 @@
+{
+  "lane": "grill-run-v2-q5",
+  "closed_at": "2026-10-07T11:23:02Z",
+  "abandoned": [
+    {
+      "hash": "1981b15b64e72e54b8b0c9e90b0da59d64bd8110",
+      "subject": "Allow one policy-marked TODO inventory"
+    }
+  ]
+}

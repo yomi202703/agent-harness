@@ -303,10 +303,8 @@ def controller_question(tmp_path, monkeypatch, recipient='session'):
     R.atomic_json(path, record)
     item = dict(id='guard-input', type='ESCALATION', lane='guard-1', recipient=recipient,
                 status='pending', rows=['guard-task'], decision=line, evidence=dict(exit_code=12))
-    (repo / 'docs').mkdir()
-    (repo / controller.V.INPUTS).write_text(json.dumps(item) + '\n')
-    git('add', controller.V.INPUTS)
-    git('commit', '-qm', 'Record question')
+    # One item file in the main checkout, uncommitted (local-main-pr-only item 2).
+    controller.V.records.write(repo, controller.V.records.INPUT_ITEMS, item)
     driver = controller.Controller(repo)
     lane = dict(lane='guard-1', base_commit=base, worktree=str(repo))
     monkeypatch.setattr(driver, 'registry', lambda: [lane])
@@ -376,7 +374,8 @@ def test_round_closes_the_reviewer_tab_before_the_outside_check(monkeypatch, tmp
     """f-ah-20261023-023714: a finished reviewer's tab stayed open through a 6.5-hour outside check."""
     docs = tmp_path / 'docs'
     (docs / 'decisions/units').mkdir(parents=True)
-    (docs / 'TODO.jsonl').write_text(json.dumps(dict(id='row', decision='unit', status='open')) + '\n')
+    (docs / 'rows').mkdir(exist_ok=True)
+    (docs / 'rows/20200101-000000.json').write_text(json.dumps(dict(id='row', decision='unit', status='open')))
     (docs / 'decisions/units/unit.md').write_text('Approved assignment')
     args = SimpleNamespace(worktree=str(tmp_path), row='row', unit='unit', round_dir=str(tmp_path))
     record = dict(round=1, roles=['reviewer'], stage='review_summary', writer={},
@@ -417,7 +416,8 @@ def test_rounds_on_different_lanes_get_distinct_worker_names(monkeypatch, tmp_pa
     monkeypatch.setattr(ROUND, 'call', child)
     docs = tmp_path / 'docs'
     (docs / 'decisions/units').mkdir(parents=True)
-    (docs / 'TODO.jsonl').write_text(json.dumps(dict(id='row', decision='unit', status='open')) + '\n')
+    (docs / 'rows').mkdir(exist_ok=True)
+    (docs / 'rows/20200101-000000.json').write_text(json.dumps(dict(id='row', decision='unit', status='open')))
     (docs / 'decisions/units/unit.md').write_text('Approved assignment')
     for lane in ('docs-clear-1', 'docs-clear-ivy', 'docs-clear-1'):
         args = SimpleNamespace(worktree=str(tmp_path), row='row', unit='unit', round_dir=str(tmp_path),
@@ -440,7 +440,8 @@ def test_outside_material_names_bulk_added_records_without_their_text(tmp_path):
     git('init', '-q')
     git('config', 'user.email', 'guard@example.invalid')
     git('config', 'user.name', 'Guard')
-    (repo / 'docs/TODO.jsonl').write_text(json.dumps(dict(id='row', spec='docs/specs/s.md', status='open')) + '\n')
+    (repo / 'docs/rows').mkdir()
+    (repo / 'docs/rows/20260101-000000.json').write_text(json.dumps(dict(id='row', spec='docs/specs/s.md', status='open')) + '\n')
     (repo / 'docs/specs/s.md').write_text('Split records into files.\n')
     git('add', '.')
     git('commit', '-qm', 'base')

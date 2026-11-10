@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261025-160311",
+  "spec": "docs/specs/script-owned-herdr-ops.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261015-213020"
+  ],
+  "reason": "Reconciliation c736c27f1d0ea60b1214a8587567744a9ab22162 t-ah-20261025-160311 DONE: Landed on owner word 取り込み"
+}

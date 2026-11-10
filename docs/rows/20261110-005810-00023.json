@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261001-125006",
+  "body": "lab_akatsuki_pipeline has 14 append-only prose ledgers (2,002,218 bytes) and no append-only guard, which is what it actually lacks rather than the docs/ layout (d-ah-20261001-124755). TDF has 成果物/scripts/decisions_gate.py and MSprimary has report/scripts/decisions_gate.py, both PreToolUse guards that refuse a rewrite of a committed ledger; this repo has neither, and the fleet docops gate would not substitute because check_decision_records.py validates unit-form records under units/ and nothing in it reads a prose ledger's diff. The failure it would have caught is on disk: the grok-4.7 sweep of 42a9543d deleted a measured percentage from the frozen 2026-06-13 archive and two WCAG contrast floors from decisions/報告.md, and those deletions have sat uncommitted since 2026-09-25 12:52:53 with nothing objecting. Do not restore those lines -- 42a9543d records that the loss stays in place as the owner directed. Open question carried from the ruling: whether the guard is a copy per repo or something the fleet owns once. Trigger: this repo is next committed to; its HEAD is 2026-08-04. The implementation lives in ~/Projects/lab_akatsuki_pipeline; this repo owns only the per-repo-vs-fleet-guard ruling.",
+  "p": 3,
+  "status": "done",
+  "owned_paths": [
+    "docs/decisions/units/*.md"
+  ]
+}

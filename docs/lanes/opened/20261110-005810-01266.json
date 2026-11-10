@@ -1,0 +1,10 @@
+{
+  "base_commit": "e8456f9cd514b151576dee6c312bc3dc5cf53997",
+  "contract": "contracts/quotation-base-1.toml",
+  "contract_sha256": "b67ce61f5007a604de09e55f11f7993bb613e31616f4af982216fda0c1bed4be",
+  "lane": "quotation-base-1",
+  "opened_at": "2026-10-18T17:47:53Z",
+  "row_id": "t-ah-20261018-010002",
+  "spec": "docs/specs/herdr-ops-quotation-base.md",
+  "worktree": "~/harness/lane-quotation-base-1"
+}

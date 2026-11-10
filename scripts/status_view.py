@@ -102,45 +102,57 @@ class Reader:
             return None
 
 
-def commit_times(reader, identities, path="docs/human-input.jsonl", *, status=None):
-    """First addition of each id, following file history oldest to newest.
+def _records():
+    scripts = str(Path(__file__).resolve().parent)
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import records
+    return records
 
-    Parse added JSON records, rather than git -S substring matching (ids can
-    occur in evidence). %cI is the committer's time, not the author's time.
-    A history git cannot give is listed as unreadable, not passed off as no
-    commit (Finished 1, 4).
-    """
-    if not identities or not (reader.root / '.git').exists():
-        return {}  # outside a git checkout there is no commit, so the time is unknown
-    source = reader.root / path
+
+def stored(reader, kind):
+    """Rows, human-input items or lanes from their record files; a record
+    that cannot be read is listed as unreadable (Finished 1)."""
+    records = _records()
+    read = {'rows': records.current_rows, 'inputs': records.input_items, 'lanes': records.lanes}[kind]
     try:
-        result = subprocess.run(
-            ['git', '--no-optional-locks', '-C', str(reader.root), 'log', '--reverse',
-             '--format=STATUS_VIEW_COMMIT:%cI', '--no-ext-diff', '--no-textconv',
-             '--diff-filter=AM', '-p', '--', path],
-            capture_output=True, text=True, timeout=15)
-    except (OSError, subprocess.SubprocessError) as exc:
-        reader.error(source, f'git history: {exc}')
+        return [r for r in read(reader.root) if isinstance(r, dict)]
+    except records.RecordError as exc:
+        reader.error(reader.root, exc)
+        return []
+
+
+def commit_times(reader, identities, directory="docs/human-input/items", *, status=None, field='id'):
+    """When each id's record was first written, from the record file's name.
+
+    A record id is the local clock time it was written at (`YYYYMMDD-HHMMSS`),
+    so no history is read. With `status`, the time is that of the first record
+    of the id's latest run of records in that status (Finished 1, 4). A
+    migrated record's name holds the migration's second, not when its line was
+    written, so a run that starts with one has no known time.
+    """
+    if not identities:
         return {}
-    if result.returncode != 0:
-        reader.error(source, f'git history: {result.stderr.strip() or f"exit {result.returncode}"}')
+    records = _records()
+    try:
+        listed = records.listing(reader.root, directory)
+    except records.RecordError as exc:
+        reader.error(reader.root / directory, exc)
         return {}
-    found, stamp = {}, None
-    for line in result.stdout.split('\n'):
-        if line.startswith('STATUS_VIEW_COMMIT:'):
-            stamp = line.split(':', 1)[1]
-        elif line.startswith('+') and not line.startswith('+++') and stamp:
+    found = {}
+    for name, record in listed:
+        identity = record.get(field)
+        if identity not in identities:
+            continue
+        if status is not None and record.get('status') != status:
+            found.pop(identity, None)
+        elif identity not in found:
             try:
-                item = json.loads(line[1:])
-                identity = item.get('id')
-                if identity in identities:
-                    if status is not None and item.get('status') != status:
-                        found.pop(identity, None)
-                    elif identity not in found:
-                        found[identity] = stamp
-            except (ValueError, AttributeError, TypeError):
-                pass
-    return found
+                found[identity] = (None if len(name) > 15 else
+                                   datetime.strptime(name, '%Y%m%d-%H%M%S').astimezone().isoformat())
+            except ValueError:
+                found[identity] = None
+    return {identity: stamp for identity, stamp in found.items() if stamp}
 
 
 def round_records(reader, directory):
@@ -292,9 +304,9 @@ def collect(root, *, now=None):
     now = now or datetime.now().astimezone()
     reader = Reader(root)
     current_session = os.environ.get('CLAUDE_CODE_SESSION_ID')
-    rows = {row['id']: row for row in reader.records(root / 'docs/TODO.jsonl') if row.get('id')}
-    requests = reader.records(root / 'docs/human-input.jsonl')
-    registry = reader.records(root / 'contracts/lanes.jsonl')
+    rows = {row['id']: row for row in stored(reader, 'rows') if row.get('id')}
+    requests = stored(reader, 'inputs')
+    registry = stored(reader, 'lanes')
     states, rounds = {}, {}
     for path in reader.glob(root / '_dev/farm/controller', '*.json'):
         state = reader.object(path)
@@ -408,7 +420,7 @@ def collect(root, *, now=None):
                 stopped('round', record['stop_state'], record.get('stopped_at') or reader.mtime(path),
                         lane=name, row=state.get('row'), round=number, record=str(path))
     blocked_times = commit_times(reader, {r['id'] for r in rows.values() if r.get('status') == 'blocked'},
-                                 'docs/TODO.jsonl', status='blocked')
+                                 'docs/rows', status='blocked')
     for row in rows.values():
         if row.get('status') == 'blocked' and ours(row):
             stopped('row', 'blocked', row.get('blocked_at') or row.get('updated_at') or blocked_times.get(row['id']),

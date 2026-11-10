@@ -1,0 +1,10 @@
+{
+  "base_commit": "6bed737e9df4af2deae2762153701876fd7738ee",
+  "contract": "contracts/herdr-round-1.toml",
+  "contract_sha256": "b9cb4434da61a7896601e9444b801903ea28f43b3f75af3b4d8c3f80e8128397",
+  "lane": "herdr-round-1",
+  "opened_at": "2026-10-18T17:26:38Z",
+  "row_id": "t-ah-20261013-124717",
+  "spec": "docs/specs/t-ah-20261013-124717.md",
+  "worktree": "~/harness/lane-herdr-round-1"
+}

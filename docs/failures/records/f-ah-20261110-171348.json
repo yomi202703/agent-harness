@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261110-171348",
+  "premise": "Dropping a row and closing its lane ends every pending human-input item for that lane.",
+  "source": "docs/human-input.jsonl item fb4d0cafbf5a12135b98 (lane 202951-1, row t-ah-20261107-202951), observed 2026-11-10 17:15",
+  "broke": "the ESCALATION created 2026-11-09 18:09 stayed pending after the row was dropped and the lane closed (closed_at 2026-11-10T03:27:35Z); the owner said 「エスカレーションだけ残るのは失敗だな.」",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-10, actor=main session, model=claude-opus-5-5; observed=2026-11-10; git=802b28dea; run=202951-1"
+}

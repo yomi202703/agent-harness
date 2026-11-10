@@ -1,0 +1,15 @@
+{
+  "rows": [
+    "t-ah-20261018-000114"
+  ],
+  "type": "LANDING",
+  "recipient": "owner",
+  "decision": "Land lane todo-after-landing-1 at 7f152ed2d75df0cdef95176be33404c7710040c5",
+  "recommendation": "Approve landing after reviewing the acceptance and scope evidence.",
+  "evidence": [
+    "7f152ed2d75df0cdef95176be33404c7710040c5",
+    "~/harness/agent-harness/_dev/farm/rounds/todo-after-landing-1-r2/round-8.json",
+    "~/harness/agent-harness/_dev/farm/rounds/todo-after-landing-1-r2/round-8/acceptance.txt"
+  ],
+  "id": "56f0ac94d1c8fcf929ae"
+}

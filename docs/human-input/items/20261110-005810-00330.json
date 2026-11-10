@@ -1,0 +1,15 @@
+{
+  "rows": [
+    "t-ah-20261021-154916"
+  ],
+  "type": "LANDING",
+  "recipient": "owner",
+  "decision": "Land lane 154916-1 at 7b8e2bf9188a34642e9b44a17db60809f5a012dc",
+  "recommendation": "Approve landing after reviewing the acceptance and scope evidence.",
+  "evidence": [
+    "7b8e2bf9188a34642e9b44a17db60809f5a012dc",
+    "~/harness/agent-harness/_dev/farm/rounds/154916-1/round-1.json",
+    "~/harness/agent-harness/_dev/farm/rounds/154916-1/round-1/acceptance.txt"
+  ],
+  "id": "e54be40cceb959529498"
+}

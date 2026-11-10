@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:58+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "skills/herdr-ops/scripts/_common.py:435-437 tells the fixing reviewer to report as a finding only what it left unfixed, so 0 findings says nothing about what it found and fixed",
+    "decision": "d-ah-20261021-161654",
+    "premise": "the session told the owner that the fixing reviewer of lane 034625-2 found nothing of its own in any round, because its reported findings were 0",
+    "provenance": "date=2026-10-24; actor=session; model=claude-opus-5-5; kind=failure; observed=skills/herdr-ops/scripts/_common.py:424-439; git=2c910084; run=owner discussion",
+    "source": "session answer to the owner, 2026-10-24, reading findings counts in _dev/farm/rounds/034625-2-c3/round-*.json"
+  },
+  "id": "f-ah-20261024-015334",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "68c76343865e2f5b849bb6467d5996ed4c449e7fa130a8d838c055e71f13272a",
+  "state": "collected"
+}

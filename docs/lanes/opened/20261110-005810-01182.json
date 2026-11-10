@@ -1,0 +1,8 @@
+{
+  "base_commit": "78edcd06da1dd87ad129cf3487aff72dcd0224d9",
+  "contract": "contracts/test-sunset-1.toml",
+  "contract_sha256": "1852c8124a06e3c0c21c016c21e582ddf1a770664a972ab4ffbe01c7fb845f8b",
+  "lane": "test-sunset-1",
+  "opened_at": "2026-10-16T04:40:06Z",
+  "worktree": "~/harness/lane-test-sunset-1"
+}

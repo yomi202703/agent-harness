@@ -806,12 +806,13 @@ def test_controller_starts_one_worker_per_group_and_at_most_two(tmp_path, monkey
     sys.path.insert(0, str(ROOT / "harness/farm"))
     import controller as C
     root = tmp_path / "hub"
-    (root / "docs/failures").mkdir(parents=True)
-    (root / "docs").joinpath("TODO.jsonl").write_text("")
-    (root / "docs/failures/failures.jsonl").write_text("".join(
-        json.dumps(dict(record("f-ah-20261103-00000%d" % n), premise=w)) + "\n"
-        for n, w in enumerate(["the resume runs in its directory", "a heredoc reaches the shell",
-                               "timeouts stop the probe"], 1)))
+    # One file per failure record, as the store keeps them (local-main-pr-only item 2).
+    (root / "docs/failures/records").mkdir(parents=True)
+    (root / "docs/rows").mkdir(parents=True)
+    for n, w in enumerate(["the resume runs in its directory", "a heredoc reaches the shell",
+                           "timeouts stop the probe"], 1):
+        fields = {k: v for k, v in dict(record("f-ah-20261103-00000%d" % n), premise=w).items() if k != "status"}
+        (root / f"docs/failures/records/{fields['id']}.json").write_text(json.dumps(fields))
     for c in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x", "--no-verify"]):
         subprocess.run(["git", *c], cwd=root, check=True)
     admitted = []

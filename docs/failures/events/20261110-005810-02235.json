@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:47+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "herdr tabs remained: two from closed lanes 010451-1 and 210908-1, and four spawned by a temporary clone's controller. The owner found them from a screenshot.",
+    "decision": "UNKNOWN",
+    "premise": "When no controller.py or round.py process remains, nothing the session started is still running.",
+    "provenance": "date=2026-10-21; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-21; git=06199f7b; run=stop-all request 2026-10-21",
+    "source": "the session's report to the owner that everything was stopped, checked with pgrep only"
+  },
+  "id": "f-ah-20261021-162335",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "01bf9fb58a78a9edd3ec594bb530a58f9b44329ace1f5818a0aefa56e49d572d",
+  "state": "collected"
+}

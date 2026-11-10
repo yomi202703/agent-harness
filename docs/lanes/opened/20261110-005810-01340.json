@@ -1,0 +1,10 @@
+{
+  "base_commit": "fdb357c25255ea4b75fb019e11087158c1049a91",
+  "contract": "contracts/035535-1.toml",
+  "contract_sha256": "ba2d434efc03029184eeb270f5e65ffad2777e6d5cd57d68c4dfb84acf368d03",
+  "lane": "035535-1",
+  "opened_at": "2026-10-24T09:38:36Z",
+  "row_id": "t-ah-20261020-035535",
+  "spec": "docs/specs/chatgpt-app-request-volume.md",
+  "worktree": "~/harness/lane-035535-1"
+}

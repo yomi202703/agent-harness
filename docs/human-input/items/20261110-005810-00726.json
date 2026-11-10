@@ -1,0 +1,16 @@
+{
+  "id": "d6c6c90f4ce565d90005",
+  "type": "ESCALATION",
+  "recipient": "owner",
+  "rows": [
+    "t-ah-20261104-182021"
+  ],
+  "lane": "182021-2",
+  "decision": "needs-decision: [key=main-supersedes-spec] Main ffd0cd496 reverses this row's contract: d-ah-20261108-054540 deleted every Spec-derived (ground=contract) guard and names t-ah-20261104-182021 as affected; aeb6ee55b drops Spec Acceptance (every lane judged by scripts/check.py) and check_spec_tests.py refuses a Spec naming an Acceptance section or test file, which docs/specs/acceptance-rules.md does (items 1-3, 8: --spec Acceptance, EVIDENCE specs field, 35 contract guards in tests/test_acceptance_rules.py). The rejoin cannot keep both sides of spec-writing.md, check.py, check_test_evidence.py and todo_v3.py within this row. Choose: (A) take main's side in every conflict, drop this lane's --spec/fixed-Acceptance/contract-guard parts and keep only what main does not contradict (main_suite.py, hold-failure, landing related-guard run, check.py --skip-registered adapted to the parallel route), leaving the Spec text for the owner to rewrite; (B) stop this lane and have the Spec re-investigated against the new rules before any merge; (C) keep this lane's side, overriding the newer owner decisions. No merge has been made yet.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/182021-2-c3/round-4.json"
+  },
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

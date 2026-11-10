@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261029-145740",
+  "spec": "docs/specs/agent-supervisor.md",
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Owner approved dropping this row: OK",
+  "session": "cede492a-9589-4c60-9387-989009236d69",
+  "hold": true
+}

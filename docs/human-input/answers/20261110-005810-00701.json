@@ -1,0 +1,4 @@
+{
+  "input": "bd2b7a6b12590146636b",
+  "answer": "The code passed acceptance; only PR_BODY.md was refused. Rewrite PR_BODY.md only: in Why, drop d-ah-20261015-132529 as a reason (the Spec only says this change leaves it unchanged); drop the quotes and the round-1 herdr-ops request that the Spec's 'What rounds 2 to 5 withdraw' section withdraws, or mark each as withdrawn; in Limitations, state that tests/test_todo_idea.py still fails 1 test, as recorded in docs/failures/f-ah-20261107-210931.md. Change nothing outside PR_BODY.md."
+}

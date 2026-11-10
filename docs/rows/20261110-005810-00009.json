@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261011-160858",
+  "status": "done",
+  "p": 1,
+  "decision": "d-ah-20261010-155932",
+  "origin": "owner report 2026-10-11: two chatgpt-app sends failed after the ChatGPT app updated to 26.1007.30912 (Errno 54 connection reset; then a first click judged not registered while the page then held conversation local-chatgpt:<uuid>)",
+  "owned_paths": [
+    "skills/chatgpt-app/**"
+  ],
+  "acceptance": "python3 -m pytest -q skills/chatgpt-app/scripts/tests",
+  "body": "Make chatgpt-app send and fetch work on ChatGPT app 26.1007.30912. The sidebar conversation key is now local-chatgpt:<uuid>, not chatgpt:conversation:<uuid>, so conversation_id() no longer reads the sidebar; check every selector, label and route the skill reads against the updated app by read-only page inspection (no send), fix what moved, keep every safety check of d-ah-20261011-112436 and the id-only send, and record the measured app version in the reference. Whether a first click registered must be judged on the updated page.",
+  "checked": "2026-10-11"
+}

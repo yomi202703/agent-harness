@@ -1,0 +1,10 @@
+{
+  "base_commit": "250c664ea1633d958f591364e498404f9607a9b0",
+  "contract": "contracts/160338-1.toml",
+  "contract_sha256": "a5e4cd428553004f4b7e2bc4dd0d721a1e6287ad2b43535ced6249c944c45ee5",
+  "lane": "160338-1",
+  "opened_at": "2026-10-25T07:24:23Z",
+  "row_id": "t-ah-20261020-160338",
+  "spec": "docs/specs/controller-terminal-resume.md",
+  "worktree": "~/harness/lane-160338-1"
+}

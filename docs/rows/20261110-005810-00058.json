@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261021-154916",
+  "spec": "docs/specs/overlap-lanes.md",
+  "status": "done",
+  "p": 1,
+  "depends_on": [],
+  "reason": "Reconciliation a673e071878b3292cf5e3949a651860c846a6a47 t-ah-20261021-154916 DONE: Overlap lanes landed on owner word 取り込み"
+}

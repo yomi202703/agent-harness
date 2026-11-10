@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-20261006-172959",
+  "body": "deadcode: the Knip 'nested' capture case in skills/deadcode/scripts/tests/capture_detectors.py builds a flat package (the bytes are honest, Knip reports relative to --directory), so the case name overstates what was captured; rename the case to what it builds, in the script and in the captured: comments that name it (lane deadcode-harness-1 round-4 reviewer minor 3).",
+  "p": 3,
+  "acceptance": "! grep -q \"'nested'\" skills/deadcode/scripts/tests/capture_detectors.py",
+  "status": "done",
+  "owned_paths": [
+    "skills/deadcode/scripts/tests/capture_detectors.py",
+    "skills/deadcode/scripts/tests/test_deadcode.py"
+  ]
+}

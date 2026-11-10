@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261109-015242",
+  "premise": "Restoring the committed failure-auto-resolve Spec in the main checkout would leave the next investigation round able to start.",
+  "source": "session advised the owner to copy the round-2 Spec aside and run `git checkout -- docs/specs/failure-auto-resolve.md`; session then ran `investigate.py answer --name failure-auto-resolve` (round 3).",
+  "broke": "round 3 refused: \"investigation refused: repository Spec is not in the expected state\".",
+  "decision": "d-ah-20261105-124214",
+  "provenance": "date=2026-11-09, actor=session cede492a, model=claude-opus-5-5; observed=2026-11-09; git=ddce2de3b; run=investigate.py answer --name failure-auto-resolve"
+}

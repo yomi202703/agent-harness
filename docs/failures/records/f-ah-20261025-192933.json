@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261025-192933",
+  "premise": "every registered guard on main passes, so scripts/check_test_evidence.py completes within its 600-second budget.",
+  "source": "scripts/check_test_evidence.py docstring (\"execute the reset's registered guards within 600 seconds\"); tests EVIDENCE.jsonl status VERIFIED for test_controller_answers_resume_the_same_round_and_reach_the_worker",
+  "broke": "on dd5bd39d, pytest skills/herdr-ops/scripts/tests/test_guards.py::test_controller_answers_resume_the_same_round_and_reach_the_worker[session-record] never finished (killed after 100 s; faulthandler showed controller.py drive_loop -> history), and check_test_evidence.py printed \"verification incomplete: ... timed out\".",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-25; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-25; git=dd5bd39d; run=fix-all test run 2026-10-25"
+}

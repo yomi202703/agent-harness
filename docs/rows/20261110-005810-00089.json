@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261019-200128",
+  "spec": "docs/specs/controller.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation c1ffe1b4722e4f483f1b38b07a70e4b9a546d8ec t-ah-20261019-200128 DONE: Landed controller-2: harness/farm/controller.py drives rows from start to landing request"
+}

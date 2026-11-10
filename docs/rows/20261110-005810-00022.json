@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261011-124202",
+  "status": "done",
+  "body": "chatgpt-app: find why about 400 Crashpad helpers (chrome_crashpad_handler with --database under chatgpt-app instance profiles) outlive their instances (unknown-then of d-ah-20261011-121027), and stop new ones accumulating: across ten consecutive fetch runs the count of helpers on chatgpt-app profiles does not grow, measured by pid and microsecond start time. Reaping the existing ones is a separate owner-approved act.",
+  "p": 2,
+  "decision": "d-ah-20261011-121027",
+  "owned_paths": [
+    "skills/chatgpt-app/**"
+  ]
+}

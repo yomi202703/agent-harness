@@ -1,0 +1,10 @@
+{
+  "base_commit": "474617fa156594fc8f97d387b4b8484fced465e6",
+  "contract": "contracts/120056-1.toml",
+  "contract_sha256": "68767c489f4483fffcc556aa461b19a6167a7254385c8e0bf7b55d9a5e751742",
+  "lane": "120056-1",
+  "opened_at": "2026-10-25T07:23:52Z",
+  "row_id": "t-ah-20261020-120056",
+  "spec": "docs/specs/controller-resume-exhausted.md",
+  "worktree": "~/harness/lane-120056-1"
+}

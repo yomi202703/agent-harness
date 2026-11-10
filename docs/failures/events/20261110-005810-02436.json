@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:46+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "`harness/infrastructure/monitor.py`, loaded by launchd as local.agent-harness.infrastructure-monitor every 60 seconds, had recorded sleep intervals covering both rounds' attempts in ~/.local/state/agent-harness/infrastructure/history.jsonl (2026-11-06 11:50–17:08 UTC), and neither round record (182433-1 round 11, 223933-1 round 10) names infrastructure_hold.",
+    "decision": "UNKNOWN",
+    "premise": "Nothing in the harness records network or sleep state, so the cause of the two exhausted timeouts could only be learned from the owner or from macOS logs; the session told the owner so.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-07; kind=plan; observed=2026-11-07; git=51a63251e",
+    "source": "The session's reply to the owner on 2026-11-07 about a Supervisor recording Wi-Fi state."
+  },
+  "id": "f-ah-20261107-031411",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "987ac0228c10542862ff47cfee35c98bce3ab0b58919b9bc8283a1a2b7f4e8b8",
+  "state": "collected"
+}

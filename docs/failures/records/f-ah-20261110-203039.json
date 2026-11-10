@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261110-203039",
+  "premise": "A lane round's tab cleanup after a finished reviewer finds the workspace the reviewer ran in.",
+  "source": "_dev/farm/rounds/004446-1-c4/round-2.json (stage review_summary, review_verdict ok) and Supervisor escalation for row t-ah-20261110-004446",
+  "broke": "The owner ended the main session while round 2 ran; workspace wB1 closed with it. The round stopped as terminal with \"tab list after close failed: workspace wB1 not found\" although the reviewer's report was complete, and the lane waited on the session.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-10, actor=main session, model=claude-opus-5-5; observed=2026-11-10; git=3df7403e2; run=004446-1"
+}

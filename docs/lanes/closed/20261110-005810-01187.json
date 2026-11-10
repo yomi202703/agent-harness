@@ -1,0 +1,50 @@
+{
+  "lane": "test-sunset-2",
+  "closed_at": "2026-10-16T08:13:10Z",
+  "abandoned": [
+    {
+      "hash": "97c28f504ec35096adef7718f55b6999a9487766",
+      "subject": "spec: record the four finding-grounded guards from review round 5"
+    },
+    {
+      "hash": "3482499969b875ccf4e4ab14b327a87ea964b4f0",
+      "subject": "grill-run: send an unknown dispatch to the owner"
+    },
+    {
+      "hash": "a8a9983a74873ffc9cf7c1b4bd2cd16db5b83832",
+      "subject": "check_test_evidence: refuse UNVERIFIED only inside the reset"
+    },
+    {
+      "hash": "de2bda88e2777606d2fb92793ee65ca7879fb56f",
+      "subject": "herdr-ops: close a died worker's idle tab and bind reports by real path"
+    },
+    {
+      "hash": "4cf51ba2aaf000d1e12006a7bab485bfae17dbe7",
+      "subject": "Merge branch 'main' into lane/test-sunset-2"
+    },
+    {
+      "hash": "52d5b930ae5fd5daaf205a618a0512983238880f",
+      "subject": "herdr-ops scratch: read only the worker's .scratch declaration"
+    },
+    {
+      "hash": "c6b9958cf38c1814a7db14e2c3822ccabc6a646d",
+      "subject": "tests: compare resolved skill paths in the publication guard"
+    },
+    {
+      "hash": "78553487562ae7a992405ae94eff177aed81e59a",
+      "subject": "check_test_evidence: bound the guard child's collection walk at the root"
+    },
+    {
+      "hash": "673d1fb28206ba02214c8d0f72780d36469ca821",
+      "subject": "Record controller follow-ups after merging the lifecycle fix"
+    },
+    {
+      "hash": "ef552b60f733d8114dd349a70458329d0c6cf801",
+      "subject": "Merge branch 'main' into lane/test-sunset-2"
+    },
+    {
+      "hash": "527d0c281093a10fedbb8f3c443a2cdaa8e29e65",
+      "subject": "Reset legacy suites around approved guards and executed evidence"
+    }
+  ]
+}

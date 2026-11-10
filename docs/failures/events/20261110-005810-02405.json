@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:34+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The merge also brought 12 docs/failures/f-ah-*.md records from main; the lane's check_failure_records.py and Acceptance fail on them, and the lane's migration of them is refused by the pre-commit hook running main's repo_policy.py (escalation 37dc85feca4992a63925).",
+    "decision": "UNKNOWN",
+    "premise": "Merging main into lane 223933-1 (merge e1c5a19bf) only brings main's lighter Acceptance into the lane, after which the lane can continue and pass its Acceptance.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-05; kind=tool; observed=docs/human-input.jsonl id 37dc85feca4992a63925; git=e1c5a19bf",
+    "source": "claude-session plan when resolving the stuck lane 223933-1"
+  },
+  "id": "f-ah-20261105-135020",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "023f165b924ef39b17c9d86ff50940158ff48aa1da93ffa9472917f381834e42",
+  "state": "collected"
+}

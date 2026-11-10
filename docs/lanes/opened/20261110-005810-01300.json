@@ -1,0 +1,10 @@
+{
+  "base_commit": "162f76e1cf0a7b34feb9d153ef90a1b29a84ebbc",
+  "contract": "contracts/223110-1.toml",
+  "contract_sha256": "b8c896f45bb3b02d331b8fd1a32f302db0405976fcdbbf0fd83bba3ca448ff41",
+  "lane": "223110-1",
+  "opened_at": "2026-10-19T18:46:32Z",
+  "row_id": "t-ah-20261019-223110",
+  "spec": "docs/specs/agent-sleep-network.md",
+  "worktree": "~/harness/lane-223110-1"
+}

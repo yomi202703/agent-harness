@@ -1,0 +1,8 @@
+{
+  "base_commit": "ac6f5fda4bd3367cba5b09b61fc0f2eae3c9ad63",
+  "contract": "contracts/farm-close-recover-1.toml",
+  "contract_sha256": "331c1564766e856fe92c2732a4eb8b7b7953317fb68a09511f69353592435f57",
+  "lane": "farm-close-recover-1",
+  "opened_at": "2026-10-06T04:59:43Z",
+  "worktree": "~/.local/state/herdr-ops/worktrees/agent-harness/farm-close-recover-1"
+}

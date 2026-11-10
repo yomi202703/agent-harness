@@ -1,0 +1,5 @@
+{
+  "input": "0f927c68922972a62599",
+  "withdrawn": "Landing no longer combines with main:  integrate: 181937-1 cannot combine with main: main 626b82dfa42d and 49fb4c6fbe94 do not merge cleanly: 100644 e86e4aa3e629ca2713997c15f30e77f0d2849731 1\tskills/codex-ops/scripts/tests/EVIDENCE.jsonl; 100644 f3d74652d099782bc39dca763feb3e348ee76e97 2\tskills/codex-ops/scripts/tests/EVIDENCE.jsonl; 100644 f65f4321816a5826d1e2c96a5b7333107ead4bfc 3\tskills/codex-ops/scripts/tests/EVIDENCE.jsonl; main is unchanged. The lane's worker merges current main into the lane, resolves the conflict, then runs the usual checks before another landing request.\n",
+  "closed_at": "2026-11-09T18:55:20.147425+09:00"
+}

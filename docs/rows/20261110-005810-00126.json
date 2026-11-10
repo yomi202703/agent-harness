@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261025-160315",
+  "spec": "docs/specs/script-owned-leak-check.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261015-213020"
+  ],
+  "reason": "Reconciliation 138d1231d784f4398de9431af19413905d9fa305 t-ah-20261025-160315 DONE: Landed on owner word 取り込み"
+}

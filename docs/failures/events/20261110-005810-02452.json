@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:52+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "tests/test_todo_idea.py::test_an_idea_row_is_accepted_and_never_ready fails on main bc53f36ba with \"assert not any(r['status'] == 'idea' for r in queue(clone))\" (tests/test_todo_idea.py:69). Main's docs/TODO.jsonl now holds idea rows, among them t-ah-20261107-193145 and t-ah-20261107-194134.",
+    "decision": "UNKNOWN",
+    "premise": "The kept tests pass on main.",
+    "provenance": "date=2026-11-07; actor=claude-code; model=claude-opus-5-5; session=cede492a-9589-4c60-9387-989009236d69; observed=2026-11-07; git=bc53f36ba",
+    "source": "tests/test_todo_idea.py, kept with its line in tests/EVIDENCE.jsonl."
+  },
+  "id": "f-ah-20261107-220306",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "0b1781757d43581a097823b9a704adae8533834f0494ac01494dacd04b1a1d46",
+  "state": "collected"
+}

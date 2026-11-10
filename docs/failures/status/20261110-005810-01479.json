@@ -1,0 +1,26 @@
+{
+  "failure": "f-ah-20261005-013020",
+  "status": "enforced",
+  "check": "skills/codex-ops/scripts/tests/test_error_message.py",
+  "tried": {
+    "kind": "fix",
+    "command": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "-s",
+      "skills/codex-ops/scripts/tests/test_error_message.py::test_a_refused_request_reports_the_api_message_on_one_error_line"
+    ],
+    "commit": "0d3121fa29a7c899b863d39d47b7dbc5a14dc6d2",
+    "before": "da72ca6a830bd1782c6ba419f86d2e79f3457016"
+  },
+  "prevented": {
+    "exit_code": 0,
+    "output": "protected f-ah-20261005-013020: read docs/failures/failures.jsonl id f-ah-20261005-013020 for the reason\n.\n1 passed in 0.32s\n",
+    "before": {
+      "exit_code": 1,
+      "output": "F\n=================================== FAILURES ===================================\n_______ test_a_refused_request_reports_the_api_message_on_one_error_line _______\n\n    def test_a_refused_request_reports_the_api_message_on_one_error_line():\n        api_error = {\"error\": {\"message\": API_MESSAGE, \"type\": \"invalid_request_error\",\n                               \"param\": \"text.format.schema\", \"code\": \"invalid_json_schema\"}}\n        dump = json.dumps(api_error, indent=2)\n        events = [{\"type\": \"thread.started\", \"thread_id\": \"t-1\"},\n                  {\"type\": \"turn.started\"},\n                  {\"type\": \"error\", \"message\": dump},\n                  {\"type\": \"turn.failed\", \"error\": {\"message\": dump}}]\n        stdout = \"\\n\".join(json.dumps(e) for e in events) + \"\\n\"\n    \n        try:\n            client.outcome(1, stdout, \"\")\n        except client.CodexOpsError as exc:\n            report = exc.report()\n        else:\n            raise AssertionError(\"a refused request returned a Run\")\n    \n        lines = report.splitlines()\n>       assert len(lines) == 2, report\nE       AssertionError: ERROR: schema-refused: {\nE           \"error\": {\nE             \"message\": \"Invalid schema for response_format 'codex_output_schema': In context=(), 'allOf' is not permitted.\",\nE             \"type\": \"invalid_request_error\",\nE             \"param\": \"text.format.schema\",\nE             \"code\": \"invalid_json_schema\"\nE           }\nE         }\nE         NEXT: the API refused a schema strict_schema() passed: add the construct to UNSUPPORTED in client.py and remeasure\nE       assert 9 == 2\nE        +  where 9 = len(['ERROR: schema-refused: {', '  \"error\": {', '    \"message\": \"Invalid schema for response_format \\'codex_output_schema...'    \"type\": \"invalid_request_error\",', '    \"param\": \"text.format.schema\",', '    \"code\": \"invalid_json_schema\"', ...])\n\nskills/codex-ops/scripts/tests/test_error_message.py:39: AssertionError\n=========================== short test summary info ============================\nFAILED skills/codex-ops/scripts/tests/test_error_message.py::test_a_refused_request_reports_the_api_message_on_one_error_line\n1 failed in 0.28s\n"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:04+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "investigation inv-ledger-160326 (Codex answer to question 4) cited docs/decisions/units/d-ah-20261021-161654.md line 5, \"An investigation worker writes the Spec, not the main session\"; no relation record supersedes that unit, so step 5 and the unit give opposite authors for the same Spec.",
+    "decision": "d-ah-20261021-161654",
+    "premise": "skills/investigate/SKILL.md step 5 (\"write the Spec in the main session\") can be followed as written by a session under the current authority decisions.",
+    "provenance": "date=2026-10-25; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-25; git=dd5bd39d; run=_dev/explore/inv-ledger-160326/report.md",
+    "source": "skills/investigate/SKILL.md step 5; d-ah-20261020-133142."
+  },
+  "id": "f-ah-20261025-185440",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "9f4d3c4659abbda6bb1319c5199de0f88c1a19b858801cb2837644e88ca740e3",
+  "state": "collected"
+}

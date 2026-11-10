@@ -1,0 +1,8 @@
+{
+  "base_commit": "9081f3b96b65adbec54e73e5921885275bd8257f",
+  "contract": "contracts/grill-adapter-1.toml",
+  "contract_sha256": "a777f9a3c4f3e03acd7378c021b792aee0afabadf01fa7bacd3e3c7d6a92ad4d",
+  "lane": "grill-adapter-1",
+  "opened_at": "2026-10-10T02:51:39Z",
+  "worktree": "~/harness/lane-grill-adapter-1"
+}

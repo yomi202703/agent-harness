@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:44+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "On 2026-10-21 the controller escalated rows t-ah-20261020-030831 and t-ah-20261020-040111 as missing-path for docs/specs/x.md and docs/specs/zz-probe.md, files their acceptance commands create in a temporary directory.",
+    "decision": "UNKNOWN",
+    "premise": "After 590f2e8a (start_check git-ref fix), start_check names as missing only paths an acceptance needs to exist before it runs.",
+    "provenance": "date=2026-10-21; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-21; git=0574a901; run=controller escalation 874647d7b43d186cd992",
+    "source": "docs/specs/start-check-git-ref.md and harness/farm/controller.py start_check"
+  },
+  "id": "f-ah-20261021-132723",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "35ebd2f706ba3445d9a85a5730f515c39267b206f92f549db4706085c8ee8711",
+  "state": "collected"
+}

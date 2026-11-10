@@ -1,0 +1,10 @@
+{
+  "base_commit": "f16b3b67dc9d899819830c1adeff35dfe70d2365",
+  "contract": "contracts/034711-2.toml",
+  "contract_sha256": "1ab909762168f5026c91bf3f472782ced38f80912c6505a60a9d8299dcff788a",
+  "lane": "034711-2",
+  "opened_at": "2026-10-24T09:38:25Z",
+  "row_id": "t-ah-20261020-034711",
+  "spec": "docs/specs/infra-failure-phase3.md",
+  "worktree": "~/harness/lane-034711-2"
+}

@@ -1,0 +1,8 @@
+{
+  "base_commit": "f8481bbe51e29d5192b3c6f9453077240a217ea7",
+  "contract": "contracts/explore-shape-3.toml",
+  "contract_sha256": "a1a6f483c0df8ecba754051efbe9d7aeec4ebffb9168602c2cdb9de26d3d1cea",
+  "lane": "explore-shape-3",
+  "opened_at": "2026-10-14T07:30:38Z",
+  "worktree": "~/harness/lane-explore-shape-3"
+}

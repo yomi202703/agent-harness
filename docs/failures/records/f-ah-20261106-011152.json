@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261106-011152",
+  "premise": "The PR #3 landing can read the commit statuses of 8f7f01c8e from the GitHub API when it authorizes the landing.",
+  "source": "harness/farm/integrate.sh PR landing as run by the session on 2026-11-06 01:11.",
+  "broke": "The landing stopped at authorize: \"gh api --paginate --slurp repos/yomi202703/agent-harness/commits/8f7f01c8eddf8bfec96a55cec52fba3b9a62770e/statuses?per_page=100: gh: HTTP 500; answer record retained\" (exit 1 after 3 seconds). A plain `gh api` of the same statuses URL a minute later returned the farm success status.",
+  "decision": "UNKNOWN",
+  "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-06; kind=tool; observed=2026-11-06; git=affe6dc6d"
+}

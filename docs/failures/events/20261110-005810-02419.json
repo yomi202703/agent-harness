@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:39+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "`ts` is not installed on this machine, so the pipe had no reader; the landing ended after 12 seconds with no output kept. No candidate, attest or receipt file was written, main stayed at affe6dc6d and PR #3 stayed open at 8f7f01c8e.",
+    "decision": "UNKNOWN",
+    "premise": "Piping the PR #3 landing (`integrate.sh 221822-1 --repo . --pr 3 --owner-input 7dbafd795633792829ad`) through `ts` adds timestamps to its output without changing the run.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-06; kind=plan; observed=2026-11-06; git=affe6dc6d",
+    "source": "The session's command on 2026-11-06 01:10 after the owner said 「とりあえず実行して、並行して調査しようか」."
+  },
+  "id": "f-ah-20261106-011112",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "7e7cc4deddcbba45b83dc101532473c75f6eed13a2a412bc1124ab3072b724e2",
+  "state": "collected"
+}

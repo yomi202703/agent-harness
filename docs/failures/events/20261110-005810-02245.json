@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:49+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "git log since 2026-10-17 shows EVIDENCE.jsonl guard additions for fixed defects (d9cb6bb3, 428e8bb6, ebf04b04, bec1ecd8); the brief allows such guards (SCOPE_RULE in skills/herdr-ops/scripts/_common.py) but does not require them",
+    "decision": "d-ah-20261021-161654",
+    "premise": "the session told the owner that a defect found and fixed inside a lane leaves no kept test behind",
+    "provenance": "date=2026-10-23; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-23; git=2c10eb26; run=_dev/explore/refactor-guards/discussion",
+    "source": "session reply in the refactor-guards discussion, 2026-10-23, without checking EVIDENCE.jsonl history"
+  },
+  "id": "f-ah-20261023-010012",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "ab179238160c850d43aa6197b863f46bce565b899f2f24231b3d78d7b1231d1c",
+  "state": "collected"
+}

@@ -1,0 +1,8 @@
+{
+  "base_commit": "77851d0e1ea0e6424ef746047062e6a5bdef1709",
+  "contract": "contracts/chatgpt-test-reset-1.toml",
+  "contract_sha256": "2b4ac1e7ad62edc67c21785a03a43bec4f44e1272537d24302c150766371048c",
+  "lane": "chatgpt-test-reset-1",
+  "opened_at": "2026-10-15T04:16:16Z",
+  "worktree": "~/harness/lane-chatgpt-test-reset-1"
+}

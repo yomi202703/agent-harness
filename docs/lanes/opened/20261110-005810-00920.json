@@ -1,0 +1,8 @@
+{
+  "base_commit": "cae0a577c47f99186bde30e979d268c9e2aff572",
+  "contract": "contracts/herdr-review-1.toml",
+  "contract_sha256": "3e8df47386ae094908093c9ed600cf8c3fe1d5aa0ddb532b15d8c3700d0f6eb5",
+  "lane": "herdr-review-1",
+  "opened_at": "2026-10-05T03:51:09Z",
+  "worktree": "~/harness/lane-herdr-review-1"
+}

@@ -1,0 +1,6 @@
+{
+  "input": "ceeba5e35857b8687fb1",
+  "answer": "取り込み",
+  "closed_at": "2026-10-25T17:21:37.036804+09:00",
+  "withdrawn": "Landing no longer combines with main:  integrate: 120056-1 cannot combine with main: main 35938d3b249f and d48aa149e3de do not merge cleanly: 100644 8b1edc33cd8db73c9750153daf236b68198518a1 1\tharness/farm/controller.py; 100644 125664c31ad42544710e84b1f7197e6cb79d9836 2\tharness/farm/controller.py; 100644 6972813dc4c6498667ce15cf2c21da49277ba3dc 3\tharness/farm/controller.py; main is unchanged. The lane's worker merges current main into the lane, resolves the conflict and makes the named earlier acceptance entries pass, then runs the usual checks before another landing request.\n"
+}

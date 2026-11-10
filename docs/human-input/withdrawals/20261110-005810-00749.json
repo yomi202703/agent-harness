@@ -1,0 +1,5 @@
+{
+  "input": "08f732ef38a047bf1f41",
+  "withdrawn": "Controller landing preparation failed (exit 1):  integrate: refusing 170738-1 ── 1 check(s) failed:\n  (d) spec-acceptance: receipt tree '0c24a41c721f1a8c7ff70d3e5c94e1014b7df229' does not certify '97b2bfa60a20d03efbaa37cb9747007e7d9c4bca'\n",
+  "closed_at": "2026-11-09T00:59:04.070259+09:00"
+}

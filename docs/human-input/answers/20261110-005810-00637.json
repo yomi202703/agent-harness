@@ -1,0 +1,4 @@
+{
+  "input": "255477d1664852e997a8",
+  "answer": "Stale: this lane opened on a later attempt and has run rounds since; nothing waits on this refusal."
+}

@@ -1,0 +1,8 @@
+{
+  "base_commit": "642ff8756e0bc5dd9a0f2e89a48c0663cf2d1376",
+  "contract": "contracts/grill-run-v2-q5b.toml",
+  "contract_sha256": "d128bfd52ba7e99af560f7e22bc4f38a7aa999a3ec8391d8237bb0488156339a",
+  "lane": "grill-run-v2-q5b",
+  "opened_at": "2026-10-07T11:58:52Z",
+  "worktree": "~/harness/lane-grill-run-v2-q5b"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261026-190134",
+  "premise": "Two lifecycle guards in test_guards.py (lines 525 and 1031) observe only their mocked worker events and do not depend on the real infrastructure monitor.",
+  "source": "lane 184406-1 writer needs-decision key outside-owned-monitor-fixture-record; tests at skills/herdr-ops/scripts/tests/test_guards.py:525 and :1031",
+  "broke": "Both guards returned no event while awaiting the real infrastructure monitor during the lane 184406-1 writer run.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-26; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-26; git=16b2ac5f; run=_dev/farm/rounds/184406-1/round-1"
+}

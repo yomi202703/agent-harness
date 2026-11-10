@@ -1,0 +1,8 @@
+{
+  "base_commit": "82502b20f27010c249381ebc30e56db3d4c9f91d",
+  "contract": "contracts/grok-retire-1.toml",
+  "contract_sha256": "3806098199313a775145beb88086dc5dcf0516685bd691c27738d09f597b166c",
+  "lane": "grok-retire-1",
+  "opened_at": "2026-10-16T09:28:54Z",
+  "worktree": "~/harness/lane-grok-retire-1"
+}

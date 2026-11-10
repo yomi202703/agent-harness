@@ -1,0 +1,8 @@
+{
+  "base_commit": "a30f8ce789cb0c02978629560010e6ffc54d1b1b",
+  "contract": "contracts/todo-drop-1.toml",
+  "contract_sha256": "ea26b3f6b7a7496bc8cabc348b5bac1d1a68fa1ab32de1e1c608f86bbd0bf2b8",
+  "lane": "todo-drop-1",
+  "opened_at": "2026-10-11T06:22:28Z",
+  "worktree": "~/harness/lane-todo-drop-1"
+}

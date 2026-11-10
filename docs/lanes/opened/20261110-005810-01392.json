@@ -1,0 +1,10 @@
+{
+  "base_commit": "3bf003605673c0063262987db3f6b9e9b6a56c8c",
+  "contract": "contracts/044908-1.toml",
+  "contract_sha256": "4f88854656231c4db674fce2c6e9dcd0f9dba2f2d9f8feaed3bba589bb1e04b3",
+  "lane": "044908-1",
+  "opened_at": "2026-10-25T19:49:18Z",
+  "row_id": "t-ah-20261026-044908",
+  "spec": "docs/specs/investigate-spec-writer.md",
+  "worktree": "~/harness/lane-044908-1"
+}

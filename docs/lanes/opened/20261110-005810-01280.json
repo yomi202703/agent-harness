@@ -1,0 +1,10 @@
+{
+  "base_commit": "926fc2f98526fc0c96ae8c780f274b81b978e954",
+  "contract": "contracts/no-focus-1.toml",
+  "contract_sha256": "44b80e02e6d7e2f5edcbfa2638494882be722b3e28bdd200de967c6a8ad140d5",
+  "lane": "no-focus-1",
+  "opened_at": "2026-10-19T11:16:35Z",
+  "row_id": "t-ah-20261019-034051",
+  "spec": "docs/specs/chatgpt-app-no-focus.md",
+  "worktree": "~/harness/lane-no-focus-1"
+}

@@ -1,0 +1,4 @@
+{
+  "input": "cd58eefd8439920148c0",
+  "answer": "Create `tests/test_pr_landing.py`. It uses scratch Git repositories and worktrees with a fake `gh` on `PATH`"
+}

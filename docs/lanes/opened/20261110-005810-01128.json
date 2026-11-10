@@ -1,0 +1,8 @@
+{
+  "base_commit": "2a484fc2f7ee322461b56ff308c3347d9b0082b3",
+  "contract": "contracts/crashpad-down-1.toml",
+  "contract_sha256": "2791408b716fb117db4b27c0fb1f6ca26fb68b2612193f1cc3fba339634e34f7",
+  "lane": "crashpad-down-1",
+  "opened_at": "2026-10-13T02:45:33Z",
+  "worktree": "~/harness/lane-crashpad-down-1"
+}

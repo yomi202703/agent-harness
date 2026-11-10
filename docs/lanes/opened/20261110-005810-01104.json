@@ -1,0 +1,8 @@
+{
+  "base_commit": "214ee9d4f2c86f0fa65254de187aeb8af4c2ef5e",
+  "contract": "contracts/repo-shape-specs-1.toml",
+  "contract_sha256": "c4cf2833d48f94016242f435357ef1f22aaf6dfa6b5ca87d5d25001dcea2f957",
+  "lane": "repo-shape-specs-1",
+  "opened_at": "2026-10-11T03:59:48Z",
+  "worktree": "~/harness/lane-repo-shape-specs-1"
+}

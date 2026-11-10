@@ -1,0 +1,19 @@
+{
+  "id": "778dac19f26c24a4579d",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261104-182433"
+  ],
+  "lane": "182433-1",
+  "decision": "Controller landing preparation failed (exit 124): t-ah-20261104-182433: acceptance exceeded 600s\n ",
+  "evidence": {
+    "exit_code": 124,
+    "stop_state": null,
+    "refusal": {
+      "code": "landing-preparation",
+      "message": "Controller landing preparation failed (exit 124): t-ah-20261104-182433: acceptance exceeded 600s\n "
+    }
+  },
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

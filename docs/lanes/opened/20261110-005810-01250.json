@@ -1,0 +1,10 @@
+{
+  "base_commit": "fad1933efaea8f6d9164cd19344be15dd427a47c",
+  "contract": "contracts/leak-163314-1.toml",
+  "contract_sha256": "ddd8ec9c5704d200e5ea514a22dd1e02f26298f3ed09558d6bf355d73ab9e966",
+  "lane": "leak-163314-1",
+  "opened_at": "2026-10-18T12:30:09Z",
+  "row_id": "t-ah-20261014-163314",
+  "spec": "docs/specs/t-ah-20261014-163314.md",
+  "worktree": "~/harness/lane-leak-163314-1"
+}

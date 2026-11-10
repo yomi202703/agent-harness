@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261109-170714",
+  "premise": "investigate.py answer accepts --owner-words quoted verbatim from a plain owner message in the transcript.",
+  "source": "session practice; investigate.py answer --owner-words help (\"verbatim\")",
+  "broke": "investigate.py answer --owner-words '移行しましょう' was refused; it listed earlier /investigate arguments and said \"the owner types: /investigate WORDS\".",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-09, actor=session, model=claude-opus-5-5; observed=2026-11-09; git=39e4118fa"
+}

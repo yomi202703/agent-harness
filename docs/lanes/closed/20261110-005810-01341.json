@@ -1,0 +1,10 @@
+{
+  "lane": "035535-1",
+  "closed_at": "2026-10-25T08:39:59Z",
+  "abandoned": [
+    {
+      "hash": "4b52b8a181cff87b96037a6175e3a3afcc5abe89",
+      "subject": "Pace explicit ChatGPT client requests across processes"
+    }
+  ]
+}

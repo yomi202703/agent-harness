@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261020-160327",
+  "spec": "docs/specs/farm-session-rows.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation a5cb53370e18feaa3589be1fcc712f7d0ef13914 t-ah-20261020-160327 DONE: Landed 160327-3 at 5c268909ec915d7373bcd717617c9a86334ebc7d"
+}

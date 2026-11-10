@@ -1,0 +1,4 @@
+{
+  "input": "b1a87414092ea12d2efa",
+  "answer": "Lane 182021-1 was abandoned on the owner's word and the row was readmitted with the investigated Spec (bb5b9a018: related run 1200 s, guards that stop or are not reached are recorded and held while landing goes ahead). The left_behind item 10:1 is resolved by that Spec; a new lane starts from it. The abandoned commits are kept at backup/182021-1."
+}

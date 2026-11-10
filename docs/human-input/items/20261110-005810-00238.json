@@ -1,0 +1,15 @@
+{
+  "id": "f2b11d7282c5c90e270d",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261014-133428"
+  ],
+  "lane": "",
+  "decision": "acceptance-missing",
+  "evidence": {
+    "spec": "docs/specs/t-ah-20261014-133428.md",
+    "acceptance": "python3 scripts/todo_v3.py acceptance-missing --row t-ah-20261014-133428",
+    "placeholder": "python3 scripts/todo_v3.py acceptance-missing --row t-ah-20261014-133428"
+  }
+}

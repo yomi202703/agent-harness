@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:36+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "On 2026-10-09, after lane codex-queue-1 landed (17dd7b14), the first live deferred start (codex reviewer pg-r1, brief 5270 bytes, ASCII only, multi-line) was refused by herdr with invalid_agent_argument \"agent arguments cannot be encoded safely for the target shell\"; deliver.py reported agent_start_failed, terminal. The lane's tests ran against fake_herdr only.",
+    "decision": "d-ah-20261009-120938",
+    "premise": "herdr 0.9.0 `agent start <name> --kind codex -- <argv>` accepts the composed worker brief as the last argv element, so a deferred start delivers the brief.",
+    "provenance": "date=2026-10-09; actor=session; model=claude-opus-5-5; kind=tool; observed=2026-10-09; git=17dd7b14; run=herdr-ops pg-r1 spawn 2026-10-09 run 20261009T161017-pgreview",
+    "source": "docs/decisions/units/d-ah-20261009-120938.md, choice; skills/herdr-ops/scripts/_start.py"
+  },
+  "id": "f-ah-20261009-161132",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "bd2772b97c10db41aa87bd55eddc8eaab4a1e7d4231826bbdd183cc4278b6b6b",
+  "state": "collected"
+}

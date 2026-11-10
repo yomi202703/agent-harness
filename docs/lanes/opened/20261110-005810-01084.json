@@ -1,0 +1,8 @@
+{
+  "base_commit": "09fd52ebbfa1dcd952bb2edfe767ff3a610d507e",
+  "contract": "contracts/todo-pgroup-1.toml",
+  "contract_sha256": "137cfead5faaa7c9a127db01890e46efc776edaf081bb9b2b331be26879fd4d0",
+  "lane": "todo-pgroup-1",
+  "opened_at": "2026-10-09T02:23:49Z",
+  "worktree": "~/harness/lane-todo-pgroup-1"
+}

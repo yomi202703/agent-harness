@@ -1,0 +1,28 @@
+{
+  "id": "8d9bb7b531e31d76af42",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261107-163346"
+  ],
+  "lane": "163346-1",
+  "decision": "left_behind: the session must change the approach",
+  "evidence": {
+    "exit_code": 14,
+    "stop_state": null,
+    "record": "~/harness/agent-harness/_dev/farm/rounds/163346-1-c1/round-2.json",
+    "left_behind_items": [
+      {
+        "id": "3:1",
+        "same_theme_as": "2:4",
+        "root": "2:4"
+      },
+      {
+        "id": "3:4",
+        "same_theme_as": "2:4",
+        "root": "2:4"
+      }
+    ]
+  },
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

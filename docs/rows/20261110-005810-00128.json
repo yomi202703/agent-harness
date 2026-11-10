@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261025-160322",
+  "spec": "docs/specs/script-owned-work-report.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261015-213020"
+  ],
+  "reason": "Reconciliation c456c65a2ac487d55447be5ec62ab47d2acdc9e5 t-ah-20261025-160322 DONE: Landed on owner word 取り込み"
+}

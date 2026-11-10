@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:19+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "deliver.py returned delivery_unconfirmed \"agent remains done from its prior turn; no re-prompt sent\"; the controller recorded escalation 0bf96926bc82a476e0fa (\"deliver.py refused the answer\") and stopped, although the worker's status file shows it acknowledged answer a561a777418d4cea87f7a084c02be9d7 and finished.",
+    "decision": "UNKNOWN",
+    "premise": "Answering a lane's needs_decision escalation with controller.py answer lets the controller deliver the answer and resume the round.",
+    "provenance": "date=2026-10-28; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-28; git=68ac4286; run=harness/farm/controller.py drive 172119-2",
+    "source": "session plan for escalation cd58eefd8439920148c0 on lane 172119-2."
+  },
+  "id": "f-ah-20261028-205112",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "258a969b6b1aa74802672e7f4de958dee1e7b056381bf13f97721f061ec970aa",
+  "state": "collected"
+}

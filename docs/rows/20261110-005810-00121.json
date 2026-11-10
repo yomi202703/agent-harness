@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261025-155003",
+  "spec": "docs/specs/lane-owned-not-forbidden.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 52e09775ab61de9b765aae198771d7c1c1608b8b t-ah-20261025-155003 DONE: Landed on owner word 取り込み"
+}

@@ -1,0 +1,8 @@
+{
+  "base_commit": "42894f66cf09961420d16348640c18ff999b4f03",
+  "contract": "contracts/seats-grill-1.toml",
+  "contract_sha256": "81d63450812eaa9a37c263616837a961542a921e3d565a7c6af345a4b99539ff",
+  "lane": "seats-grill-1",
+  "opened_at": "2026-09-06T14:44:15Z",
+  "worktree": "~/harness/lane-seats-grill-1"
+}

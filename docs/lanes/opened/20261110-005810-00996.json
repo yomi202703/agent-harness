@@ -1,0 +1,8 @@
+{
+  "base_commit": "a0d5feeaff25b81d4d7f0cd0ed0005b6566aaa11",
+  "contract": "contracts/codex-ops-home-1.toml",
+  "contract_sha256": "510eed4d7a712f6d858c176184e2e5da6b15eba9867712bafe434f2c1db4daee",
+  "lane": "codex-ops-home-1",
+  "opened_at": "2026-10-06T04:02:36Z",
+  "worktree": "~/harness/lane-codex-ops-home-1"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261103-225058",
+  "premise": "A pending human-input record addressed to a session reaches that session, so the session that admitted a row learns when the controller refuses to open its lane.",
+  "source": "docs/human-input.jsonl records 1892e85b177ae306e329 and 4c6fde74f54b752d2f12 carry recipient session and the session id of the main session that admitted rows t-ah-20261103-221822 and t-ah-20261103-223933; harness/hooks/human_input_stale.py announces new pending records on the next prompt.",
+  "broke": "On 2026-11-03 both records were announced in a different session working on TDF, which told the owner it had not touched them; the admitting main session received no notice and learned of them only when the owner showed that session's message.",
+  "decision": "UNKNOWN",
+  "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-03; kind=tool; observed=2026-11-03; git=ec8efd92b"
+}

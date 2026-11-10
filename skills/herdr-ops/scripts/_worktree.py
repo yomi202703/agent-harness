@@ -3,7 +3,7 @@ cleanup.py import it.
 
 A writing worker gets a worktree of its own on a `deleg/*` branch, cut from
 the main tree's HEAD (d-ah-20261003-084905, d-ah-20261003-085908). In a
-farm repository, one holding the lane registry `contracts/lanes.jsonl`, the
+farm repository, one holding the lane records `docs/lanes/opened/`, the
 worktree is a farm lane the caller opened with
 `~/harness/agent-harness/harness/farm/open_lane.py --repo <repository>` and
 passes in; this module never cuts one there (d-ah-20261015-132529).
@@ -77,17 +77,39 @@ def main_root(cwd: str | Path) -> Path:
     raise WorktreeError("git_failed", f"git worktree list printed no worktree in {cwd}")
 
 
-FARM_REGISTRY = Path("contracts") / "lanes.jsonl"
+FARM_REGISTRY = Path("docs") / "lanes" / "opened"
+FARM_CLOSED = Path("docs") / "lanes" / "closed"
 
 
 def is_farm(root: Path) -> bool:
-    return (root / FARM_REGISTRY).is_file()
+    return (root / FARM_REGISTRY).is_dir()
+
+
+def _lane_records(directory: Path) -> list[dict]:
+    out = []
+    for path in sorted(directory.glob("*.json")) if directory.is_dir() else []:
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(record, dict):
+            out.append(record)
+    return out
+
+
+def lane_rows(root: Path) -> list[dict]:
+    """Every lane's open record of the main tree, with its close record's fields when closed."""
+    closed = {}
+    for record in _lane_records(root / FARM_CLOSED):
+        closed.setdefault(record.get("lane"), record)
+    return [{**row, **{k: v for k, v in closed.get(row.get("lane"), {}).items() if k != "lane"}}
+            for row in _lane_records(root / FARM_REGISTRY)]
 
 
 def farm_lane(path: str | Path) -> dict | None:
     """The open farm lane whose worktree holds `path`, or None.
 
-    A lane is a row of the main tree's registry whose worktree is the top of
+    A lane is an open record of the main tree, with no close record, whose worktree is the top of
     the work tree `path` lies in; spawn.py records it so closing the lane can
     find the run (d-ah-20261013-205244), and deliver.py pins quotation sources
     to its registered base commit.
@@ -98,8 +120,7 @@ def farm_lane(path: str | Path) -> dict | None:
     root = main_root(top)
     if not is_farm(root):
         return None
-    for line in (root / FARM_REGISTRY).read_text(encoding="utf-8").splitlines():
-        row = json.loads(line) if line.strip() else {}
+    for row in lane_rows(root):
         if row.get("lane") and not row.get("closed_at") and \
                 Path(os.path.expanduser(str(row.get("worktree")))).resolve() == top:
             return {"name": row["lane"], "repo": str(root), "base_commit": row.get("base_commit")}

@@ -1,0 +1,10 @@
+{
+  "base_commit": "e9802ae473f3dbff469e98acdce071d63eb647b1",
+  "contract": "contracts/140844-1.toml",
+  "contract_sha256": "2bd2dfde975fe39d9573a7cb070738df7672a01525a465bd34bdbe6ea910e953",
+  "lane": "140844-1",
+  "opened_at": "2026-10-26T05:08:53Z",
+  "row_id": "t-ah-20261026-140844",
+  "spec": "docs/specs/inv-ask-owner.md",
+  "worktree": "~/harness/lane-140844-1"
+}

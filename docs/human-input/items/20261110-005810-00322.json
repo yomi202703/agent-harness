@@ -1,0 +1,15 @@
+{
+  "id": "5737d9cba0b0bdbe4e0c",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261020-034625"
+  ],
+  "lane": "034625-2",
+  "decision": "quotation base must equal the worktree's recorded base commit",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": "terminal",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/034625-2-c6/round-1.json"
+  }
+}

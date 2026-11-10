@@ -1,0 +1,10 @@
+{
+  "base_commit": "bc8732205413ce1415dbce8845abe83d6498bd83",
+  "contract": "contracts/010701-1.toml",
+  "contract_sha256": "296d81cc6c166918c9abdae7b7a29d00c39b94c0fc478b7ccd7cc24d33213a50",
+  "lane": "010701-1",
+  "opened_at": "2026-10-28T16:12:37Z",
+  "row_id": "t-ah-20261029-010701",
+  "spec": "docs/specs/investigate-one-role.md",
+  "worktree": "~/harness/lane-010701-1"
+}

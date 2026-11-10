@@ -1,0 +1,8 @@
+{
+  "base_commit": "593e4be788024ac475084e48392ccfd62854c7cb",
+  "contract": "contracts/herdr-nogrok-1.toml",
+  "contract_sha256": "4f218fd1c69e988acd4fe8b26347072071331004f6aeafc21d48a464dca7b3e4",
+  "lane": "herdr-nogrok-1",
+  "opened_at": "2026-10-05T01:47:06Z",
+  "worktree": "~/harness/lane-herdr-nogrok-1"
+}

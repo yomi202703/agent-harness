@@ -1,0 +1,14 @@
+{
+  "lane": "grill-run-p0q",
+  "closed_at": "2026-10-06T17:59:04Z",
+  "abandoned": [
+    {
+      "hash": "952c7f179c30b75d1367ffe9ec7d4b2f73e00f42",
+      "subject": "check_generation: A73, ledger lines end at LF, CR or CRLF only (round 14)"
+    },
+    {
+      "hash": "81531936b2f1f1d36756d3660f00067e38ac83d0",
+      "subject": "check_plan: A72, A74, A75, A76 in the plan reader (round 14)"
+    }
+  ]
+}

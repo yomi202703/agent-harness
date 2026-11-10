@@ -1,0 +1,10 @@
+{
+  "base_commit": "7e3e82899247f0c2ef0c343583438134fd5f7974",
+  "contract": "contracts/043104-2.toml",
+  "contract_sha256": "aff3ed16a9a334e1e5e25cd5dfee41a55d08951dcf29a8a484577dffb9c60212",
+  "lane": "043104-2",
+  "opened_at": "2026-10-27T18:03:25Z",
+  "row_id": "t-ah-20261020-043104",
+  "spec": "docs/specs/chatgpt-app-windows-in-aerospace.md",
+  "worktree": "~/harness/lane-043104-2"
+}

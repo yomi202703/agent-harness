@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:36+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The worker's auto-mode permission classifier refused `java -cp tla2tools.jar tlc2.TLC ...` as running code fetched from outside; the jar was downloaded but never run (_dev/explore/fv-exp/prep/report.md, \"道具の確認\").",
+    "decision": "UNKNOWN",
+    "premise": "A herdr-ops worker spawned for the formal-verification experiment could run the TLC model checker it downloaded (tla2tools.jar v1.7.4) under /usr/bin/java.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-05; kind=tool; observed=_dev/explore/fv-exp/prep/report.md; git=c6707bbe5",
+    "source": "The session's brief _dev/explore/fv-exp/prep/brief.txt step 4, which asked the worker to download the released jar and run a trivial spec."
+  },
+  "id": "f-ah-20261105-160625",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "a23b947fbf223e5e7cce3c8b024039099cf30e0eea6be947de2970b0fff65806",
+  "state": "collected"
+}

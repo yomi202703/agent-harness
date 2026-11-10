@@ -1,0 +1,8 @@
+{
+  "base_commit": "f0bc9abcc8e9ca746b5fde96f146da7e70802598",
+  "contract": "contracts/doc-script-gate-1.toml",
+  "contract_sha256": "6367984703dc60bb51bc39dcbba9b9f7b55fe18a8365e36b920970ab73d55e86",
+  "lane": "doc-script-gate-1",
+  "opened_at": "2026-09-30T07:51:04Z",
+  "worktree": "~/harness/lane-doc-script-gate-1"
+}

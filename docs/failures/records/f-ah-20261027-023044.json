@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261027-023044",
+  "premise": "The even-round Codex outside check completes on the lanes it is retried on, now that ChatGPT is gone.",
+  "source": "round.py --retry on lanes 034711-2 (round dir 034711-2-c2) and 160338-1 (round dir 160338-1), outside_check.py CONVERSATION_BUDGET_BYTES = 100_000",
+  "broke": "both retries ended outside_incomplete: repeated request for material already sent in this check, over the conversation budget (skills/herdr-ops/scripts/round.py; harness/farm/controller.py and two more), and the rows are exhausted",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-27; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-27; git=8bd49dfe; run=_dev/farm/rounds/160338-1/round-6/outside-2"
+}

@@ -1,0 +1,15 @@
+{
+  "rows": [
+    "t-ah-20261019-020725"
+  ],
+  "type": "LANDING",
+  "recipient": "owner",
+  "decision": "Land lane human-input-stale-1 at 94be9ec1dd1ca9ef929c57394a9412d3365ad250",
+  "recommendation": "Approve landing after reviewing the acceptance and scope evidence.",
+  "evidence": [
+    "94be9ec1dd1ca9ef929c57394a9412d3365ad250",
+    "~/harness/agent-harness/_dev/farm/rounds/human-input-stale-1/round-11.json",
+    "~/harness/agent-harness/_dev/farm/rounds/human-input-stale-1/round-11/acceptance.txt"
+  ],
+  "id": "544bf77bb53bef1dfeda"
+}

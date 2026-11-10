@@ -1,0 +1,4 @@
+{
+  "input": "c4227718c03333e8504f",
+  "answer": "The session's failure record docs/failures/f-ah-20261104-183223.md was uncommitted while it waited for the index lock; it is committed now (6ebbae576), so the next pass starts the row."
+}

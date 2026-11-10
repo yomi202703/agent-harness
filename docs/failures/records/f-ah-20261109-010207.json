@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261109-010207",
+  "premise": "The failure-auto-resolve investigation round 1 would end with a usable Spec and questions.",
+  "source": "session started round 1 with the owner's words 「失敗の記録はfailures.jsonlに移ったので、それに合わせて調べ直す。保留は外してよい。」",
+  "broke": "round failed: \"the Spec carries test cases: line 30: a test runner: `tried.command` is `python3 -m pytest -q -s <check>::<test name>`\".",
+  "decision": "d-ah-20261105-124214",
+  "provenance": "date=2026-11-09, actor=session cede492a, model=claude-opus-5-5; observed=2026-11-09; git=34e492bcb; run=investigate.py brief --name failure-auto-resolve"
+}

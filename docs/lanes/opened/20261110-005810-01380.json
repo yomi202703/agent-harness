@@ -1,0 +1,10 @@
+{
+  "base_commit": "3556cf9b40def54effb1d013abf6801ec55876fb",
+  "contract": "contracts/134605-1.toml",
+  "contract_sha256": "c7c009f7afa5bb64195b5a0c18c034948a5ada84c68ed338da434237cb368e4b",
+  "lane": "134605-1",
+  "opened_at": "2026-10-25T07:24:38Z",
+  "row_id": "t-ah-20261022-134605",
+  "spec": "docs/specs/followup-todo.md",
+  "worktree": "~/harness/lane-134605-1"
+}

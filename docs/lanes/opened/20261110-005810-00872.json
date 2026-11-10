@@ -1,0 +1,8 @@
+{
+  "base_commit": "5e3b9af19db0ec59f71974c27fddd7e80f526762",
+  "contract": "contracts/seats-rikachan-2.toml",
+  "contract_sha256": "7c3cf96ab3e16a4c433f56947bfebe43ca3d2ba3a80472f2a7a072bf20b52fff",
+  "lane": "seats-rikachan-2",
+  "opened_at": "2026-09-09T19:44:41Z",
+  "worktree": "~/harness/lane-seats-rikachan-2"
+}

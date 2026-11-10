@@ -1,0 +1,10 @@
+{
+  "at": "2026-10-05T12:42:26+09:00",
+  "became": "check=scripts/check_leak_wiring.py",
+  "denylist": "90364e818f95",
+  "id": "f-ah-20261005-111717",
+  "repo": "~/harness/agent-harness",
+  "scanner": "a8862fda",
+  "sha256": "da8ad684db86f31b7bd061aa03f50ae7e34bc016b89de25ba81f8b5a9da5c9a0",
+  "state": "reviewed"
+}

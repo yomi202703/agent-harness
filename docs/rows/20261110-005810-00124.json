@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261025-160306",
+  "spec": "docs/specs/script-owned-deadcode.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261015-213020"
+  ],
+  "reason": "Reconciliation 033040b50f70ef096b28a3789cc0fb3a46def682 t-ah-20261025-160306 DONE: Landed on owner word 取り込み"
+}

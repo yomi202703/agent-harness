@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:31+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "asked codex-cli 0.160.1 itself through `codex exec` on 2026-10-06; it named the permissions profile table (`permissions.<name>.filesystem` with `\":root\" = \"deny\"`), and `codex sandbox -P <name>` then a live `codex exec -p <name>` with that profile denied read-canary, read-live-tree and symlink-escape while the cwd stayed readable and writable",
+    "decision": "UNKNOWN",
+    "premise": "the codex runtime's open reads are a limit of codex itself, so the seat's read boundary can only be closed by the runner outside codex",
+    "provenance": "date=2026-10-06; actor=claude-code; model=claude-fable-5-1; kind=measurement; observed=2026-10-06; git=4f699763; run=codex-q 2026-10-06 (codex exec question, codex sandbox -P, codex exec -p)",
+    "source": "skills/seats/scripts/runtimes.py codex row note (\"the dispatch refuses this runtime until the runner itself closes the seat's reads\"), docs/TODO.jsonl seats codex row, f-ah-20261006-130604"
+  },
+  "id": "f-ah-20261006-135123",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "4eb07dcde100418a80fe8a9890db9b5044178dd1477db650e1a803bb28593869",
+  "state": "collected"
+}

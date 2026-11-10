@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261109-145436",
+  "premise": "A short foreground until-loop to confirm a background round had started was allowed.",
+  "source": "session practice; idle-wait-guard rule-3",
+  "broke": "idle-wait-guard refused the foreground `until [ -s OUTPUT ]; do sleep 5; done` as rule-3 foreground-loop.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-09, actor=session, model=claude-opus-5-5; observed=2026-11-09; git=ce95472f1"
+}

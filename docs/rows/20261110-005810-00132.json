@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261026-184406",
+  "spec": "docs/specs/inv-outside-codex4.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 24f4905b8cdb9d418f4bbcf623ffb9f0f5726b7b t-ah-20261026-184406 DONE: Landed 184406-1 at d72ca0aec75e3dc5cb11d5229bdfd2239fb07dbc",
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

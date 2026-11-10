@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261007-165748",
+  "premise": "Retired skill names and shared discovery paths identify every native Pi entry owned by those skills.",
+  "source": "scripts/skill_policy.py pi_managed_entries and scripts/harnessctl.py install_surfaces; data/received/skill-sharing-20261007/chatgpt-round4.md",
+  "broke": "A temporary harness fixture retired demo after replacing its Pi switches with source-file and source-directory aliases. Both entries remained after install, and the live lifecycle check returned no findings.",
+  "decision": "d-ah-20261007-155036",
+  "provenance": "date=2026-10-07; actor=codex; model=UNKNOWN; kind=observation; observed=2026-10-07; git=85c8ae68; run=skill-sharing-20261007-round4-replay"
+}

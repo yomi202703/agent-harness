@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261106-201949",
+  "premise": "`npm install @informalsystems/quint@0.33.1` run in an empty directory (_dev/explore/fv-cmp/scratch/quint) installs into that directory.",
+  "source": "The session's setup of the Quint arm of the fv-cmp follow-up experiment on 2026-11-06.",
+  "broke": "npm found no package.json there and used the nearest ancestor with node_modules, <HOME>/harness: it created <HOME>/harness/package.json and package-lock.json, wrote into <HOME>/harness/node_modules (present since 2026-08-08, no manifest), and printed \"added 76 packages, and removed 16 packages\". The scratch directory stayed empty.",
+  "decision": "UNKNOWN",
+  "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-06; kind=plan; observed=2026-11-06; git=81dd81fd1"
+}

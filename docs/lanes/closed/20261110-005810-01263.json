@@ -1,0 +1,14 @@
+{
+  "lane": "herdr-round-1",
+  "closed_at": "2026-10-18T17:47:31Z",
+  "abandoned": [
+    {
+      "hash": "f96924e05839a5e850a0eaadc329f22e35b02ecf",
+      "subject": "Record RED and GREEN evidence for the review loop guards"
+    },
+    {
+      "hash": "4a05a0565b34d716cfda624a41bf832c9b18a26f",
+      "subject": "Guard the writer-once review loop and pin acceptance to its judged commit"
+    }
+  ]
+}

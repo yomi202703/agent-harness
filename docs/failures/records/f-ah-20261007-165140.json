@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261007-165140",
+  "premise": "A Codex skills.config array-table header always starts at column one.",
+  "source": "scripts/skill_policy.py merge_codex, captured in data/received/skill-sharing-20261007/review-round3-input.md",
+  "broke": "The round-3 replay with an indented managed OFF table returned two rows for the same path, one OFF and one ON.",
+  "decision": "d-ah-20261007-155036",
+  "provenance": "date=2026-10-07; actor=codex; model=UNKNOWN; kind=observation; observed=2026-10-07; git=85c8ae68; run=skill-sharing-20261007-round3-replay"
+}

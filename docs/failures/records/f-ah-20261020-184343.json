@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261020-184343",
+  "premise": "Quoting failure record f-ah-20261020-153352 (\"the worker wrote docs/failures/... in the lane; round.py stopped the round as terminal with 'outside owned_paths'.\") tells the lane 010451-1 worker not to write a failure record and to continue.",
+  "source": "docs/human-input.jsonl item 5c7eec2ce2241707838e (answer text)",
+  "broke": "On 2026-10-20 the worker read it as a report about its own lane and stopped blocked (key controller-terminal-outside-owned); the retry was exhausted and the controller moved the lane to round dir 010451-1-c1, spending its one continuation.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-20; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-20; git=438ff5ee; run=lane 010451-1 round 1"
+}

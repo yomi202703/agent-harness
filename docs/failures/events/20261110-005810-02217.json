@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:41+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "On 2026-10-20 the auto-mode classifier denied (Session Transcript Tampering) the reviewer's fix deleting the Opus outside-check session transcript under ~/.claude/projects, and then the Spec's acceptance command; the retry failed the same way and round 5 of 210908-1-c2 ended exhausted.",
+    "decision": "UNKNOWN",
+    "premise": "A fixing reviewer in lane 210908-1 can fix outside finding 13:1 and run the row's acceptance in its worktree.",
+    "provenance": "date=2026-10-20; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-20; git=db3d7caa; run=controller escalation d2ee93a111610635fb56",
+    "source": "_dev/farm/rounds/210908-1-c2/round-5.json (cause worker_blocked, key permission-acceptance-and-transcripts)"
+  },
+  "id": "f-ah-20261020-160431",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "d459d49cccf2f5e313d90e5b83ee9f79e1995651ddb9f27888db8a8152c93125",
+  "state": "collected"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261105-135632",
+  "premise": "controller.py answer --id ID --owner-words records the owner's approval of a LANDING item as it does for an ESCALATION.",
+  "source": "claude-session recollection of the answer route used for ESCALATION items",
+  "broke": "controller.py answer refused LANDING f44980eeed2191c7a2ac with \"answer requires an ESCALATION item; LANDING uses the owner's existing input route\" (harness/farm/controller.py:882); the route is scripts/todo_v3.py resolve-input.",
+  "decision": "UNKNOWN",
+  "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-05; kind=tool; observed=controller.py answer stderr; git=HEAD"
+}

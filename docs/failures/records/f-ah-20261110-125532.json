@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261110-125532",
+  "premise": "Removing exit 14 from round.py and the controller (PR #47) left no running lane without a way to continue.",
+  "source": "PR #47 (d-ah-20261109-190138), session cede492a.",
+  "broke": "Lane 190743-2 ended round 6 on 2026-11-08 with exit 14 (left_behind). Its controller state is waiting with no input item and resume_kind null, and no escalation exists to answer, so no pass advances it.",
+  "decision": "d-ah-20261109-190138",
+  "provenance": "date=2026-11-10, actor=session cede492a, model=claude-opus-5-5; observed=2026-11-10; git=69aa26914"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261026-120633",
+  "premise": "The session would tell the owner before lane 044908-1 reached a loop-round-4 ChatGPT outside check, as it told the owner on 2026-10-26 after 「kill 19453」, so no long material would reach ChatGPT against d-ah-20261026-043212.",
+  "source": "Session report to the owner on 2026-10-26: \"4回目に入りそうになったら、点検が始まる前にお知らせします\".",
+  "broke": "the session set no watcher; loop round 3 (_dev/farm/rounds/044908-1-c1 round 1) ended blocking exit 11 and the controller started loop round 4, whose outside check (pid 44842) sent a 52798-byte ChatGPT prompt and a 30067-byte reply before the owner was told, found only when the owner asked 「どう」.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-26; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-26; git=366fcd86; run=lane 044908-1"
+}

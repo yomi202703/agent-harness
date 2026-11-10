@@ -1,0 +1,8 @@
+{
+  "base_commit": "d07f70c0f665ce2e8d37852a0ec42d2227814eb8",
+  "contract": "contracts/todo-done-fix-1.toml",
+  "contract_sha256": "d92c300a9f029ac44f381e567513d27e5809d1416debaa2a2623e7b3f5df1513",
+  "lane": "todo-done-fix-1",
+  "opened_at": "2026-10-14T04:17:30Z",
+  "worktree": "~/harness/lane-todo-done-fix-1"
+}

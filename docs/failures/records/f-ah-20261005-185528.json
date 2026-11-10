@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261005-185528",
+  "premise": "The generation that audits an admitted round reads the lane's merge commit, as g2 to g8 did (g8 over f8b31a85), and unit d-ah-20261005-183822 states that g9 reads b24ef127.",
+  "source": "docs/decisions/units/d-ah-20261005-183822.md, unknown-then (\"Whether generation g9 over b24ef127 returns...\"); _dev/plan/grill-run/plan.md section 3 (\"the new commit read by a new generation\") and the round 1 to 7 admitted paragraphs; the round-8 admitted paragraph at 4eba7b26 says instead \"the commit that closes the lane\"",
+  "broke": "The main session detached g9's review worktree at 4eba7b26, the commit that closes lane grill-run-p0k, and titled the briefs \"admitted at b24ef127\"; the g9 refuter (ledger row q542) named the contradiction: the tree under review contains the sentence that says it is under review, so it is not b24ef127; `git diff b24ef127 4eba7b26 -- scripts tests _dev/plan/grill-run/checks` is empty, so the code the seats read is the admitted code, but the record's `commit` must name 4eba7b26, the bytes read, and b24ef127 has no generation of its own.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-05; actor=Claude Fable 5.1 as the main session running the grill-run mock, the one who chose the tree; model=claude-fable-5-1; kind=process; observed=2026-10-05; git=9901d500; run=grill-run Phase 0 generation g9 over 4eba7b26, ledger row q542"
+}

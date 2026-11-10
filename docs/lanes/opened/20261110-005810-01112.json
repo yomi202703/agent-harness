@@ -1,0 +1,8 @@
+{
+  "base_commit": "71a44546ff959e4d6f440470fd5fe5f4342bac64",
+  "contract": "contracts/rtd-lane-1.toml",
+  "contract_sha256": "2c37b9fe102254a77a3c6192e672f7188db3916adc3c12a91a724a1beab78272",
+  "lane": "rtd-lane-1",
+  "opened_at": "2026-10-11T06:23:49Z",
+  "worktree": "~/harness/lane-rtd-lane-1"
+}

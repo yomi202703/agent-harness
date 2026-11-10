@@ -1,0 +1,26 @@
+{
+  "failure": "f-ah-20261005-013018",
+  "status": "enforced",
+  "check": "skills/codex-ops/scripts/tests/test_f_ah_20261005_013018.py",
+  "tried": {
+    "kind": "fix",
+    "command": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "-s",
+      "skills/codex-ops/scripts/tests/test_f_ah_20261005_013018.py::test_every_exec_argv_keeps_the_owner_config"
+    ],
+    "commit": "266c4815c7294850ee8fce32d50422f0a553d44a",
+    "before": "421b1c03eab6c8a70eba5270b7fe9e830b164267"
+  },
+  "prevented": {
+    "exit_code": 0,
+    "output": "protected f-ah-20261005-013018: read docs/failures/failures.jsonl id f-ah-20261005-013018 for the reason\n.\n1 passed in 4.63s\n",
+    "before": {
+      "exit_code": 1,
+      "output": "F\n=================================== FAILURES ===================================\n_________________ test_every_exec_argv_keeps_the_owner_config __________________\n\ntmp_path = PosixPath('/private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/pytest-of-ivymee/pytest-10524/test_every_exec_argv_keeps_the0')\nmonkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1071055b0>\n\n    def test_every_exec_argv_keeps_the_owner_config(tmp_path, monkeypatch):\n        monkeypatch.setattr(cx, \"check_version\", lambda *a, **k: None)\n        home = tmp_path / \"home\"\n        home.mkdir()\n        (home / \"config.toml\").write_text('[[skills.config]]\\npath = \"x\"\\nenabled = false\\n', encoding=\"utf-8\")\n        execs = _exec_argvs(home, tmp_path)\n        for argv in [*execs, list(cx.tui_args())]:\n            assert DROPS_CONFIG not in argv, argv\n        for argv in execs:\n>           assert _has_run(argv, TOOLS_OFF), argv\nE           AssertionError: ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '--json', ...]\nE           assert False\nE            +  where False = _has_run(['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '--json', ...], ('--disable', 'plugins', '--disable', 'apps'))\n\nskills/codex-ops/scripts/tests/test_f_ah_20261005_013018.py:51: AssertionError\n=========================== short test summary info ============================\nFAILED skills/codex-ops/scripts/tests/test_f_ah_20261005_013018.py::test_every_exec_argv_keeps_the_owner_config\n1 failed in 0.14s\n"
+    }
+  }
+}

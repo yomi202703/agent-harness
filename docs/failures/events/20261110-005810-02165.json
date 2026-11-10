@@ -1,0 +1,16 @@
+{
+  "at": "2026-10-05T12:13:33+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "In the lane worktree at 9fd53a98 (base 4618630a), `harness/verify/run.sh -- python3 -m unittest discover -s tests -q` recorded exit 1: `FAIL: test_the_repositorys_own_layer_passes_and_prints_its_token (test_check_doc_pointers.LiveLayerTests)`, `Ran 1039 tests`, `FAILED (failures=1)`; `python3 scripts/check_doc_pointers.py` alone prints `harness/global/CLAUDE.md:0: harness/global/reference/governance-decisions.md is pointed at by 0 Read pointers (exactly 1), at nowhere` and the same for the todo, faq and failures references, although `harness/global/CLAUDE.md` lines 59 to 62 carry the four `- Read` bullets with `~/harness/agent-harness/...` targets. The same checker exits 1 in a detached worktree of main at d394efc7. The failing test reads a path the lane contract forbids (`harness/**`), so the acceptance cannot be met from inside the lane; the sealed check `phase0-sealed` is green (receipt exit 0, tree bbef1522).",
+    "decision": "UNKNOWN",
+    "premise": "The repository's own test suite (`python3 -m unittest discover -s tests -q`) is green at the lane's base, so a lane contract may name the whole suite as an acceptance entry and still be satisfiable from inside the lane's owned paths.",
+    "provenance": "date=2026-10-05; actor=claude-fable-5-1 as the main session running the grill-run mock; model=claude-fable-5-1; kind=lane-acceptance; observed=2026-10-05; git=2aa0332d; run=grill-run Phase 0 lane grill-run-p0, integration 2026-10-05",
+    "source": "contracts/grill-run-p0.toml, acceptance `repo-tests`, written by the main session on 2026-10-05 without running the suite at the base first"
+  },
+  "id": "f-ah-20261005-120320",
+  "repo": "~/harness/agent-harness",
+  "scanner": "a8862fda",
+  "sha256": "a2d052db767d37515a2cde1cbb7b2f126e9785449f428b6fd38b23de3e621bbe",
+  "state": "collected"
+}

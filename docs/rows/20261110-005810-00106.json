@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261020-043109",
+  "spec": "docs/specs/chatgpt-app-helper-orphans.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 14065f59aa6fcc7e411be14ca01010c3c90a7403 t-ah-20261020-043109 DONE: Landed 043109-3 at 88e2f4780cb5522eb4d6d42a224973c981a14b8b"
+}

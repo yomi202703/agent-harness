@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261108-192817",
+  "premise": "One branch commit can drop direct_commit_scope from .agent-harness.json together with the repo_policy.py code that reads it.",
+  "source": "the session's own change on fix/drop-owner-words (d-ah-20261108-192252)",
+  "broke": "git commit was refused by the installed hook, which runs the main checkout's repo_policy.py and parses the staged config: \"repo-policy: direct_commit_scope must contain repository-relative patterns\".",
+  "decision": "d-ah-20261108-192252",
+  "provenance": "date=2026-11-08; actor=claude-code; model=claude-opus-5-5; session=cede492a-9589-4c60-9387-989009236d69; observed=2026-11-08; git=ffd0cd496"
+}

@@ -209,8 +209,8 @@ def failure_group_spec(group: list[str], records: dict) -> str:
 
 - `harness/farm/controller.py` started this lane for one candidate group
   that `skills/leak-check/scripts/collect.py groups` formed from the records'
-  premise shape in `docs/failures/failures.jsonl` and the links in
-  `docs/failures/relations.jsonl`:
+  premise shape in the failure records under `docs/failures/records/` and
+  the links under `docs/failures/links/`:
 
 {listing}
 
@@ -224,13 +224,12 @@ def failure_group_spec(group: list[str], records: dict) -> str:
 1. The worker decides which listed records are the same failure. Each
    decision is one link appended with
    `python3 scripts/new_decision.py failure-link --subject <id> --object <id> --actor <lane>`;
-   when no link exists yet, `docs/failures/relations.jsonl` will be created
-   by the first one;
+   each link is one new file under `docs/failures/links/`;
    a listed record judged a different failure gets no link and is not
    changed here, and the report names it.
 2. When a listed `enforced` record is the same failure and that failure
-   reproduces, it joins the group: it is set back to `recorded` and its
-   `prevented` is removed in `docs/failures/failures.jsonl`, and the group is
+   reproduces, it joins the group: a new status record under
+   `docs/failures/status/` sets it back to `recorded` without `prevented`, and the group is
    fixed again. The report and Execution notes name each such record as
    reopened; this is told to the owner, not asked.
 3. In this order: check that the failure reproduces, analyse the cause, write
@@ -321,8 +320,8 @@ class Controller:
         self.fetch_stops = set()  # lanes this process stopped on a failed fetch
 
     def registry(self):
-        path = self.root / "contracts/lanes.jsonl"
-        return V.rows_from(path.read_text()) if path.exists() else []
+        # The lane records of the main checkout, committed or not (item 5).
+        return V.lane_records(self.root)
 
     def files(self):
         return [(p.stem, json.loads(p.read_text()))
@@ -336,7 +335,7 @@ class Controller:
         V.atomic_write(self.directory / f"{lane}.json", json.dumps(state, indent=2) + "\n")
 
     def queue_row(self, identity):
-        return next((r for r in V.rows_from(V.read_utf8(self.root / V.QUEUE))
+        return next((r for r in V.record_rows(self.root)
                      if r["id"] == identity), {}) if identity else {}
 
     def spec_blob(self, row):
@@ -373,44 +372,37 @@ class Controller:
                 if item is None or item.get("status") == "pending":
                     break
                 occurrence += 1
-            previous = (self.root / V.INPUTS).read_bytes() if (self.root / V.INPUTS).exists() else None
             if item is None:
                 item = dict(id=identity, type="ESCALATION", recipient=recipient, status="pending",
                             rows=rows, lane=lane, decision=shared(decision), evidence=shared(evidence),
                             created_at=datetime.now().astimezone().isoformat(),
                             origin_writer=True)  # never in the Supervisor's legacy set (item 6)
-                records.append(item)
-            if source.get("session"):
-                item["session"] = source["session"]
-                # Spec item 3: a new request carries its row's runtime too; a
-                # session-only row's runtime is Claude Code (row_origin).
-                if origin := row_origin(source):
-                    item["runtime"] = origin.split(":", 1)[0]
-            elif not row and "session" not in item and os.environ.get('FARM_CONTROLLER_REQUEST'):
-                # A request with no row has no row origin to copy; its origin
-                # is the session whose ticket the Supervisor bound to this
-                # pass, never an inherited variable. Without a ticket bound to
-                # this pass the only identity left is the session running this
-                # later step, which need not be the requester, so none is
-                # taken (Spec item 3).
-                try:
-                    caller = rpc(dict(op='controller_identity', ticket_only=True,
-                                      ticket=os.environ['FARM_CONTROLLER_REQUEST']))['key']
-                except (OSError, ValueError, KeyError, TypeError):
-                    caller = None
-                if caller and ":" in caller:
-                    item["runtime"], item["session"] = caller.split(":", 1)
-            V.atomic_write(self.root / V.INPUTS, "".join(json.dumps(i, ensure_ascii=False) + "\n"
-                                                        for i in records))
-            try:
-                V.commit_paths(self.root, [V.INPUTS], f"Record controller escalation {identity}")
-            except BaseException:
-                # An uncommitted item must not be reused later as recorded.
-                if previous is None:
-                    (self.root / V.INPUTS).unlink(missing_ok=True)
-                else:
-                    V.atomic_write(self.root / V.INPUTS, previous)
-                raise
+                if source.get("session"):
+                    item["session"] = source["session"]
+                    # Spec item 3: a new request carries its row's runtime too; a
+                    # session-only row's runtime is Claude Code (row_origin).
+                    if origin := row_origin(source):
+                        item["runtime"] = origin.split(":", 1)[0]
+                elif not row and os.environ.get('FARM_CONTROLLER_REQUEST'):
+                    # A request with no row has no row origin to copy; its origin
+                    # is the session whose ticket the Supervisor bound to this
+                    # pass, never an inherited variable. Without a ticket bound to
+                    # this pass the only identity left is the session running this
+                    # later step, which need not be the requester, so none is
+                    # taken (Spec item 3).
+                    try:
+                        caller = rpc(dict(op='controller_identity', ticket_only=True,
+                                          ticket=os.environ['FARM_CONTROLLER_REQUEST']))['key']
+                    except (OSError, ValueError, KeyError, TypeError):
+                        caller = None
+                    if caller and ":" in caller:
+                        item["runtime"], item["session"] = caller.split(":", 1)
+                # One new item file in the main checkout, committed nowhere
+                # there: the lane's PR, or the session's records PR, carries it.
+                # Its pending status follows from which records exist, so the
+                # file does not hold it (item 2).
+                V.write_input(self.root, V.records.INPUT_ITEMS,
+                              {k: v for k, v in item.items() if k != "status"})
         return item
 
     def lane_name(self, row, used):
@@ -470,18 +462,20 @@ class Controller:
                 status_path=str(self.directory / f"{lane}.json"))))
             if entry is None:
                 contract = f"contracts/{lane}.toml"
-                # Drivers commit escalations to main under this lock too.
+                # Written in the main checkout and left uncommitted there;
+                # open_lane.py commits it on the lane branch (item 4).
                 with V.queue_lock(self.root):
                     text = V.contract_for(self.root, row, lane)
                     V.atomic_write(self.root / contract, text)
-                    V.commit_paths(self.root, [contract], f"Add contract for lane {lane}")
                 opened = self.call([sys.executable, self.root / "harness/farm/open_lane.py", lane,
                                     "--worktree", self.root.parent / f"lane-{lane}",
                                     "--contract", contract, "--repo", self.root, "--independent-of",
                                     *[r["lane"] for r in self.registry() if not r.get("closed_at")]])
                 if opened.returncode:
-                    # Close first: if the escalation cannot be committed, a
+                    # Close first: if the escalation cannot be written, a
                     # starting lane would rerun open_lane.py on every pass.
+                    if not any(r["lane"] == lane for r in self.registry()):
+                        (self.root / contract).unlink(missing_ok=True)
                     state["state"] = "closed"
                     self.save(lane, state)
                     self.escalate(row, lane, ["open-refused", opened.returncode],
@@ -538,16 +532,14 @@ class Controller:
         start = added.stdout.decode().strip()
         if not ids or added.returncode or not start:
             return False
-        diff = V.git(self.root, "log", "-p", "-U0", "--format=", f"{start}..HEAD", "--",
-                     "docs/failures/failures.jsonl", check=False)
-        for line in diff.stdout.decode(errors="replace").splitlines():
-            if not line.startswith("+{"):
-                continue
+        added = V.git(self.root, "log", "--diff-filter=A", "--name-only", "--format=", f"{start}..HEAD", "--",
+                      V.records.FAILURE_STATUS, check=False)
+        for name in added.stdout.decode(errors="replace").split():
             try:
-                record = json.loads(line[1:])
-            except ValueError:
+                record = V.records.read(self.root / name)
+            except V.records.RecordError:
                 continue
-            if isinstance(record, dict) and record.get("id") in ids and record.get("status") == "enforced":
+            if record.get("failure") in ids and record.get("status") == "enforced":
                 return True
         return False
 
@@ -563,7 +555,7 @@ class Controller:
     def failure_workers(self):
         """Finished 5: one worker row per candidate same-failure group on
         every run, with at most FAILURE_WORKERS groups at work."""
-        if not (self.root / "docs/failures/failures.jsonl").is_file():
+        if not (self.root / V.records.FAILURE_RECORDS).is_dir():
             return
         import collect
         records, links = collect.hub_records(self.root)
@@ -571,7 +563,7 @@ class Controller:
         if not any(r["id"].startswith(FAILURE_NAMESPACE) for r in records):
             return
         by_id = {r["id"]: r for r in records}
-        rows = V.rows_from(V.read_utf8(self.root / V.QUEUE))
+        rows = V.record_rows(self.root)
         at_work, covered = set(), set()
         busy = 0
         for row in rows:
@@ -644,9 +636,9 @@ class Controller:
         """Whether a failure worker parked off the two slots (its row not
         open) must stay parked because two other workers are at work
         (Finished 5)."""
-        if not identity or not (self.root / V.QUEUE).is_file():
+        if not identity or not (self.root / V.records.ROWS).is_dir():
             return False
-        rows = V.rows_from(V.read_utf8(self.root / V.QUEUE))
+        rows = V.record_rows(self.root)
         row = next((r for r in rows if r["id"] == identity), {})
         if row.get("status") == "open" or not FAILURE_SPEC_RE.fullmatch(row.get("spec") or ""):
             return False
@@ -656,7 +648,28 @@ class Controller:
                    and bool(FAILURE_SPEC_RE.fullmatch(r.get("spec") or ""))
                    for r in rows) >= FAILURE_WORKERS
 
+    def follow_main(self):
+        """Fast-forward local main to GitHub's main when it has advanced, and
+        remove the lanes that brought their close records (item 6)."""
+        import repo_policy
+        config = repo_policy.settings(self.root)
+        if not config:
+            return
+        import importlib.util
+        source = Path(__file__).resolve().parent / "integrate.py"
+        spec = importlib.util.spec_from_file_location("controller_integrate", source)
+        integrate = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = integrate
+        spec.loader.exec_module(integrate)
+        try:
+            problems = integrate.follow_remote(self.root, config)
+        except (SystemExit, ValueError, OSError, subprocess.SubprocessError) as exc:
+            problems = [str(exc)]
+        for line in problems:
+            logging.error("local main was not fast-forwarded to GitHub's main: %s", line)
+
     def pass_once(self, skip=()):
+        self.follow_main()
         registry = {r["lane"]: r for r in self.registry()}
         unreachable = []
         self.resumed = set()

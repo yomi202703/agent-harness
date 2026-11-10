@@ -1,0 +1,10 @@
+{
+  "base_commit": "35cc71af41d9c3722fcfcd968e5b56228c8061a3",
+  "contract": "contracts/150258-1.toml",
+  "contract_sha256": "f0d9dff23a43774187d8c596b6630d2241ac36593fdb2fa47711378efe79be84",
+  "lane": "150258-1",
+  "opened_at": "2026-11-03T06:05:48Z",
+  "row_id": "t-ah-20261103-150258",
+  "spec": "docs/specs/agent-supervisor2.md",
+  "worktree": "~/harness/lane-150258-1"
+}

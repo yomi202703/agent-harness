@@ -1,0 +1,15 @@
+{
+  "id": "47d79b56bec18bc56759",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261022-134605"
+  ],
+  "lane": "134605-1",
+  "decision": "needs-decision: [key=outside-owned-failure-records] Can the controller record two failure observations under docs/failures (new files are outside this lane ownership): the supplied Acceptance clone inherits lane/134605-1 instead of main, and a disposable non-Git fixture beneath scratch discovers the parent repository Git metadata? Independent implementation and verification continue; details will be in the report.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/134605-1/round-1.json"
+  }
+}

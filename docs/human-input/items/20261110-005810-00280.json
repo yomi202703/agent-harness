@@ -1,0 +1,16 @@
+{
+  "id": "b7aecb133a39636d15df",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261020-150938"
+  ],
+  "lane": "150938-2",
+  "decision": "deliver.py refused the answer to: needs-decision: [key=outside-owned-failure-record] Will the controller file the required docs/failures record? The new test helper assumed retaining subprocess.run bypassed the world fixture subprocess prohibition; the first offline run contradicted that premise (2 failed, 89 passed, 3 skipped: retained run still called patched Popen). docs/failures is outside Owned paths. Continuing independent implementation and checks.",
+  "evidence": {
+    "exit_code": 2,
+    "answered": "9888df6860db01ddb163",
+    "stdout": "{\"id\":\"herdr-ops:deliver\",\"error\":{\"code\":\"answer_not_quoted\",\"message\":\"the quotation does not appear verbatim in a file tracked at the lane's base commit\",\"next\":\"Quote a file tracked at the lane's base commit verbatim. If none answers the question, ask the owner; pass their exact words with --owner-answer.\",\"prompt_sent\":false,\"failure_event\":\"TERMINAL_REFUSAL\",\"recoverable\":false}}\n",
+    "stderr": ""
+  }
+}

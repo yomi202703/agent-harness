@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261018-050714",
+  "spec": "docs/specs/outside-check-material-size.md",
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation bb4dcb2c0482d54514797832da50464f74f6a123 t-ah-20261018-050714 CONSOLIDATE: Consolidated into t-ah-20261018-050948; The owner chose splitting over trimming: 「大きすぎるなら分割して別セッションにおくる」"
+}

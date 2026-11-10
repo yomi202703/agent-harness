@@ -1,0 +1,30 @@
+{
+  "lane": "134605-1",
+  "closed_at": "2026-10-25T19:08:05Z",
+  "abandoned": [
+    {
+      "hash": "e788c650d82e3a5c070bd05b945bc58e9a0d97c8",
+      "subject": "Merge branch 'main' into lane/134605-1"
+    },
+    {
+      "hash": "226a0e7b421f3dac78179f28a8f7e8f6bcc43a2b",
+      "subject": "Run only the lane-carried next steps' Acceptance and drop the stale 3.6 sentence"
+    },
+    {
+      "hash": "6b028ec9208f104381fd9afcda6b2eeebe5811ef",
+      "subject": "Share the lane-carried next-step lookup"
+    },
+    {
+      "hash": "11741eb82f652451bbc74242fcb9b62389107c4c",
+      "subject": "Record follow-up TODO implementation and acceptance evidence"
+    },
+    {
+      "hash": "c0d92ac0b99535f20a6257e1545c1e0597edd8f4",
+      "subject": "Preserve next steps when consolidating into a descendant"
+    },
+    {
+      "hash": "49d8fd6031535f4d42c8a9d7eb6a173ac79f9361",
+      "subject": "Carry follow-up TODO rows through their earlier row lane"
+    }
+  ]
+}

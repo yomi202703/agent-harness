@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261109-023838",
+  "premise": "`agent.py send --prompt-file` would deliver the failure-auto-resolve Spec review prompt to the ChatGPT app.",
+  "source": "session ran `agent.py send --prompt-file <scratchpad>/far-chatgpt/prompt.txt` (invocation f76b4d83d21d8d381caaf6e1af9f2aa8).",
+  "broke": "after 15 minutes the invocation was still `running` with one attempt in outcome `reserved`, click `no`, no issued id; it had started managed instances on ports 9336, 9337, 9338 and 9339, each showing composer true and picker \"思考量 中程度\".",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-09, actor=session cede492a, model=claude-opus-5-5; observed=2026-11-09; git=e416c1923; run=chatgpt-app agent.py send (invocation f76b4d83d21d8d381caaf6e1af9f2aa8)"
+}

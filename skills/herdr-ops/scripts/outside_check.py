@@ -137,6 +137,34 @@ def show(worktree, commit, path):
         return None
 
 
+def rows_at(worktree, commit, identity):
+    """The row's latest state record at commit, as a one-item list, or []."""
+    # A commit with no rows has no row to find, as a missing queue had none.
+    proc = subprocess.run(["git", "-C", str(worktree), "ls-tree", "-z", f"{commit}:docs/rows"],
+                          capture_output=True, check=False)
+    if proc.returncode:
+        return []
+    # In id order, the record's name: the newest record by the clock wins.
+    listed = sorted((e for e in proc.stdout.decode("utf-8", "replace").split("\0") if e),
+                    key=lambda e: e.split("\t", 1)[1])
+    oids = [e.split("\t", 1)[0].split()[2] for e in listed]
+    proc = subprocess.run(["git", "-C", str(worktree), "cat-file", "--batch"],
+                          input="".join(f"{o}\n" for o in oids).encode(), capture_output=True, check=False)
+    data, offset, latest = proc.stdout, 0, None
+    for _ in oids:
+        end = data.index(b"\n", offset)
+        size = int(data[offset:end].split()[2])
+        blob = data[end + 1:end + 1 + size]
+        offset = end + 2 + size
+        try:
+            record = json.loads(blob.decode("utf-8"))
+        except ValueError:
+            continue
+        if isinstance(record, dict) and record.get("id") == identity:
+            latest = {k: v for k, v in record.items() if k != "note"}
+    return [latest] if latest else []
+
+
 def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
     """Collect initial context; keep document boundaries for whole-file packing.
 
@@ -144,9 +172,7 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
     changed names and a short-context diff only; documents are named, not sent.
     `extra` sections close the shared header and count in every fit check.
     """
-    queue = show(worktree, commit, "docs/TODO.jsonl") or ""
-    rows = [json.loads(line) for line in queue.splitlines() if line.strip()]
-    matches = [r for r in rows if isinstance(r, dict) and r.get("id") == row]
+    matches = rows_at(worktree, commit, row)
     # An idea row has spec null; its authority is then the decision unit.
     authority_path = (matches[0]["spec"] if len(matches) == 1 and matches[0].get("spec")
                       else f"docs/decisions/units/{unit}.md")

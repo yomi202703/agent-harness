@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261104-015022",
+  "premise": "The assigned lane can commit the required lossless migration from markdown failure records to JSONL under the installed commit guard.",
+  "source": "start-brief-9c29ecda6f374893b8aaf3fcbf83954b.txt, instruction to commit the implementation before publishing its report",
+  "broke": "git commit -m 'Store failure records as JSONL with verified protection trials' exited nonzero with repo-policy: docs/failures/f-ah-20261005-012844.md: committed failure records cannot be changed.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-04; actor=codex; model=gpt-6; kind=observed; observed=2026-11-04; git=883f4cff7@lane-223933-1; run=223933-1/round-1/9c29ecda6f374893b8aaf3fcbf83954b"
+}

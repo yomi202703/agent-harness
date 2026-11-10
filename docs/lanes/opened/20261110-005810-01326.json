@@ -1,0 +1,10 @@
+{
+  "base_commit": "a5a3ec623858cfba2af75c9fce244dae6330870f",
+  "contract": "contracts/030831-1.toml",
+  "contract_sha256": "05841235c066305fba85b0a89622201f84e4a305c36816288687e4d99bbd0b97",
+  "lane": "030831-1",
+  "opened_at": "2026-10-24T06:02:41Z",
+  "row_id": "t-ah-20261020-030831",
+  "spec": "docs/specs/controller-placeholder-and-answers.md",
+  "worktree": "~/harness/lane-030831-1"
+}

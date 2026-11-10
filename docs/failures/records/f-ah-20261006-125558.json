@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261006-125558",
+  "premise": "The index of the main worktree holds nothing of another session's when this session commits, because `git diff --cached --name-only` is read before every `git add` and the commit is deferred when it names a path this session did not stage.",
+  "source": "the grill-run mock's working practice since audit round 9 (plan log, \"the lane's open line reached main inside another session's registry commit\"), an expectation written in no rule; the farm's registry file harness/farm/lanes.jsonl is shared by every lane of every session",
+  "broke": "at 12:54 JST the main session ran the cached-diff check, `git add` of its two files and `git commit` in one shell command and read the check's output after the commit; the index held another session's staged deletion of the seats-redesign-2 closed line, and commit 89ebf921 carries it (`harness/farm/lanes.jsonl | 1 -`); the line was staged back from the working tree and restored by e8928564.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-06; actor=Claude Fable 5.1 as the main session running the grill-run mock, the one who committed; model=claude-fable-5-1; kind=process; observed=2026-10-06; git=e8928564; run=grill-run plan amendment commit 89ebf921"
+}

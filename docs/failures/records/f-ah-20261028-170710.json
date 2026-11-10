@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261028-170710",
+  "premise": "The Acceptance of docs/specs/inv-pr-landing6.md, written as one line joining three commands with &&, would pass todo_v3.py admit.",
+  "source": "Main session's plan after the owner's word GO to put the Acceptance on one line.",
+  "broke": "todo_v3.py admit answered 'ERROR: Acceptance: Acceptance cannot chain, pipe, redirect or background commands'.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-28; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-28; git=c1907d2e; run=todo_v3.py admit --spec docs/specs/inv-pr-landing6.md"
+}

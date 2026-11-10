@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:05+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "on 2026-10-26 exec-guard refused the command (git clone of ~/harness/fixall into /tmp/e2e-160326, git fetch of lane/160326-1, git merge FETCH_HEAD) as [farm-bare-merge]: an integration into main/master without the contract gate; the session did not retry.",
+    "decision": "UNKNOWN",
+    "premise": "the session may merge a lane branch into the fix branch inside a throwaway clone under /tmp to run that lane's acceptance on the combined tree.",
+    "provenance": "date=2026-10-26; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-26; git=f3573c70; run=fix/all-failures e2e 160326",
+    "source": "the session's own final e2e plan for the fix-all order (merge lane/160326-1 with fix/all-failures and run its acceptance)."
+  },
+  "id": "f-ah-20261026-021552",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "672fe924a8fe92e6f020deac845464de2cf9a79236a6a6aedbe065b2c8dce470",
+  "state": "collected"
+}

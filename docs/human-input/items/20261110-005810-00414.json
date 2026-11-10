@@ -1,0 +1,15 @@
+{
+  "id": "84755dfde02f0dc32768",
+  "type": "ESCALATION",
+  "recipient": "owner",
+  "rows": [
+    "t-ah-20261025-160326"
+  ],
+  "lane": "160326-1",
+  "decision": "{'code': None, 'target': 'wB1:p18Q', 'failure_event': 'WORKER_BLOCKED', 'recoverable': True}",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "blocked",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/160326-1/round-10.json"
+  }
+}

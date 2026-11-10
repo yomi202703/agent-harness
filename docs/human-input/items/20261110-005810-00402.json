@@ -1,0 +1,15 @@
+{
+  "id": "767ebb5aa9e1b4581c92",
+  "type": "ESCALATION",
+  "recipient": "owner",
+  "rows": [
+    "t-ah-20261024-034149"
+  ],
+  "lane": "034149-1",
+  "decision": "needs-decision: [key=acceptance-guard-scope] Implementation committed as 4425c730; closure guard passes all four cases, evidence validates, worktree clean. Exact Acceptance was interrupted after 270s with 36 passed because unchanged test_controller_answers_resume_the_same_round_and_reach_the_worker loops: its mocked landing leaves state=running. Baseline reproduces with pre-change _common.py (scratch/baseline-loop.txt). A disposable candidate makes the mocked landing set state=landing, matching Controller.landing; all six existing cases then pass (scratch/candidate-guard-fix.patch and scratch/candidate-guard-fix.txt). The Spec names only the closure guard for permanent test edits. May I apply this existing-guard fixture repair and update its existing EVIDENCE line to unblock Acceptance, without changing production controller code?",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/034149-1/round-1.json"
+  }
+}

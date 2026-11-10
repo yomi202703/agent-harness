@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261013-023010",
+  "status": "done",
+  "body": "chatgpt-app: a send is never blocked by, and never writes to, the shared new-chat draft (skills/chatgpt-app/reference/ui-contract.md, 'The new chat's composer and the shared draft'). Today every ChatGPT process reads one persisted draft atom under CODEX_HOME, so one leftover draft (the owner's, or a prompt a refused or killed send left) refuses every send machine-wide, and a send's prompt can become the owner's draft or another instance's. Give each managed instance its own drafts (a per-instance CODEX_HOME, or whatever the measurement finds) while it stays signed in, and the owner's app and draft untouched; a send's leftover prompt never reaches another instance or the owner. Also measure the reply's markdown conversion against the app's own rendering. The owner asked for this first (2026-10-13: 「優先的に対応してほしい」).",
+  "p": 1,
+  "decision": "d-ah-20261010-155932",
+  "acceptance": "python3 -m pytest -q skills/chatgpt-app/scripts/tests",
+  "owned_paths": [
+    "skills/chatgpt-app/**"
+  ],
+  "origin": "t-ah-20261010-155942",
+  "checked": "2026-10-13"
+}

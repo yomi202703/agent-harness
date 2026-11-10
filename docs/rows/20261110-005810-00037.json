@@ -1,0 +1,17 @@
+{
+  "id": "t-ah-20261014-183718",
+  "status": "done",
+  "p": 1,
+  "decision": "d-ah-20261014-183707",
+  "owned_paths": [
+    "skills/chatgpt-app/scripts/ask.py",
+    "skills/chatgpt-app/scripts/tests/test_ask.py"
+  ],
+  "body": "chatgpt-app: a failed --show after a successful send never loses the issued id (d-ah-20261014-183707). In _send_input, the show step catches every failure, SystemExit from wait_signed_in included; the send still prints the id on stdout and exits 0, and stderr carries the show error and a NEXT line naming `ask.py show <id>`. Add a test in test_ask.py whose name contains show_failure: with show forced to sys.exit(1) and to raise, the id is printed and the exit is 0; it fails on the code before the fix. Done when that test and the rest of test_ask.py pass.",
+  "acceptance": "python3 -m pytest -q skills/chatgpt-app/scripts/tests/test_ask.py",
+  "quote": {
+    "file": "docs/decisions/units/d-ah-20261014-183707.md",
+    "text": "The show step can never cost the caller the issued id."
+  },
+  "checked": "2026-10-14"
+}

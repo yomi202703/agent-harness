@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261104-153316",
+  "premise": "Placing plain temporary test fixtures in the required in-repository scratch directory preserves the Git discovery behavior they have under the system temporary directory.",
+  "source": "The failures-json acceptance invocation with TMPDIR set to this attempt's scratch directory",
+  "broke": "scripts/check.py reached the herdr suite and seven fixture cases failed because .agent-harness.json was sought in plain temporary fixture directories after Git discovered the enclosing repository; those seven cases passed with a Git discovery ceiling at scratch.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-04; actor=codex; model=gpt-6; kind=observed; observed=2026-11-04; git=883f4cff7@lane-223933-1; run=223933-1/round-1/63263fa7be3542c69fe90401f5e948f6"
+}

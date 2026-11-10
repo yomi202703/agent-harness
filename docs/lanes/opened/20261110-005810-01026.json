@@ -1,0 +1,8 @@
+{
+  "base_commit": "020846fe8fef1a402c6a0390fbdef6b481a53647",
+  "contract": "contracts/deadcode-harness-1.toml",
+  "contract_sha256": "03f86426d0572b8077efca6e68895171def9e721be59a8d5081d09da1d93da72",
+  "lane": "deadcode-harness-1",
+  "opened_at": "2026-10-06T07:28:41Z",
+  "worktree": "~/harness/lane-deadcode-harness-1"
+}

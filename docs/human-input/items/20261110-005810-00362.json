@@ -1,0 +1,15 @@
+{
+  "id": "e8a675acb7fffce00df5",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261015-213020"
+  ],
+  "lane": "213020-1",
+  "decision": "needs-decision: [key=outside-owned-per-skill-rows] Inventory committed as aed9e3bd. Can the controller create the eight per-skill lane rows required by Source text and derive corrected ownership for leak-check/leak_scan.sh, leak_scan.py and any necessary deadcode/reference/protocol.md rewrite? TODO/decision writes are controller-owned; final acceptance remains unsatisfied.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/213020-1/round-1.json"
+  }
+}

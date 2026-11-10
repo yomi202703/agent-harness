@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:35+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "spec.approves(\"landingOK\", \"221822-1\") returns False (the word is not in APPROVALS once unsplit), so integrate.py committed_landing would refuse it, and the answered item cannot be changed (\"answered input is retained\").",
+    "decision": "UNKNOWN",
+    "premise": "Recording the owner's words \"landingOK\" on LANDING f44980eeed2191c7a2ac approves landing lane 221822-1.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-05; kind=tool; observed=python3 -c spec.approves('landingOK','221822-1') -> False; git=HEAD",
+    "source": "claude-session, passing the owner's reply to todo_v3.py resolve-input without checking harness/farm/spec.py approves()"
+  },
+  "id": "f-ah-20261105-142423",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "ddabe39f008c3dee3aa2ed55cb30f5ca86b7608ecf57edb7a28f9d756a986693",
+  "state": "collected"
+}

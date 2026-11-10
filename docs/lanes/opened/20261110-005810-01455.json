@@ -1,0 +1,10 @@
+{
+  "base_commit": "f217e6e9e617ed170fdbba4f15b607a5da3e7faa",
+  "contract": "contracts/161110-1.toml",
+  "contract_sha256": "aaa848ffe9739f0ef3543f5b5b349669727244c571fe961718f8a88256f75b35",
+  "lane": "161110-1",
+  "opened_at": "2026-11-08T18:21:44Z",
+  "row_id": "t-ah-20261029-161110",
+  "spec": "docs/specs/failure-auto-resolve.md",
+  "worktree": "~/harness/lane-161110-1"
+}

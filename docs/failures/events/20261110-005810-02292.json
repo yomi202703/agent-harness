@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:03+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "brief refused twice with \"investigation refused: Unterminated string starting at: line 1 column 253 (char 252)\"; check_owner_words splits the transcript with str.splitlines, and 5 of the transcript's 104915 JSONL records fail to parse once split that way, while iterating the file by newline parses every record.",
+    "decision": "d-ah-20261021-161654",
+    "premise": "scripts/investigate.py brief accepts the current session transcript after the owner typed /investigate in it.",
+    "provenance": "date=2026-10-25; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-25; git=f75cd43d; run=scripts/investigate.py brief --name inventory-investigate",
+    "source": "skills/investigate/SKILL.md step 2; owner command /investigate 2026-10-25 in session cede492a."
+  },
+  "id": "f-ah-20261025-181815",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "490aa4ae01293966a14ac130962717dd5857de230168ef2121d7586225847915",
+  "state": "collected"
+}

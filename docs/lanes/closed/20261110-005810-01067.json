@@ -1,0 +1,34 @@
+{
+  "lane": "unit-d-ah-20261008-003241",
+  "closed_at": "2026-10-07T17:00:10Z",
+  "abandoned": [
+    {
+      "hash": "efa72687ebbd24c77f2cd5fadc196e84fbf3dd54",
+      "subject": "Add grill-run finding from seat:composition"
+    },
+    {
+      "hash": "ab90a237b17d64095e7f867b7efc51148dcbdadb",
+      "subject": "Add grill-run finding from seat:contract"
+    },
+    {
+      "hash": "2e220af715389fae6a0ae1552dc390c32850d8c2",
+      "subject": "Add grill-run finding from seat:verifier"
+    },
+    {
+      "hash": "592662e1189937f87954d5e1b97b23b2c4567f64",
+      "subject": "Add grill-run finding from seat:subject"
+    },
+    {
+      "hash": "d51904ff3fc05e87f293201f98a80beb7dc1b98a",
+      "subject": "Complete reviewed grill-run row t-ah-20261008-003543"
+    },
+    {
+      "hash": "95259e7f1284f5e9b8b2c6bc53550b040c8c1c7e",
+      "subject": "Fix leak scanner temporary files to honor TMPDIR"
+    },
+    {
+      "hash": "e40a49773888980b3b67e5c1553a82565287b0db",
+      "subject": "Admit d-ah-20261008-003241: explicit TMPDIR templates for leak_scan.sh mktemp"
+    }
+  ]
+}

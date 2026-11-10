@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261110-151706",
+  "premise": "after PR #71 merged, fix_pr.py clean idea-carry would still clean a branch started without an idea row.",
+  "source": "owner's run of fix_pr.py clean idea-carry, 2026-11-10",
+  "broke": "clean stopped with 'git config branch.fix/idea-carry.idea-row exited 1', leaving the worktree and both branches.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-10, actor=main session, model=claude-opus-5-5; observed=2026-11-10; git=431a4a1aa"
+}

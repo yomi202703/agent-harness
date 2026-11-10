@@ -1,0 +1,26 @@
+{
+  "failure": "f-ah-20261005-012844",
+  "status": "enforced",
+  "check": "skills/codex-ops/scripts/tests/test_resume_cwd.py",
+  "tried": {
+    "kind": "fix",
+    "command": [
+      "python3",
+      "-m",
+      "pytest",
+      "-q",
+      "-s",
+      "skills/codex-ops/scripts/tests/test_resume_cwd.py::test_resume_starts_process_in_caller_cwd"
+    ],
+    "commit": "51a48f3fcbc1394788d328a52efdda65a24991a1",
+    "before": "421b1c03eab6c8a70eba5270b7fe9e830b164267"
+  },
+  "prevented": {
+    "exit_code": 0,
+    "output": "protected f-ah-20261005-012844: read docs/failures/failures.jsonl id f-ah-20261005-012844 for the reason\n.\n1 passed in 0.43s\n",
+    "before": {
+      "exit_code": 1,
+      "output": "F\n=================================== FAILURES ===================================\n___________________ test_resume_starts_process_in_caller_cwd ___________________\n\ntmp_path = PosixPath('/private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/pytest-of-ivymee/pytest-10430/test_resume_starts_process_in_0')\nmonkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x107111480>\n\n    def test_resume_starts_process_in_caller_cwd(tmp_path, monkeypatch):\n        opened = tmp_path / \"opened\"\n        elsewhere = tmp_path / \"elsewhere\"\n        opened.mkdir()\n        elsewhere.mkdir()\n        monkeypatch.chdir(elsewhere)\n        monkeypatch.setattr(client, \"check_version\", lambda *a, **k: \"test\", raising=False)\n        seen = {}\n    \n        def runner(argv, *, cwd, env, timeout, input):\n            seen[\"cwd\"] = cwd\n            answer = argv[argv.index(\"-o\") + 1]\n            Path(answer).write_text(\"ok\", encoding=\"utf-8\")\n            events = [{\"type\": \"thread.started\", \"thread_id\": \"t-1\"},\n                      {\"type\": \"turn.completed\", \"usage\": {}}]\n            return 0, \"\\n\".join(json.dumps(e) for e in events) + \"\\n\", \"\"\n    \n>       run = client.run_exec(\"say ok\", access=client.WORKSPACE_WRITE, cwd=opened,\n              ^^^^^^^^^^^^^^^\n                              resume=\"t-1\", runner=runner)\nE       AttributeError: module 'client' has no attribute 'run_exec'\n\n/private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/failure-trial-qyolbvll/checkout/skills/codex-ops/scripts/tests/test_resume_cwd.py:37: AttributeError\n=========================== short test summary info ============================\nFAILED skills/codex-ops/scripts/tests/test_resume_cwd.py::test_resume_starts_process_in_caller_cwd\n1 failed in 0.66s\n"
+    }
+  }
+}

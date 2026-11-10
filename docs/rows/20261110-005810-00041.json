@@ -1,0 +1,30 @@
+{
+  "id": "t-ah-20261007-011744",
+  "body": "docs: move every agent-harness docs/ path that check_repo_shape.py reports (31 on 2026-10-07: HARNESS.md, traces.md, absorbed-agency-agents.md, prior-art-rika-chan.md, archive/, superpowers/, views/, the dated prose decisions under decisions/) to the place d-ah-20261007-011723 gives its kind, by git mv, with decisions/README.md as the freeze pointer and references updated outside units, relations and failure records.",
+  "p": 1,
+  "decision": "d-ah-20261007-011723",
+  "acceptance": "python3 scripts/check_repo_shape.py --root .",
+  "status": "done",
+  "owned_paths": [
+    "docs/HARNESS.md",
+    "docs/traces.md",
+    "docs/absorbed-agency-agents.md",
+    "docs/prior-art-rika-chan.md",
+    "docs/archive/**",
+    "docs/superpowers/**",
+    "docs/views/**",
+    "docs/decisions/*.md",
+    "_dev/archive/**",
+    "_dev/plan/**",
+    ".gitignore",
+    "README.md",
+    "harness/design-guard/rule-suppress.toml",
+    "harness/global/reference/HARNESS.md",
+    "harness/global/reference/traces.md",
+    "harness/global/reference/absorbed-agency-agents.md",
+    "harness/global/reference/governance-decisions.md",
+    "scripts/check_superseded_citations.py",
+    "WINDOWS.md",
+    "scripts/harnessctl.py"
+  ]
+}

@@ -5,9 +5,12 @@ Usage: python3 scripts/try_failure.py <id>
 Runs from the repository being proved. Historical trials run in disposable,
 clean clones; the current tree is never substituted for either commit.
 
-One trial proves the id's whole same-failure group (docs/failures/
-relations.jsonl): on success every record of the group becomes enforced with
-the same check, tried and prevented. A stop trial also replays tried.input at
+One trial proves the id's whole same-failure group (the links under
+docs/failures/links/): on success every record of the group becomes enforced
+with the same check, tried and prevented, each by a new status record under
+docs/failures/status/ (docs/specs/local-main-pr-only.md item 2); the record
+it tries is the failure at its current status. A repository that keeps
+failures.jsonl instead has its lines rewritten under the failure lock. A stop trial also replays tried.input at
 tried.before through the Claude Code hooks that commit's
 harness/config/hooks.toml declares for the input's event and tool; it is
 refused unless every one of them lets the operation through.
@@ -207,6 +210,32 @@ def run_trial(root: Path, record: dict, proof: str | None = None) -> dict:
     return result
 
 
+def store_trial(root: Path, directory: Path, identity: str) -> int:
+    """Try one failure of the one-file-per-record store and write a status
+    record for every member of its group; nothing is rewritten."""
+    try:
+        records, links, _, issues = form.read_store(form.worktree_files(directory))
+        if issues:
+            raise ValueError("; ".join(i.format() for i in issues))
+        matches = [r for r in records if r.get("id") == identity]
+        if len(matches) != 1:
+            raise ValueError("trial requires exactly one matching record")
+        record = matches[0]
+        proof = run_trial(root, record)
+        group = form.groups([r["id"] for r in records], links)[identity]
+        # Finished 8: the one trial resolves every record of the group.
+        for member in sorted(group):
+            form.write_store(directory, form.STATUS_DIR, dict(
+                failure=member, status="enforced", check=record["check"], tried=record["tried"],
+                prevented=proof))
+    except (OSError, ValueError) as exc:
+        print(f"failure trial refused: {exc}", file=sys.stderr)
+        return 1
+    members = sorted(group - {identity})
+    print(f"failure trial recorded for {identity}" + (f" and its group {', '.join(members)}" if members else ""))
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("id")
@@ -216,6 +245,8 @@ def main(argv=None) -> int:
         parser.error("run inside the repository whose failure is being tried")
     directory = root / "docs/failures"
     path = directory / form.JSON_NAME
+    if form.record_store(directory):
+        return store_trial(root, directory, args.id)
     try:
         # Hold through the trial, read and replacement so a concurrent filer
         # cannot be lost between our snapshot and rename.

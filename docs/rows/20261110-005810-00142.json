@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261103-221822",
+  "spec": "docs/specs/chatgpt-issue-wait.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 3635d85f672fab2b0557867889cc9fcb5833bac5 t-ah-20261103-221822 DONE: Landed PR #3 for 221822-1 at 8f7f01c8eddf8bfec96a55cec52fba3b9a62770e",
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

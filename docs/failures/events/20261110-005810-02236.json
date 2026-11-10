@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:47+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The worker found no such sentence in the current skills/codex-ops/SKILL.md (32 lines); `grep per-tool` over skills/codex-ops finds nothing. The session cited a file version it had not re-read.",
+    "decision": "d-ah-20261021-161654",
+    "premise": "skills/codex-ops/SKILL.md states that Codex has no per-tool allow or deny list.",
+    "provenance": "date=2026-10-21; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-21; git=3d71650d; run=brief _dev/explore/worker-tools/task.md",
+    "source": "the session's brief for the worker-tools Spec, quoting the codex-ops skill text loaded earlier in the session"
+  },
+  "id": "f-ah-20261021-163826",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "bd6a8627e542766eb4b4bc3e24bfb5f760fb58fe6ca4af1310a3c9bbb66c1a80",
+  "state": "collected"
+}

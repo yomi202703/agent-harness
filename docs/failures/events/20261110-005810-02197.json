@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:36+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "Five isolated tests in /tmp/harness-global-hooks-red.log failed: rollback left core.hooksPath set, a failed Git write left both child installations active, a foreign hook change did not block rollback, incomplete-group recovery left the hook configured, and rollback did not restore the original Git configuration selection.",
+    "decision": "UNKNOWN",
+    "premise": "Each installation mutation is journaled before it happens and is restored by the returned group rollback.",
+    "provenance": "date=2026-10-07; actor=codex; model=UNKNOWN; kind=runtime-observation; observed=2026-10-07; git=2a0a9264; run=global-hooks-rollback-20261007",
+    "source": "README.md, installation transaction contract; scripts/harnessctl.py, HarnessManager.install"
+  },
+  "id": "f-ah-20261007-195812",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "c42f8e87c7baf1e102dc55cbdb326b6aa032be1efea8f9fb0776e49252be5d43",
+  "state": "collected"
+}

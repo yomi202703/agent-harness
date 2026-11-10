@@ -1,0 +1,10 @@
+{
+  "at": "2026-10-05T11:23:59+09:00",
+  "became": "check=harness/hooks/git_gate.py",
+  "denylist": "90364e818f95",
+  "id": "f-ah-20261005-112323",
+  "repo": "~/harness/agent-harness",
+  "scanner": "0da1ac89",
+  "sha256": "756fc6ada2d0d0b2770c457d86ee9942bab7174437da57047ee1ea6e24b8f916",
+  "state": "reviewed"
+}

@@ -1,0 +1,22 @@
+{
+  "lane": "043104-1",
+  "closed_at": "2026-10-27T18:02:31Z",
+  "abandoned": [
+    {
+      "hash": "c485212bd5701bd7822d7fa21795f76e444bb2b1",
+      "subject": "Revert the lane-side Acceptance edit; Acceptance changes land on main"
+    },
+    {
+      "hash": "8e6feddcf92d9c52a6133473a011810fec694daa",
+      "subject": "Keep the Acceptance check from matching its own command line"
+    },
+    {
+      "hash": "64c5d9bfcd1fbb7d80b57cc4625605d91ae02325",
+      "subject": "Align SKILL.md with managed launches omitting --headless=new"
+    },
+    {
+      "hash": "43e57c93f1f0c6f3dbf24e7620ef79f029b62a59",
+      "subject": "Keep managed ChatGPT windows under AeroSpace when headless is requested"
+    }
+  ]
+}

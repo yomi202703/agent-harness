@@ -1,0 +1,15 @@
+{
+  "id": "4d386b705d1abca386a4",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261024-192330"
+  ],
+  "lane": "",
+  "decision": "missing-path",
+  "evidence": {
+    "spec": "docs/specs/human-input-notify.md",
+    "acceptance": "python3 -c 'import json,shutil,subprocess as s,sys,tempfile,pathlib as p;t=p.Path(tempfile.mkdtemp());r=t/\"r\";o=t/\"o\";o.mkdir();k=\"harness/hooks/human_input_stale.py\";[((r/f).parent.mkdir(parents=True,exist_ok=True),shutil.copy(f,r/f)) for f in (k,\"scripts/todo_v3.py\")];w=\"t-ah-20990101-000000\";d=\"t-ah-20990101-000001\";(r/\"docs\").mkdir();(r/\"docs/TODO.jsonl\").write_text(\"\".join(json.dumps(dict(id=n,spec=\"docs/specs/\"+n+\".md\",status=z,p=1,depends_on=[]))+\"\\n\" for n,z in ((w,\"open\"),(d,\"done\"))));i=r/\"docs/human-input.jsonl\";i.write_text(\"\");g=lambda *a:s.run([\"git\",\"-C\",str(r),\"-c\",\"user.name=x\",\"-c\",\"user.email=x@example.invalid\",*a],check=True,capture_output=True);g(\"init\",\"-b\",\"main\");g(\"add\",\"-A\");g(\"commit\",\"-m\",\"x\");a=\"a\"*19;L=[];q=lambda *v:(L.extend(v),i.write_text(\"\".join(json.dumps(dict(id=a+n,type=y,recipient=c,status=z,rows=[x],decision=\"x\"))+\"\\n\" for n,y,c,z,x in L)));R=lambda:s.run([sys.executable,str(r/k)],input=json.dumps(dict(hook_event_name=\"UserPromptSubmit\",cwd=str(o))),capture_output=True,text=True,cwd=o).stdout;S=r/\".git/human-input-shown.json\";q((\"1\",\"LANDING\",\"owner\",\"pending\",w),(\"2\",\"ESCALATION\",\"session\",\"pending\",w),(\"3\",\"LANDING\",\"owner\",\"answered\",w),(\"s\",\"LANDING\",\"owner\",\"pending\",d));x=R();assert all(a+n in x for n in \"12s\") and a+\"3\" not in x,x;x=R();assert a+\"1\" not in x and a+\"2\" not in x and a+\"s\" in x,x;q((\"4\",\"ESCALATION\",\"owner\",\"pending\",w));x=R();assert a+\"4\" in x and a+\"1\" not in x,x;S.write_text(\"{\");q((\"5\",\"ESCALATION\",\"session\",\"pending\",w));x=R();assert a+\"5\" in x,x;S.unlink();q((\"6\",\"ESCALATION\",\"owner\",\"pending\",w));x=R();assert a+\"6\" in x,x'",
+    "missing": "r/"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261018-042229",
+  "spec": "docs/specs/chatgpt-app-after-reply-last.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 49167e0dc42b34c543b7954b39251141e3071ccb t-ah-20261018-042229 DONE: Owner: 本体に入れる."
+}

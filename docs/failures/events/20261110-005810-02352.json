@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:18+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "It timed out after 1199 s in the check stage with exit 5 and no id; the attempt on port 9337, window 03F9362F, ended click_unknown while lane 035535-2's worker was running live ask.py sends and its own reaper on the same managed instances.",
+    "decision": "UNKNOWN",
+    "premise": "A second agent.py send of the same Spec review would issue a conversation id.",
+    "provenance": "date=2026-10-28; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-28; git=93fcc357; run=invocation 2125dad2e1791bc08c4d9aa1da2df07b",
+    "source": "invocation 2125dad2e1791bc08c4d9aa1da2df07b, sent after f-ah-20261028-043023."
+  },
+  "id": "f-ah-20261028-045112",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "bebccf9d843e0ec7e8564904305cbe117da782615c47b87f3bb6c6c120621c74",
+  "state": "collected"
+}

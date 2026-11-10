@@ -1,0 +1,14 @@
+{
+  "rows": [
+    "t-ah-20261018-021244"
+  ],
+  "type": "LANDING",
+  "recipient": "owner",
+  "decision": "Land lane chatgpt-reply-last at 75482800110aaae256aac32eae98a0dd2534f07c on main.",
+  "recommendation": "Land so chatgpt-app can send the pending reply. Acceptance passes (65 passed, 3 skipped); integrate --check-only passes as stale-ready. Real-app e2e not yet run; round 2 commits after 07853b80 are unreviewed; outside-check findings 1:1-1:6 move to a new row.",
+  "evidence": [
+    "75482800110aaae256aac32eae98a0dd2534f07c",
+    "receipt _dev/farm/receipts/chatgpt-reply-last/spec-acceptance.json"
+  ],
+  "id": "2c3ffb4fd81bbe37c698"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261015-213020",
+  "spec": "docs/specs/t-ah-20261015-213020.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation ee11be8ba1da6f229374854e450345a93c0d0a92 t-ah-20261015-213020 DONE: Landed on owner word 取り込み"
+}

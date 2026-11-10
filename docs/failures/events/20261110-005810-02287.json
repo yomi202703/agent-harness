@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:02+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "exec-guard blocked the command with [farm-bare-merge] (\"integrates into main/master in a main checkout without the contract gate\"); the same merge run from a script file earlier in the session was not blocked.",
+    "decision": "d-ah-20261021-161654",
+    "premise": "A git merge run inside a disposable clone under the session scratchpad is not an integration into main and passes exec-guard.",
+    "provenance": "date=2026-10-25; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-25; git=4272b1d1; run=scratchpad mergefix",
+    "source": "session check of the merge-receipt fix, 2026-10-25, clone <scratchpad>/mergefix/r1."
+  },
+  "id": "f-ah-20261025-173445",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "c3b2bce8ad6fb2fe32b7514caa89ceea2f700390498fe5fb3adfd33a81569786",
+  "state": "collected"
+}

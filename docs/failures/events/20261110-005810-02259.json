@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:53+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The controller already starts every ready row with no cap (controller.py:290-317; 4 lanes were open together on 2026-10-19), and row t-ah-20261021-154916 (overlap-lanes) is the admitted route; only one lane runs because 24 of 27 open rows overlap lane 034625-2 (_dev/explore/lane-parallel/report.md).",
+    "decision": "d-ah-20261021-161654",
+    "premise": "No TODO row covers lane parallelism, and the farm runs lanes one at a time, as the session told the owner on 2026-10-23.",
+    "provenance": "date=2026-10-23; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-23; git=01b526cf; run=_dev/explore/lane-parallel",
+    "source": "session reply to the owner 「いつになったら並列化対応するんだい？」, based only on a grep of docs/TODO.jsonl for parallel/並列/concurren."
+  },
+  "id": "f-ah-20261023-045002",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "b49a1d4839f4104d5c2674d45c663699db1c92a55561b5030958b8198caf471a",
+  "state": "collected"
+}

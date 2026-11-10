@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261109-010206",
+  "premise": "The owner's `/adopt main-sync` typed in this turn was readable from the session transcript when admit ran.",
+  "source": "owner typed `/adopt main-sync`; session ran `todo_v3.py admit --investigation main-sync --transcript <session transcript>`.",
+  "broke": "admit refused: \"no human /adopt command names 'main-sync'; the owner types: /adopt main-sync\".",
+  "decision": "d-ah-20261105-124214",
+  "provenance": "date=2026-11-09, actor=session cede492a, model=claude-opus-5-5; observed=2026-11-09; git=34e492bcb; run=todo_v3.py admit --investigation main-sync"
+}

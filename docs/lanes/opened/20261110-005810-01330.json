@@ -1,0 +1,10 @@
+{
+  "base_commit": "7ec189bb40ed7f21a6028a63ab848ce8d48a11a0",
+  "contract": "contracts/154916-1.toml",
+  "contract_sha256": "941875a36004c7ea6d2b180e5d2950cbd0381e32bb138d59018f9892ff562466",
+  "lane": "154916-1",
+  "opened_at": "2026-10-24T08:43:56Z",
+  "row_id": "t-ah-20261021-154916",
+  "spec": "docs/specs/overlap-lanes.md",
+  "worktree": "~/harness/lane-154916-1"
+}

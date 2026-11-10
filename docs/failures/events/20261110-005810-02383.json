@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:30+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "Invocation e6c67ab63a7cff995b7bbe81cbd6df82 (port 9338) logged stages through `register 1.7 s`, the attempt outcome `click_unknown`, composer `uncertain`, issued_id null; about 19 minutes later the state was still `running` with no issued id while the owner said the answer was already complete in the app, so the session had no id to fetch.",
+    "decision": "UNKNOWN",
+    "premise": "agent.py send records the issued conversation id once ChatGPT has the sent message, so the caller learns of the settled answer through `agent.py invocation` and reads it with `fetch`.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-03; kind=tool; observed=2026-11-03; git=04950ec6b",
+    "source": "the chatgpt-app skill text and `agent.py --help` (\"Once issued_id appears, fetch that id\"), relied on by a TDF session on 2026-11-03 for a spec review sent with --effort max."
+  },
+  "id": "f-ah-20261103-213649",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "0bde667f05ba1a51ca61856246d5fee74feb0555d1e92950c576fe455eae2a68",
+  "state": "collected"
+}

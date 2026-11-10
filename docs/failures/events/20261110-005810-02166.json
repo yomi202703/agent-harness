@@ -1,0 +1,16 @@
+{
+  "at": "2026-10-05T12:13:34+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "Editing herdr-ops/SKILL.md on 2026-10-05 reported 12 violations, none from the edit: S1 (frontmatter carries hooks) contradicts d-ah-20261003-095547, which put the deny_delegation hook in that frontmatter and which skillctl validate accepts as Claude Code's own key, and S5 (reference/ one level deep) contradicts the reference/ops/ one-section split of 7e77d441. The guard was red before the edit and stays red after it, so for this skill it decides nothing.",
+    "decision": "UNKNOWN",
+    "premise": "The shape gate that the shape-guard PostToolUse hook runs on every SKILL.md edit (`skills/rika-chan/reference/shape_gate.py`, rules S1 and S5) agrees with the skill shape this repository has settled, so a red shape-guard means the edit broke the shape.",
+    "provenance": "date=2026-10-05; actor=claude-fable-5-1; model=claude-fable-5-1; observed=2026-10-05; git=e59d7cfd",
+    "source": "harness/hooks/shape_guard.py and the rika-chan shape gate as installed on 2026-10-05; the skill shape decisions of 2026-10-03."
+  },
+  "id": "f-ah-20261005-121312",
+  "repo": "~/harness/agent-harness",
+  "scanner": "a8862fda",
+  "sha256": "5c86f1498066d77f9d46a3ebee81b3d463f4c41b1ab887e16181f0ea1a4b2385",
+  "state": "collected"
+}

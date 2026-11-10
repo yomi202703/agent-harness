@@ -1,0 +1,8 @@
+{
+  "base_commit": "a01b79dac869773433477a0cbb7f749c67353845",
+  "contract": "contracts/herdr-multiwait-1.toml",
+  "contract_sha256": "70ab02bf39ed818a93fe11a712f0c368a1312c951153953cf48850af65065a56",
+  "lane": "herdr-multiwait-1",
+  "opened_at": "2026-10-05T04:45:36Z",
+  "worktree": "~/.local/state/herdr-ops/worktrees/agent-harness/herdr-multiwait-1"
+}

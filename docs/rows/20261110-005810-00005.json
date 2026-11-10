@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261009-015746",
+  "status": "done",
+  "body": "Build the leak scanner change the admitted spec docs/specs/leak-scan-no-writes.json states for decision d-ah-20261009-015721: no runtime file writes by any process the scanner starts, no lazy fetch, and the owner's failure verdicts. The spec is the only task-specific contract; this row replaces t-ah-20261006-121211's TMPDIR relocation.",
+  "p": 1,
+  "decision": "d-ah-20261009-015721",
+  "owned_paths": [
+    "skills/leak-check/leak_scan.sh",
+    "skills/leak-check/leak_scan.py",
+    "skills/leak-check/tests/**"
+  ],
+  "acceptance": "python3 -c \"raise SystemExit(__import__('subprocess').call(['sh', 'skills/leak-check/tests/run_all.sh']))\""
+}

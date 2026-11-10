@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:02+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The second wait_any returned a stalled_suspect event for esc1024-b (status idle), not a result; report.md did not exist (only report.md.tmp, 10673 bytes) and the session ran cleanup.py, closing its tab wB1:t15V.",
+    "decision": "d-ah-20261021-161654",
+    "premise": "When the background waiter over two investigators exited, both had written their reports, so both tabs could be closed.",
+    "provenance": "date=2026-10-24; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-24; git=8bd83e9d; run=_dev/explore/esc-1024/b",
+    "source": "waiter task b7eh153sc output, _dev/explore/esc-1024/b, 2026-10-24."
+  },
+  "id": "f-ah-20261024-225024",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "a3123f331b0c85c0759e947d965181c2180ef7de6e41c4a026684eab1419e71b",
+  "state": "collected"
+}

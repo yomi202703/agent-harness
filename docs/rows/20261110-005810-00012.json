@@ -1,0 +1,14 @@
+{
+  "id": "t-ah-20260930-135337",
+  "body": "Add a dark mode to `harness/design-guard/check_contrast.py --palette` (d-ah-20260806-009). Trigger: the first surface that actually needs a dark ground.",
+  "p": 2,
+  "acceptance": "grep -q -- '--dark' harness/design-guard/check_contrast.py",
+  "status": "dropped",
+  "owned_paths": [
+    "harness/design-guard/check_contrast.py",
+    "tests/test_check_contrast.py"
+  ],
+  "checked": "2026-10-11",
+  "kept": "2026-10-11: trigger not met; no surface in the tree yet needs a dark ground, and the contrast check still has no --dark mode.",
+  "reason": "owner 2026-10-13: removed as a stale trigger-wait row; the trigger (a surface that needs a dark ground) stays as the retrigger of d-ah-20260806-009, and a new row is opened when it fires"
+}
