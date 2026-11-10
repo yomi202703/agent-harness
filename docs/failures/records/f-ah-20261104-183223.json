@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261104-183223",
+  "premise": "A row admitted while the controller is starting another row's lane gets its lane opened.",
+  "source": "Escalation a3998fb67d14a53b44fc (row t-ah-20261104-182021, lane 182021-1) and controller log run-20261104T092228.473478Z-63197.",
+  "broke": "open_lane.py refused 182021-1 because \"git update-ref ... refs/heads/main\" found refs/heads/main.lock already present; the admit commit of t-ah-20261104-182433 was updating main at the same moment. open_lane left nothing behind, but the lane state was closed and the start was escalated to the session.",
+  "decision": "UNKNOWN",
+  "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-04; kind=tool; observed=2026-11-04; git=cb109587e"
+}

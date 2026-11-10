@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261009-144319",
+  "status": "done",
+  "decision": "d-ah-20261009-144311",
+  "p": 3,
+  "owned_paths": [
+    "_dev/plan/**"
+  ],
+  "body": "Write a short design, for owner admission, of what about a spec's form and its admission review can be enforced by a command (for example the count of admission reviews per draft, the sections a spec may carry) and what stays prose, for d-ah-20261009-015116 and d-ah-20261009-015126. Evidence: f-ah-20261009-144252."
+}

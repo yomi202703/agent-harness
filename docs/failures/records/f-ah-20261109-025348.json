@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261109-025348",
+  "premise": "After lane 202951-1 merged main 9ac04135e, its next round would judge only the lane's own changes.",
+  "source": "lane commit eafea00a8 \"Merge main 9ac04135e into lane 202951-1\"; controller state for 202951-1 kept base e39de8481fcdd10b88993aa2d8541d9402f3b2b4.",
+  "broke": "round.py refused \"contracts/182507-1.toml: touches forbidden_paths\" (escalation b596a7831d1e9b8e367f); that file came from main, not the lane.",
+  "decision": "d-ah-20261021-154854",
+  "provenance": "date=2026-11-09, actor=session cede492a, model=claude-opus-5-5; observed=2026-11-09; git=8843f22c9; run=controller round 202951-1-c5"
+}

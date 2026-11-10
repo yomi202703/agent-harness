@@ -1,0 +1,10 @@
+{
+  "lane": "132553-2",
+  "closed_at": "2026-10-19T18:11:07Z",
+  "abandoned": [
+    {
+      "hash": "605dc4355d75bb9a3df21f18fda311c7d43d2c43",
+      "subject": "Keep unfinished worker edits before abandoning lane 132553-2"
+    }
+  ]
+}

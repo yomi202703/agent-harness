@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:40+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "On 2026-10-20 the session told the owner row t-ah-20261020-151422 would wait for 210908-1; the controller started lane 151422-1 at once. Contract 210908-1 owns only skills/herdr-ops/** and its spec, not controller.py.",
+    "decision": "UNKNOWN",
+    "premise": "A row whose Spec owns harness/farm/controller.py waits while lane 210908-1 is open, because that lane also changes controller.py.",
+    "provenance": "date=2026-10-20; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-20; git=f05b688c; run=controller landing 8f19adb7dd2815c851b3",
+    "source": "contracts/210908-1.toml (owned_paths) and scripts/todo_v3.py ready_rows/conflicts"
+  },
+  "id": "f-ah-20261020-152026",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "dbf3f00ed7787953c1f79f933dc169087aaeb79315b1a45d2bba11d37a79c60d",
+  "state": "collected"
+}

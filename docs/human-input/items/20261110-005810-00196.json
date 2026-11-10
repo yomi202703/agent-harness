@@ -1,0 +1,13 @@
+{
+  "rows": [
+    "t-ah-20261018-050948"
+  ],
+  "type": "LANDING",
+  "recipient": "owner",
+  "decision": "Land lane outside-split-1 at 2e3b4b9516fa",
+  "recommendation": "Approve landing: round 3 done with no open item and passing acceptance; round 2 already sent a 463 KB material through ChatGPT in parts.",
+  "evidence": [
+    "_dev/farm/rounds/outside-split-1; _dev/farm/receipts/outside-split-1/spec-acceptance.json"
+  ],
+  "id": "82ad5238503e5943a62d"
+}

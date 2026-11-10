@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261005-140331",
+  "body": "chatgpt-app: an unhandled `TimeoutError` traceback with no ERROR or NEXT line escaped `ask.py` from `cdp.http_json('/json/list')` (5 s urlopen) inside `claim` -> `chat_targets` (2026-10-05, while another session's run was using the same instance). A CDP endpoint that does not answer is a failure the script owns: catch it in http_json's callers, then either retry another instance or print ERROR and NEXT. Related observation from the same hour: window B3906074… served the rika session's run and minutes later another session's grill-run conversation, and `ask.py show --window` raised that other session's conversation in the viewer without refusing. A window claimed by another run's lock should not be showable by a caller who does not hold it.",
+  "p": 2,
+  "acceptance": "grep -q 'def test_claim_cdp_timeout' skills/chatgpt-app/scripts/tests/test_ask.py",
+  "status": "done",
+  "owned_paths": [
+    "skills/chatgpt-app/scripts/ask.py",
+    "skills/chatgpt-app/scripts/cdp.py",
+    "skills/chatgpt-app/scripts/tests/test_ask.py"
+  ]
+}

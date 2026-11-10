@@ -1,0 +1,10 @@
+{
+  "base_commit": "651115f027b51e0b8bba9750d1639bdc06c2eba7",
+  "contract": "contracts/gitgate-hookspath-1.toml",
+  "contract_sha256": "6ca9c51c8e0745577ac20a7cd0fc3f55bde8890f8ccb820051d8303eaadaec62",
+  "lane": "gitgate-hookspath-1",
+  "opened_at": "2026-10-18T12:09:23Z",
+  "row_id": "t-ah-20261018-045617",
+  "spec": "docs/specs/git-gate-hookspath-override.md",
+  "worktree": "~/harness/lane-gitgate-hookspath-1"
+}

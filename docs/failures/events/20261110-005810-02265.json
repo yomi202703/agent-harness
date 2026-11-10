@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:55+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "the event was kind \"blocked\" (WORKER_BLOCKED), not a result; the session ran cleanup.py and closed the worker tab before reading the event, and no report.md existed",
+    "decision": "d-ah-20261021-161654",
+    "premise": "the background wait_any for respec-a2 ended because the worker finished its report",
+    "provenance": "date=2026-10-23; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-23; git=cbd8e5eb; run=_dev/explore/respec-153821-154515/a2",
+    "source": "wait_any.py --created-file _dev/explore/respec-153821-154515/a2/created.json"
+  },
+  "id": "f-ah-20261023-133059",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "e981937b742dfa30da3f1b3669a602b6b5e9e7a4255c5d69154ecd61633c0a16",
+  "state": "collected"
+}

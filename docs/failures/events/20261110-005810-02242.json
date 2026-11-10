@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:49+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "wait_any.py returned kind blocked (failure_event WORKER_BLOCKED, recoverable true) for spec-admit-no-start-r7 before any report existed",
+    "decision": "d-ah-20261021-161654",
+    "premise": "the investigation worker spec-admit-no-start-r7 runs to its report without stopping",
+    "provenance": "date=2026-10-21; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-21; git=3999172a; run=_dev/explore/admit-no-start/rev7",
+    "source": "the session brief _dev/explore/admit-no-start/rev7/task.md delivered by herdr-ops deliver.py"
+  },
+  "id": "f-ah-20261021-201356",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "41337e7f3d0745f3523dc954e58bd905652834aa59e9938f8d354f10f0429dbf",
+  "state": "collected"
+}

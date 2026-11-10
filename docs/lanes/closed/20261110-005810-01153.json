@@ -1,0 +1,38 @@
+{
+  "lane": "explore-shape-2",
+  "closed_at": "2026-10-14T07:30:20Z",
+  "abandoned": [
+    {
+      "hash": "4e6bdb103f1ef02055b7d5a44204b15c3719139e",
+      "subject": "Make the repository setup command executable"
+    },
+    {
+      "hash": "0a67f12faea90a2674d66f4c9bf8c92246fd4ffe",
+      "subject": "Pin clone guard GREEN evidence to the fixing commit"
+    },
+    {
+      "hash": "bba0a6e38b56999d1d869705756810e77307e96d",
+      "subject": "Make unborn setup evidence portable and complete guard evidence"
+    },
+    {
+      "hash": "6181d9ee0babc226fabb3087b394a50855507ada",
+      "subject": "Bind test evidence from the assigned lane base"
+    },
+    {
+      "hash": "615b3dfde9b961a542639abc12f2206713e918b4",
+      "subject": "Record assertion RED and passing GREEN for shape setup guards"
+    },
+    {
+      "hash": "a6712154f94d37bf0dee74012e76ee903ecb0d12",
+      "subject": "Enforce the common ignore block and add idempotent repository setup"
+    },
+    {
+      "hash": "03828d3213f2d04e482d1f3bde579b2469fe9be8",
+      "subject": "tests/EVIDENCE.jsonl: bind from 5705a707; one verified line per test this lane adds"
+    },
+    {
+      "hash": "7a501cb2c1f2274af4a0d9837e7dbf2a58559a1c",
+      "subject": "Every drawn shape entry required; _dev/explore and tests/EVIDENCE.jsonl; check_test_evidence.py"
+    }
+  ]
+}

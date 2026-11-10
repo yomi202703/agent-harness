@@ -1,0 +1,10 @@
+{
+  "base_commit": "7a8386bab78d4ba4118f232c4e5d63b97977d128",
+  "contract": "contracts/173648-1.toml",
+  "contract_sha256": "62a939b55e61154ce3a747676ef0dfb699913921e4af3fe13035b8eda1c6794a",
+  "lane": "173648-1",
+  "opened_at": "2026-10-31T08:40:36Z",
+  "row_id": "t-ah-20261031-173648",
+  "spec": "docs/specs/outside-check-oversized-file.md",
+  "worktree": "~/harness/lane-173648-1"
+}

@@ -1,0 +1,8 @@
+{
+  "base_commit": "f3fb4ec18ce7bb5cb1c68124c3c5d6b7bbccf412",
+  "contract": "contracts/skill-policy-2.toml",
+  "contract_sha256": "b2cde0ac7fd3263c49035f6b8a8a4ab7901fb32c0853043e5e0fd5ec12205c97",
+  "lane": "skill-policy-2",
+  "opened_at": "2026-10-16T10:27:27Z",
+  "worktree": "~/harness/lane-skill-policy-2"
+}

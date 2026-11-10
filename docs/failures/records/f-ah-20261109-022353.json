@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261109-022353",
+  "premise": "Lane 011231-1 (main-sync) could reach landing once its round verdict was ok.",
+  "source": "controller ran round 1 of 011231-1 in _dev/farm/rounds/011231-1-c1; verdict ok.",
+  "broke": "landing check refused twice: \"lane is not ready at the checked head: ['(c) Spec binding/scope: Owned paths needs at least one bullet containing a backticked glob']\"; the row was left exhausted (escalation f4d23ce77e04f8e27e85).",
+  "decision": "d-ah-20261105-124214",
+  "provenance": "date=2026-11-09, actor=session cede492a, model=claude-opus-5-5; observed=2026-11-09; git=21ecde028; run=controller round 011231-1-c1/round-1"
+}

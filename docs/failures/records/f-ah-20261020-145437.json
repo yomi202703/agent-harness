@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261020-145437",
+  "premise": "In a Claude Code session transcript only entries the owner typed hold `<command-args>`.",
+  "source": "docs/specs/investigate-tool.md Scope item 2 before 69b7c1a0",
+  "broke": "A scan of this session's transcript found `<command-args>` inside `type: user` entries whose content is a tool_result list, and inside an entry marked `isCompactSummary`; owner-typed entries carry `origin.kind` human.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-20; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-20; git=19c3a88a; run=transcript scan 2026-10-20"
+}

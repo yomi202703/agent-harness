@@ -1,0 +1,8 @@
+{
+  "base_commit": "01d374381eb1db52885193eeeb021ae7d0fafe69",
+  "contract": "contracts/vine-sweep-1.toml",
+  "contract_sha256": "08040f740ef3e302f9c4807153ccfc5664597db130fd225eda649780edc89d5f",
+  "lane": "vine-sweep-1",
+  "opened_at": "2026-10-13T06:08:07Z",
+  "worktree": "~/harness/lane-vine-sweep-1"
+}

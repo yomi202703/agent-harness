@@ -1,0 +1,8 @@
+{
+  "base_commit": "8d04be6ad41634dfd321e3d209e94f4ec84e570f",
+  "contract": "contracts/close-session-2.toml",
+  "contract_sha256": "d4d568731591da3cd844946d1080f23a4013550eba9930d9ae42718c2a5d5401",
+  "lane": "close-session-2",
+  "opened_at": "2026-10-16T09:08:13Z",
+  "worktree": "~/harness/lane-close-session-2"
+}

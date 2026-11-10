@@ -1,0 +1,10 @@
+{
+  "base_commit": "9554277bb838edb005c9b9b2885c7ca7f857a1b5",
+  "contract": "contracts/160311-1.toml",
+  "contract_sha256": "476effd5c58159fe9d00de52495ffe8d60a55edd35287a3a755e4b257bb8458e",
+  "lane": "160311-1",
+  "opened_at": "2026-10-25T07:07:21Z",
+  "row_id": "t-ah-20261025-160311",
+  "spec": "docs/specs/script-owned-herdr-ops.md",
+  "worktree": "~/harness/lane-160311-1"
+}

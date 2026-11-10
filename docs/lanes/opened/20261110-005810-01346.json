@@ -1,0 +1,10 @@
+{
+  "base_commit": "bf6f72d367cf5677e9472e6e49a3380069863953",
+  "contract": "contracts/130217-1.toml",
+  "contract_sha256": "349f7253404db90c8e1ebe644c3552745abd3760177f3512a26746aaff6764f0",
+  "lane": "130217-1",
+  "opened_at": "2026-10-24T09:39:17Z",
+  "row_id": "t-ah-20261020-130217",
+  "spec": "docs/specs/investigate-tool.md",
+  "worktree": "~/harness/lane-130217-1"
+}

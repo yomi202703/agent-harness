@@ -1,0 +1,34 @@
+{
+  "id": "f96fbb78c8c291f563a6",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261015-132553"
+  ],
+  "lane": "132553-1",
+  "decision": "needs-decision: [key=outside-owned-generated-agents] harness/generated/AGENTS.md is a tracked render of harness/global/CLAUDE.md and must be refreshed for render_harness.py --check, but is outside ...",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": null,
+    "refusal": {
+      "id": "herdr-ops:round",
+      "error": {
+        "code": "needs_decision",
+        "message": "needs-decision: [key=outside-owned-generated-agents] harness/generated/AGENTS.md is a tracked render of harness/global/CLAUDE.md and must be refreshed for render_harness.py --check, but is outside ...",
+        "next": "Record an answer for the question key with --resolve-key, then use --resume.",
+        "questions": {
+          "count": 1
+        },
+        "ledger": "~/harness/agent-harness/_dev/farm/rounds/132553-1/round-1/ledger.json",
+        "failure_event": "NEEDS_DECISION",
+        "recoverable": false,
+        "stop_state": "needs_decision",
+        "round": {
+          "count": 28
+        }
+      },
+      "detail_path": "~/harness/agent-harness/_dev/farm/rounds/132553-1/detail-round-95850.json",
+      "bytes_suppressed": 4913
+    }
+  }
+}

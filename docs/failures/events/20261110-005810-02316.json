@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:09+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "the attempt records show no id was ever issued: attempts 434c3322..., e6bc7ac0..., a54915a8... (outside checks, prompt_length 123582, 130689, 45599) and 7477e8be... (another session's agent.py send, prompt_length 34935) all hold click yes, issued_id null, outcome click_unknown, phase check, proof incomplete, exit 5; the stored prompt was never proven, so the client never reached the answer.",
+    "decision": "UNKNOWN",
+    "premise": "f-ah-20261026 record 6110dc54 read the four outside-check timeouts as finished ChatGPT answers the client failed to notice.",
+    "provenance": "date=2026-10-26; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-26; git=e2649238; run=chatgpt-app managed ports 9336-9339",
+    "source": "Session report to the owner on 2026-10-26 after 「chatgptは4つのうち3つはoutput完了している」."
+  },
+  "id": "f-ah-20261026-041029",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "73c1d2210ce9db647a2a3c97adca414df8b3ac822209f3ce5f0233000c8d2378",
+  "state": "collected"
+}

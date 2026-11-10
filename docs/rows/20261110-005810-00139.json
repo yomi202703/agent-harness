@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261031-153526",
+  "spec": "docs/specs/codex-prompt-stdin.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 3e525ff1b191b5e8c5bae83ed5760599078bd688 t-ah-20261031-153526 DONE: Landed PR #1 for 153526-1 at 500c316084b447a90a2e82ed2de3d997666c9b79",
+  "session": "338c73f2-2caa-4fe6-bc80-69162ff60694"
+}

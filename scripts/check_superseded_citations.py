@@ -22,16 +22,16 @@ What is out of scope, and why each one is history rather than an oversight:
     under `_dev/archive/`, and the dated plans in `_dev/archive/superpowers/`.
   - The former archive locations under `docs/archive/` and `docs/superpowers/`
     remain excluded when inspecting an older tree.
-  - Contracts named by closed rows in `contracts/lanes.jsonl` record why a
+  - Contracts of lanes with a close record under `docs/lanes/closed/` record why a
     finished lane was shaped as it was. They are history, like decision units;
     contracts of open lanes and contracts absent from the registry stay live.
   The three entries below were added by d-ah-20261026-020535.
   - `docs/failures/` -- failure records are append-only like the ledger, and
     each one states a premise as it stood when it broke.
-  - Records the queue scripts own and refuse to change: the v2 archive
-    `docs/TODO.done.jsonl`, the request log `docs/human-input.jsonl`, and a
-    `docs/TODO.jsonl` row whose status is terminal (`todo_v3.py` refuses any
-    edit to one, "terminal row is immutable"). The Spec a terminal row names
+  - The record files under `docs/human-input/` and `docs/lanes/`, and every
+    state record under `docs/rows/` but the current one of a row whose status
+    is not terminal: each is written once and never rewritten
+    (docs/specs/local-main-pr-only.md item 2). The Spec a terminal row names
     is that row's history the way a closed lane's contract is; the Spec of an
     open row stays live.
   - A Spec under `docs/specs/` whose SHA-256 a decision unit records: an
@@ -49,7 +49,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import json
 import re
 import subprocess
 import sys
@@ -57,9 +56,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import records  # noqa: E402
 RELATIONS = Path("docs/decisions/relations")
-LANES = Path("contracts/lanes.jsonl")
-QUEUE = "docs/TODO.jsonl"
 TERMINAL = {"done", "dropped"}
 
 SUBJECT_RE = re.compile(r"^- subject:\s*(\S+)\s*$", re.M)
@@ -81,8 +80,14 @@ EXCLUDED_PREFIXES = (
     "docs/superpowers/",
     "_dev/",
     "docs/failures/",
+    # One file per record, never rewritten (local-main-pr-only item 2): each
+    # states what held when it was written, as a decision unit does. A row's
+    # state records are judged in terminal_rows instead.
+    "docs/human-input/",
+    "docs/lanes/",
 )
-EXCLUDED_FILES: tuple[str, ...] = ("docs/TODO.done.jsonl", "docs/human-input.jsonl")
+# The shared files the records replaced, while a tree still holds them.
+EXCLUDED_FILES: tuple[str, ...] = ("docs/TODO.jsonl", "docs/TODO.done.jsonl", "docs/human-input.jsonl")
 
 
 @dataclass(frozen=True)
@@ -146,55 +151,39 @@ def in_scope(relative: str) -> bool:
 
 
 def closed_lane_contracts(root: Path) -> set[str]:
-    """Historical contracts, identified by the registry's closure records."""
-    path = root / LANES
-    if not path.exists():
-        return set()
+    """Historical contracts, identified by the lanes' close records."""
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeDecodeError) as exc:
-        raise RuntimeError(f"cannot read {path}: {exc}") from exc
+        lanes = records.lanes(root)
+    except records.RecordError as exc:
+        raise RuntimeError(str(exc)) from exc
     closed: set[str] = set()
-    for number, line in enumerate(lines, 1):
-        if not line.strip():
-            continue
-        try:
-            row = json.loads(line)
-        except json.JSONDecodeError as exc:
-            raise RuntimeError(f"{path}:{number}: not json: {exc}") from exc
-        if not isinstance(row, dict):
-            raise RuntimeError(f"{path}:{number}: lane row must be an object")
+    for row in lanes:
         if row.get("closed_at"):
             contract = row.get("contract")
             if not isinstance(contract, str) or not contract.startswith("contracts/"):
-                raise RuntimeError(f"{path}:{number}: closed lane needs a contract under contracts/")
+                raise RuntimeError(f"{records.LANES_OPENED}: closed lane {row.get('lane')} "
+                                   "needs a contract under contracts/")
             closed.add(contract)
     return closed
 
 
-def terminal_rows(root: Path) -> tuple[set[int], set[str]]:
-    """Line numbers of terminal rows in the queue, and the Specs those rows name."""
-    path = root / QUEUE
-    if not path.exists():
-        return set(), set()
+def terminal_rows(root: Path) -> tuple[set[str], set[str]]:
+    """The Specs that terminal rows name, and the state records that are
+    history: every one but the current record of a row that is not terminal."""
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeDecodeError) as exc:
-        raise RuntimeError(f"cannot read {path}: {exc}") from exc
-    numbers: set[int] = set()
+        states = records.row_states(root)
+    except records.RecordError as exc:
+        raise RuntimeError(str(exc)) from exc
     specs: set[str] = set()
-    for number, line in enumerate(lines, 1):
-        if not line.strip():
-            continue
-        try:
-            row = json.loads(line)
-        except json.JSONDecodeError as exc:
-            raise RuntimeError(f"{path}:{number}: not json: {exc}") from exc
-        if isinstance(row, dict) and row.get("status") in TERMINAL:
-            numbers.add(number)
-            if isinstance(row.get("spec"), str):
-                specs.add(row["spec"])
-    return numbers, specs
+    history: set[str] = set()
+    for row_states in states.values():
+        current = row_states[-1][1]
+        terminal = current.get("status") in TERMINAL
+        if terminal and isinstance(current.get("spec"), str):
+            specs.add(current["spec"])
+        kept = row_states if terminal else row_states[:-1]
+        history.update(f"{records.ROWS}/{identity}.json" for identity, _ in kept)
+    return specs, history
 
 
 def pinned_digests(units_dir: Path) -> set[str]:
@@ -213,10 +202,11 @@ def check_tree(root: Path, relations_dir: Path) -> Result:
             "can report nothing cannot report a pass",))
     violations: list[str] = []
     closed_contracts = closed_lane_contracts(root)
-    closed_rows, closed_specs = terminal_rows(root)
+    closed_specs, row_history = terminal_rows(root)
+    history = closed_contracts | closed_specs | row_history
     pinned = pinned_digests(relations_dir.parent / "units")
     for relative in tracked_files(root):
-        if not in_scope(relative) or relative in closed_contracts | closed_specs:
+        if not in_scope(relative) or relative in history:
             continue
         path = root / relative
         try:
@@ -226,9 +216,6 @@ def check_tree(root: Path, relations_dir: Path) -> Result:
         if (relative.startswith("docs/specs/")
                 and hashlib.sha256(path.read_bytes()).hexdigest() in pinned):
             continue
-        if relative == QUEUE:
-            text = "\n".join("" if number in closed_rows else line
-                             for number, line in enumerate(text.splitlines(), 1))
         unnamed = [
             (old, new) for old, successors in superseded_by.items()
             if old in text

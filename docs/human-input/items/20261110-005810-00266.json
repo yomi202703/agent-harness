@@ -1,0 +1,15 @@
+{
+  "id": "ba98377242e69bcc9130",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261015-132553"
+  ],
+  "lane": "",
+  "decision": "missing-path",
+  "evidence": {
+    "spec": "docs/specs/t-ah-20261015-132553.md",
+    "acceptance": "python3 -c 'import sys,shutil,tempfile,subprocess as s,pathlib as p;r=lambda *a:s.run([sys.executable,*a],capture_output=True,text=True);t=p.Path(tempfile.mkdtemp());r(\"scripts/setup_repo.py\",\"--root\",str(t));c=r(\"scripts/check_repo_shape.py\",\"--root\",str(t));assert \"REPO-SHAPE-OK\" in c.stdout+c.stderr and (t/\"contracts/lanes.jsonl\").is_file(),c;shutil.rmtree(t/\"contracts\");assert r(\"scripts/check_repo_shape.py\",\"--root\",str(t)).returncode!=0;assert r(\"scripts/check_repo_shape.py\",\"--root\",\".\").returncode==0;sys.exit(r(\"scripts/render_harness.py\",\"--check\").returncode)'",
+    "missing": "c.stdout+c.stderr"
+  }
+}

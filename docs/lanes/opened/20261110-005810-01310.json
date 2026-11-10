@@ -1,0 +1,10 @@
+{
+  "base_commit": "e7b18affec31835ce1bc32257087ede9540eec9c",
+  "contract": "contracts/151422-1.toml",
+  "contract_sha256": "f0e244096bf5d4683166161b281374cdb19fc5dab9a9b146c1b7edbd93940410",
+  "lane": "151422-1",
+  "opened_at": "2026-10-20T06:15:06Z",
+  "row_id": "t-ah-20261020-151422",
+  "spec": "docs/specs/start-check-git-ref.md",
+  "worktree": "~/harness/lane-151422-1"
+}

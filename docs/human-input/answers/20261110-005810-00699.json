@@ -1,0 +1,4 @@
+{
+  "input": "d41b5b14015c9c2899c4",
+  "answer": "The code passed acceptance; only PR_BODY.md was refused. Rewrite PR_BODY.md so each owner quotation is copied whole from the Spec, never cut mid-sentence: give the 2026-11-03 answer and the stop/fix ruling in full, as single quotations. Do not list words that occur only inside a longer quotation as separate owner statements. Words the Spec says were replaced (「テスト必須」, 「止めるスクリプトでもよい」 and the line-6 reason) either go, or are marked as superseded and named with the ruling that replaced them. Change nothing outside PR_BODY.md."
+}

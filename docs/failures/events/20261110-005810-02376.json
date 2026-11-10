@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:28+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "the worker ran cd to a directory outside its project; its later pwd and every hook cwd still showed the project directory, so the planned directory-change case did not happen",
+    "decision": "UNKNOWN",
+    "premise": "a Bash cd inside a Claude Code session moves the session to another directory, so a wake can be tested after a directory change",
+    "provenance": "date=2026-10-31; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-31; git=72320eac1; run=scratchpad rewake test",
+    "source": "session test plan for agent-supervisor2 (directory-change case of docs/specs/agent-supervisor.md Phase 2)"
+  },
+  "id": "f-ah-20261031-021031",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "92dc386ca990b55df38e84ffc2bfc977b1f36823a2651545324390e055a86c74",
+  "state": "collected"
+}

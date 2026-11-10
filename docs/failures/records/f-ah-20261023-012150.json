@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261023-012150",
+  "premise": "In the refactor discussion Q3 the session told the owner that only herdr-ops and chatgpt-app have an approved guarantee list and no other part has one.",
+  "source": "_dev/explore/refactor-guards/check1/report.md (Q3); _dev/plan/evidence-driven-review-spec.md Execution inventory; tests/EVIDENCE.jsonl contract lines",
+  "broke": "Controller answer 4acc66b785e04fbcaaaed1b0c35d0154 approved root farm guarantees still cited in tests/EVIDENCE.jsonl; codex-ops and leak-check also carry contract guards grounded in decision units.",
+  "decision": "d-ah-20261021-161654",
+  "provenance": "date=2026-10-23; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-23; git=6c59da68; run=_dev/explore/refactor-guards/check1"
+}

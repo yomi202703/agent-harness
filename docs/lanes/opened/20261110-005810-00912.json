@@ -1,0 +1,8 @@
+{
+  "base_commit": "d31fbbaa19461f85ad3512088081b1b50d825a2f",
+  "contract": "contracts/trawl-refs-3.toml",
+  "contract_sha256": "1d4e3a7e9f03c7cda57ce974502aa1ebcc624fd1c8e4190787947d342e33a8d3",
+  "lane": "trawl-refs-3",
+  "opened_at": "2026-10-05T03:16:41Z",
+  "worktree": "~/harness/lane-trawl-refs-3"
+}

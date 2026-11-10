@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:31+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The first after-visible live attempt returned an unreadable click result, no registration, no completion request and no server id; evaluating the generated click step showed that its scope defines g.token and PROMPT but no TOKEN. The retained stand-in checks had passed without executing that JavaScript.",
+    "decision": "UNKNOWN",
+    "premise": "The initial completion-observer change can read TOKEN inside the guarded click JavaScript.",
+    "provenance": "date=2026-11-04; actor=session; model=gpt-6; kind=failure; observed=2026-11-04; git=b0c48d848@lane-221822-1; run=lane-221822-1 initial after-visible probe",
+    "source": "skills/chatgpt-app/scripts/ask.py, click_send, initial uncommitted implementation in lane 221822-1."
+  },
+  "id": "f-ah-20261104-002426",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "d49d6063d5092903959959e27a332abd1c374806a56e65f93e38d2ba3f57bab8",
+  "state": "collected"
+}

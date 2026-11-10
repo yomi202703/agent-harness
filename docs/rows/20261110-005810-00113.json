@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261020-160338",
+  "spec": "docs/specs/controller-terminal-resume.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 68712975cb79699e78212a30103d65d9bd391a24 t-ah-20261020-160338 DONE: Landed 160338-1 at 3fea7272564c0610d02b162523da7c597c2e800e"
+}

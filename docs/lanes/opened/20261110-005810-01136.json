@@ -1,0 +1,8 @@
+{
+  "base_commit": "70dd2dbbce455d022790ddb7a6e2a49e160bb30a",
+  "contract": "contracts/done-shape-1.toml",
+  "contract_sha256": "89ae19846dc6f4924b9e2bbdd46afb22718d6a60e2432e7b8c494d4813505106",
+  "lane": "done-shape-1",
+  "opened_at": "2026-10-13T06:33:53Z",
+  "worktree": "~/harness/lane-done-shape-1"
+}

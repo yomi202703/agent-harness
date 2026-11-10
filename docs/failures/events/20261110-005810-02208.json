@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:38+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "`integrate.sh 132553-3` refused candidate 5b2c6cddc793: on a fresh checkout `check_repo_shape.py --root .` reported \"missing 4 drawn shape entries: .env, data/, data/raw/, data/received/\"; the lane worktree held those ignored entries. Clean main 343a2a20 failed the same way.",
+    "decision": "UNKNOWN",
+    "premise": "An acceptance that passes in the lane worktree also passes on the integrate candidate.",
+    "provenance": "date=2026-10-20; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-20; git=19c3a88a; run=integrate 132553-3 2026-10-20",
+    "source": "docs/specs/t-ah-20261015-132553.md Acceptance before 5e0ec355 (`check_repo_shape.py --root .`)"
+  },
+  "id": "f-ah-20261020-145435",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "56eb691c5c7314cdcc99d970a98ba93ffb8885a6deb324cf5aa75e9709df9d3f",
+  "state": "collected"
+}

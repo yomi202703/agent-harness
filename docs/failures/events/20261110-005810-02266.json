@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:55+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "round_retry_exhausted: chatgpt-app again started 9336-9339, stage claim 902.9 s, \"ERROR: window 615D03F9 is a closed window's leftover page\"; the same failure as the first attempt",
+    "decision": "d-ah-20261021-161654",
+    "premise": "with no managed ChatGPT instance left running (repair windows showed ports 9336-9339 not alive), the one --retry of round 8 in 034625-2-c2 could complete its ChatGPT outside check",
+    "provenance": "date=2026-10-23; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-23; git=5b16ea15; run=_dev/farm/rounds/034625-2-c2/detail-round-51468.json",
+    "source": "agent.py repair windows --port 9336..9339 (alive false, windows []); round.py --round-dir _dev/farm/rounds/034625-2-c2 --round-offset 7 --retry; owner 「lane a」"
+  },
+  "id": "f-ah-20261023-142406",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "d1dadd77d71b839f0bf8aafacd2dbef95173f45a0a3f4e3fce9aac6196b73f18",
+  "state": "collected"
+}

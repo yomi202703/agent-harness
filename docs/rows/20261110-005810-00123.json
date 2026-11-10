@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261025-160302",
+  "spec": "docs/specs/script-owned-codex-ops.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261015-213020"
+  ],
+  "reason": "Reconciliation 49898a17c9e6ecd32de4f99090684b2f189d22f9 t-ah-20261025-160302 DONE: Landed on owner word 取り込み"
+}

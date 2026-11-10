@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:42+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "After 210908-1 landed, the controller started lane 010451-1 (row t-ah-20261020-010451) and planned none of the three rows.",
+    "decision": "UNKNOWN",
+    "premise": "Once lane 210908-1 lands, the controller starts rows t-ah-20261020-160327, 160338 and 160348, which waited only on it.",
+    "provenance": "date=2026-10-20; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-20; git=f64b7d24; run=controller after landing c4689084",
+    "source": "the session's report to the owner on 2026-10-20 before landing"
+  },
+  "id": "f-ah-20261020-182049",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "3c345b02611b12f84f9ce29aeb4689e63f1138493625d287069b9e2391213874",
+  "state": "collected"
+}

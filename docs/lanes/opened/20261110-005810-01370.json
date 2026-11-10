@@ -1,0 +1,10 @@
+{
+  "base_commit": "ee2fb2dec58ae2b96a6494c21f7c49f266d5f248",
+  "contract": "contracts/160326-1.toml",
+  "contract_sha256": "d8b1a5458addcff70c6471788111944ab6ddb500010e67ddd19e92fda17703c6",
+  "lane": "160326-1",
+  "opened_at": "2026-10-25T07:07:58Z",
+  "row_id": "t-ah-20261025-160326",
+  "spec": "docs/specs/script-owned-xlsx-router.md",
+  "worktree": "~/harness/lane-160326-1"
+}

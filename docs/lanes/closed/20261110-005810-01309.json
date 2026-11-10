@@ -1,0 +1,30 @@
+{
+  "lane": "150938-2",
+  "closed_at": "2026-10-20T06:36:23Z",
+  "abandoned": [
+    {
+      "hash": "b0476460d380362d1208ee18bfd1870e14464b6d",
+      "subject": "Drop the lane's duplicate failure record; main files it as f-ah-20261020-152025"
+    },
+    {
+      "hash": "c43660b6052b56e22574cd409ca3303f813276b8",
+      "subject": "Record review evidence for delete-then-insert replacement"
+    },
+    {
+      "hash": "e9a397172bb214d2a1532e566f77ce10ee3c5650",
+      "subject": "Delete held composer text before pasting the prompt"
+    },
+    {
+      "hash": "99ed4fb70a145df2ac7cae9c721cffcc1095b1f3",
+      "subject": "Record composer oracle subprocess assumption failure"
+    },
+    {
+      "hash": "a4118a047ecf328cc8073c05e3b1faf08dd96ce1",
+      "subject": "Record guards for saved composer draft replacement"
+    },
+    {
+      "hash": "01a5cd0554bd6033d7381197bef31b5a0b8465cd",
+      "subject": "Save held composer drafts before replacing send and reply text"
+    }
+  ]
+}

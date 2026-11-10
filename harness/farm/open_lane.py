@@ -13,25 +13,26 @@ Stage 4 puts the collision gate in front of that. Three things follow from
 where the gate sits:
 
   the set of open lanes is read from the ref store, `git for-each-ref
-  refs/heads/lane/`, through `lane_refs`. Never from
-  `contracts/lanes.jsonl`. The registry is a file that `git reset --hard`
-  rewinds past the commit that registered a lane, so a gate counting lanes
-  there reads "no lanes" after such a reset and opens (d-ah-20260805-008). The
-  registry is still read, but only so a corrupt one refuses, and as a hint for
-  where a lane's contract file lives.
+  refs/heads/lane/`, through `lane_refs`. Never from the lane records. A
+  record is a file that `git reset --hard` or a cleanup can take away, so a
+  gate counting lanes there could read "no lanes" and open
+  (d-ah-20260805-008). The open records are still read, but only so a corrupt
+  one refuses, and as a hint for where a lane's contract file lives.
 
   every check runs and every failing one is printed. A gate that stops at the
   first problem makes the caller run it once per defect.
 
-  nothing is written until every check has passed. The registry is append-only,
-  so an entry written before a refusal has to be removed by hand.
+  nothing is written until every check has passed.
 
-Once the checks pass, open-lane cuts the worktree and branch, appends the
-lane's row to `contracts/lanes.jsonl` of `--repo` and commits that row alone on
-the branch HEAD names, through close_lane.py's path-limited commit and the
-repository's own commit hooks (d-ah-20261015-140655). The main tree is left
-with no registry change, as after a close. A commit that fails takes the row,
-the worktree and the branch back with it, so a refused open leaves nothing.
+Once the checks pass, open-lane cuts the worktree and branch from `--repo`'s
+HEAD, writes the lane's open record (docs/lanes/opened/, scripts/records.py)
+in the main checkout's working tree, where it stays uncommitted beside the
+contract the controller wrote there, and commits those two files on the lane
+branch in the new worktree ("farm: open LANE"), so the lane's PR carries them
+and the lane's base on main is unchanged by the open
+(docs/specs/local-main-pr-only.md item 4). A commit that fails takes the
+record, the worktree and the branch back with it, so a refused open leaves
+nothing.
 
 `--independent-of` is the inversion the stage is for: the caller does not
 assert "these look parallelisable", it names every lane it has checked against.
@@ -41,7 +42,6 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
-import json
 import os
 import shutil
 import subprocess
@@ -156,7 +156,7 @@ def gather(repo: Path, contract_mod, registry_mod, self_lane: str,
         for entry in registry_mod.read(registry_path):
             anchored[entry.lane] = entry.contract
     except registry_mod.RegistryError as exc:
-        if registry_path.is_file():
+        if (registry_path / registry_mod.REGISTRY).is_dir():
             registry_error = str(exc)
 
     worktrees = _worktree_paths(repo)
@@ -175,8 +175,13 @@ def gather(repo: Path, contract_mod, registry_mod, self_lane: str,
             lane=name, owned_paths=owned, worktree=worktree,
             touched=_touched(repo, ref, worktree)))
 
+    # A new record file waiting untracked in the main checkout for the records
+    # PR is no work in flight: no two records share a file, so no lane can
+    # collide with it (local-main-pr-only items 2 and 6).
+    waiting = tuple(f"{d}/" for d in registry_mod.records.ALL_DIRS)
     dirty = [line[3:].strip().strip('"') for line in _lines(
-        _git(repo, "status", "--porcelain", "--untracked-files=all"))]
+        _git(repo, "status", "--porcelain", "--untracked-files=all"))
+        if not (line.startswith("?? ") and line[3:].strip().strip('"').startswith(waiting))]
     return lanes, dirty, registry_error
 
 
@@ -267,24 +272,18 @@ def check_base(repo: Path, base_commit: str, acceptance: list) -> list[str]:
     return halts
 
 
-def undo_open(repo: Path, registry_path: Path, appended_row: bytes | None,
-              registry_existed: bool,
+def undo_open(repo: Path, record: Path | None,
               worktree: Path, lane: str, base_commit: str) -> list[str]:
-    """Take back only this open's row, worktree and branch; return what stayed."""
+    """Take back only this open's record, worktree and branch; return what stayed.
+
+    The record is this call's own uncommitted file, so removing it is not
+    the deletion of a record already on main."""
     left = []
     try:
-        if appended_row is not None:
-            # A peer may have committed or edited the registry since append.
-            # Keep its bytes and metadata rather than restoring a stale snapshot.
-            lines = registry_path.read_bytes().splitlines(keepends=True)
-            lines.remove(appended_row)
-            remaining = b"".join(lines)
-            if remaining or registry_existed:
-                registry_path.write_bytes(remaining)
-            else:
-                registry_path.unlink()
-    except (OSError, ValueError) as exc:
-        left.append(f"registry {registry_path}: {exc}")
+        if record is not None:
+            record.unlink(missing_ok=True)
+    except OSError as exc:
+        left.append(f"open record {record}: {exc}")
     removed = _git(repo, "worktree", "remove", "--force", str(worktree))
     if removed.returncode != 0:
         left.append(f"worktree {worktree}: {removed.stderr.strip()}")
@@ -294,6 +293,29 @@ def undo_open(repo: Path, registry_path: Path, appended_row: bytes | None,
     if deleted.returncode != 0:
         left.append(f"branch lane/{lane}: {deleted.stderr.strip()}")
     return left
+
+
+def commit_open(worktree: Path, files: dict[str, Path], message: str) -> str:
+    """Copy each file to its path in the lane worktree and commit them there.
+
+    The commit is on the lane branch, never on main; the repository's own
+    hooks judge it as any other commit."""
+    for rel, source in files.items():
+        dest = worktree / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if not dest.is_file() or dest.read_bytes() != source.read_bytes():
+            shutil.copyfile(source, dest)
+    paths = list(files)
+    added = _git(worktree, "add", "--", *paths)
+    if added.returncode != 0:
+        raise ValueError(added.stderr.strip() or "git add failed")
+    staged = _git(worktree, "diff", "--cached", "--quiet", "--", *paths)
+    if staged.returncode == 0:
+        raise ValueError("the open commit would be empty")
+    done = _git(worktree, "commit", "-q", "-m", message, "--", *paths)
+    if done.returncode != 0:
+        raise ValueError(done.stderr.strip() or done.stdout.strip() or "git commit failed")
+    return _git(worktree, "rev-parse", "HEAD").stdout.strip()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -393,33 +415,39 @@ def main(argv: list[str] | None = None) -> int:
               "nothing was written", file=sys.stderr)
         return made.returncode
 
-    registry_existed = registry_path.is_file()
-    appended_row = None
+    record = None
     try:
-        registry_mod.append(registry_path, entry)
-        appended_row = registry_mod._row(entry).encode("utf-8")
-        commit = close_mod.commit_row(
-            repo, registry_mod.REGISTRY.as_posix(),
-            json.loads(registry_mod._row(entry)), f"farm: open {args.lane}",
-            append_only=True)
-    except (registry_mod.RegistryError, close_mod.CommitError, OSError,
-            ValueError) as exc:
-        left = undo_open(repo, registry_path, appended_row, registry_existed,
-                         worktree, args.lane, base_commit)
-        print(f"open-lane: refusing {args.lane}: the registry row was not "
-              f"committed: {exc}", file=sys.stderr)
+        record = registry_mod.append(registry_path, entry)
+        commit = commit_open(worktree, {
+            contract_rel: contract_path,
+            record.relative_to(registry_path).as_posix(): record,
+        }, f"farm: open {args.lane}")
+    except (registry_mod.RegistryError, OSError, ValueError) as exc:
+        left = undo_open(repo, record, worktree, args.lane, base_commit)
+        print(f"open-lane: refusing {args.lane}: the open record was not "
+              f"committed on the lane branch: {exc}", file=sys.stderr)
         if left:
             print("open-lane: could not take back: " + "; ".join(left),
                   file=sys.stderr)
         else:
-            print("open-lane: nothing was left: no registry entry, no worktree, "
+            print("open-lane: nothing was left: no open record, no worktree, "
                   "no branch", file=sys.stderr)
         return 1
+
+    # A repository that lands locally keeps its direct commits on main: the
+    # same files go on main too, and identical adds merge cleanly.
+    import todo_v3
+    try:
+        todo_v3.commit_local(registry_path, [contract_rel, record.relative_to(registry_path).as_posix()],
+                             f"farm: open {args.lane}")
+    except todo_v3.V3Error as exc:
+        print(f"open-lane: open record {record.name} committed on lane/{args.lane} but not on "
+              f"main: {exc}", file=sys.stderr)
 
     print(f"open-lane: {args.lane} at {entry.worktree}")
     print(f"  contract {contract_rel} anchored at {digest[:12]}")
     print(f"  base {base_commit[:12]}")
-    print(f"  registry row committed as {commit[:12]}")
+    print(f"  open record {record.name} written in the main checkout, committed on lane/{args.lane} as {commit[:12]}")
     print(f"  checked against {len(lanes)} open lane(s)")
     return 0
 

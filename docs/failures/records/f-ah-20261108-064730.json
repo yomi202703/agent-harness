@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261108-064730",
+  "premise": "Making every row's acceptance `python3 scripts/check.py` leaves the common check a single, finite run.",
+  "source": "The session's own plan for \"共通の検査で判定\" (d-ah-20261108-054540), carried out in ~/harness/fix-investigate-existing on 2026-11-08.",
+  "broke": "scripts/check.py ran scripts/run_todo_done.py, which runs each open row's acceptance, now scripts/check.py itself. One check started from that worktree on 2026-11-08 grew to about 124 check.py and run_todo_done.py processes; stopping the session's background task left them running as orphans.",
+  "decision": "d-ah-20261108-054540",
+  "provenance": "date=2026-11-08; actor=claude-code; model=claude-opus-5-5; session=cede492a-9589-4c60-9387-989009236d69; observed=2026-11-08; git=70fc94807"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261109-010208",
+  "premise": "Merging origin/main into lane 170738-1 and pushing would leave the lane ready for landing preparation.",
+  "source": "session merged origin/main into <HOME>/harness/lane-170738-1 and pushed 402b8bff4.",
+  "broke": "landing preparation refused: \"(d) spec-acceptance: receipt tree '0c24a41c721f1a8c7ff70d3e5c94e1014b7df229' does not certify '97b2bfa60a20d03efbaa37cb9747007e7d9c4bca'\".",
+  "decision": "d-ah-20261021-154854",
+  "provenance": "date=2026-11-09, actor=session cede492a, model=claude-opus-5-5; observed=2026-11-09; git=34e492bcb; run=controller landing 170738-1"
+}

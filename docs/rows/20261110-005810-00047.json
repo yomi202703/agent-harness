@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261001-233738",
+  "body": "seats: inspect the ledgers of the panels the owner read as cutoff-bound for `runtime` and for whether any `web` seat ran; d-ah-20260915-009 (superseded by d-ah-20260918-001) left this unknown. Trigger: next time the owner says a panel reported from memory.",
+  "p": 3,
+  "acceptance": "grep -q 'panel ledger read' docs/decisions/units/*.md",
+  "status": "dropped",
+  "owned_paths": [
+    "docs/decisions/units/*.md"
+  ],
+  "checked": "2026-10-11",
+  "kept": "2026-10-11: trigger not met; the owner has not again said a panel reported from memory, and the ledger question stays open.",
+  "reason": "stale; dropped on the owner's word 2026-10-16 (d-ah-20261016-135447)"
+}

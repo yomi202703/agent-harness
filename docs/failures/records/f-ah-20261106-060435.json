@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261106-060435",
+  "premise": "The session can rebase its own fix branches (fix/range-evaluate, guard/failure-md-carry, fix/failfix-b) onto the new main inside their sibling worktrees, since exec-guard refuses only merges into main in the main checkout.",
+  "source": "The session's plan on 2026-11-06 06:05 after PR #3 landed as 5170f1a7d.",
+  "broke": "exec-guard refused `git -C <HOME>/harness/<worktree> rebase 5170f1a7d` for the three worktrees: \"blocked [farm-bare-merge] ── this command integrates into main/master in a main checkout without the contract gate ... the owner runs it in their own terminal\".",
+  "decision": "UNKNOWN",
+  "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-06; kind=tool; observed=2026-11-06; git=5170f1a7d"
+}

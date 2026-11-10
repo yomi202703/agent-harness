@@ -1,0 +1,15 @@
+{
+  "id": "99c78fac6fe6703b238c",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261017-022732"
+  ],
+  "lane": "",
+  "decision": "missing-path",
+  "evidence": {
+    "spec": "docs/specs/t-ah-20261017-022732.md",
+    "acceptance": "python3 -m pytest -q tests/test_new_todo.py tests/test_check_todo.py",
+    "missing": "tests/test_new_todo.py"
+  }
+}

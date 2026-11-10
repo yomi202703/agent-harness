@@ -1,0 +1,8 @@
+{
+  "base_commit": "ea761f4646e9ed8607bdc60edf2c50878c9e2820",
+  "contract": "contracts/grill-receipts-1.toml",
+  "contract_sha256": "9de84b4e8916ac14baa1f83f15b4a6465c5d121a9bf8684622439bdd548f44a6",
+  "lane": "grill-receipts-1",
+  "opened_at": "2026-10-15T08:44:47Z",
+  "worktree": "~/harness/lane-grill-receipts-1"
+}

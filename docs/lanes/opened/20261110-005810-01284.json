@@ -1,0 +1,10 @@
+{
+  "base_commit": "dc70d8389ba24970f5e3d0cb78089be638a33bf7",
+  "contract": "contracts/controller-2.toml",
+  "contract_sha256": "9234419c853344e6d37bb0d8e153f31aa32f6d48bd6a14a2f2b25471e83faafd",
+  "lane": "controller-2",
+  "opened_at": "2026-10-19T12:49:58Z",
+  "row_id": "t-ah-20261019-200128",
+  "spec": "docs/specs/controller.md",
+  "worktree": "~/harness/lane-controller-2"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261018-021244",
+  "spec": "docs/specs/chatgpt-app-reply-last-message.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 3bf654210979b8f3a2ada500ff57e12a2e4f3b5b t-ah-20261018-021244 DONE: reply-last"
+}

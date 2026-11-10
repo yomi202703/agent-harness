@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261019-034051",
+  "spec": "docs/specs/chatgpt-app-no-focus.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 8302024368f5391c0216e16c3155a2a4d4495cbe t-ah-20261019-034051 DONE: Landed no-focus-1; round 6 ok"
+}

@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:50+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "`python3 scripts/todo_v3.py admit --investigation skill-commands` refused: \"Acceptance: Acceptance cannot chain, pipe, redirect or background commands\".",
+    "decision": "UNKNOWN",
+    "premise": "A completed investigation round with no owner questions yields a Spec that `todo_v3.py admit` accepts.",
+    "provenance": "date=2026-11-07; actor=claude-code; model=claude-opus-5-5; session=cede492a-9589-4c60-9387-989009236d69; observed=2026-11-07; git=02af23dd2",
+    "source": "skills/adopt/SKILL.md and _dev/explore/skill-commands/status.json (round 4 completed, owner_questions 0)."
+  },
+  "id": "f-ah-20261107-170912",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "f15d224466056c9073165999976374d209d7bbc77b0f2d965ea869c83d9182ba",
+  "state": "collected"
+}

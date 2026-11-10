@@ -1,0 +1,16 @@
+{
+  "id": "f5950fd15a7dbe1e6895",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261026-184406"
+  ],
+  "lane": "184406-1",
+  "decision": "needs-decision: [key=outside-owned-monitor-fixture-record] Two existing lifecycle guards assume their mocked worker observations are independent of the real infrastructure monitor, but both returned no event while awaiting that monitor (test_guards.py:525 and :1031). New docs/failures records are outside Owned paths. Please have the controller file this contradicted premise or grant ownership of a new record; implementation and independent validation continue.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/184406-1/round-1.json"
+  },
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

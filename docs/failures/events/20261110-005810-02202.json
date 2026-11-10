@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:37+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "On 2026-10-19 at 12:28Z a landing by `bash harness/farm/integrate.sh` stopped with \"AttributeError: module 'todo_v3' has no attribute 'close_landing_inputs'\"; the module had been loaded before the merge brought the function. Rerunning the same command completed the landing and closed the lane.",
+    "decision": "UNKNOWN",
+    "premise": "integrate.sh can land a lane whose merge adds a todo_v3 function that the landing step itself then calls.",
+    "provenance": "date=2026-10-20; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-19; git=19c3a88a; run=integrate.sh landing 2026-10-19",
+    "source": "harness/farm/integrate.sh (landing step that closes landing inputs); scripts/todo_v3.py close_landing_inputs"
+  },
+  "id": "f-ah-20261020-145429",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "083236781368bca3e1e4451f2faaac4a8577432eea1b612adb47c85d7ee84d6c",
+  "state": "collected"
+}

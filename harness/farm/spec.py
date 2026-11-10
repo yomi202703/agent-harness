@@ -12,8 +12,7 @@ import todo_v3 as V3
 
 
 def enabled(repo):
-    queue = Path(repo) / V3.QUEUE
-    return queue.is_file() and V3.v3_queue(queue)
+    return V3.v3_queue(Path(repo) / V3.records.ROWS)
 
 
 def binding(repo, contract, entry=None):
@@ -67,20 +66,32 @@ def check_lane(repo, lane, contract, entry):
         V3.validate_lane(Path(repo), lane, *V3.load(Path(repo)))
 
 
-def preflight(repo, contract, entry, head, args):
+def preflight(repo, contract, entry, head, args, judged=None):
+    """Check the controller outcome before anything is pushed or merged.
+
+    With `judged`, run in the farm's temporary detached checkout of the judged
+    head that builds the lane's record commit (local-main-pr-only item 4):
+    that checkout's HEAD must be the judged head. Without it (a repository
+    with no `.agent-harness.json`, which lands locally) HEAD must be main.
+    """
     bound = binding(repo, contract, entry)
     if bound is None:
         return None
     row, _ = bound
-    branch = V3.git(Path(repo), "symbolic-ref", "--short", "HEAD").stdout.decode().strip()
-    if f"refs/heads/{branch}" != V3.main_ref(Path(repo)):
-        raise ValueError("v3 landing and reconciliation must run on main")
+    if judged is not None:
+        current = V3.git(Path(repo), "rev-parse", "--verify", "HEAD").stdout.decode().strip()
+        if current != judged:
+            raise ValueError("the lane's records are built in a checkout whose HEAD is the judged head")
+    else:
+        branch = V3.git(Path(repo), "symbolic-ref", "--short", "HEAD").stdout.decode().strip()
+        if f"refs/heads/{branch}" != V3.main_ref(Path(repo)):
+            raise ValueError("v3 landing and reconciliation must run on main")
     # The owner's merge of the PR on GitHub, or the owner's own local landing
     # run, is the landing approval; no answered LANDING request is required.
     if not args.outcome or not args.note or not args.note.strip():
-        raise ValueError("v3 landing needs a controller --outcome and --note to reconcile after landing")
+        raise ValueError("v3 landing needs a controller --outcome and --note to reconcile")
     if args.outcome == "DONE":
-        # Known before the merge, so refuse rather than land an unrecordable DONE.
+        # Known before the push, so refuse rather than publish an unrecordable DONE.
         issues = V3.next_step_issues(Path(repo), row["id"], contract.owned_paths)
         if issues:
             raise ValueError(f"DONE cannot finish next steps {[r['id'] for r in issues]}; land CONTINUE")
@@ -101,65 +112,53 @@ def preflight(repo, contract, entry, head, args):
     return row
 
 
-def finish(repo, contract, entry, commit, args):
-    """Publish and commit the controller outcome before the farm closes a lane.
+def finish(repo, contract, entry, commit, args, *, lane=None):
+    """Write the controller outcome as records in this checkout.
 
-    Reconciliation is idempotent: after a post-merge interruption, invoke the
-    same landing with the same outcome and note. It cannot merge twice.
+    In the farm's temporary checkout of the judged head (`lane` given) it
+    commits nothing: the records and Spec edits it makes there become the
+    lane's record commit (local-main-pr-only item 4), and `commit` is the
+    judged head the reconciliation names. In a repository that lands locally
+    (no `lane`) it commits them on main, as that repository's landing does.
+    Reconciliation is idempotent: its retry check is the row's state record.
     """
     bound = binding(repo, contract, entry)
     if bound is None:
         return
     row, _ = bound
+    root = Path(repo)
     derived = None
     if args.remainder_spec and args.outcome in {"REMAINDER", "CONSOLIDATE"}:
-        derived = Path(repo) / args.remainder_spec
+        derived = root / args.remainder_spec
         original = derived.read_bytes()
-        child = V3.read_spec(Path(repo), args.remainder_spec)
+        child = V3.read_spec(root, args.remainder_spec)
         if row["spec"] not in child.text or commit not in child.text:
-            # Provenance is known only after landing, not before its approval.
-            V3.atomic_write(derived, V3.add_note(child.text,
-                f"Derived from {row['spec']}; originating integration commit {commit}."))
+            origin = (f"originating lane {lane} at judged head {commit}" if lane
+                      else f"originating integration commit {commit}")
+            V3.atomic_write(derived, V3.add_note(child.text, f"Derived from {row['spec']}; {origin}."))
     try:
-        V3.reconcile(Path(repo), row["id"], args.outcome, commit, note=args.note,
-                     target=args.target, remainder_path=args.remainder_spec)
+        V3.reconcile(root, row["id"], args.outcome, commit, note=args.note,
+                     target=args.target, remainder_path=args.remainder_spec, lane=lane)
     except BaseException:
         if derived is not None:
             V3.atomic_write(derived, original)
         raise
-    # The merge already happened, even if the outcome keeps this row open, so
-    # no sibling landing request stays live. Closing only after reconciliation
-    # keeps a failed reconcile from leaving the row waiting on nothing.
-    V3.close_landing_inputs(Path(repo), row["id"], commit)
-    paths = [V3.QUEUE, row["spec"]]
-    # Relinked Specs belong to this reconciliation too. Looking for its note
-    # also recovers them on a retry after the queue was already published.
-    marker = f"Reconciliation {commit} {row['id']} {args.outcome}:"
-    _, specs = V3.load(Path(repo))
-    paths.extend(s.path for s in specs.values() if s.path != row["spec"]
-                 and marker in V3.sections(s.text).get("Execution notes", ""))
-    if (Path(repo) / V3.INPUTS).exists():
-        paths.append(V3.INPUTS)
+    # The row is reconciled, even if the outcome keeps it open, so no older
+    # LANDING request stays live; the withdrawal is a record of this tree.
+    V3.close_landing_inputs(root, row["id"], commit, here=lane is not None)
+    if lane is not None:
+        return
+    paths = [V3.records.ROWS, V3.records.INPUT_WITHDRAWALS, row["spec"]]
     if args.remainder_spec:
         paths.append(args.remainder_spec)
-    changed = V3.git(Path(repo), "status", "--porcelain", "--", *paths).stdout
-    if changed:
-        result = subprocess.run(["git", "-C", str(repo), "add", "--", *paths], capture_output=True, text=True)
-        if result.returncode:
-            raise ValueError(result.stderr.strip())
-        result = subprocess.run(["git", "-C", str(repo), "commit", "--only", "-m",
+    paths = [p for p in paths if (root / p).exists()]
+    result = subprocess.run(["git", "-C", str(repo), "add", "--", *paths], capture_output=True, text=True)
+    if result.returncode:
+        raise ValueError(result.stderr.strip())
+    staged = V3.git(root, "diff", "--cached", "--quiet", "--", *paths, check=False)
+    if staged.returncode:
+        result = subprocess.run(["git", "-C", str(repo), "commit", "-m",
                                  f"Reconcile {row['id']} after landing: {args.outcome}", "--", *paths],
                                 capture_output=True, text=True)
         if result.returncode:
             raise ValueError(result.stderr.strip() or result.stdout.strip())
-    # A successful return must mean the queue outcome is in history.
-    committed = V3.git(Path(repo), "show", f"HEAD:{V3.QUEUE}").stdout.decode()
-    saved = next(r for r in V3.rows_from(committed) if r["id"] == row["id"])
-    if not saved["reason"].startswith(f"Reconciliation {commit} {row['id']} {args.outcome}:"):
-        raise ValueError("post-landing reconciliation is not committed")
-    committed_inputs = V3.git(Path(repo), "show", f"HEAD:{V3.INPUTS}", check=False)
-    if committed_inputs.returncode == 0 and any(
-            item.get("status") == "pending" and item.get("type") == "LANDING"
-            and row["id"] in item.get("rows", [])
-            for item in V3.rows_from(committed_inputs.stdout.decode())):
-        raise ValueError("pending LANDING input remains for the landed row")

@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:30+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "todo_v3.py admit refused: 'ERROR: Acceptance: Acceptance cannot chain, pipe, redirect or background commands'; the Spec's Acceptance joins scripts/check.py, pytest, todo_v3.py validate and an inline python check with &&.",
+    "decision": "UNKNOWN",
+    "premise": "The failures-json Spec completed by investigation round 9 could be admitted with todo_v3.py admit once the owner gave adoption words.",
+    "provenance": "date=2026-11-03; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-11-03; git=84a2c871e",
+    "source": "Session admission of docs/specs/failures-json.md on the owner's 「OK採用にしましょう」, after reading only the round's Spec diff and questions."
+  },
+  "id": "f-ah-20261103-222539",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "a60b4b51c4c6806e7d99151777f410b547627167fc28c183bf46e41641d87860",
+  "state": "collected"
+}

@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:27+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "ask.py read --all exited 12 with 'ERROR: fetch blocked by HTTP 429; no conversation snapshot returned'",
+    "decision": "UNKNOWN",
+    "premise": "running ask.py read --all on conversation 6ae2eec2-8268-83ee-a224-dfc9040e17ee alongside the session's own once-a-minute agent.py fetch loop would return the finished reply",
+    "provenance": "date=2026-10-29; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-29; git=6f42b420; run=chatgpt-app conversation 6ae2eec2-8268-83ee-a224-dfc9040e17ee",
+    "source": "session plan, 2026-10-29"
+  },
+  "id": "f-ah-20261029-184731",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "492a080a695d88d7ad7459b4c0e2134429bf77b2864d020646082af8f7176b5a",
+  "state": "collected"
+}

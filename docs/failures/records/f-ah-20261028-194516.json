@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261028-194516",
+  "premise": "controller.py answer --text accepts the session's own prose as the answer to a needs_decision escalation.",
+  "source": "session plan for escalation 743399a6e03764fd9de7 on lane 172119-2.",
+  "broke": "controller.py answer --id 743399a6e03764fd9de7 --text <session prose> was refused: \"the quotation does not appear verbatim in a file tracked at the lane's base commit\".",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-28; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-28; git=e11561fe; run=harness/farm/controller.py answer"
+}

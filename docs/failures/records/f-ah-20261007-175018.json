@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261007-175018",
+  "premise": "Every public skill installation and audit route observes the common native ON/OFF policy after the shared identity refactor.",
+  "source": "_dev/plan/skill-policy-inventory.md native client and duplication boundaries; data/received/skill-sharing-20261007/chatgpt-round5.md finding 1",
+  "broke": "In a temporary harness fixture, after an ON install and a registry change to enabled=false, direct skillctl.Manager.install removed both discovery links and Manager.audit returned ok-disabled for both targets while the Codex native row still had enabled=true. ChatGPT classified this remaining public route as REPEATED.",
+  "decision": "d-ah-20261007-173245",
+  "provenance": "date=2026-10-07; actor=codex; model=GPT-6; kind=observation; observed=2026-10-07; git=af8fc808; run=skill-sharing-20261007-round5-replay"
+}

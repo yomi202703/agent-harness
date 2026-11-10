@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261106-135256",
+  "premise": "guard/failure-md-carry (c52b725ca, 0ac3d2037), rebased onto main as ac38485c5 and 8a24da24f, keeps main's test suites green, so the owner's fast-forward of main to it is safe.",
+  "source": "The session's report of the guard-carry worker's result and its fast-forward commands to the owner on 2026-11-06.",
+  "broke": "After main reached 8a24da24f, tests/test_pr_landing.py::test_effective_hooks_cover_main_and_older_lane failed in both parametrisations: \"ModuleNotFoundError: No module named 'check_failure_records'\" where the test expects \"missing\" in the refusal. scripts/repo_policy.py integrity() imports check_failure_records unconditionally.",
+  "decision": "UNKNOWN",
+  "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-06; kind=plan; observed=2026-11-06; git=8a24da24f"
+}

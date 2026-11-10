@@ -1,0 +1,8 @@
+{
+  "base_commit": "1a35b6945a704752006e16257e7dcb53ed4a073c",
+  "contract": "contracts/herdr-smoketrust-2.toml",
+  "contract_sha256": "35fd46a3aa21e6455a0da521bde42de0dacaad1effbc8ed89997158b6baefcf1",
+  "lane": "herdr-smoketrust-2",
+  "opened_at": "2026-10-05T03:41:58Z",
+  "worktree": "~/harness/lane-herdr-smoketrust-2"
+}

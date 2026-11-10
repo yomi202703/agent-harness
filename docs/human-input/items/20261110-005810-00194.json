@@ -1,0 +1,15 @@
+{
+  "rows": [
+    "t-ah-20261018-050948"
+  ],
+  "type": "LANDING",
+  "recipient": "owner",
+  "decision": "Land lane outside-split-1 at 2e3b4b9516fa88b347e3cc33fa3990dc19a7c04b",
+  "recommendation": "Approve landing after reviewing the acceptance and scope evidence.",
+  "evidence": [
+    "2e3b4b9516fa88b347e3cc33fa3990dc19a7c04b",
+    "~/harness/agent-harness/_dev/farm/rounds/outside-split-1/round-3.json",
+    "~/harness/agent-harness/_dev/farm/rounds/outside-split-1/round-3/acceptance.txt"
+  ],
+  "id": "7a248e43e07b812b281b"
+}

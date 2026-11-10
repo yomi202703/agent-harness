@@ -1,0 +1,8 @@
+{
+  "base_commit": "52e9a66fc34b3f84057819127d40b69032e45752",
+  "contract": "contracts/herdr-env-1.toml",
+  "contract_sha256": "18215ee22d2c2c83ec11cd77bae34897d01e102a31e07d540509bb3a73164871",
+  "lane": "herdr-env-1",
+  "opened_at": "2026-10-06T12:29:57Z",
+  "worktree": "~/harness/lane-herdr-env-1"
+}

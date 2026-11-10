@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:42+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "On 2026-10-20 integrate.sh landed 210908-1 as c4689084, but close_lane kept run _dev/farm/rounds/210908-1-c2/round-5 for open question c5fec0630f954c1f9cd9d20056068a34:permission-acceptance-and-transcripts, and kept the Claude project for lane-210908-1; the question was already superseded by decision unit d-ah-20261020-164830 and round dir 210908-1-c3.",
+    "decision": "UNKNOWN",
+    "premise": "Landing lane 210908-1 with integrate.sh closes the lane fully, including its herdr runs and Claude project.",
+    "provenance": "date=2026-10-20; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-20; git=f64b7d24; run=integrate 210908-1 c4689084",
+    "source": "skills/herdr-ops/SKILL.md (\"a landing by integrate.sh does itself\")"
+  },
+  "id": "f-ah-20261020-182048",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "3e65e2c49ba5487fc06d8689a9b189e54a3370515bcec9b2fcb75c0907e7496f",
+  "state": "collected"
+}

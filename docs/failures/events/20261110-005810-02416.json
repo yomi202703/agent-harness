@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:38+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "`integrate.sh 223933-1 --check-only` refused: \"earlier acceptance: docs/failures/f-ah-20261005-012844.md: committed failure records cannot be changed\". The landing judges the candidate with main's scripts/repo_policy.py integrity() (integrate.py repo_policy() imports from the running tree; the reference-transaction hook also runs main's copy), which refuses deleting any committed failure .md, so the lane's relaxed guard is never used for its own landing (_dev/explore/l223933-land/report.md).",
+    "decision": "UNKNOWN",
+    "premise": "Lane 223933-1 for row t-ah-20261103-223933 (docs/specs/failures-json.md) can land in one landing once its round ends verdict ok, since the Spec lists scripts/repo_policy.py among its owned paths and the lane relaxes the failure-record guard there.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-05; kind=plan; observed=2026-11-05; git=ef2d1642c",
+    "source": "The row's Spec (one row, one lane) and the controller's round in _dev/farm/rounds/223933-1-c4/round-1, 2026-11-05."
+  },
+  "id": "f-ah-20261105-201323",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "9a5cad807caebdd3b34746dc1d8600e6e98f3414d20c37fb92830e7e105282af",
+  "state": "collected"
+}

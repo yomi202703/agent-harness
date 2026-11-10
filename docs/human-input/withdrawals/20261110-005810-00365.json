@@ -1,0 +1,5 @@
+{
+  "input": "d36b0400dc85a210fad2",
+  "withdrawn": "Controller landing preparation failed (exit 1):  integrate: refusing 130217-1 ── 2 check(s) failed:\n  (c) registry.toml: touches forbidden_paths\n  (c) Spec binding/scope: registry.toml: touches forbidden_paths\n",
+  "closed_at": "2026-10-24T18:59:55.682353+09:00"
+}

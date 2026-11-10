@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261107-162233",
+  "premise": "The controller's missing-path start check still misreads pieces of inline Python as file paths (12 of 16 stops) and has no value worth keeping, as the session told the owner on 2026-11-07.",
+  "source": "The session's reading of _dev/explore/stopcause/report.md (group G5) and harness/farm/controller.py lines 280-300, without reading the Specs that cover the check.",
+  "broke": "docs/specs/acceptance-rules.md lines 83-90 and 242-250 record that row t-ah-20261025-154856 (done) stopped reading the program after `-c` as paths, that the eleven misread pieces predate it, and that the check caught three real test files never made outside the lane's owned paths.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-07; actor=claude-code; model=claude-opus-5-5; session=cede492a-9589-4c60-9387-989009236d69; observed=2026-11-07; git=6d9a1e078"
+}

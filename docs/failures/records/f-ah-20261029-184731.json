@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261029-184731",
+  "premise": "running ask.py read --all on conversation 6ae2eec2-8268-83ee-a224-dfc9040e17ee alongside the session's own once-a-minute agent.py fetch loop would return the finished reply",
+  "source": "session plan, 2026-10-29",
+  "broke": "ask.py read --all exited 12 with 'ERROR: fetch blocked by HTTP 429; no conversation snapshot returned'",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-29; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-29; git=6f42b420; run=chatgpt-app conversation 6ae2eec2-8268-83ee-a224-dfc9040e17ee"
+}

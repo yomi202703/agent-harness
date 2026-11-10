@@ -1,0 +1,10 @@
+{
+  "base_commit": "ad07240b444a97030b69e444e0177cbafa94fb3c",
+  "contract": "contracts/040442-1.toml",
+  "contract_sha256": "402ea92e3718d2eda4dd8d32c8ccd00e77fb4d24c2ecf1757e8c9a2178c97cc4",
+  "lane": "040442-1",
+  "opened_at": "2026-10-24T09:38:47Z",
+  "row_id": "t-ah-20261020-040442",
+  "spec": "docs/specs/todo-order.md",
+  "worktree": "~/harness/lane-040442-1"
+}

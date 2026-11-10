@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261001-024224",
+  "body": "docops shipped unverified: nothing ever attacked the result. Two causes, measured 2026-10-01. (1) The now-removed grill-exec --verify route defaulted to none, which wrote verification: not wired into state.json and made every otherwise-passing run exit 2; the violation-detection skill it substituted into did not exist, so no run of any plan had been verified. (2) This particular run's own verdict is failed, not merely unverified: the codex workers for phases 4, 5 and 6 each stopped without writing anything (phase 4 escalated one TODO row, phases 5 and 6 on real holes in the plan), so those three phases were executed by the orchestrating session itself. The session that wrote the code is the session that judged it, and the stage designed to break that loop is the one that is missing. Five plan defects found while executing are in the phase 5-6 decision units. The grill-exec --verify route is gone. This row now yields a decision unit on whether independent verification of docops and the MSprimary migration is still wanted.",
+  "p": 2,
+  "status": "done",
+  "owned_paths": [
+    "docs/decisions/units/*.md"
+  ]
+}

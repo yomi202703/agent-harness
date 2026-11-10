@@ -1,0 +1,8 @@
+{
+  "base_commit": "fb67237eaea0f318744c03c126590b11e4b6eba9",
+  "contract": "contracts/herdr-waitany-3.toml",
+  "contract_sha256": "e62d77df648ea68dd4ab1a4d8a3b3cf2bdb1fc3b72b45b7f46013a0bffdcc0dd",
+  "lane": "herdr-waitany-3",
+  "opened_at": "2026-10-05T07:11:20Z",
+  "worktree": "~/.local/state/herdr-ops/worktrees/agent-harness/herdr-waitany-3"
+}

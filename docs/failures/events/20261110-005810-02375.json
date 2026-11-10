@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:28+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "after the first exit 2 the hook process is gone; a second trigger file for the same session was never consumed and the session did not wake; re-arming the waiter from a Stop asyncRewake hook made a second and third wake work",
+    "decision": "UNKNOWN",
+    "premise": "one SessionStart asyncRewake hook keeps waking an idle Claude Code session on every later notice",
+    "provenance": "date=2026-10-31; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-31; git=72320eac1; run=scratchpad rewake test",
+    "source": "session test plan for agent-supervisor2 round 8 Q2 (scratchpad rewake/waiter.py on SessionStart only)"
+  },
+  "id": "f-ah-20261031-021030",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "5ff20b138cb628073a963fa9df7836650bca6ca2b1575aaab35f21e800792b6c",
+  "state": "collected"
+}

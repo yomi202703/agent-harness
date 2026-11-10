@@ -1,0 +1,15 @@
+{
+  "rows": [
+    "t-ah-20261019-022525"
+  ],
+  "type": "LANDING",
+  "recipient": "owner",
+  "decision": "Land lane request-minors-1 at 428e8bb637754b378f5ca5046205ec5ab3733403",
+  "recommendation": "Approve landing after reviewing the acceptance and scope evidence.",
+  "evidence": [
+    "428e8bb637754b378f5ca5046205ec5ab3733403",
+    "~/harness/agent-harness/_dev/farm/rounds/request-minors-1/round-2.json",
+    "~/harness/agent-harness/_dev/farm/rounds/request-minors-1/round-2/acceptance.txt"
+  ],
+  "id": "f46eafebb6ad764ff193"
+}

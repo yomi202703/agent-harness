@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:38+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "exec-guard refused `git merge --ff-only land/cleanups` in the main checkout: \"blocked [farm-bare-merge] ── this command integrates into main/master in a main checkout without the contract gate ... the owner runs it in their own terminal\".",
+    "decision": "UNKNOWN",
+    "premise": "After the owner approved landing the two cleanup branches (「2つの掃除ブランチを取り込む」), the session can fast-forward main in the main checkout to land/cleanups, whose three commits carry Owner-words trailers that repo_policy.py accepts for direct main changes.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-06; kind=plan; observed=2026-11-06; git=bf47e4166",
+    "source": "The session's plan on 2026-11-06 after tcgl1 found the farm route cannot carry _dev/plan deletions (_dev/explore/tcg-land/report.md)."
+  },
+  "id": "f-ah-20261106-003713",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "bd5046d07596cb94fead35004e349f40eb959cca643aff8a23d8be5a837e34f8",
+  "state": "collected"
+}

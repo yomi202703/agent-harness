@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261104-182433",
+  "spec": "docs/specs/commit-auto.md",
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Owner approved dropping this row: 1すてる.",
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

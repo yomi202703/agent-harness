@@ -1,0 +1,18 @@
+{
+  "lane": "todo-v3-3",
+  "closed_at": "2026-10-17T08:30:22Z",
+  "abandoned": [
+    {
+      "hash": "cc4a80bfe68b7a114cb20db3d3c251d92747a817",
+      "subject": "todo_v3: drop load's unused migration projection"
+    },
+    {
+      "hash": "82602da8c3ac27f4f88201be885e64748d2c3c16",
+      "subject": "herdr-ops: treat a task id naming no Spec row as ordinary work"
+    },
+    {
+      "hash": "ac3ac3a29595905102d7ec4bb4f63a167dc627bb",
+      "subject": "Connect Spec dispatch, farm reconciliation and owner inputs"
+    }
+  ]
+}

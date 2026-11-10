@@ -1,0 +1,26 @@
+{
+  "id": "t-ah-20261007-173245",
+  "status": "dropped",
+  "body": "Share skill identity/history and native client enrollment; verify every adapter across ON/OFF, retirement and source moves, retain history until audited cleanup, and reject known source-boundary bypasses. Obtain Muse Spark and ChatGPT app review before completion.",
+  "p": 2,
+  "decision": "d-ah-20261007-173245",
+  "owned_paths": [
+    "scripts/skill_identity.py",
+    "scripts/skill_policy.py",
+    "scripts/check_skill_policy.py",
+    "scripts/check_skill_lifecycle.py",
+    "scripts/harnessctl.py",
+    "scripts/skillctl.py",
+    "tests/test_skill_identity.py",
+    "tests/test_skill_policy_adapters.py",
+    "tests/test_skill_policy_boundary.py",
+    "tests/test_skill_lifecycle.py",
+    "tests/test_pre_commit_gate.py",
+    "README.md",
+    "_dev/plan/skill-policy-inventory.md"
+  ],
+  "acceptance": "python3 -m unittest tests.test_skill_identity tests.test_skill_policy_adapters tests.test_skill_policy_boundary tests.test_skill_lifecycle",
+  "reason": "replaced by t-ah-20261016-175548 (d-ah-20261016-175537)",
+  "checked": "2026-10-15",
+  "kept": "Owner 2026-10-15: keep, and consider giving it priority since it has been open over a week; still waits on the owner's answer to eight repeated findings."
+}

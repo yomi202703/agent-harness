@@ -1,0 +1,10 @@
+{
+  "base_commit": "16b2ac5f79d5e7d5cba3cc7d4bdca364ee09ce36",
+  "contract": "contracts/184406-1.toml",
+  "contract_sha256": "68991bda5f117283d61edfd39d9300f21a5654e8e065d8c20fabfcabb0f8e5bb",
+  "lane": "184406-1",
+  "opened_at": "2026-10-26T09:44:16Z",
+  "row_id": "t-ah-20261026-184406",
+  "spec": "docs/specs/inv-outside-codex4.md",
+  "worktree": "~/harness/lane-184406-1"
+}

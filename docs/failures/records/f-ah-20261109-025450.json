@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261109-025450",
+  "premise": "A quoted-delimiter heredoc (`<<'EOF'`) holding a Python script passes heredoc-guard.",
+  "source": "session ran `python3 - <<'EOF' ... EOF` whose Python body contained a git conflict marker line string.",
+  "broke": "heredoc-guard refused: \"this command opens an unquoted heredoc `<<HEAD` whose body contains a live backtick\".",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-09, actor=session cede492a, model=claude-opus-5-5; observed=2026-11-09; git=1498de6f0; run=heredoc-guard on a conflict resolution"
+}

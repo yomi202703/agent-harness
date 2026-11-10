@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261005-015947",
+  "premise": "`collect.py` runs `leak_scan.sh` over the exact bytes it appends to `collected.jsonl`, so a committed hub log passes the hub's own scanner.",
+  "source": "harness/global/reference/governance-failures.md, section \"Collection\" (\"runs `leak_scan.sh` over the exact bytes that would be appended\"); skills/leak-check/scripts/collect.py, `scan()` docstring as committed in 4abc06c8",
+  "broke": "After the first real `collect` and four `review` events, `sh skills/leak-check/leak_scan.sh --files-from` over the committed `docs/failures/collected.jsonl` (37294b3d, since withdrawn) ended `GATE: fail` with HOMEPATH on all 8 lines: the `repo` key carried the absolute home path, and `scan()` had serialised only the five record fields, never the event line.",
+  "decision": "d-ah-20261005-013713",
+  "provenance": "date=2026-10-05; actor=claude-fable-5-1; model=claude-fable-5-1; kind=hub-log; observed=2026-10-05; git=9bb7619e; run=leak_scan.sh --files-from over collected.jsonl, 2026-10-05"
+}

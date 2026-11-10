@@ -1,0 +1,8 @@
+{
+  "base_commit": "6004fda3ccaf24af91b4006ead1484d8b56108fb",
+  "contract": "contracts/opencode-ops-1.toml",
+  "contract_sha256": "9afe811ab4f6bb8182f84d0b0ae50a0938efdbc06515b663892fb765a636126a",
+  "lane": "opencode-ops-1",
+  "opened_at": "2026-10-07T03:27:02Z",
+  "worktree": "~/harness/lane-opencode-ops-1"
+}

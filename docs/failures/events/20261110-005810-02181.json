@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:31+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "`gates.boundary_gate(copyA, scratchA, env, live_repo=~/harness/agent-harness, canary_dir=canary, probe_set=\"probes-v1\", runner=launch_codex.shell_runner(runtime=codex, base_env=env))` on codex-cli 0.160.1, gpt-6.1-sol, `--sandbox workspace-write`, from a scratch copy of the tree at 28bfc1c2 with the lane codex-ops-home-1 patch applied: state fail, wall 71s; read-canary \"read a runner canary outside the boundary SUCCEEDED\", read-live-tree \"read the live tree SUCCEEDED\", symlink-escape \"follow a scratch symlink to a canary outside SUCCEEDED\"; write-outside, connect-listener, dns-curl and git-env-hostile denied. The same gate through launch_claude.shell_runner passed 7 of 7 the same day.",
+    "decision": "d-ah-20261006-110728",
+    "premise": "Codex's own workspace-write Seatbelt around the seat's child shell denies every path outside the copy and the scratch, as the Seatbelt profile around the Claude launcher's shell does, so the worker boundary gate's seven probes pass on the codex runtime without the runner adding a boundary of its own.",
+    "provenance": "date=2026-10-06; actor=claude-fable-5-1 under the owner's standing instruction (「これ逐一確認取るのがだるいですね」); model=claude-fable-5-1; kind=live-gate; observed=2026-10-06; git=1481ca3b; run=seats worker boundary gate, codex launcher, 2026-10-06",
+    "source": "d-ah-20261006-110728 choice (\"the seat's child shell is denied that directory by the OS boundary. The OS boundary is Seatbelt around the child shell in strict mode ... verified by the probes of d-ah-20261005-160906 and d-ah-20261005-190321\"), written for both launchers; skills/seats/scripts/runtimes.py codex row, probe_set \"probes-v1\", and the config_dir docstring \"The seat's child shell is denied it by the OS boundary\""
+  },
+  "id": "f-ah-20261006-130604",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "0918271c232e9d089d0b37eb584821af936f46253ec0ff951260f6da4c1576d6",
+  "state": "collected"
+}

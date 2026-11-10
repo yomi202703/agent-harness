@@ -1,0 +1,10 @@
+{
+  "at": "2026-11-07T22:38:43+09:00",
+  "became": "check=skills/herdr-ops/scripts/tests/test_guards.py",
+  "denylist": "90364e818f95",
+  "id": "f-ah-20261023-031415",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "a6cb8e6b85a76cfcc1601b20eedbf25f1747e1d09f2a2eb061535d1097a141d3",
+  "state": "reviewed"
+}

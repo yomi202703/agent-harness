@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261009-111652",
+  "status": "done",
+  "body": "run_todo_done.py evaluate() runs the acceptance with shell=True and subprocess.run(timeout=...): on timeout only /bin/sh is killed, and the grandchild (for example pytest) keeps the output pipes open, so the call blocks until the grandchild ends. The 10-minute deadline of d-ah-20261007-022108 and the audit's 60 seconds are therefore not enforced (a --reviewer-ok run on t-ah-20261008-175532 ran past 50 minutes). Run the acceptance in its own process group and kill the whole group on timeout, so the call returns within the deadline and leaves no descendant running; a test proves both with a command whose grandchild outlives the deadline.",
+  "p": 1,
+  "decision": "d-ah-20261007-022108",
+  "origin": "t-ah-20261009-025657",
+  "owned_paths": [
+    "scripts/run_todo_done.py",
+    "tests/test_run_todo_done.py"
+  ],
+  "acceptance": "python3 -m pytest -q tests/test_run_todo_done.py"
+}

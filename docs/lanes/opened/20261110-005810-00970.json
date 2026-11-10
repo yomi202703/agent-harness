@@ -1,0 +1,8 @@
+{
+  "base_commit": "5e9d032e93468941615aa884f34a736fb33c30fe",
+  "contract": "contracts/herdr-anfretry-1.toml",
+  "contract_sha256": "42dfa2aa8ed110941c14a97e0b229b1ff22fe9daa6a72b5fea8970eb661b6bb0",
+  "lane": "herdr-anfretry-1",
+  "opened_at": "2026-10-05T10:07:53Z",
+  "worktree": "~/harness/lane-herdr-anfretry-1"
+}

@@ -1,0 +1,8 @@
+{
+  "base_commit": "6850a9715cc34fbe1b7023e44b3f0491d994ab70",
+  "contract": "contracts/seats-redesign-1.toml",
+  "contract_sha256": "4fd7db82faa6f3f9fe5209c8437e891e0630016658e7a09d6cf34fb49fb707cd",
+  "lane": "seats-redesign-1",
+  "opened_at": "2026-10-06T03:07:07Z",
+  "worktree": "~/harness/lane-seats-redesign-1"
+}

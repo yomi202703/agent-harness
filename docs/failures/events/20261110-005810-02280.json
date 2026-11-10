@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:00+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "after landing 030831-1 the controller tried row t-ah-20261021-154916 and open_lane.py refused lane 154916-1: \"owned path docs/specs/t-ah-20261014-163314.md intersects docs/specs/t-ah-20261014-163314.md, owned by open lane 163314-1\"; escalation 2f288fb1079427e0cc39; the controller then opened 034711-1 instead",
+    "decision": "d-ah-20261021-161654",
+    "premise": "a row todo_v3 ready_rows offers can be opened by the controller; ready_rows treats an open lane's own Spec as a notes-only grant, not contended ownership (scripts/todo_v3.py:1178-1180)",
+    "provenance": "date=2026-10-24; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-24; git=9b6962da; run=docs/human-input.jsonl#2f288fb1079427e0cc39",
+    "source": "scripts/todo_v3.py:1170-1180; harness/farm/controller.py starting()"
+  },
+  "id": "f-ah-20261024-162726",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "a7531bc5b39251dd1dcf00cccb9f4caba5e92a7be933be5b99a89822a3ce3037",
+  "state": "collected"
+}

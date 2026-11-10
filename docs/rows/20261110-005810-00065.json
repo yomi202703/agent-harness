@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261016-122804",
+  "spec": "docs/specs/t-ah-20261016-122804.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation e8eefdeca3f07c48f0951f347586d90e5c459467 t-ah-20261016-122804 DONE: ChatGPT reviewed chatgpt-app and its reply became row t-ah-20261017-032330's spec; that lane landed as e8eefdec."
+}

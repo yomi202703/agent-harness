@@ -1,0 +1,22 @@
+{
+  "lane": "040111-1",
+  "closed_at": "2026-10-25T19:03:48Z",
+  "abandoned": [
+    {
+      "hash": "ccc1dc364ae4258cff58a0a55395dd2463ee4096",
+      "subject": "Revert \"Pass a completed investigation in the 040111-1 Acceptance probe\""
+    },
+    {
+      "hash": "0f664da97c81637811ff482b3fd7bd42b58e7df7",
+      "subject": "Pass a completed investigation in the 040111-1 Acceptance probe"
+    },
+    {
+      "hash": "02d91aecb64f0acb06234c587d189e0f453a5f3d",
+      "subject": "Refuse dropped Owned paths only on a first admission"
+    },
+    {
+      "hash": "3ae20c467c3bacf4a43bc5289d826d8ede333aa2",
+      "subject": "Refuse admission that drops listed Owned paths"
+    }
+  ]
+}

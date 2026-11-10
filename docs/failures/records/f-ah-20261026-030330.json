@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261026-030330",
+  "premise": "a codex trusted-project entry for a parent directory (/private/tmp/e2e-round) covers a git repository and its worktree created beneath it, as entries under the home directory appear to.",
+  "source": "~/.codex/config.toml entries added for /private/tmp/e2e-round and /tmp/e2e-round, then skills/herdr-ops/scripts/round.py --lane 120056-9 --worktree /tmp/e2e-round/lane in a throwaway clone at /tmp/e2e-round/repo.",
+  "broke": "round.py exited 12 WORKER_BLOCKED; the codex TUI in /private/tmp/e2e-round/lane asked 'Trust this folder?' and said trusting applies to the repository root /private/tmp/e2e-round/repo.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-26; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-26; git=eadfc0fa; run=/tmp/e2e-round/run"
+}

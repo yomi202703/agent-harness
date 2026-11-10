@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261105-194632",
+  "premise": "`agent.py send --prompt-file <decisions-json review prompt> --timeout 2400 --wait 0` puts the decisions-json Spec review to the ChatGPT desktop app and returns its answer.",
+  "source": "The chatgpt-app skill as the session used it on 2026-11-05 for the owner's 「decisionjsonについては /chatgpt-app で検証」.",
+  "broke": "Invocation f3e8e460f84ea9dee6e841251be5cfa4 exited 1 after 236.6 s of claim with \"could not attach to F0B7C091: the app chunk holding the native HTTP service never loaded; launched but no chat window appeared within 40s\"; no conversation was issued.",
+  "decision": "UNKNOWN",
+  "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-05; kind=tool; observed=2026-11-05; git=bd3914e72"
+}

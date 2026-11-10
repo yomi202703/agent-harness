@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:31+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The resolve-input run for 5b548c51031ed9c29c37 failed with git's \"remove the file manually to continue\" while the work-report commit a584ca46a held index.lock for over 10 minutes in its hooks; the item stayed pending. The second item, df037010, was answered in ccbcdda69.",
+    "decision": "UNKNOWN",
+    "premise": "`todo_v3.py resolve-input` commits its answer once another commit releases index.lock, waiting up to INDEX_LOCK_WAIT_S (600 s).",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-03; kind=tool; observed=2026-11-03; git=a584ca46a",
+    "source": "scripts/todo_v3.py commit_paths (INDEX_LOCK_WAIT_S = 600), used by the main session to close ESCALATION 5b548c51031ed9c29c37 with the owner's words 「3閉じてOK」."
+  },
+  "id": "f-ah-20261104-000002",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "477a29c74bfcd09e27b9fa7fa50f41aa66df3c23dda226905795b528520155e5",
+  "state": "collected"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261106-182753",
+  "premise": "An admitted Spec (docs/specs/agent-supervisor2.md) could be changed by passing the owner's next /investigate words to `investigate.py answer --name agent-supervisor2`, continuing its completed investigation; the session told the owner to type that command.",
+  "source": "The session's reply to the owner on 2026-11-06 drafting `/investigate agent-supervisor2 15 ...`, and earlier drafts for cross-platform-mac-linux and acceptance-rules on the same premise.",
+  "broke": "`investigate.py answer --name agent-supervisor2` printed \"ERROR investigation refused: repository Spec is not in the expected state\". The Spec's SHA-256 (ffc157e0...) differs from status.json spec_sha256 (a93f552f...) since admission commit a5fc1c743; the same mismatch holds for cross-platform-mac-linux and acceptance-rules.",
+  "decision": "UNKNOWN",
+  "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-06; kind=plan; observed=2026-11-06; git=735b36b0c"
+}

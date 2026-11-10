@@ -1,0 +1,16 @@
+{
+  "id": "37dc85feca4992a63925",
+  "type": "ESCALATION",
+  "recipient": "owner",
+  "rows": [
+    "t-ah-20261103-223933"
+  ],
+  "lane": "223933-1",
+  "decision": "needs-decision: [key=migrate-12-md] Merge e1c5a19bf brought 12 docs/failures/f-ah-*.md records from main into the lane, so check_failure_records.py fails and the Acceptance's ls-files check fails. I staged the fix: the 12 records appended to failures.jsonl as recorded, fields unchanged, and their .md files removed. With it staged, Acceptance and scripts/check.py pass. The configured pre-commit runs main's repo_policy.py, which refuses deleting a committed failure .md, and git-gate blocks a per-call core.hooksPath. How should I land it: amend e1c5a19bf (same parents) so the migration rides in the merge as 5e618012e did, commit with --no-verify, or leave it for the controller's next main rejoin?",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/223933-1-c3/round-1.json"
+  },
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

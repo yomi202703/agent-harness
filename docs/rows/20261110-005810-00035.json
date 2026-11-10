@@ -1,0 +1,21 @@
+{
+  "id": "t-ah-20261014-142657",
+  "status": "done",
+  "p": 1,
+  "decision": "d-ah-20261014-142644",
+  "owned_paths": [
+    "skills/seats/**",
+    "skills/grill-run/**",
+    "registry.toml",
+    "scripts/check.py",
+    "tests/test_check_route_list.py",
+    "skills/leak-check/tests/no_writes.py",
+    "skills/grok-ops/reference/grok-manual.md"
+  ],
+  "body": "Retire seats as a skill per d-ah-20261014-142644. Move the scripts grill-run's seat phase reaches (from skills/grill-run/scripts/seats_adapter.py through skills/seats/scripts/dispatch.py) and the tests that guard them inside skills/grill-run, and load them from there; grill-run keeps its six seats and its no_seats mode unchanged. Delete skills/seats. Drop seats from registry.toml and from grill-run's requires. Update the live files that name skills/seats: scripts/check.py, tests/test_check_route_list.py, skills/leak-check/tests/no_writes.py (its seats boundary reads the moved sandbox profile or is dropped), skills/grok-ops/reference/grok-manual.md. Past decision units, rows and contracts are not edited; ~/.claude/seats-rounds is kept. Done when skills/seats does not exist, the grill-run suite passes including its seat phase tests, the route list and leak-check tests pass, scripts/skillctl.py validate --all and scripts/render_harness.py --check pass, and no live file outside docs/, contracts/ and _dev/ names skills/seats.",
+  "quote": {
+    "file": "docs/decisions/units/d-ah-20261014-142644.md",
+    "text": "grillrunのは残していいがseatは消すべきだskillとして"
+  },
+  "checked": "2026-10-14"
+}

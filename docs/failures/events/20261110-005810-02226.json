@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:44+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The disposable pytest run on 2026-10-21 returned 1 failed and 16 passed; ask.run printed NEXT with a 125-second wait, then SendClock.bounded.__exit__ raised TimeoutError from cdp._left.",
+    "decision": "UNKNOWN",
+    "premise": "A disposable direct-run check can let SendClock.bounded exit normally after ask.run handles its OS deadline.",
+    "provenance": "date=2026-10-21; actor=codex; model=GPT-6; kind=failure; observed=2026-10-21; lane=032829-1; git=c6c21c6a; run=lane 032829-1 round 1",
+    "source": "scratch/test_fetch_429.py::test_real_os_deadline[direct], worker attempt 0ae2bb7b90a14a1ab0542b741039a71f"
+  },
+  "id": "f-ah-20261021-133237",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "411a63574d83efa39701cabf3a15407d3c1b43f87de7f546bf60559f596dcf1f",
+  "state": "collected"
+}

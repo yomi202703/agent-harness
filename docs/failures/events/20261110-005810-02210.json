@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:39+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "A scan of this session's transcript found `<command-args>` inside `type: user` entries whose content is a tool_result list, and inside an entry marked `isCompactSummary`; owner-typed entries carry `origin.kind` human.",
+    "decision": "UNKNOWN",
+    "premise": "In a Claude Code session transcript only entries the owner typed hold `<command-args>`.",
+    "provenance": "date=2026-10-20; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-20; git=19c3a88a; run=transcript scan 2026-10-20",
+    "source": "docs/specs/investigate-tool.md Scope item 2 before 69b7c1a0"
+  },
+  "id": "f-ah-20261020-145437",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "cdaa4731c9e12223f71517e0b9357c55b97bcc66dc041b3726ce7b42bc38d397",
+  "state": "collected"
+}

@@ -1,0 +1,16 @@
+{
+  "id": "4c93d830a52244688b84",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261015-182517"
+  ],
+  "lane": "182517-1",
+  "decision": "deliver.py refused the answer to: needs-decision: [key=outside-owned-live-references] Broader inspection found active retired-skill references outside Owned paths: harness/config/settings.toml:60-68 (SEATS_DEFAULT_RUNTIME and nonexistent runtimes.default()), harness/global/CLAUDE.md:53 and its rendered harness/generated/AGENTS.md:55 (starting a seats run), scripts/run_todo_done.py:255-256 (grill-run adapter), skills/herdr-ops/scripts/round.py:1123 (grill-run controller), and skills/leak-check/leak_scan.sh:243 (seats replay); scripts/check_todo.py:2 also retains the retired grill-run name for legacy v2 queues. Can the controller arrange a corrected hand-off/new lane for these files? Continuing independent work in owned paths; the supplied acceptance does not detect these bare-name references.",
+  "evidence": {
+    "exit_code": 2,
+    "answered": "eef10125ad976d0036f4",
+    "stdout": "{\"id\":\"herdr-ops:deliver\",\"error\":{\"code\":\"answer_not_quoted\",\"message\":\"the quotation does not appear verbatim in a file tracked at the lane's base commit\",\"next\":\"Quote a file tracked at the lane's base commit verbatim. If none answers the question, ask the owner; pass their exact words with --owner-answer.\",\"prompt_sent\":false,\"failure_event\":\"TERMINAL_REFUSAL\",\"recoverable\":false}}\n",
+    "stderr": ""
+  }
+}

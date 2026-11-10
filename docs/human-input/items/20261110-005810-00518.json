@@ -1,0 +1,16 @@
+{
+  "id": "5b548c51031ed9c29c37",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261028-172119"
+  ],
+  "lane": "172119-1",
+  "decision": "needs-decision: [key=outside-owned-pr-policy] Required new files are absent from Owned paths: .agent-harness.json, scripts/repo_policy.py, scripts/git-hooks/pre-commit, scripts/git-hooks/commit-msg, scripts/git-hooks-global/commit-msg, tests/test_pr_landing.py; Execution notes also need docs/specs/inv-pr-landing6.md. Please authorize these paths and clarify whether Phase 0 history rewriting is controller-owned, since this worker may not rewrite other worktrees or publish. Continuing read-only inspection and independent owned work.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/172119-1/round-1.json"
+  },
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

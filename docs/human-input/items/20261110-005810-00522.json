@@ -1,0 +1,16 @@
+{
+  "id": "cd58eefd8439920148c0",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261028-172119"
+  ],
+  "lane": "172119-2",
+  "decision": "needs-decision: [key=outside-owned-shared-hook-install] The brief prohibits touching other worktrees; live hook installation is still old on main and every linked lane. Will main own confirmation and shared hook installation after the initial history migration?",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/172119-2/round-1.json"
+  },
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

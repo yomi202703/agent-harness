@@ -1,0 +1,8 @@
+{
+  "base_commit": "3b39a7c2e7ff7cbc4dd842144d1cd593f70a7528",
+  "contract": "contracts/verify-outdir-1.toml",
+  "contract_sha256": "ad33a4c3d27d93eb90cad40ecd22c81f8cebb17943caf5e29e66aac98ff2ad2c",
+  "lane": "verify-outdir-1",
+  "opened_at": "2026-10-06T02:47:07Z",
+  "worktree": "~/harness/lane-verify-outdir-1"
+}

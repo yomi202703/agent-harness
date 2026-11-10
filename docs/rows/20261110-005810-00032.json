@@ -1,0 +1,22 @@
+{
+  "id": "t-ah-20261014-120314",
+  "status": "dropped",
+  "p": 1,
+  "decision": "d-ah-20261014-120258",
+  "owned_paths": [
+    "harness/global/CLAUDE.md",
+    "scripts/check_repo_shape.py",
+    "scripts/check_test_evidence.py",
+    "tests/test_check_repo_shape.py",
+    "tests/test_check_test_evidence.py",
+    "tests/EVIDENCE.jsonl",
+    "_dev/explore/.gitignore"
+  ],
+  "body": "Build the repository-shape half of d-ah-20261014-120258 (_dev/plan/evidence-driven-verification-design.md section 5). The global shape tree in harness/global/CLAUDE.md gains `_dev/explore/` (disposable exploration, ignored by git, never lands; `_dev` itself stays tracked) and `tests/EVIDENCE.jsonl` (one line per guard), within the always-loaded size cap. scripts/check_repo_shape.py checks that `_dev/explore/` is ignored by git wherever `_dev` exists. In agent-harness the ignore lives in `_dev/explore/.gitignore`, never the root .gitignore, which another session holds uncommitted. A new scripts/check_test_evidence.py settles the EVIDENCE.jsonl schema (guard node id, ground finding or contract, RED with revision and expected assertion, GREEN revision, status VERIFIED or UNVERIFIED). It refuses a test function added after a base revision recorded in the file with no line naming it, refuses a line naming a test that does not exist, and applies to every test directory, skills included. Existing tests are grandfathered. Done when tests show: a new test without a line refused; one with a line accepted; a grandfathered test passing; a stale line refused; a tree whose `_dev/explore/` is tracked refused by check_repo_shape; and the always-loaded checks still pass.",
+  "quote": {
+    "file": "docs/decisions/units/d-ah-20261014-120258.md",
+    "text": "テストの置き場所に関しては、globalのディレクトリ構成の更新が必須ですね."
+  },
+  "checked": "2026-10-14",
+  "reason": "Replaced by t-ah-20261014-121649 under d-ah-20261014-121625: every shape entry is required, so the shape row is rewritten to cover the whole tree."
+}

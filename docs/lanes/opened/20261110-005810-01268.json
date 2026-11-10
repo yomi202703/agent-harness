@@ -1,0 +1,10 @@
+{
+  "base_commit": "516112c5c9037f9c7b80f819a5d0617ab87a050d",
+  "contract": "contracts/deliver-fallback-1.toml",
+  "contract_sha256": "12daa28bd6f1a26c6fa15117f92f3fcd7795e5af4f59364486866ed1520a985b",
+  "lane": "deliver-fallback-1",
+  "opened_at": "2026-10-18T17:55:43Z",
+  "row_id": "t-ah-20261009-162134",
+  "spec": "docs/specs/t-ah-20261009-162134.md",
+  "worktree": "~/harness/lane-deliver-fallback-1"
+}

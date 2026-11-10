@@ -18,7 +18,20 @@ def put(root, path, data):
     return target
 
 
+# The stores the view reads as one file per record (local-main-pr-only item 2).
+STORES = {'docs/TODO.jsonl': 'docs/rows', 'docs/human-input.jsonl': 'docs/human-input/items',
+          'contracts/lanes.jsonl': 'docs/lanes/opened'}
+
+
 def lines(root, path, data):
+    if path in STORES:
+        target = root / STORES[path]
+        target.mkdir(parents=True, exist_ok=True)
+        for old in target.glob('*.json'):
+            old.unlink()
+        for number, row in enumerate(data):
+            (target / f'20200101-{number:06d}.json').write_text(json.dumps(row, ensure_ascii=False))
+        return target
     target = root / path
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(''.join(json.dumps(row) + '\n' for row in data))
@@ -104,7 +117,7 @@ def test_null_evidence_does_not_stop_the_view(view, repo):
 def test_line_separator_inside_a_string_keeps_the_record(view, repo):
     item = {'id': 'i1', 'type': 'ESCALATION', 'recipient': 'session', 'status': 'pending',
             'rows': [], 'lane': 'x-1', 'decision': 'a b c'}
-    (repo / 'docs/human-input.jsonl').write_text(json.dumps(item, ensure_ascii=False) + '\n', encoding='utf-8')
+    lines(repo, 'docs/human-input.jsonl', [item])
     result = view.collect(repo, now=NOW)
     assert result['unreadable'] == []
     assert [r['id'] for r in result['sections']['waiting_main']['requests']] == ['i1']

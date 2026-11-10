@@ -1,0 +1,8 @@
+{
+  "base_commit": "5f5da4eb68a4b91c4a8aec8b140980846a00078a",
+  "contract": "contracts/todo-expiry-1.toml",
+  "contract_sha256": "c39b280a99738951eea86270afc06a1b70d0cdbc11f8858624be29fcc233400c",
+  "lane": "todo-expiry-1",
+  "opened_at": "2026-10-11T03:49:19Z",
+  "worktree": "~/harness/lane-todo-expiry-1"
+}

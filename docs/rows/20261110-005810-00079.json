@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261018-050712",
+  "spec": "docs/specs/chatgpt-app-uncertain-after-click.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation c0977f1c68cb602bc06a184c49e2bd14668bb2f0 t-ah-20261018-050712 DONE: Landed chatgpt-uncertain-2; round 49 ok"
+}

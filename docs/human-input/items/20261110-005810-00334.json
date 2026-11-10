@@ -1,0 +1,15 @@
+{
+  "id": "39966b03e4e8f2cfe495",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261020-043104"
+  ],
+  "lane": "",
+  "decision": "missing-path",
+  "evidence": {
+    "spec": "docs/specs/chatgpt-app-windows-in-aerospace.md",
+    "acceptance": "python3 -c 'import subprocess as s,time;A=[\"python3\",\"skills/chatgpt-app/scripts/ask.py\"];P=lambda:[l.split()[0] for l in s.run([\"ps\",\"-axo\",\"pid,command\"],capture_output=True,text=True).stdout.splitlines() if \"MacOS/ChatGPT --user-data-dir=\" in l and \"remote-debugging-port=933\" in l];up=not P();up and s.run(A+[\"up\",\"--port\",\"9339\"],check=True);time.sleep(5);w=set(s.run([\"aerospace\",\"list-windows\",\"--all\",\"--format\",\"%{app-pid}\"],capture_output=True,text=True).stdout.split());p=P();ok=bool(p) and all(x in w for x in p);up and s.run(A+[\"down\",\"--port\",\"9339\"]);assert ok,(p,sorted(w))'",
+    "missing": "MacOS/ChatGPT"
+  }
+}

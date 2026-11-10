@@ -1,0 +1,10 @@
+{
+  "base_commit": "ad5715074f1e3726b5cfa8b02aa02a3fea949d2d",
+  "contract": "contracts/182433-1.toml",
+  "contract_sha256": "f2248a00eaf779d72acfa25dd664b09e5dc1e8ea084cc324b7a11730ce7e8ed9",
+  "lane": "182433-1",
+  "opened_at": "2026-11-04T09:45:56Z",
+  "row_id": "t-ah-20261104-182433",
+  "spec": "docs/specs/commit-auto.md",
+  "worktree": "~/harness/lane-182433-1"
+}

@@ -1,0 +1,5 @@
+{
+  "input": "ce938a40e3b0e38fe3a9",
+  "withdrawn": "Landing no longer combines with main: integrate: acceptance 042628-1/spec-acceptance on the candidate: python3 scripts/todo_v3.py acceptance --row t-ah-20261107-042628\nt-ah-20261107-042628: acceptance exceeded 600s\nintegrate: acceptance 042628-1/spec-acceptance exit 124\n integrate: 171848-1 cannot combine with main: earlier acceptance failed: 042628-1/spec-acceptance; main is unchanged. The lane's worker merges current main into the lane, resolves the conflict and makes the named earlier acceptance entries pass, then runs the usual checks before another landing request.\n",
+  "closed_at": "2026-11-08T06:44:43.017011+09:00"
+}

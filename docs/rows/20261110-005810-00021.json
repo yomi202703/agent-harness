@@ -1,0 +1,17 @@
+{
+  "id": "t-ah-20261011-023034",
+  "status": "done",
+  "p": 2,
+  "decision": "d-ah-20261006-162028",
+  "origin": "row t-ah-20261006-162132 (lane integrate-candidate-1 writer report, 2026-10-11): integrate.sh --check-only now exits 3 for a stale-ready lane",
+  "owned_paths": [
+    "skills/grill-run/scripts/run.py",
+    "skills/grill-run/scripts/tests/test_run.py",
+    "skills/grill-run/SKILL.md"
+  ],
+  "acceptance": "python3 -m pytest -q skills/grill-run/scripts/tests -k stale_ready",
+  "body": "grill-run run.py treats any non-zero integrate.sh --check-only exit as not ready (run.py:724), so once landing revalidation lands, a unit whose main moved during the run gets exit 3 (stale-ready) and can never reach READY_TO_LAND. Treat exit 3 as ready against an older main whose landing revalidates it, say so in the READY_TO_LAND handoff, keep exit 1 as not ready, and document exit 3 in SKILL.md. Starts after row t-ah-20261006-162132 lands.",
+  "depends_on": [
+    "t-ah-20261006-162132"
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:52+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "r2 runs 2-3: the web search tool opened github.com pages (action open_page) with network disabled; codex search takes only allowed_domains, no block list.",
+    "decision": "d-ah-20261021-161654",
+    "premise": "A SEARCH_ONLY codex level with network off keeps GitHub withheld from the outside check.",
+    "provenance": "date=2026-10-23; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-23; git=9d7bfa88; run=_dev/explore/outside-check-codex/r2",
+    "source": "r1 report: READ_ONLY_NETWORK \"breaks R2 GitHub withheld\", implying SEARCH_ONLY keeps it."
+  },
+  "id": "f-ah-20261023-024352",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "1bf4684743867acac150d77eb3dfa3efb546c0764050468e0934d721351a95e3",
+  "state": "collected"
+}

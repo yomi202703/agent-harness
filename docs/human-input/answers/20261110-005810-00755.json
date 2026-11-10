@@ -1,0 +1,4 @@
+{
+  "input": "b596a7831d1e9b8e367f",
+  "answer": "The lane merged main 9ac04135e (eafea00a8) but the controller state kept base e39de8481, so main's own contracts/182507-1.toml counted as the lane's change. The base is now 9ac04135e; against it the lane touches only its own paths. Run the round again."
+}

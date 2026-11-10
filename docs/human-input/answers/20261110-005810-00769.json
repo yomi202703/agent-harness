@@ -1,0 +1,4 @@
+{
+  "input": "8fdcff0a6852b4e0a251",
+  "answer": "The head moved because the session merged local main into the lane (af0d64e0c) after the review. Start a new round so the current head is reviewed."
+}

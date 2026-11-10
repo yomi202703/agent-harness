@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261006-212550",
+  "premise": "herdr agent start gives no way to set a per-worker environment, so a worker with its own CODEX_HOME or CLAUDE_CONFIG_DIR cannot run under herdr",
+  "source": "the session's report to the owner on 2026-10-06 that routed the bare-agent bake-off to plain background processes",
+  "broke": "herdr agent start --help (0.9.0) starts the agent in an existing pane at its interactive shell prompt, and firstmate bin/fm-spawn.sh:5306 exports variables into that pane shell before launching, so the agent inherits them",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-06; actor=session; model=claude-opus-5-5; kind=tool-behaviour; observed=2026-10-06; git=ce87eaa0; run=bare-agent bake-off 2026-10-06"
+}

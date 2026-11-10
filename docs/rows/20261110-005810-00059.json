@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261025-154856",
+  "spec": "docs/specs/start-check-program-body.md",
+  "status": "done",
+  "p": 1,
+  "depends_on": [],
+  "reason": "Reconciliation 180473464507f80865038c252fed403bbf6cf3ed t-ah-20261025-154856 DONE: Landed on owner word 取り込み"
+}

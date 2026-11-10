@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261009-123547",
+  "status": "dropped",
+  "p": 2,
+  "decision": "d-ah-20261009-123500",
+  "body": "grill-run writes the queue on main only (S9 of _dev/plan/work-packet-design.md): run.py commits code on the lane and no longer writes docs/TODO.jsonl there; row status changes and controller-written rows are emitted as a pending list the controller applies on main after the owner lands the lane. Observed 2026-10-09 on the scanner pilot: three lane queue commits conflicted with main's queue and with a contract forbidding docs/** and had to be reverted before landing. Tests named queue_on_main in skills/grill-run/scripts/tests.",
+  "owned_paths": [
+    "skills/grill-run/**"
+  ],
+  "acceptance": "python3 -m pytest -q skills/grill-run/scripts/tests -k queue_on_main",
+  "reason": "stale; dropped on the owner's word 2026-10-16 (d-ah-20261016-135447)"
+}

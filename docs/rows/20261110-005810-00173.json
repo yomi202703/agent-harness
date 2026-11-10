@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261109-181937",
+  "spec": "docs/specs/failure-group-f-ah-20261005-013019.md",
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Owner approved dropping this row: drop",
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

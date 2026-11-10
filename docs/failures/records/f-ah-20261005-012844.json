@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261005-012844",
+  "premise": "`codex exec resume` runs in the cwd the session was opened in, so a resume needs no cwd of its own and the client may launch it from wherever the caller's process happens to be.",
+  "source": "skills/codex-ops/reference/codex-manual.md, the resume paragraph as of 2026-10-02 (taken from `codex exec resume --help`, which lists no `-C`; never measured)",
+  "broke": "remeasure.py --live on 2026-10-03, check \"workspace-write: plain write lands\": the resume was launched from skills/codex-ops/scripts/ and wrote ok.txt there instead of in the fixture repository; the rollout's turn_context.cwd named that directory. codex-cli 0.159.3.",
+  "decision": "d-ah-20260930-134221",
+  "provenance": "date=2026-10-05; actor=claude-fable-5-1; model=claude-fable-5-1; kind=measurement; observed=2026-10-03; git=36672c9c; run=remeasure.py --live 2026-10-03"
+}

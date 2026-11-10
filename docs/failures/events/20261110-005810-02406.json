@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:35+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "controller.py answer refused LANDING f44980eeed2191c7a2ac with \"answer requires an ESCALATION item; LANDING uses the owner's existing input route\" (harness/farm/controller.py:882); the route is scripts/todo_v3.py resolve-input.",
+    "decision": "UNKNOWN",
+    "premise": "controller.py answer --id ID --owner-words records the owner's approval of a LANDING item as it does for an ESCALATION.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-05; kind=tool; observed=controller.py answer stderr; git=HEAD",
+    "source": "claude-session recollection of the answer route used for ESCALATION items"
+  },
+  "id": "f-ah-20261105-135632",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "d55a1220d748f7eab71573495b5c4fce54c7e5169624260398e81e7a90f62260",
+  "state": "collected"
+}

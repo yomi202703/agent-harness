@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261019-012406",
+  "spec": "docs/specs/chatgpt-app-request-module.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 3219800f40b0dab121d540ce7e3176c67d805aa8 t-ah-20261019-012406 DONE: chatgpt-app finds the request module on app build 20770; four minor outside findings remain for a follow-up"
+}

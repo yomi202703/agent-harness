@@ -1,0 +1,10 @@
+{
+  "base_commit": "dc9daab5f30f2c7e03d22cb069d22c8695563f04",
+  "contract": "contracts/150938-2.toml",
+  "contract_sha256": "11a3cd6fcf7f674eaf8f07b3706f95bb8a90c4b3a5738b411199fc205af0e231",
+  "lane": "150938-2",
+  "opened_at": "2026-10-20T06:14:44Z",
+  "row_id": "t-ah-20261020-150938",
+  "spec": "docs/specs/chatgpt-app-replace-held-draft.md",
+  "worktree": "~/harness/lane-150938-2"
+}

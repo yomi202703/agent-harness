@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:51+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "After the answer the lane stayed waiting on 778dac19f26c24a4579d for 10 minutes with resume_kind None; harness/farm/controller.py:34 RESUMABLE = (12, 14, \"blocked\", \"reboot\", \"exhausted\", \"terminal\") does not include a landing-preparation stop, and drive_loop returns when the answered item's kind is not resumable (harness/farm/controller.py:636).",
+    "decision": "UNKNOWN",
+    "premise": "Answering the session ESCALATION 778dac19f26c24a4579d (lane 182433-1, landing preparation exit 124, acceptance exceeded 600s) with controller.py answer would make the controller prepare the landing again.",
+    "provenance": "date=2026-11-07; actor=claude-code; model=claude-opus-5-5; session=cede492a-9589-4c60-9387-989009236d69; observed=2026-11-07; git=650ff7591",
+    "source": "The session's answer text on 2026-11-07: \"Prepare the landing again.\""
+  },
+  "id": "f-ah-20261107-203132",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "c47cee05c1a611f15c2a6e866aef39a89e3ab1fd32151e829565712c35245961",
+  "state": "collected"
+}

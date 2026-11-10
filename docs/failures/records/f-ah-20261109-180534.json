@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261109-180534",
+  "premise": "A one-off foreground `sleep 60` before reading a finished background task's output was allowed.",
+  "source": "session practice",
+  "broke": "idle-wait-guard blocked `sleep 60; cat OUTPUT` as a foreground sleep.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-09, actor=session, model=claude-opus-5-5; observed=2026-11-09; git=054b5e78e"
+}

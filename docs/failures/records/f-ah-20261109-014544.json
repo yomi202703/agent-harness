@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261109-014544",
+  "premise": "The ESCALATION e5a5dd10799a2bae4a1b the controller sent this session could be answered with controller.py answer.",
+  "source": "controller wait printed ESCALATION e5a5dd10799a2bae4a1b for lane 182021-2; session ran `controller.py answer --id e5a5dd10799a2bae4a1b --text ...`.",
+  "broke": "answer refused: \"answer requires an ESCALATION item; LANDING uses the owner's existing input route\"; docs/human-input.jsonl holds no record with that id, and lane 182021-2 stayed in state waiting with no input.",
+  "decision": "d-ah-20261021-154854",
+  "provenance": "date=2026-11-09, actor=session cede492a, model=claude-opus-5-5; observed=2026-11-09; git=f20402c66; run=controller.py answer --id e5a5dd10799a2bae4a1b"
+}

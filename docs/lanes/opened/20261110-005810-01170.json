@@ -1,0 +1,8 @@
+{
+  "base_commit": "8ff7ba6140f7aa3f6883bb5fd47a9fe9833bf62c",
+  "contract": "contracts/herdr-cleanup-1.toml",
+  "contract_sha256": "388ac267d9c9edfe6c8aabfeeb65f8499f14d724d94b52af4f6818dab1f63320",
+  "lane": "herdr-cleanup-1",
+  "opened_at": "2026-10-15T08:21:55Z",
+  "worktree": "~/harness/lane-herdr-cleanup-1"
+}

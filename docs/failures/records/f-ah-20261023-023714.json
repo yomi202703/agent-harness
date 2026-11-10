@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261023-023714",
+  "premise": "The session assumed its only open herdr worker was the r2 investigator; a lane reviewer that finished its report would not stay open.",
+  "source": "Session status reports on 2026-10-23; round.py closes a round's tabs only when the round ends.",
+  "broke": "The round-4 reviewer of lane 034625-2 (tab wB1:t112) finished at 2026-10-22 20:01 and stayed open for about 6.5 hours while the ChatGPT outside check ran; the owner noticed it before the session did.",
+  "decision": "d-ah-20261021-161654",
+  "provenance": "date=2026-10-23; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-23; git=ca3dad96; run=_dev/farm/rounds/034625-2/round-4"
+}

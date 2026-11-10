@@ -1,0 +1,15 @@
+{
+  "id": "18cc6638ce478f81e51f",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261024-192330"
+  ],
+  "lane": "192330-1",
+  "decision": "needs-decision: [key=outside-owned-probe-state] Can the controller reset ~/harness/agent-harness/.git/human-input-shown.json after the first probe prematurely remembered 31 actual requests, and file the contradicted fixture-isolation premise in docs/failures? Both paths are outside Owned paths; implementation is committed and all checks pass. Details are in report.md.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/192330-1/round-1.json"
+  }
+}

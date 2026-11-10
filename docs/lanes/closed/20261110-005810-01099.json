@@ -1,0 +1,10 @@
+{
+  "lane": "integrate-candidate-1",
+  "closed_at": "2026-10-10T17:27:13Z",
+  "abandoned": [
+    {
+      "hash": "f60862c2024c67885b8313b6534ba188abdc4522",
+      "subject": "farm: land only a revalidated merge candidate; report stale-ready (row t-ah-20261006-162132)"
+    }
+  ]
+}

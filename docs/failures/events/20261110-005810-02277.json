@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:59+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "after merge 78206730 the diff from f9d62cfb to the lane head names 92 files, main's merged changes included, against 15 lane files from main c1b2cb3b; round.py hands --base to the fixing reviewer and outside_check.py diffs base..commit, so rounds would judge main's changes as the lane's",
+    "decision": "d-ah-20261021-161654",
+    "premise": "after main is merged into lane 034625-2, the controller can resume the lane with its recorded base f9d62cfb because the base stays an ancestor",
+    "provenance": "date=2026-10-24; actor=session; model=claude-opus-5-5; kind=failure; observed=lane/034625-2 78206730; git=c1b2cb3b; run=lane 034625-2",
+    "source": "_dev/explore/drop-chatgpt-034625-2/r1/report.md section 3 (\"No rebase. A merge keeps base_commit an ancestor\")"
+  },
+  "id": "f-ah-20261024-142626",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "ee46f2c8e4150d5eab48677bd44f448ad8bcc80942035b67820c009d68ca16f8",
+  "state": "collected"
+}

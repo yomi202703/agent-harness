@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261006-162132",
+  "body": "Landing revalidation (d-ah-20261006-162028): harness/farm/integrate.py builds an ephemeral merge candidate of current main and the lane head under an integration lock, re-runs the contract's acceptance commands on that candidate (temporary worktree or index, never the main worktree), writes a receipt naming main sha, lane sha and candidate tree, lands only that tree, and marks ready receipts taken against an older main stale; --check-only reports stale-ready. tests/test_integrate_candidate.py proves the stale case: two lanes from one main, land A, B's old receipt no longer authorises landing.",
+  "p": 2,
+  "acceptance": "python3 -m pytest -q tests/test_integrate_candidate.py",
+  "status": "done",
+  "owned_paths": [
+    "harness/farm/integrate.py",
+    "harness/farm/receipts.py",
+    "tests/test_integrate_candidate.py"
+  ]
+}

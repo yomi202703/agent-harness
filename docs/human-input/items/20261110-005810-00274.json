@@ -1,0 +1,15 @@
+{
+  "id": "2a3b95ec6aa57b3be87c",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261014-163314"
+  ],
+  "lane": "",
+  "decision": "missing-path",
+  "evidence": {
+    "spec": "docs/specs/t-ah-20261014-163314.md",
+    "acceptance": "python3 -c 'exit(__import__(\"subprocess\").run([\"git\",\"merge-base\",\"--is-ancestor\",\"f8481bbe\",\"origin/main\"]).returncode)'",
+    "missing": "origin/main"
+  }
+}

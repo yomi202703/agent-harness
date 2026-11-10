@@ -1,0 +1,8 @@
+{
+  "base_commit": "76cfcec8991eb0d610a93064095ed5f5749637ec",
+  "contract": "contracts/recur-label-1.toml",
+  "contract_sha256": "ead4b2f5fda0b46531f49eac13a9731b1eae2e7fe4566db09b84e8c580142091",
+  "lane": "recur-label-1",
+  "opened_at": "2026-10-12T16:12:11Z",
+  "worktree": "~/harness/lane-recur-label-1"
+}

@@ -1,0 +1,70 @@
+{
+  "lane": "chatgpt-uncertain-1",
+  "closed_at": "2026-10-18T16:25:03Z",
+  "abandoned": [
+    {
+      "hash": "e8e17b679128243e458c641040a5845030931956",
+      "subject": "Start the reaper when a claim or up finds an instance waiting for its restart"
+    },
+    {
+      "hash": "d9e8336d5c18c4b67a376b32f0eeddfe58c3fc86",
+      "subject": "Refuse a claim as busy while another window's send awaits its proof"
+    },
+    {
+      "hash": "bec1ecd86fb8479241c891a691e91c4191ac2001",
+      "subject": "Take an instance off its home after a reply's uncertain click too"
+    },
+    {
+      "hash": "d45b31973482202c6043d38118cff1998b7e4226",
+      "subject": "Keep a send's exit code when the past-deadline reaper cannot start"
+    },
+    {
+      "hash": "3bf610e2f7869617210ef62c6caa48862ee7c4c6",
+      "subject": "Take an instance off its home only once its send ends with a click record"
+    },
+    {
+      "hash": "a1f3318c1c1546f3be45fbc48c6f5a2de42c0cca",
+      "subject": "Write a click record under the instance's lifecycle lock"
+    },
+    {
+      "hash": "49c69d2be953fc3ad4be11385a1897ca51c7652a",
+      "subject": "Wait within the claim budget for a restart-pending instance's quit, and say the reaper quits it"
+    },
+    {
+      "hash": "2e3eafa44cf4ecc6c2c45789447e67627b5ab1ba",
+      "subject": "Report a fetch on a restart-pending instance as busy, as a send's claim does"
+    },
+    {
+      "hash": "9f7065a309fb530835d1105022f25d94dc090abf",
+      "subject": "Refuse a claim on a restart-pending instance as busy, not as unreachable or a send failure"
+    },
+    {
+      "hash": "3c466060fc6c72f1a5333a39e262637a7a96723f",
+      "subject": "Clear a click record once issuance proves the composer clean, and start the past-deadline reaper with the alarm off"
+    },
+    {
+      "hash": "a516419f5f94811219517955638fdf1843e81d49",
+      "subject": "Keep a click record until the composer is proven clean, and start the reaper past the deadline"
+    },
+    {
+      "hash": "e807c525b5858335ba2a8e6d262d3d32f81078cb",
+      "subject": "Read the pending-restart reason once in up_managed"
+    },
+    {
+      "hash": "139aed2bef3fc9d8b5404a4930d9503cbbc61826",
+      "subject": "Take a managed instance off its home durably before a new-chat click"
+    },
+    {
+      "hash": "c82ded7c126b3fd45878f502fc74e36e76873e55",
+      "subject": "Hold off the send alarm while taking an uncertain instance off its home"
+    },
+    {
+      "hash": "aa0b05ef999524f1d237cca58443022fc82ffe9b",
+      "subject": "Describe restart-pending reaping in chatgpt-app SKILL.md"
+    },
+    {
+      "hash": "e3af8bb46933fbd190fe193d64d195ccdeb52cd6",
+      "subject": "Restart managed chatgpt-app instances after uncertain send clicks"
+    }
+  ]
+}

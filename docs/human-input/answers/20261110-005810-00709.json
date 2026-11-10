@@ -1,0 +1,4 @@
+{
+  "input": "642b129ec5cc58ca0c0f",
+  "answer": "The PR body check refused text that integrate.py generated, quoting owner words cut at inner brackets. Local main now carries the generated-body fix (merge 2947dc74a, from #12): owner words are no longer copied into the body. Retry the landing."
+}

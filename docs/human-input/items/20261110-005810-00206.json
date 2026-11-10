@@ -1,0 +1,15 @@
+{
+  "rows": [
+    "t-ah-20261018-042228"
+  ],
+  "type": "LANDING",
+  "recipient": "owner",
+  "decision": "Land lane review-roles-2 at fa3521431bb1c3eb80b480c3398c647e9159c4ba",
+  "recommendation": "Approve landing after reviewing the acceptance and scope evidence.",
+  "evidence": [
+    "fa3521431bb1c3eb80b480c3398c647e9159c4ba",
+    "~/harness/agent-harness/_dev/farm/rounds/review-roles-2/round-1.json",
+    "~/harness/agent-harness/_dev/farm/rounds/review-roles-2/round-1/acceptance.txt"
+  ],
+  "id": "c61ab0c3e85fa990a758"
+}

@@ -134,14 +134,11 @@ def row_declared_live(root: Path, row: str) -> bool:
     paths = set()
     for base in roots:
         paths.update((base / "contracts").glob("*.toml"))
-        try:
-            lines = (base / "contracts" / "lanes.jsonl").read_text(encoding="utf-8").splitlines()
-        except OSError:
-            lines = []
-        for line in lines:
+        # One open record per lane (docs/specs/local-main-pr-only.md item 2).
+        for record in sorted((base / "docs" / "lanes" / "opened").glob("*.json")):
             try:
-                entry = json.loads(line)
-            except ValueError:
+                entry = json.loads(record.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
                 continue
             if isinstance(entry, dict) and isinstance(entry.get("contract"), str):
                 paths.add(base / entry["contract"])

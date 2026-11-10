@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:32+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The worker appended its notes after \"## Source text\" under the heading \"## Execution notes — 2026-11-04, lane 221822-1\". header_positions stops at Source text and matches only the exact name \"Execution notes\", so the round stopped as terminal with \"only Execution notes are implicitly owned\" and the lane waited on the session.",
+    "decision": "UNKNOWN",
+    "premise": "A lane worker's Execution notes in its own Spec pass the notes-only check of scripts/todo_v3.py.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-04; kind=tool; observed=2026-11-04; git=54ed121e3",
+    "source": "Escalation 8b85b67353072bffcb2d (lane 221822-1, row t-ah-20261103-221822) and lane commit 9ccf98bff on docs/specs/chatgpt-issue-wait.md."
+  },
+  "id": "f-ah-20261104-175634",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "2d538edd6b5b790137e9e0b54a497108e3276f627381de6d122d80d3c465e793",
+  "state": "collected"
+}

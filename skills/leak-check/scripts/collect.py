@@ -4,8 +4,9 @@
 This is the one step of the failures role that reads another repository, and
 it runs only on the owner's word. Each repository files its own failures under
 `docs/failures/` (`check_failure_records.py` is the form); this script copies
-the committed ones into agent-harness's `docs/failures/collected.jsonl` after
-`leak_scan.sh` has passed the exact bytes that will be appended, so nothing
+the committed ones into agent-harness's collection events, one new file each
+under `docs/failures/events/` (docs/specs/local-main-pr-only.md item 2), after
+`leak_scan.sh` has passed the exact bytes that will be written, so nothing
 private crosses a repository boundary without the detectors having seen it.
 Design: `_dev/plan/failures-design.md`; the role: `governance-failures.md`.
 
@@ -42,7 +43,8 @@ What `collect` does, and the reasons that are not obvious from the code:
 failure turned into, never a prose lesson (owner, 2026-10-05). `digest` prints
 the review's worklist: unreviewed records by repository with their premises,
 the `open` shapes, and the records whose `source` or `decision` is UNKNOWN.
-`groups` reads agent-harness's own `failures.jsonl` and `relations.jsonl` and
+`groups` reads agent-harness's own failure records at their current status
+(`docs/failures/records/`, `status/`) and its links (`links/`) and
 prints the candidate same-failure groups that hold a `recorded` record: records
 already linked as the same failure, joined with records whose premise, as
 digest presents it, has the same shape. A candidate is not a decision; the
@@ -109,6 +111,26 @@ def now() -> str:
     return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
 
+def store(hub: Path) -> bool:
+    """Whether the hub keeps its events one file each (local-main-pr-only item 2)."""
+    return form.record_store(hub / "docs/failures")
+
+
+def read_events(hub: Path) -> list[dict]:
+    """The hub's collection events, in the order they were written."""
+    if store(hub):
+        return [json.loads(text) for _, text in form.worktree_files(hub / "docs/failures")(form.EVENTS_DIR)]
+    return read_log(hub / LOG_REL)
+
+
+def append_event(hub: Path, event: dict) -> None:
+    """One new event file in the store; else one line appended to the log."""
+    if store(hub):
+        form.write_store(hub / "docs/failures", form.EVENTS_DIR, event)
+    else:
+        append(hub / LOG_REL, event)
+
+
 def read_log(path: Path) -> list[dict]:
     if not path.is_file():
         return []
@@ -171,11 +193,17 @@ def failure_directory(repo: Path) -> str | None:
     return None
 
 
-def structured_storage(repo: Path) -> bool:
-    """Whether HEAD keeps its failure records in the one JSON file."""
-    directory = failure_directory(repo)
+def record_storage(repo: Path, directory: str | None) -> bool:
+    """Whether HEAD keeps its failure records one file each."""
     return directory is not None and git(
-        repo, "cat-file", "-e", f"HEAD:{directory}/{form.JSON_NAME}").returncode == 0
+        repo, "cat-file", "-e", f"HEAD:{directory}/{form.RECORDS_DIR}").returncode == 0
+
+
+def structured_storage(repo: Path) -> bool:
+    """Whether HEAD keeps its failure records as JSON: one file each, or the one JSON file."""
+    directory = failure_directory(repo)
+    return directory is not None and (record_storage(repo, directory) or git(
+        repo, "cat-file", "-e", f"HEAD:{directory}/{form.JSON_NAME}").returncode == 0)
 
 
 def committed_records(repo: Path) -> tuple[dict[str, tuple[bytes, dict[str, str] | None]], list[str]]:
@@ -189,7 +217,13 @@ def committed_records(repo: Path) -> tuple[dict[str, tuple[bytes, dict[str, str]
     if directory is None:
         return {}, []
     structured = git(repo, "show", f"HEAD:{directory}/{form.JSON_NAME}")
-    if structured.returncode == 0:
+    if record_storage(repo, directory):
+        rel = f"{directory}/{form.RECORDS_DIR}"
+        records, links, _, issues = form.read_store(form.git_files(repo, "HEAD", directory))
+        invalid = [issue.format() for issue in issues]
+        ids = [r.get("id") for r in records]
+        group_of = form.groups(ids, links)
+    elif structured.returncode == 0:
         rel = f"{directory}/{form.JSON_NAME}"
         records, issues = form.parse_json(structured.stdout, Path(rel))
         invalid = [issue.format() for issue in issues]
@@ -197,6 +231,7 @@ def committed_records(repo: Path) -> tuple[dict[str, tuple[bytes, dict[str, str]
         links = git(repo, "show", f"HEAD:{directory}/{form.RELATIONS_NAME}")
         group_of = form.groups([i for i in ids if isinstance(i, str)], form.parse_links(
             links.stdout, Path(directory) / form.RELATIONS_NAME, ids)[0] if links.returncode == 0 else [])
+    if record_storage(repo, directory) or structured.returncode == 0:
         out = {}
         for record in records:
             record_id = record.get("id")
@@ -309,9 +344,8 @@ def unknown_provenance(event: dict) -> bool:
 def collect(args: argparse.Namespace) -> int:
     hub = Path(args.hub).expanduser().resolve()
     scanner = Path(args.scanner).expanduser().resolve()
-    log = hub / LOG_REL
     repos = [Path(r).expanduser().resolve() for r in args.repos.split(",") if r.strip()]
-    events = read_log(log)
+    events = read_events(hub)
     verdicts = latest_verdicts(events)
     scanner_rev = scanner_revision(scanner)
     counts: dict[str, Counter] = defaultdict(Counter)
@@ -367,10 +401,10 @@ def collect(args: argparse.Namespace) -> int:
                 event = dict(base, state="collected", fields=fields)
                 code, fingerprint = scan(scanner, repo, record_id, event, scratch)
                 if code == 0:
-                    append(log, event)
+                    append_event(hub, event)
                     counts[label]["collected"] += 1
                 elif code == 1:
-                    append(log, dict(base, state="withheld", fingerprint=fingerprint))
+                    append_event(hub, dict(base, state="withheld", fingerprint=fingerprint))
                     counts[label]["withheld"] += 1
                     withheld.append(f"{record_id} ({label}): " + " | ".join(fingerprint))
                 else:
@@ -382,7 +416,7 @@ def collect(args: argparse.Namespace) -> int:
     # only by the run that withheld it.
     labels = {locator(repo) for repo in repos}
     answers = {record_key(e) for e in events if e["state"] in ("reviewed", "rejected")}
-    for event in current_records(read_log(log)).values():
+    for event in current_records(read_events(hub)).values():
         if event["repo"] in labels and event["state"] == "collected" \
                 and record_key(event) not in answers and unknown_provenance(event):
             unknown.append(event["id"])
@@ -423,8 +457,8 @@ def _find_collected(events: list[dict], record_id: str, repo: str | None) -> dic
 
 def review(args: argparse.Namespace, state: str) -> int:
     hub = Path(args.hub).expanduser().resolve()
-    log = hub / LOG_REL
-    events = read_log(log)
+    log = hub / "docs/failures" / (form.EVENTS_DIR if store(hub) else form.LOG_NAME)
+    events = read_events(hub)
     wanted = locator(Path(args.repo).expanduser().resolve()) if args.repo else None
     try:
         collected = _find_collected(events, args.id, wanted)
@@ -455,14 +489,14 @@ def review(args: argparse.Namespace, state: str) -> int:
     if digest_token(collected) not in tokens:
         return refuse(f"{args.id} has not appeared in a digest under its current verdict",
                       "run collect.py --hub <hub> digest, interpret the premise and search UNKNOWN provenance, then retry")
-    append(log, event)
+    append_event(hub, event)
     print(f"{state}: {args.id}")
     return 0
 
 
 def digest(args: argparse.Namespace) -> int:
     hub = Path(args.hub).expanduser().resolve()
-    events = read_log(hub / LOG_REL)
+    events = read_events(hub)
     current = current_records(events)
     collected = {record_key(e): e for e in current.values() if e["state"] == "collected"}
     answered = {record_key(e): e for e in events
@@ -552,9 +586,18 @@ def candidate_groups(records: list[dict], links: list[dict]) -> list[list[str]]:
 
 
 def hub_records(hub: Path) -> tuple[list[dict], list[dict]]:
-    """agent-harness's own failure records and same-failure links, as tracked:
-    read from HEAD, since a worker lane is cut from it."""
+    """agent-harness's own failure records, each at its current status, and
+    same-failure links, as tracked: read from HEAD, since a worker lane is cut
+    from it."""
     directory = Path("docs/failures")
+    if record_storage(hub, directory.as_posix()):
+        records, links, _, issues = form.read_store(form.git_files(hub, "HEAD", directory.as_posix()))
+        if issues:
+            raise ValueError("; ".join(i.format() for i in issues))
+        for record in records:
+            if record.get("status") not in ("recorded", "enforced"):
+                raise ValueError(f"{record['id']}: a failure's current status is recorded or enforced")
+        return records, links
     path = directory / form.JSON_NAME
     shown = git(hub, "show", f"HEAD:{path}")
     if shown.returncode:

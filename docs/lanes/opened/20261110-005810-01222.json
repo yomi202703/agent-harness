@@ -1,0 +1,8 @@
+{
+  "base_commit": "5aacd6bbbbbf4a8f45bceee05ae0e39b3db57165",
+  "contract": "contracts/chatgpt-reply-2.toml",
+  "contract_sha256": "78ce4b3fd6e7f89df6636e67cac110c1b5a7575e593fb429da50f7ae84b7dd35",
+  "lane": "chatgpt-reply-2",
+  "opened_at": "2026-10-16T17:39:15Z",
+  "worktree": "~/harness/lane-chatgpt-reply-2"
+}

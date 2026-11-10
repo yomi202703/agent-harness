@@ -1,0 +1,24 @@
+{
+  "id": "0c8e120f2e11f8be9c36",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261107-202951"
+  ],
+  "lane": "202951-1",
+  "decision": "contracts/182507-1.toml: touches forbidden_paths",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": null,
+    "refusal": {
+      "id": "herdr-ops:round",
+      "error": {
+        "code": "round_error",
+        "message": "contracts/182507-1.toml: touches forbidden_paths",
+        "next": "Inspect the round record and ledger.",
+        "stop_state": "terminal"
+      }
+    }
+  },
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

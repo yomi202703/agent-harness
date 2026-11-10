@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:27+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "conversation 6ae2eec2-8268-83ee-a224-dfc9040e17ee holds a final answer (end_turn true, channel final), yet an earlier assistant message with content type code and a non-all recipient is still in_progress; send_turn and fetch report 'in_progress, not finished_successfully' on every read, so the send ended with exit 11 and every fetch stayed unsettled",
+    "decision": "UNKNOWN",
+    "premise": "every message on the selected branch of a conversation whose reply has finished is finished_successfully",
+    "provenance": "date=2026-10-29; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-29; git=13eaa7cf; run=chatgpt-app conversation 6ae2eec2-8268-83ee-a224-dfc9040e17ee shape read",
+    "source": "skills/chatgpt-app/scripts/ask.py _path_turns and pending_turn"
+  },
+  "id": "f-ah-20261029-191323",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "97f125b858ae124a11af4d39b6a837d305ca01458376ceb12a158c3514316ad2",
+  "state": "collected"
+}

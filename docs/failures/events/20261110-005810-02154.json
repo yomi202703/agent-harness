@@ -1,0 +1,16 @@
+{
+  "at": "2026-10-05T10:35:52+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "remeasure.py --live tool probe on 2026-10-04 with `cwd=\"toolprobe\"`: the client started the subprocess in `toolprobe` and codex resolved `-C toolprobe` against that directory, so the run died with \"No such file or directory\" on `toolprobe/toolprobe`.",
+    "decision": "d-ah-20261003-101812",
+    "premise": "Passing the caller's `cwd` to codex through `-C` is enough; a relative path means the same directory to the client and to codex.",
+    "provenance": "date=2026-10-05; actor=claude-fable-5-1; model=claude-opus-5-5; kind=measurement; observed=2026-10-04; git=36672c9c; run=remeasure.py --live 2026-10-04",
+    "source": "skills/codex-ops/scripts/client.py, exec_argv as committed in 2821adb7's predecessor (`\"-C\", str(cwd)` with no resolve)"
+  },
+  "id": "f-ah-20261005-013019",
+  "repo": "~/harness/agent-harness",
+  "scanner": "a8862fda",
+  "sha256": "29c7531e259340b0ba971936cd021d28c8e6ace0b9fbf650f9bb1f65f38d39a9",
+  "state": "collected"
+}

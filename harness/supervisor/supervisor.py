@@ -134,7 +134,9 @@ def queue_home(directory):
         if common.returncode:
             return None
         root = Path(common.stdout.decode().strip()).parent.resolve()
-        if (root / V.INPUTS).is_file() and (root / V.QUEUE).is_file() and V.v3_queue(root / V.QUEUE):
+        # A queue keeps its rows and requests as record files
+        # (local-main-pr-only item 2); the shared JSONL files are read by no tool.
+        if (root / V.records.ROWS).is_dir():
             return str(root)
     except (OSError, UnicodeError, V.V3Error):
         pass
@@ -732,12 +734,13 @@ class Supervisor:
                 self.fault(repository, 'queue', 'queue writer holds migration/read lock')
                 self.registry.save()
                 return
-            path = Path(repository) / 'docs/human-input.jsonl'
             try:
-                records = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+                # Items with the status their answer or withdrawal records give
+                # them, from the main checkout (local-main-pr-only item 2).
+                records = V.input_records(Path(repository))
                 if any(not isinstance(r, dict) or not r.get('id') for r in records):
                     raise ValueError('queue record has no id')
-            except (OSError, ValueError) as error:
+            except (OSError, ValueError, V.V3Error) as error:
                 self.fault(repository, 'queue', str(error))
                 self.registry.save()
                 return
@@ -745,7 +748,7 @@ class Supervisor:
                 # Every v3 queue has the one writer, todo_v3.py, whose old admit
                 # read only CLAUDE_CODE_SESSION_ID (item 6).
                 try:
-                    legacy_writer = legacy_writer or V.v3_queue(Path(repository) / V.QUEUE)
+                    legacy_writer = legacy_writer or (Path(repository) / V.records.ROWS).is_dir()
                 except (OSError, UnicodeError, ValueError, V.V3Error):
                     pass
                 # A queue first watched after install: the new writer always
@@ -765,9 +768,8 @@ class Supervisor:
             except (V.V3Error, OSError, ValueError, KeyError, TypeError):
                 stale = {}
             try:
-                rows = {r['id']: r for r in (json.loads(line) for line in
-                    (Path(repository) / 'docs/TODO.jsonl').read_text().splitlines() if line.strip())}
-            except (OSError, ValueError, KeyError):
+                rows = {r['id']: r for r in V.record_rows(Path(repository))}
+            except (OSError, ValueError, KeyError, V.V3Error):
                 rows = {}
             for record in records:
                 key = repository + '#' + record['id']
@@ -1401,7 +1403,11 @@ class Resident:
         self.engine.pass_table = None
 
     def queue_paths(self):
-        return [Path(p) / 'docs/human-input.jsonl' for p in self.engine.s.get('queues', {})]
+        # A new item, answer or withdrawal is a new file in one of these.
+        sys.path.insert(0, str(ROOT / 'scripts'))
+        import records as R
+        return [Path(p) / directory for p in self.engine.s.get('queues', {})
+                for directory in (R.INPUT_ITEMS, R.INPUT_ANSWERS, R.INPUT_WITHDRAWALS)]
 
     def read_files(self):
         e = self.engine

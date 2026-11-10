@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261009-120452",
+  "status": "done",
+  "body": "Build d-ah-20261009-120443: codex workers get their first prompt on the command line (a bootstrap carrying the attempt id), spawn records the thread id found in the rollout, deliver sends every prompt to a codex worker through `codex queue --thread`; remeasure.py's plugin and MCP check passes on no plugin tool plus no enabled server in `codex mcp list --json` under the worker arguments. Then remeasure --live --admit on 0.162.0.",
+  "p": 1,
+  "decision": "d-ah-20261009-120443",
+  "owned_paths": [
+    "skills/herdr-ops/**",
+    "skills/codex-ops/**"
+  ],
+  "acceptance": "python3 -m pytest -q skills/herdr-ops/scripts/tests skills/codex-ops/scripts/tests",
+  "reason": "Landed 17dd7b14 and codex 0.162.0 admitted (remeasure --live --admit, 47/47). run_todo_done --reviewer-ok timed out: this suite takes 583 to 1726 s against the 600 s bound. The speed-up is row t-ah-20261010-145705; retry --reviewer-ok after it lands. Do not raise the bound (d-ah-20261009-144302)."
+}

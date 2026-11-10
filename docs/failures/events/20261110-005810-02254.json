@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:51+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "r2 run 1: codex exited 1 in 1.6 s, \"failed to load AGENTS.md instructions for environment local: Operation not permitted\"; every outside_check part dir is inside a git repository, so the level stops unless project_root_markers=[] is set.",
+    "decision": "d-ah-20261021-161654",
+    "premise": "The r1 SEARCH_ONLY level (\":root\" denied, cwd readable) could run an outside check part.",
+    "provenance": "date=2026-10-23; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-23; git=9d7bfa88; run=_dev/explore/outside-check-codex/r2",
+    "source": "_dev/explore/outside-check-codex/report.md and spec.md (r1), relayed to the owner by the session."
+  },
+  "id": "f-ah-20261023-024350",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "c5e77286bf2d88b51f9eb24a0153180dbc3ad32a34a2f280bd6204992e97d60b",
+  "state": "collected"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "88091452ecfa76e92af4",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261015-132553"
+  ],
+  "lane": "132553-2",
+  "decision": "needs-decision: [key=outside-owned-generated-agents] Updating harness/global/CLAUDE.md requires regenerating harness/generated/AGENTS.md for render_harness.py --check, but the generated file is outside Owned paths. Please arrange ownership or controller regeneration. Continuing the authorized shape implementation.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/132553-2/round-1.json"
+  }
+}

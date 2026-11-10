@@ -1,0 +1,8 @@
+{
+  "base_commit": "ec770a4a79c64b6d473fa070cce02debc5332647",
+  "contract": "contracts/todo-v3-4.toml",
+  "contract_sha256": "0c4ebba07e75840519ef71619c60493e24707e8e9fc083fbd789636585e0981a",
+  "lane": "todo-v3-4",
+  "opened_at": "2026-10-17T08:30:58Z",
+  "worktree": "~/harness/lane-todo-v3-4"
+}

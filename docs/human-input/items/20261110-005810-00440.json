@@ -1,0 +1,23 @@
+{
+  "id": "ffa41843cc5b955a9909",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261020-160338"
+  ],
+  "lane": "160338-1",
+  "decision": "row status must be open",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": null,
+    "refusal": {
+      "id": "herdr-ops:round",
+      "error": {
+        "code": "round_row",
+        "message": "row status must be open",
+        "next": "Work an open row.",
+        "stop_state": "terminal"
+      }
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "lane": "172119-1",
+  "closed_at": "2026-10-28T08:35:49Z",
+  "abandoned": [
+    {
+      "hash": "0c36bd3ac35281040e5ad50e34ca1362d55e17ab",
+      "subject": "Compare collection-log prefixes as raw Git blob bytes"
+    }
+  ]
+}

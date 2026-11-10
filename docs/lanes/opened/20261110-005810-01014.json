@@ -1,0 +1,8 @@
+{
+  "base_commit": "9f3cbb1e571ef8211c4b0c26724ceb5edebb2b89",
+  "contract": "contracts/farm-close-minors-1.toml",
+  "contract_sha256": "06e4d3ab2b9999c0fcd33914ebb7dd42b160736b5db91a640d45a171eb939cad",
+  "lane": "farm-close-minors-1",
+  "opened_at": "2026-10-06T05:16:23Z",
+  "worktree": "~/.local/state/herdr-ops/worktrees/agent-harness/farm-close-minors-1"
+}

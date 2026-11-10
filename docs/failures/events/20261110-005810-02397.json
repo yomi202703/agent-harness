@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:32+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "scripts/investigate.py brief --name herdr-agent-identity refused with \"investigation refused: the investigation Spec already exists in the repository\". The run was started as agent-whoami instead.",
+    "decision": "UNKNOWN",
+    "premise": "An /investigate run can take the name of an existing think-later Spec and rewrite that Spec, as the session told the owner for herdr-agent-identity.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-04; kind=tool; observed=2026-11-04; git=abee1cabe",
+    "source": "The session's reply drafting /investigate words for row t-ah-20261021-142655 (docs/specs/herdr-agent-identity.md)."
+  },
+  "id": "f-ah-20261104-200327",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "8c063aa28765e22137abe36637534c4a770ce2b8803f39a1f6991fe4e79c19c3",
+  "state": "collected"
+}

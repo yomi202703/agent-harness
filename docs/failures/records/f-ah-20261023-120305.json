@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261023-120305",
+  "premise": "After a second exhausted round the session fixes the lane and \"the next trigger picks the row up\" (docs/specs/controller.md item 10).",
+  "source": "docs/specs/controller.md:148.",
+  "broke": "Lane 034625-2 is state waiting with resume_kind null after escalation e4e4d8fe08abac690cf7; controller.py actionable() and drive_loop() return without work unless resume_kind is 12 or 14 (harness/farm/controller.py:279, :437), so no trigger resumes it; the session runs round.py by hand.",
+  "decision": "d-ah-20261021-161654",
+  "provenance": "date=2026-10-23; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-23; git=c430dc3e; run=_dev/farm/rounds/034625-2-c1"
+}

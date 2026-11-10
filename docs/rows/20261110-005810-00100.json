@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261020-034711",
+  "spec": "docs/specs/infra-failure-phase3.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 1a6de45150883f179d8428a95432416238cef84a t-ah-20261020-034711 DONE: Landed 034711-2 at e8e737d5129391fabd36045817a77ec3c81e39bc"
+}

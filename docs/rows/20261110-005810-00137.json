@@ -1,0 +1,9 @@
+{
+  "id": "t-ah-20261029-161110",
+  "spec": "docs/specs/failure-auto-resolve.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation cbb2e1f600e7ae6ace1d16ffa24985763501ac1d t-ah-20261029-161110 DONE: Landed PR #27 for 161110-1 at eb8bc3592df5837fc49c9e965171b62b16ed7988",
+  "session": "cede492a-9589-4c60-9387-989009236d69"
+}

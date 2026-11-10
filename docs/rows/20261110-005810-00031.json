@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261006-121211",
+  "body": "leak-check: leak_scan.sh calls bare mktemp twice (lines 240 and 271), which on macOS ignores TMPDIR, so under a boundary that denies the shared temp directory it exits 2 on both self-test faces and the seats leak oracle is unqualified (f-ah-20261006-121138); give both calls a template under ${TMPDIR:-/tmp}. Trigger: the next leak-check edit, or the first seats run that needs the leak oracle.",
+  "p": 3,
+  "acceptance": "python3 -c 'exit(0 if all(\"${TMPDIR:-/tmp}/\" in dict(__import__(\"re\").findall(r\"^\\s*(\\w+)=\\\"[$][(]mktemp\\b([^)\\n]*)\\)\\\"\", __import__(\"pathlib\").Path(\"skills/leak-check/leak_scan.sh\").read_text(), 8)).get(name, \"\") for name in (\"flist\", \"f2\")) else 1)'",
+  "status": "dropped",
+  "owned_paths": [
+    "skills/leak-check/leak_scan.sh",
+    "skills/leak-check/tests/**"
+  ],
+  "reason": "Replaced by t-ah-20261009-015746, done 2026-10-09 under d-ah-20261009-015721: leak_scan.sh calls no mktemp any more."
+}

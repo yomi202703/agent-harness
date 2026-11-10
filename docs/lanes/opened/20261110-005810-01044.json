@@ -1,0 +1,8 @@
+{
+  "base_commit": "404524db5d381e82c2c8089436cfa1c67fb8e3d2",
+  "contract": "contracts/farm-abandon-1.toml",
+  "contract_sha256": "3160a1b89b551c843228c9848edd1fb2ca3f9425a37e411d289b2d0604128598",
+  "lane": "farm-abandon-1",
+  "opened_at": "2026-10-06T17:37:00Z",
+  "worktree": "~/harness/lane-farm-abandon-1"
+}

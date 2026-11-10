@@ -1,0 +1,14 @@
+{
+  "lane": "explore-shape-1",
+  "closed_at": "2026-10-14T05:06:18Z",
+  "abandoned": [
+    {
+      "hash": "d9aff8881326b8b9bad6a7db808d161d08c17e85",
+      "subject": "tests/EVIDENCE.jsonl: bind from 5705a707; one verified line per test this lane adds"
+    },
+    {
+      "hash": "62ef025a85d255a82ab839101da7861788bc5a82",
+      "subject": "Every drawn shape entry required; _dev/explore and tests/EVIDENCE.jsonl; check_test_evidence.py"
+    }
+  ]
+}

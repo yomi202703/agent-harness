@@ -1,0 +1,10 @@
+{
+  "base_commit": "6b0e713a6797f56c33897a719b61ea0c5dee678a",
+  "contract": "contracts/034149-1.toml",
+  "contract_sha256": "0ab4e11fa5911d87cfbdb341ba472ccc82044e15c091bd5e43fde940e6d4f568",
+  "lane": "034149-1",
+  "opened_at": "2026-10-25T07:24:50Z",
+  "row_id": "t-ah-20261024-034149",
+  "spec": "docs/specs/herdr-ops-reviewer-tests.md",
+  "worktree": "~/harness/lane-034149-1"
+}

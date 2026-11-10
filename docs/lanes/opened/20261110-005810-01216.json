@@ -1,0 +1,8 @@
+{
+  "base_commit": "027e4f7659b4992048496f33cd36c4c7c091d2f6",
+  "contract": "contracts/ts-repo-1.toml",
+  "contract_sha256": "547aaa5b72c115d99b121d91ed08cae9917a417bbb35f13d5ea861fce977cbb5",
+  "lane": "ts-repo-1",
+  "opened_at": "2026-10-16T17:13:32Z",
+  "worktree": "~/harness/lane-ts-repo-1"
+}

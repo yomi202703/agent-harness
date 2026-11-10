@@ -1,0 +1,10 @@
+{
+  "base_commit": "6c44599682bf046b1c8024285b0420f4e438c575",
+  "contract": "contracts/160348-1.toml",
+  "contract_sha256": "f49ef8fbbe98091884465d3ff65e7cae8d0ea8636f0338547b3ad3ed1f906643",
+  "lane": "160348-1",
+  "opened_at": "2026-10-24T09:39:35Z",
+  "row_id": "t-ah-20261020-160348",
+  "spec": "docs/specs/abandon-live-lane.md",
+  "worktree": "~/harness/lane-160348-1"
+}

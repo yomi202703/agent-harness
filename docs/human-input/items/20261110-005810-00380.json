@@ -1,0 +1,15 @@
+{
+  "id": "564a092ff268093e4952",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261025-160302"
+  ],
+  "lane": "160302-1",
+  "decision": "needs-decision: [key=outside-owned-spawn] The call-site audit confirmed that skills/herdr-ops/scripts/spawn.py accepts --kind codex with raw argv after -- and skips client update/version/pin builders (lines 193-225). This file is outside this lane's Owned paths, and another skill is a Non-goal. Can the controller assign a separate corrected hand-off/lane owning spawn.py to refuse this bypass? The authorized codex-ops changes are committed and acceptance passes.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/160302-1/round-1.json"
+  }
+}

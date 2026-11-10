@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:07+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "the row's Acceptance failed on the merge of main 92f56aca and the lane: todo_v3.py admit refused its probe Spec with \"a new Spec requires --investigation NAME\"; receipt _dev/farm/candidates/040111-1.json; main unchanged.",
+    "decision": "UNKNOWN",
+    "premise": "Lane 040111-1, ready at check-only, would land once given the owner's answered LANDING request.",
+    "provenance": "date=2026-10-26; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-26; git=92f56aca; run=agent-harness main, lane 040111-1 landing",
+    "source": "Session report to the owner on 2026-10-26 and the landing command integrate.sh 040111-1 --owner-approved --owner-input 1bc411baed7c1d3bba44."
+  },
+  "id": "f-ah-20261026-033626",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "ebf50a25c46d1b364cdd9dec1e5eab4a2daa451f58c95c9b2b2b6c52567344c6",
+  "state": "collected"
+}

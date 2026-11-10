@@ -1,0 +1,5 @@
+{
+  "input": "3b91fb50bf22a4372088",
+  "withdrawn": "Landing no longer combines with main:  integrate: 160327-1 cannot combine with main: main f5074f54a2cc and 3a62970ed2f3 do not merge cleanly: 100644 097ba44721245fa99ff1a5f333ad7947021bb7fe 1\tdocs/specs/controller.md; 100644 a1d172f487d4564e494a325bc766221d0faf2e55 2\tdocs/specs/controller.md; 100644 0c7aae18e21d585f5662b9a9c7754c593ceacf08 3\tdocs/specs/controller.md; 100644 8b1edc33cd8db73c9750153daf236b68198518a1 1\tharness/farm/controller.py; 100644 7acbfcbcfdca9f8cd47e69d5b6f73cea5d44ff7f 2\tharness/farm/controller.py; 100644 6ed7ad96b42b56a370261ebb36c8bc98a77a4d3e 3\tharness/farm/controller.py; main is unchanged. The lane's worker merges current main into the lane, resolves the conflict and makes the named earlier acceptance entries pass, then runs the usual checks before another landing request.\n",
+  "closed_at": "2026-10-25T16:56:43.025568+09:00"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261005-140330",
+  "body": "chatgpt-app: `ask.py --show` on a first turn printed the reply and then refused to show it: \"window B3906074… is headless and has no saved conversation open (a clean chat, a temporary chat, or a first turn not saved yet)\" (2026-10-05, rika session, a ~20 KB reply at --timeout 900). SKILL.md and reference/owner-view.md promise --show acts once the reply has settled, so the settle check and the saved-id check disagree: either wait for the conversation id after settle or name this as a failure with NEXT `ask.py show CONVERSATION_ID`. Right after the run, `ask.py windows` showed the same window with user_turns 0, so the conversation id was not recoverable from it. Owner flagged: 「これ怪しいな. chatgpt問題あるかもって todoに残しておいて」.",
+  "p": 2,
+  "acceptance": "grep -q 'def test_show_after_first_turn' skills/chatgpt-app/scripts/tests/test_ask.py",
+  "status": "done",
+  "owned_paths": [
+    "skills/chatgpt-app/scripts/ask.py",
+    "skills/chatgpt-app/scripts/tests/test_ask.py",
+    "skills/chatgpt-app/reference/owner-view.md"
+  ]
+}

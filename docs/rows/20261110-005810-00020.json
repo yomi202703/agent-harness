@@ -1,0 +1,15 @@
+{
+  "id": "t-ah-20261010-155942",
+  "status": "done",
+  "p": 2,
+  "decision": "d-ah-20261010-155932",
+  "owned_paths": [
+    "skills/chatgpt-app/**",
+    "skills/grill-run/scripts/external.py",
+    "skills/grill-run/scripts/tests/test_spec.py",
+    "skills/grill-run/scripts/tests/test_run.py"
+  ],
+  "acceptance": "python3 -m pytest -q skills/chatgpt-app/scripts/tests",
+  "body": "Build d-ah-20261010-155932 in chatgpt-app: every prompt opens a new conversation, checked by ask.py before sending (the page is an empty new chat) and after the reply (a conversation id never issued before, holding exactly the one prompt sent); --continue and any other way of typing into an existing conversation are removed; the sending call returns only the conversation id; a separate fetch takes that id and returns that conversation's reply only; ask.py records the ids it issued and fetch, read and show refuse any other id. client.py and grill-run's external.py move to send-then-fetch; SKILL.md and reference/ state only what the caller chooses. Tests drive each refusal through the real ask.py against a stand-in page.",
+  "reason": "Lane chatgpt-ids-1 (head c9c7a377): new-conversation checks, id-only send, issued-id record and refusals reviewed closed; the owner confirmed one real send and fetch. Fetch by scrolling the virtualised DOM failed review three rounds running (stale or partial result at exit 0); d-ah-20261010-212954 sets the fetch contract to a consistent snapshot at one point during the fetch and calls for a read-only investigation of the app's own conversation data before the fetch is rebuilt."
+}

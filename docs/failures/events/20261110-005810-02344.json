@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:16+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "integrate.sh 035535-2 --check-only refuses with '(c) Spec binding/scope: docs/failures/f-ah-20261027-204143.md: outside owned_paths'; the check reads the Spec's Owned paths, which do not hold the glob.",
+    "decision": "UNKNOWN",
+    "premise": "A lane contract whose owned_paths hold docs/failures/f-*.md lets that lane's worker file a failure record that integrate accepts, so answering escalation fed2f33d18f03f08c039 with that glob unblocked lane 035535-2.",
+    "provenance": "date=2026-10-28; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-28; git=d89cf10a; run=agent-harness main integrate check-only 035535-2",
+    "source": "The session's answer to escalation fed2f33d18f03f08c039 via controller.py answer, citing contracts/035535-2.toml owned_paths."
+  },
+  "id": "f-ah-20261028-025721",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "921113431bc4201f27d3423653d1342317d4ca6fb22c318d941a2eef276dae1b",
+  "state": "collected"
+}

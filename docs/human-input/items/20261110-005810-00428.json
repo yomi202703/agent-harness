@@ -1,0 +1,15 @@
+{
+  "id": "80b8dc326e1ffab33e9d",
+  "type": "ESCALATION",
+  "recipient": "owner",
+  "rows": [
+    "t-ah-20261020-120056"
+  ],
+  "lane": "120056-1",
+  "decision": "needs-decision: [key=merge-commit-todo-receipt] The main 35938d3b merge is resolved and staged, uncommitted, in ~/harness/lane-120056-1 (continue_lane keeps main's cleanup call and the lane's next free L-cN directory). Both acceptances pass on the merged content: 042700-1 on the worktree, and this row's on a clone with the merged files laid over it. The pre-commit check_todo gate refuses the commit with \"v3 queue changes require a controller script receipt\", although docs/TODO.jsonl equals main's bytes exactly. Every other pre-commit gate passed when I ran it by hand. git-gate refuses to let me skip hooks. Will the owner commit the staged merge in that worktree with hooks skipped (message \"Merge main 35938d3b into lane 120056-1\"), or will the controller issue a queue receipt for it? After that I will finish the review and report.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/120056-1/round-3.json"
+  }
+}

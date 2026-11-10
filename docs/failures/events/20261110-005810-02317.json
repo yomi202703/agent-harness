@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:09+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "admit re-derived Owned paths (34bcba2e, ba24d0d2, 1916c3f4, 1b90478b) but left all four rows blocked; the direct edit to open was refused at commit: \"v3 queue changes require a controller script receipt\". No todo_v3.py command moves a blocked row to open.",
+    "decision": "UNKNOWN",
+    "premise": "todo_v3.py admit (readmission) or a direct queue edit committed on main reopens a row blocked on the owner's 2026-10-24 ChatGPT hold, as commit 8bd83e9d had blocked them by a direct edit.",
+    "provenance": "date=2026-10-26; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-26; git=1b90478b; run=agent-harness main",
+    "source": "Session plan on 2026-10-26 after the owner's 「再開する. 実測もする.」"
+  },
+  "id": "f-ah-20261026-043204",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "d1148164ed282c83188081fc715d0046ae559d2633c6b62b1c8403503489d159",
+  "state": "collected"
+}

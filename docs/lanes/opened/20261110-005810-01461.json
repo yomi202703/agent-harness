@@ -1,0 +1,10 @@
+{
+  "base_commit": "9496e547938df47fd5b297e47681d113885f87c2",
+  "contract": "contracts/140925-1.toml",
+  "contract_sha256": "9028f9d86f85f6d47c7487aeab9faedf25a8545b88f4a446495e1596c6509e3a",
+  "lane": "140925-1",
+  "opened_at": "2026-11-09T05:11:54Z",
+  "row_id": "t-ah-20261109-140925",
+  "spec": "docs/specs/explainer-skill.md",
+  "worktree": "~/harness/lane-140925-1"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261021-162334",
+  "premise": "An Acceptance that runs `scripts/todo_v3.py admit` inside a temporary clone has no effect outside that clone.",
+  "source": "the session's Acceptance for docs/specs/admit-placeholder-id.md (row t-ah-20261021-154515), run by the session at about 15:44-15:46 on 2026-10-21",
+  "broke": "The admit in clone tmpv9njfg8w started that clone's controller, which opened lanes 163314-2 and 034625-3 with worktrees at <HOME>/harness/lane-163314-2 and <HOME>/harness/lane-034625-3 and spawned real herdr workers (tabs wB1:tXF-tXP); all four rounds ended exhausted. Found on 2026-10-21 only when the owner showed leftover tabs.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-21; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-21; git=06199f7b; run=temp clone tmpv9njfg8w admit probe"
+}

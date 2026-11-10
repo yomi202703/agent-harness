@@ -1,0 +1,19 @@
+{
+  "id": "t-ah-20261014-120326",
+  "status": "dropped",
+  "p": 1,
+  "decision": "d-ah-20261014-120258",
+  "depends_on": [
+    "t-ah-20261014-121649"
+  ],
+  "owned_paths": [
+    "skills/herdr-ops/**"
+  ],
+  "body": "Run the pilot of d-ah-20261014-120258 (_dev/plan/evidence-driven-verification-design.md section 8) on skills/herdr-ops/scripts/tests/test_round.py::RoundTests::test_living_unfinished_worker_replays_from_each_retry_stage (18 full rounds, 201 s in one 2026-10-10 --durations run). First, as its own commit with its own tests, give round.py and the scripts it drives a seam so tests can run with an injected clock or poll interval (section 7). Then state what the 18 cases guarantee and how many reach distinct state transitions or detect distinct defects, citing the git history of the defects they answered. Explore the same behaviour quickly in _dev/explore/, and build guards with EVIDENCE.jsonl lines and valid RED (the expected assertion failing on code reproducing each defect, or a local fault injection; UNVERIFIED otherwise). Keep a representative subprocess integration test for what only a real subprocess shows. Do not delete or replace the old test: report detection and run time, old against new, and propose the replacement for the owner to approve. Done when the new guards pass with verified evidence lines, the old test still passes, and the report gives both run times and the per-defect detection comparison.",
+  "quote": {
+    "file": "docs/decisions/units/d-ah-20261014-120258.md",
+    "text": "そもそもなんでこのテストって必要なの？"
+  },
+  "checked": "2026-10-14",
+  "reason": "replaced by the herdr-ops test reset t-ah-20261014-133417 (d-ah-20261014-133351, partial supersession r-ah-20261014-133355)"
+}

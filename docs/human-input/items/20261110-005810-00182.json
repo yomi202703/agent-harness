@@ -1,0 +1,14 @@
+{
+  "rows": [
+    "t-ah-20261018-000115"
+  ],
+  "type": "LANDING",
+  "recipient": "owner",
+  "decision": "Land lane quotes-whole-tree at f6742caa90f4c6bac15eac59f30febb9cbbf7114 on main.",
+  "recommendation": "Land. Acceptance passes (31); integrate --check-only passes. 8:2 moves to a new row. Replaces fbb20572bc0235ee4a19, whose evidence did not name the lane head.",
+  "evidence": [
+    "f6742caa90f4c6bac15eac59f30febb9cbbf7114",
+    "receipt _dev/farm/receipts/quotes-whole-tree/spec-acceptance.json"
+  ],
+  "id": "0072ecb53c7dc305f9c1"
+}

@@ -1,0 +1,4 @@
+{
+  "input": "2664bd449e791b821c66",
+  "answer": "The two uncommitted paths are resolved: failures.jsonl is committed (b438d0ab4) and round.py is restored to HEAD. Start the lane again."
+}

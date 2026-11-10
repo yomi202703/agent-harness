@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261018-020732",
+  "spec": "docs/specs/spec-writing.md",
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation eea54b378540b16777e79ef95e6098549bebb365 t-ah-20261018-020732 CONSOLIDATE: Consolidated into t-ah-20261018-042227; Carried into t-ah-20261018-042227 per d-ah-20261018-042132"
+}

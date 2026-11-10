@@ -1,0 +1,11 @@
+{
+  "id": "t-ah-20261007-145458",
+  "status": "done",
+  "body": "chatgpt-app: a read-back after --show covers only the shown conversation, by its id (d-ah-20261007-145453). `ask.py read` with no id refuses or defaults to the last conversation id this caller showed, never whatever the viewer holds; reference/owner-view.md says to read by id. Observed 2026-10-07: `read --all` returned 8 turns where the shown conversation 6ac5dc3a held 4, the rest from a conversation the owner ran in parallel. Tests named read_scoped_to_shown in skills/chatgpt-app/scripts/tests.",
+  "p": 3,
+  "decision": "d-ah-20261007-145453",
+  "owned_paths": [
+    "skills/chatgpt-app/**"
+  ],
+  "acceptance": "python3 -m pytest -q skills/chatgpt-app/scripts/tests -k read_scoped_to_shown"
+}

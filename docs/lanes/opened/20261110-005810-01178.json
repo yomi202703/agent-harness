@@ -1,0 +1,8 @@
+{
+  "base_commit": "fbb12cdff6bf145f0461a993e71ea7c331466705",
+  "contract": "contracts/chatgpt-wait-1.toml",
+  "contract_sha256": "c4753d9ee41eeed0a004a0a366fe51fc8254081e935a7693228fee4bc1a7158a",
+  "lane": "chatgpt-wait-1",
+  "opened_at": "2026-10-16T02:48:54Z",
+  "worktree": "~/harness/lane-chatgpt-wait-1"
+}

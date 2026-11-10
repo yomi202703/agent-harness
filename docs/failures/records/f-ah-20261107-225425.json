@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261107-225425",
+  "premise": "The outside check's Codex client is available to every lane round.",
+  "source": "skills/herdr-ops/SKILL.md, which alternates the outside check between the two families by loop round.",
+  "broke": "Lane 223933-1 round 7 (_dev/farm/rounds/223933-1-c7/round-7.json) stopped exhausted at outside_check with \"Codex usage-limit: You've hit your usage limit. ... try again at Nov 13th, 2026 7:04 PM.\", escalation 1fe4714ade3a64a03189.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-07; actor=claude-code; model=claude-opus-5-5; session=cede492a-9589-4c60-9387-989009236d69; observed=2026-11-07; git=9c6264ba8"
+}

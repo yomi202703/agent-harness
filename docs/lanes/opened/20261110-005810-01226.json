@@ -1,0 +1,8 @@
+{
+  "base_commit": "83b2264488a91edee90bb83c1876b4b64d3cf329",
+  "contract": "contracts/chatgpt-redesign-2.toml",
+  "contract_sha256": "498137fd205077e95fdf62a8e1801749d5b50613b3dfac4f28aa3a5f546c94df",
+  "lane": "chatgpt-redesign-2",
+  "opened_at": "2026-10-16T18:24:12Z",
+  "worktree": "~/harness/lane-chatgpt-redesign-2"
+}

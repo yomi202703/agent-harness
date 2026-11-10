@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261019-223525",
+  "spec": "docs/specs/chatgpt-app-effort-record.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation a5c767b9b725864da80b1256483af1567e61bdb9 t-ah-20261019-223525 DONE: Landed effort-record-1: every ChatGPT send and reply records its verified effort in the attempt record"
+}

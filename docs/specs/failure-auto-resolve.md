@@ -76,6 +76,18 @@
 
 ### Finished
 
+The storage this section names is superseded by
+`docs/specs/local-main-pr-only.md` item 2, which this Spec follows: every
+failure record is one file, never rewritten, under `docs/failures/`. Where
+this section says `docs/failures/failures.jsonl`, a failure's six original
+fields are `records/<id>.json` and each change of its `status`, `check`,
+`tried` and `prevented` is a new file under `status/` naming the failure
+(its current status is the newest one, `recorded` when it has none); where
+it says `relations.jsonl`, each link is a file under `links/`; where it says
+`collected.jsonl`, each collection event is a file under `events/`. A
+"line appended" or "set back" there is a new file. The tools recognise this
+storage by its directories; the protection marker line is unchanged.
+
 1. Every `recorded` record in agent-harness's `docs/failures/failures.jsonl`
    is a target, the existing ones included. Other repositories are not
    handled.

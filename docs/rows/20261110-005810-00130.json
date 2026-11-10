@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261026-044908",
+  "spec": "docs/specs/investigate-spec-writer.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation ec6fbdb7d21c198cc7aa7a0e8f52f766384548c5 t-ah-20261026-044908 DONE: Landed 044908-1 at f6674155d7c60831df01803c66329bf50177f120"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "c0ca89e8f3d4f19220f6",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261015-132553"
+  ],
+  "lane": "132553-1",
+  "decision": "needs-decision: [key=outside-owned-generated-agents] harness/generated/AGENTS.md is a tracked render of harness/global/CLAUDE.md and must be refreshed for render_harness.py --check, but is outside Owned paths. Please arrange the generated-file refresh in the corrected hand-off or integration work. I am continuing the owned implementation and checks.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/132553-1/round-1.json"
+  }
+}

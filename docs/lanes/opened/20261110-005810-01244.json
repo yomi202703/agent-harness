@@ -1,0 +1,10 @@
+{
+  "base_commit": "024cd9ad193fd5fe7fb2e7f4d856bcd0bf389c74",
+  "contract": "contracts/outside-split-1.toml",
+  "contract_sha256": "8b7788b6bf0d27a8fbfc64acc4aebe1784fd81fe9df62e6b98a319e7e27edd93",
+  "lane": "outside-split-1",
+  "opened_at": "2026-10-18T12:07:35Z",
+  "row_id": "t-ah-20261018-050948",
+  "spec": "docs/specs/outside-check-split-material.md",
+  "worktree": "~/harness/lane-outside-split-1"
+}

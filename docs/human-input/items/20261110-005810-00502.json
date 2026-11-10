@@ -1,0 +1,15 @@
+{
+  "id": "fed2f33d18f03f08c039",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261020-035535"
+  ],
+  "lane": "035535-2",
+  "decision": "needs-decision: [key=outside-owned-runtime-temp-failure] Can the controller file scratch/failure-runtime-temp.md with its failure allocator? The brief's Owned paths exclude any newly allocated docs/failures id.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/035535-2/round-1.json"
+  }
+}

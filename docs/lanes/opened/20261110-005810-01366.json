@@ -1,0 +1,10 @@
+{
+  "base_commit": "2e6b9de8de0b17e984aeea3a39d295dd2f6e1e34",
+  "contract": "contracts/160318-1.toml",
+  "contract_sha256": "943e8a146d202bedc1fe170d1de10cb26b839fe45897522abd2ced23390dcfd7",
+  "lane": "160318-1",
+  "opened_at": "2026-10-25T07:07:40Z",
+  "row_id": "t-ah-20261025-160318",
+  "spec": "docs/specs/script-owned-opencode-ops.md",
+  "worktree": "~/harness/lane-160318-1"
+}

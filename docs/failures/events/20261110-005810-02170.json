@@ -1,0 +1,10 @@
+{
+  "at": "2026-10-05T12:42:26+09:00",
+  "became": "check=scripts/check.py",
+  "denylist": "90364e818f95",
+  "id": "f-ah-20261005-122201",
+  "repo": "~/harness/agent-harness",
+  "scanner": "a8862fda",
+  "sha256": "5dc78ea18aa78766c11cb3e30be7d2788927f91dd11af65b118452ccec069972",
+  "state": "reviewed"
+}

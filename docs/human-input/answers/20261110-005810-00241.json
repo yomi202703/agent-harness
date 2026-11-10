@@ -1,0 +1,4 @@
+{
+  "input": "c0ca89e8f3d4f19220f6",
+  "answer": "Do not edit harness/generated/AGENTS.md. Finish the work inside Owned paths only. The session regenerates harness/generated/AGENTS.md on main with scripts/render_harness.py after this lane lands."
+}

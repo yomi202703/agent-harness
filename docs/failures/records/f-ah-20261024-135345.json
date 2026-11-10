@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261024-135345",
+  "premise": "main merged into an open lane worktree commits through the hooks, so a Spec revision on main reaches the lane by a plain merge",
+  "source": "_dev/explore/drop-chatgpt-034625-2/r1/report.md section 3 (session plan for answers 1A, 2A)",
+  "broke": "in a clone the merge commit of main into the lane prototype was refused by pre-commit: \"v3 queue changes require a controller script receipt\" (scripts/todo_v3.py:1787); main changed docs/TODO.jsonl since the lane base and no script issues a receipt for a merge",
+  "decision": "d-ah-20261021-161654",
+  "provenance": "date=2026-10-24; actor=session; model=claude-opus-5-5; kind=failure; observed=_dev/explore/drop-chatgpt-034625-2/r2/report.md; git=656e5be7; run=lane 034625-2"
+}

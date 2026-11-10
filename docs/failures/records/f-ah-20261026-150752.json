@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261026-150752",
+  "premise": "The owner answers an investigation's questions in one /investigate command, so recording the first answer and starting the writer at once loses nothing",
+  "source": "docs/specs/inv-ask-owner.md (answer mode creates owner-answers.md once; a second round is a non-goal); the session ran answer and write-spec right after the owner's first answer",
+  "broke": "the owner sent a second /investigate answer (shell withheld) after write-spec had started; investigate.py answer refused it with 'owner-answers.md already exists for NAME', so the running writer lacks it",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-26; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-26; git=ee34e09d; run=_dev/explore/inv-outside-codex3"
+}

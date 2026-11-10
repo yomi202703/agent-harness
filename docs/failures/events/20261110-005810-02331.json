@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:12+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "ERROR: input 1bc411baed7c1d3bba44 is retained as answered; only a pending request is withdrawn",
+    "decision": "UNKNOWN",
+    "premise": "Withdrawing the LANDING input of an abandoned lane returns its waiting_owner row to open.",
+    "provenance": "date=2026-10-27; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-27; git=cdcaf24e; run=todo_v3.py withdraw-input",
+    "source": "python3 scripts/todo_v3.py withdraw-input --id 1bc411baed7c1d3bba44 (row t-ah-20261020-040111, lane 040111-1 abandoned at cb592be2)"
+  },
+  "id": "f-ah-20261027-015100",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "0ade84dbf016702f3520bc5a8c9e5998666faf0b898ab83122728b6b93d6ffdf",
+  "state": "collected"
+}

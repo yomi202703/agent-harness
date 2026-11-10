@@ -1,0 +1,8 @@
+{
+  "base_commit": "0fdaebdb1e2123df72d31f19c571a626e891fcc0",
+  "contract": "contracts/seats-codex-reads-1.toml",
+  "contract_sha256": "6c018b59e8ac2eacfc92faf33e240b349e97ce993bf9c7c4745c3b2087a6f7df",
+  "lane": "seats-codex-reads-1",
+  "opened_at": "2026-10-06T05:09:40Z",
+  "worktree": "~/harness/lane-seats-codex-reads-1"
+}

@@ -1,0 +1,5 @@
+{
+  "input": "985ca34557238c5dbb6a",
+  "withdrawn": "lane 034711-2 conflicts with lane 034149-1 in test_guards.py and fails 160311/184406 acceptance until 034149-1 lands; it rejoins main after that landing",
+  "closed_at": "2026-10-27T03:24:35.298162+09:00"
+}

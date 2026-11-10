@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:48+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "wait_any for worker spec-followup-todo-4 (tab pane wB1:pYM) returned kind blocked, failure_event WORKER_BLOCKED, recoverable true, code null. No report.md, report.md.tmp or report.md.status exists in the run folder. The session left the tab open and did not read the pane.",
+    "decision": "d-ah-20261021-161654",
+    "premise": "A claude investigation worker spawned with spawn.py and briefed with deliver.py runs to its report without blocking.",
+    "provenance": "date=2026-10-21; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-21; git=dd1b60a6; run=_dev/explore/followup-todo/try4",
+    "source": "skills/herdr-ops SKILL.md (completion is the report file; wait_any.py batches blocked)"
+  },
+  "id": "f-ah-20261021-194815",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "b842deddccece085fa4f92b608950091c8c1c5ad40d0d0f730aa478a8496d549",
+  "state": "collected"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261019-224528",
+  "spec": "docs/specs/multiple-main-sessions.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 18e059f1e589cd4b09410d170a98d3786097c2ed t-ah-20261019-224528 DONE: Lane 224528-1 round 1 ok at 2d10e9f3: no findings, acceptance passed; owner answered 取り込み"
+}

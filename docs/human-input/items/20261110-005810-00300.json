@@ -1,0 +1,15 @@
+{
+  "id": "874647d7b43d186cd992",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261020-030831"
+  ],
+  "lane": "",
+  "decision": "missing-path",
+  "evidence": {
+    "spec": "docs/specs/controller-placeholder-and-answers.md",
+    "acceptance": "python3 -c 'import sys,tempfile,subprocess as s,pathlib as p;sys.path[:0]=[\"harness/farm\",\"scripts\"];import controller as c;q=chr(96);t=p.Path(tempfile.mkdtemp());(t/\"docs/specs\").mkdir(parents=True);(t/\"docs/specs/x.md\").write_text(\"# x\\n\\n## Scope\\n\\nx\\n\\n## Owned paths\\n\\n- \"+q+\"x\"+q+\"\\n\\n## Acceptance\\n\\n\"+q+\"python3 scripts/todo_v3.py acceptance-missing --row PENDING\"+q+\"\\n\\n## Execution notes\\n\");r=c.Controller(t).start_check({\"id\":\"t-ah-20990101-000000\",\"spec\":\"docs/specs/x.md\"});assert r and r[\"reason\"]==\"acceptance-missing\",r;h=s.run([sys.executable,\"scripts/todo_v3.py\",\"admit\",\"--help\"],capture_output=True,text=True).stdout;assert \"--placeholder\" in h;sys.exit(s.run([sys.executable,\"-m\",\"pytest\",\"-q\",\"-p\",\"no:cacheprovider\",\"skills/herdr-ops/scripts/tests\"]).returncode)'",
+    "missing": "docs/specs/x.md"
+  }
+}

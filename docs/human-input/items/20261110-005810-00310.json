@@ -1,0 +1,15 @@
+{
+  "id": "ed91d4eec403789ec083",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261020-034625"
+  ],
+  "lane": "034625-1",
+  "decision": "needs-decision: [key=outside-owned-monitor] Scope and Acceptance require changes to harness/infrastructure/monitor.py, but the current Owned paths omit it. May I modify that file in this assigned worktree?",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/034625-1/round-1.json"
+  }
+}

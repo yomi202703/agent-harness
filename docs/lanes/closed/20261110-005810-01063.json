@@ -1,0 +1,10 @@
+{
+  "lane": "todo-stale-1",
+  "closed_at": "2026-10-07T15:16:27Z",
+  "abandoned": [
+    {
+      "hash": "2cb19184e63491986262b51633166eec76c3c78a",
+      "subject": "Retire the eleven stale TODO rows"
+    }
+  ]
+}

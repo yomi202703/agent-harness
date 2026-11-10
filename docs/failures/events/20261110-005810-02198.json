@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:36+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The isolated fallback-change regression failed: install wrote core.hooksPath into the XDG Git config, a new unrelated HOME/.gitconfig was then created, and rollback returned success while the original XDG file still contained the installed hook key. The reproduction is in /tmp/harness-global-hooks-selection-red.log.",
+    "decision": "d-ah-20261007-200213",
+    "premise": "Saving the Git global configuration environment selectors binds group rollback to the file changed at installation time.",
+    "provenance": "date=2026-10-07; actor=codex; model=UNKNOWN; kind=runtime-observation; observed=2026-10-07; git=2a0a9264; run=global-hooks-selection-20261007",
+    "source": "scripts/harnessctl.py, HarnessManager._global_hooks_config; docs/decisions/units/d-ah-20261007-200213.md"
+  },
+  "id": "f-ah-20261007-200542",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "8b003c1bfc68116cff0a027db2f234fa18558754952bd66e214dfe9e8f2c0c38",
+  "state": "collected"
+}

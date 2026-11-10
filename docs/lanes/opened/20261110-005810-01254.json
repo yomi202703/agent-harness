@@ -1,0 +1,10 @@
+{
+  "base_commit": "c5e66cb4bb06f80354fc6d61362e835f51b91b6e",
+  "contract": "contracts/review-roles-2.toml",
+  "contract_sha256": "3df26add6ece2c6f2dba7b568a425ef5170485cee4500c3b6effb0a2f8f4433d",
+  "lane": "review-roles-2",
+  "opened_at": "2026-10-18T12:36:09Z",
+  "row_id": "t-ah-20261018-042228",
+  "spec": "docs/specs/herdr-ops-review-roles.md",
+  "worktree": "~/harness/lane-review-roles-2"
+}

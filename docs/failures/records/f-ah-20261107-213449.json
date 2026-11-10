@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261107-213449",
+  "premise": "Copying the governance reference files into each repository, checked by check_repo_shape, gives a team member without agent-harness what they need to keep the records, as the session recommended to the owner.",
+  "source": "The session's recommendation in the team-repository discussion on 2026-11-07, which the owner chose as option A.",
+  "broke": "The files name tools that exist only in agent-harness: governance-failures.md:3 names ~/harness/agent-harness/scripts/check_failure_records.py, governance-failures.md:16 runs ~/harness/agent-harness/scripts/new_decision.py failure, and governance-decisions.md:36 names ~/harness/agent-harness/scripts/new_decision.py unit. Also, check_repo_shape.py:89 DOCS_FILES admits no other file under docs/.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-07; actor=claude-code; model=claude-opus-5-5; session=cede492a-9589-4c60-9387-989009236d69; observed=2026-11-07; git=eff1f47ee"
+}

@@ -1,0 +1,10 @@
+{
+  "at": "2026-10-05T10:36:30+09:00",
+  "became": "check=skills/leak-check/scripts/tests/test_collect.py",
+  "denylist": "90364e818f95",
+  "id": "f-ah-20261005-015947",
+  "repo": "~/harness/agent-harness",
+  "scanner": "a8862fda",
+  "sha256": "4e48f0d54db65f821ea7b5043f7b16eb1e4592b2aa17fac3c38d26713b86b6cb",
+  "state": "reviewed"
+}

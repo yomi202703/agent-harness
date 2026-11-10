@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261018-045617",
+  "spec": "docs/specs/git-gate-hookspath-override.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 9eb30cce5f3e17e7154d0495ee290cf046584bfd t-ah-20261018-045617 DONE: git-gate refuses commits and pushes that override core.hooksPath; landed on the owner's word"
+}

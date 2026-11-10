@@ -1,0 +1,10 @@
+{
+  "base_commit": "adff9f1003ed64181de7d1991cffcb4302cff839",
+  "contract": "contracts/quotes-whole-tree.toml",
+  "contract_sha256": "6aaa7db94ff26632080ea9d9fbceed215cc60390ade0aed3d3112d5d2de2afc2",
+  "lane": "quotes-whole-tree",
+  "opened_at": "2026-10-17T15:07:58Z",
+  "row_id": "t-ah-20261018-000115",
+  "spec": "docs/specs/herdr-ops-whole-tree-quotes.md",
+  "worktree": "~/harness/lane-quotes-whole-tree"
+}

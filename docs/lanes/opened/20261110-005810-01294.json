@@ -1,0 +1,10 @@
+{
+  "base_commit": "78185e5a32659f1270298f39cb632966fb0956d9",
+  "contract": "contracts/022512-1.toml",
+  "contract_sha256": "1cc9b5d2baefe377b1b7b2d5dea29f03090aa0a2b87a5f0f0e904e253308dd52",
+  "lane": "022512-1",
+  "opened_at": "2026-10-19T17:25:19Z",
+  "row_id": "t-ah-20261020-022512",
+  "spec": "docs/specs/cross-platform-compat.md",
+  "worktree": "~/harness/lane-022512-1"
+}

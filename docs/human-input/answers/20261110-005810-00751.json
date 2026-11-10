@@ -1,0 +1,4 @@
+{
+  "input": "7bb432db8549000157cd",
+  "answer": "The receipt is refreshed for tree 97b2bfa60a20d03efbaa37cb9747007e7d9c4bca; integrate.sh 170738-1 --check-only now passes against main 34e492bcb. Prepare landing again."
+}

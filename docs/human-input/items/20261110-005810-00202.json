@@ -1,0 +1,13 @@
+{
+  "rows": [
+    "t-ah-20261018-045618"
+  ],
+  "type": "LANDING",
+  "recipient": "owner",
+  "decision": "Land lane todo-blocked-1 at c53377b37d6db3ea3fe586bc6afdf3683ddf6a96",
+  "recommendation": "Approve landing: the last round was done with no open item and passing acceptance.",
+  "evidence": [
+    "c53377b37d6db3ea3fe586bc6afdf3683ddf6a96"
+  ],
+  "id": "49ae802c19aa395c35b2"
+}

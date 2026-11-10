@@ -1,0 +1,8 @@
+{
+  "base_commit": "2c40438e67bf724da8512c09b9a092694d0e4803",
+  "contract": "contracts/grill-stale-ready-1.toml",
+  "contract_sha256": "4eb9fe4f96d670ff1fe9eafb0a95507682b10e30658113a14e5b0e31d1033540",
+  "lane": "grill-stale-ready-1",
+  "opened_at": "2026-10-11T06:07:57Z",
+  "worktree": "~/harness/lane-grill-stale-ready-1"
+}

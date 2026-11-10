@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261021-133237",
+  "premise": "A disposable direct-run check can let SendClock.bounded exit normally after ask.run handles its OS deadline.",
+  "source": "scratch/test_fetch_429.py::test_real_os_deadline[direct], worker attempt 0ae2bb7b90a14a1ab0542b741039a71f",
+  "broke": "The disposable pytest run on 2026-10-21 returned 1 failed and 16 passed; ask.run printed NEXT with a 125-second wait, then SendClock.bounded.__exit__ raised TimeoutError from cdp._left.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-21; actor=codex; model=GPT-6; kind=failure; observed=2026-10-21; lane=032829-1; git=c6c21c6a; run=lane 032829-1 round 1"
+}

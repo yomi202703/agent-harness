@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261021-160118",
+  "premise": "`codex_client` imports from `<HOME>/harness/agent-harness/scripts/`, the path the codex-ops hot path names as `scripts/codex_client.py`.",
+  "source": "skills/codex-ops/SKILL.md hot path comment `scripts/codex_client.py -> ../../codex-ops/scripts/client.py`",
+  "broke": "On 2026-10-21 the session's audit launcher run from the repository's `scripts/` failed with `ModuleNotFoundError: No module named 'codex_client'`; the link exists only at skills/herdr-ops/scripts/codex_client.py.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-21; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-21; git=2ac9b583; run=bare Codex audit launch bmn13e826"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261020-130217",
+  "spec": "docs/specs/investigate-tool.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 5237c5bf0d5b9e5b02e0f724925c9d6eae403697 t-ah-20261020-130217 DONE: Landed on owner word 取り込み"
+}

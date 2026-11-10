@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261009-025657",
+  "status": "done",
+  "body": "run_todo_done.py --reviewer-ok runs a row's acceptance under the 60-second TIMEOUT_S meant for the whole-queue audit, so a row whose acceptance is a test suite (grill-run's takes about 6 minutes) can never be marked done; rows t-ah-20261008-171139, t-ah-20261008-175532 and t-ah-20261009-020320 are stuck this way. Give reviewer completion the acceptance deadline d-ah-20261007-022108 sets (10 minutes), keep the audit's 60 seconds, and test both.",
+  "p": 1,
+  "decision": "d-ah-20261007-022108",
+  "owned_paths": [
+    "scripts/run_todo_done.py",
+    "tests/test_run_todo_done.py"
+  ],
+  "acceptance": "python3 -m pytest -q tests/test_run_todo_done.py"
+}

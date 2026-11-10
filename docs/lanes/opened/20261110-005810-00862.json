@@ -1,0 +1,8 @@
+{
+  "base_commit": "2932aee058f363649a3872d3e2a5e44ea8fff60f",
+  "contract": "contracts/seats-leakcheck-1.toml",
+  "contract_sha256": "d94a35c2eb37d0276ac01c51a0b891f47bd2ff0092828784a7619cbe45df8302",
+  "lane": "seats-leakcheck-1",
+  "opened_at": "2026-09-09T18:28:01Z",
+  "worktree": "~/harness/lane-seats-leakcheck-1"
+}

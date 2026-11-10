@@ -1,0 +1,10 @@
+{
+  "base_commit": "296d6f490218a7fc0d85b225090f40b2f23eb320",
+  "contract": "contracts/032829-1.toml",
+  "contract_sha256": "db1eeaf64c7ae2a77660a23d9f5d2d86185c920e45b96d2fe521eb3e18a6c845",
+  "lane": "032829-1",
+  "opened_at": "2026-10-21T04:26:50Z",
+  "row_id": "t-ah-20261020-032829",
+  "spec": "docs/specs/chatgpt-app-fetch-429.md",
+  "worktree": "~/harness/lane-032829-1"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "ca20844d3f734a942a83",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261014-163314"
+  ],
+  "lane": "163314-1",
+  "decision": "needs-decision: [key=outside-owned-failure-record] Acceptance returned exit 1. Please file scratch/acceptance-failure.md using scripts/new_decision.py failure; docs/failures/** is outside this lane ownership. The later d-ah-20261019-221320 drops this row. I am continuing the independent read-only scan and will report the stale acceptance.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/163314-1/round-1.json"
+  }
+}

@@ -315,7 +315,7 @@ def update(queue: Path, row_id_value: str, changes: object, *, reviewer_ok: bool
     import todo_v3
     if todo_v3.v3_queue(queue):
         try:
-            todo_v3.update(queue, row_id_value, changes)
+            todo_v3.update(todo_v3.queue_root(queue), row_id_value, changes)
         except todo_v3.V3Error as error:
             raise SystemExit(str(error)) from error
         return
@@ -364,7 +364,7 @@ def drop(queue: Path, row_id_value: str, changes: object) -> None:
         if not isinstance(changes, dict) or set(changes) != {"reason"}:
             raise SystemExit("drop requires only a reason")
         try:
-            todo_v3.update(queue, row_id_value, {"status": "dropped", **changes})
+            todo_v3.update(todo_v3.queue_root(queue), row_id_value, {"status": "dropped", **changes})
         except todo_v3.V3Error as error:
             raise SystemExit(str(error)) from error
         return

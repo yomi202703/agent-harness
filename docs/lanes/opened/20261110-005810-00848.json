@@ -1,0 +1,8 @@
+{
+  "base_commit": "b1cec04a829ee9fd4e61d9a681d00c352148b135",
+  "contract": "contracts/seats-exsource-6.toml",
+  "contract_sha256": "81dcc88b64603c8829e94c0b579ae62dd5a73dae38416ced5c18522843bbc1fc",
+  "lane": "seats-exsource-6",
+  "opened_at": "2026-09-09T06:47:47Z",
+  "worktree": "~/harness/lane-seats-exsource-6"
+}

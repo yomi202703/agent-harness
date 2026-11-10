@@ -1,0 +1,15 @@
+{
+  "id": "5c7eec2ce2241707838e",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261020-010451"
+  ],
+  "lane": "010451-1",
+  "decision": "needs-decision: [key=outside-owned-failure-record] The initial citation-removal script assumed whitespace before every citation was a space; its count assertion failed (6 vs 8) before writing. AGENTS.md requires a failure record, but allocating docs/failures/f-ah-*.md is outside Owned paths and the controller owns governance. Please file or authorize that failure record; implementation and independent validation continue.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/010451-1/round-1.json"
+  }
+}

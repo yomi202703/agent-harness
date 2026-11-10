@@ -1,0 +1,8 @@
+{
+  "base_commit": "ecf60b54a3a7157e707277e553ab38b7b092a82c",
+  "contract": "contracts/exsource-jev-1.toml",
+  "contract_sha256": "d11793d223a0070e252cbc0da1129f7bb641c2f4917e5ec4261bc0fecdbfedce",
+  "lane": "exsource-jev-1",
+  "opened_at": "2026-09-30T12:10:20Z",
+  "worktree": "~/harness/lane-exsource-jev-1"
+}

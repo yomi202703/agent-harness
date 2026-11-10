@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261005-013018",
+  "premise": "`codex --ignore-user-config` only removes what the owner's config adds, so passing it to every harness run would drop the owner's MCP and plugin tools and change nothing else.",
+  "source": "UNKNOWN",
+  "broke": "Three-arm tool listing on 2026-10-03 (default, --ignore-user-config, targeted disables): the flag put 13 skills into the worker's context, because the owner's ~100 `[[skills.config]] enabled = false` entries live in that same config, and cost 860 more input tokens; the Gmail, Drive and Calendar tools it was meant to remove were not in the default arm either. The recommendation to add it had been made to the owner before the measurement.",
+  "decision": "d-ah-20261005-000855",
+  "provenance": "date=2026-10-05; actor=claude-fable-5-1; model=claude-opus-5-5; kind=recommendation-before-measurement; observed=2026-10-03; git=36672c9c; run=remeasure.py --live 2026-10-04"
+}

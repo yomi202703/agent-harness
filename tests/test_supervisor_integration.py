@@ -32,9 +32,9 @@ def eventually(function, timeout=12):
 def environment(tmp_path):
     directory = tmp_path / 'state'
     repo = tmp_path / 'repo'
-    (repo / 'docs').mkdir(parents=True)
-    (repo / 'docs/human-input.jsonl').write_text('')
-    (repo / 'docs/TODO.jsonl').write_text('')
+    # The queue as record files (local-main-pr-only item 2).
+    (repo / 'docs/rows').mkdir(parents=True)
+    (repo / 'docs/human-input/items').mkdir(parents=True)
     facts = tmp_path / 'facts.json'
     table = S.process_table()
     facts.write_text(json.dumps([dict(runtime='codex', native='fixture', agent='fixture-agent', pane='pane-1',
@@ -83,10 +83,11 @@ def daemon(directory, config, tmp_path):
 
 
 def request(repo, identity, native='fixture'):
-    path = repo / 'docs/human-input.jsonl'
-    with path.open('a') as stream:
-        stream.write(json.dumps(dict(id=identity, type='ESCALATION', runtime='codex', session=native,
-            rows=['row'], recipient='owner', status='pending', decision='Please inspect this request')) + '\n')
+    # One new item file, as every writer adds it; pending follows from no answer.
+    items = repo / 'docs/human-input/items'
+    (items / f'20260101-{len(list(items.iterdir())):06d}.json').write_text(json.dumps(dict(
+        id=identity, type='ESCALATION', runtime='codex', session=native,
+        rows=['row'], recipient='owner', decision='Please inspect this request')))
     return str(repo) + '#' + identity
 
 
@@ -227,10 +228,10 @@ def test_admit_and_request_writers_keep_runtime_qualified_origin(tmp_path, monke
     # A new row without an established session is refused and nothing is written.
     other = root / 'docs/specs/supervisor-fixture-new.md'
     other.write_text(spec.read_text().replace('# Supervisor fixture', '# Supervisor fixture new'))
-    before = (root / V.QUEUE).read_bytes()
+    before = sorted((root / V.records.ROWS).iterdir())
     with pytest.raises(V.V3Error, match='cannot establish admitting session'):
         V.admit(root, 'docs/specs/supervisor-fixture-new.md', owner_words='fixture', why='fixture', hold=True)
-    assert (root / V.QUEUE).read_bytes() == before
+    assert sorted((root / V.records.ROWS).iterdir()) == before
     # A readmission writes no origin, so it needs no Supervisor.
     assert V.admit(root, 'docs/specs/supervisor-fixture.md', owner_words='', why='fixture')['id'] == row['id']
 
@@ -239,8 +240,10 @@ def test_controller_registers_lane_before_driver_and_refuses_when_unavailable(tm
     from harness.farm import controller as C
     directory, repo, facts, calls, config = environment(tmp_path)
     root = private_clone(tmp_path)
-    (root / 'docs/TODO.jsonl').write_text(json.dumps(dict(id='fixture-row', runtime='codex', session='fixture')) + '\n')
-    (root / 'contracts/lanes.jsonl').write_text(json.dumps(dict(lane='fixture-lane', base_commit='base')) + '\n')
+    sys.path.insert(0, str(ROOT / 'scripts'))
+    import records as R
+    R.write(root, R.ROWS, dict(id='fixture-row', runtime='codex', session='fixture'))
+    R.write(root, R.LANES_OPENED, dict(lane='fixture-lane', base_commit='base'))
     monkeypatch.setenv('AGENT_SUPERVISOR_STATE_DIR', str(directory))
     starts = []
     def fake_driver(*args):

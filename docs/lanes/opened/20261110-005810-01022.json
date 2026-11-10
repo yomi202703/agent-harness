@@ -1,0 +1,8 @@
+{
+  "base_commit": "9d129e665a6b0dd171220a94f61716f725e3c30d",
+  "contract": "contracts/seats-g13-1.toml",
+  "contract_sha256": "7c5d830739a898c6ee9671cc118ee296f250b97d3316134ecfb12944ab4a296f",
+  "lane": "seats-g13-1",
+  "opened_at": "2026-10-06T06:22:39Z",
+  "worktree": "~/harness/lane-seats-g13-1"
+}

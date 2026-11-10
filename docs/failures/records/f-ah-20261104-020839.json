@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261104-020839",
+  "premise": "The installed global Git hook copies match the tracked dispatcher sources used by the lane's required repository check.",
+  "source": "scripts/check_leak_wiring.py on the scripts/check.py validation route",
+  "broke": "The exact failures-json Acceptance stopped at scripts/check_leak_wiring.py with FAIL global hooks: the installed agent-harness/git-hooks-global directory differs from scripts/git-hooks-global, while git diff HEAD -- scripts/git-hooks-global is empty.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-04; actor=codex; model=gpt-6; kind=observed; observed=2026-11-04; git=883f4cff7@lane-223933-1; run=223933-1/round-1/9c29ecda6f374893b8aaf3fcbf83954b"
+}

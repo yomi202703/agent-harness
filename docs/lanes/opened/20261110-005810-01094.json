@@ -1,0 +1,8 @@
+{
+  "base_commit": "2f1562c67dba63ac80d445718b9fe28a2f5e38a7",
+  "contract": "contracts/chatgpt-ids-1.toml",
+  "contract_sha256": "c9f9cd84cf5bd957dc1faa3a1abe3c3be9d188987ff96dca9905bfbd34719d2d",
+  "lane": "chatgpt-ids-1",
+  "opened_at": "2026-10-10T10:07:58Z",
+  "worktree": "~/harness/lane-chatgpt-ids-1"
+}

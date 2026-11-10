@@ -1,0 +1,10 @@
+{
+  "base_commit": "f191238faf2c95e10e1f26dacd72edba9b86516f",
+  "contract": "contracts/010451-1.toml",
+  "contract_sha256": "e54585f005f7f092d47df83cea00ccbdf4bbb9f8bad6f824a6af6e3179c28305",
+  "lane": "010451-1",
+  "opened_at": "2026-10-20T09:20:06Z",
+  "row_id": "t-ah-20261020-010451",
+  "spec": "docs/specs/skill-doc-decision-ids.md",
+  "worktree": "~/harness/lane-010451-1"
+}

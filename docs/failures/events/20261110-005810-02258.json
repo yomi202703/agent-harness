@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:53+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "HEAD outside_check.py splits material and resumes; K4 took 7 launches for one check and K3 needed at least 5, so 12 launches bought 5 checks (K1x3, K4x1, K3x1 incomplete) and K2 was not run (r4/report.md sections 1 and 5).",
+    "decision": "d-ah-20261021-161654",
+    "premise": "A cap of 12 Opus launches allows 3 bare Opus outside checks on each of the 4 r3 commits.",
+    "provenance": "date=2026-10-23; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-23; git=b6507202; run=_dev/explore/outside-check-codex/r4",
+    "source": "_dev/explore/outside-check-codex/r4/task.md (session brief, 2026-10-23)."
+  },
+  "id": "f-ah-20261023-035125",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "c84528c2195290538a8de0db164ad3931947fa6cb81d18706b85f955c12479c8",
+  "state": "collected"
+}

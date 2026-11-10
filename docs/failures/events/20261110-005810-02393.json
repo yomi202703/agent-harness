@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:32+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The session recorded the answer with scripts/todo_v3.py resolve-input instead of harness/farm/controller.py answer. The item became answered but no answers/811f88855ea2f88d66f3.txt was written and no controller run was started: the newest run log is run-20261104T061439 (15:14 JST), the lane state stayed waiting with resume_kind exhausted, and no _dev/farm/rounds/150258-1-c2 exists.",
+    "decision": "UNKNOWN",
+    "premise": "Answering escalation 811f88855ea2f88d66f3 restarts lane 150258-1 as a continued round.",
+    "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-04; kind=tool; observed=2026-11-04; git=0b231d104",
+    "source": "docs/human-input.jsonl item 811f88855ea2f88d66f3 (answered in commit f492a216b at 17:07 JST), _dev/farm/controller/150258-1.json and _dev/farm/controller/log/."
+  },
+  "id": "f-ah-20261104-171318",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "ee4801791873a09e74c78be90ce91897cc71cbdbd36203899ca586ecd0b153fb",
+  "state": "collected"
+}

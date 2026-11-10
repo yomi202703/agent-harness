@@ -1,0 +1,8 @@
+{
+  "base_commit": "457998883e3a179987c9869b1762cec752d22337",
+  "contract": "contracts/grill-retire-1.toml",
+  "contract_sha256": "2cd8c4789bd6ae212038f318a756de0113d90bf83fed775e8bb57a6d9564285d",
+  "lane": "grill-retire-1",
+  "opened_at": "2026-10-16T08:20:19Z",
+  "worktree": "~/harness/lane-grill-retire-1"
+}

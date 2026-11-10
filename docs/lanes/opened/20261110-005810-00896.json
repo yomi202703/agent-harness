@@ -1,0 +1,8 @@
+{
+  "base_commit": "7e21d7da13c0bc668c299b705c57fda3300df3ca",
+  "contract": "contracts/herdr-skill-1.toml",
+  "contract_sha256": "4529f9be4cd8c57101f70f67417f7054807f4dd025a4f37f9cffaadea5d943c3",
+  "lane": "herdr-skill-1",
+  "opened_at": "2026-10-04T16:26:46Z",
+  "worktree": "~/harness/lane-herdr-skill-1"
+}

@@ -1,0 +1,8 @@
+{
+  "base_commit": "538487da6726b9fe66bf7a41569128d79f8dc034",
+  "contract": "contracts/lifecycle-lane-1.toml",
+  "contract_sha256": "2f8feca8c09acac86e76362a0894998d412e48853e62e356e090cefccc12f43e",
+  "lane": "lifecycle-lane-1",
+  "opened_at": "2026-10-16T05:50:04Z",
+  "worktree": "~/harness/lane-lifecycle-lane-1"
+}

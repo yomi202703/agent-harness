@@ -1,0 +1,4 @@
+{
+  "input": "a3998fb67d14a53b44fc",
+  "answer": "Transient: refs/heads/main was locked by the concurrent admit commit of t-ah-20261104-182433; open_lane left nothing behind and the row is ready again, so the next pass starts it."
+}

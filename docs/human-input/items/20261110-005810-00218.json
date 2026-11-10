@@ -1,0 +1,15 @@
+{
+  "rows": [
+    "t-ah-20261009-162134"
+  ],
+  "type": "LANDING",
+  "recipient": "owner",
+  "decision": "Land lane deliver-fallback-1 at f968fa14f4108bab37b902de9d2aabdb0316fc7a",
+  "recommendation": "Approve landing after reviewing the acceptance and scope evidence.",
+  "evidence": [
+    "f968fa14f4108bab37b902de9d2aabdb0316fc7a",
+    "~/harness/agent-harness/_dev/farm/rounds/deliver-fallback-1/round-2.json",
+    "~/harness/agent-harness/_dev/farm/rounds/deliver-fallback-1/round-2/acceptance.txt"
+  ],
+  "id": "f4f42b73c9affe94ad26"
+}

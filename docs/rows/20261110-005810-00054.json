@@ -1,0 +1,8 @@
+{
+  "id": "t-ah-20261014-163314",
+  "spec": "docs/specs/t-ah-20261014-163314.md",
+  "status": "dropped",
+  "p": 1,
+  "depends_on": [],
+  "reason": "Owner 2026-10-24: 「やらない」. Its Acceptance needs main published, which d-ah-20261019-221320 drops; lane 163314-1 abandoned at 300cc301."
+}

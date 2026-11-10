@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:26:48+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "scripts/new_todo.py drop --id ROW calls todo_v3.update and sets a row dropped (found by the round-6 worker, _dev/explore/admit-no-start/rev6/report.md). The owner answered 「5できてから」 on the false premise.",
+    "decision": "d-ah-20261021-161654",
+    "premise": "Main has no command that sets a TODO row dropped, so the admit-no-start judge is reached only by a hand edit of the queue.",
+    "provenance": "date=2026-10-21; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-21; git=b0ac8ad8; run=_dev/explore/admit-no-start/rev6",
+    "source": "the session's round-5 question 5 to the owner (_dev/explore/admit-no-start/rev5/task.md), taken from _dev/explore/admit-no-start/rev4/report.md Facts without checking"
+  },
+  "id": "f-ah-20261021-184453",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "a8728437f8bb50966e22541ba4f6f94742f4f5d8a5751c56bf121720ea5d47aa",
+  "state": "collected"
+}

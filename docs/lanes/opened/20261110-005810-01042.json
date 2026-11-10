@@ -1,0 +1,8 @@
+{
+  "base_commit": "fd957efbd6a841a284f166430c52eea3cf193cc7",
+  "contract": "contracts/cite-fix-1.toml",
+  "contract_sha256": "a43ab8f62768cde8103cfd29e662cff7df1b7330fb2a5eb2e880865e77139723",
+  "lane": "cite-fix-1",
+  "opened_at": "2026-10-06T17:24:45Z",
+  "worktree": "~/harness/lane-cite-fix-1"
+}

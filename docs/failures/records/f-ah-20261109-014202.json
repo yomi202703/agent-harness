@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261109-014202",
+  "premise": "Refining the already admitted Spec failure-auto-resolve with /investigate leaves the main checkout able to commit.",
+  "source": "session ran `investigate.py answer --name failure-auto-resolve` (round 2); row t-ah-20261029-161110 names docs/specs/failure-auto-resolve.md.",
+  "broke": "controller commit for 182021-2 was blocked: \"docs/TODO.jsonl: Owned paths needs at least one bullet containing a backticked glob\".",
+  "decision": "d-ah-20261105-124214",
+  "provenance": "date=2026-11-09, actor=session cede492a, model=claude-opus-5-5; observed=2026-11-09; git=b339f27f7; run=investigate.py answer --name failure-auto-resolve"
+}

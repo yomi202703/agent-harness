@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:29+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "The deny_herdr_commands hook refused the call: 'command_refused: herdr agent send-keys bypasses report-based answers and external approval'.",
+    "decision": "UNKNOWN",
+    "premise": "The session could type a draft into a test Claude pane with herdr agent send-keys to test herdr agent prompt against a half-typed input box.",
+    "provenance": "date=2026-11-02; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-11-02; git=fa2dac684; run=scratchpad/ptest",
+    "source": "Session plan for the owner's request to test items 1 and 2 of the rebuilt agent-supervisor2 Spec (owner: 「1,2は先に試すべきだ」)."
+  },
+  "id": "f-ah-20261102-123436",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "13d9164fa4fd568ecd102b41b45ccbfef10c5d01802ca22cd10faa7422adeebb",
+  "state": "collected"
+}

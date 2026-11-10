@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261106-193102",
+  "premise": "The landing command the session gave the owner, `git merge --no-ff fix/investigate-admitted` with three separate -m paragraphs (subject, Owner-words, Co-Authored-By), satisfied repo-policy's trailer rule.",
+  "source": "The session's reply to the owner on 2026-11-06 handing over the invfix landing command.",
+  "broke": "The commit hook refused it: \"repo-policy: direct main change needs a nonempty trailing Owner-words: trailer (in the message's last paragraph, after a blank line)\", and git left the merge uncommitted (\"Not committing merge\").",
+  "decision": "UNKNOWN",
+  "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-06; kind=plan; observed=2026-11-06; git=3bfc997ea"
+}

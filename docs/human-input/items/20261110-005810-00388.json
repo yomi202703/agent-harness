@@ -1,0 +1,15 @@
+{
+  "id": "05cec639786065368f37",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261020-040111"
+  ],
+  "lane": "040111-1",
+  "decision": "needs-decision: [key=outside-owned-failure-record] Can the controller file the required docs/failures record for the disposable probe assumption that first readmission of a newly admitted, previously untracked spec leaves HEAD unchanged? scratch/probe.py failed its HEAD assertion; scratch/probe-repo commit b259059f adds the now-tracked spec to derived ownership. docs/failures is outside Owned paths; implementation work continues independently.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/040111-1/round-1.json"
+  }
+}

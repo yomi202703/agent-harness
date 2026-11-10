@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:28+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "after Stop, PreToolUse events with the same session_id and no PostToolUse arrived; logging tool_input and agent_id showed one came from a subagent (agent_id set) running cat on the test file",
+    "decision": "UNKNOWN",
+    "premise": "every PreToolUse carrying the session's session_id after a wake comes from that session's own turn, so it can confirm delivery",
+    "provenance": "date=2026-10-31; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-31; git=72320eac1; run=scratchpad rewake test",
+    "source": "docs/specs/agent-supervisor2.md (confirmation = first PreToolUse, PostToolUse or Stop from the same provider and session)"
+  },
+  "id": "f-ah-20261031-021032",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "b9754844df559cf288e48d478145deb116a1186b54a4c25b03f396f3e169a1b3",
+  "state": "collected"
+}

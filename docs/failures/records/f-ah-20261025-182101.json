@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261025-182101",
+  "premise": "rewriting the controller's stored answer, or delivering new owner words with deliver.py --resolve-key, replaces the gloss the 160338-1 worker received for question 707683753fc04770ba45358162fb1845:merge-receipt-gate.",
+  "source": "session script _dev/explore/watch/resume-160338.py; owner words 「解決したので再開して」 2026-10-25.",
+  "broke": "the controller replayed the recorded answer afa491f51c80415399d20af393311390 with the gloss twice; deliver.py --resolve-key with the new words refused \"answer_conflict: recorded answer text cannot be changed on replay\".",
+  "decision": "d-ah-20261025-165358",
+  "provenance": "date=2026-10-25; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-25; git=b09d0e1d; run=_dev/farm/rounds/160338-1/round-4"
+}

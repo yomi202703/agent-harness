@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261106-011251",
+  "premise": "`/investigate investigate-formal-spec ...` starts an investigation that rewrites the held placeholder Spec docs/specs/investigate-formal-spec.md (row t-ah-20261105-141932), as d-ah-20261105-124215 decided that /investigate refines existing Specs.",
+  "source": "The session's advice to the owner on 2026-11-05 and 2026-11-06 to type `/investigate investigate-formal-spec <words>`.",
+  "broke": "`investigate.py brief --name investigate-formal-spec ...` refused: \"ERROR investigation refused: the investigation Spec already exists in the repository\". d-ah-20261105-124215 records its confirmation as not implemented yet.",
+  "decision": "UNKNOWN",
+  "provenance": "actor=claude-session; model=claude-opus-5-5; date=2026-11-06; kind=plan; observed=2026-11-06; git=affe6dc6d"
+}

@@ -1,0 +1,8 @@
+{
+  "base_commit": "1eeb879f2e26495de4f39ca53cf535bf7c648ac4",
+  "contract": "contracts/validator-net-1.toml",
+  "contract_sha256": "c7a58aa1c3cf40b6d207aec13052e6dd692a63740a2820d38f7d2a93e843e78c",
+  "lane": "validator-net-1",
+  "opened_at": "2026-10-08T09:24:06Z",
+  "worktree": "~/harness/lane-validator-net-1"
+}

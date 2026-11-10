@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261007-015237",
+  "premise": "deliver.py --resolve-key records the answer to a writer's needs_decision when the answer reaches the pane, so round.py --resume continues the round",
+  "source": "skills/herdr-ops/scripts/round.py --help (resume after the caller delivers an answer with --resolve-key)",
+  "broke": "deliver.py --resolve-key outside-lane-references to pane wB1:p23 exited 1 delivery_unconfirmed (agent remains done from its prior turn) while herdr agent explain showed the writer working on the answer; the writer then committed 72b59b40 and wrote its report, and round.py --resume still exited 12 on the same open question",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-10-07; actor=session; model=claude-opus-5-5; kind=tool-behaviour; observed=2026-10-07; git=03dabc63; run=round dir docs-clear-1b"
+}

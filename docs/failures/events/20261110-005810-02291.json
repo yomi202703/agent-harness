@@ -1,0 +1,16 @@
+{
+  "at": "2026-11-07T22:27:03+09:00",
+  "denylist": "90364e818f95",
+  "fields": {
+    "broke": "since 22df7d6a, todo_v3.py admit refuses a new Spec without --investigation NAME naming a completed _dev/explore/NAME/status.json from scripts/investigate.py, which only the owner starts with /investigate WORDS; the investigator's clone rehearsal printed \"a new Spec requires --investigation NAME\".",
+    "decision": "d-ah-20261021-161654",
+    "premise": "a Spec drafted by a herdr investigator the session spawned can be admitted by the session with the admit function and the owner's words, as before.",
+    "provenance": "date=2026-10-25; actor=session; model=claude-opus-5-5; kind=failure; observed=2026-10-25; git=4776feed; run=_dev/explore/inv-investigate/report.md",
+    "source": "session workflow under d-ah-20261021-161654; brief _dev/explore/inv-investigate/task.md."
+  },
+  "id": "f-ah-20261025-175647",
+  "repo": "~/harness/agent-harness",
+  "scanner": "06fb4973a",
+  "sha256": "b98c3d3c0fe057788592e5931fb5e22066d8dbd6502d1cf8dc1ff58dc72ac8cd",
+  "state": "collected"
+}
