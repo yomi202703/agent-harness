@@ -147,6 +147,6 @@
 {"id": "t-ah-20261110-164840", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "pr文章も機械的なフォーマットにするべきですねぇ.", "owner_date": "2026-11-10"}
 {"id": "t-ah-20261110-170322", "spec": null, "status": "done", "p": 2, "depends_on": [], "reason": "Landed by https://github.com/yomi202703/agent-harness/pull/89", "owner_words": "はい", "owner_date": "2026-11-10", "landed": "https://github.com/yomi202703/agent-harness/pull/89"}
 {"id": "t-ah-20261110-171532", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "エスカレーションだけ残るのは失敗だな.", "owner_date": "2026-11-10"}
-{"id": "t-ah-20261110-172009", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "いや今やっていい", "owner_date": "2026-11-10"}
+{"id": "t-ah-20261110-172009", "spec": null, "status": "done", "p": 2, "depends_on": [], "reason": "Landed by https://github.com/yomi202703/agent-harness/pull/90", "owner_words": "いや今やっていい", "owner_date": "2026-11-10", "landed": "https://github.com/yomi202703/agent-harness/pull/90"}
 {"id": "t-ah-20261110-172208", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "本来、investigateとか関係なく,agent自体を監視できる方が理想なんだろうね.", "owner_date": "2026-11-10"}
 {"id": "t-ah-20261001-233739", "spec": "docs/specs/t-ah-20261001-233739.md", "status": "done", "p": 3, "depends_on": [], "reason": "Reconciliation 306f3b0ee73ab5c7f46db0a8e170793acc2120ce t-ah-20261001-233739 DONE: Decision unit records that a committed record cannot be relativised; landed on the owner's word"}
