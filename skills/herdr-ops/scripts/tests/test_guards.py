@@ -459,3 +459,11 @@ def test_outside_material_names_bulk_added_records_without_their_text(tmp_path):
         assert f'docs/records/: {O.BULK_ADDED_FILES + 1} files, docs/records/000.json to docs/records/020.json' in text
         assert 'tool.py' in text
         assert len(summary['changed']) == O.BULK_ADDED_FILES + 2
+
+
+def test_only_minor_reviewer_and_outside_findings_let_a_round_be_done():
+    assert ROUND.minor({"source": "outside", "finding": "- [minor] a.py:1 wording"})
+    assert ROUND.minor({"source": "reviewer", "finding": "- [minor] a.py:1 wording"})
+    assert not ROUND.minor({"source": "outside", "finding": "- [blocking] a.py:1 broken"})
+    assert not ROUND.minor({"source": "acceptance", "finding": "- [minor] tests/t.py failed"})
+    assert not ROUND.minor({"source": "worktree", "finding": "the worktree is not clean"})

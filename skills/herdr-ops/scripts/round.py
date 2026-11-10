@@ -7,12 +7,13 @@ writer in the lane worktree, only after the previous pane is closed, handed
 the previous round's open items. No round after the first spawns a writer.
 The read-only outside check (outside_check.py: bare Opus in odd loop rounds,
 a shell-less Codex in even ones) then judges the reviewer's last commit; a check
-with no findings is repeated there by the other family. The row's
+with no blocking finding is repeated there by the other family. The row's
 acceptance runs on that same commit. A round's open items are the outside
 findings, each failing acceptance test with its output, and every finding the
 reviewer reported unfixed; they go to the next round's reviewer. Done (exit 0)
 only when, on one commit with a clean worktree, both families' outside checks
-completed with no findings, acceptance passed and no item is open. An outside check
+completed with no blocking finding, acceptance passed and every open item is a
+minor reviewer or outside finding, which stays on record. An outside check
 that did not complete or cannot be read stops the round with stop_state died,
 or infrastructure_hold when it overlaps a recorded outage or sleep, and spends
 no round: --retry resumes at the outside check on the same record.
@@ -47,7 +48,8 @@ left_behind is an ordinary open item handed to the next round
 (d-ah-20261109-190138). The owner decides Spec changes, undelegated acts and
 landing.
 
-Exit codes: 0 done; 10 open items; 11 open items with a blocking one;
+Exit codes: 0 done (only minor reviewer or outside findings remain, kept in
+the record); 10 open items; 11 open items with a blocking one;
 12 needs_decision or blocked; 2 died,
 infrastructure_hold, exhausted or terminal, with code/message. Persisted
 stop_state controls recovery: only an answered needs_decision or an externally
@@ -990,9 +992,10 @@ def judged_base(worktree, base):
 def outside_check(args, record, save):
     """R2 on the reviewer's last commit; a machinery error stops without spending a round.
 
-    A check with no findings is repeated on the same commit by the other
-    family, the client of the next loop round, so a round is done only when
-    both families found nothing there (d-ah-20261028-211649). record["outside"]
+    A check with no blocking finding is repeated on the same commit by the
+    other family, the client of the next loop round, so a round is done only
+    when neither family found a blocking defect there (d-ah-20261028-211649;
+    minor findings, owner 2026-11-10). record["outside"]
     holds the last check with every check's findings; record["outside_checks"]
     keeps each one so a --retry resumes at the check that is missing.
     """
@@ -1008,7 +1011,7 @@ def outside_check(args, record, save):
         checks.append(one_outside_check(args, record, commit, loop_round(record)))
         record["outside_checks"] = checks
         save()
-    if not checks[0]["findings"] and len(checks) < 2:
+    if all(text.startswith("- [minor]") for text in checks[0]["findings"]) and len(checks) < 2:
         checks.append(one_outside_check(args, record, commit, loop_round(record) + 1))
         record["outside_checks"] = checks
         save()
@@ -1166,10 +1169,16 @@ def judge(args, previous, record):
     record["left_behind"] = bool(behind)
     record["left_behind_items"] = [{"id": item["id"], "same_theme_as": item["same_theme_as"],
                                     "root": root_of(item["same_theme_as"], rows)} for item in behind]
-    record["done"] = (not items and record["outside"].get("complete") is True and not record["outside"]["findings"]
+    # A minor reviewer or outside finding stays on record but does not stop
+    # the lane (owner, 2026-11-10).
+    record["done"] = (all(minor(item) for item in items) and record["outside"].get("complete") is True
                       and record["acceptance"]["passed"] and record.get("clean", False)
                       and record["outside"]["commit"] == record["acceptance"]["commit"] == record["judged_commit"])
     record["verdict"] = round_verdict(record)
+
+
+def minor(item):
+    return item["source"] in {"reviewer", "outside"} and str(item.get("finding", "")).startswith("- [minor]")
 
 
 def round_verdict(record):
