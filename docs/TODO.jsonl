@@ -159,4 +159,5 @@
 {"id": "t-ah-20261111-012017", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "思ったんだけど、絶対パスだけならleakcheckで拒否ではなく相対パスかするというロジックでも良さそうだけどね。私の絶対パスをハードコードせずに", "owner_date": "2026-11-11"}
 {"id": "t-ah-20261111-012018", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "てか,その報告起動したmainにこないのはちょっとおかしいな。", "owner_date": "2026-11-11"}
 {"id": "t-ah-20261111-012019", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "あとadoptがworkflow化されていないのも気になるわ.", "owner_date": "2026-11-11"}
+{"id": "t-ah-20261111-012156", "spec": null, "status": "idea", "p": 2, "depends_on": [], "reason": "", "owner_words": "なんかidea増えすぎているな。。。idea同士をまとめる、みたいなコマンドあってもいいかもな.", "owner_date": "2026-11-11"}
 {"id": "t-ah-20261001-233739", "spec": "docs/specs/t-ah-20261001-233739.md", "status": "done", "p": 3, "depends_on": [], "reason": "Reconciliation 306f3b0ee73ab5c7f46db0a8e170793acc2120ce t-ah-20261001-233739 DONE: Decision unit records that a committed record cannot be relativised; landed on the owner's word"}
