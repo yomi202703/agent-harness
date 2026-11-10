@@ -10,6 +10,9 @@ question left for the owner. `idle` starts `bare` in the background, which
 checks the current Spec in fresh clones, records the latest result in
 `status.json` for `/adopt` (docs/specs/investigate-session.md), publishes the
 report and delivers the findings to the agent's tab.
+
+`adopt` runs in the main session after the owner's `/adopt NAME`: it admits
+the investigation's Spec with `todo_v3.py admit` and closes the agent's tab.
 """
 
 from __future__ import annotations
@@ -486,11 +489,31 @@ def bare(args, root):
     return {"bare": status["bare"], "findings": findings}
 
 
+def adopt(args, root):
+    """Admit the investigation the owner's latest /adopt names, then close
+    its agent's tab."""
+    if os.environ.get("HERDR_ENV") != "1":
+        raise Refused("adopt must run inside a herdr pane (HERDR_ENV=1), as herdr-ops does")
+    name = component(check_owner_words(args.transcript, [], command="adopt")[-1].split()[0])
+    result = subprocess.run([sys.executable, str(ROOT / "scripts/todo_v3.py"), "admit",
+                             "--investigation", name, "--transcript", str(args.transcript)],
+                            cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    if result.returncode:
+        raise Refused(f"todo_v3.py admit exited {result.returncode}: "
+                      f"{(result.stdout + result.stderr).strip()[-500:]}")
+    row = json.loads(result.stdout.strip().splitlines()[-1])
+    ledger = read_json(run_path(root, name) / "status.json").get("herdr", {}).get("ledger")
+    closed = herdr_call("cleanup.py", ["--created-file", ledger], root)["closed"] if ledger else []
+    return {"name": name, "row": row, "closed": closed}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(add_help=False)
     subs = parser.add_subparsers(dest="mode", required=True)
     p = subs.add_parser("start", add_help=False)
     p.add_argument("--understanding", type=Path, required=True)
+    p.add_argument("--transcript", type=Path, required=True)
+    p = subs.add_parser("adopt", add_help=False)
     p.add_argument("--transcript", type=Path, required=True)
     for mode in ("idle", "bare"):
         p = subs.add_parser(mode, add_help=False)
@@ -500,6 +523,8 @@ def main(argv=None):
         root = Path.cwd().resolve()
         if args.mode == "start":
             result, failed = start(args, root), False
+        elif args.mode == "adopt":
+            result, failed = adopt(args, root), False
         elif args.mode == "idle":
             result, failed = idle(args, root), False
         else:
