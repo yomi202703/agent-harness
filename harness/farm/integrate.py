@@ -1393,7 +1393,8 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
     removed afterwards, so neither the main checkout nor the lane's worktree
     changes. The records and Specs GitHub's main added or modified, where the
     judged head left them as they were at its base, are put there for
-    `preflight` to judge the outcome against, and left out of the commit.
+    `preflight` to judge the outcome against, and left out of the commit
+    unless `finish` edits them there.
     The repository's common check runs at the record commit; when it fails,
     a ValueError names it and nothing is pushed.
     """
@@ -1413,10 +1414,11 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
                                    "--", *records.ALL_DIRS, "docs/specs").split("\0") if p}
         overlay = {}
         for path in sorted(changed(remote) - changed(head)):
-            overlay[path] = (tree / path).read_bytes() if (tree / path).exists() else None
+            shown = subprocess.run(("git", "-C", str(repo), "show", f"{remote}:{path}"),
+                                   capture_output=True, check=True).stdout
+            overlay[path] = ((tree / path).read_bytes() if (tree / path).exists() else None, shown)
             (tree / path).parent.mkdir(parents=True, exist_ok=True)
-            (tree / path).write_bytes(subprocess.run(("git", "-C", str(repo), "show", f"{remote}:{path}"),
-                                                     capture_output=True, check=True).stdout)
+            (tree / path).write_bytes(shown)
         for path in lane_input_files(home, lane):
             if not (tree / path).exists():
                 (tree / path).parent.mkdir(parents=True, exist_ok=True)
@@ -1425,9 +1427,13 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
             spec.preflight(tree, contract, entry, head, outcome, judged=head)
             spec.finish(tree, contract, entry, head, outcome, lane=lane)
         registry.close(tree, lane, _now())
-        for path, original in overlay.items():
+        # A path `finish` edited keeps its edit: that edit is the record
+        # commit's tree (item 4); one it left as GitHub's main has it goes back.
+        for path, (original, shown) in overlay.items():
+            if (tree / path).exists() and (tree / path).read_bytes() != shown:
+                continue
             if original is None:
-                (tree / path).unlink()
+                (tree / path).unlink(missing_ok=True)
             else:
                 (tree / path).write_bytes(original)
         # Only records and Spec edits: acceptance run there leaves other files.
