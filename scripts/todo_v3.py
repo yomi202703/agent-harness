@@ -2246,11 +2246,11 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
             closing = holding if parent or prepared != original else []
             for lane in closing:
                 close_for_readmission(root, lane["lane"], check=True)
-            records, withdrawn, reopened = input_records(root), [], False
+            inputs, withdrawn, reopened = input_records(root), [], False
             if closing:
                 # Only the readmission that closes a lane withdraws a LANDING request.
                 names = ", ".join(lane["lane"] for lane in closing)
-                for item in records:
+                for item in inputs:
                     if (item.get("status") == "pending" and item.get("type") == "LANDING"
                             and existing["id"] in item.get("rows", [])):
                         item.update(status="withdrawn", closed_at=datetime.now().astimezone().isoformat(),
@@ -2260,9 +2260,9 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                 # Each withdrawal is a new file in the main checkout, written
                 # below with the readmission; the item's file is unchanged.
                 # withdraw-input's rule, unchanged, for every row the requests name.
-                reopened = reopen_unwaited(rows, records, withdrawn)
+                reopened = reopen_unwaited(rows, inputs, withdrawn)
                 # An IRREVERSIBLE or RECURRENCE request only the owner closes still holds it.
-                waited = {i for r in records if r.get("status") == "pending"
+                waited = {i for r in inputs if r.get("status") == "pending"
                           and r.get("type") in INPUT_TYPES for i in r.get("rows", [])}
                 if existing["id"] not in waited and (existing["status"] != "open" or "hold" in existing):
                     existing.update(status="open", reason="")
