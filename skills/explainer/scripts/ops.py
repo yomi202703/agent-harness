@@ -468,8 +468,6 @@ def check(project: Project) -> tuple[list[str], list[str]]:
     for lay in st.layouts.values():
         errs += drawio_figs.layout_errors(project, lay, st.model, ctx.claims, nouns)
     errs += compose.qa_coverage(project, st.pages, st.claims)
-    if not st.pages:
-        errs.append("no pages yet")
     return errs, warns
 
 
@@ -517,6 +515,8 @@ def build(project: Project, *, log=print, pages_only: bool = False) -> tuple[lis
     errs, warns = check(project)
     if errs:
         return errs, warns
+    if not compose.read_pages(project, {})[0]:
+        return ["no pages to build yet"], warns
     errs = run_hooks(project)
     if errs:
         return errs, warns
