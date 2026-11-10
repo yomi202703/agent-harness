@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE.parents[1] / "skills/herdr-ops/scripts"))
 import _common as H
 import _reports as P
 sys.path.insert(0, str(HERE.parents[1]))
-from harness.supervisor.supervisor import caller_identity, row_origin, rpc
+from harness.supervisor.supervisor import caller_identity, row_origin, rpc, submit
 
 LANE = re.compile(r"[a-z0-9]+(?:[-.][a-z0-9]+)*\Z")
 RUNTIME = Path("_dev/farm/controller")
@@ -1002,15 +1002,26 @@ class Controller:
     def wait(self):
         # Each wait is a backup attempt in the same delivery ledger as hooks.
         # It neither consumes another session's notices nor confirms stdout.
-        caller_identity()  # Refuse before waiting when there is no live binding.
+        # A Supervisor down or refusing makes the backup unusable; that is
+        # recorded as the hook records it (item 11) before the error escapes.
+        def call(request):
+            try:
+                return request()
+            except (OSError, ValueError) as error:
+                try:
+                    submit(dict(op="backup_unavailable", reason=f"controller wait: {error}"))
+                except (OSError, ValueError):
+                    pass
+                raise
+        call(caller_identity)  # Refuse before waiting when there is no live binding.
         while True:
-            result = rpc(dict(op="backup", repository=str(self.root), event_id=uuid.uuid4().hex,
-                              fresh=True))
+            result = call(lambda: rpc(dict(op="backup", repository=str(self.root),
+                                           event_id=uuid.uuid4().hex, fresh=True)))
             if result.get("unidentified"):
                 raise ValueError(f"wait has no identified session: {result['unidentified']}")
             if result.get("text"):
                 print(result["text"], flush=True)
-                rpc(dict(op="printed", attempt=result["attempt"]))
+                call(lambda: rpc(dict(op="printed", attempt=result["attempt"])))
                 return
             time.sleep(1)
 
