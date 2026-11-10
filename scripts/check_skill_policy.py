@@ -13,7 +13,7 @@ import tomllib
 
 POLICY_SOURCES = frozenset(f'scripts/{name}.py' for name in (
     'harnessctl', 'skillctl', 'skill_identity', 'skill_policy',
-    'check_skill_policy', 'check_skill_lifecycle', 'claude_skill_guard',
+    'check_skill_policy', 'check_skill_lifecycle',
 ))
 
 
@@ -38,7 +38,6 @@ def boundary_findings(repo: Path) -> list[str]:
         ('harnessctl', 'HarnessManager', 'register_skill', '_validate_proposed_registry'),
         ('harnessctl', 'HarnessManager', 'install_surfaces', 'native_plans'),
         ('harnessctl', 'HarnessManager', 'audit', 'audit_native'),
-        ('harnessctl', 'HarnessManager', 'reconcile_claude_project', 'prepare'),
         ('skillctl', 'Manager', 'identity_context', 'build'),
         ('skillctl', 'Manager', 'install', 'discovery_dir'),
         ('skill_identity', 'SkillContext', 'build', 'get'),
@@ -77,9 +76,6 @@ def boundary_findings(repo: Path) -> list[str]:
     find = method('check_skill_policy', None, 'findings')
     if find is None or not any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == 'boundary_findings' for n in ast.walk(find)):
         errors.append('check_skill_policy.findings must run every boundary contract')
-    guard = method('claude_skill_guard', None, 'main')
-    require(guard, 'reconcile_claude_project', 'claude_skill_guard must enroll and reconcile first-use projects')
-    require(guard, 'claude_project_drift', 'claude_skill_guard must check subsequent prompts/config changes')
     return errors
 
 

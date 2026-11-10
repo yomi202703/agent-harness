@@ -248,18 +248,6 @@ default_timeout = 5
 [hooks.matchers]
 PreToolUse = "Bash|Write|Edit|MultiEdit"
 
-# Enroll and reconcile projects on first Claude use, then refuse native drift.
-[[hooks]]
-id = "claude-skill-policy"
-script = "scripts/claude_skill_guard.py"
-claude_events = ["SessionStart", "UserPromptSubmit", "UserPromptExpansion", "PreToolUse", "ConfigChange"]
-codex_events = []
-default_timeout = 30
-
-[hooks.matchers]
-PreToolUse = "Skill"
-ConfigChange = "user_settings|project_settings|local_settings"
-
 # Registration reports facts only; delivery and turn state belong to the resident.
 [[hooks]]
 id = "supervisor-signal"
