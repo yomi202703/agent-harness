@@ -332,8 +332,10 @@ class Removal:
         for pid in holders:
             targets |= {pid} | descendants(pid, self.table)
         # A round.py the driver started in its own session is still its work.
+        # A whole path component: lane 200400-1 is no prefix of 200400-10.
+        named = [re.compile(re.escape(str(d)) + r"(?![^/\s])") for d in self.round_dirs(lane)]
         for pid, (_, args) in self.table.items():
-            if "round.py" in args and any(str(d) in args for d in self.round_dirs(lane)):
+            if "round.py" in args and any(pattern.search(args) for pattern in named):
                 targets |= {pid} | descendants(pid, self.table)
         targets -= self.own
         if targets:
