@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261111-155111",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "そもそもcontrollerって必要だと思う？laneなんてlaneをみるやつが管理したらいいだろうし、adoptもべつのスクリプトがかんがえたら良いだろうしみたいなのを考えると必要なのかわかんなくなるな",
+  "owner_date": "2026-11-11"
+}
