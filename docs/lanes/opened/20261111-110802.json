@@ -1,0 +1,10 @@
+{
+  "lane": "200840-1",
+  "worktree": "~/harness/lane-200840-1",
+  "contract": "contracts/200840-1.toml",
+  "contract_sha256": "b5ce1d1e42413c252e872ad7de81cfef20b411980afc0f6b4c199dd1ab98cddc",
+  "base_commit": "587535d5a6c4bdfc62657c715280137c7f935949",
+  "opened_at": "2026-11-11T02:08:01Z",
+  "row_id": "t-ah-20261110-200840",
+  "spec": "docs/specs/ops-clients.md"
+}
