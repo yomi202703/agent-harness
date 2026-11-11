@@ -362,12 +362,19 @@ def git(cwd, *args):
 
 
 def fetched_main(root):
-    """The configured remote's main, fetched now: (remote-tracking ref, commit)."""
+    """The configured remote's main, fetched now: (remote-tracking ref, commit).
+
+    Without `.agent-harness.json` the local main is main, as the controller
+    reads it (docs/specs/main-sync.md item 6): TDF's Bitbucket holds only an
+    export of it."""
     import repo_policy
     try:
-        config = repo_policy.settings(root, required=True)
+        config = repo_policy.settings(root)
     except repo_policy.PolicyError as exc:
         raise Refused(str(exc)) from exc
+    if not config:
+        local = repo_policy.main_ref(root)
+        return local, git(root, "rev-parse", "--verify", local + "^{commit}")
     remote, branch = config["remote"], config["main_branch"]
     tracking = f"refs/remotes/{remote}/{branch}"
     git(root, "fetch", "--quiet", "--no-tags", remote, f"+refs/heads/{branch}:{tracking}")
