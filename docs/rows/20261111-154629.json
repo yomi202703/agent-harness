@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261111-140740",
+  "spec": "docs/specs/branch-lanes.md",
+  "status": "open",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "bare0件になったinvestigate laneをそのまま使うのは？",
+  "owner_date": "2026-11-11",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude"
+}
