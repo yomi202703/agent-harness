@@ -5,9 +5,9 @@
 prepares `docs/specs/NAME.md`, writes `_dev/explore/NAME/status.json` and
 `brief.md`, and starts the investigate agent the herdr-ops way (`spawn.py`,
 then the first `deliver.py`). The owner then talks to that agent in its tab;
-the agent edits the Spec in the checkout. The owner's `/barecheck NAME` runs
-`idle` from the main session (skills/barecheck); the agent never does, so no
-check starts on a message the owner did not mean as one. `idle` starts `bare` in the background, which
+the agent edits the Spec in the checkout. The owner's `/barecheck NAME`, typed
+in the main session or in the agent's tab, runs `idle` (skills/barecheck);
+nothing else does, so no check starts on a message the owner did not mean as one. `idle` starts `bare` in the background, which
 checks the current Spec in fresh clones, records the latest result in
 `status.json` for `/adopt` (docs/specs/investigate-session.md), appends the
 delivered findings to `bare-history.json`, publishes the report and delivers
@@ -52,8 +52,8 @@ owner, who talks to you in this tab, and write and keep refining {spec} in
 this conversation. The Spec states only the finished behaviour, never the
 conversation that led to it. You ask the owner every question only the owner can answer. You do not aim to
 finish; the owner decides when the investigation ends.
-The owner starts each bare check of the Spec from the main session; you never
-start one. A message that begins with `[bare check] ` lists findings on the
+A bare check of the Spec starts only when the owner types `/barecheck {name}`,
+in this tab or the main session; run it then, and never otherwise. A message that begins with `[bare check] ` lists findings on the
 Spec: fix those the owner's words, a source you read or existing behaviour
 settles, and ask the owner the rest. One that begins with `[main session] ` is the main
 session's. Every other message is the owner's. Talk to the owner only about
