@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261111-190836",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "roundの設計自体も変えるべきだな。このsessionでは対応しない。 mainにround設計の再構築をすると報告しておいて.",
+  "owner_date": "2026-11-11"
+}
