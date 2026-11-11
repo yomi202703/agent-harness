@@ -11,7 +11,9 @@ row's lane, so one lane PR carries the Spec, the admission records, the lane's
 open records and the implementation. An adoption no longer lands a records PR.
 
 1. `scripts/investigate.py start` creates the branch `investigate/NAME` from
-   the configured remote's main, fetched at start, and checks it out in the
+   the configured remote's main, fetched at start (the local main where the
+   repository has no `.agent-harness.json`, as in docs/specs/main-sync.md
+   item 6), and checks it out in the
    worktree `investigate-NAME` beside the main checkout (the same parent
    directory `harness/farm/controller.py` puts `lane-LANE` in). The prepared
    Spec `docs/specs/NAME.md` is written in that worktree, not in the main
@@ -30,7 +32,8 @@ open records and the implementation. An adoption no longer lands a records PR.
    main checkout, and the agent writes the Spec in its own worktree.
 3. `scripts/investigate.py adopt` takes no `--worktree`. It checks the Spec in
    the investigation's worktree against the bare check's `spec_sha256`, merges
-   the configured remote's main, fetched now, into `investigate/NAME`, so the
+   the configured remote's main, fetched now (the local main without
+   `.agent-harness.json`), into `investigate/NAME`, so the
    branch holds main's current rows and their states, runs
    `scripts/todo_v3.py admit` in that worktree, so the row's state record, the
    decision unit and the Spec are committed on `investigate/NAME`, and does not
