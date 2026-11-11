@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261110-204407",
+  "spec": "docs/specs/review-recheck.md",
+  "status": "open",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "今ってbarecheckどうなってる？なんか過去質問を十分参照していない気がするんだけど.",
+  "owner_date": "2026-11-10",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude"
+}
