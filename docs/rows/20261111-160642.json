@@ -1,0 +1,14 @@
+{
+  "id": "t-ah-20261111-012156",
+  "spec": "docs/specs/idea-merge.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 926c8562090f4e7d73849c544fa3b42d1ad7e33d t-ah-20261111-012156 DONE: Landed lane 012156-1 at judged head 926c8562090f4e7d73849c544fa3b42d1ad7e33d (lane 012156-1)",
+  "owner_words": "なんかidea増えすぎているな。。。idea同士をまとめる、みたいなコマンドあってもいいかもな.",
+  "owner_date": "2026-11-11",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "yolo": true,
+  "note": "Reconciliation 926c8562090f4e7d73849c544fa3b42d1ad7e33d t-ah-20261111-012156 DONE: Landed lane 012156-1 at judged head 926c8562090f4e7d73849c544fa3b42d1ad7e33d (lane 012156-1)"
+}

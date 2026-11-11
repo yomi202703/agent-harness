@@ -1,0 +1,10 @@
+{
+  "lane": "012156-1",
+  "worktree": "~/harness/lane-012156-1",
+  "contract": "contracts/012156-1.toml",
+  "contract_sha256": "67b5672c976444584514f1befe647d5e08b74ce49eb28df70a8ce58a57b8eef0",
+  "base_commit": "9c97a749dea2b42b9b9f5bbd0d6cfbaa36a0e75e",
+  "opened_at": "2026-11-11T06:39:35Z",
+  "row_id": "t-ah-20261111-012156",
+  "spec": "docs/specs/idea-merge.md"
+}

@@ -405,9 +405,16 @@ JSONL 形式は変更しない。
 | `hold` | Optional boolean: `true` withholds the row from `ready_rows` |
 | `owner_words` | Optional nonempty string: the owner's verbatim words an `idea` row was recorded from; kept on adoption and drop |
 | `owner_date` | Optional `YYYY-MM-DD`: the local date of the human message holding `owner_words` |
+| `merged_from` | Optional nonempty list of existing row ids, not the row itself: the idea rows `todo_v3.py merge` gathered into this row, in the order given |
+
+On a row with `merged_from`, `owner_words` is the merged pieces ordered by
+date and separated by one blank line, each the owner's verbatim words behind
+its `YYYY-MM-DD: ` date prefix (a piece from a row that itself has
+`merged_from` is that row's `owner_words` unchanged), and `owner_date` is the
+oldest piece's date.
 
 The first six fields are required; `session`, `hold`, `owner_words` and
-`owner_date` are optional. An `idea` row requires `owner_words` and
+`owner_date` are optional, as is `merged_from`. An `idea` row requires `owner_words` and
 `owner_date`, has `spec: null` and takes no `hold`.
 `admit` records `session` when `CLAUDE_CODE_SESSION_ID` is set. Rows without
 `session` retain their existing dispatch behaviour. A controller pass starts
@@ -571,7 +578,7 @@ An idea-stage row: the owner wants the work kept but no Spec exists yet
 and their date in `owner_words` and `owner_date`. It is never handed to a
 lane: `ready_rows` returns only `open` rows, and `contract`, `brief`,
 `acceptance`, `reconcile` and `input` refuse it. No script or hand edit moves
-it to another status except the two below; validation refuses any other
+it to another status except the ways below; validation refuses any other
 status with `spec: null`.
 
 `python3 scripts/todo_v3.py idea --transcript PATH [--owner-words WORDS] [--p N]`
@@ -584,7 +591,7 @@ no human message holds are refused before any write, so a row cannot be made
 from words the owner did not type. Recording the same words twice returns the
 existing idea row.
 
-An idea row leaves this status in one of two ways:
+An idea row leaves this status in one of four ways:
 
 - Adoption. The owner starts `/investigate` for the idea, and on `/adopt NAME`
   `python3 scripts/todo_v3.py admit --investigation NAME --transcript PATH --row ID`
@@ -597,6 +604,21 @@ An idea row leaves this status in one of two ways:
   adopted)". The commit guard accepts this one change of a row's `spec`.
 - Drop. `todo_v3.py drop --row ID --owner-words WORDS` drops it like any row;
   it keeps `spec: null` and its owner words.
+- Land. `todo_v3.py land --row ID --pr PR` marks it `done` by the merged PR
+  that carried it, with `landed` naming that PR.
+- Merge. `todo_v3.py merge --row ID [--row ID ...] [--transcript PATH
+  [--owner-words WORDS]]` gathers the owner's words of one or more idea rows,
+  and optionally new words taken as `idea` takes them, into one new idea row,
+  so one topic is held by one row; with one `--row` the new words are
+  required. The new row has `merged_from` (the ids in the order given, a
+  repeated id once), `depends_on` the union of the merged rows' less the
+  merged rows, and `p` their smallest. Each merged row becomes `dropped`,
+  keeping its owner words, with reason `Merged into NEW_ID`; every other
+  unfinished row depending on a merged row depends on NEW_ID instead. An
+  unknown or non-idea row, one row without new words, or words no human
+  message holds is refused before any write. Like `idea`, it commits on the
+  checkout's branch and lands through `land_records.land_quietly`. The new
+  row is investigated and adopted like any idea row.
 
 Rows hand-admitted with a placeholder Spec before 2026-11-07 are left as they
 are; they are not migrated.
