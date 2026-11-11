@@ -8,8 +8,11 @@ then the first `deliver.py`). The owner then talks to that agent in its tab;
 the agent edits the Spec in the checkout and runs `idle` once it has answered
 the owner and has no question left for them. `idle` starts `bare` in the background, which
 checks the current Spec in fresh clones, records the latest result in
-`status.json` for `/adopt` (docs/specs/investigate-session.md), publishes the
-report and delivers the findings to the agent's tab.
+`status.json` for `/adopt` (docs/specs/investigate-session.md), appends the
+delivered findings to `bare-history.json`, publishes the report and delivers
+the findings to the agent's tab. From the second completed run on, each
+attempt resumes its own Claude session once to reconsider its findings
+against that history (docs/specs/review-recheck.md).
 
 `adopt` runs in the main session after the owner's `/adopt NAME`: it admits
 the investigation's Spec with `todo_v3.py admit` and closes the agent's tab.
@@ -26,9 +29,11 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import records  # noqa: E402
@@ -86,6 +91,16 @@ Return only JSON: {"findings": []}, with one entry per finding:
  "sources": [{"path": "repository-relative path", "line": 1, "text": "literal text"},
              {"url": "https://official.example/page", "quote": "text relied on"}]}.
 Use one-based file line numbers. Return an empty findings list when none are found.
+"""
+BARE_RECONSIDER = """Each finding below was delivered to the investigate agent, who fixed it
+or had the owner decide it, so the current Spec you have read is the result of
+handling them. These are the findings of every earlier bare check of this
+investigation, verbatim and grouped by run; each finding's Spec citations point
+into the Spec as it was at that run.
+{history}
+With that understanding, decide for each finding of your first answer whether
+to withdraw it, keep it or adjust it. Answer with the resulting findings list
+in the same JSON form as your first answer: {"findings": []}.
 """
 KINDS = ["contradiction", "unworkable", "design-gap", "over-built"]
 WEB_URL = r"^https?://[^/\s]+"
@@ -268,12 +283,14 @@ def current_spec(root, name):
     return path.read_bytes() if path.exists() else b""
 
 
-def claude_result(text, clone, schema, tools, allowed):
+def claude_result(text, clone, schema, tools, allowed, session=("--no-session-persistence",)):
+    """One `claude -p` answer; `session` is `--no-session-persistence`, or
+    `--session-id ID` to start a session and `--resume ID` to continue it."""
     result = subprocess.run([
         "claude", "-p", "--safe-mode", "--output-format", "json", "--json-schema", json.dumps(schema),
         "--model", CLAUDE_MODEL, "--tools", tools, "--allowedTools", *allowed,
         "--permission-mode", "dontAsk", "--setting-sources", "", "--strict-mcp-config",
-        "--disable-slash-commands", "--no-session-persistence"],
+        "--disable-slash-commands", *session],
         input=text, cwd=clone, capture_output=True, text=True, timeout=CLAUDE_TIMEOUT)
     if result.returncode:
         raise Refused(f"Claude exited {result.returncode}: {result.stderr[-500:]}")
@@ -392,8 +409,30 @@ def start(args, root):
     return {"directory": str(directory), "name": name, **herdr}
 
 
-def bare_check(directory, root, spec, commit, content, owner_words=""):
-    """Today's bare check of the given Spec content; (record, findings)."""
+def forget_session(session_id):
+    """Remove the transcript a bare attempt's session left under ~/.claude/projects,
+    as herdr-ops outside_check.py forget_opus_session does."""
+    projects = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+    for transcript in projects.glob(f"*/{session_id}.jsonl"):
+        transcript.unlink(missing_ok=True)
+        shutil.rmtree(transcript.with_suffix(""), ignore_errors=True)
+        try:
+            transcript.parent.rmdir()
+        except OSError:
+            pass
+
+
+def reconsider_text(history):
+    """The second turn's message: every earlier run's findings, grouped by run."""
+    runs = "".join(f"\nRun {entry['run']}:\n" + json.dumps(entry["findings"], ensure_ascii=False, indent=1) + "\n"
+                   for entry in history)
+    return BARE_RECONSIDER.replace("{history}", runs)
+
+
+def bare_check(directory, root, spec, commit, content, owner_words="", history=()):
+    """Today's bare check of the given Spec content; (record, findings). With
+    an earlier run's findings in `history`, the attempt's session reconsiders
+    its first answer against them in a second turn."""
     text = BARE_BRIEF.replace("{spec}", spec)
     if owner_words:
         # The Spec holds no conversation, so the over-built judgment reads the
@@ -419,10 +458,20 @@ def bare_check(directory, root, spec, commit, content, owner_words=""):
                                 "-c", "commit.gpgSign=false",
                                 "commit", "--quiet", "--allow-empty", "-m", "Spec for bare check"],
                                cwd=clone, check=True, capture_output=True)
-                answer = claude_result(text, clone, BARE_SCHEMA, "Read,Glob,WebSearch,WebFetch",
-                                       ["Read", "Glob", "WebSearch", "WebFetch"])
-                write_json(directory / f"bare-{attempt}.json", answer)
-                findings = bare_findings(answer)
+                session = str(uuid.uuid4())
+                try:
+                    answer = claude_result(text, clone, BARE_SCHEMA, "Read,Glob,WebSearch,WebFetch",
+                                           ["Read", "Glob", "WebSearch", "WebFetch"], ("--session-id", session))
+                    write_json(directory / f"bare-{attempt}.json", answer)
+                    findings = bare_findings(answer)
+                    if history:
+                        answer = claude_result(reconsider_text(history), clone, BARE_SCHEMA,
+                                               "Read,Glob,WebSearch,WebFetch",
+                                               ["Read", "Glob", "WebSearch", "WebFetch"], ("--resume", session))
+                        write_json(directory / f"bare-{attempt}.json", answer)
+                        findings = bare_findings(answer)
+                finally:
+                    forget_session(session)
                 if subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=all"],
                                            cwd=clone):
                     raise Refused("the bare check must modify no file")
@@ -492,8 +541,14 @@ def bare(args, root):
     commit = snapshot_commit(root, args.name, files, directory)
     rows = records.current_rows(root)
     idea = next((row for row in rows if row.get("id") == status.get("idea_row")), {})
-    record, findings = bare_check(directory, root, spec, commit, content, idea.get("owner_words", ""))
+    # Every completed run's delivered findings; the second turn reconsiders against them.
+    history_path = directory / "bare-history.json"
+    history = read_json(history_path) if history_path.exists() else []
+    record, findings = bare_check(directory, root, spec, commit, content, idea.get("owner_words", ""),
+                                  history)
     record["spec_sha256"] = hashlib.sha256(content).hexdigest()
+    if record["state"] == "completed":
+        write_json(history_path, [*history, {"run": len(history) + 1, "findings": findings}])
     status = read_json(directory / "status.json")
     status["bare"] = record
     status["state"] = "completed" if record["state"] == "completed" else "idle"

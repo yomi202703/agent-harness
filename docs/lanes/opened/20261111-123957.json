@@ -1,0 +1,10 @@
+{
+  "lane": "204407-1",
+  "worktree": "~/harness/lane-204407-1",
+  "contract": "contracts/204407-1.toml",
+  "contract_sha256": "47c09d7daa4fb23ae99afa70e38a17cf580a8a83d9d4ae8a09afac6fb8847ed8",
+  "base_commit": "670817f00369899101d94f4e5e02cd8d6cf286b6",
+  "opened_at": "2026-11-11T03:39:53Z",
+  "row_id": "t-ah-20261110-204407",
+  "spec": "docs/specs/review-recheck.md"
+}
