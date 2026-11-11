@@ -520,6 +520,11 @@ def notify(directory, root, name, status, findings):
         body = "the bare check failed: " + json.dumps(record["failed"], ensure_ascii=False)
     else:
         body = f"{len(findings)} findings:\n" + json.dumps(findings, ensure_ascii=False, indent=1)
+    if hashlib.sha256(current_spec(root, name)).hexdigest() != record.get("spec_sha256"):
+        # The Spec was edited while the check ran; say so rather than let a
+        # file time stand for which version was read.
+        body += (f"\nThis check read an earlier version of {status['spec']}; it has changed since, "
+                 f"so `/adopt {name}` refuses until the owner's next `/barecheck {name}` completes.")
     message = directory / "bare-message.md"
     message.write_text("[bare check] " + body + "\n", encoding="utf-8")
     env = {**os.environ, "HERDR_ENV": "1"}
