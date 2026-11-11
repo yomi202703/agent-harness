@@ -1258,8 +1258,8 @@ def committed_closed(repo, rev):
 def yolo_row(repo, lane):
     """True when the lane's row is a yolo row on main."""
     registry = _load('registry')
-    row_id = registry.find(registry.registry_path(repo), lane).row_id
-    return any(r['id'] == row_id and r.get('yolo') is True for r in _records().current_rows(repo))
+    row_id = getattr(registry.find(registry.registry_path(repo), lane), 'row_id', '')
+    return bool(row_id) and any(r['id'] == row_id and r.get('yolo') is True for r in _records().current_rows(repo))
 
 
 def finish_merged(repo, lane, args):
