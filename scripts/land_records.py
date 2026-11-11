@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Land a session branch that carries only records, without the owner's merge.
+
+An idea row holds the owner's own typed words and an admission follows the
+owner's own `/adopt NAME`: the owner's act is already the approval, so the PR
+that carries them is opened and merged by the session, and local main is
+fast-forwarded to GitHub's main (d-ah-20261111-124815). A branch whose diff
+against GitHub's main touches any path outside the record directories is left
+for the owner's merge, as every other PR is.
+
+  scripts/land_records.py [--root WORKTREE]
+
+Prints one JSON object: {"landed": true, "number": N, "url": ...} or
+{"landed": false, "reason": ...}. A repository with no configured GitHub main
+has nothing to land.
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import records  # noqa: E402
+import repo_policy  # noqa: E402
+
+# Where an idea row and an admission write: the row state records, the
+# adoption's decision unit, and the adopted Spec.
+RECORD_PREFIXES = ("docs/rows/", "docs/decisions/", "docs/specs/")
+
+
+def _integrate():
+    spec = importlib.util.spec_from_file_location("integrate", HERE.parent / "harness/farm/integrate.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules.setdefault("integrate", module)
+    spec.loader.exec_module(module)
+    return sys.modules["integrate"]
+
+
+def git(root: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
+def land(root: Path) -> dict:
+    config = repo_policy.settings(root)
+    if not config or config.get("landing_mode") != "pr":
+        return dict(landed=False, reason="no configured GitHub main")
+    url = git(root, "remote", "get-url", config["remote"])
+    if config["repository"] not in url or "github.com" not in url:
+        return dict(landed=False, reason=f"{config['remote']} is not {config['repository']} on GitHub")
+    branch = git(root, "symbolic-ref", "-q", "--short", "HEAD")
+    if "refs/heads/" + branch == repo_policy.main_ref(root):
+        return dict(landed=False, reason="the checkout is on main; records land from a session branch")
+    integrate = _integrate()
+    remote = integrate.fetch_main(root, config)
+    paths = [p for p in git(root, "diff", "--name-only", f"{remote}...HEAD").splitlines() if p]
+    if not paths:
+        return dict(landed=False, reason="GitHub's main already holds this branch")
+    others = [p for p in paths if not p.startswith(RECORD_PREFIXES)]
+    if others:
+        return dict(landed=False, reason="the branch touches paths other than records; the owner merges its PR",
+                    paths=others)
+    head = git(root, "rev-parse", "HEAD")
+    # The pre-push hook runs the leak scan on what is pushed.
+    subprocess.run(["git", "-C", str(root), "push", "-q", config["remote"], f"{head}:refs/heads/{branch}"],
+                   check=True)
+    repository = config["repository"]
+    owner = repository.split("/")[0]
+    prs = integrate.gh_read(root, "api", "--method", "GET", f"repos/{repository}/pulls", "-f", "state=open",
+                            "-f", f"head={owner}:{branch}", "-f", f"base={config['main_branch']}")
+    if prs:
+        pr = prs[0]
+    else:
+        subjects = git(root, "log", "--format=- %s", f"{remote}..{head}")
+        body = (f"Records only ({', '.join(RECORD_PREFIXES)}), landed by `scripts/land_records.py` "
+                f"without the owner's merge: idea rows and admissions are the owner's own act.\n\n"
+                f"{subjects}\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n")
+        pr = integrate.gh_json(root, "api", f"repos/{repository}/pulls", "-f", f"title=Land records from {branch}",
+                               "-f", f"head={branch}", "-f", f"base={config['main_branch']}", "-f", f"body={body}")
+    # GitHub may still be computing mergeability right after the push.
+    for delay in (2, 5, 10, None):
+        try:
+            integrate.gh_json(root, "api", "--method", "PUT", f"repos/{repository}/pulls/{pr['number']}/merge",
+                              "-f", "merge_method=merge", "-f", f"sha={head}")
+            break
+        except integrate.GhError as exc:
+            if delay is None or "405" not in exc.stderr:
+                raise
+            time.sleep(delay)
+    main = records.main_checkout(root)
+    problems = integrate.follow_remote(main, config)
+    return dict(landed=True, number=pr["number"], url=pr["html_url"],
+                **({"main_not_followed": problems} if problems else {}))
+
+
+def land_quietly(root: Path) -> dict:
+    """land(), with a failure reported in the result instead of raised: the
+    records are committed either way, and the owner can merge the PR."""
+    try:
+        return land(root)
+    except (subprocess.CalledProcessError, ValueError, OSError, SystemExit) as exc:
+        detail = getattr(exc, "stderr", None) or str(exc)
+        return dict(landed=False, reason=f"landing failed: {str(detail).strip()[-400:]}")
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--root", type=Path, default=Path.cwd())
+    args = parser.parse_args(argv)
+    result = land_quietly(args.root.resolve())
+    print(json.dumps(result, ensure_ascii=False))
+    return 0 if result["landed"] or "landing failed" not in result["reason"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

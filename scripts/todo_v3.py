@@ -39,7 +39,11 @@ ARCHIVE = "docs/archive/TODO.v2.jsonl"
 CONSOLIDATED_SPEC = "docs/specs/todo-reconciliation-v02.md"
 FAILURE_RECORDS = "docs/failures/f-*.md"
 FIELDS = {"id", "spec", "status", "p", "depends_on", "reason"}
-OPTIONAL_FIELDS = {"runtime", "session", "hold", "owner_words", "owner_date", "next_step_of", "landed"}
+OPTIONAL_FIELDS = {"runtime", "session", "hold", "owner_words", "owner_date", "next_step_of", "landed", "yolo"}
+# A yolo row's lane PR is merged by the farm once it is ready, without the
+# owner's merge; only the owner's own `/adopt NAME yolo` sets it. Owner,
+# 2026-11-11: 「それぞれのtodo自体にyoloかどうかの項目を追加し、yoloのものは承認不要」.
+YOLO_WORD = "yolo"
 # Fields of a state record that are not the row's: a reconciliation's note.
 RECORD_ONLY = {"note"}
 # `idea` is a row with no Spec yet: the owner's verbatim words and their date,
@@ -755,6 +759,8 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
             raise V3Error(f"{identity}: runtime needs a supported runtime and session")
         if "hold" in row and type(row["hold"]) is not bool:
             raise V3Error(f"{identity}: hold must be a boolean")
+        if "yolo" in row and row["yolo"] is not True:
+            raise V3Error(f"{identity}: yolo is true or absent")
         if not isinstance(row["status"], str) or row["status"] not in STATUSES:
             raise V3Error(f"{identity}: invalid status")
         if "owner_words" in row and (not isinstance(row["owner_words"], str)
@@ -2201,7 +2207,7 @@ def spec_title(root: Path, path: str) -> str:
 
 
 def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
-          after=(), investigation=None, hold=False, idea_row=None, actor="owner"):
+          after=(), investigation=None, hold=False, idea_row=None, actor="owner", yolo=False):
     """Register an owner-adopted spec; no review or Design prerequisite.
 
     With idea_row, the adopted Spec goes to that idea row, which becomes open
@@ -2400,6 +2406,8 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         row.update(session=admitting["session"], runtime=admitting["runtime"])
         if hold:
             row["hold"] = True
+        if yolo:
+            row["yolo"] = True
         rows = [r for r in rows if r is not idea]
         validate_rows(root, [*rows, row], {path: prepared})
         import new_decision
@@ -2549,9 +2557,11 @@ def main(argv=None):
                     raise V3Error("--transcript takes the place of --owner-words and needs --investigation")
                 owner_words = adoption_words(args.transcript, args.investigation)
             why = args.why or spec_title(root, spec)
+            # Only the owner's typed `/adopt NAME yolo` makes a yolo row.
+            yolo = bool(args.transcript) and YOLO_WORD in owner_words.split()[2:]
             print(json.dumps(admit(root, spec, owner_words=owner_words, why=why, model=args.model,
-                                   after=args.after, investigation=args.investigation,
-                                   hold=args.hold, **({"idea_row": args.idea_row} if args.idea_row else {}))))
+                                   after=args.after, investigation=args.investigation, hold=args.hold,
+                                   yolo=yolo, **({"idea_row": args.idea_row} if args.idea_row else {}))))
             if not args.hold:
                 trigger_controller(root)
         elif args.mode == "release":
@@ -2562,6 +2572,10 @@ def main(argv=None):
         elif args.mode == "idea":
             print(json.dumps(idea(root, args.transcript, words=args.owner_words, priority=args.p),
                              ensure_ascii=False))
+            # The row holds the owner's own words, so it lands without the
+            # owner's merge; `investigate.py start` reads it from main.
+            import land_records
+            print(json.dumps(land_records.land_quietly(root), ensure_ascii=False), file=sys.stderr)
         elif args.mode == "land":
             print(json.dumps(land(root, args.row, args.pr), ensure_ascii=False))
         elif args.mode == "drop":
