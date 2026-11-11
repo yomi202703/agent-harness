@@ -7,5 +7,5 @@ description: Run the bare check of an investigation's current Spec, only when th
 
 | Caller choice | Selection |
 | --- | --- |
-| When to use | After the owner types `/barecheck NAME`, run `HERDR_ENV=1 python3 AGENT_HARNESS/scripts/investigate.py idle --name NAME` from the investigated repository's main checkout, AGENT_HARNESS being the agent-harness checkout; it starts the bare check of that investigation's current Spec in the background, and the findings reach the investigate agent's tab when it completes. Report whether it started (`checking`) or the Spec is the one already checked (`unchanged`). |
+| When to use | After the owner types `/barecheck NAME`, run `HERDR_ENV=1 python3 AGENT_HARNESS/scripts/investigate.py idle --name NAME` from the investigated repository's main checkout, AGENT_HARNESS being the agent-harness checkout; it starts the bare check of that investigation's current Spec in the background, and the findings reach the investigate agent's tab when it completes. Report whether it started (`checking`), the Spec is the one already checked (`unchanged`), or a check is still running and nothing started (`running`; the owner types it again once that check's findings arrive). |
 | Owner authority | Only the owner starts a bare check; never run it on the session's judgment. |

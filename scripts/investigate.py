@@ -493,13 +493,32 @@ def idle(args, root):
             and checked.get("spec_sha256") == hashlib.sha256(current_spec(root, args.name)).hexdigest()):
         # The bare check already read this Spec; another run would only redraw its findings.
         return {"state": "unchanged"}
+    if status.get("state") == "checking" and alive(status.get("bare_pid")):
+        # One check at a time: a second would deliver its findings out of
+        # order with the first's, on different versions of the Spec.
+        return {"state": "running"}
     status.update(state="checking", idle_at=now())
     write_json(directory / "status.json", status)
     with open(directory / "bare.log", "ab") as log:
-        subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "bare", "--name", args.name],
-                         cwd=root, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                         start_new_session=True)
+        process = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "bare", "--name", args.name],
+                                   cwd=root, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                                   start_new_session=True)
+    status["bare_pid"] = process.pid
+    write_json(directory / "status.json", status)
     return {"state": "checking"}
+
+
+def alive(pid):
+    """Whether the process PID still runs."""
+    if not pid:
+        return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
 
 
 def notify(directory, root, name, status, findings):
