@@ -1,0 +1,10 @@
+{
+  "lane": "200400-1",
+  "worktree": "~/harness/lane-200400-1",
+  "contract": "contracts/200400-1.toml",
+  "contract_sha256": "2d487db03d306359ccca50bf7d215ebf93d333d2e76fa35d58988c898e1a2174",
+  "base_commit": "670817f00369899101d94f4e5e02cd8d6cf286b6",
+  "opened_at": "2026-11-11T03:39:29Z",
+  "row_id": "t-ah-20261110-200400",
+  "spec": "docs/specs/work-placement.md"
+}
