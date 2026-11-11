@@ -445,7 +445,7 @@ def test_usage_and_queue_builders_are_unchecked_without_changing_checked_api(mon
     from harness.supervisor.wake_codex import client
     c = client()
     def refused(*a, **k):
-        raise c.CodexOpsError('version', 'unadmitted build')
+        raise c.CodexOpsError('binary', 'probe refused')
     monkeypatch.setattr(c, 'check_version', refused)
     assert c.queue_argv_unchecked('thread', 'text') == ['codex', 'queue', '--thread', 'thread', '--message', 'text']
     assert c.usage_argv_unchecked() == ['codex', 'app-server']
@@ -798,7 +798,7 @@ def test_usage_parts_run_only_their_usage_read(monkeypatch):
     assert not {'--resume', '-r', '--continue', '-c', '--session-id'} & set(argv)
     c = wake_codex.client()
     def refused(*a, **k):
-        raise c.CodexOpsError('version', 'unadmitted build')
+        raise c.CodexOpsError('binary', 'probe refused')
     monkeypatch.setattr(c, 'check_version', refused)
     monkeypatch.setattr(wake_codex, 'client', lambda: c)
     methods, started = [], []
@@ -986,7 +986,7 @@ def test_codex_wake_part_queues_only_on_a_recorded_thread(monkeypatch, engine):
     from harness.supervisor import wake_codex
     c = wake_codex.client()
     def refused(*a, **k):
-        raise c.CodexOpsError('version', 'unadmitted build')
+        raise c.CodexOpsError('binary', 'probe refused')
     monkeypatch.setattr(c, 'check_version', refused)
     monkeypatch.setattr(wake_codex, 'client', lambda: c)
     runs = []

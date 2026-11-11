@@ -1,13 +1,12 @@
 {
   "skill": "opencode-ops",
   "status": "reviewed-clear",
-  "reviewed_sha256": "78322b3322ae7b4b626caa79af8c8df060a9a08c878b93deef8d1f7b9a5a0b21",
+  "reviewed_sha256": "d99346ec2fb092076761324fa85df3015d96618ae1e657b1329fc6e9c76f747e",
   "caller_choices": [
     "Choose the task prompt and working directory, a harmless live-check prompt, the agent and any model fallback.",
-    "Choose tool/path access; the client denies task access by default and refuses unverified unattended child access.",
-    "Choose client-owned or caller-owned process lifecycle.",
+    "Choose tool/path access as {action, resource, effect} rules; the client refuses ask rules and denies subagent and question unless the rules name them.",
+    "Choose client-owned or caller-owned process lifecycle, or the prompt-only call when the model must reach nothing outside the prompt.",
     "Judge task postconditions and decide what response a reported failure warrants."
   ],
-  "remaining_rules": [],
-  "handoff": "Present but enabled=false in registry.toml. The Spec includes it, so inventory and the per-skill lane must include it."
+  "remaining_rules": []
 }

@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261110-200840",
+  "spec": "docs/specs/ops-clients.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation c24ac478b6dc37eacfd7e09d8a78bf056d403e55 t-ah-20261110-200840 DONE: Landed lane 200840-1 at judged head c24ac478b6dc37eacfd7e09d8a78bf056d403e55 (lane 200840-1)",
+  "owner_words": "はい作り直します。完了条件は全て呼べるまでにしたい。　ただ、今codexって利用枠切れてるんだよね..完了条件の設定次第では失敗する可能性がある.",
+  "owner_date": "2026-11-10",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "note": "Reconciliation c24ac478b6dc37eacfd7e09d8a78bf056d403e55 t-ah-20261110-200840 DONE: Landed lane 200840-1 at judged head c24ac478b6dc37eacfd7e09d8a78bf056d403e55 (lane 200840-1)"
+}
