@@ -831,6 +831,27 @@ def farm_landed(repo: Path, lane: str, head: str) -> bool:
 
 
 def finish_landing(repo, lane, head, args, commit=None):
+    before = main_head(repo)
+    os.environ[DEFER_ROW_MATERIAL] = "1"
+    try:
+        result = finish_landing_records(repo, lane, head, args, commit)
+    finally:
+        os.environ.pop(DEFER_ROW_MATERIAL, None)
+    if result != 7:
+        # The landed lane closes ordinarily first; then every row the
+        # reconciliation ended on main leaves with its material
+        # (docs/specs/work-placement.md item 3).
+        material = _load("row_material")
+        material.remove_rows(repo, material.ended_between(repo, before, main_head(repo)))
+    return result
+
+
+# While set, scripts/todo_v3.py `publish` leaves the removal of the rows it
+# ends to the landing, which closes its own lane before removing them.
+DEFER_ROW_MATERIAL = "AGENT_HARNESS_DEFER_ROW_MATERIAL"
+
+
+def finish_landing_records(repo, lane, head, args, commit=None):
     registry = _load("registry")
     entry = registry.find(registry.registry_path(repo), lane)
     contract = _load("contract").load(repo / entry.contract)

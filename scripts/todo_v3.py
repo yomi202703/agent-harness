@@ -1186,6 +1186,8 @@ def remove_ended(root: Path, rows: list[str]):
     record commit, a session's worktree) reaches the main checkout later,
     by a fast-forward whose `integrate.follow_remote` does the removal.
     """
+    if os.environ.get("AGENT_HARNESS_DEFER_ROW_MATERIAL"):
+        return  # a local landing removes them once it closed its lane
     try:
         if records.main_checkout(root).resolve() != Path(root).resolve():
             return
