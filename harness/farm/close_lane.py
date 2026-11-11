@@ -22,6 +22,11 @@ refuse the close, as do --no-commit and a lane with no unlanded commits.
 --abandon does, closes a lane without them as an ordinary close, and discards
 uncommitted changes with the worktree; every other refusal stands. It does not
 trigger the controller; admit does, once the readmission is written.
+--row-ended is the close the removal of an ended row's material makes for a
+lane of that row still open (harness/farm/row_material.py,
+docs/specs/work-placement.md item 3): it closes as --readmit does, but that
+removal has already stopped the lane's working processes, so a working worker
+tab does not refuse it; the close record carries `row_ended`.
 
 Opening a lane was scripted from the first day; closing one never was. So every
 lane ever opened read as open, and a worktree sitting next to the repository
@@ -501,10 +506,33 @@ CLAUDE_PROJECT_NO_RETRY = "; a retry will not remove it"
 CLAUDE_EXIT_GRACE = 10.0
 
 
+def claude_temp_dir(worktree: Path) -> Path:
+    """Claude Code's per-session temporary tree of a cwd:
+    `<tmp>/claude-<uid>/<project>/` (`/private/tmp/claude-<uid>/...` on macOS),
+    one subdirectory per session run from that cwd."""
+    base = Path(os.environ.get("CLAUDE_CODE_TMPDIR") or "/tmp")
+    return base / f"claude-{os.getuid()}" / claude_project_name(Path(os.path.realpath(worktree)))
+
+
+def remove_claude_temp(worktree: Path) -> str:
+    """Remove the worktree's Claude Code temporary tree; a kept reason, or ""."""
+    path = claude_temp_dir(worktree)
+    try:
+        if path.is_symlink() or not path.exists():
+            return ""
+        shutil.rmtree(path)
+    except OSError as exc:
+        return f"Claude temporary tree kept: {path} ({exc})"
+    return ""
+
+
 def close_claude_project(worktree: Path, retry: str = "", hold: str = "") -> str:
     """Remove only this closed lane's project; return a reported retention reason.
 
-    hold names a reason to keep every candidate without removing any.
+    hold names a reason to keep every candidate without removing any. The
+    worktree's Claude Code temporary tree goes with the project, in the same
+    close, and is kept whenever a project is kept
+    (docs/specs/work-placement.md item 2).
     """
     # Claude Code names a project from its physical cwd (getcwd), so resolve
     # a registry path that reaches the worktree through a symlink.
@@ -517,9 +545,12 @@ def close_claude_project(worktree: Path, retry: str = "", hold: str = "") -> str
         candidates = claude_project_dirs(projects, worktree)
     except OSError as exc:
         return f"Claude project kept: {projects} ({exc}){then}"
-    return "; ".join(filter(None, (
+    kept = [problem for problem in (
         remove_claude_project(project, projects, worktree, config, then, deadline, hold)
-        for project in candidates)))
+        for project in candidates) if problem]
+    if not kept:
+        kept = list(filter(None, [remove_claude_temp(worktree)]))
+    return "; ".join(kept)
 
 
 def remove_claude_project(project: Path, projects: Path, worktree: Path, config: Path,
@@ -566,6 +597,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="the close admit makes on the owner's /adopt readmitting "
                              "this lane's Spec: abandon unlanded commits, discard "
                              "uncommitted changes, do not trigger the controller")
+    parser.add_argument("--row-ended", action="store_true",
+                        help="the close the removal of an ended row's material makes: "
+                             "as --readmit, without refusing a working worker tab")
     parser.add_argument("--keep-branch", action="store_true",
                         help="close a lane whose branch is kept for good (a repair lane "
                              "whose PR was closed unmerged): its commits outside the "
@@ -581,12 +615,19 @@ def main(argv: list[str] | None = None) -> int:
                         help="remove an already closed lane's Claude Code project "
                              "that its close kept")
     args = parser.parse_args(argv)
-    modes = [m for m in ("abandon", "readmit", "keep_branch", "after_merge", "claude_project_only")
+    modes = [m for m in ("abandon", "readmit", "row_ended", "keep_branch", "after_merge",
+                         "claude_project_only")
              if getattr(args, m)]
     if len(modes) > 1:
         parser.error("--" + " and --".join(m.replace("_", "-") for m in modes) + " cannot be combined")
-    if args.keep_worktree and (args.abandon or args.readmit or args.after_merge):
-        parser.error("--keep-worktree cannot be combined with --abandon, --readmit or --after-merge")
+    if args.keep_worktree and (args.abandon or args.readmit or args.row_ended or args.after_merge):
+        parser.error("--keep-worktree cannot be combined with --abandon, --readmit, "
+                     "--row-ended or --after-merge")
+    row_ended = args.row_ended
+    if row_ended:
+        # The row's end is the owner's word for this lane, as /adopt is for a
+        # readmission; its working processes are already stopped.
+        args.readmit = True
     if args.claude_project_only and (args.keep_worktree or args.check_only):
         parser.error("--claude-project-only cannot be combined with other modes")
 
@@ -646,7 +687,7 @@ def main(argv: list[str] | None = None) -> int:
                       f"{unlanded.stderr.strip()}", file=sys.stderr)
                 return 1
             args.abandon = unlanded.stdout.strip() != "0"
-    if args.abandon or args.readmit:
+    if (args.abandon or args.readmit) and not row_ended:
         try:
             tabs = live_worker_tabs(repo, args.lane, herdr_cleanup_script(worktree))
         except OSError as exc:
@@ -762,7 +803,9 @@ def main(argv: list[str] | None = None) -> int:
         extra = {}
         if abandoned is not None:
             extra["abandoned"] = abandoned
-        if args.readmit:
+        if row_ended:
+            extra["row_ended"] = True
+        elif args.readmit:
             extra["readmit"] = True
         if args.keep_branch:
             extra["kept_branch"] = True

@@ -332,6 +332,11 @@ class Controller:
             lane for lane, state in self.files() if state["state"] != "closed"}
 
     def save(self, lane, state):
+        # An ended row's lanes leave with its material; their state, the
+        # `closed` saved for a closed lane included, is never written again
+        # (docs/specs/work-placement.md item 3).
+        if self.queue_row(state.get("row")).get("status") in V.TERMINAL:
+            return
         V.atomic_write(self.directory / f"{lane}.json", json.dumps(state, indent=2) + "\n")
 
     def queue_row(self, identity):
@@ -670,6 +675,7 @@ class Controller:
 
     def pass_once(self, skip=()):
         self.follow_main()
+        self.retry_leftovers()
         registry = {r["lane"]: r for r in self.registry()}
         unreachable = []
         self.resumed = set()
@@ -718,6 +724,18 @@ class Controller:
         if unreachable:
             raise ValueError("Supervisor unreachable; rows with an origin session not started: "
                              + ", ".join(sorted(set(map(str, unreachable)))))
+
+    def retry_leftovers(self):
+        """Try again what an ended row's removal kept, until nothing is left."""
+        if not any((self.directory / "leftover").glob("*.json")):
+            return
+        import importlib.util
+        source = Path(__file__).resolve().parent / "row_material.py"
+        spec = importlib.util.spec_from_file_location("controller_row_material", source)
+        material = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = material
+        spec.loader.exec_module(material)
+        material.retry(self.root)
 
     def replacement_questions(self):
         rows, specs = V.load(self.root)

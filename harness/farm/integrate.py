@@ -1236,7 +1236,13 @@ def follow_remote(repo, config, also=()):
     merged = set(git(repo, 'for-each-ref', '--merged', remote, '--format=%(refname:lstrip=3)',
                      'refs/heads/lane/').split())
     retry = [lane for lane in committed_closed(repo, remote) if lane in merged]
-    return remove_closed(repo, list(dict.fromkeys([*lanes, *also, *retry])))
+    problems = remove_closed(repo, list(dict.fromkeys([*lanes, *also, *retry])))
+    # Every row whose ending state record this fast-forward brought in leaves
+    # with its material (docs/specs/work-placement.md item 3); what is kept is
+    # reported and retried by the controller, not a problem of the follow.
+    material = _load("row_material")
+    material.remove_rows(repo, material.ended_between(repo, old, remote))
+    return problems
 
 
 def committed_closed(repo, rev):
