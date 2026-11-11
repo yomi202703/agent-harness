@@ -514,15 +514,24 @@ def claude_temp_dir(worktree: Path) -> Path:
     return base / f"claude-{os.getuid()}" / claude_project_name(Path(os.path.realpath(worktree)))
 
 
-def remove_claude_temp(worktree: Path) -> str:
-    """Remove the worktree's Claude Code temporary tree; a kept reason, or ""."""
+def remove_claude_temp(worktree: Path, then: str = "", hold: str = "") -> str:
+    """Remove the worktree's Claude Code temporary tree; a kept reason, or "".
+
+    It is kept with the project (hold), and while a process holds a file or
+    its cwd under it (docs/specs/work-placement.md item 3)."""
     path = claude_temp_dir(worktree)
     try:
         if path.is_symlink() or not path.exists():
             return ""
+        if hold:
+            return f"Claude temporary tree kept: {path} ({hold}){then}"
+        users = subprocess.run(["lsof", "-t", "+D", str(path)], capture_output=True, text=True)
+        if users.stdout.strip():
+            pid = users.stdout.split()[0]
+            return f"Claude temporary tree kept: {path} (in use by pid {pid}){then}"
         shutil.rmtree(path)
     except OSError as exc:
-        return f"Claude temporary tree kept: {path} ({exc})"
+        return f"Claude temporary tree kept: {path} ({exc}){then}"
     return ""
 
 
@@ -549,7 +558,7 @@ def close_claude_project(worktree: Path, retry: str = "", hold: str = "") -> str
         remove_claude_project(project, projects, worktree, config, then, deadline, hold)
         for project in candidates) if problem]
     if not kept:
-        kept = list(filter(None, [remove_claude_temp(worktree)]))
+        kept = list(filter(None, [remove_claude_temp(worktree, then, hold)]))
     return "; ".join(kept)
 
 
