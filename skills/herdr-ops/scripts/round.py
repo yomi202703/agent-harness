@@ -787,9 +787,25 @@ def prepare_retry(args, record, save):
     save()
 
 
+def tab_label(args, record, role, name):
+    """The tab carries the Spec's name, as the investigation that wrote it did
+    (docs/specs/NAME.md), so the owner sees which work a lane tab is; the
+    lane id stands in when the contract names no Spec."""
+    lane = getattr(args, "lane", None)
+    if not lane:
+        return name
+    try:
+        import tomllib
+        spec = tomllib.loads((Path(args.worktree) / "contracts" / f"{lane}.toml").read_text()).get("spec", "")
+    except (OSError, ValueError):
+        spec = ""
+    return f"{Path(spec).stem if spec else lane} · {role} r{record['round']}"
+
+
 def spawn_worker(args, record, role, name, ledger):
     """The round's metadata travels through spawn into its durable run ledger."""
-    return call("spawn.py", "--name", name, "--kind", C.family(record[role]["kind"]), "--cwd", args.worktree,
+    return call("spawn.py", "--name", name, "--label", tab_label(args, record, role, name),
+                "--kind", C.family(record[role]["kind"]), "--cwd", args.worktree,
                 "--created-file", ledger, "--write", "--worktree", args.worktree,
                 "--role", role, "--round", record['round'], "--loop-round", loop_round(record),
                 "--task-id", args.row, "--attempt-number", record.get("retry_count", 0) + 1)
