@@ -50,6 +50,10 @@ enabled = true
 source = "skills/adopt"
 enabled = true
 
+[skills.barecheck]
+source = "skills/barecheck"
+enabled = true
+
 [skills.explainer]
 source = "skills/explainer"
 enabled = true

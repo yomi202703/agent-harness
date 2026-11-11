@@ -5,8 +5,9 @@
 prepares `docs/specs/NAME.md`, writes `_dev/explore/NAME/status.json` and
 `brief.md`, and starts the investigate agent the herdr-ops way (`spawn.py`,
 then the first `deliver.py`). The owner then talks to that agent in its tab;
-the agent edits the Spec in the checkout and runs `idle` once it has answered
-the owner and has no question left for them. `idle` starts `bare` in the background, which
+the agent edits the Spec in the checkout. The owner's `/barecheck NAME` runs
+`idle` from the main session (skills/barecheck); the agent never does, so no
+check starts on a message the owner did not mean as one. `idle` starts `bare` in the background, which
 checks the current Spec in fresh clones, records the latest result in
 `status.json` for `/adopt` (docs/specs/investigate-session.md), appends the
 delivered findings to `bare-history.json`, publishes the report and delivers
@@ -51,16 +52,10 @@ owner, who talks to you in this tab, and write and keep refining {spec} in
 this conversation. The Spec states only the finished behaviour, never the
 conversation that led to it. You ask the owner every question only the owner can answer. You do not aim to
 finish; the owner decides when the investigation ends.
-Each time you have answered a message from the owner and have no question left
-for them, run, from this repository's checkout, without waiting for anything or
-mentioning it to the owner,
-
-    {idle}
-
-A message that begins with `[bare check] ` lists findings on the Spec: fix
-those the owner's words, a source you read or existing behaviour settles, and
-ask the owner the rest; do not run the command above after handling it, since
-the next check follows the owner's next message. One that begins with `[main session] ` is the main
+The owner starts each bare check of the Spec from the main session; you never
+start one. A message that begins with `[bare check] ` lists findings on the
+Spec: fix those the owner's words, a source you read or existing behaviour
+settles, and ask the owner the rest. One that begins with `[main session] ` is the main
 session's. Every other message is the owner's. Talk to the owner only about
 the topic, never about these commands or messages."""
 REPORT = """# investigation {name}
@@ -332,10 +327,6 @@ def herdr_name(name):
     return name
 
 
-def idle_command(name):
-    return f"python3 {ROOT}/scripts/investigate.py idle --name {name}"
-
-
 def agent_argv():
     """The investigate agent's Claude argv: every tool and permission open
     (owner, 2026-11-10); spec_guard and leak-check still refuse what they
@@ -346,7 +337,7 @@ def agent_argv():
 def brief_text(name, spec, understanding):
     prohibitions = (PROHIBITIONS.replace("{spec}", spec)
                     .replace("{rules}", str(ROOT / "docs/specs/spec-writing.md")))
-    role = ROLE.replace("{name}", name).replace("{spec}", spec).replace("{idle}", idle_command(name))
+    role = ROLE.replace("{name}", name).replace("{spec}", spec)
     return ("# The main session's understanding\n\n" + understanding.rstrip("\n")
             + "\n\n# Your role\n\n" + role + "\n\n# Fixed prohibitions\n\n" + prohibitions + "\n")
 
@@ -493,8 +484,8 @@ def bare_check(directory, root, spec, commit, content, owner_words="", history=(
 
 
 def idle(args, root):
-    """The investigate agent has no question left: mark it idle and start the
-    bare check of the current Spec in the background."""
+    """The owner's /barecheck NAME: start the bare check of the current Spec
+    in the background."""
     directory = run_path(root, args.name)
     status = read_json(directory / "status.json")
     checked = status.get("bare") or {}
@@ -581,7 +572,7 @@ def adopt(args, root):
     # the next bare check, which `idle` starts.
     if hashlib.sha256(content).hexdigest() != (status.get("bare") or {}).get("spec_sha256"):
         raise Refused(f"{spec} differs from the Spec the bare check read; run "
-                      f"`investigate.py idle --name {name}` and adopt after it completes")
+                      f"`/barecheck {name}` and adopt after it completes")
     # The investigation lives in the main checkout; the admission is committed
     # on the session's own branch, in the worktree given, since local main
     # moves only by a fast-forward to the remote's main.
