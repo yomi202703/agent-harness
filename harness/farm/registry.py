@@ -34,7 +34,7 @@ REGISTRY = Path(records.LANES_OPENED)
 FIELDS = ("lane", "worktree", "contract", "contract_sha256", "base_commit", "opened_at")
 # Absent on every row written before 2026-10-01, and absent on an open lane, so
 # it cannot join FIELDS: `read` refuses a row missing any of those.
-OPTIONAL_FIELDS = ("closed_at", "row_id", "spec")
+OPTIONAL_FIELDS = ("closed_at", "row_id", "spec", "admitted")
 
 
 def store_path(path) -> str:
@@ -92,6 +92,9 @@ class LaneEntry:
     closed_at: str = ""
     row_id: str = ""
     spec: str = ""
+    # A branch lane's admission commit: the lane opened from its
+    # investigation's branch (docs/specs/branch-lanes.md item 4).
+    admitted: str = ""
 
     @property
     def is_open(self) -> bool:

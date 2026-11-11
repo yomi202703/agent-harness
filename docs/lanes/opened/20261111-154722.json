@@ -1,0 +1,10 @@
+{
+  "lane": "140740-1",
+  "worktree": "~/harness/lane-140740-1",
+  "contract": "contracts/140740-1.toml",
+  "contract_sha256": "eb123892eeb29101f186545e36861cdc545a5f2f3b74699b5bedf1426103ccdc",
+  "base_commit": "15ed5a64243c430275507b02385c7a330300359b",
+  "opened_at": "2026-11-11T06:47:17Z",
+  "row_id": "t-ah-20261111-140740",
+  "spec": "docs/specs/branch-lanes.md"
+}

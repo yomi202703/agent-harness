@@ -188,6 +188,29 @@ def own_file_issues(repo: Path, entry, head: str, own: list[str]) -> tuple[list[
     return own, issues
 
 
+def admission_file_issues(repo: Path, entry, contract, head: str) -> tuple[list[str], list[str]]:
+    """(files left out of (c) and (f), issues) for a branch lane: the row
+    state record and decision unit its admission commit added are the
+    admission's, judged as the open record is against that commit; its Spec
+    is the Spec check's (docs/specs/branch-lanes.md item 4)."""
+    admitted = getattr(entry, "admitted", "")
+    if not admitted:
+        return [], []
+    _records()
+    import todo_v3
+    files = [p for p in todo_v3.admission_files(repo, admitted) if p != contract.spec]
+    issues = []
+    for path in files:
+        then = subprocess.run(("git", "-C", str(repo), "rev-parse", "--verify", "-q", f"{admitted}:{path}"),
+                              capture_output=True, text=True).stdout.strip()
+        now = subprocess.run(("git", "-C", str(repo), "rev-parse", "--verify", "-q", f"{head}:{path}"),
+                             capture_output=True, text=True).stdout.strip()
+        if then != now:
+            issues.append(f"{path}: the admission's file differs at {head[:12]} from what its admission "
+                          f"commit {admitted[:12]} wrote")
+    return files, issues
+
+
 def _records():
     scripts = str(HERE.parents[1] / "scripts")
     if scripts not in sys.path:
@@ -278,6 +301,9 @@ def gather_issues(repo: Path, lane: str, main: str | None = None
     # not the worker's change: they are judged against the open commit
     # instead (local-main-pr-only item 4).
     own, own_issues = own_file_issues(repo, entry, head, lane_own_files(repo, lane, entry))
+    admitted, admitted_issues = admission_file_issues(repo, entry, contract, head)
+    own = [*own, *admitted]
+    own_issues = [*own_issues, *admitted_issues]
     changed = [p for p in git(repo, "diff", "--name-only",
                               f"{base}..{head}").split("\n") if p and p not in own]
     issues.extend(f"(c) {line}" for line in own_issues)
@@ -1283,10 +1309,19 @@ def committed_closed(repo, rev):
 
 
 def yolo_row(repo, lane):
-    """True when the lane's row is a yolo row on main."""
+    """True when the lane's row is a yolo row on main, or on its branch lane's branch."""
     registry = _load('registry')
     row_id = getattr(registry.find(registry.registry_path(repo), lane), 'row_id', '')
-    return bool(row_id) and any(r['id'] == row_id and r.get('yolo') is True for r in _records().current_rows(repo))
+    # A branch lane's row is its branch's until it lands (docs/specs/branch-lanes.md item 5).
+    return bool(row_id) and any(r['id'] == row_id and r.get('yolo') is True
+                                for r in _records().current_rows(_row_tree(repo, row_id)))
+
+
+def _row_tree(repo, row_id):
+    """The tree a lane's row is read from: todo_v3 `row_tree`."""
+    _records()
+    import todo_v3
+    return todo_v3.row_tree(Path(repo), row_id)
 
 
 def finish_merged(repo, lane, args):
@@ -1388,7 +1423,7 @@ def pr_body(repo, lane, entry, contract, record, head, config):
     diffstat = git(repo, 'diff', '--stat', base, head).rstrip()
     findings = [f.get('finding', '') if isinstance(f, dict) else str(f) for f in record.get('findings', [])]
     try:
-        rows = {r.get('id'): r for r in _records().current_rows(repo)}
+        rows = {r.get('id'): r for r in _records().current_rows(_row_tree(repo, contract.row_id))}
     except (OSError, ValueError, AttributeError):
         rows = {}
     row = rows.get(contract.row_id)

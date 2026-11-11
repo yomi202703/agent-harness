@@ -34,6 +34,13 @@ and the lane's base on main is unchanged by the open
 record, the worktree and the branch back with it, so a refused open leaves
 nothing.
 
+With `--existing`, `--worktree` is an investigation's worktree, whose branch
+holds the row's admission (docs/specs/branch-lanes.md item 4): no worktree or
+branch is cut. The row is read from that branch, the lane's base is the main
+commit the branch last joined, and once every check has passed the branch is
+renamed `lane/LANE`; the worktree stays where it is and the open record names
+it, with the branch's admission commit as `admitted`.
+
 `--independent-of` is the inversion the stage is for: the caller does not
 assert "these look parallelisable", it names every lane it has checked against.
 A lane it failed to name is a lane it did not check.
@@ -295,6 +302,44 @@ def undo_open(repo: Path, record: Path | None,
     return left
 
 
+def joined_main(repo: Path, head: str) -> str:
+    """The main commit `head` last joined: its merge-base with the configured
+    remote's main as last fetched, else with local main."""
+    scripts = HERE.parents[1] / "scripts"
+    if str(scripts) not in sys.path:
+        sys.path.insert(0, str(scripts))
+    import repo_policy
+    import todo_v3
+    config = repo_policy.settings(repo)
+    mains = [f"refs/remotes/{config['remote']}/{config['main_branch']}"] if config else []
+    for main in [*mains, todo_v3.main_ref(repo)]:
+        joined = _git(repo, "merge-base", head, main)
+        if joined.returncode == 0 and joined.stdout.strip():
+            return joined.stdout.strip()
+    raise ValueError(f"{head[:12]} shares no commit with main")
+
+
+def undo_existing(repo: Path, record: Path | None, worktree: Path, lane: str,
+                  branch: str, files: list[str]) -> list[str]:
+    """Take back a branch lane's open: its record, the copies made in the
+    worktree and the rename; the worktree and its branch stay."""
+    left = []
+    try:
+        if record is not None:
+            record.unlink(missing_ok=True)
+    except OSError as exc:
+        left.append(f"open record {record}: {exc}")
+    for rel in files:
+        if _git(worktree, "ls-files", "--error-unmatch", "--", rel).returncode == 0:
+            _git(worktree, "rm", "-q", "--cached", "--", rel)
+        (worktree / rel).unlink(missing_ok=True)
+    if _git(repo, "rev-parse", "--verify", "-q", f"refs/heads/lane/{lane}").returncode == 0:
+        renamed = _git(repo, "branch", "-m", f"lane/{lane}", branch)
+        if renamed.returncode != 0:
+            left.append(f"branch lane/{lane}: {renamed.stderr.strip()}")
+    return left
+
+
 def commit_open(worktree: Path, files: dict[str, Path], message: str) -> str:
     """Copy each file to its path in the lane worktree and commit them there.
 
@@ -324,6 +369,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--worktree", required=True)
     parser.add_argument("--contract", help="default: contracts/<lane>.toml")
     parser.add_argument("--repo", default=".")
+    parser.add_argument("--existing", action="store_true",
+                        help="--worktree is an investigation's worktree whose branch becomes the lane's")
     parser.add_argument("--now", help="ISO8601, for tests")
     parser.add_argument(
         "--independent-of", nargs="*", required=True, metavar="LANE",
@@ -349,17 +396,35 @@ def main(argv: list[str] | None = None) -> int:
               f"not {args.lane!r}", file=sys.stderr)
         return 1
 
+    existing = Path(args.worktree).resolve() if args.existing else None
+    source_branch = admitted = ""
+    if existing is not None:
+        named = _git(existing, "symbolic-ref", "--short", "HEAD")
+        head = _git(existing, "rev-parse", "HEAD")
+        if named.returncode != 0 or head.returncode != 0:
+            print(f"open-lane: {existing} has no branch checked out; nothing was written",
+                  file=sys.stderr)
+            return 1
+        source_branch, admitted = named.stdout.strip(), head.stdout.strip()
+
     try:
-        _load("spec").check_open(repo, contract)
+        _load("spec").check_open(repo, contract, tree=existing)
     except (ValueError, OSError) as exc:
         print(f"open-lane: {exc}; nothing was written", file=sys.stderr)
         return 1
 
-    base = _git(repo, "rev-parse", "HEAD")
-    if base.returncode != 0:
-        print(f"open-lane: {base.stderr.strip()}", file=sys.stderr)
-        return 1
-    base_commit = base.stdout.strip()
+    if existing is not None:
+        try:
+            base_commit = joined_main(repo, admitted)
+        except (ValueError, OSError) as exc:
+            print(f"open-lane: {exc}; nothing was written", file=sys.stderr)
+            return 1
+    else:
+        base = _git(repo, "rev-parse", "HEAD")
+        if base.returncode != 0:
+            print(f"open-lane: {base.stderr.strip()}", file=sys.stderr)
+            return 1
+        base_commit = base.stdout.strip()
 
     registry_path = registry_mod.registry_path(repo)
     lanes, dirty, registry_error = gather(repo, contract_mod, registry_mod,
@@ -404,14 +469,19 @@ def main(argv: list[str] | None = None) -> int:
         lane=args.lane,
         worktree=registry_mod.store_path(Path(args.worktree).resolve()),
         contract=contract_rel, contract_sha256=digest, base_commit=base_commit,
-        row_id=contract.row_id, spec=contract.spec,
+        row_id=contract.row_id, spec=contract.spec, admitted=admitted,
         opened_at=args.now or datetime.now(timezone.utc).strftime(
             "%Y-%m-%dT%H:%M:%SZ"))
     worktree = registry_mod.worktree_path(entry)
-    made = _git(repo, "worktree", "add", "-q", "-b", f"lane/{args.lane}",
-                str(worktree), base_commit)
+    if existing is not None:
+        made = _git(repo, "branch", "-m", source_branch, f"lane/{args.lane}")
+        what = f"cannot rename {source_branch} to lane/{args.lane}"
+    else:
+        made = _git(repo, "worktree", "add", "-q", "-b", f"lane/{args.lane}",
+                    str(worktree), base_commit)
+        what = "cannot create the worktree"
     if made.returncode != 0:
-        print(f"open-lane: cannot create the worktree: {made.stderr.strip()}; "
+        print(f"open-lane: {what}: {made.stderr.strip()}; "
               "nothing was written", file=sys.stderr)
         return made.returncode
 
@@ -423,7 +493,11 @@ def main(argv: list[str] | None = None) -> int:
             record.relative_to(registry_path).as_posix(): record,
         }, f"farm: open {args.lane}")
     except (registry_mod.RegistryError, OSError, ValueError) as exc:
-        left = undo_open(repo, record, worktree, args.lane, base_commit)
+        if existing is not None:
+            copies = [contract_rel] + ([record.relative_to(registry_path).as_posix()] if record else [])
+            left = undo_existing(repo, record, worktree, args.lane, source_branch, copies)
+        else:
+            left = undo_open(repo, record, worktree, args.lane, base_commit)
         print(f"open-lane: refusing {args.lane}: the open record was not "
               f"committed on the lane branch: {exc}", file=sys.stderr)
         if left:

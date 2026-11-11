@@ -2,23 +2,31 @@
 """Start one live investigate agent in its own herdr tab, and run its bare check.
 
 `start` runs in the main session after the owner's `/investigate NAME`: it
-prepares `docs/specs/NAME.md`, writes `_dev/explore/NAME/status.json` and
-`brief.md`, and starts the investigate agent the herdr-ops way (`spawn.py`,
-then the first `deliver.py`). The owner then talks to that agent in its tab;
-the agent edits the Spec in the checkout. The owner's `/barecheck NAME`, typed
-in the main session or in the agent's tab, runs `idle` (skills/barecheck);
-nothing else does, so no check starts on a message the owner did not mean as one. `idle` starts `bare` in the background, which
-checks the current Spec in fresh clones, records the latest result in
+creates the branch `investigate/NAME` from the configured remote's main,
+fetched now, in the worktree `investigate-NAME` beside the main checkout,
+prepares `docs/specs/NAME.md` there, writes `_dev/explore/NAME/status.json`
+and `brief.md` in the main checkout, and starts the investigate agent the
+herdr-ops way (`spawn.py` with that worktree as its working directory, then
+the first `deliver.py`) (docs/specs/branch-lanes.md item 1). The owner then
+talks to that agent in its tab; the agent edits the Spec in its worktree. The
+owner's `/barecheck NAME`, typed in the main session or in the agent's tab,
+runs `idle` (skills/barecheck); nothing else does, so no check starts on a
+message the owner did not mean as one. `idle` starts `bare` in the background,
+which checks the current Spec against the investigation branch's tree in fresh
+clones, records the latest result in
 `status.json` for `/adopt` (docs/specs/investigate-session.md), appends the
 delivered findings to `bare-history.json`, publishes the report and delivers
 the findings to the agent's tab. From the second completed run on, each
 attempt resumes its own Claude session once to reconsider its findings
 against that history (docs/specs/review-recheck.md).
 
-`adopt` runs in the main session after the owner's `/adopt NAME`: it admits
-the investigation's Spec with `todo_v3.py admit` and closes the agent's tab.
-Every investigation starts from an idea row (`--idea-row ID`), and adopt
-admits the Spec into that row.
+`adopt` runs in the main session after the owner's `/adopt NAME`: it merges
+the configured remote's main, fetched now, into `investigate/NAME`, admits the
+investigation's Spec there with `todo_v3.py admit`, so the admission is
+committed on that branch, closes the agent's tab and starts the controller
+pass that opens the row's lane from that branch (docs/specs/branch-lanes.md
+items 3 and 4); no records PR lands. Every investigation starts from an idea
+row (`--idea-row ID`), and adopt admits the Spec into that row.
 """
 
 from __future__ import annotations
@@ -230,14 +238,16 @@ def write_json(path, value):
     temporary.replace(path)
 
 
-def visible_files(root):
-    """Specs not yet committed, and each earlier investigation's owner words,
+def visible_files(root, tree=None):
+    """Specs not yet committed in `tree` (the investigation's worktree), and
+    each earlier investigation's owner words from the main checkout `root`,
     which the snapshot must show although HEAD lacks them."""
     files = {}
+    tree = tree or root
     listed = subprocess.check_output(["git", "ls-files", "-z", "--others", "--modified",
-                                      "--exclude-standard", "--", "docs/specs"], cwd=root)
+                                      "--exclude-standard", "--", "docs/specs"], cwd=tree)
     for name in sorted({p.decode("utf-8") for p in listed.split(b"\0") if p}):
-        file = root / name
+        file = tree / name
         if file.is_file() and not file.is_symlink():
             files[name] = file.read_bytes()
     explore = root / "_dev/explore"
@@ -342,6 +352,36 @@ def brief_text(name, spec, understanding):
             + "\n\n# Your role\n\n" + role + "\n\n# Fixed prohibitions\n\n" + prohibitions + "\n")
 
 
+def git(cwd, *args):
+    """One git call's stdout; Refused on its failure."""
+    result = subprocess.run(["git", *args], cwd=cwd, stdin=subprocess.DEVNULL,
+                            capture_output=True, text=True)
+    if result.returncode:
+        raise Refused(f"git {' '.join(args)} exited {result.returncode}: {result.stderr.strip()[-500:]}")
+    return result.stdout.strip()
+
+
+def fetched_main(root):
+    """The configured remote's main, fetched now: (remote-tracking ref, commit)."""
+    import repo_policy
+    try:
+        config = repo_policy.settings(root, required=True)
+    except repo_policy.PolicyError as exc:
+        raise Refused(str(exc)) from exc
+    remote, branch = config["remote"], config["main_branch"]
+    tracking = f"refs/remotes/{remote}/{branch}"
+    git(root, "fetch", "--quiet", "--no-tags", remote, f"+refs/heads/{branch}:{tracking}")
+    return tracking, git(root, "rev-parse", "--verify", tracking + "^{commit}")
+
+
+def worktree_of(status):
+    """The investigation's worktree, which `start` recorded in status.json."""
+    path = status.get("worktree")
+    if not isinstance(path, str) or not path:
+        raise Refused("status.json records no investigation worktree")
+    return Path(os.path.expanduser(path))
+
+
 def herdr_call(script, argv, cwd):
     """One herdr-ops script's result object; Refused on its error envelope."""
     result = subprocess.run([sys.executable, str(HERDR_OPS / script), *argv], cwd=cwd,
@@ -365,14 +405,20 @@ def start(args, root):
     directory = run_path(root, name)
     if directory.exists() or directory.is_symlink():
         raise Refused("investigation NAME already exists")
-    # An existing Spec is refined under its own name (d-ah-20261105-124214).
-    current_spec(root, name)
     # FILE is outside _dev/explore/NAME/, which does not exist yet.
     understanding = args.understanding.read_text(encoding="utf-8")
     rows = records.current_rows(root)
     if not any(row.get("id") == args.idea_row and row.get("status") == "idea" for row in rows):
         raise Refused(f"{args.idea_row} is not an idea row")
-    spec, path = f"docs/specs/{name}.md", spec_path(root, name)
+    # The investigation's own branch and worktree, from the remote's main as
+    # fetched now, beside the main checkout as the farm's lanes are
+    # (docs/specs/branch-lanes.md item 1).
+    tracking, _ = fetched_main(root)
+    branch, worktree = f"investigate/{name}", root.parent / f"investigate-{name}"
+    git(root, "worktree", "add", "--quiet", "--no-track", "-b", branch, str(worktree), tracking)
+    # An existing Spec is refined under its own name (d-ah-20261105-124214).
+    current_spec(worktree, name)
+    spec, path = f"docs/specs/{name}.md", spec_path(worktree, name)
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"")
@@ -380,13 +426,14 @@ def start(args, root):
     directory.mkdir(parents=True, mode=0o700)
     (directory / "herdr").mkdir(mode=0o700)
     ledger, report = directory / "herdr/ledger.json", directory / "report.md"
-    status = {"state": "running", "spec": spec, "started_at": now(), "idea_row": args.idea_row}
+    status = {"state": "running", "spec": spec, "started_at": now(), "idea_row": args.idea_row,
+              "branch": branch, "worktree": str(worktree)}
     write_json(directory / "status.json", status)
     herdr = {"ledger": str(ledger), "report": str(report)}
     try:
         spawned = herdr_call("spawn.py", [
             "--name", name, "--created-file", str(ledger), "--report", str(report),
-            "--cwd", str(root), "--", *agent_argv()], root)
+            "--cwd", str(worktree), "--", *agent_argv()], root)
         herdr.update(tab_id=spawned.get("tab_id"), pane_id=spawned.get("pane_id"),
                      attempt_id=spawned["attempt_id"])
         # spec_guard lets the agent's pane edit the Spec once status.json names
@@ -401,7 +448,7 @@ def start(args, root):
         write_json(directory / "status.json", {**status, "state": "failed", "failed": str(exc),
                                                "herdr": herdr})
         raise
-    return {"directory": str(directory), "name": name, **herdr}
+    return {"directory": str(directory), "name": name, "branch": branch, "worktree": str(worktree), **herdr}
 
 
 def forget_session(session_id):
@@ -489,8 +536,9 @@ def idle(args, root):
     directory = run_path(root, args.name)
     status = read_json(directory / "status.json")
     checked = status.get("bare") or {}
+    content = current_spec(worktree_of(status), args.name)
     if (checked.get("state") == "completed"
-            and checked.get("spec_sha256") == hashlib.sha256(current_spec(root, args.name)).hexdigest()):
+            and checked.get("spec_sha256") == hashlib.sha256(content).hexdigest()):
         # The bare check already read this Spec; another run would only redraw its findings.
         return {"state": "unchanged"}
     if status.get("state") == "checking" and alive(status.get("bare_pid")):
@@ -560,16 +608,19 @@ def bare(args, root):
     directory = run_path(root, args.name)
     status = read_json(directory / "status.json")
     spec = status["spec"]
-    content = current_spec(root, args.name)
-    files = visible_files(root)
+    # The Spec against the investigation branch's tree at the time of the
+    # check (docs/specs/branch-lanes.md item 2).
+    tree = worktree_of(status)
+    content = current_spec(tree, args.name)
+    files = visible_files(root, tree)
     files[spec] = content
-    commit = snapshot_commit(root, args.name, files, directory)
+    commit = snapshot_commit(tree, args.name, files, directory)
     rows = records.current_rows(root)
     idea = next((row for row in rows if row.get("id") == status.get("idea_row")), {})
     # Every completed run's delivered findings; the second turn reconsiders against them.
     history_path = directory / "bare-history.json"
     history = read_json(history_path) if history_path.exists() else []
-    record, findings = bare_check(directory, root, spec, commit, content, idea.get("owner_words", ""),
+    record, findings = bare_check(directory, tree, spec, commit, content, idea.get("owner_words", ""),
                                   history)
     record["spec_sha256"] = hashlib.sha256(content).hexdigest()
     if record["state"] == "completed":
@@ -583,52 +634,63 @@ def bare(args, root):
     return {"bare": status["bare"], "findings": findings}
 
 
+def unfinished_dependencies(tree, idea_row):
+    """The idea row's dependencies not done in `tree`'s state records."""
+    rows = {row.get("id"): row for row in records.current_rows(tree)}
+    idea = rows.get(idea_row) or {}
+    return [d for d in idea.get("depends_on") or [] if (rows.get(d) or {}).get("status") != "done"]
+
+
+def start_lane_pass(root, row, worktree):
+    """A registered controller pass, started as controller.py `detach` starts
+    one, whose request names the admitted row and the worktree its lane opens
+    from (docs/specs/branch-lanes.md item 4)."""
+    farm = str(ROOT / "harness/farm")
+    if farm not in sys.path:
+        sys.path.insert(0, farm)
+    import controller
+    controller.detach(controller.main_root(root), "run", "--adopted-row", row,
+                      "--adopted-worktree", str(worktree))
+
+
 def adopt(args, root):
-    """Admit the investigation the owner's latest /adopt names, then close
-    its agent's tab."""
+    """Admit the investigation the owner's latest /adopt names on its own
+    branch, close its agent's tab, then start the pass that opens the row's
+    lane from that branch."""
     if os.environ.get("HERDR_ENV") != "1":
         raise Refused("adopt must run inside a herdr pane (HERDR_ENV=1), as herdr-ops does")
     name = component(check_owner_words(args.transcript, [], command="adopt")[-1].split()[0])
     status = read_json(run_path(root, name) / "status.json")
-    spec = status["spec"]
-    content = (root / spec).read_bytes()
+    spec, worktree = status["spec"], worktree_of(status)
+    content = current_spec(worktree, name)
     # Only the Spec the bare check read is adopted; an edit after it waits for
     # the next bare check, which `idle` starts.
     if hashlib.sha256(content).hexdigest() != (status.get("bare") or {}).get("spec_sha256"):
         raise Refused(f"{spec} differs from the Spec the bare check read; run "
                       f"`/barecheck {name}` and adopt after it completes")
-    # The investigation lives in the main checkout; the admission is committed
-    # on the session's own branch, in the worktree given, since local main
-    # moves only by a fast-forward to the remote's main.
-    target = args.worktree.resolve() if args.worktree else root
-    if records.main_checkout(target).resolve() != root.resolve():
-        raise Refused(f"--worktree {target} is not a worktree of {root}")
-    copy = target / spec
-    copied = target != root and not copy.exists()
-    if target != root:
-        copy.parent.mkdir(parents=True, exist_ok=True)
-        copy.write_bytes(content)
+    # The branch takes main's current rows and their states before the
+    # admission is committed on it (docs/specs/branch-lanes.md item 3).
+    tracking, _ = fetched_main(root)
+    git(worktree, "merge", "--quiet", "--no-edit", tracking)
+    if status.get("idea_row"):
+        unfinished = unfinished_dependencies(worktree, status["idea_row"])
+        if unfinished:
+            raise Refused(f"{status['idea_row']} depends on rows not done on main: {', '.join(unfinished)};"
+                          f" /adopt {name} again once they are done")
     idea_row = ["--row", status["idea_row"]] if status.get("idea_row") else []
-    result = subprocess.run([sys.executable, str(ROOT / "scripts/todo_v3.py"), "admit", "--root", str(target),
-                             "--investigation", name, "--transcript", str(args.transcript), *idea_row],
-                            cwd=target, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    result = subprocess.run([sys.executable, str(ROOT / "scripts/todo_v3.py"), "admit", "--root", str(worktree),
+                             "--investigation", name, "--transcript", str(args.transcript), "--no-trigger",
+                             *idea_row],
+                            cwd=worktree, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     if result.returncode:
-        if copied:
-            copy.unlink(missing_ok=True)
         raise Refused(f"todo_v3.py admit exited {result.returncode}: "
                       f"{(result.stdout + result.stderr).strip()[-500:]}")
-    if target != root and (root / spec).read_bytes() == content:
-        # The branch now carries the Spec; an untracked copy left at the same
-        # path would stop local main's fast-forward once that branch lands.
-        (root / spec).unlink()
     row = json.loads(result.stdout.strip().splitlines()[-1])
-    # The admission follows the owner's own /adopt, so its records PR lands
-    # without the owner's merge (scripts/land_records.py).
-    import land_records
-    landed = land_records.land_quietly(target)
     ledger = status.get("herdr", {}).get("ledger")
     closed = herdr_call("cleanup.py", ["--created-file", ledger], root)["closed"] if ledger else []
-    return {"name": name, "row": row, "landed": landed, "closed": closed}
+    # The tab is closed first; only then does the lane's pass start.
+    start_lane_pass(root, row["id"], worktree)
+    return {"name": name, "row": row["id"], "closed": closed}
 
 
 def main(argv=None):
@@ -640,13 +702,15 @@ def main(argv=None):
     p.add_argument("--idea-row", metavar="ID", required=True)
     p = subs.add_parser("adopt", add_help=False)
     p.add_argument("--transcript", type=Path, required=True)
-    p.add_argument("--worktree", type=Path)
     for mode in ("idle", "bare"):
         p = subs.add_parser(mode, add_help=False)
         p.add_argument("--name", required=True)
     args = parser.parse_args(argv)
     try:
-        root = Path.cwd().resolve()
+        # The investigation's records live in the main checkout, which `idle`
+        # and `bare` find from the investigation's worktree too
+        # (docs/specs/branch-lanes.md item 2).
+        root = records.main_checkout(Path.cwd().resolve()).resolve()
         if args.mode == "start":
             result, failed = start(args, root), False
         elif args.mode == "adopt":

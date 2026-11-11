@@ -225,7 +225,8 @@ def row_of(args):
 
 
 def main_status(worktree, identity, status, stopped=()):
-    """The row's status in the main checkout, which owns the queue; the lane copy otherwise.
+    """The row's status in the main checkout, which owns the queue (a branch
+    lane's own branch until it lands); the lane copy otherwise.
 
     The main checkout's state records, committed or not, hold a release,
     `after` or drop at once (local-main-pr-only items 5 and 6). An answered
@@ -236,7 +237,10 @@ def main_status(worktree, identity, status, stopped=()):
     home = S.V3.records.main_checkout(Path(worktree))
     if not (home / S.V3.records.ROWS).is_dir():
         return status
-    status = next((row.get("status") for row in S.V3.record_rows(home) if row.get("id") == identity), status)
+    # A branch lane's row is its branch's until the lane lands
+    # (docs/specs/branch-lanes.md item 5).
+    rows = S.V3.record_rows(S.V3.row_tree(home, identity))
+    status = next((row.get("status") for row in rows if row.get("id") == identity), status)
     if status == "waiting_owner":
         inputs = [i for i in S.V3.input_records(home) if identity in i.get("rows", [])
                   and i.get("type") in ("LANDING", "IRREVERSIBLE", "RECURRENCE")]

@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261111-140740",
+  "spec": "docs/specs/branch-lanes.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 591663b43ba0ca9573bf9a0c0d2b6212829d49d0 t-ah-20261111-140740 DONE: Landed lane 140740-1 at judged head 591663b43ba0ca9573bf9a0c0d2b6212829d49d0 (lane 140740-1)",
+  "owner_words": "bare0件になったinvestigate laneをそのまま使うのは？",
+  "owner_date": "2026-11-11",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "note": "Reconciliation 591663b43ba0ca9573bf9a0c0d2b6212829d49d0 t-ah-20261111-140740 DONE: Landed lane 140740-1 at judged head 591663b43ba0ca9573bf9a0c0d2b6212829d49d0 (lane 140740-1)"
+}
