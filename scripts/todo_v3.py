@@ -1046,6 +1046,46 @@ def lane_records(root: Path, issues: list[str] | None = None) -> list[dict]:
     return out
 
 
+def admission_lane(root: Path, identity: str | None = None, spec: str | None = None) -> dict | None:
+    """The unclosed lane record of a row admitted on its investigation's
+    branch, which carries its admission commit (`admitted`), or None.
+
+    Until that lane lands, main holds the row as the idea row it was, and the
+    row, its Spec and its admission are the lane branch's
+    (docs/specs/branch-lanes.md items 4 and 5)."""
+    try:
+        found = lane_records(root)
+    except V3Error:
+        return None
+    for record in found:
+        if (record.get("admitted") and not record.get("closed_at")
+                and (identity is None or record.get("row_id") == identity)
+                and (spec is None or record.get("spec") == spec)):
+            return record
+    return None
+
+
+def row_tree(root: Path, identity: str | None) -> Path:
+    """The tree the farm reads `identity`'s row and Spec from.
+
+    For a read made from the main checkout, that is the worktree of the row's
+    branch lane while it has not landed (docs/specs/branch-lanes.md item 5);
+    every other read, and a read made in any other tree, keeps `root`."""
+    root = Path(root)
+    if not identity:
+        return root
+    try:
+        if records.main_checkout(root).resolve() != root.resolve():
+            return root
+    except OSError:
+        return root
+    record = admission_lane(root, identity)
+    if record is None or not isinstance(record.get("worktree"), str):
+        return root
+    tree = Path(os.path.expanduser(record["worktree"]))
+    return tree if tree.is_dir() else root
+
+
 def owner_operations(root: Path, identity: str, read=None):
     """(pending, reason) for each owner input or lane operation on a row."""
     for item in [*input_records(root, read), *lane_records(root)]:
@@ -1491,6 +1531,13 @@ def without_notes(text: str) -> str:
     return text.rstrip()
 
 
+def admission_files(root: Path, commit: str) -> list[str]:
+    """The paths an admission commit added or changed."""
+    listed = git(root, "diff-tree", "--no-commit-id", "--no-renames", "--name-only", "-r", "-z",
+                 "--root", commit, check=False)
+    return [p for p in listed.stdout.decode().split("\0") if p] if not listed.returncode else []
+
+
 def validate_lane(root: Path, lane: str, rows, specs):
     entries = {r["lane"]: r for r in lane_records(root)}
     entry = entries.get(lane)
@@ -1538,10 +1585,18 @@ def validate_lane(root: Path, lane: str, rows, specs):
         record = opened.relative_to(home).as_posix()
         if git(root, "log", "--format=%H", "--diff-filter=A", f"{base}..{head}", "--", record).stdout.strip():
             own = {entry.get("contract"), record}
+    # A branch lane's admission commit is the admission's, not the worker's
+    # change: its row state record and decision unit are judged as the open
+    # record is, and its Spec against the admission's content
+    # (docs/specs/branch-lanes.md item 4).
+    admitted = entry.get("admitted") if isinstance(entry.get("admitted"), str) else ""
+    if admitted:
+        own |= set(admission_files(root, admitted)) - {spec.path}
     scope = farm_modules()[0]
     for name in [p.decode() for p in paths.split(b"\0") if p and p.decode() not in own]:
         if name in {item.path for item in lane_specs}:
-            old = git(root, "show", f"{base}:{name}", check=False)
+            old = git(root, "show", f"{admitted if admitted and name == spec.path else base}:{name}",
+                      check=False)
             new = git(root, "show", f"{head}:{name}", check=False)
             if not old.returncode and not new.returncode and without_notes(old.stdout.decode()) == without_notes(new.stdout.decode()):
                 continue
@@ -1571,10 +1626,17 @@ def notes_only_issue(root: Path, spec: Spec) -> str | None:
     judge the meaning of Scope and Non-goals; the structural gate only grants
     workers Execution notes (sections 2.6 and 5.4).
     """
-    base = git(root, "merge-base", "HEAD", main_ref(root), check=False)
-    if base.returncode:
-        return None
-    old = git(root, "show", f"{base.stdout.decode().strip()}:{spec.path}", check=False)
+    # A branch lane's Spec is judged against its admission commit, which
+    # added it (docs/specs/branch-lanes.md item 4).
+    admitted = (admission_lane(root, spec=spec.path) or {}).get("admitted")
+    if isinstance(admitted, str) and admitted:
+        reference = admitted
+    else:
+        base = git(root, "merge-base", "HEAD", main_ref(root), check=False)
+        if base.returncode:
+            return None
+        reference = base.stdout.decode().strip()
+    old = git(root, "show", f"{reference}:{spec.path}", check=False)
     if old.returncode:
         return None
     if without_notes(old.stdout.decode()) != without_notes(spec.text):
@@ -2526,6 +2588,9 @@ def main(argv=None):
             sub.add_argument("--model", default="UNKNOWN")
             sub.add_argument("--after", action="append", default=[], metavar="ROW")
             sub.add_argument("--row", dest="idea_row", metavar="ID")
+            # investigate.py adopt starts the one controller pass itself
+            # (docs/specs/branch-lanes.md item 3).
+            sub.add_argument("--no-trigger", action="store_true")
         if name == "idea":
             sub.add_argument("--transcript", type=Path, required=True)
             sub.add_argument("--owner-words")
@@ -2595,7 +2660,7 @@ def main(argv=None):
             print(json.dumps(admit(root, spec, owner_words=owner_words, why=why, model=args.model,
                                    after=args.after, investigation=args.investigation, hold=args.hold,
                                    yolo=yolo, **({"idea_row": args.idea_row} if args.idea_row else {}))))
-            if not args.hold:
+            if not args.hold and not args.no_trigger:
                 trigger_controller(root)
         elif args.mode == "release":
             print(json.dumps(release(root, args.row)))

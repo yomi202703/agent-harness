@@ -8,7 +8,9 @@ directories, controller state, lock, review record and answer files,
 candidate receipt, PR journal, lane-run index and the herdr-ops runs it lists,
 remote branch and open PR, and the Supervisor's work records for them; and the
 investigation whose `status.json` names the row as `idea_row`, with its
-untracked Spec, its bare checks' Claude Code project directories and
+branch `investigate/NAME` and worktree with that worktree's Claude Code
+project directory when it was never adopted (docs/specs/branch-lanes.md item
+7), its untracked Spec, its bare checks' Claude Code project directories and
 temporary trees (listed in its `bare-clones.txt`) and its herdr-ops run.
 
 When a row's status becomes `done` or `dropped` and the main checkout holds
@@ -497,14 +499,47 @@ class Removal:
                 self.remove_path(config / "projects" / close_lane.claude_project_name(clone))
                 self.remove_path(close_lane.claude_temp_dir(clone))
         try:
-            spec = json.loads((directory / "status.json").read_text(encoding="utf-8")).get("spec")
+            status = json.loads((directory / "status.json").read_text(encoding="utf-8"))
+            spec = status.get("spec")
         except (OSError, ValueError, AttributeError):
-            spec = None
+            status, spec = {}, None
+        # An investigation never adopted keeps its own branch and worktree
+        # (docs/specs/branch-lanes.md item 7); an adopted one's became its
+        # lane's, removed with the lane's material.
+        if isinstance(status, dict) and isinstance(status.get("worktree"), str):
+            if not self.investigation_worktree(Path(os.path.expanduser(status["worktree"])),
+                                               status.get("branch")):
+                return
         if isinstance(spec, str) and spec.startswith("docs/specs/"):
             path = self.main / spec
             if path.is_file() and _git(self.main, "ls-files", "--error-unmatch", "--", spec).returncode:
                 self.remove_path(path)
         self.remove_path(directory)
+
+    def investigation_worktree(self, worktree: Path, branch) -> bool:
+        """Remove an investigation's worktree, its Claude Code project
+        directory and its branch; False when the worktree is kept."""
+        if worktree.is_dir():
+            pid = self.held(worktree)
+            if pid is not None:
+                self.keep(worktree, "open by a running process" + (f" (pid {pid})" if pid else ""))
+                return False
+            done = _git(self.main, "worktree", "remove", "--force", str(worktree))
+            if done.returncode:
+                self.keep(worktree, done.stderr.strip())
+                return False
+            self.removed.append(str(worktree))
+            problem = _load("close_lane").close_claude_project(worktree, self.command)
+            if problem:
+                self.keep(worktree, problem)
+        if isinstance(branch, str) and branch.startswith("investigate/") and not _git(
+                self.main, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}").returncode:
+            done = _git(self.main, "branch", "-D", "--", branch)
+            if done.returncode:
+                self.keep(f"branch {branch}", done.stderr.strip())
+            else:
+                self.removed.append(f"branch {branch}")
+        return True
 
     # the whole row
 

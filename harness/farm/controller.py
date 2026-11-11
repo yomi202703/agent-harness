@@ -339,15 +339,22 @@ class Controller:
             return
         V.atomic_write(self.directory / f"{lane}.json", json.dumps(state, indent=2) + "\n")
 
-    def queue_row(self, identity):
-        return next((r for r in V.record_rows(self.root)
+    def row_tree(self, identity, tree=None):
+        """Where a row is read: `tree` when given (an adopted row before its
+        lane opens), the branch lane's worktree until that lane lands, else
+        the main checkout (docs/specs/branch-lanes.md item 5)."""
+        return Path(tree) if tree else V.row_tree(self.root, identity)
+
+    def queue_row(self, identity, tree=None):
+        return next((r for r in V.record_rows(self.row_tree(identity, tree))
                      if r["id"] == identity), {}) if identity else {}
 
     def spec_blob(self, row):
         if not row:
             return ""
+        tree = self.row_tree(row)
         path = self.queue_row(row).get("spec", "")
-        result = V.git(self.root, "rev-parse", f"HEAD:{path}", check=False)
+        result = V.git(tree, "rev-parse", f"HEAD:{path}", check=False)
         return result.stdout.decode().strip() if result.returncode == 0 else ""
 
     def escalate(self, row, lane, condition, decision, evidence, recipient="session"):
@@ -446,13 +453,16 @@ class Controller:
 
     def starting(self, lane, state):
         row = state["row"]
+        # An adopted row's lane opens from its investigation's worktree, whose
+        # branch holds the admission (docs/specs/branch-lanes.md item 4).
+        tree = state.get("tree")
         try:
             entry = next((r for r in self.registry() if r["lane"] == lane), None)
             if entry and entry.get("closed_at"):
                 state["state"] = "closed"
                 self.save(lane, state)
                 return
-            source = self.queue_row(row)
+            source = self.queue_row(row, None if entry else tree)
             origin = row_origin(source)
             # A legacy row admitted before rows carried a session starts with
             # no origin, its lane listed with none (item 6); a row naming a
@@ -470,10 +480,12 @@ class Controller:
                 # Written in the main checkout and left uncommitted there;
                 # open_lane.py commits it on the lane branch (item 4).
                 with V.queue_lock(self.root):
-                    text = V.contract_for(self.root, row, lane)
+                    text = V.contract_for(Path(tree) if tree else self.root, row, lane)
                     V.atomic_write(self.root / contract, text)
+                place = (["--worktree", tree, "--existing"] if tree
+                         else ["--worktree", self.root.parent / f"lane-{lane}"])
                 opened = self.call([sys.executable, self.root / "harness/farm/open_lane.py", lane,
-                                    "--worktree", self.root.parent / f"lane-{lane}",
+                                    *place,
                                     "--contract", contract, "--repo", self.root, "--independent-of",
                                     *[r["lane"] for r in self.registry() if not r.get("closed_at")]])
                 if opened.returncode:
@@ -673,7 +685,20 @@ class Controller:
         for line in problems:
             logging.error("local main was not fast-forwarded to GitHub's main: %s", line)
 
-    def pass_once(self, skip=()):
+    def adopted_row(self, adopted, unreachable):
+        """The row `investigate.py adopt` admitted on its investigation's
+        branch, when that branch holds it ready (docs/specs/branch-lanes.md
+        item 4); main still holds it as an idea row."""
+        if not adopted:
+            return None
+        tree = Path(adopted["worktree"])
+        row = next((r for r in V.ready_rows(tree) if r["id"] == adopted["row"]), None)
+        if row is None:
+            logging.warning("adopted row %s is not ready in %s", adopted["row"], tree)
+            return None
+        return row if session_matches(row, unreachable) else None
+
+    def pass_once(self, skip=(), adopted=None):
         self.follow_main()
         self.retry_leftovers()
         registry = {r["lane"]: r for r in self.registry()}
@@ -690,7 +715,7 @@ class Controller:
             elif state["state"] == "waiting" and self.slot_taken(state.get("row")):
                 continue
             elif state["state"] == "starting":
-                if session_matches(self.queue_row(state["row"]), unreachable):
+                if session_matches(self.queue_row(state["row"], state.get("tree")), unreachable):
                     self.starting(lane, state)
             elif state["state"] == "landing":
                 with lock(self.directory / f"{lane}.lock") as free:
@@ -707,6 +732,14 @@ class Controller:
         # New failure-group workers are paused until the records are sorted
         # by whether removing a mechanism removes the failure (d-ah-20261109-183525).
         seen = set()
+        row = self.adopted_row(adopted, unreachable)
+        if row is not None and not any(s.get("row") == row["id"] and s["state"] != "closed"
+                                       for _, s in self.files()):
+            seen.add(row["id"])
+            lane = self.lane_name(row, self.used_lanes())
+            state = dict(state="starting", row=row["id"], tree=str(Path(adopted["worktree"]).resolve()))
+            self.save(lane, state)
+            self.starting(lane, state)
         while True:
             row = next((r for r in V.ready_rows(self.root)
                         if r["id"] not in seen and session_matches(r, unreachable)), None)
@@ -765,7 +798,7 @@ class Controller:
                           "Replacement ended unfinished. Answer drop to drop this row too, "
                           "or 戻す to return it to normal.", evidence, recipient="owner")
 
-    def run(self, skip=()):
+    def run(self, skip=(), adopted=None):
         common = Path(V.git(self.root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.decode().strip())
         requests = common / "farm-controller.requests"
         # A shared flag loses the caller when a different session owns the
@@ -775,6 +808,8 @@ class Controller:
         request = {name: os.environ.get(name) for name in ("CLAUDE_CODE_SESSION_ID", "HERDR_ENV")}
         if skip:
             request["skip"] = list(skip)
+        if adopted:
+            request["adopted"] = adopted
         try:
             request['FARM_CONTROLLER_REQUEST'] = rpc(dict(op='controller_request',
                 ticket=os.environ.get('FARM_CONTROLLER_REQUEST')))['ticket']
@@ -792,13 +827,14 @@ class Controller:
                     request = json.loads(path.read_text())
                     path.unlink()
                     skipped = request.pop("skip", [])
+                    admitted = request.pop("adopted", None)
                     try:
                         with request_environment(request):
                             if os.environ.get("HERDR_ENV") != "1":
                                 self.escalate("", "", "not-in-herdr", "HERDR_ENV=1 is missing",
                                               dict(code="not_in_herdr", recovery="run controller.py run from a herdr pane"))
                             else:
-                                self.pass_once(skipped)
+                                self.pass_once(skipped, admitted)
                     except Exception as exc:
                         # A failed pass must still serve other queued callers.
                         logging.exception("controller pass failed")
@@ -1370,8 +1406,13 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("plan", "wait"):
         sub.add_parser(name)
-    sub.add_parser("run").add_argument("--skip", action="append", default=[], metavar="LANE",
-                                       help=argparse.SUPPRESS)
+    run = sub.add_parser("run")
+    run.add_argument("--skip", action="append", default=[], metavar="LANE",
+                     help=argparse.SUPPRESS)
+    # investigate.py adopt: the admitted row and the investigation's worktree
+    # its lane opens from (docs/specs/branch-lanes.md item 4).
+    run.add_argument("--adopted-row", help=argparse.SUPPRESS)
+    run.add_argument("--adopted-worktree", help=argparse.SUPPRESS)
     sub.add_parser("drive").add_argument("lane")
     answer = sub.add_parser("answer")
     answer.add_argument("--id", required=True)
@@ -1409,7 +1450,9 @@ def main(argv=None):
         elif args.command == "drive":
             controller.drive(args.lane)
         elif args.command == "run":
-            controller.run(args.skip)
+            adopted = (dict(row=args.adopted_row, worktree=args.adopted_worktree)
+                       if args.adopted_row and args.adopted_worktree else None)
+            controller.run(args.skip, adopted)
         else:
             getattr(controller, args.command)()
         return 0

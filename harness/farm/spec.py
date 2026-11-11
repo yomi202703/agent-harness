@@ -18,7 +18,9 @@ def enabled(repo):
 def binding(repo, contract, entry=None):
     if not enabled(repo):
         return None
-    rows, specs = V3.load(Path(repo))
+    # A branch lane's row and Spec are its branch's until it lands
+    # (docs/specs/branch-lanes.md item 5).
+    rows, specs = V3.load(V3.row_tree(Path(repo), contract.row_id))
     identity, path = contract.row_id, contract.spec
     historical = not identity and not path and entry is not None
     if historical:
@@ -44,16 +46,19 @@ def binding(repo, contract, entry=None):
     return row, specs[row["spec"]]
 
 
-def check_open(repo, contract):
+def check_open(repo, contract, tree=None):
+    """With `tree`, the existing worktree a branch lane opens in, whose branch
+    holds the row and its Spec (docs/specs/branch-lanes.md item 4)."""
+    tree = Path(tree or repo)
     if enabled(repo) and (not contract.row_id or not contract.spec):
         raise ValueError("new v3 lanes require row_id and spec in the generated contract")
-    bound = binding(repo, contract)
+    bound = binding(tree, contract)
     if bound is None:
         return
     row, _ = bound
-    if row not in V3.ready_rows(Path(repo)):
+    if row not in V3.ready_rows(tree):
         raise ValueError("row is not executable (state, dependencies, active lane or ownership)")
-    expected = tomllib.loads(V3.contract_for(Path(repo), row["id"], contract.lane))
+    expected = tomllib.loads(V3.contract_for(tree, row["id"], contract.lane))
     if (contract.owned_paths != expected["owned_paths"] or
             contract.forbidden_paths != expected["forbidden_paths"] or
             [(a.name, a.command) for a in contract.acceptance] !=
@@ -63,7 +68,8 @@ def check_open(repo, contract):
 
 def check_lane(repo, lane, contract, entry):
     if binding(repo, contract, entry) is not None:
-        V3.validate_lane(Path(repo), lane, *V3.load(Path(repo)))
+        tree = V3.row_tree(Path(repo), contract.row_id)
+        V3.validate_lane(tree, lane, *V3.load(tree))
 
 
 def preflight(repo, contract, entry, head, args, judged=None):
@@ -91,11 +97,12 @@ def preflight(repo, contract, entry, head, args, judged=None):
     if not args.outcome or not args.note or not args.note.strip():
         raise ValueError("v3 landing needs a controller --outcome and --note to reconcile")
     if args.outcome == "DONE":
+        tree = V3.row_tree(Path(repo), row["id"])
         # Known before the push, so refuse rather than publish an unrecordable DONE.
-        issues = V3.next_step_issues(Path(repo), row["id"], contract.owned_paths)
+        issues = V3.next_step_issues(tree, row["id"], contract.owned_paths)
         if issues:
             raise ValueError(f"DONE cannot finish next steps {[r['id'] for r in issues]}; land CONTINUE")
-        rows, _ = V3.load(Path(repo))
+        rows, _ = V3.load(tree)
         unmet = [d for d in row["depends_on"] if next(r for r in rows if r["id"] == d)["status"] != "done"]
         if unmet:
             raise ValueError(f"DONE needs finished dependencies: {unmet}")
