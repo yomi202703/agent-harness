@@ -487,7 +487,7 @@ class Removal:
 
     # investigations
 
-    def investigation_material(self, directory: Path):
+    def investigation_material(self, directory: Path, lanes=()):
         close_lane = _load("close_lane")
         config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
         clones = directory / BARE_CLONES
@@ -505,10 +505,13 @@ class Removal:
             status, spec = {}, None
         # An investigation never adopted keeps its own branch and worktree
         # (docs/specs/branch-lanes.md item 7); an adopted one's became its
-        # lane's, removed with the lane's material.
+        # lane's, which the lane's open record names, removed with the lane's
+        # material (item 4).
         if isinstance(status, dict) and isinstance(status.get("worktree"), str):
-            if not self.investigation_worktree(Path(os.path.expanduser(status["worktree"])),
-                                               status.get("branch")):
+            worktree = Path(os.path.expanduser(status["worktree"]))
+            adopted = any(os.path.realpath(os.path.expanduser(entry.get("worktree") or ""))
+                          == os.path.realpath(worktree) for entry in lanes if entry.get("worktree"))
+            if not adopted and not self.investigation_worktree(worktree, status.get("branch")):
                 return
         if isinstance(spec, str) and spec.startswith("docs/specs/"):
             path = self.main / spec
@@ -558,7 +561,7 @@ class Removal:
             if entry["lane"] in closed:
                 self.lane_material(entry)
         for directory in investigations:
-            self.investigation_material(directory)
+            self.investigation_material(directory, lanes)
         if self.removed and self.supervisor_ids:
             self.drop_supervisor_work()
         self.settle()
