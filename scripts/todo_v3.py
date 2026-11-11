@@ -2156,7 +2156,8 @@ def completed_investigation(root: Path, name: str | None):
     if not name:
         raise V3Error("a new Spec requires --investigation NAME")
     try:
-        status = json.loads((run_path(root, name) / "status.json").read_text(encoding="utf-8"))
+        # An investigation runs in the main checkout, whichever checkout admits it.
+        status = json.loads((run_path(records.main_checkout(root), name) / "status.json").read_text(encoding="utf-8"))
     except (OSError, ValueError, RuntimeError) as exc:
         raise V3Error(f"investigation {name!r} is unavailable: {exc}") from exc
     if not isinstance(status, dict) or status.get("state") != "completed":
@@ -2186,7 +2187,8 @@ def investigated_spec(root: Path, name: str) -> str:
     """The Spec the investigation recorded, else docs/specs/NAME.md."""
     from investigate import run_path
     try:
-        status = json.loads((run_path(root, name) / "status.json").read_text(encoding="utf-8"))
+        # An investigation runs in the main checkout, whichever checkout admits it.
+        status = json.loads((run_path(records.main_checkout(root), name) / "status.json").read_text(encoding="utf-8"))
     except (OSError, ValueError, RuntimeError):
         status = {}
     spec = status.get("spec") if isinstance(status, dict) else None
