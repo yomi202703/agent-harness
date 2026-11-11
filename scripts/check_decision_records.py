@@ -156,6 +156,118 @@ BODY_FIELD_RE = re.compile(r"^(?:-\s+)?([A-Za-z][A-Za-z0-9_-]*)\s*:")
 UNKNOWN = "UNKNOWN"
 SKIP_NAMES = frozenset({"README.md"})
 
+# Places a new decision may not cite (docs/specs/work-placement.md item 1).
+# A tool-prepared place was made by the operating system, Claude Code or this
+# harness's own code, not by the owner, so the owner does not know it and it
+# does not persist; a drafts place is `_dev/`, which the repository shape
+# calls drafts and whose gitignored part is removed when its row ends. A
+# decision about such a directory names it in words; the path is in the code
+# that makes or removes it. Records already on main are never judged.
+_PATH_END = r"[^\s`'\"()\[\]<>,;]*"
+_HOME_FORMS = r"(?:~|\$HOME|\$\{HOME\}|/Users/[^/\s`'\"]+|/home/[^/\s`'\"]+)"
+PLACE_PATTERNS = (
+    ("tool-prepared place", re.compile(
+        r"(?<![\w.~/$-])/(?:tmp|var|private)(?![\w.-])" + _PATH_END)),
+    ("tool-prepared place", re.compile(
+        r"(?<![\w.-])" + _HOME_FORMS + r"/\.local(?![\w-])" + _PATH_END)),
+    ("tool-prepared place", re.compile(
+        r"(?<![\w.-])" + _HOME_FORMS + r"/\.claude/projects(?![\w-])" + _PATH_END)),
+    ("tool-prepared place", re.compile(r"(?<![\w-])scratchpads?(?![\w-])", re.IGNORECASE)),
+    ("drafts place", re.compile(r"(?<![\w.-])_dev/" + _PATH_END)),
+)
+
+
+def cited_places(text: str) -> list[tuple[str, str]]:
+    """Each (kind, place as written) the text names, in order, once each."""
+    home = re.escape(str(Path.home()))
+    patterns = [*PLACE_PATTERNS,
+                ("tool-prepared place", re.compile(
+                    r"(?<![\w.-])" + home + r"/\.(?:local|claude/projects)(?![\w-])" + _PATH_END))]
+    found: list[tuple[int, str, str]] = []
+    for kind, pattern in patterns:
+        for match in pattern.finditer(text):
+            found.append((match.start(), kind, match.group(0).rstrip(".:")))
+    seen: set[str] = set()
+    result: list[tuple[str, str]] = []
+    for _, kind, place in sorted(found):
+        if place not in seen:
+            seen.add(place)
+            result.append((kind, place))
+    return result
+
+
+def place_message(kind: str, place: str) -> str:
+    """The error for one cited place: what it is and how to fix the record."""
+    return (f"cites {place!r}, a {kind}: put the content this decision draws "
+            "from that place into the decision itself instead of citing the "
+            "place (a decision about such a directory names it in words; the "
+            "path is in the code that makes or removes it)")
+
+
+def _git_out(cwd: Path, *args: str) -> str | None:
+    try:
+        done = subprocess.run(("git", "-C", str(cwd), *args),
+                              capture_output=True, text=True, check=False)
+    except OSError:
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def main_base(top: Path) -> str | None:
+    """The configured remote's main as fetched, or the local main where no
+    remote is configured; None when neither resolves."""
+    candidates = []
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import repo_policy
+        config = repo_policy.settings(top)
+    except Exception:
+        config = None
+    if config:
+        candidates.append(f"refs/remotes/{config['remote']}/{config['main_branch']}")
+    else:
+        candidates.append("refs/heads/main")
+    for ref in candidates:
+        if _git_out(top, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"):
+            return ref
+    return None
+
+
+def new_record_files(units_dir: Path, relations_dir: Path) -> list[Path] | None:
+    """Record files the checked tree holds and main does not, or None when no
+    main can be read (outside git, or no main ref)."""
+    existing = [d for d in (units_dir, relations_dir) if d.is_dir()]
+    if not existing:
+        return None
+    top_text = _git_out(existing[0], "rev-parse", "--show-toplevel")
+    if not top_text:
+        return None
+    top = Path(top_text.strip()).resolve()
+    base = main_base(top)
+    if base is None:
+        return None
+    fresh: list[Path] = []
+    for directory in existing:
+        try:
+            relative = directory.resolve().relative_to(top).as_posix()
+        except ValueError:
+            continue
+        listed = _git_out(top, "ls-tree", "--name-only", base, relative + "/")
+        if listed is None:
+            continue
+        on_main = {Path(line).name for line in listed.splitlines() if line.strip()}
+        fresh.extend(path for path in _iter_record_files(directory) if path.name not in on_main)
+    return fresh
+
+
+def _check_cited_places(paths: list[Path]) -> list[Issue]:
+    issues: list[Issue] = []
+    for path in paths:
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+            for kind, place in cited_places(line):
+                issues.append(Issue(path, place_message(kind, place), line=number))
+    return issues
+
 
 @dataclass(frozen=True)
 class Issue:
@@ -749,6 +861,12 @@ def validate_tree(
                         line=record.field_lines.get(endpoint),
                     )
                 )
+
+    # A record not yet on main may not cite a tool-prepared or drafts place
+    # (docs/specs/work-placement.md item 1); a record on main never fails.
+    fresh = new_record_files(units_dir, relations_dir)
+    if fresh:
+        issues.extend(_check_cited_places(fresh))
 
     # Index-reading gates. Both look at what is staged rather than at the
     # tree, and both are off under --no-staged-only.
