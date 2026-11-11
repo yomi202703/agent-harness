@@ -1,0 +1,5 @@
+{
+  "input": "5397d1e18af510b0ea04",
+  "answer": "Only forbidden paths refuse a lane's change. Owned paths stay in Specs and contracts but no longer limit edits at integration, in validate_lane, or in worker and reviewer briefs; lanes that touch the same file meet at the PR and landing.",
+  "closed_at": "2026-11-11T14:18:46.203532+09:00"
+}

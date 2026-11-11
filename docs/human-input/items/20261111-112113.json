@@ -1,0 +1,19 @@
+{
+  "id": "5397d1e18af510b0ea04",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261110-200840"
+  ],
+  "lane": "200840-1",
+  "decision": "needs-decision: [key=outside-owned-non-grill-inventory] The Spec creates skills/claude-ops (with scripts/script_ownership.json), but skills/herdr-ops/scripts/non_grill_inventory.py (an acceptance check, outside Owned paths, in herdr-ops which the Spec says is not changed) refuses any skill not in its SPEC_SKILLS tuple (\"unreviewed non-grill skills: claude-ops\"). May I add \"claude-ops\" to SPEC_SKILLS there (a one-line change plus a comment)? Without it the common acceptance check fails.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/200840-1/round-1.json"
+  },
+  "created_at": "2026-11-11T11:21:13.025814+09:00",
+  "origin_writer": true,
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude"
+}
