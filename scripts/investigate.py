@@ -510,13 +510,37 @@ def adopt(args, root):
         raise Refused("adopt must run inside a herdr pane (HERDR_ENV=1), as herdr-ops does")
     name = component(check_owner_words(args.transcript, [], command="adopt")[-1].split()[0])
     status = read_json(run_path(root, name) / "status.json")
+    spec = status["spec"]
+    content = (root / spec).read_bytes()
+    # Only the Spec the bare check read is adopted; an edit after it waits for
+    # the next bare check, which `idle` starts.
+    if hashlib.sha256(content).hexdigest() != (status.get("bare") or {}).get("spec_sha256"):
+        raise Refused(f"{spec} differs from the Spec the bare check read; run "
+                      f"`investigate.py idle --name {name}` and adopt after it completes")
+    # The investigation lives in the main checkout; the admission is committed
+    # on the session's own branch, in the worktree given, since local main
+    # moves only by a fast-forward to the remote's main.
+    target = args.worktree.resolve() if args.worktree else root
+    if records.main_checkout(target).resolve() != root.resolve():
+        raise Refused(f"--worktree {target} is not a worktree of {root}")
+    copy = target / spec
+    copied = target != root and not copy.exists()
+    if target != root:
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        copy.write_bytes(content)
     idea_row = ["--row", status["idea_row"]] if status.get("idea_row") else []
-    result = subprocess.run([sys.executable, str(ROOT / "scripts/todo_v3.py"), "admit",
+    result = subprocess.run([sys.executable, str(ROOT / "scripts/todo_v3.py"), "admit", "--root", str(target),
                              "--investigation", name, "--transcript", str(args.transcript), *idea_row],
-                            cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                            cwd=target, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     if result.returncode:
+        if copied:
+            copy.unlink(missing_ok=True)
         raise Refused(f"todo_v3.py admit exited {result.returncode}: "
                       f"{(result.stdout + result.stderr).strip()[-500:]}")
+    if target != root and (root / spec).read_bytes() == content:
+        # The branch now carries the Spec; an untracked copy left at the same
+        # path would stop local main's fast-forward once that branch lands.
+        (root / spec).unlink()
     row = json.loads(result.stdout.strip().splitlines()[-1])
     ledger = status.get("herdr", {}).get("ledger")
     closed = herdr_call("cleanup.py", ["--created-file", ledger], root)["closed"] if ledger else []
@@ -532,6 +556,7 @@ def main(argv=None):
     p.add_argument("--idea-row", metavar="ID", required=True)
     p = subs.add_parser("adopt", add_help=False)
     p.add_argument("--transcript", type=Path, required=True)
+    p.add_argument("--worktree", type=Path)
     for mode in ("idle", "bare"):
         p = subs.add_parser(mode, add_help=False)
         p.add_argument("--name", required=True)
