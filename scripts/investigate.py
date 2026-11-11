@@ -542,9 +542,13 @@ def adopt(args, root):
         # path would stop local main's fast-forward once that branch lands.
         (root / spec).unlink()
     row = json.loads(result.stdout.strip().splitlines()[-1])
+    # The admission follows the owner's own /adopt, so its records PR lands
+    # without the owner's merge (scripts/land_records.py).
+    import land_records
+    landed = land_records.land_quietly(target)
     ledger = status.get("herdr", {}).get("ledger")
     closed = herdr_call("cleanup.py", ["--created-file", ledger], root)["closed"] if ledger else []
-    return {"name": name, "row": row, "closed": closed}
+    return {"name": name, "row": row, "landed": landed, "closed": closed}
 
 
 def main(argv=None):

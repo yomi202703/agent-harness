@@ -1,9 +1,9 @@
 {
   "skill": "adopt",
   "status": "reviewed-clear",
-  "reviewed_sha256": "c148eaf5b2c31d0e3cb41780505511efdd7e290f9171f62cca1206dac5e80a3d",
+  "reviewed_sha256": "1d9b1f99b9e502c2c6cdc80261ec072be9413e05295003771d3c71916ae5da0a",
   "caller_choices": [
-    "| When to use | After the owner types `/adopt NAME`, run `HERDR_ENV=1 python3 AGENT_HARNESS/scripts/investigate.py adopt --transcript PATH --worktree WORKTREE` from the investigated repository's main checkout, AGENT_HARNESS being the agent-harness checkout and WORKTREE a worktree of that repository on the session's own branch (create one with `git worktree add` from the remote's main when the session has none); it admits that investigation's bare-checked Spec as a TODO row, committed on that branch, and closes its agent's tab. Report the row id it prints. |",
+    "| When to use | After the owner types `/adopt NAME`, run `HERDR_ENV=1 python3 AGENT_HARNESS/scripts/investigate.py adopt --transcript PATH --worktree WORKTREE` from the investigated repository's main checkout, AGENT_HARNESS being the agent-harness checkout and WORKTREE a worktree of that repository on the session's own branch (create one with `git worktree add` from the remote's main when the session has none); it admits that investigation's bare-checked Spec as a TODO row, committed on that branch, lands that branch's records PR without the owner's merge when the branch holds records only, and closes its agent's tab; `/adopt NAME yolo` makes the row yolo, whose lane PR the farm merges once ready. Report the row id and the landing it prints. |",
     "| Owner authority | Only the owner adopts a Spec; never initiate admission on the session's judgment. |"
   ],
   "remaining_rules": []

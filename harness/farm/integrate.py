@@ -1255,6 +1255,13 @@ def committed_closed(repo, rev):
     return out
 
 
+def yolo_row(repo, lane):
+    """True when the lane's row is a yolo row on main."""
+    registry = _load('registry')
+    row_id = registry.find(registry.registry_path(repo), lane).row_id
+    return any(r['id'] == row_id and r.get('yolo') is True for r in _records().current_rows(repo))
+
+
 def finish_merged(repo, lane, args):
     """Finish a lane whose PR the owner merged on GitHub: fast-forward local
     main to GitHub's main and remove the lane, committing nothing."""
@@ -1265,6 +1272,12 @@ def finish_merged(repo, lane, args):
         pr = pr_read(repo, config, number)
         # The PR head must be the record commit this farm pushed.
         pr_identity(pr, config, lane, journal.get('pr_head', journal.get('head')), number)
+        if not pr.get('merged') and yolo_row(repo, lane):
+            # A yolo row's lane needs no owner merge (todo_v3 YOLO_WORD): the
+            # farm merges the PR at the head it published and judged.
+            gh_json(repo, 'api', '--method', 'PUT', f"repos/{config['repository']}/pulls/{number}/merge",
+                    '-f', 'merge_method=merge', '-f', f"sha={pr['head']['sha']}")
+            pr = pr_read(repo, config, number)
         if not pr.get('merged'):
             print(f'integrate: PR #{number} for {lane} is not merged; the owner merges it on GitHub',
                   file=sys.stderr)
