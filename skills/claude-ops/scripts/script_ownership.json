@@ -1,0 +1,11 @@
+{
+  "skill": "claude-ops",
+  "status": "reviewed-clear",
+  "reviewed_sha256": "410c7954da80cafdd7e09cde5329fa819acf64db8ffbd914c924213f61084df5",
+  "caller_choices": [
+    "Choose the prompt, putting into it everything the model must read, and an output schema when a program consumes the answer.",
+    "Choose a model other than the CLI default only when the task needs it; choose process ownership with prompt_argv() and judge().",
+    "Judge the answer against task completion; a returned answer alone cannot establish task success."
+  ],
+  "remaining_rules": []
+}

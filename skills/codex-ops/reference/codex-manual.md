@@ -17,12 +17,13 @@ The measurement ledger behind `../scripts/client.py`, for whoever changes the cl
 | 9 | Plan limits |
 | 10 | Resume and compaction |
 | 11 | Workers in a herdr pane |
+| 12 | The current design of 0.167.0, and the prompt-only call |
 
 ## 1. Versions
 
-- codex-cli 0.163.0, Homebrew cask, on darwin arm64. `client.TESTED_VERSION` is `"0.163.0"` (moved from 0.159.3 on 2026-10-16), and `check_version()` refuses any other build not admitted, patch included. On 2026-10-16 `remeasure.py` passed 19 of 19 local checks after the context-window fact moved to 500000 (§ compaction), and `--live` then `--live --admit` passed 47 of 47 on 0.163.0 (measured). Before that, `remeasure.py --live` passed 38 of 38 on 0.159.3 on 2026-10-03, and 39 of 39 after `TOOL_ARGS` on 2026-10-05 (measured). Facts below dated 2026-09-30 were measured on 0.159.0; the suite re-confirmed each one it covers.
-- Builds beyond `TESTED_VERSION` are admitted by `remeasure.py --live --admit`, which records a full pass in `~/.local/state/codex-ops/admitted.json` (`CODEX_OPS_STATE` overrides); `check_version()` accepts either. `update_codex()` runs `brew outdated --cask codex`, then `brew upgrade --cask codex` when a build is pending, then the admitting suite for any installed build not yet admitted, under a lock file; a failed suite leaves the new build refused (d-ah-20261005-002700).
-- On 2026-10-08 the installed Homebrew build was 0.161.0, already admitted with 40 checks. `remeasure.py --live --json` passed 40/40 again, then 46/46 after adding the read-only network measurements below. `TESTED_VERSION` remains 0.159.3; the installed build passes the existing admission route (local and measured).
+- No build is refused for its version (docs/specs/ops-clients.md, 2026-11-10). `client.MEASURED_VERSION` is `"0.167.0"`, the build §12 was measured on; it is a record, not a gate. `check_version()` returns the version of the binary, or fails `binary` when it cannot run it. A call whose result is not the shape this manual records is that call's `protocol` failure, and its ERROR line names the build found and `MEASURED_VERSION`. The `version` failure kind, `TESTED_VERSION`, `admitted.json` and `remeasure.py --admit` are gone. `update_codex()` runs `brew outdated --cask codex`, then `brew upgrade --cask codex` when a build is pending, under a lock file, and returns `{"before", "after", "upgraded"}`; its failures are `update` and, from `probe_version()`, `binary`. `remeasure.py` stays the way to re-measure this manual: on 2026-11-11 its local checks passed 20 of 20 on 0.167.0 (local); `--live` was not run, the plan allowance being spent (§9).
+- History: codex-cli 0.163.0, Homebrew cask, on darwin arm64, was `TESTED_VERSION` from 2026-10-16 (moved from 0.159.3). On 2026-10-16 `remeasure.py` passed 19 of 19 local checks after the context-window fact moved to 500000 (§ compaction), and `--live` then `--live --admit` passed 47 of 47 on 0.163.0 (measured). Before that, `remeasure.py --live` passed 38 of 38 on 0.159.3 on 2026-10-03, and 39 of 39 after `TOOL_ARGS` on 2026-10-05 (measured). Facts below dated 2026-09-30 were measured on 0.159.0; the suite re-confirmed each one it covers. Builds were then admitted by `remeasure.py --live --admit` into `~/.local/state/codex-ops/admitted.json` (d-ah-20261005-002700), which the client no longer reads.
+- On 2026-10-08 the installed Homebrew build was 0.161.0, already admitted with 40 checks. `remeasure.py --live --json` passed 40/40 again, then 46/46 after adding the read-only network measurements below. `TESTED_VERSION` then remained 0.159.3; the installed build passed the admission route of that time (local and measured).
 - Another codex build on the machine (0.158.0) shares `~/.codex/` (local, 2026-09-30: it rewrote `models_cache.json`).
 - Changes from 0.156 to 0.159 that matter here (docs). 0.156 added `/usage`. 0.157 added GPT-6 Sol and Luna. 0.158 extended `.git` protection to every writable root. 0.159 protects `.aws`. None of these changed an `exec` flag this repo uses.
 
@@ -84,7 +85,7 @@ Measured on `gpt-6.1-sol` with a prompt asking for one subagent:
 | the same on `exec resume` of a thread started as `v2` | no agent tool listed; turn context `disabled` (2026-09-30) |
 | the same through `tui_args` in a herdr pane | rollout `disabled` (2026-09-30, §11) |
 
-`--json` shows a `collab_tool_call` item for `wait` but never one for `spawn_agent`. The rollout is the only evidence of a spawn. `agents.enabled` is a supported config key. What can still break the route is a codex release that changes its meaning, and `check_version()` refuses any version other than 0.159.x until it is re-measured (d-ah-20260930-134221, superseding d-ah-20260930-042117, which used a rewritten catalogue).
+`--json` shows a `collab_tool_call` item for `wait` but never one for `spawn_agent`. The rollout is the only evidence of a spawn. `agents.enabled` is a supported config key. What can still break the route is a codex release that changes its meaning; no build is refused for its version (§1), so `remeasure.py` re-measures it on a new build (d-ah-20260930-134221, superseding d-ah-20260930-042117, which used a rewritten catalogue).
 
 ## 6. Sandbox and approvals
 
@@ -183,6 +184,7 @@ The owner's plan is ChatGPT Pro $100, a usage level of 5x Plus in Codex (docs, O
 - Local, cloud and interactive use, and ChatGPT Work, draw on one allowance. `codex exec` counts the same as interactive use.
 - Models are the same as on Plus. Only Astra Ultrafast is reserved for the $500 tier. No effort restriction by tier is documented.
 - When exhausted, the current turn finishes, then: "You've hit your usage limit. Visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at <time>." There is no automatic fallback to an API key.
+- Measured 2026-11-10 and again 2026-11-11 on codex-cli 0.167.0: `exec --json` wrote the message as an `error` event and then a `turn.failed` event, exit 1, with a typographic apostrophe and a different URL from the docs: `{"type":"error","message":"You’ve hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits or try again at Nov 13th, 2026 7:04 PM."}` and `{"type":"turn.failed","error":{"message":"<the same>"}}`. `outcome()` reads the phrase `hit your usage limit` in those failing events and raises `usage-limit`; the prompt-only call reports it the same way (§12).
 - `/status` and `/usage` in the TUI show the remaining allowance.
 - A secondary report of a 2026-09-29 plan change (Pro $200 cut from 20x to 10x, a new $500 tier at 25x) is unverified for the $100 tier. This repo tracks no allowance.
 
@@ -211,3 +213,41 @@ No `blocked` and no trust prompt in the repo cwd. `leftover_tabs` was `[]`. Each
 2026-09-30, codex-cli 0.159.0, argv from `tui_args` (the pin, depth 0, the bypass), `smoke_live.py --kind codex --model gpt-6.1-sol --runs 1` (measured, twice). The first run used the catalogue route and the second `DEPTH0_ARGS`. Both passed spawn, deliver, report and cleanup, with deliver waits of 0.84 s and 0.53 s and report waits of 9.3 s and 14.4 s. The second TUI rollout (`originator: codex-tui`) records `gpt-6.1-sol`, `medium`, `multi_agent_version: disabled`, sandbox `danger-full-access` and approval `never`. So the TUI honours `agents.enabled` as `exec` does.
 
 2026-10-03, codex-cli 0.159.3 with 0.160.0 pending in Homebrew (measured, herdr 0.9.0, n=1): the TUI opened on "Update available!" with "Update now (runs `brew upgrade --cask codex`)" selected, before any prompt. herdr-ops' `deliver.py` sent the brief with Enter, which picked it: codex exited into `brew upgrade` and the brief text was typed into the pane's shell (`deliver.py` ended `agent_prompt_stalled`, `wait_report.py` `protocol_violation`; `cleanup.py` closed the tab mid-download and the installed build was unchanged). The binary carries the key `check_for_update_on_startup`; `tui_args` now passes `UPDATE_ARGS` (`-c check_for_update_on_startup=false`), and herdr-ops' `spawn.py` calls `update_codex()` before the pane starts.
+
+## 12. The current design of 0.167.0, and the prompt-only call
+
+Measured on codex-cli 0.167.0 (Homebrew cask, `/opt/homebrew/bin/codex`) on 2026-11-10 and 2026-11-11. Where a line says `help` or `docs`, it was read, not run.
+
+### The headless call
+
+- `codex exec [OPTIONS] [PROMPT]`, and `codex exec resume|fork|review` (help). A prompt of `-`, or none, is read from stdin; a piped stdin beside a prompt is appended as a `<stdin>` block (help). The client sends the prompt on stdin with `-`.
+- Flags the client uses (help): `-c key=value`, `--enable/--disable <FEATURE>`, `-m`, `-p <name>` ("Layer $CODEX_HOME/<name>.config.toml on top of the base user config"), `-s` (`read-only`, `workspace-write`, `danger-full-access`), `--dangerously-bypass-approvals-and-sandbox`, `-C`, `--skip-git-repo-check`, `--output-schema <FILE>`, `--json`, `-o <FILE>`. Also present and unused: `--ephemeral`, `--ignore-user-config`, `--ignore-rules`, `--strict-config`, `--add-dir`, `--worktree`, `--approve-for-me`, `--dangerously-bypass-hook-trust` (help).
+- Features on 0.167.0 (`codex features list`, local): `shell_tool`, `view_image`, `plugins`, `apps` and `multi_agent` stable and on; `multi_agent_v2` stable and off; `web_search_cached` and `web_search_request` deprecated.
+
+### What a run loads, and how each is turned off
+
+- `$CODEX_HOME/config.toml` (default `~/.codex`), the global `AGENTS.md` in `CODEX_HOME`, project `AGENTS.md` from the repository root down to the cwd, hooks, rules, MCP servers, `~/.agents/skills` and plugins (docs, §7). A `CODEX_HOME` holding none of these loads none of them; a `HOME` of the call's own hides `~/.agents/skills`; a working directory outside any repository has no project `AGENTS.md`. `--disable plugins --disable apps` (`TOOL_ARGS`) removes plugin and app tools. No background server is started by `exec` (none listed in help; `codex app-server` is a separate command).
+- Tools: `--disable shell_tool` removes the command tool (`NO_SHELL_ARGS`, §6); `-c web_search="disabled"` removes web search, which defaults to `"cached"` and keeps the tool (config reference, docs); `--disable view_image` removes the tool that opens a local image by path, on by default (`features.view_image`, docs). The MCP-resource tools stay listed with no server configured (§7). `apply_patch` stays.
+- Filesystem and network: an `ISOLATED` profile (§6) denies `:root` and `:slash_tmp`, reads `:minimal` and the binary's prefixes, writes only the paths named. Measured 2026-11-11 with `codex sandbox -p codex_ops_prompt_only -P codex_ops_prompt_only -C <work>` under the prompt-only call's homes (local, no model call): `ls $HOME` and `ls /tmp` "Operation not permitted", a write in the working directory landed, a write to `/private/tmp` "Operation not permitted", `curl https://example.com` "Could not resolve host". `cat /etc/hosts` succeeded: `:minimal` keeps system files readable to a command, and the prompt-only call has no command tool. On 0.167.0 `codex sandbox -P <name>` alone failed with "default_permissions requires a `[permissions]` table": the profile file is loaded only with `-p <name>` too.
+
+### Sign-in
+
+- `codex login status` "Logged in using ChatGPT", no API key (local). A `CODEX_HOME` holding only a link `auth.json -> ~/.codex/auth.json`, with an empty `HOME`, was signed in: it answered with the usage-limit message, not "Not logged in" (measured 2026-11-10, and through `prompt_only()` on 2026-11-11). codex refreshes the login and writes `auth.json` back when its `last_refresh` is about 8 days old (docs); in the call's home that write replaces the link with a file.
+- Not signed in: "Not logged in", or since 0.164.0 a `turn.failed` with "unexpected status 401 Unauthorized: Missing bearer or basic authentication in header" (§7); both are `auth`.
+
+### Output, and an answer of a schema
+
+- `--json` writes JSONL events (§2); the answer is the `-o` file. `--output-schema` sends the schema with `strict: true`, so `strict_schema()` closes every object and makes an optional property nullable (§4): a caller reads `null` as absent.
+
+### Failure messages the client tells apart
+
+- `usage-limit`: "You’ve hit your usage limit. ..." as `error` and `turn.failed` events (§9, measured 2026-11-10 and 2026-11-11).
+- `auth`: "Not logged in" or "401 Unauthorized" (§7).
+- `schema-refused`: `invalid_json_schema` (§4).
+
+### The prompt-only call (`client.prompt_only()`)
+
+`prompt_only(prompt, schema=None)` owns the process. It makes one temporary root holding `home/` (the run's `HOME`), `codex-home/` (its `CODEX_HOME`: a link to the owner's `auth.json` and the profile file `codex_ops_prompt_only.config.toml` that `isolated_profile()` writes, writable only for `work/`), and `work/`, the empty working directory. The argv is `exec_argv(access=ISOLATED, profile=...)` (the model and effort pins, depth 0, `TOOL_ARGS`, `--skip-git-repo-check`, `--json`, `-o`, `--output-schema` with a schema) plus `PROMPT_ONLY_ARGS` (`--disable shell_tool -c web_search="disabled" --disable view_image`). When the call ends, whatever its outcome, a `codex-home/auth.json` that is no longer the link replaces the owner's `~/.codex/auth.json` atomically, then the root is removed, which removes the link and the run's rollout but not the owner's file. With a schema it returns the parsed answer, without one the answer text.
+
+Measured 2026-11-11 through `prompt_only()` with a schema holding one required and one optional property: exit 1, the usage-limit events above, `ERROR: usage-limit: You’ve hit your usage limit. ... try again at Nov 13th, 2026 7:04 PM.`; no `codex-ops-prompt-*` directory was left and `~/.codex/auth.json` was unchanged (same size and mtime). An answer of the schema has not yet been measured on 0.167.0: the allowance was spent on both days.
+

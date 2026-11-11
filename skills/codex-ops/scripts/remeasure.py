@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Admission suite for a codex release: measure what client.py relies on.
+"""Re-measure a codex release: measure what client.py relies on.
 
-Run it before moving client.TESTED_VERSION; with `--live --admit` a full pass
-records the build in client.state_dir()/admitted.json, which admits it without
-a commit (client.update_codex() runs exactly that after a brew upgrade). Every check is one fact the
+Run it to re-measure ../reference/codex-manual.md on a new build before
+moving client.MEASURED_VERSION. It admits nothing: the client refuses no
+build for its version (docs/specs/ops-clients.md). Every check is one fact the
 client builds on; a failing check names the fact and the client code that
 depends on it. Local checks cost nothing; `--live` adds runs that spend the
 owner's plan allowance (live turns at the pinned effort, plus two schema
@@ -19,7 +19,6 @@ check passed, 1 otherwise. Facts and their dates go to
 import argparse
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -344,28 +343,16 @@ def live_checks(bin, work):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="Admission suite for a codex release")
+    ap = argparse.ArgumentParser(description="Re-measure what client.py relies on, on a codex release")
     ap.add_argument("--live", action="store_true", help="also run checks that spend plan allowance")
     ap.add_argument("--bin", default="codex")
     ap.add_argument("--json", action="store_true", help="print the report as JSON at the end")
-    ap.add_argument("--admit", action="store_true",
-                    help="with --live: record the build as admitted when every check passed")
     args = ap.parse_args(argv)
-    if args.admit and not args.live:
-        ap.error("--admit needs --live: a build is admitted only on the full suite")
-    # This suite exists to admit a build the client would refuse, so the
-    # client's own version gate is off for its calls.
-    cx.check_version = lambda bin="codex", **_: None
     local_checks(args.bin)
     if args.live:
         with tempfile.TemporaryDirectory() as work:
             live_checks(args.bin, Path(work))
     failed = [r for r in RESULTS if not r["ok"]]
-    if args.admit and not failed:
-        version = cx.probe_version(shutil.which(args.bin) or args.bin)
-        cx.admit(version, {"date": time.strftime("%Y-%m-%d"), "checks": len(RESULTS),
-                           "bin": os.path.realpath(shutil.which(args.bin) or args.bin)})
-        print(f"admitted codex {version}")
     if args.json:
         print(json.dumps(RESULTS, ensure_ascii=False, indent=1))
     print(f"{len(RESULTS) - len(failed)}/{len(RESULTS)} checks passed")

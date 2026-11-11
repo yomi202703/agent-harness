@@ -313,3 +313,11 @@ is built on what its section records.
 - `tests/test_harnessctl.py`
 - `tests/test_skill_lifecycle.py`
 
+
+## Execution notes
+
+- 2026-11-11, lane 200840-1. Each client offers `prompt_only(prompt, schema=None, ...)`. Live on this machine: claude-ops 2.1.322 returned `structured_output` of the schema (only tool `StructuredOutput`, about 2.8K tokens of context); opencode-ops 2.2.6 returned the bare object with every required property from both free models; codex-ops 0.167.0 ended in `usage-limit` ("You’ve hit your usage limit. ... try again at Nov 13th, 2026 7:04 PM."), as the allowance is spent. No call left a temporary directory; `~/.codex/auth.json` was unchanged.
+- opencode 2.2.6 takes the run's directory from `PWD`, not the process cwd. Without setting `PWD`, a prompt-only call's `glob` listed the caller's checkout. Both `run_command()` and `prompt_only()` now set `PWD`. `prompt_only()` also sets `TMPDIR` to a directory of its own, because the system text approves `<TMPDIR>/opencode` for external access (opencode manual §2, §5).
+- The prompt-only rule list adds a deny for `opencode_*` to the denies the Scope names. Without it, the model had `opencode_session_move` ("Move a session to another directory") and other OpenCode tools. `opencode_worktree_remove` stays listed even when denied by name. It removes only a worktree of the call's own project, and that project has none (opencode manual §8).
+- `run_command()` now returns `(argv, env)`. opencode 2.2.6 dropped `--dir`, so the process must start in `cwd` with that env.
+- claude-ops: the only recorded failure message is the auth message, "Not logged in · Please run /login". No spent-allowance message has been measured, so `USAGE_LIMIT_MESSAGES` is empty.

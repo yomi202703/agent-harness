@@ -8,17 +8,21 @@ registry.toml, which `skillctl validate` checks.
 
 A caller chooses only what the run means: the prompt, the access level, the
 working directory, a fresh thread or a resume, and an optional schema. The
-rest is decided here and cannot be overridden from a call: the binary's
-version, the model and effort, depth 0, the auth home, stdin, the strict
-schema, the argv, how the stream is read and what counts as a failure.
+rest is decided here and cannot be overridden from a call: the model and
+effort, depth 0, the auth home, stdin, the strict schema, the argv, how the
+stream is read and what counts as a failure. No build is refused for its
+version; the manual records the build its facts were measured on, and a run
+whose result is not that shape is a `protocol` failure naming the build.
 
+    prompt_only()               a prompt-only call: the model reaches nothing
+                                outside the prompt; returns the answer
     run_exec()                  runs codex exec and returns a Run, or raises
     exec_argv() + outcome()     the same, for a caller that owns the process
     isolated_profile()          the permissions profile that closes reads too;
                                 exec_argv(access=ISOLATED, profile=) selects it
     tui_args()                  argv after `codex` for a herdr pane worker
     find_thread(), queue_argv() find a pane worker's thread and queue to it
-    update_codex()              bring a Homebrew codex up to date and admit it
+    update_codex()              bring a Homebrew codex up to date
 
 Access modes (the allowed values are in ACCESS): READ_ONLY disables network;
 READ_ONLY_NETWORK permits outbound network and live native web search with
@@ -33,7 +37,7 @@ Under any sandbox, a path outside cwd fails quietly, so a caller keeps the
 run's inputs and outputs inside cwd.
 
 queue_argv_unchecked() and usage_argv_unchecked() are the only builders that
-do not check the version; the Supervisor judges their observed results.
+do not probe the binary; the Supervisor judges their observed results.
 
 Every refusal and failure is a CodexOpsError whose report() is an ERROR line
 and a NEXT line. Measured facts and their dates are in
@@ -105,12 +109,11 @@ PROFILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 # permitted", measured 2026-10-06 on 0.160.1).
 MINIMAL_READ = ":minimal"
 
-# The exact build every fact in ../reference/codex-manual.md was measured on.
-# Move it only after `remeasure.py --live` passes on the new build. A build
-# that passed `remeasure.py --live --admit` since is admitted too, through
-# admitted.json in state_dir() (d-ah-20261005-002700): codex releases too often
-# for every one to be a commit.
-TESTED_VERSION = "0.163.0"  # remeasure.py --live --admit 47/47, 2026-10-16
+# The build the manual's newest facts were measured on (manual §1). It is a
+# record, not a gate: check_version() refuses no build for its version, and a
+# result that is not the recorded shape is a `protocol` failure naming the
+# build found (docs/specs/ops-clients.md).
+MEASURED_VERSION = "0.167.0"
 
 # The TUI offers "Update now (runs `brew upgrade --cask codex`)" as its
 # default first screen, and the first Enter a herdr prompt sends picks it:
@@ -120,7 +123,6 @@ TESTED_VERSION = "0.163.0"  # remeasure.py --live --admit 47/47, 2026-10-16
 UPDATE_ARGS = ("-c", "check_for_update_on_startup=false")
 CASK = "codex"
 UPDATE_TIMEOUT = 1800
-ADMIT_TIMEOUT = 3600
 
 # Depth 0 (d-ah-20260930-134221). `agents.enabled=false` wins over the
 # catalogue's per-model multi_agent_version and over a resumed thread's, but
@@ -173,11 +175,9 @@ TIMEOUT = 1800
 
 # What each failure kind means for the caller's next move.
 NEXT = {
-    "version": "run scripts/remeasure.py --live --admit against that binary; it is "
-               "admitted only when every check passes, or pass the tested binary as bin",
     "update": "brew could not upgrade codex; the message carries its output. "
               "The installed build is unchanged",
-    "binary": "install codex or pass the path of the tested binary as bin",
+    "binary": "install codex or pass the path of a working codex binary as bin",
     "argument": "fix the call as the ERROR line says; the client does not guess",
     "schema": "express that part of the schema without the named keyword "
               "(anyOf, or a flatter object); Structured Outputs refuses it",
@@ -190,8 +190,9 @@ NEXT = {
     "turn-failed": "the model's turn failed with the message shown; rerun once, "
                    "and report it if it repeats",
     "exit": "codex exited before a turn completed; the stderr tail says why",
-    "protocol": "keep stdout and stderr; the stream is not what the tested "
-                "codex writes, so run scripts/remeasure.py --live",
+    "protocol": "keep stdout and stderr; the stream is not what the manual "
+                "records for the build it was measured on, so run "
+                "scripts/remeasure.py --live against the build the ERROR line names",
     "payload": "the turn completed but wrote no usable answer file; keep "
                "stdout and run scripts/remeasure.py --live",
     "thread": "more than one rollout holds that first prompt; make the prompt "
@@ -308,55 +309,28 @@ _VERSIONS = {}
 
 
 def state_dir():
-    """Where admitted builds are recorded: $CODEX_OPS_STATE, else ~/.local/state/codex-ops."""
+    """Where update_codex() keeps its lock: $CODEX_OPS_STATE, else ~/.local/state/codex-ops."""
     env = os.environ.get("CODEX_OPS_STATE")
     return Path(env) if env else Path.home() / ".local" / "state" / "codex-ops"
 
 
-def admitted():
-    """{version: record} for every build remeasure.py --live --admit passed."""
-    try:
-        data = json.loads((state_dir() / "admitted.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def admit(version, record):
-    """Record version as admitted. Only remeasure.py calls this, after a full live pass."""
-    data = admitted()
-    data[version] = record
-    path = state_dir() / "admitted.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(data, indent=1, sort_keys=True) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
-
-
-def is_admitted(version):
-    return version == TESTED_VERSION or version in admitted()
-
-
 def check_version(bin="codex", env=None, timeout=30):
-    """The version string of bin, or CodexOpsError unless it is admitted.
+    """The version string of bin, or CodexOpsError("binary") when it cannot run.
 
-    Admitted is TESTED_VERSION or a build in admitted.json. Cached per
-    resolved file and its mtime, so a binary replaced under the same name is
-    probed again. Every builder here calls it.
+    No build is refused for its version (docs/specs/ops-clients.md): the
+    manual records the build its facts were measured on (MEASURED_VERSION),
+    and a result that is not that shape is the call's `protocol` failure.
+    Cached per resolved file and its mtime, so a binary replaced under the
+    same name is probed again. Every builder here calls it.
     """
     path = shutil.which(bin) or bin
     try:
         key = (os.path.realpath(path), os.stat(path).st_mtime_ns)
     except OSError as exc:
         raise CodexOpsError("binary", f"{bin}: {exc}") from exc
-    if key in _VERSIONS:
-        return _VERSIONS[key]
-    version = probe_version(path, env=env, timeout=timeout)
-    if not is_admitted(version):
-        raise CodexOpsError("version", f"found codex {version} at {path}; "
-                            f"tested {TESTED_VERSION}, admitted {sorted(admitted()) or 'none'}")
-    _VERSIONS[key] = version
-    return version
+    if key not in _VERSIONS:
+        _VERSIONS[key] = probe_version(path, env=env, timeout=timeout)
+    return _VERSIONS[key]
 
 
 def probe_version(path, env=None, timeout=30):
@@ -391,15 +365,13 @@ def brew_cask_binary(bin="codex"):
 
 
 def update_codex(bin="codex", command=_command):
-    """Upgrade a Homebrew codex when brew has a newer build, and admit it.
+    """Upgrade a Homebrew codex when brew has a newer build.
 
-    Admitting is `remeasure.py --live --admit`, which spends plan allowance
-    (the owner allowed it per update, 2026-10-05). It also runs for an
-    installed build that is neither tested nor admitted, so an upgrade made
-    by hand is admitted the same way. Returns {"before", "after", "upgraded",
-    "admitted"} or {"skipped": why}; raises CodexOpsError("update") when brew
-    fails and ("version") when the suite fails, which leaves the new build
-    refused by check_version. One update at a time, under a lock file.
+    Returns {"before", "after", "upgraded"} or {"skipped": why}; raises
+    CodexOpsError("update") when brew fails and ("binary") when
+    probe_version() cannot run the binary. It neither re-measures nor records
+    the build: no build is refused for its version, and remeasure.py stays
+    the way to re-measure the manual. One update at a time, under a lock file.
     """
     if not brew_cask_binary(bin):
         return {"skipped": f"{bin} is not Homebrew's {CASK} cask"}
@@ -424,17 +396,7 @@ def update_codex(bin="codex", command=_command):
                                     f"{(out + err).strip()[-500:]}")
             upgraded = True
         after = probe_version(shutil.which(bin))
-        newly = False
-        if not is_admitted(after):
-            suite = os.path.join(os.path.dirname(os.path.realpath(__file__)), "remeasure.py")
-            code, out, err = command([sys.executable, suite, "--live", "--admit", "--bin", bin],
-                                     ADMIT_TIMEOUT)
-            if code != 0 or not is_admitted(after):
-                failed = [l for l in out.splitlines() if l.startswith("FAIL")]
-                raise CodexOpsError("version", f"codex {after} is installed but remeasure.py "
-                                    f"--live failed: {failed or (out + err).strip()[-300:]}")
-            newly = True
-        return {"before": before, "after": after, "upgraded": upgraded, "admitted": newly}
+        return {"before": before, "after": after, "upgraded": upgraded}
 
 
 def _pins(effort=EFFORT):
@@ -630,7 +592,96 @@ def run_exec(prompt, *, access, cwd, schema=None, resume=None, timeout=TIMEOUT,
                                     timeout=timeout, input=str(prompt).encode("utf-8"))
         except subprocess.TimeoutExpired as exc:
             raise CodexOpsError("timeout", f"no exit after {timeout}s") from exc
-        return outcome(code, out, err, answer, structured=schema is not None)
+        return _judged(code, out, err, answer, schema is not None, bin)
+
+
+def _judged(code, out, err, answer, structured, bin):
+    """outcome(), with a `protocol` failure naming the build that produced it."""
+    try:
+        return outcome(code, out, err, answer, structured=structured)
+    except CodexOpsError as exc:
+        if exc.kind != "protocol":
+            raise
+        raise CodexOpsError("protocol", f"{exc.message} (codex {check_version(bin)}; "
+                            f"the manual was measured on {MEASURED_VERSION})", exc.run) from exc
+
+
+# ---- the prompt-only call --------------------------------------------------
+
+# What prompt_only() removes on top of an ISOLATED run: the command tool, the
+# web search tool (web_search defaults to "cached", which keeps it; config
+# reference docs) and view_image, which opens a local image by path and is on
+# by default (features.view_image). apply_patch stays, confined by the
+# profile to the call's empty working directory, and so do the MCP-resource
+# tools, with no MCP server configured behind them (manual §12).
+PROMPT_ONLY_ARGS = (*NO_SHELL_ARGS, "-c", 'web_search="disabled"', "--disable", "view_image")
+PROMPT_ONLY_PROFILE = "codex_ops_prompt_only"
+
+
+def prompt_only(prompt, schema=None, *, timeout=TIMEOUT, bin="codex", runner=None):
+    """A prompt-only call: the model reaches nothing outside `prompt`.
+
+    Returns the parsed answer with a schema (enforced by codex through
+    strict_schema(): a property the schema left optional comes back null,
+    read as absent), the answer text without one; raises CodexOpsError
+    otherwise, a spent allowance as `usage-limit`.
+
+    The call owns the process. It runs an ISOLATED profile that reads and
+    writes only an empty working directory of its own, network off, with
+    PROMPT_ONLY_ARGS, under a HOME and a CODEX_HOME of its own. That codex
+    home holds only the profile and a link to the owner's auth.json, so none
+    of the owner's config.toml, AGENTS.md, hooks, rules, MCP servers, skills
+    or plugins load. Every directory the call made is removed when it ends,
+    whatever the outcome; removal removes the link, not the owner's file. If
+    codex refreshed the login during the call (auth.json is no longer the
+    link), the refreshed file first replaces the owner's.
+    runner is as for run_exec(), for tests.
+    """
+    runner = runner or _subprocess_runner
+    owner_auth = codex_home() / "auth.json"
+    root = Path(tempfile.mkdtemp(prefix="codex-ops-prompt-"))
+    try:
+        home, chome, work = root / "home", root / "codex-home", root / "work"
+        for d in (home, chome, work):
+            d.mkdir()
+        (chome / "auth.json").symlink_to(owner_auth)
+        isolated_profile(PROMPT_ONLY_PROFILE, home=chome, writable=[work.resolve()], bin=bin)
+        schema_path = None
+        if schema is not None:
+            schema_path = root / "schema.json"
+            schema_path.write_text(json.dumps(strict_schema(schema)), encoding="utf-8")
+        answer = root / "answer.out"
+        argv = exec_argv(prompt, access=ISOLATED, cwd=work, schema_path=schema_path,
+                         last_message_path=answer, bin=bin, home=chome,
+                         profile=PROMPT_ONLY_PROFILE, prompt_stdin=True)
+        argv[-1:-1] = list(PROMPT_ONLY_ARGS)
+        env = dict(os.environ, HOME=str(home), CODEX_HOME=str(chome))
+        try:
+            code, out, err = runner(argv, cwd=str(work.resolve()), env=env, timeout=timeout,
+                                    input=str(prompt).encode("utf-8"))
+        except subprocess.TimeoutExpired as exc:
+            raise CodexOpsError("timeout", f"no exit after {timeout}s") from exc
+        run = _judged(code, out, err, answer, schema is not None, bin)
+        return run.payload
+    finally:
+        _keep_refreshed_login(root / "codex-home" / "auth.json", owner_auth)
+        shutil.rmtree(root, ignore_errors=True)
+
+
+def _keep_refreshed_login(call_auth, owner_auth):
+    """Write a login codex refreshed during the call back over the owner's.
+
+    codex refreshes auth.json when its last_refresh is about 8 days old and
+    writes the file back (docs); in a call's home that replaces the link
+    with a file. The owner's file is replaced atomically, beside itself.
+    """
+    if call_auth.is_symlink() or not call_auth.is_file():
+        return
+    target = Path(os.path.realpath(owner_auth))
+    tmp = target.with_name(f".{target.name}.codex-ops-{os.getpid()}")
+    shutil.copyfile(call_auth, tmp)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, target)
 
 
 # ---- reading what a run produced ------------------------------------------
