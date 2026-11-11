@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261111-012156",
+  "spec": "docs/specs/idea-merge.md",
+  "status": "open",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "なんかidea増えすぎているな。。。idea同士をまとめる、みたいなコマンドあってもいいかもな.",
+  "owner_date": "2026-11-11",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "yolo": true
+}
