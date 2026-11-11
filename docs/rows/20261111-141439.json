@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261110-200400",
+  "spec": "docs/specs/work-placement.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 40027515fcf17730a8228fb7e101aca6c07100ca t-ah-20261110-200400 DONE: Landed lane 200400-1 at judged head 40027515fcf17730a8228fb7e101aca6c07100ca (lane 200400-1)",
+  "owner_words": "ほんらいrepoに入るべきものと外に出すべきものを切り分けたい",
+  "owner_date": "2026-11-10",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "note": "Reconciliation 40027515fcf17730a8228fb7e101aca6c07100ca t-ah-20261110-200400 DONE: Landed lane 200400-1 at judged head 40027515fcf17730a8228fb7e101aca6c07100ca (lane 200400-1)"
+}

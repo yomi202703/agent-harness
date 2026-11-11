@@ -209,6 +209,10 @@ def validate(kind: str, record_id: str, text: str) -> list[str]:
         if kind == "relation" and "does not resolve to an existing" in message:
             continue
         keep.append(f"{record_id}: {message}")
+    # A new unit or relation may not cite a tool-prepared or drafts place
+    # (docs/specs/work-placement.md item 1); refused before any file exists.
+    for kind_name, place in checker.cited_places(text):
+        keep.append(f"{record_id}: {checker.place_message(kind_name, place)}")
     return keep
 
 

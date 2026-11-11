@@ -22,6 +22,11 @@ Markdown specs of TODO v3 (docs/specs/todo-v3.md section 2.1), which also
 adds `docs/archive/TODO.v2.jsonl` and `docs/human-input.jsonl` to the named
 docs files.
 
+Specs, the settled designs, live under `docs/specs/` in every repository,
+not under `_dev/plan/`, which is no longer drawn or required; what a
+`_dev/plan/` already holds stays where it is (docs/specs/work-placement.md
+item 5).
+
 Every entry the shape tree draws is required on disk, empty if there is
 nothing to put in it, gitignored entries included (d-ah-20261014-121625). That
 replaced "measured to hold everywhere" for presence: measured trees described
@@ -95,8 +100,8 @@ REQUIRED = (
     "docs/", "docs/TODO.jsonl", "docs/TODO.policy.json",
     "docs/decisions/", "docs/decisions/README.md",
     "docs/decisions/units/", "docs/decisions/relations/",
-    "docs/failures/", "docs/sources.md",
-    "_dev/", "_dev/plan/", "_dev/archive/", "_dev/explore/",
+    "docs/failures/", "docs/specs/", "docs/sources.md",
+    "_dev/", "_dev/archive/", "_dev/explore/",
     "tests/", "tests/EVIDENCE.jsonl",
 )
 # A tree that keeps one file per record (docs/specs/local-main-pr-only.md

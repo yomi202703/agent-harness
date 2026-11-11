@@ -29,6 +29,8 @@ One markdown file per decision, named `{id}.md`. The body is a field list, not f
 - provenance: date=YYYY-MM-DD; actor=...; model=...; basis=...; kind=...
 ```
 
+A new unit or relation cites no place the owner did not prepare: no path under `/tmp`, `/var`, `/private`, `~/.local/` or `~/.claude/projects/` (home written any way), no `scratchpad`, and no path beginning `_dev/`. Those places are temporary or drafts and leave when their work ends, so put what the record draws from them into the record itself; a decision about such a directory names it in words. `new_decision.py` refuses such a body and `check_decision_records.py` reports such a record until it is on main; records already on main are never judged (docs/specs/work-placement.md item 1).
+
 ### Allocating an id
 
 The id ends in the write-time clock stamp, `HHMMSS`, and it is taken at the moment the file is created. Do not read the directory for the highest suffix and add one: that read happens when a session starts thinking and the matching write happens when it finishes, and by then the numbers that looked free are taken. Concurrent sessions in one working tree hit this routinely, and because the write is usually a redirect it lands as a silent overwrite of another session's record. An append-only ledger cannot notice that it lost an entry, and the form checks cannot either, because the surviving file is a well formed record.

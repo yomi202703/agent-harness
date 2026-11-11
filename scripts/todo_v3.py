@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 import fcntl
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -1176,7 +1177,39 @@ def publish(root: Path, before: dict[str, str], rows: list[dict], texts=None,
     commit_local(root, written, "Record row state " + ", ".join(
         sorted({r["id"] for r in rows if before.get(r["id"]) != json.dumps(r, sort_keys=True)
                 or r["id"] in (notes or {})})))
+    ended = [r["id"] for r in rows if r["status"] in TERMINAL and r["id"] in before
+             and json.loads(before[r["id"]]).get("status") not in TERMINAL]
+    if ended:
+        remove_ended(root, ended)
     return written
+
+
+def remove_ended(root: Path, rows: list[str]):
+    """Remove the material of rows this process just ended, once the main
+    checkout holds their ending records (docs/specs/work-placement.md item 3).
+
+    A record written anywhere else (the farm's temporary checkout of a
+    record commit, a session's worktree) reaches the main checkout later,
+    by a fast-forward whose `integrate.follow_remote` does the removal.
+    """
+    if os.environ.get("AGENT_HARNESS_DEFER_ROW_MATERIAL"):
+        return  # a local landing removes them once it closed its lane
+    try:
+        if records.main_checkout(root).resolve() != Path(root).resolve():
+            return
+    except OSError:
+        return
+    source = Path(__file__).resolve().parents[1] / "harness" / "farm" / "row_material.py"
+    if not source.is_file():
+        return  # a copy of this tool outside agent-harness
+    try:
+        spec = importlib.util.spec_from_file_location("todo_v3_row_material", source)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = module
+        spec.loader.exec_module(module)
+        module.remove_rows(Path(root), rows)
+    except Exception as error:  # The ending is recorded; a failed removal is reported.
+        print(f"row-material: removal not run for {', '.join(rows)}: {error}", file=sys.stderr)
 
 
 def migrate(root: Path, queue: Path | None = None):

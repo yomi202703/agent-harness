@@ -119,6 +119,10 @@ BARE_SCHEMA = {"type": "object", "properties": {
     "required": ["findings"], "additionalProperties": False}
 
 
+# One line per bare check's clone path; harness/farm/row_material.py reads it.
+BARE_CLONES = "bare-clones.txt"
+
+
 class Refused(ValueError):
     pass
 
@@ -446,6 +450,12 @@ def bare_check(directory, root, spec, commit, content, owner_words="", history=(
         try:
             with tempfile.TemporaryDirectory(prefix=f"bare-{attempt}-", dir=directory) as temporary:
                 clone = snapshot(root, commit, Path(temporary) / "claude")
+                # Claude Code keeps a project directory and a temporary tree
+                # named after this clone's path after the clone is gone; this
+                # record ties them to the investigation, and so to its row
+                # (docs/specs/work-placement.md item 2).
+                with open(directory / BARE_CLONES, "a", encoding="utf-8") as clones:
+                    clones.write(str(clone.resolve()) + "\n")
                 path = clone / spec
                 path.parent.mkdir(parents=True, exist_ok=True)
                 if path.is_symlink():

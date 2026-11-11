@@ -24,9 +24,9 @@
 │   │   ├── units/                    one file per decision
 │   │   └── relations/                supersedes, constrained-by, enabled-by
 │   ├── failures/                     what went wrong; agent-harness uses failures.jsonl
+│   ├── specs/                        settled designs: Specs in agent-harness's docs/specs/spec-writing.md form
 │   └── sources.md                    origin index of outside material
 ├── _dev/                             drafts; never gitignored wholesale
-│   ├── plan/                         settled <topic>-design.md and <topic>-impl.md
 │   ├── archive/                      frozen drafts
 │   └── explore/                      disposable exploration; ignored by git; never lands
 ├── tests/                            kept tests (guards)

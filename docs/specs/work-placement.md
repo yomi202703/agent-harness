@@ -655,3 +655,34 @@
 - `tests/test_supervisor_launchd.py`
 - `tests/test_supervisor_whoami.py`
 
+
+## Execution notes
+
+- Item 1: `scripts/check_decision_records.py` `cited_places` finds the
+  places and `new_record_files` judges only unit and relation files absent
+  from `refs/remotes/<remote>/<main_branch>` (`refs/heads/main` where no
+  remote is configured; nothing is judged when neither resolves);
+  `scripts/new_decision.py` runs the same finder inside `validate`, so a
+  refused body takes no id.
+- Items 2-4: `harness/farm/row_material.py` (new) finds and removes a row's
+  material. Triggers: `scripts/todo_v3.py` `publish` → `remove_ended` for rows
+  it ended when it wrote into the main checkout, and
+  `harness/farm/integrate.py` `follow_remote` for ending records a
+  fast-forward added (`ended_between`). Open lanes close with the new
+  `close_lane.py --row-ended` (as `--readmit`, no working-tab refusal, close
+  record field `row_ended`). `close_claude_project` now removes the
+  worktree's Claude Code temporary tree with its project (base
+  `$CLAUDE_CODE_TMPDIR` or `/tmp`). `scripts/investigate.py` bare appends
+  each clone path to `bare-clones.txt`. The Supervisor gained op
+  `drop_work`. `Controller.save` writes nothing for a lane whose row is
+  ended, and `pass_once` retries `leftover/*.json` after `follow_main`.
+  Excluded from the stops: the removing process and its ancestors (a
+  controller pass whose `integrate.sh` child does the removal). A lane whose
+  worktree a process still uses is left open and kept for the retry.
+  A local landing (`integrate.finish_landing`) sets
+  `AGENT_HARNESS_DEFER_ROW_MATERIAL` around its reconciliation, closes its
+  lane ordinarily, then removes the rows its main commits ended. The
+  Claude temporary tree is kept with a held project and while `lsof +D`
+  finds a user.
+- Item 5: `check_repo_shape.py` `REQUIRED` names `docs/specs/` for
+  `_dev/plan/`; the global shape tree and `harness/generated/AGENTS.md` follow.

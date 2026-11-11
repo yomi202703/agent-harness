@@ -585,6 +585,17 @@ class Supervisor:
         if attach:  # A batch attaches once: per record it is quadratic in work.
             self.attach_workers()
 
+    def drop_work(self, ids):
+        """Drop the work records of an ended row, as finished work is dropped,
+        with the faults they carry (docs/specs/work-placement.md item 2): the
+        removal took their files, so none is left with a fault about them."""
+        for identity in ids:
+            work = self.s['work'].pop(identity, None)
+            targets = {identity} | ({work['ledger']} if work and work.get('ledger') else set())
+            for key, fault in list(self.s['faults'].items()):
+                if fault.get('target') in targets:
+                    del self.s['faults'][key]
+
     def table(self):
         return self.pass_table if self.pass_table is not None else self.processes()
 
@@ -1200,6 +1211,8 @@ class Supervisor:
             result = self.register(message, pid)
         elif op == 'work':
             self.register_work(message['record'])
+        elif op == 'drop_work':
+            self.drop_work(message.get('ids') or [])
         elif op == 'launch':
             opener = self.identify(pid)['key']
             token = uuid.uuid4().hex
