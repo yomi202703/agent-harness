@@ -40,7 +40,8 @@ ARCHIVE = "docs/archive/TODO.v2.jsonl"
 CONSOLIDATED_SPEC = "docs/specs/todo-reconciliation-v02.md"
 FAILURE_RECORDS = "docs/failures/f-*.md"
 FIELDS = {"id", "spec", "status", "p", "depends_on", "reason"}
-OPTIONAL_FIELDS = {"runtime", "session", "hold", "owner_words", "owner_date", "next_step_of", "landed", "yolo"}
+OPTIONAL_FIELDS = {"runtime", "session", "hold", "owner_words", "owner_date", "next_step_of", "landed", "yolo",
+                   "merged_from"}
 # A yolo row's lane PR is merged by the farm once it is ready, without the
 # owner's merge; only the owner's own `/adopt NAME yolo` sets it. Owner,
 # 2026-11-11: 「それぞれのtodo自体にyoloかどうかの項目を追加し、yoloのものは承認不要」.
@@ -803,6 +804,13 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
             raise V3Error(f"multiple rows point to {path}")
         specs[path] = read_spec(root, path, texts)
     for row in rows:
+        if "merged_from" in row:
+            merged = row["merged_from"]
+            if (not isinstance(merged, list) or not merged
+                    or not all(isinstance(m, str) and m in seen for m in merged)):
+                raise V3Error(f"{row['id']}: merged_from must be a nonempty list of existing row ids")
+            if row["id"] in merged:
+                raise V3Error(f"{row['id']}: merged_from names the row itself")
         if row["spec"] is not None:
             if not isinstance(row.get("next_step_of", ""), (str, type(None))):
                 raise V3Error(f"{row['id']}: next_step_of must be a row id or null")
@@ -2190,6 +2198,58 @@ def idea(root: Path, transcript, *, words: str | None = None, priority: int = 2)
         return row
 
 
+def merge(root: Path, identities: list[str], transcript=None, *, words: str | None = None):
+    """Gather idea rows, and optionally the owner's further words, into one new
+    idea row; each merged row becomes dropped (docs/specs/idea-merge.md).
+
+    No owner_words text is parsed: each merged row gives one piece, the new
+    words one more, each placed by one date."""
+    order = list(dict.fromkeys(identities))
+    if not order:
+        raise V3Error("merge needs at least one --row")
+    if words is not None and transcript is None:
+        raise V3Error("--owner-words needs --transcript")
+    if len(order) == 1 and transcript is None:
+        raise V3Error("merging one row needs new words through --transcript")
+    added = idea_words(transcript, words) if transcript is not None else None
+    with queue_lock(root):
+        rows, _ = load(root)
+        before = snapshot(rows)
+        by_id = {r["id"]: r for r in rows}
+        for identity in order:
+            if identity not in by_id:
+                raise V3Error(f"no row {identity}")
+            if by_id[identity]["status"] != IDEA:
+                raise V3Error(f"{identity} is not an idea row; a row holding a Spec is not merged")
+        merged = [by_id[i] for i in order]
+        pieces = [(r["owner_date"], r["owner_words"] if "merged_from" in r
+                   else f"{r['owner_date']}: {r['owner_words']}") for r in merged]
+        if added is not None:
+            pieces.append((added[1], f"{added[1]}: {added[0]}"))
+        # sorted() is stable: equal dates keep --row order, new words last.
+        pieces = sorted(pieces, key=lambda piece: piece[0])
+        identity = allocate_id(rows, root=root)
+        row = dict(id=identity, spec=None, status=IDEA, p=min(r["p"] for r in merged),
+                   depends_on=list(dict.fromkeys(d for r in merged for d in r["depends_on"]
+                                                 if d not in order)),
+                   reason="", owner_words="\n\n".join(text for _, text in pieces),
+                   owner_date=pieces[0][0], merged_from=order)
+        for old in merged:
+            old.update(status="dropped", reason=f"Merged into {identity}")
+        for other in rows:
+            if other["status"] not in TERMINAL and any(d in order for d in other["depends_on"]):
+                other["depends_on"] = list(dict.fromkeys(
+                    identity if d in order else d for d in other["depends_on"]))
+        written = publish(root, before, [*rows, row])
+        try:
+            commit_paths(root, written, f"Merge idea rows {', '.join(order)} into {identity}")
+        except BaseException:
+            for name in written:
+                (root / name).unlink(missing_ok=True)
+            raise
+        return row
+
+
 def completed_investigation(root: Path, name: str | None):
     from investigate import run_path
     if not name:
@@ -2494,7 +2554,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
 def main(argv=None):
     parser = argparse.ArgumentParser(add_help=False)
     subs = parser.add_subparsers(dest="mode", required=True)
-    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "release", "after", "drop", "land", "idea", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
+    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "release", "after", "drop", "land", "idea", "merge", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
                  "acceptance-missing"):
         sub = subs.add_parser(name, add_help=False)
         sub.add_argument("--root", type=Path, default=Path.cwd())
@@ -2530,6 +2590,10 @@ def main(argv=None):
             sub.add_argument("--transcript", type=Path, required=True)
             sub.add_argument("--owner-words")
             sub.add_argument("--p", type=int, choices=(1, 2, 3), default=2)
+        if name == "merge":
+            sub.add_argument("--row", action="append", required=True, metavar="ID")
+            sub.add_argument("--transcript", type=Path)
+            sub.add_argument("--owner-words")
         if name == "reconcile":
             sub.add_argument("--outcome", choices=("DONE", "REMAINDER", "CONSOLIDATE", "CONTINUE"), required=True)
             sub.add_argument("--commit", required=True)
@@ -2607,6 +2671,12 @@ def main(argv=None):
                              ensure_ascii=False))
             # The row holds the owner's own words, so it lands without the
             # owner's merge; `investigate.py start` reads it from main.
+            import land_records
+            print(json.dumps(land_records.land_quietly(root), ensure_ascii=False), file=sys.stderr)
+        elif args.mode == "merge":
+            print(json.dumps(merge(root, args.row, args.transcript, words=args.owner_words),
+                             ensure_ascii=False))
+            # Like `idea`, the row holds only the owner's own words.
             import land_records
             print(json.dumps(land_records.land_quietly(root), ensure_ascii=False), file=sys.stderr)
         elif args.mode == "land":
