@@ -679,5 +679,10 @@
   Excluded from the stops: the removing process and its ancestors (a
   controller pass whose `integrate.sh` child does the removal). A lane whose
   worktree a process still uses is left open and kept for the retry.
+  A local landing (`integrate.finish_landing`) sets
+  `AGENT_HARNESS_DEFER_ROW_MATERIAL` around its reconciliation, closes its
+  lane ordinarily, then removes the rows its main commits ended. The
+  Claude temporary tree is kept with a held project and while `lsof +D`
+  finds a user.
 - Item 5: `check_repo_shape.py` `REQUIRED` names `docs/specs/` for
   `_dev/plan/`; the global shape tree and `harness/generated/AGENTS.md` follow.
