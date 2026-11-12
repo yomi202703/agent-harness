@@ -260,7 +260,7 @@ REVIEW_RULE = (
 )
 SPEC_SCOPE_RULE = (
     "Work only on the supplied Spec and its Execution notes. The controller writes TODO and decisions. "
-    "Owned paths do not limit edits; only the contract's forbidden paths do. Choose unspecified "
+    "Only the contract's forbidden paths limit edits. Choose unspecified "
     "technical details yourself. Use disposable exploration; add a permanent test only as a guard "
     "tied to an owner-approved guarantee or an accepted real defect, with RED/GREEN evidence in "
     "EVIDENCE.jsonl. "

@@ -2,7 +2,7 @@
 """Where a lane's contract hash is anchored, and whether the lane is closed.
 
 The hash cannot live in the contract, because then it is compared against
-itself: widen owned_paths, recompute, pass. It lives in the lane's open record,
+itself: narrow forbidden_paths, recompute, pass. It lives in the lane's open record,
 one file under `docs/lanes/opened/` (scripts/records.py), which open_lane.py
 writes in the main checkout's working tree and commits on the lane branch, so
 the lane's PR carries it (docs/specs/local-main-pr-only.md item 4). This

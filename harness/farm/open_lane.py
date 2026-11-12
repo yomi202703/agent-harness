@@ -1,23 +1,22 @@
 #!/usr/bin/env python3
-"""Open a lane: warn on overlaps, anchor its contract and cut the worktree.
+"""Open a lane: anchor its contract and cut the worktree.
 
 Overlapping lanes run in separate trees; integration checks their combined
-result. Dirty owned main files and unreadable contracts still refuse a start.
+result, so opening checks no paths against other lanes (d-ah-20261112-150202).
 
 Anchoring is the whole reason this is a command rather than a note in a doc.
 The hash has to be taken and recorded at the moment the lane starts, by
 something other than the lane, or there is nothing to compare the contract
 against later.
 
-Stage 4 puts the collision gate in front of that. Three things follow from
-where the gate sits:
+Three things follow from where the gate sits:
 
   the set of open lanes is read from the ref store, `git for-each-ref
   refs/heads/lane/`, through `lane_refs`. Never from the lane records. A
   record is a file that `git reset --hard` or a cleanup can take away, so a
   gate counting lanes there could read "no lanes" and open
   (d-ah-20260805-008). The open records are still read, but only so a corrupt
-  one refuses, and as a hint for where a lane's contract file lives.
+  one refuses.
 
   every check runs and every failing one is printed. A gate that stops at the
   first problem makes the caller run it once per defect.
@@ -84,65 +83,6 @@ def _lines(result: subprocess.CompletedProcess[str]) -> list[str]:
     return [line for line in result.stdout.splitlines() if line.strip()]
 
 
-def live_cwds() -> list[str] | None:
-    """Working directories of every process this user can see, or None.
-
-    None means the question could not be asked, not that nobody is running.
-    The caller turns that into a warning rather than silence: an environment
-    without `lsof` is allowed to open a lane, but it is not allowed to look
-    like one where the sibling worktrees were checked and found empty.
-    """
-    if shutil.which("lsof") is None:
-        return None
-    try:
-        result = subprocess.run(("lsof", "-a", "-d", "cwd", "-F", "n"),
-                                capture_output=True, text=True, timeout=30)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    # -F n prints one field per line: `p<pid>`, `fcwd`, `n<path>`. Only the
-    # n lines are paths. lsof exits non-zero when some process was unreadable,
-    # which is normal for another user's, so its output is used regardless.
-    found = [line[1:] for line in result.stdout.splitlines()
-             if line.startswith("n") and line[1:2] == "/"]
-    if not found and result.returncode != 0:
-        return None
-    return found
-
-
-def _worktree_paths(repo: Path) -> dict[str, str]:
-    """branch refname -> worktree path, from git rather than from the registry."""
-    out: dict[str, str] = {}
-    result = _git(repo, "worktree", "list", "--porcelain")
-    if result.returncode != 0:
-        return out
-    current = None
-    for line in result.stdout.splitlines():
-        if line.startswith("worktree "):
-            current = line[len("worktree "):].strip()
-        elif line.startswith("branch ") and current:
-            out[line[len("branch "):].strip()] = current
-    return out
-
-
-def _touched(repo: Path, ref: str, worktree: str | None) -> list[str]:
-    """Concrete files this lane has already changed.
-
-    Committed on its branch since it diverged, plus anything uncommitted in its
-    worktree. Both count as work in flight: a file a sibling is holding
-    uncommitted is exactly the one a new lane must not be handed.
-    """
-    found: list[str] = []
-    merge_base = _git(repo, "merge-base", "HEAD", ref)
-    if merge_base.returncode == 0 and merge_base.stdout.strip():
-        found.extend(_lines(_git(repo, "diff", "--name-only",
-                                 f"{merge_base.stdout.strip()}..{ref}")))
-    if worktree and Path(worktree).is_dir():
-        for line in _lines(_git(Path(worktree), "status", "--porcelain",
-                                "--untracked-files=all")):
-            found.append(line[3:].strip().strip('"'))
-    return sorted(set(found))
-
-
 def lane_refs(repo: Path) -> list[str]:
     """Every live branch in the lane namespace, read from the ref store."""
     result = subprocess.run(("git", "-C", str(repo), "for-each-ref", "--format=%(refname)",
@@ -152,44 +92,17 @@ def lane_refs(repo: Path) -> list[str]:
     return [line.strip() for line in result.stdout.splitlines() if line.strip()]
 
 
-def gather(repo: Path, contract_mod, registry_mod, self_lane: str,
-           registry_path: Path) -> tuple[list, list[str], str | None]:
-    """(open lanes, dirty files, registry error). Lanes come from the refs."""
-    collision = _load("collision_check")
-
+def gather(repo: Path, registry_mod, self_lane: str,
+           registry_path: Path) -> tuple[list[str], str | None]:
+    """(open lane names, registry error). Lanes come from the refs."""
     registry_error = None
-    anchored: dict[str, str] = {}
     try:
-        for entry in registry_mod.read(registry_path):
-            anchored[entry.lane] = entry.contract
+        registry_mod.read(registry_path)
     except registry_mod.RegistryError as exc:
         if (registry_path / registry_mod.REGISTRY).is_dir():
             registry_error = str(exc)
-
-    worktrees = _worktree_paths(repo)
-    lanes = []
-    for ref in lane_refs(repo):
-        name = ref[len(LANE_REF_PREFIX):]
-        if name == self_lane:
-            continue
-        contract_rel = anchored.get(name, f"contracts/{name}.toml")
-        try:
-            owned = list(contract_mod.load(repo / contract_rel).owned_paths)
-        except contract_mod.ContractError:
-            owned = None
-        worktree = worktrees.get(ref)
-        lanes.append(collision.Lane(
-            lane=name, owned_paths=owned, worktree=worktree,
-            touched=_touched(repo, ref, worktree)))
-
-    # A new record file waiting untracked in the main checkout for the records
-    # PR is no work in flight: no two records share a file, so no lane can
-    # collide with it (local-main-pr-only items 2 and 6).
-    waiting = tuple(f"{d}/" for d in registry_mod.records.ALL_DIRS)
-    dirty = [line[3:].strip().strip('"') for line in _lines(
-        _git(repo, "status", "--porcelain", "--untracked-files=all"))
-        if not (line.startswith("?? ") and line[3:].strip().strip('"').startswith(waiting))]
-    return lanes, dirty, registry_error
+    lanes = [ref[len(LANE_REF_PREFIX):] for ref in lane_refs(repo)]
+    return [name for name in lanes if name != self_lane], registry_error
 
 
 def check_base(repo: Path, base_commit: str, acceptance: list) -> list[str]:
@@ -382,7 +295,6 @@ def main(argv: list[str] | None = None) -> int:
     contract_rel = args.contract or f"contracts/{args.lane}.toml"
     contract_path = repo / contract_rel
 
-    collision = _load("collision_check")
     contract_mod = _load("contract")
     registry_mod = _load("registry")
     try:
@@ -427,26 +339,18 @@ def main(argv: list[str] | None = None) -> int:
         base_commit = base.stdout.strip()
 
     registry_path = registry_mod.registry_path(repo)
-    lanes, dirty, registry_error = gather(repo, contract_mod, registry_mod,
-                                          args.lane, registry_path)
+    lanes, registry_error = gather(repo, registry_mod, args.lane, registry_path)
 
-    findings = collision.check(
-        collision.Lane(lane=args.lane, owned_paths=list(contract.owned_paths)),
-        lanes, dirty, live_cwds())
-    halts = [f"({f.check}) {f.detail}" for f in findings if f.severity == "halt"]
-    warns = [f"({f.check}) {f.detail}" for f in findings if f.severity == "warn"]
-
+    halts = []
     if registry_error:
         halts.append(f"(registry) {registry_error}")
-    unnamed = sorted({l.lane for l in lanes} - set(args.independent_of))
+    unnamed = sorted(set(lanes) - set(args.independent_of))
     if unnamed:
         halts.append(
             f"(independent-of) open but not named: {', '.join(unnamed)} ── name "
             "every open lane to state it was checked against, or do this "
             "sequentially")
 
-    for line in warns:
-        print(f"open-lane: warn: {line}", file=sys.stderr)
     if not halts:
         halts.extend(check_base(repo, base_commit, contract.acceptance))
     if halts:
