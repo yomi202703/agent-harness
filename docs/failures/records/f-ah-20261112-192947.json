@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261112-192947",
+  "premise": "A lane whose `_dev/farm/controller/LANE.json` says `landing` after its PR merged is still open and needs `integrate.sh` to close it.",
+  "source": "the main session's report to the owner on 2026-11-12 about lanes 012017-1 and 111326-1",
+  "broke": "For 012017-1 (PR #165) and 111326-1 (PR #151) the lane registry already held `closed_at`, the worktree and `lane/` branch were gone, and a stubbed `pass_once` took the closed branch for both; their state files still read `landing`. `Controller.save` writes nothing once the row is done, and `row_material.py` kept the rows' material because the resident `supervisor.py serve` (pid 816, started 2026-11-10 19:37) held 96 handles under `_dev/explore/`.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-12; actor=main session; model=claude-opus-5-5; kind=report; observed=2026-11-12; git=b30f872e2@wt-fail-landing; run=controller.py run 2026-11-12"
+}
