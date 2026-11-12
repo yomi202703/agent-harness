@@ -390,3 +390,41 @@ The idea row is `t-ah-20261111-162254`, merged from five rows.
 - `tests/test_supervisor_launchd.py`
 - `tests/test_supervisor_whoami.py`
 
+## Execution notes
+
+- Item 1: `Resident.schedule_monitor` starts `monitor.py once` as a child
+  every `monitor_seconds` (60) without blocking the loop, with a 50-second
+  limit; a failure is the fault `monitor/schedule`.
+  `Resident.retire_launch_agents` runs `launchctl bootout gui/<uid>/<label>`
+  for both retired labels and removes `~/Library/LaunchAgents/<label>.plist`
+  once per start. Both apply by default only to `serve` without `--config`;
+  a config names `monitor_argv` / `retired_launch_agents` to opt in.
+  `scripts/explore_sweep.py` and both scheduled plists are removed;
+  `harness/config/infrastructure-monitor.md` loses its install steps.
+- Item 2: `controller.lane_workspace` keeps the ID in
+  `<git common dir>/farm-lane-workspace` under
+  `farm-lane-workspace.lock`, checks it with `herdr workspace get` (only
+  `workspace_not_found` leads to a create; any other herdr failure raises and
+  the driver parks the lane as `controller-driver`), and creates one with
+  `herdr workspace create --cwd <main> --label "farm lanes" --no-focus`. It
+  runs before each `round.py` call, which gets `HERDR_WORKSPACE_ID`.
+- Item 3: `answer_item` refuses an item that is not pending; an ESCALATION
+  with a session accepts any caller `op: identity` identifies; a LANDING
+  keeps the origin-session check, which this Spec does not change.
+- Item 4: `detach` sends `command` and, for `drive`, `lane` with
+  `controller_child`; `answer` registers itself with the new
+  `controller_self` op (only in the farm's home checkout, where its pass
+  starts). `Supervisor.watch_lanes` runs after every file pass with a fresh
+  process table; a stop is reported only when a second pass still sees it, a
+  lane whose state file cannot be read or whose queue read failed is not
+  judged, and a controller registered without `command` counts as a pass of
+  its repository. The notice is `LANE_STOPPED`, recipient `session`, text
+  `Lane <name> has stopped.`; it is resolved when the lane is no longer
+  stopped.
+- The Spec has no Acceptance section; the existing suites
+  `tests/` and `skills/herdr-ops/scripts/tests` were run, with disposable
+  checks of each item.
+- While this was written, a run of the guard tests reached the live herdr
+  through `lane_workspace` and created six `farm lanes` workspaces (w7–wC);
+  their tabs were closed, which closed them. The guard fixture now stubs
+  `lane_workspace`.

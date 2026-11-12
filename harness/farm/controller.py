@@ -141,7 +141,11 @@ def detach(root: Path, command: str = "run", *args: str):
         # Registration precedes exec so the child's identity is known before
         # it acts. Only a lane start needs it (Spec item 3): an unregistered
         # pass still runs, and its lane starts are refused there.
-        rpc(dict(op='controller_child', pid=child.pid, repository=str(root), ticket=os.environ.get('FARM_CONTROLLER_REQUEST')))
+        # A drive names its lane, so the Supervisor watches the lane through
+        # it (docs/specs/supervisor-owns.md item 4).
+        rpc(dict(op='controller_child', pid=child.pid, repository=str(root), command=command,
+                 lane=args[0] if command == "drive" and args else None,
+                 ticket=os.environ.get('FARM_CONTROLLER_REQUEST')))
     except (OSError, ValueError) as exc:
         print(f"controller: {command} runs unregistered: {exc}", file=sys.stderr)
     finally:
@@ -150,6 +154,59 @@ def detach(root: Path, command: str = "run", *args: str):
             child.stdin.close()
         except BrokenPipeError:  # The shell is already gone; nothing to release.
             pass
+
+
+# The herdr workspace kept for lane worker tabs, apart from every owner
+# session's (docs/specs/supervisor-owns.md item 2): its ID file and the lock
+# of its check-and-create, beside farm-controller.requests in the git common
+# directory, so the main checkout's `git status` never shows them.
+LANE_WORKSPACE = "farm-lane-workspace"
+LANE_WORKSPACE_LABEL = "farm lanes"
+
+
+def herdr_json(*argv):
+    """One herdr CLI call: (exit code, parsed answer). Its error can come on stderr."""
+    result = subprocess.run([os.environ.get("HERDR_BIN_PATH", "herdr"), *argv],
+                            capture_output=True, text=True, timeout=30)
+    for stream in (result.stdout, result.stderr):
+        try:
+            data = json.loads(stream)
+        except ValueError:
+            continue
+        if isinstance(data, dict):
+            return result.returncode, data
+    raise ValueError(f"herdr {' '.join(argv[:2])} exit {result.returncode}: unparseable answer {result.stderr[:300]!r}")
+
+
+def workspace_exists(identity: str) -> bool:
+    code, data = herdr_json("workspace", "get", identity)
+    if code == 0 and not data.get("error"):
+        return ((data.get("result") or {}).get("workspace") or {}).get("workspace_id") == identity
+    if (data.get("error") or {}).get("code") == "workspace_not_found":
+        return False
+    raise ValueError(f"herdr workspace get {identity}: {data.get('error') or data}")
+
+
+def lane_workspace(root: Path) -> str:
+    """The recorded lane workspace, or a new one recorded when herdr no longer has it.
+
+    The tab herdr makes with the workspace is left open, so the workspace
+    does not close with the last lane tab."""
+    common = Path(V.git(root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.decode().strip())
+    path = common / LANE_WORKSPACE
+    with lock(common / f"{LANE_WORKSPACE}.lock", blocking=True):
+        recorded = path.read_text().strip() if path.is_file() else ""
+        if recorded and workspace_exists(recorded):
+            return recorded
+        code, data = herdr_json("workspace", "create", "--cwd", str(root), "--label", LANE_WORKSPACE_LABEL,
+                                "--no-focus")
+        result = data.get("result") or {}
+        identity = (result.get("workspace") or {}).get("workspace_id") or result.get("workspace_id")
+        if code or data.get("error") or not identity:
+            raise ValueError(f"herdr workspace create: {data.get('error') or data}")
+        V.atomic_write(path, identity + "\n")
+        logging.info("lane workspace %s created (recorded: %s)", identity, recorded or "none")
+        return identity
 
 
 def trigger(repo: Path):
@@ -444,10 +501,10 @@ class Controller:
                     unmanaged=[r["lane"] for r in registry
                                if not r.get("closed_at") and r["lane"] not in dict(files)])
 
-    def call(self, args, cwd=None):
+    def call(self, args, cwd=None, env=None):
         logging.info("exec %r in %s", args, cwd or self.root)
         result = subprocess.run(list(map(str, args)), cwd=cwd or self.root,
-                                capture_output=True, text=True)
+                                capture_output=True, text=True, env=env)
         logging.info("exit %s\n%s\n%s", result.returncode, result.stdout, result.stderr)
         return result
 
@@ -1172,11 +1229,16 @@ class Controller:
                 before = hashlib.sha256(json.dumps(last, sort_keys=True).encode()).hexdigest() if last and last["round"] == number else ""
                 state.update(flags=flags, inflight=dict(number=number, before=before))
                 self.save(lane, state)
+                # Worker tabs open in the lane workspace, never the calling
+                # owner session's: spawn.py reads HERDR_WORKSPACE_ID when no
+                # --workspace is given (docs/specs/supervisor-owns.md item 2).
+                workspace = lane_workspace(self.root)
                 result = self.call([sys.executable, self.root / "skills/herdr-ops/scripts/round.py",
                                     "--lane", lane, "--worktree", str(Path(entry["worktree"]).expanduser()),
                                     "--branch", f"lane/{lane}", "--base", state["base"], "--row", state["row"],
                                     "--round-dir", state["round_dir"], "--round-offset", str(state["offset"]),
-                                    "--judgments", review_record_path(self.root, lane), *flags])
+                                    "--judgments", review_record_path(self.root, lane), *flags],
+                                   env=dict(os.environ, HERDR_WORKSPACE_ID=workspace))
                 try:
                     stdout = json.loads(result.stdout.strip().splitlines()[-1])
                     pointer = stdout.get("detail_path") or stdout.get("result", {}).get("detail_path")
@@ -1296,12 +1358,33 @@ class Controller:
         item = next((i for i in V.input_records(self.root) if i.get("id") == identity), None)
         if not item or item.get("type") not in ("ESCALATION", "LANDING"):
             raise ValueError("answer requires an ESCALATION or LANDING item")
-        if not session_matches(item):
-            raise ValueError(f"escalation {identity} belongs to another session ({item['session']})")
+        if item.get("status") != "pending":
+            # Each item is answered once (docs/specs/supervisor-owns.md item 3).
+            raise ValueError(f"{item['type'].lower()} {identity} is already {item.get('status')}")
+        if item["type"] == "ESCALATION":
+            # Any session the Supervisor identifies answers any escalation,
+            # an investigation's tab included (item 3).
+            if item.get("session"):
+                try:
+                    caller_identity()
+                except (OSError, ValueError) as exc:
+                    raise ValueError(f"escalation {identity}: the Supervisor identifies no session for this caller: {exc}")
+        elif not session_matches(item):
+            raise ValueError(f"landing {identity} belongs to another session ({item['session']})")
         return item
 
     def answer(self, identity, words, owner=False, owner_question=None):
         item = self.answer_item(identity)
+        if may_start(self.root):
+            try:
+                # Registered before the answer is recorded; detach below
+                # registers the pass before this process ends, so the answer,
+                # the pass and the driver follow one another with no gap
+                # (docs/specs/supervisor-owns.md item 4). Elsewhere detach
+                # starts no pass, so there is nothing to follow.
+                rpc(dict(op="controller_self", repository=str(self.root), command="answer"))
+            except (OSError, ValueError) as exc:
+                logging.warning("controller answer runs unregistered: %s", exc)
         kind = (item.get("evidence") or {}).get("kind") if isinstance(item.get("evidence"), dict) else None
         if owner_question is not None and kind != REVIEW:
             raise ValueError("--owner-question answers only a lane review item")

@@ -34,7 +34,17 @@ ROOT = Path(__file__).resolve().parents[2]
 # late_tie_seconds: watched time after a wake fault during which a working
 # of that binding is still tied to the attempt (item 10).
 DEFAULTS = dict(reconcile_seconds=30, herdr_seconds=5, wake_seconds=60, stall_seconds=900, late_tie_seconds=60,
-                history_limit=500, event_retention_seconds=30 * 86400)
+                history_limit=500, event_retention_seconds=30 * 86400, monitor_seconds=60)
+# Scheduled work the Supervisor owns (docs/specs/supervisor-owns.md item 1):
+# monitor.py once every monitor_seconds, and these launchd jobs it replaced
+# are booted out and their installed plist files removed when it starts.
+RETIRED_LAUNCH_AGENTS = ('local.agent-harness.infrastructure-monitor', 'com.ivymee.explore-sweep')
+MONITOR_TIMEOUT_SECONDS = 50
+# A notice the Supervisor makes itself, not a queue record (item 4).
+LANE_STOPPED = 'LANE_STOPPED'
+# Lane states with nothing left to watch: closed, or a PR waiting for the
+# owner's merge (item 4).
+LANE_AT_REST = frozenset({'closed', 'landing'})
 # Audit-only logs: confirmation evidence lives on deliveries and attempts, so
 # only their recent tail is kept (the audit shows the last 10 starts).
 HISTORIES = ('fault_history', 'show_uses', 'starts', 'recoveries', 'inbox_refused', 'deferred_printed')
@@ -171,6 +181,14 @@ def row_origin(row):
         except ValueError:
             return None
     return origin_of(row)
+
+
+def lane_home(work):
+    """The main checkout a lane or controller record names, as queues are keyed.
+
+    The controller registers both with its main checkout (`main_root`), which
+    is the queue's home, so no git call is needed per lane and pass."""
+    return str(Path(work.get('repository') or ROOT).resolve())
 
 
 def precise_start(pid):
@@ -1068,6 +1086,85 @@ class Supervisor:
                 attempt['fault_watched'] = attempt.get('fault_watched', 0) + elapsed
         self.registry.save()
 
+    def lane_moving(self, lane, controllers):
+        """A running driver of the lane, or a running pass or answer of its
+        repository (item 4). A controller registered before children carried
+        their command counts for its whole repository."""
+        repository = lane_home(lane)
+        for work in controllers:
+            if lane_home(work) != repository:
+                continue
+            command = work.get('command')
+            if command == 'drive' and work.get('lane') == lane.get('lane') or command != 'drive':
+                return True
+        return False
+
+    def holding_escalation(self, lane):
+        """The lane waits on the open ESCALATION its state's input names."""
+        if lane.get('status') != 'waiting' or not lane.get('input'):
+            return False
+        notice = self.s['notices'].get(f"{lane_home(lane)}#{lane['input']}")
+        return bool(notice and notice['record'].get('type') == 'ESCALATION' and not notice['resolved'])
+
+    def watch_lanes(self):
+        """Report each open lane that stopped without an escalation holding it,
+        once, to its origin session (docs/specs/supervisor-owns.md item 4).
+
+        A stop is reported only when a later pass, with a fresh process table,
+        still sees it, so a registration that raced one table read is not a stop."""
+        controllers = [w for w in self.s['work'].values()
+                       if w.get('kind') == 'controller' and w.get('process') == 'running']
+        watches = self.s.setdefault('lane_watch', {})
+        self.lane_pass = getattr(self, 'lane_pass', 0) + 1
+        lanes = {k: w for k, w in self.s['work'].items() if w.get('kind') == 'lane' and w.get('lane')}
+        for key in [k for k in watches if k not in lanes]:
+            self.resolve_stop(watches.pop(key))
+        for key, lane in lanes.items():
+            watch = watches.setdefault(key, {})
+            if not lane.get('status_readable'):
+                continue  # Its state file is gone or unreadable: nothing to judge.
+            repository = lane_home(lane)
+            if (self.s['faults'].get(json.dumps([repository, 'queue'])) or {}).get('active'):
+                continue  # Its escalations could not be read this pass.
+            stopped = (lane.get('status') not in LANE_AT_REST and not self.lane_moving(lane, controllers)
+                       and not self.holding_escalation(lane))
+            if not stopped:
+                self.resolve_stop(watch)
+                watches[key] = {}
+                continue
+            if watch.get('reported') or watch.get('unreported'):
+                continue  # The same stop is not reported again until the lane moves.
+            if not watch.get('seen_pass'):
+                watch.update(seen_pass=self.lane_pass, stopped_at=self.clock())
+                continue
+            if watch['seen_pass'] == self.lane_pass:
+                continue
+            origin = lane.get('origin')
+            if not origin:
+                self.fault(key, 'lane-stopped', 'stopped lane has no origin session to report to')
+                watch['unreported'] = True
+                continue
+            ident = f"lane-stopped:{lane['lane']}:{uuid.uuid4().hex[:8]}"
+            notice = dict(key=repository + '#' + ident, repository=repository, origin=origin, legacy=False,
+                          origin_reason=None, detected=self.clock(), resolved=False, stale_reason=None,
+                          supervisor_made=True,
+                          record=dict(id=ident, type=LANE_STOPPED, recipient='session', lane=lane['lane'],
+                                      rows=[], decision=f"Lane {lane['lane']} has stopped."))
+            self.s['notices'][notice['key']] = notice
+            self.delivery(notice, origin)
+            watch['reported'] = notice['key']
+        self.registry.save()
+
+    def resolve_stop(self, watch):
+        key = (watch or {}).get('reported')
+        notice = self.s['notices'].get(key) if key else None
+        if not notice:
+            return
+        notice['resolved'] = True
+        for delivery in self.s['deliveries'].values():
+            if delivery['notice'] == key:
+                delivery.update(slot=False, state='resolved', eligible=False, reset_at=None, active=None)
+
     def show(self, key, pid):
         notice = self.s['notices'].get(key)
         if not notice:
@@ -1193,7 +1290,22 @@ class Supervisor:
                 raise ValueError('controller child is not a live descendant of the caller')
             self.register_work(dict(id='controller:' + str(child['pid']) + ':' + child['start'],
                 kind='controller', pid=child['pid'], start=child['start'], origin=origin,
-                repository=message['repository'], status='running'))
+                repository=message['repository'], status='running', process='running',
+                command=message.get('command'), lane=message.get('lane')))
+            self.registry.save()
+            return dict(key=origin)
+        if op == 'controller_self':
+            # controller.py answer, registered before it records the answer,
+            # so the answer, its pass and the driver follow one another with
+            # no gap (docs/specs/supervisor-owns.md item 4).
+            origin = self.identify(pid)['key']
+            process = self.table().get(pid)
+            if not process or not process.get('start'):
+                raise ValueError('controller process is not in the process table')
+            self.register_work(dict(id='controller:' + str(pid) + ':' + process['start'],
+                kind='controller', pid=pid, start=process['start'], origin=origin,
+                repository=message['repository'], status='running', process='running',
+                command=message.get('command')))
             self.registry.save()
             return dict(key=origin)
         if op == 'identity':
@@ -1401,7 +1513,8 @@ class Resident:
         self.subscription = None
         self.subscription_task = None
         self.files = None
-        self.last_files = self.last_herdr = 0
+        self.last_files = self.last_herdr = self.last_monitor = 0
+        self.monitor_task = None
         self.recovery_generation = uuid.uuid4().hex
 
     async def hold_table(self):
@@ -1482,6 +1595,9 @@ class Resident:
         e.attach_workers()
         for work in e.s['work'].values():
             self.read_work(work)
+        if e.pass_table is not None:
+            # Process facts from one table read only (item 4).
+            e.watch_lanes()
         inbox = e.directory / 'inbox'
         if inbox.exists():
             for path in sorted(inbox.glob('*.json')):
@@ -1543,11 +1659,16 @@ class Resident:
             try:
                 status = json.loads(Path(work['status_path']).read_text())
                 work['status'] = status.get('state', status.get('status', 'unknown'))
+                if work.get('kind') == 'lane':
+                    # The item a waiting lane's state names (item 4).
+                    work['input'] = status.get('input')
+                    work['status_readable'] = True
                 work['heartbeat'] = status.get('heartbeat', work.get('heartbeat'))
                 meanings['status'] = hashlib.sha256(json.dumps({k: v for k, v in status.items() if k not in {'heartbeat', 'updated_at', 'pid'}}, sort_keys=True).encode()).hexdigest()
                 e.fault(work['id'], 'status')
             except (OSError, ValueError) as error:
                 e.fault(work['id'], 'status', str(error))
+                work['status_readable'] = False
         if meanings:
             digest = hashlib.sha256(json.dumps(meanings, sort_keys=True).encode()).hexdigest()
             if digest != work.get('meaning'):
@@ -1884,6 +2005,62 @@ class Resident:
                     (previous.get('network') != 'ONLINE' and state.get('network') == 'ONLINE') or
                     state.get('last_sleep') != previous.get('last_sleep')))
 
+    def scheduled(self, name, default):
+        """A scheduled job's argv or settings: the production default when
+        `serve` runs without --config (the launchd agent), else only what the
+        config names, so an isolated check never touches the real machine."""
+        if name in self.config:
+            return self.config[name]
+        return None if self.config else default
+
+    async def run_monitor(self, argv):
+        e = self.engine
+        try:
+            process = await asyncio.create_subprocess_exec(*argv, stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE)
+            try:
+                _, err = await asyncio.wait_for(process.communicate(), MONITOR_TIMEOUT_SECONDS)
+            except asyncio.TimeoutError:
+                process.kill()
+                await process.wait()
+                raise ValueError(f'monitor did not finish in {MONITOR_TIMEOUT_SECONDS} seconds')
+            if process.returncode:
+                raise ValueError(f'monitor exit {process.returncode}: {err.decode(errors="replace")[:300]}')
+            e.fault('monitor', 'schedule')
+        except (OSError, ValueError) as error:
+            e.fault('monitor', 'schedule', str(error))
+        e.s['monitor_ran_at'] = e.clock()
+        e.registry.save()
+        self.changed.set()
+
+    def schedule_monitor(self, now):
+        argv = self.scheduled('monitor_argv', [sys.executable, str(ROOT / 'harness/infrastructure/monitor.py'), 'once'])
+        if not argv or (self.monitor_task and not self.monitor_task.done()):
+            return
+        if now - self.last_monitor >= self.engine.settings['monitor_seconds']:
+            self.last_monitor = now
+            self.monitor_task = asyncio.create_task(self.run_monitor(argv))
+
+    async def retire_launch_agents(self):
+        """Boot out the launchd jobs the Supervisor replaced and remove their
+        installed plist files (item 1); a job not loaded is left as it is."""
+        default = (dict(directory=str(Path.home() / 'Library/LaunchAgents'), labels=list(RETIRED_LAUNCH_AGENTS),
+                        launchctl=['launchctl']) if sys.platform == 'darwin' else None)
+        spec = self.scheduled('retired_launch_agents', default)
+        if not spec:
+            return
+        e = self.engine
+        for label in spec.get('labels', []):
+            try:
+                await asyncio.to_thread(subprocess.run, [*spec.get('launchctl', ['launchctl']), 'bootout',
+                                        f'gui/{os.getuid()}/{label}'], capture_output=True, timeout=15)
+                Path(spec['directory'], label + '.plist').unlink(missing_ok=True)
+                e.fault(label, 'retire')
+            except (OSError, subprocess.SubprocessError) as error:
+                e.fault(label, 'retire', str(error))
+        e.s['launch_agents_retired_at'] = e.clock()
+        e.registry.save()
+
     def watch_files(self):
         e = self.engine
         # A finished worker's files never change again; watching every past
@@ -1912,6 +2089,7 @@ class Resident:
         try:
             self.watch_files()
             await self.reconcile()
+            await self.retire_launch_agents()
             while not self.stopping.is_set():
                 # Armed before this pass reads, so no write falls between them.
                 self.watch_files()
@@ -1940,6 +2118,7 @@ class Resident:
                     await self.fetch()
                     self.last_herdr = now
                 e.tick(e.watching and not gap)
+                self.schedule_monitor(now)
                 for attempt in list(e.s['attempts'].values()):
                     if attempt['phase'] in {'ended', 'timed_out'} and attempt['id'] not in self.followups:
                         self.followups.add(attempt['id'])
@@ -1963,6 +2142,9 @@ class Resident:
             await server.wait_closed()
             if self.subscription_task:
                 self.subscription_task.cancel()
+            if self.monitor_task:
+                self.monitor_task.cancel()
+                await asyncio.gather(self.monitor_task, return_exceptions=True)
             for task in self.tasks.values():
                 task.cancel()
             await asyncio.gather(*self.tasks.values(), return_exceptions=True)

@@ -266,13 +266,16 @@ def test_a_corrupt_idle_marker_restarts_its_hold_and_a_spawn_timeout_names_its_a
     assert value['error'].get('attempt_id') == recorded, 'the timeout envelope names the attempt cleanup.py takes'
 
 
-def farm_controller():
+def farm_controller(monkeypatch):
     sys.path.insert(0, str(SCRIPTS.parents[2] / 'harness/farm'))
-    return importlib.import_module('controller')
+    controller = importlib.import_module('controller')
+    # A guard never reaches the live herdr: the lane workspace is a fixture.
+    monkeypatch.setattr(controller, 'lane_workspace', lambda root: 'guard-workspace')
+    return controller
 
 
 def controller_question(tmp_path, monkeypatch, recipient='session'):
-    controller = farm_controller()
+    controller = farm_controller(monkeypatch)
     repo = tmp_path / 'repo'
     repo.mkdir()
     def git(*args):
@@ -322,7 +325,7 @@ def test_controller_answers_resume_the_same_round_and_reach_the_worker(monkeypat
     controller, driver, state, item, record, path, entry, git, detached = controller_question(
         tmp_path, monkeypatch, recipient)
     monkeypatch.setattr(driver, 'escalate', lambda *args: item)
-    def stopped(argv, cwd=None):
+    def stopped(argv, cwd=None, env=None):
         error = {'error': dict(record['error'], round=record, questions=[record['question']])}
         if envelope == 'record':
             record['observed_at'] = 'new invocation'
@@ -348,7 +351,7 @@ def test_controller_answers_resume_the_same_round_and_reach_the_worker(monkeypat
     monkeypatch.setattr(deliver, 'send_prompt', lambda target, text, *args:
                         prompts.append(text) or {'exit': 0, 'json': {'result': {}}})
     monkeypatch.setattr(deliver, 'wait_working', lambda *args: agent(entry, 'working'))
-    def call(argv, cwd=None):
+    def call(argv, cwd=None, env=None):
         calls.append(list(map(str, argv)))
         if str(argv[1]).endswith('deliver.py'):
             code, body = invoke(deliver.main, argv[2:])

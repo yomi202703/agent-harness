@@ -2,7 +2,7 @@
 """Observe network reachability, macOS sleep and boot changes; never act on them.
 
 The default store is ~/.local/state/agent-harness/infrastructure. See
-harness/config/infrastructure-monitor.md for the optional launchd schedule.
+harness/config/infrastructure-monitor.md; the resident Supervisor runs `once` every 60 seconds.
 History contains one record per interval: an OFFLINE transition creates an
 open network interval (end=null), and recovery fills its end atomically.
 """
