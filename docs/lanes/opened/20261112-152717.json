@@ -1,0 +1,11 @@
+{
+  "lane": "194639-1",
+  "worktree": "~/harness/investigate-explainer-judge-backends",
+  "contract": "contracts/194639-1.toml",
+  "contract_sha256": "d8ec6efd9ae2b51d72ed59039a3e2bf49e7d9ec20e3698343692d6acc638c851",
+  "base_commit": "b8741e3039d607ee405a3b9ff16f2c1bded77222",
+  "opened_at": "2026-11-12T06:27:17Z",
+  "row_id": "t-ah-20261110-194639",
+  "spec": "docs/specs/explainer-judge-backends.md",
+  "admitted": "97b93d1ca5bf83394f513c0d01c4d62818872fdc"
+}
