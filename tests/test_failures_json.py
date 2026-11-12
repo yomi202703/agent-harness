@@ -801,25 +801,3 @@ def test_candidate_groups_join_links_and_premise_shape_around_a_recorded_record(
     assert found == [["f-ah-20261103-000001", "f-ah-20261103-000002"],
                      ["f-ah-20261103-000003", "f-ah-20261103-000004"]]
 
-
-def test_controller_starts_one_worker_per_group_and_at_most_two(tmp_path, monkeypatch):
-    sys.path.insert(0, str(ROOT / "harness/farm"))
-    import controller as C
-    root = tmp_path / "hub"
-    # One file per failure record, as the store keeps them (local-main-pr-only item 2).
-    (root / "docs/failures/records").mkdir(parents=True)
-    (root / "docs/rows").mkdir(parents=True)
-    for n, w in enumerate(["the resume runs in its directory", "a heredoc reaches the shell",
-                           "timeouts stop the probe"], 1):
-        fields = {k: v for k, v in dict(record("f-ah-20261103-00000%d" % n), premise=w).items() if k != "status"}
-        (root / f"docs/failures/records/{fields['id']}.json").write_text(json.dumps(fields))
-    for c in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x", "--no-verify"]):
-        subprocess.run(["git", *c], cwd=root, check=True)
-    admitted = []
-    monkeypatch.setattr(C.V, "admit", lambda root, path, **kw: admitted.append(path) or dict(id=path))
-    monkeypatch.setattr(C.V, "release", lambda root, identity: None)
-    C.Controller(root).failure_workers()
-    assert admitted == ["docs/specs/failure-group-f-ah-20261103-000001.md",
-                        "docs/specs/failure-group-f-ah-20261103-000002.md"]
-    text = (root / admitted[0]).read_text()
-    assert "`f-ah-20261103-000001`" in text and "`f-ah-20261103-000002`" not in text

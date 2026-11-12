@@ -63,11 +63,11 @@ Only `scripts/try_failure.py` writes `prevented` in the normal workflow. It reco
 
 Every validator run also runs enforced mechanisms in the current working tree. A missing or untracked check file, an id removed from it, a missing marker, or a failing `fix` test warns that the failure may reproduce and needs checking again. Validation stays red until someone writes a new status record with status `recorded` and no `prevented` (in `failures.jsonl`: sets status to `recorded` and removes `prevented`). Any person or agent may do that; `check` and `tried` can remain for a later trial. Removing a test or script is never itself refused; only validation stays red until its record is set back to `recorded`.
 
-## Same-failure groups and automatic resolution
+## Same-failure groups
 
 Links between failure records are files under `docs/failures/links/` (`relations.jsonl`, one object per line, beside `failures.jsonl`), each holding `subject`, `type` (only `same-failure`), `object` (two failure ids) and `provenance`. Append one with `python3 scripts/new_decision.py failure-link --subject <id> --object <id> --actor <who>`. Links are append-only; the validator refuses an absent id, another type and a staged change that rewrites or removes a committed link. Records joined by links, transitively, are one group: one check and one `try_failure.py <id>` trial resolve it, every member then becomes `enforced` with the same `check`, `tried` and `prevented`, and the validator accepts the proof for each member because it carries a member's marker.
 
-On every run, `harness/farm/controller.py` starts work on agent-harness's `recorded` records: `skills/leak-check/scripts/collect.py groups` forms candidate groups from existing links and premise shape, and the controller writes one `docs/specs/failure-group-<id>.md`, admits and releases its row, so it runs as an ordinary lane with at most two groups at work. The worker decides which records are the same failure, reproduces, analyses, writes the check, sees it fail, fixes, sees it pass, and runs the trial; a reproduced `enforced` member is set back to `recorded` and reported. A failure that does not reproduce for an unknown condition stays `recorded` and is escalated to the owner. Only the pull request's merge waits for the owner.
+Nothing processes a record on its own: a failure stays a record until someone acts on it (d-ah-20261112-135516).
 
 ## Collection
 
