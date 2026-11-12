@@ -125,26 +125,29 @@ def row_declared_live(root: Path, row: str) -> bool:
     Contracts and their registry live in the main checkout, where open reads
     them uncommitted, so a lane worktree may not hold them itself.
     """
+    scripts = str(Path(__file__).resolve().parents[2] / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import records
     roots = [root]
     try:
         listed = os.fsdecode(git(root, "worktree", "list", "--porcelain"))
-        main = Path(listed.splitlines()[0].removeprefix("worktree "))
-        # A configured main checkout keeps them under `_dev/farm/records/`
-        # at their repository paths (docs/specs/controller-no-main.md item 3).
-        roots += [main, main / "_dev" / "farm" / "records"]
+        roots.append(Path(listed.splitlines()[0].removeprefix("worktree ")))
     except (OSError, ValueError, IndexError):
         pass
     paths = set()
+    # At a configured main checkout records.files and records.locate also
+    # read `_dev/farm/records/` (docs/specs/controller-no-main.md item 4).
     for base in roots:
-        paths.update((base / "contracts").glob("*.toml"))
+        paths.update(records.files(base, records.CONTRACTS, "*.toml"))
         # One open record per lane (docs/specs/local-main-pr-only.md item 2).
-        for record in sorted((base / "docs" / "lanes" / "opened").glob("*.json")):
+        for record in records.files(base, records.LANES_OPENED):
             try:
                 entry = json.loads(record.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
             if isinstance(entry, dict) and isinstance(entry.get("contract"), str):
-                paths.add(base / entry["contract"])
+                paths.add(records.locate(base, entry["contract"]))
     for path in sorted(paths):
         try:
             data = tomllib.loads(path.read_text(encoding="utf-8"))
