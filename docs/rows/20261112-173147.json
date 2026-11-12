@@ -1,0 +1,14 @@
+{
+  "id": "t-ah-20261111-162350",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Owner approved dropping this row: 1drop",
+  "owner_words": "2026-11-11: あとadoptがworkflow化されていないのも気になるわ.\n\n2026-11-11: adoptでprされるんだ？",
+  "owner_date": "2026-11-11",
+  "merged_from": [
+    "t-ah-20261111-012019",
+    "t-ah-20261111-021343"
+  ]
+}
