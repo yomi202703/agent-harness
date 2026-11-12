@@ -1,0 +1,15 @@
+{
+  "id": "t-ah-20261112-140011",
+  "spec": "docs/specs/farm-any-repo.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261112-152603"
+  ],
+  "reason": "Reconciliation cc29af556441b08e36f2b17e877647e55b28c51a t-ah-20261112-140011 DONE: Landed lane 140011-1 at judged head cc29af556441b08e36f2b17e877647e55b28c51a (lane 140011-1)",
+  "owner_words": "先にこっちinvestigateで解決しようか.これはtdfではないがagentharness側の失敗です。　解決するには、既存のagentharnessをそのrepoから別プロジェクトで使えるようにする、という改善が必須ですね.",
+  "owner_date": "2026-11-12",
+  "session": "d27dca49-e913-47ce-8f92-bc945604b7a8",
+  "runtime": "claude",
+  "note": "Reconciliation cc29af556441b08e36f2b17e877647e55b28c51a t-ah-20261112-140011 DONE: Landed lane 140011-1 at judged head cc29af556441b08e36f2b17e877647e55b28c51a (lane 140011-1)"
+}
