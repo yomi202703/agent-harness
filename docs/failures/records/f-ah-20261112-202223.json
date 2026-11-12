@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261112-202223",
+  "premise": "The main session's report to the owner, in the TODO tidy-up of 2026-11-12, that idea row t-ah-20261110-162923 (「decisions-jsonはideaに戻しておいて.」) could not be understood from its words or the conversation records.",
+  "source": "docs/specs/decisions-json.md in the agent-harness main checkout (untracked, 2026-11-05), which the same report named; commit ef6299377, which dropped the row on the owner's 「4drop」",
+  "broke": "That Spec holds the owner's words of 2026-11-05 and four rounds of answers on moving decision records to JSON lines with one lookup command that follows supersession. The owner, asked on 2026-11-12 how the move stood, learned the row had been dropped on that report.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-12, actor=main session, model=claude-opus-5-5; observed=2026-11-12; git=16cfe36e9@wt-records-cc39361b; run=todo-tidy"
+}
