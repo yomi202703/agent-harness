@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261112-201426",
+  "premise": "The main session's report to the owner that the six GLM fixers of the llm-survey deck had started work at 20:08 and that wait_report had only mistaken a pre-start idle state for done.",
+  "source": "herdr pane w1:p1X (fix-intro) and the other five fixer panes; explainer check of _dev/explainer/llm-survey still reporting the same 77 errors at 20:13",
+  "broke": "Every fixer pane showed opencode's \"Free limit reached\" dialog for GLM-5.3-Flash Free (resets 2026-11-13 09:09); no fixer made any change. The session had judged progress from the delivered prompt shown in the pane and the project lock file's mtime, without reading the pane's state.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-12, actor=main session, model=claude-opus-5-5; observed=2026-11-12; git=b30f872e2@wt-records-cc39361b; run=llm-survey-fix"
+}
