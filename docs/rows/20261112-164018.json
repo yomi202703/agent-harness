@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261110-164840",
+  "spec": "docs/specs/pr-format.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 2b456a71bcc8b97ce676c3c2f13bfefec4d34d8b t-ah-20261110-164840 DONE: Landed lane 164840-1 at judged head 2b456a71bcc8b97ce676c3c2f13bfefec4d34d8b (lane 164840-1)",
+  "owner_words": "pr文章も機械的なフォーマットにするべきですねぇ.",
+  "owner_date": "2026-11-10",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "note": "Reconciliation 2b456a71bcc8b97ce676c3c2f13bfefec4d34d8b t-ah-20261110-164840 DONE: Landed lane 164840-1 at judged head 2b456a71bcc8b97ce676c3c2f13bfefec4d34d8b (lane 164840-1)"
+}
