@@ -1,0 +1,11 @@
+{
+  "lane": "141238-1",
+  "worktree": "~/harness/investigate-skill-to-harness",
+  "contract": "contracts/141238-1.toml",
+  "contract_sha256": "5e5933541dbe5806406925ea8b24fe85e2110955246bcdfe5e448876e4e661ab",
+  "base_commit": "b30f872e2dffd8708eea904709167ac53eb28333",
+  "opened_at": "2026-11-12T09:59:36Z",
+  "row_id": "t-ah-20261112-141238",
+  "spec": "docs/specs/skill-to-harness.md",
+  "admitted": "6bfcdedefd25e9f0ebd741984c62d6c74ee6de92"
+}
