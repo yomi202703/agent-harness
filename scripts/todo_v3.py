@@ -671,6 +671,9 @@ def replacements(rows, specs):
             if current["id"] in seen:
                 raise V3Error(f"replacement survivor cycle at {current['id']}")
             seen.add(current["id"])
+            # REMAINDER and CONSOLIDATE are no longer outcomes
+            # (d-ah-20261112-144903); rows they dropped before keep their
+            # recorded survivor, so it is still followed here.
             prefix = rf"Reconciliation \S+ {re.escape(current['id'])} "
             match = re.match(prefix + r"(?:REMAINDER: Partial landing; remainder |"
                              r"CONSOLIDATE: Consolidated into )(t-ah-\d{8}-\d{6})\b",
@@ -1730,17 +1733,15 @@ def close_replaced_rows(root, rows, marker, notes):
 
 
 def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str,
-              target: str | None = None, remainder_path: str | None = None,
               lane: str | None = None):
     """Apply one controller judgement at the judged head; never perform a merge.
 
-    Writes only new state records (beside a derived Spec its caller wrote):
-    the reconciliation note and a relinked next step's parent are fields of
-    the state records, so two lane PRs never conflict over them. With `lane`,
+    Writes only new state records: the reconciliation note is a field of
+    the state records, so two lane PRs never conflict over it. With `lane`,
     each reason names the lane beside the judged head, since the merge commit
     does not exist yet (local-main-pr-only item 4)."""
     revision = landed(root, commit)
-    if outcome not in {"DONE", "CONTINUE", "REMAINDER", "CONSOLIDATE"} or not note.strip():
+    if outcome not in {"DONE", "CONTINUE"} or not note.strip():
         raise V3Error("reconciliation needs a named outcome and evidence/reason in note")
     named = f" (lane {lane})" if lane else ""
     note = note + named
@@ -1759,7 +1760,6 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
         spec_of(row)
         holds = replacement_holds(root, rows, specs)
         chain = next_steps(rows, specs, identity, holds)
-        direct = direct_next_steps(rows, specs, identity, holds)
         notes: dict[str, str] = {}
         if outcome == "DONE":
             unmet = unfinished_dependencies(rows, [row, *chain])
@@ -1779,48 +1779,8 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
                              f"Next step of {identity}; {note}"))
         elif outcome == "CONTINUE":
             row.update(status="open", reason=f"{marker} {note}")
-        elif outcome == "REMAINDER":
-            if not remainder_path:
-                raise V3Error("REMAINDER needs a derived spec path")
-            child = read_spec(root, remainder_path)
-            if row["spec"] not in child.text or revision not in child.text:
-                raise V3Error("derived spec must name its parent and originating judged head")
-            target = allocate_id(rows, root=root)
-            rows.append(new_row(target, remainder_path, row["p"]))
-            row.update(status="dropped", reason=f"{marker} Partial landing; remainder {target} ({remainder_path}).{named}")
-        else:
-            if target is None and remainder_path:
-                child = read_spec(root, remainder_path)
-                if row["spec"] not in child.text or revision not in child.text:
-                    raise V3Error("derived union spec must name its parent and originating judged head")
-                target = allocate_id(rows, root=root)
-                rows.append(new_row(target, remainder_path, row["p"]))
-            survivor = next((r for r in rows if r["id"] == target), None)
-            if survivor is None or survivor is row or survivor["status"] in TERMINAL:
-                raise V3Error("CONSOLIDATE needs another unfinished surviving row")
-            row.update(status="dropped", reason=f"{marker} Consolidated into {target}; {note}")
-        if outcome in {"REMAINDER", "CONSOLIDATE"}:
-            # A replacement hold only withholds dispatch and DONE carry; every
-            # direct next step still moves with its parent (section 3.8).
-            chain = next_steps(rows, specs, identity, set())
-            direct = direct_next_steps(rows, specs, identity, set())
-            for other in rows:
-                if other["id"] != identity and other["status"] not in TERMINAL:
-                    other["depends_on"] = list(dict.fromkeys(
-                        target if dep == identity else dep for dep in other["depends_on"]
-                        if not (other["id"] == target and dep == identity)))
-            survivor_step = next((r for r in chain if r["id"] == target), None)
-            if survivor_step is not None:
-                previous = parent_of(survivor_step, specs)
-                survivor_step["depends_on"] = [d for d in survivor_step["depends_on"] if d != previous]
-            moved = [*direct]
-            if survivor_step is not None and survivor_step not in moved:
-                moved.append(survivor_step)
-            for child in moved:
-                child["next_step_of"] = None if child["id"] == target else target
-                notes[child["id"]] = f"{marker} Next step of {identity} moved to {target}; {note}"
         # Notes are fields of the state records, not Spec edits (item 4).
-        notes[identity] = f"{marker} {note}" + (f" Target: {target}." if target else "")
+        notes[identity] = f"{marker} {note}"
         close_replaced_rows(root, rows, marker, notes)
         publish(root, before, rows, notes=notes)
         return row
@@ -2660,11 +2620,9 @@ def main(argv=None):
             sub.add_argument("--transcript", type=Path)
             sub.add_argument("--owner-words")
         if name == "reconcile":
-            sub.add_argument("--outcome", choices=("DONE", "REMAINDER", "CONSOLIDATE", "CONTINUE"), required=True)
+            sub.add_argument("--outcome", choices=("DONE", "CONTINUE"), required=True)
             sub.add_argument("--commit", required=True)
             sub.add_argument("--note", required=True)
-            sub.add_argument("--target")
-            sub.add_argument("--remainder-spec")
         if name == "input":
             sub.add_argument("--row", action="append", required=True)
             sub.add_argument("--type", choices=sorted(INPUT_TYPES), required=True)
@@ -2749,8 +2707,7 @@ def main(argv=None):
         elif args.mode == "drop":
             print(json.dumps(drop(root, args.row, args.owner_words), ensure_ascii=False))
         elif args.mode == "reconcile":
-            print(json.dumps(reconcile(root, args.row, args.outcome, args.commit, note=args.note,
-                                       target=args.target, remainder_path=args.remainder_spec)))
+            print(json.dumps(reconcile(root, args.row, args.outcome, args.commit, note=args.note)))
         elif args.mode == "input":
             print(json.dumps(register_input(root, args.row, args.type, args.decision, args.recommendation, args.evidence)))
         elif args.mode == "inputs":
