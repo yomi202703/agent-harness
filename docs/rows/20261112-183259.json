@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261112-183259",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "あと個人的にherdrへの依存も無くしたいんだよね。t3codeなど他ベンダーでも使える汎用的な形が理想だ。だからsupervisorに権限を委譲しようと考えている。todoに残しておいて",
+  "owner_date": "2026-11-12"
+}
