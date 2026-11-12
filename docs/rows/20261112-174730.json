@@ -1,0 +1,14 @@
+{
+  "id": "t-ah-20261112-174727",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "2026-11-10: ci/cdに関しては別のideaとして残しましょう。todoに残しておいてください.\n\n2026-11-12: 新規todoにする.mainに頼んで",
+  "owner_date": "2026-11-10",
+  "merged_from": [
+    "t-ah-20261110-155445",
+    "t-ah-20261112-174607"
+  ]
+}
