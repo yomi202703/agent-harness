@@ -1389,7 +1389,7 @@ def herdr_call(*args):
     result = subprocess.run([os.environ.get('HERDR_BIN_PATH', 'herdr'), *args],
                             capture_output=True, text=True, timeout=10)
     # An API error such as agent_blocked can come on stderr with an empty
-    # stdout (skills/herdr-ops/reference/contract-0.9.0.md section 5).
+    # stdout (herdr socket contract 0.9.0, section 5).
     data = None
     for stream in (result.stdout, result.stderr):
         try:

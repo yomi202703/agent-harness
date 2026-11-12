@@ -6,10 +6,11 @@
 # 導入: pre-commit / pre-push と同じ(sh leak_scan.sh install [--copy])。
 here="$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)"
 top="$(git rev-parse --show-toplevel 2>/dev/null)"
+install="$(git config --get agent-harness.installRoot 2>/dev/null)"; [ -n "$install" ] || install="$HOME/harness/agent-harness"
 for cand in \
   "$here/relativize.py" \
-  "$top/skills/leak-check/relativize.py" \
-  "$HOME/.claude/skills/leak-check/relativize.py"; do
+  "$top/harness/leak-check/relativize.py" \
+  "$install/harness/leak-check/relativize.py"; do
   [ -f "$cand" ] && exec python3 -B "$cand" restage
 done
 # 書き換えの記録が残っているのに restage できない時だけ知らせる(post-commit の exit は commit を戻さない)。

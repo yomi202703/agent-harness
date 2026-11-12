@@ -51,7 +51,7 @@ What this refuses, and why each refusal is the point rather than caution:
 Closing a lane also closes what was delegated in it: every herdr worker tab
 still open in a run tied to the lane is closed and those runs' scratch is
 removed, keeping their reports, ledgers, events and traces; a run with a live
-worker or an open question is kept and named (herdr-ops scratch.py,
+worker or an open question is kept and named (harness/workers scratch.py,
 d-ah-20261013-205244).
 The closed worktree's Claude Code project directory is also removed; a live
 session (after a short wait for workers still exiting) or a kept herdr run
@@ -80,7 +80,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 RECEIPT_ROOT = "_dev/farm/"
-SCRATCH_PATH = Path("skills/herdr-ops/scripts/scratch.py")
+SCRATCH_PATH = Path("harness/workers/scripts/scratch.py")
 
 
 def _load(name: str):

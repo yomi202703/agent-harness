@@ -142,12 +142,13 @@ doctor() {
   # 抽出前の path しか見ず、不在を skip で通した。2026-07-23)
   hookhere="$(cd "$hooksdir/.." 2>/dev/null && pwd)"
   scan=""
-  for cand in "$hookhere/leak_scan.sh" "$top/skills/leak-check/leak_scan.sh" \
-      "$HOME/.claude/skills/leak-check/leak_scan.sh"; do
+  install="$(git config --get agent-harness.installRoot 2>/dev/null)"; [ -n "$install" ] || install="$HOME/harness/agent-harness"
+  for cand in "$hookhere/leak_scan.sh" "$top/harness/leak-check/leak_scan.sh" \
+      "$install/harness/leak-check/leak_scan.sh"; do
     [ -f "$cand" ] && { scan="$cand"; break; }
   done
   if [ -z "$scan" ]; then d_bad "scanner: hook の候補列に leak_scan.sh が無い ── hook は commit/push を止める(検査できない = 安全ではない)" \
-    'put leak-check leak_scan.sh beside the hooks directory or at skills/leak-check/ or ~/.claude/skills/leak-check/, then rerun doctor'
+    'put leak-check leak_scan.sh beside the hooks directory or at harness/leak-check/ of the repository or of the agent-harness install, then rerun doctor'
   elif grep -q -- '--records-from' "$scan" 2>/dev/null; then d_ok "scanner: $(rel_home "$scan")(--records-from 対応)"
   else d_bad "scanner: $(rel_home "$scan") は古い(--records-from 非対応)── pre-push は push を止める" \
     "replace $(rel_home "$scan") with the current leak-check leak_scan.sh, then rerun doctor"; fi

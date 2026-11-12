@@ -198,7 +198,7 @@ The owner's plan is ChatGPT Pro $100, a usage level of 5x Plus in Codex (docs, O
 
 ## 11. Workers in a herdr pane
 
-herdr-ops spawns codex as the interactive TUI, not `exec`, with `tui_args` after `codex` in the launch script deliver.py runs in the pane (herdr-ops `_start.py`).
+harness/workers spawns codex as the interactive TUI, not `exec`, with `tui_args` after `codex` in the launch script deliver.py runs in the pane (harness/workers `_start.py`).
 
 2026-09-10, codex-cli 0.153.4, argv `-m gpt-5.6-sol -c model_reasoning_effort=high`, default sandbox and approval policy, cwd the orchestrator's, n=3 (measured, herdr 0.9.0 / protocol 22):
 
@@ -212,7 +212,7 @@ No `blocked` and no trust prompt in the repo cwd. `leftover_tabs` was `[]`. Each
 
 2026-09-30, codex-cli 0.159.0, argv from `tui_args` (the pin, depth 0, the bypass), `smoke_live.py --kind codex --model gpt-6.1-sol --runs 1` (measured, twice). The first run used the catalogue route and the second `DEPTH0_ARGS`. Both passed spawn, deliver, report and cleanup, with deliver waits of 0.84 s and 0.53 s and report waits of 9.3 s and 14.4 s. The second TUI rollout (`originator: codex-tui`) records `gpt-6.1-sol`, `medium`, `multi_agent_version: disabled`, sandbox `danger-full-access` and approval `never`. So the TUI honours `agents.enabled` as `exec` does.
 
-2026-10-03, codex-cli 0.159.3 with 0.160.0 pending in Homebrew (measured, herdr 0.9.0, n=1): the TUI opened on "Update available!" with "Update now (runs `brew upgrade --cask codex`)" selected, before any prompt. herdr-ops' `deliver.py` sent the brief with Enter, which picked it: codex exited into `brew upgrade` and the brief text was typed into the pane's shell (`deliver.py` ended `agent_prompt_stalled`, `wait_report.py` `protocol_violation`; `cleanup.py` closed the tab mid-download and the installed build was unchanged). The binary carries the key `check_for_update_on_startup`; `tui_args` now passes `UPDATE_ARGS` (`-c check_for_update_on_startup=false`), and herdr-ops' `spawn.py` calls `update_codex()` before the pane starts.
+2026-10-03, codex-cli 0.159.3 with 0.160.0 pending in Homebrew (measured, herdr 0.9.0, n=1): the TUI opened on "Update available!" with "Update now (runs `brew upgrade --cask codex`)" selected, before any prompt. harness/workers' `deliver.py` sent the brief with Enter, which picked it: codex exited into `brew upgrade` and the brief text was typed into the pane's shell (`deliver.py` ended `agent_prompt_stalled`, `wait_report.py` `protocol_violation`; `cleanup.py` closed the tab mid-download and the installed build was unchanged). The binary carries the key `check_for_update_on_startup`; `tui_args` now passes `UPDATE_ARGS` (`-c check_for_update_on_startup=false`), and harness/workers' `spawn.py` calls `update_codex()` before the pane starts.
 
 ## 12. The current design of 0.167.0, and the prompt-only call
 

@@ -21,12 +21,11 @@ import uuid
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "scripts"))
 import todo_v3 as V
-sys.path.insert(0, str(HERE.parents[1] / "skills/herdr-ops/scripts"))
+sys.path.insert(0, str(HERE.parents[1] / "harness/workers/scripts"))
 import _common as H
 import _reports as P
 sys.path.insert(0, str(HERE.parents[1]))
 from harness.supervisor.supervisor import caller_identity, row_origin, rpc, submit
-sys.path.insert(0, str(HERE.parents[1] / "skills/leak-check/scripts"))
 
 # integrate.py --check-only: the configured remote's main could not be fetched.
 INTEGRATE_FETCH_FAILED = 8
@@ -843,7 +842,7 @@ class Controller:
         ledger = Path(record["paths"]["ledger"])
         saved = json.loads(ledger.read_text())
         worker = next(e for e in saved["created"] if e["attempt_id"] == question["attempt_id"])
-        args = [sys.executable, TOOLS / "skills/herdr-ops/scripts/deliver.py", "--target",
+        args = [sys.executable, TOOLS / "harness/workers/scripts/deliver.py", "--target",
                 worker["name"], "--created-file", ledger, "--attempt-id", question["attempt_id"],
                 "--resolve-key", question["question_key"], "--text", self.words(item)]
         if item["recipient"] == "owner" or (self.directory / "answers" / f"{item['id']}.owner").exists():
@@ -1099,7 +1098,7 @@ class Controller:
                 # owner session's: spawn.py reads HERDR_WORKSPACE_ID when no
                 # --workspace is given (docs/specs/supervisor-owns.md item 2).
                 workspace = lane_workspace(self.root)
-                result = self.call([sys.executable, TOOLS / "skills/herdr-ops/scripts/round.py",
+                result = self.call([sys.executable, TOOLS / "harness/workers/scripts/round.py",
                                     "--lane", lane, "--worktree", str(Path(entry["worktree"]).expanduser()),
                                     "--branch", f"lane/{lane}", "--base", state["base"], "--row", state["row"],
                                     "--round-dir", state["round_dir"], "--round-offset", str(state["offset"]),
@@ -1183,7 +1182,7 @@ class Controller:
         ledger = Path(state["round_dir"]) / f"round-{spent}" / "ledger.json"
         try:
             # The exhausted round is over; its screens are kept under screens/.
-            self.call([sys.executable, TOOLS / "skills/herdr-ops/scripts/cleanup.py",
+            self.call([sys.executable, TOOLS / "harness/workers/scripts/cleanup.py",
                        "--created-file", ledger, "--discard-unfinished"])
         except OSError as exc:
             logging.warning("lane %s exhausted round %s cleanup unavailable: %s", lane, spent, exc)

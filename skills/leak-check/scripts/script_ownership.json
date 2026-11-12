@@ -1,9 +1,0 @@
-{
-  "skill": "leak-check",
-  "status": "reviewed-clear",
-  "reviewed_sha256": "b7d4074a7d34ee8736b12c58dcc76b5123252cfcdfd9e90c0602dc58833beee0",
-  "caller_choices": [
-    "Choose when and what public surface to scan, and identify private terms for the repository denylist."
-  ],
-  "remaining_rules": []
-}

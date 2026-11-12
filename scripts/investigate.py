@@ -6,7 +6,7 @@ creates the branch `investigate/NAME` from the configured remote's main,
 fetched now, in the worktree `investigate-NAME` beside the main checkout,
 prepares `docs/specs/NAME.md` there, writes `_dev/explore/NAME/status.json`
 and `brief.md` in the main checkout, and starts the investigate agent the
-herdr-ops way (`spawn.py` with that worktree as its working directory, then
+harness/workers way (`spawn.py` with that worktree as its working directory, then
 the first `deliver.py`) (docs/specs/branch-lanes.md item 1). The owner then
 talks to that agent in its tab; the agent edits the Spec in its worktree. The
 owner's `/barecheck NAME`, typed in the main session or in the agent's tab,
@@ -28,6 +28,12 @@ committed on that branch, closes the agent's tab and starts the controller
 pass that opens the row's lane from that branch (docs/specs/branch-lanes.md
 items 3 and 4); no records PR lands. Every investigation starts from an idea
 row (`--idea-row ID`), and adopt admits the Spec into that row.
+
+`tell --name NAME --text TEXT` delivers TEXT, prefixed `[main session] `, to
+the investigation's agent, and `report --name NAME` prints the newest bare-check
+summary published for it, or says none is published yet; both use the ledger
+in `_dev/explore/NAME/status.json`. Only `adopt` closes the agent's tab
+(docs/specs/skill-to-harness.md).
 """
 
 from __future__ import annotations
@@ -50,7 +56,7 @@ import records  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parents[1]
-HERDR_OPS = ROOT / "skills/herdr-ops/scripts"
+HERDR_OPS = ROOT / "harness/workers/scripts"
 PROHIBITIONS = """Write and refine the Spec only by editing the prepared file {spec}, following
 the Spec-writing rules at {rules}.
 Put in the Spec only what the owner's words, a source you read or existing behaviour leads to.
@@ -350,14 +356,14 @@ def now():
 
 
 def herdr_name(name):
-    """NAME, when herdr-ops spawn.py accepts it as the agent's name."""
+    """NAME, when harness/workers spawn.py accepts it as the agent's name."""
     sys.path.insert(0, str(HERDR_OPS))
     try:
         from spawn import NAME_RE
     finally:
         sys.path.remove(str(HERDR_OPS))
     if not NAME_RE.match(name):
-        raise Refused(f"NAME {name!r} must match herdr-ops spawn.py's {NAME_RE.pattern}")
+        raise Refused(f"NAME {name!r} must match harness/workers spawn.py's {NAME_RE.pattern}")
     return name
 
 
@@ -438,7 +444,7 @@ def worktree_of(status):
 
 
 def herdr_call(script, argv, cwd):
-    """One herdr-ops script's result object; Refused on its error envelope."""
+    """One harness/workers script's result object; Refused on its error envelope."""
     result = subprocess.run([sys.executable, str(HERDR_OPS / script), *argv], cwd=cwd,
                             stdin=subprocess.DEVNULL, capture_output=True, text=True)
     lines = [line for line in result.stdout.splitlines() if line.strip()]
@@ -454,7 +460,7 @@ def herdr_call(script, argv, cwd):
 
 def start(args, root):
     if os.environ.get("HERDR_ENV") != "1":
-        raise Refused("start must run inside a herdr pane (HERDR_ENV=1), as herdr-ops does")
+        raise Refused("start must run inside a herdr pane (HERDR_ENV=1), as the harness/workers scripts do")
     # NAME is the owner's own latest /investigate arguments (d-ah-20261020-133142).
     name = herdr_name(component(check_owner_words(args.transcript, [])[-1].strip()))
     directory = run_path(root, name)
@@ -510,7 +516,7 @@ def start(args, root):
 
 def forget_session(session_id):
     """Remove the transcript a bare attempt's session left under ~/.claude/projects,
-    as herdr-ops outside_check.py forget_opus_session does."""
+    as harness/workers outside_check.py forget_opus_session does."""
     projects = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
     for transcript in projects.glob(f"*/{session_id}.jsonl"):
         transcript.unlink(missing_ok=True)
@@ -703,6 +709,32 @@ def bare(args, root):
     return {"bare": status["bare"], "findings": findings}
 
 
+def tell(args, root):
+    """Deliver the main session's TEXT to the investigation's agent, prefixed
+    `[main session] ` as the agent's role names it."""
+    status = read_json(run_path(root, args.name) / "status.json")
+    herdr = status.get("herdr") or {}
+    if not herdr.get("ledger"):
+        raise Refused(f"investigation {args.name} records no agent ledger")
+    env = {**os.environ, "HERDR_ENV": "1"}
+    result = subprocess.run([sys.executable, str(HERDR_OPS / "deliver.py"), "--target", args.name,
+                             "--created-file", herdr["ledger"], "--text", "[main session] " + args.text],
+                            cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env)
+    if result.returncode:
+        raise Refused(f"deliver.py exited {result.returncode}: {result.stdout[-500:]}{result.stderr[-500:]}")
+    return {"name": args.name, "delivered": True}
+
+
+def report(args, root):
+    """The newest summary `notify` published after a bare check, read from the
+    published file; no workers script runs, so nothing waits or is sealed."""
+    status = read_json(run_path(root, args.name) / "status.json")
+    path = (status.get("herdr") or {}).get("report")
+    if not path or not Path(path).is_file():
+        return {"name": args.name, "report": None, "note": "no bare-check summary is published yet"}
+    return {"name": args.name, "report": Path(path).read_text(encoding="utf-8")}
+
+
 def unfinished_dependencies(tree, idea_row):
     """The idea row's dependencies not done in `tree`'s state records."""
     rows = {row.get("id"): row for row in records.current_rows(tree)}
@@ -732,7 +764,7 @@ def adopt(args, root):
     branch, close its agent's tab, then start the pass that opens the row's
     lane from that branch."""
     if os.environ.get("HERDR_ENV") != "1":
-        raise Refused("adopt must run inside a herdr pane (HERDR_ENV=1), as herdr-ops does")
+        raise Refused("adopt must run inside a herdr pane (HERDR_ENV=1), as the harness/workers scripts do")
     name = component(check_owner_words(args.transcript, [], command="adopt")[-1].split()[0])
     # Asked before anything is done, so no admitted row is left that no pass
     # opens (docs/specs/farm-any-repo.md item 4).
@@ -782,6 +814,11 @@ def main(argv=None):
     p.add_argument("--idea-row", metavar="ID", required=True)
     p = subs.add_parser("adopt", add_help=False)
     p.add_argument("--transcript", type=Path, required=True)
+    p = subs.add_parser("tell", add_help=False)
+    p.add_argument("--name", required=True)
+    p.add_argument("--text", required=True)
+    p = subs.add_parser("report", add_help=False)
+    p.add_argument("--name", required=True)
     for mode in ("idle", "bare"):
         p = subs.add_parser(mode, add_help=False)
         p.add_argument("--name", required=True)
@@ -799,6 +836,10 @@ def main(argv=None):
             result, failed = adopt(args, root), False
         elif args.mode == "idle":
             result, failed = idle(args, root), False
+        elif args.mode == "tell":
+            result, failed = tell(args, root), False
+        elif args.mode == "report":
+            result, failed = report(args, root), False
         else:
             result = bare(args, root)
             failed = result["bare"]["state"] == "failed"
