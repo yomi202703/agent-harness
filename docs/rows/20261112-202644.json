@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261112-202618",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261112-202643",
+  "owner_words": "decisions-jsonはideaに戻しておいて.",
+  "owner_date": "2026-11-10"
+}
