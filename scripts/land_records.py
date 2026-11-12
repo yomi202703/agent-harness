@@ -47,6 +47,15 @@ def git(root: Path, *args: str) -> str:
                           check=True).stdout.strip()
 
 
+def records_body(subjects: str) -> str:
+    """A records PR's body under the three headings every PR carries (pr-format)."""
+    return (f"## What\n\nRecords only ({', '.join(RECORD_PREFIXES)}), landed by `scripts/land_records.py` "
+            f"without the owner's merge: idea rows and admissions are the owner's own act.\n\n"
+            f"{subjects}\n\n"
+            "## Check\n\nThe pre-push hook ran the leak scan on what was pushed.\n\n"
+            "## Left out\n\nNothing is left out.\n")
+
+
 def land(root: Path) -> dict:
     config = repo_policy.settings(root)
     if not config or config.get("landing_mode") != "pr":
@@ -77,10 +86,7 @@ def land(root: Path) -> dict:
     if prs:
         pr = prs[0]
     else:
-        subjects = git(root, "log", "--format=- %s", f"{remote}..{head}")
-        body = (f"Records only ({', '.join(RECORD_PREFIXES)}), landed by `scripts/land_records.py` "
-                f"without the owner's merge: idea rows and admissions are the owner's own act.\n\n"
-                f"{subjects}\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n")
+        body = records_body(git(root, "log", "--format=- %s", f"{remote}..{head}"))
         pr = integrate.gh_json(root, "api", f"repos/{repository}/pulls", "-f", f"title=Land records from {branch}",
                                "-f", f"head={branch}", "-f", f"base={config['main_branch']}", "-f", f"body={body}")
     # GitHub may still be computing mergeability right after the push.

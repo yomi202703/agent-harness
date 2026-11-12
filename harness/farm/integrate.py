@@ -1410,56 +1410,30 @@ def _shared_pr_record(value):
     return value
 
 
+def pr_title(lane, contract):
+    """A lane PR's title: the Spec's file stem and the lane id (pr-format)."""
+    return f'{Path(contract.spec).stem} ({lane})' if contract.spec else lane
+
+
 def pr_body(repo, lane, entry, contract, record, head, config):
-    """L2 body from existing records; a section without a source says so."""
-    def section(title, lines, empty='No record supplies this section.'):
-        return f'## {title}\n\n' + ('\n'.join(lines) if lines else empty)
-    # The lane's own Spec: its Execution notes exist only at the head.
-    shown = subprocess.run(['git', '-C', str(repo), 'show', f'{head}:{contract.spec}'],
-                           capture_output=True, text=True) if contract.spec else None
-    spec_text = shown.stdout if shown and shown.returncode == 0 else ''
-    decisions = sorted(set(re.findall(r'd-[a-z]+-\d{8}-\d{3,6}', spec_text)))
-    base = git(repo, 'merge-base', fetch_main(repo, config), head).strip()
-    diffstat = git(repo, 'diff', '--stat', base, head).rstrip()
+    """A lane PR's body under the three headings every PR carries (pr-format):
+    What, Check, Left out; GitHub itself shows the changed files."""
+    def section(title, lines):
+        return f'## {title}\n\n' + '\n'.join(lines)
     findings = [f.get('finding', '') if isinstance(f, dict) else str(f) for f in record.get('findings', [])]
-    try:
-        rows = {r.get('id'): r for r in _records().current_rows(_row_tree(repo, contract.row_id))}
-    except (OSError, ValueError, AttributeError):
-        rows = {}
-    row = rows.get(contract.row_id)
-    if row is None or not isinstance(row.get('depends_on'), list):
-        depends = []
-    else:
-        depends = ([f'- `{d}` ({rows.get(d, {}).get("status", "not in the queue")})' for d in row['depends_on']]
-                   or [f'Row `{contract.row_id}` depends on no other row.'])
     parts = [
-        section('Why', [f'Row `{contract.row_id}`; Spec `{contract.spec}`.']
-                # Named, not claimed as support: the Spec may say this work
-                # supersedes some of them (lane 163346-1).
-                + ([f'Decisions the Spec names, as it describes them: {", ".join(f"`{d}`" for d in decisions)}.']
-                   if decisions else [])
-                # Owner words are cited by place, not lifted: a lifted quote was cut
-                # at a nested 「」 and lost which words later answers replaced, so
-                # the body check refused it (lanes 223933-1, 202951-1).
-                + ([f'Owner words: verbatim in `{contract.spec}`.']
-                   if '「' in spec_text else [])),
-        # GitHub refuses a body over 65536 characters; a long diffstat keeps
-        # its first files and its summary line (lane 004446-1).
-        section('Change', [f'Lane `{lane}`; contract `{entry.contract}`; head `{head}`; base `{base}`.',
-                           '', '```', diffstat if len(diffstat) <= 20000 else '\n'.join(
-                               diffstat.splitlines()[:100] + ['...', diffstat.splitlines()[-1]]), '```']),
-        section('Verification', [
+        section('What', [f'Row `{contract.row_id}`; Spec `{contract.spec}`.']),
+        section('Check', [
             f'Reviewer verdict: {record["verdict"]} (review summary: {record.get("review_verdict")}).',
             f'Acceptance at `{head}`: '
             f'{json.dumps(_shared_pr_record(record["acceptance"]), ensure_ascii=False)}',
             # The reviewer's own diffstat counts every round, reverted work
-            # included, and contradicted the Change diffstat (lane 171848-1).
+            # included (lane 171848-1); the checks are stated as recorded.
             f'Checks: {json.dumps(_shared_pr_record(record.get("checks", [])), ensure_ascii=False)}']),
         # The source is the round's findings alone; an empty list says that,
         # not that no record anywhere states a limitation.
-        section('Limitations', [f'- {f}' for f in findings],
-                "The round's record holds no finding left unfixed."),
-        section('Depends on', depends),
+        section('Left out', [f'- {f}' for f in findings]
+                or ["The round's record holds no finding left unfixed."]),
     ]
     return _shared_pr_record('\n\n'.join(parts))
 
@@ -1620,6 +1594,7 @@ def _publish_ready(repo, lane, record):
         combine_refused(repo, lane, combined)
         return None
     body = pr_body(repo, lane, entry, contract, record, head, config)
+    title = pr_title(lane, contract)
     prs = gh_read(repo, 'api', '--method', 'GET', f"repos/{config['repository']}/pulls",
                   '-f', 'state=open', '-f', f"head={config['repository'].split('/')[0]}:{branch}",
                   '-f', f"base={config['main_branch']}")
@@ -1643,12 +1618,13 @@ def _publish_ready(repo, lane, record):
             '-f', f'description=Farm review and acceptance passed at judged head {head[:12]}')
     if pr is None:
         pr = gh_json(repo, 'api', f"repos/{config['repository']}/pulls", '-f',
-                     f'title=Land lane {lane}', '-f', f'head={branch}', '-f',
+                     f'title={title}', '-f', f'head={branch}', '-f',
                      f"base={config['main_branch']}", '-f', f'body={body}')
     else:
-        if pr.get('body') != body:
+        if pr.get('body') != body or pr.get('title') != title:
             gh_json(repo, 'api', '--method', 'PATCH',
-                    f"repos/{config['repository']}/pulls/{pr['number']}", '-f', f'body={body}')
+                    f"repos/{config['repository']}/pulls/{pr['number']}", '-f', f'title={title}',
+                    '-f', f'body={body}')
         # Each publish pushes a new record commit, and the PR was read before
         # the push: read it back until GitHub shows the pushed head.
         for delay in (*GH_READ_DELAYS, None):

@@ -166,3 +166,11 @@ the three headings; the session only edits the text under each.
 - `tests/EVIDENCE.jsonl`
 - `tests/test_pr_landing.py`
 
+
+## Execution notes
+
+- Lane 164840-1: `integrate.py` `pr_title()` gives `<Spec stem> (<lane>)`; an
+  open lane PR whose title or body differs is patched to both.
+- `scripts/open_pr.py open` patches the title and body of an open PR the
+  branch already has instead of opening a second; `draft` keeps a body file
+  already at the branch's path.
