@@ -1,9 +1,9 @@
 {
   "skill": "barecheck",
   "status": "reviewed-clear",
-  "reviewed_sha256": "b45bacdd5b9a6b2563d28b0e8ddc3bce7f3ac28ccc64deeb02fd38bba8f2d294",
+  "reviewed_sha256": "cbc8cb11eb1e14aa2dc081dcc287da69a4c2a0d8c0049ee7c1a6a01caf4184d3",
   "caller_choices": [
-    "| When to use | After the owner types `/barecheck NAME`, run `HERDR_ENV=1 python3 AGENT_HARNESS/scripts/investigate.py idle --name NAME` from the investigated repository's main checkout, AGENT_HARNESS being the agent-harness checkout; it starts the bare check of that investigation's current Spec in the background, and the findings reach the investigate agent's tab when it completes. Report whether it started (`checking`), the Spec is the one already checked (`unchanged`), or a check is still running and nothing started (`running`; the owner types it again once that check's findings arrive). |",
+    "| When to use | After the owner types `/barecheck NAME`, run `HERDR_ENV=1 python3 AGENT_HARNESS/scripts/investigate.py idle --name NAME --transcript PATH` from the investigated repository's main checkout, AGENT_HARNESS being the agent-harness checkout and PATH the transcript of the session the owner typed it in; it starts the bare check of that investigation's current Spec in the background, and the findings reach the investigate agent's tab when it completes. Report whether it started (`checking`), the Spec is the one already checked (`unchanged`), or a check is still running and nothing started (`running`; the owner types it again once that check's findings arrive). |",
     "| Owner authority | Only the owner starts a bare check; never run it on the session's judgment. |"
   ],
   "remaining_rules": []
