@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261112-135317",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "あと、failureについては自動処理されないようにした方が良いと感じました。aiの作るものはちょっと微妙すぎる。ただの記録だけで十分だが、todoと同じというかtodoのようにmerge（まとめてinvestigateするための前処理)を導入したいと考えている",
+  "owner_date": "2026-11-12"
+}
