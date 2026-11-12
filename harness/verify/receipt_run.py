@@ -128,7 +128,10 @@ def row_declared_live(root: Path, row: str) -> bool:
     roots = [root]
     try:
         listed = os.fsdecode(git(root, "worktree", "list", "--porcelain"))
-        roots.append(Path(listed.splitlines()[0].removeprefix("worktree ")))
+        main = Path(listed.splitlines()[0].removeprefix("worktree "))
+        # A configured main checkout keeps them under `_dev/farm/records/`
+        # at their repository paths (docs/specs/controller-no-main.md item 3).
+        roots += [main, main / "_dev" / "farm" / "records"]
     except (OSError, ValueError, IndexError):
         pass
     paths = set()

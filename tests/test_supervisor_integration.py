@@ -200,17 +200,24 @@ def private_clone(tmp_path):
 def test_admit_and_request_writers_keep_runtime_qualified_origin(tmp_path, monkeypatch):
     directory, repo, facts, calls, config = environment(tmp_path)
     root = private_clone(tmp_path)
+    # Admission commits its rows on the session's own branch, never in the
+    # main checkout (docs/specs/controller-no-main.md items 1 and 2).
+    session = tmp_path / 'session'
+    subprocess.run(['git', '-C', str(root), 'worktree', 'add', '-q', '-b', 'fixture-session', str(session)],
+                   check=True)
     sys.path.insert(0, str(ROOT / 'scripts'))
     import todo_v3 as V
-    spec = root / 'docs/specs/supervisor-fixture.md'
+    spec = session / 'docs/specs/supervisor-fixture.md'
     spec.write_text('# Supervisor fixture\n\n## Scope\n\nObserve `scripts/todo_v3.py`.\n\n'
                     '## Owned paths\n\n- `scripts/todo_v3.py`\n\n'
                     '## Acceptance\n\n`python3 scripts/todo_v3.py validate`\n')
     monkeypatch.setenv('AGENT_SUPERVISOR_STATE_DIR', str(directory))
     monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 'inherited-and-wrong')
     with daemon(directory, config, tmp_path):
-        row = V.admit(root, 'docs/specs/supervisor-fixture.md', owner_words='fixture adoption', why='fixture', hold=True)
+        row = V.admit(session, 'docs/specs/supervisor-fixture.md', owner_words='fixture adoption', why='fixture', hold=True)
         assert row['runtime'] == 'codex' and row['session'] == 'fixture'
+        # Main holds the row once the session's records PR merges.
+        subprocess.run(['git', '-C', str(root), 'merge', '-q', '--ff-only', 'fixture-session'], check=True)
         # round.py's LANDING start function, not register_input called by hand.
         sys.path.insert(0, str(ROOT / 'skills/herdr-ops/scripts'))
         import _spec
@@ -226,14 +233,14 @@ def test_admit_and_request_writers_keep_runtime_qualified_origin(tmp_path, monke
         records = V.input_records(root)
         assert any(r['type'] == 'ESCALATION' and r.get('runtime') == 'codex' and r.get('session') == 'fixture' for r in records)
     # A new row without an established session is refused and nothing is written.
-    other = root / 'docs/specs/supervisor-fixture-new.md'
+    other = session / 'docs/specs/supervisor-fixture-new.md'
     other.write_text(spec.read_text().replace('# Supervisor fixture', '# Supervisor fixture new'))
-    before = sorted((root / V.records.ROWS).iterdir())
+    before = sorted((session / V.records.ROWS).iterdir())
     with pytest.raises(V.V3Error, match='cannot establish admitting session'):
-        V.admit(root, 'docs/specs/supervisor-fixture-new.md', owner_words='fixture', why='fixture', hold=True)
-    assert sorted((root / V.records.ROWS).iterdir()) == before
+        V.admit(session, 'docs/specs/supervisor-fixture-new.md', owner_words='fixture', why='fixture', hold=True)
+    assert sorted((session / V.records.ROWS).iterdir()) == before
     # A readmission writes no origin, so it needs no Supervisor.
-    assert V.admit(root, 'docs/specs/supervisor-fixture.md', owner_words='', why='fixture')['id'] == row['id']
+    assert V.admit(session, 'docs/specs/supervisor-fixture.md', owner_words='', why='fixture')['id'] == row['id']
 
 
 def test_controller_registers_lane_before_driver_and_refuses_when_unavailable(tmp_path, monkeypatch):

@@ -903,7 +903,7 @@ def write_input(root: Path, directory: str, record: dict) -> Path:
         path = records.write(home, directory, record)
     except records.RecordError as error:
         raise V3Error(str(error)) from error
-    commit_local(home, [path.relative_to(home).as_posix()],
+    commit_local(home, [records.repo_path(home, path)],
                  f"Record human input {record.get('id') or record.get('input')}")
     return path
 
@@ -1030,10 +1030,11 @@ def main_ref(root: Path) -> str:
 def lane_records(root: Path, issues: list[str] | None = None) -> list[dict]:
     """Every lane's open record, closed ones with their close fields.
 
-    Read from the main checkout's working tree, where open_lane.py writes the
-    open record and contract and they stay uncommitted until the lane's PR
-    merges, and where a lane closed without a merge gets its close record
-    (local-main-pr-only item 5). A close record carried only by an unmerged
+    Read from the main checkout, where open_lane.py writes the open record
+    and contract and they stay uncommitted until the lane's PR merges, and
+    where a lane closed without a merge gets its close record
+    (local-main-pr-only item 5); a configured repository keeps them under
+    `_dev/farm/records/` there (controller-no-main items 3 and 4). A close record carried only by an unmerged
     lane branch is not there, so it does not close the lane.
     """
     # The setting names main; an invalid one is refused here as its own error.
@@ -1221,7 +1222,7 @@ def publish(root: Path, before: dict[str, str], rows: list[dict], texts=None,
             path = records.write(root, records.ROWS, record)
         except records.RecordError as error:
             raise V3Error(str(error)) from error
-        written.append(path.relative_to(root).as_posix())
+        written.append(records.repo_path(root, path))
     commit_local(root, written, "Record row state " + ", ".join(
         sorted({r["id"] for r in rows if before.get(r["id"]) != json.dumps(r, sort_keys=True)
                 or r["id"] in (notes or {})})))
@@ -1293,8 +1294,9 @@ def active_contracts(root: Path) -> list[dict]:
     read carries `error` and no ownership; it is reported on stderr and only
     validation of that lane fails on it.
 
-    The lane's open record and contract are read from the main checkout's
-    working tree, where open_lane.py wrote them, committed or not."""
+    The lane's open record and contract are read from the main checkout,
+    where open_lane.py wrote them, committed or kept under
+    `_dev/farm/records/` (records.locate; controller-no-main item 4)."""
     refs = git(root, "for-each-ref", "--format=%(refname:short)", "refs/heads/lane/", check=False)
     names = {r.removeprefix("lane/") for r in refs.stdout.decode().splitlines()}
     issues = []
@@ -1310,7 +1312,7 @@ def active_contracts(root: Path) -> list[dict]:
             if not isinstance(path, str):
                 raise V3Error("contract path is not a string")
             normal_path(path)
-            located = checkout / path
+            located = records.locate(checkout, path)
             text = read_utf8(located) if located.is_file() else file_text(root, path)
             data = tomllib.loads(text)
             paths = data.get("owned_paths")
@@ -1590,7 +1592,7 @@ def validate_lane(root: Path, lane: str, rows, specs):
     own = set()
     opened = records.lane_open_record(home, lane)
     if opened is not None:
-        record = opened.relative_to(home).as_posix()
+        record = records.repo_path(home, opened)
         if git(root, "log", "--format=%H", "--diff-filter=A", f"{base}..{head}", "--", record).stdout.strip():
             own = {entry.get("contract"), record}
     # A branch lane's admission commit is the admission's, not the worker's
@@ -2109,7 +2111,8 @@ def release(root: Path, identity: str):
     """Clear an admission hold by one new state record of the row.
 
     Nothing is committed: run in the main checkout, the record takes effect
-    for the controller at once and the session's records PR carries it.
+    for the controller at once and the session's records PR carries it
+    (`scripts/records.py carry`; docs/specs/controller-no-main.md item 6).
     """
     with queue_lock(root):
         rows, _ = load(root)

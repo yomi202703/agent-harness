@@ -28,7 +28,7 @@ def binding(repo, contract, entry=None):
         # their landing authority (section 10.8). Bind only an unambiguous
         # annotated archived row carried into v3, as ready_rows does; any other
         # legacy lane lands as before, never assigned to unrelated new work.
-        text = (Path(repo) / entry.contract).read_text()
+        text = V3.records.locate(Path(repo), entry.contract).read_text()
         mentioned = set(re.findall(r"\bt-ah-\d{8}-\d{6}\b", text))
         archive = V3.rows_from(V3.read_utf8(Path(repo) / V3.ARCHIVE))
         archived = [r for r in archive if r.get("id") in mentioned]
@@ -115,7 +115,12 @@ def preflight(repo, contract, entry, head, args, judged=None):
     if args.remainder_spec and args.outcome not in {"REMAINDER", "CONSOLIDATE"}:
         raise ValueError("--remainder-spec is only for REMAINDER or a derived CONSOLIDATE")
     if args.remainder_spec:
-        V3.read_spec(Path(repo), args.remainder_spec)
+        # At a configured main checkout the controller keeps the derived Spec
+        # under `_dev/farm/records/` (docs/specs/controller-no-main.md item 3).
+        located = V3.records.locate(Path(repo), args.remainder_spec)
+        stored = located != Path(repo) / args.remainder_spec and located.is_file()
+        V3.read_spec(Path(repo), args.remainder_spec,
+                     {args.remainder_spec: V3.read_utf8(located)} if stored else None)
     return row
 
 

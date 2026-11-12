@@ -16,6 +16,16 @@ already on main. The record written last by the clock wins: a row's current
 state is its state record with the greatest id.
 
     python3 scripts/records.py migrate [--root PATH]
+    python3 scripts/records.py carry --worktree PATH
+
+In the main checkout of a repository configured by `.agent-harness.json`, the
+controller's records and contracts are written under `_dev/farm/records/`
+(STORE), which git ignores, each at its repository path below it; readers
+given the main checkout take the committed file when it exists and otherwise
+the stored one (docs/specs/controller-no-main.md items 3 and 4). `carry`
+copies to a session's worktree the stored files its records PR carries:
+those GitHub's main does not hold, except the input records of no lane and
+the records of a lane still open (item 6).
 
 turns the old shared files (`docs/TODO.jsonl`, `docs/TODO.done.jsonl`,
 `docs/human-input.jsonl`, `contracts/lanes.jsonl` and the failure files) into
@@ -35,6 +45,13 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
+# Where the main checkout of a repository configured by `.agent-harness.json`
+# keeps the records and contracts the controller writes, uncommitted and
+# ignored by git, each at its repository path below it
+# (docs/specs/controller-no-main.md items 2 and 3).
+STORE = "_dev/farm/records"
+POLICY_FILE = ".agent-harness.json"
+
 # Record kinds and the directory each lives in, relative to the repository.
 ROWS = "docs/rows"
 INPUT_ITEMS = "docs/human-input/items"
@@ -51,6 +68,10 @@ FAILURE_EVENTS = "docs/failures/events"
 CLOCK_DIRS = (ROWS, INPUT_ITEMS, INPUT_ANSWERS, INPUT_WITHDRAWALS, LANES_OPENED, LANES_CLOSED,
               FAILURE_STATUS, FAILURE_LINKS, FAILURE_EVENTS)
 ALL_DIRS = (*CLOCK_DIRS, FAILURE_RECORDS)
+# The kinds the controller and the tools it runs write in the main checkout,
+# which go under STORE there (controller-no-main item 3).
+STORED_DIRS = (ROWS, INPUT_ITEMS, INPUT_ANSWERS, INPUT_WITHDRAWALS, LANES_OPENED, LANES_CLOSED)
+CONTRACTS = "contracts"
 # A clock id, or a migrated one: the migration's second plus the line's place.
 ID_RE = re.compile(r"\d{8}-\d{6}(?:-\d{5})?\Z")
 FAILURE_ID_RE = re.compile(r"f-[a-z0-9]+-\d{8}-\d{3,}\Z")
@@ -98,6 +119,69 @@ def main_checkout(root: Path) -> Path:
     return root
 
 
+def is_main_checkout(root: Path) -> bool:
+    """Whether `root` is a repository's main working tree
+    (`main_checkout(root)` is that root): a linked worktree's `.git` is a file."""
+    return (Path(root) / ".git").is_dir()
+
+
+def stores(root: Path) -> bool:
+    """Whether records written at `root` go under STORE: `root` is the main
+    checkout of a repository configured by `.agent-harness.json`."""
+    return is_main_checkout(root) and (Path(root) / POLICY_FILE).is_file()
+
+
+def target(root: Path, rel: str) -> Path:
+    """Where a record or contract at repository path `rel` is written at `root`."""
+    root = Path(root)
+    return root / STORE / rel if stores(root) else root / rel
+
+
+def locate(root: Path, rel: str) -> Path:
+    """Where a record or contract at repository path `rel` is read from at `root`.
+
+    At the main checkout, the committed file when it exists, otherwise the
+    same path under STORE (controller-no-main item 4); any other root is read
+    from that tree alone. The path returned may not exist.
+    """
+    root = Path(root)
+    here = root / rel
+    if here.exists() or not is_main_checkout(root):
+        return here
+    stored = root / STORE / rel
+    return stored if stored.exists() else here
+
+
+def has_dir(root: Path, directory: str) -> bool:
+    root = Path(root)
+    return (root / directory).is_dir() or (is_main_checkout(root) and (root / STORE / directory).is_dir())
+
+
+def files(root: Path, directory: str, pattern: str = "*.json") -> list[Path]:
+    """The files of a record directory at `root`, in name order.
+
+    At the main checkout, the union of the committed directory and the same
+    directory under STORE; a name present in both is read once, from the
+    committed file (item 4).
+    """
+    root = Path(root)
+    found: dict[str, Path] = {}
+    places = [root / directory]
+    if is_main_checkout(root):
+        places.append(root / STORE / directory)
+    for place in places:
+        if place.is_dir():
+            for each in place.glob(pattern):
+                found.setdefault(each.name, each)
+    return [found[name] for name in sorted(found, key=lambda n: Path(n).stem)]
+
+
+def repo_path(root: Path, found: Path) -> str:
+    """The repository path of a file found at `root`, without the STORE prefix."""
+    rel = Path(found).relative_to(Path(root)).as_posix()
+    return rel[len(STORE) + 1:] if rel.startswith(STORE + "/") else rel
+
+
 def claim_dir(root: Path, directory: str) -> Path | None:
     common = common_dir(root)
     if common is None:
@@ -141,8 +225,10 @@ def write(root: Path, directory: str, record: dict, *, now: datetime | None = No
     """Write one record under the first free clock id from `now`; return its path."""
     if directory not in CLOCK_DIRS:
         raise RecordError(f"{directory} is not a clock-named record directory")
-    target = root / directory
-    target.mkdir(parents=True, exist_ok=True)
+    # At a configured main checkout the controller's kinds go under STORE;
+    # the claim stays in the common git directory, so ids never collide.
+    folder = target(root, directory) if directory in STORED_DIRS else Path(root) / directory
+    folder.mkdir(parents=True, exist_ok=True)
     claims = claim_dir(root, directory)
     start = now or datetime.now()
     text = dump(record)
@@ -150,7 +236,7 @@ def write(root: Path, directory: str, record: dict, *, now: datetime | None = No
         identity = f"{start + timedelta(seconds=step):%Y%m%d-%H%M%S}"
         if not _claim(claims, identity):
             continue
-        path = target / f"{identity}.json"
+        path = folder / f"{identity}.json"
         if _create(path, text):
             return path
     raise RecordError(f"no free record id in {directory} within {MAX_STEPS}s of {start:%Y-%m-%d %H:%M:%S}")
@@ -182,10 +268,7 @@ def read(path: Path) -> dict:
 
 def listing(root: Path, directory: str) -> list[tuple[str, dict]]:
     """Every record of a directory as (id, record), in id order."""
-    target = root / directory
-    if not target.is_dir():
-        return []
-    return [(path.stem, read(path)) for path in sorted(target.glob("*.json"), key=lambda p: p.stem)]
+    return [(each.stem, read(each)) for each in files(root, directory)]
 
 
 # --- rows -------------------------------------------------------------------
@@ -255,12 +338,82 @@ def lane_closed(root: Path, lane: str) -> bool:
 def lane_open_record(root: Path, lane: str) -> Path | None:
     """The newest open record of a lane, or None."""
     found = None
-    target = root / LANES_OPENED
-    if target.is_dir():
-        for path in sorted(target.glob("*.json"), key=lambda p: p.stem):
-            if read(path).get("lane") == lane:
-                found = path
+    for each in files(root, LANES_OPENED):
+        if read(each).get("lane") == lane:
+            found = each
     return found
+
+
+# --- carry ----------------------------------------------------------------------
+
+INPUT_DIRS = (INPUT_ITEMS, INPUT_ANSWERS, INPUT_WITHDRAWALS)
+
+
+def _carried_lane(rel: str, record: dict | None, item_lanes: dict) -> str | None:
+    """The lane a stored file belongs to, or None for one of no lane."""
+    if rel.startswith(CONTRACTS + "/"):
+        return Path(rel).stem
+    directory = rel.rsplit("/", 1)[0]
+    if directory in (LANES_OPENED, LANES_CLOSED):
+        return (record or {}).get("lane")
+    if directory == INPUT_ITEMS:
+        return (record or {}).get("lane")
+    if directory in (INPUT_ANSWERS, INPUT_WITHDRAWALS):
+        return item_lanes.get((record or {}).get("input"))
+    return None
+
+
+def carry_plan(main: Path, held: set[str]) -> list[str]:
+    """The repository paths under STORE a session's records PR carries
+    (controller-no-main item 6), given the paths GitHub's main holds."""
+    store = main / STORE
+    if not store.is_dir():
+        return []
+    candidates = sorted(p for p in (store / CONTRACTS).glob("*.toml")) if (store / CONTRACTS).is_dir() else []
+    for directory in ALL_DIRS:
+        if (store / directory).is_dir():
+            candidates += sorted((store / directory).glob("*.json"))
+    item_lanes = {r.get("id"): r.get("lane") for _, r in listing(main, INPUT_ITEMS)}
+    # Open: an open record and no close record.
+    closed = {r.get("lane") for _, r in listing(main, LANES_CLOSED)}
+    open_lanes = {r.get("lane") for _, r in listing(main, LANES_OPENED)} - closed
+    out = []
+    for found in candidates:
+        rel = repo_path(main, found)
+        if rel in held:
+            continue
+        record = None if rel.endswith(".toml") else read(found)
+        lane = _carried_lane(rel, record, item_lanes)
+        directory = rel.rsplit("/", 1)[0]
+        if directory in INPUT_DIRS and not lane:
+            continue  # of no lane: left uncommitted (item 5)
+        if lane and lane in open_lanes:
+            continue  # the open lane's PR carries it
+        out.append(rel)
+    return out
+
+
+def carry(root: Path, worktree: Path) -> list[str]:
+    """Copy the records the session's records PR carries into `worktree`."""
+    import repo_policy
+    main = main_checkout(Path(root))
+    config = repo_policy.settings(main, required=True)
+    remote = f"refs/remotes/{config['remote']}/{config['main_branch']}"
+    fetched = _git(main, "fetch", "-q", "--no-tags", config["remote"],
+                   f"+refs/heads/{config['main_branch']}:{remote}")
+    if fetched.returncode:
+        raise RecordError(f"cannot fetch {config['remote']}'s {config['main_branch']}: {fetched.stderr.strip()}")
+    listed = _git(main, "ls-tree", "-r", "-z", "--name-only", remote, "--", CONTRACTS, *ALL_DIRS)
+    if listed.returncode:
+        raise RecordError(listed.stderr.strip())
+    held = {p for p in listed.stdout.split("\0") if p}
+    copied = []
+    for rel in carry_plan(main, held):
+        dest = Path(worktree) / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes((main / STORE / rel).read_bytes())
+        copied.append(rel)
+    return copied
 
 
 # --- migration ------------------------------------------------------------------
@@ -356,7 +509,18 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="mode", required=True)
     migration = sub.add_parser("migrate")
     migration.add_argument("--root", type=Path, default=Path.cwd())
+    carrying = sub.add_parser("carry", help="copy the records a session's records PR carries into --worktree")
+    carrying.add_argument("--worktree", type=Path, required=True)
     args = parser.parse_args(argv)
+    if args.mode == "carry":
+        try:
+            copied = carry(args.worktree.resolve(), args.worktree.resolve())
+        except (RecordError, OSError, ValueError) as error:
+            print(f"records: {error}", file=sys.stderr)
+            return 1
+        for rel in copied:
+            print(rel)
+        return 0
     try:
         counts = migrate(args.root.resolve())
     except (RecordError, OSError, ValueError) as error:

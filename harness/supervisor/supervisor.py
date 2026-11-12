@@ -1416,10 +1416,13 @@ class Resident:
         self.engine.pass_table = None
 
     def queue_paths(self):
-        # A new item, answer or withdrawal is a new file in one of these.
+        # A new item, answer or withdrawal is a new file in one of these; a
+        # configured main checkout keeps them under records.STORE
+        # (docs/specs/controller-no-main.md item 3).
         sys.path.insert(0, str(ROOT / 'scripts'))
         import records as R
-        return [Path(p) / directory for p in self.engine.s.get('queues', {})
+        return [Path(p) / place / directory for p in self.engine.s.get('queues', {})
+                for place in ('.', R.STORE)
                 for directory in (R.INPUT_ITEMS, R.INPUT_ANSWERS, R.INPUT_WITHDRAWALS)]
 
     def read_files(self):
