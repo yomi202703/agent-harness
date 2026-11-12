@@ -238,7 +238,7 @@ def parser() -> argparse.ArgumentParser:
     x.add_argument("id")
     s.set_defaults(fn=cmd_layout)
 
-    s = sub.add_parser("judge", help="judge, through the judge API, the claims and sentences that changed")
+    s = sub.add_parser("judge", help="judge, through the configured backend, the claims and sentences that changed")
     s.set_defaults(fn=cmd_judge)
     s = sub.add_parser("check", help="every check; exit 1 naming each failure")
     s.set_defaults(fn=cmd_check)
