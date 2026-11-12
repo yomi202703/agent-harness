@@ -169,14 +169,11 @@ Design の作成やレビューは実装開始条件ではない。
 | Lane の割り当て | Controller |
 | 実装上の依存関係の更新 | Controller |
 | 統合時 Reconciliation | Controller |
-| Spec から残作業を派生させること | Controller |
 | Landing | Owner |
 | 不可逆操作 | Owner |
 | 修正済み不具合の再発に対する方針 | Owner |
 
-Controller が作成する派生 Spec は、既存の Owner 採用済み Spec の要求範囲を超えてはならない。
-
-新しい要求や目的の変更は、派生 Spec として処理できない。
+Remaining work is no longer derived into a Spec by the Controller: REMAINDER and CONSOLIDATE were removed by d-ah-20261112-144903.
 
 ---
 
@@ -478,8 +475,7 @@ Controller は次の順序で Lane を選択する。
 
 `scripts/todo_v3.py ready_rows` withholds a row named in `## Replaces`
 while the current replacing row is open, waiting_owner or blocked. A controller
-plan neither starts nor escalates it. A CONTINUE landing leaves this in place;
-REMAINDER and CONSOLIDATE pass the replacement to their surviving row.
+plan neither starts nor escalates it. A CONTINUE landing leaves this in place.
 A row named in `## Replaces` whose replacement is not done is also never
 carried as another row's next step, so no lane implements it meanwhile;
 `admit` still counts a lane owning its Spec as carrying it.
@@ -629,7 +625,7 @@ are; they are not migrated.
 each with its own Spec, Acceptance and owner words. Do not split one Spec into
 phase rows. A row has at most one implementing lane at a time. A large Spec
 can continue through several lanes using `CONTINUE`; only independent
-remaining work takes a new Spec and row through `REMAINDER`.
+remaining work takes a new Spec, admitted as its own row.
 
 The later Spec's writer adds `## Next step of` at hand-off, naming R in
 backticks. `admit` records R in its `depends_on` and commits the queue and
@@ -668,11 +664,8 @@ carries the whole chain.
 DONE refuses unfinished dependencies outside R and the chain. Success sets
 R and every carried row done in the same queue write; each carried row's
 reason is `Reconciliation COMMIT F DONE: Next step of R; NOTE`. CONTINUE leaves
-the chain unchanged. REMAINDER and CONSOLIDATE move R's direct next steps to
-the surviving row S, updating both dependencies and `## Next step of`, with
-an Execution note. If S is itself a direct next step, its section and
-dependency on R are removed, making it an ordinary row. Queue and Spec writes
-are restored together on failure, and `finish` commits the relinked Specs.
+the chain unchanged. DONE and CONTINUE are the only outcomes; REMAINDER and
+CONSOLIDATE were removed by d-ah-20261112-144903.
 
 A next step of a row dropped without a survivor is, like any other dependant,
 given to the judge (section 3.6). A judge answering update for such a next step
@@ -682,9 +675,10 @@ row. The controller does not discover links or notify running workers.
 
 For `## Replaces`, `scripts/todo_v3.py` starts at the row holding that
 section and follows the survivor named in each dropped row's REMAINDER or
-CONSOLIDATE reason, repeatedly. No Spec is rewritten to transfer replacement;
-the owner words stay in the original section. If CONSOLIDATE reaches the
-replaced row itself, replacement ends and that row returns to normal without
+CONSOLIDATE reason, repeatedly. Those reasons exist only in rows reconciled
+before d-ah-20261112-144903 removed both outcomes; they are still read. No Spec is
+rewritten to transfer replacement; the owner words stay in the original
+section. If a recorded CONSOLIDATE reaches the replaced row itself, replacement ends and that row returns to normal without
 a question. If the current row becomes done, reconciliation closes the old
 row and moves dependants as described in sections 3.6 and 3.7; this also
 covers a replacing row completed as a carried next step.
@@ -717,12 +711,6 @@ keep the hold. The session takes no further step.
 Owner が「この Spec を実行する」と明示した時点で、Controller は Spec の登録と TODO row の追加を行う。
 
 追加の確認は行わない。
-
-例外として、Controller は統合時の Reconciliation に限り、既存 Spec から派生する Spec と row を追加できる。
-
-派生 Spec は元 Spec の未完了要求だけを扱う。
-
-新しい目的を追加してはならない。
 
 **実装前の Phase 分割を理由に row を追加することは禁止する。**
 
@@ -790,19 +778,12 @@ Spec 本文を Ledger に転載しない。
 - Acceptance の技術的な調整。
 - Execution notes の更新。
 - Farm Lane の作成。
-- Reconciliation による残作業の派生。
 
 これらは Git 履歴、Execution notes、または統合履歴で追跡する。
 
 #### 4.5 派生 Spec の権限
 
-派生 Spec には、親 Spec と発生元の統合 commit を記載する。
-
-派生 Spec の権限は親 Spec から継承する。
-
-新しい Decision Unit は不要とする。
-
-ただし、Owner が目的を変更した場合は新しい Unit を作成し、`supersedes` などの関係で旧判断につなぐ。
+Removed by d-ah-20261112-144903: with REMAINDER and CONSOLIDATE gone, reconciliation derives no Spec.
 
 既存の約500 Decision Unit は保持する。
 
@@ -922,39 +903,13 @@ Landing された変更により Spec の要求が満たされた。
 - 新しい row は作らない。
 - 統合 commit を履歴に残す。
 
-#### 6.2 REMAINDER
+#### 6.2 REMAINDER and 6.3 CONSOLIDATE
 
-条件：
-
-Spec の一部が Landing され、未実装部分を独立した作業として切り出せる。
-
-処理：
-
-1. 未実装部分だけを記述した派生 Spec を作る。
-2. 派生 Spec を指す新しい row を作る。
-3. 元 row は `dropped` とする。
-4. 元 row の `reason` に部分 Landing と派生先を記録する。
-5. 元 row に依存する未完了 row の依存先を再評価する。
-
-元 Spec が完全に実現されていないため、元 row を `done` としてはならない。
-
-派生 Spec は新しい要求を追加できない。
-
-#### 6.3 CONSOLIDATE
-
-条件：
-
-複数の未完了 Spec が重複し、1つの実行単位にまとめられる。
-
-処理：
-
-- 既存 Spec の1つで残る要求をすべて表せる場合は、それを存続させる。
-- 表せない場合は、既存の要求の和集合だけを持つ派生 Spec を作る。
-- 重複した row は `dropped` とする。
-- 依存関係を存続 row に付け替える。
-- 統合元を provenance として残す。
-
-新しい目的を作らない。
+Removed by d-ah-20261112-144903. A landing records DONE or CONTINUE. Independent
+remaining work is written as a new Spec and admitted as its own row;
+duplicate rows are merged with `scripts/todo_v3.py merge` or dropped with
+`drop`. Row reasons recorded by these outcomes before their removal stay
+valid and are still read for `## Replaces` (section 3.8).
 
 #### 6.4 CONTINUE
 
@@ -1089,7 +1044,7 @@ Agent は実装順序を自分で決める。
 
 作業状態を引き継ぐための別ファイルは作らない。
 
-複数回 Landing が必要な場合は `CONTINUE` または `REMAINDER` を使用する。
+When several landings are needed, use `CONTINUE`.
 
 #### 8.4 既存の必須条件の削除
 
@@ -1350,8 +1305,6 @@ TODO の状態変更はイベントに応じて実行する。
 | Owner が Landing 承認 | Integrate 実行 |
 | Integrate 成功 | Reconciliation 実行 |
 | Reconciliation = DONE | row を `done` |
-| Reconciliation = REMAINDER | 派生 Spec と row を作成 |
-| Reconciliation = CONSOLIDATE | 重複 row を統合 |
 | Reconciliation = CONTINUE | 元 row を `open` |
 | 実装依存が発見される | `depends_on` を更新 |
 | 客観的な実行障害が発生 | `blocked` と理由を設定 |
@@ -1433,7 +1386,7 @@ Owner の Landing 承認が維持される。
 
 **F. Reconciliation**
 
-DONE / REMAINDER / CONSOLIDATE / CONTINUE が Spec と row に対して動作する。
+DONE / CONTINUE が Spec と row に対して動作する。
 
 **G. Migration**
 
@@ -1610,10 +1563,7 @@ no owner approval. Every landing requires the controller's `--outcome` and
 `--note`. It runs on main, reconciles after the merge, commits
 the queue/Spec outcome before closing, and returns exit 7 if reconciliation
 cannot be recorded. Reinvoking with the same inputs retries the recorded
-candidate rather than merging again. `--target` selects an existing
-CONSOLIDATE survivor; `--remainder-spec` supplies a derived Spec for REMAINDER
-or CONSOLIDATE. The farm adds the now-known integration provenance to its
-Execution notes, without rewriting its requirements.
+candidate rather than merging again.
 
 Disposable copied-repository checks migrated this lane's actual 90-row v2
 queue to 14 v3 rows, preserving the archive byte for byte. The migrated

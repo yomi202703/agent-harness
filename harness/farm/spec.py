@@ -106,16 +106,6 @@ def preflight(repo, contract, entry, head, args, judged=None):
         unmet = [d for d in row["depends_on"] if next(r for r in rows if r["id"] == d)["status"] != "done"]
         if unmet:
             raise ValueError(f"DONE needs finished dependencies: {unmet}")
-    if args.outcome == "REMAINDER" and not args.remainder_spec:
-        raise ValueError("REMAINDER needs --remainder-spec")
-    if args.outcome == "CONSOLIDATE" and not (args.target or args.remainder_spec):
-        raise ValueError("CONSOLIDATE needs --target or --remainder-spec")
-    if args.target and (args.outcome != "CONSOLIDATE" or args.remainder_spec):
-        raise ValueError("--target is only for CONSOLIDATE with an existing survivor")
-    if args.remainder_spec and args.outcome not in {"REMAINDER", "CONSOLIDATE"}:
-        raise ValueError("--remainder-spec is only for REMAINDER or a derived CONSOLIDATE")
-    if args.remainder_spec:
-        V3.read_spec(Path(repo), args.remainder_spec)
     return row
 
 
@@ -134,30 +124,13 @@ def finish(repo, contract, entry, commit, args, *, lane=None):
         return
     row, _ = bound
     root = Path(repo)
-    derived = None
-    if args.remainder_spec and args.outcome in {"REMAINDER", "CONSOLIDATE"}:
-        derived = root / args.remainder_spec
-        original = derived.read_bytes()
-        child = V3.read_spec(root, args.remainder_spec)
-        if row["spec"] not in child.text or commit not in child.text:
-            origin = (f"originating lane {lane} at judged head {commit}" if lane
-                      else f"originating integration commit {commit}")
-            V3.atomic_write(derived, V3.add_note(child.text, f"Derived from {row['spec']}; {origin}."))
-    try:
-        V3.reconcile(root, row["id"], args.outcome, commit, note=args.note,
-                     target=args.target, remainder_path=args.remainder_spec, lane=lane)
-    except BaseException:
-        if derived is not None:
-            V3.atomic_write(derived, original)
-        raise
+    V3.reconcile(root, row["id"], args.outcome, commit, note=args.note, lane=lane)
     # The row is reconciled, even if the outcome keeps it open, so no older
     # LANDING request stays live; the withdrawal is a record of this tree.
     V3.close_landing_inputs(root, row["id"], commit, here=lane is not None)
     if lane is not None:
         return
     paths = [V3.records.ROWS, V3.records.INPUT_WITHDRAWALS, row["spec"]]
-    if args.remainder_spec:
-        paths.append(args.remainder_spec)
     paths = [p for p in paths if (root / p).exists()]
     result = subprocess.run(["git", "-C", str(repo), "add", "--", *paths], capture_output=True, text=True)
     if result.returncode:
