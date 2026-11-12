@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261112-152603",
+  "spec": "docs/specs/bitbucket-landing.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 18b6c9878a7ff0bee9528447f3262812e3136f18 t-ah-20261112-152603 DONE: Landed lane 152603-1 at judged head 18b6c9878a7ff0bee9528447f3262812e3136f18 (lane 152603-1)",
+  "owner_words": "先にbitbucketverの想定もした方が良いだろうね",
+  "owner_date": "2026-11-12",
+  "session": "d27dca49-e913-47ce-8f92-bc945604b7a8",
+  "runtime": "claude",
+  "note": "Reconciliation 18b6c9878a7ff0bee9528447f3262812e3136f18 t-ah-20261112-152603 DONE: Landed lane 152603-1 at judged head 18b6c9878a7ff0bee9528447f3262812e3136f18 (lane 152603-1)"
+}

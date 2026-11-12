@@ -1,0 +1,11 @@
+{
+  "lane": "152603-1",
+  "worktree": "~/harness/investigate-bitbucket-landing",
+  "contract": "contracts/152603-1.toml",
+  "contract_sha256": "fa03ac7e3f642a1616bc23e097e2273f5b96d77408ad6ef9009123d327ffe5c3",
+  "base_commit": "490793b029fc75749684eae6894aa30fcfed9e25",
+  "opened_at": "2026-11-12T09:12:13Z",
+  "row_id": "t-ah-20261112-152603",
+  "spec": "docs/specs/bitbucket-landing.md",
+  "admitted": "9c1e4f16f54d86fcaac98a48ad4f6ad0c194d9c5"
+}

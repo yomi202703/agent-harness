@@ -48,7 +48,7 @@ def landing_input(worktree, identity, lane, commit, evidence, record=None):
     root = controller_root(worktree)
     import repo_policy
     if not repo_policy.settings(root):
-        # Without a GitHub main the owner lands locally, approving a LANDING request.
+        # Without a configured remote main the owner lands locally, approving a LANDING request.
         return V3.register_input(root, [identity], "LANDING", f"Land lane {lane} at {commit}",
                                  "Approve landing after reviewing the acceptance and scope evidence.",
                                  [commit, *map(shared_path, evidence)])

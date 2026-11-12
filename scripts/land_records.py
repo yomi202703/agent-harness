@@ -3,15 +3,16 @@
 
 An idea row holds the owner's own typed words and an admission follows the
 owner's own `/adopt NAME`: the owner's act is already the approval, so the PR
-that carries them is opened and merged by the session, and local main is
-fast-forwarded to GitHub's main (d-ah-20261111-124815). A branch whose diff
-against GitHub's main touches any path outside the record directories is left
-for the owner's merge, as every other PR is.
+that carries them is opened and merged by the session on the configured
+service (GitHub or Bitbucket), and local main is fast-forwarded to the
+configured remote's main (d-ah-20261111-124815). A branch whose diff against
+that main touches any path outside the record directories is left for the
+owner's merge, as every other PR is.
 
   scripts/land_records.py [--root WORKTREE]
 
 Prints one JSON object: {"landed": true, "number": N, "url": ...} or
-{"landed": false, "reason": ...}. A repository with no configured GitHub main
+{"landed": false, "reason": ...}. A repository with no configured remote main
 has nothing to land.
 """
 from __future__ import annotations
@@ -59,10 +60,10 @@ def records_body(subjects: str) -> str:
 def land(root: Path) -> dict:
     config = repo_policy.settings(root)
     if not config or config.get("landing_mode") != "pr":
-        return dict(landed=False, reason="no configured GitHub main")
+        return dict(landed=False, reason="no configured remote main")
     url = git(root, "remote", "get-url", config["remote"])
-    if config["repository"] not in url or "github.com" not in url:
-        return dict(landed=False, reason=f"{config['remote']} is not {config['repository']} on GitHub")
+    if not repo_policy.names_repository(config, url):
+        return dict(landed=False, reason=f"{config['remote']} is not {config['repository']} on {config['service']}")
     branch = git(root, "symbolic-ref", "-q", "--short", "HEAD")
     if "refs/heads/" + branch == repo_policy.main_ref(root):
         return dict(landed=False, reason="the checkout is on main; records land from a session branch")
@@ -70,7 +71,7 @@ def land(root: Path) -> dict:
     remote = integrate.fetch_main(root, config)
     paths = [p for p in git(root, "diff", "--name-only", f"{remote}...HEAD").splitlines() if p]
     if not paths:
-        return dict(landed=False, reason="GitHub's main already holds this branch")
+        return dict(landed=False, reason=f"{config['remote']}'s main already holds this branch")
     others = [p for p in paths if not p.startswith(RECORD_PREFIXES)]
     if others:
         return dict(landed=False, reason="the branch touches paths other than records; the owner merges its PR",
@@ -79,21 +80,18 @@ def land(root: Path) -> dict:
     # The pre-push hook runs the leak scan on what is pushed.
     subprocess.run(["git", "-C", str(root), "push", "-q", config["remote"], f"{head}:refs/heads/{branch}"],
                    check=True)
-    repository = config["repository"]
-    owner = repository.split("/")[0]
-    prs = integrate.gh_read(root, "api", "--method", "GET", f"repos/{repository}/pulls", "-f", "state=open",
-                            "-f", f"head={owner}:{branch}", "-f", f"base={config['main_branch']}")
+    host = integrate.hosting(root, config)
+    prs = host.open_prs(branch)
     if prs:
         pr = prs[0]
     else:
         body = records_body(git(root, "log", "--format=- %s", f"{remote}..{head}"))
-        pr = integrate.gh_json(root, "api", f"repos/{repository}/pulls", "-f", f"title=Land records from {branch}",
-                               "-f", f"head={branch}", "-f", f"base={config['main_branch']}", "-f", f"body={body}")
-    # GitHub may still be computing mergeability right after the push.
-    for delay in (2, 5, 10, None):
+        pr = host.open_pr(branch, f"Land records from {branch}", body)
+    # GitHub may still be computing mergeability right after the push; on
+    # Bitbucket a write is not retried.
+    for delay in ((2, 5, 10, None) if config["service"] == "github" else (None,)):
         try:
-            integrate.gh_json(root, "api", "--method", "PUT", f"repos/{repository}/pulls/{pr['number']}/merge",
-                              "-f", "merge_method=merge", "-f", f"sha={head}")
+            host.merge_pr(pr["number"], head)
             break
         except integrate.GhError as exc:
             if delay is None or "405" not in exc.stderr:
@@ -101,7 +99,7 @@ def land(root: Path) -> dict:
             time.sleep(delay)
     main = records.main_checkout(root)
     problems = integrate.follow_remote(main, config)
-    return dict(landed=True, number=pr["number"], url=pr["html_url"],
+    return dict(landed=True, number=pr["number"], url=pr["url"],
                 **({"main_not_followed": problems} if problems else {}))
 
 
