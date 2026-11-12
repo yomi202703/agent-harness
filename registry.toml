@@ -57,6 +57,7 @@ enabled = true
 [skills.explainer]
 source = "skills/explainer"
 enabled = true
+requires = ["codex-ops", "opencode-ops", "claude-ops"]
 
 [skills.investigate]
 source = "skills/investigate"

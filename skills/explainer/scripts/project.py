@@ -154,7 +154,9 @@ class Project:
         return [self.inside(self.dir / m) for m in self.config["models"]]
 
     def judge_config(self) -> dict:
-        return {**JUDGE_DEFAULTS, **self.config.get("judge", {})}
+        """explainer.json `judge` with its backend; the defaults of JUDGE_DEFAULTS belong to the `api` backend only."""
+        cfg = {"backend": "api", **self.config.get("judge", {})}
+        return {**JUDGE_DEFAULTS, **cfg} if cfg["backend"] == "api" else cfg
 
     # ---------- the lock every write takes
     @contextlib.contextmanager

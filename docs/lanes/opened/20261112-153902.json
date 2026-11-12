@@ -1,0 +1,11 @@
+{
+  "lane": "153957-1",
+  "worktree": "~/harness/investigate-setup-command",
+  "contract": "contracts/153957-1.toml",
+  "contract_sha256": "744e8681e32cbc2633d28afabb8d8b6bd49bbef2458c57f47e641a2293092a63",
+  "base_commit": "fe63e8e2da8eb897d71c54afb63d31d77b86d582",
+  "opened_at": "2026-11-12T06:39:02Z",
+  "row_id": "t-ah-20261110-153957",
+  "spec": "docs/specs/setup-command.md",
+  "admitted": "ebf5222496fa49093652ce2f1c613564b20b0ba6"
+}

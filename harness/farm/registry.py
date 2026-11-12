@@ -4,8 +4,10 @@
 The hash cannot live in the contract, because then it is compared against
 itself: narrow forbidden_paths, recompute, pass. It lives in the lane's open record,
 one file under `docs/lanes/opened/` (scripts/records.py), which open_lane.py
-writes in the main checkout's working tree and commits on the lane branch, so
-the lane's PR carries it (docs/specs/local-main-pr-only.md item 4). This
+writes in the main checkout and commits on the lane branch, so the lane's PR
+carries it (docs/specs/local-main-pr-only.md item 4). In a repository
+configured by `.agent-harness.json` the main checkout keeps it under
+`_dev/farm/records/`, which git ignores (docs/specs/controller-no-main.md). This
 detects a rewrite; it does not prevent one.
 
 A lane name is registered once: a second open record for the same name would
@@ -13,8 +15,9 @@ let a new hash quietly replace the anchor. A lane is closed when its close
 record exists, one more file under `docs/lanes/closed/`; nothing is rewritten,
 so two lanes never conflict over the registry.
 
-Readers take the records from the main checkout's working tree, committed or
-not, so an open lane is seen before its PR merges (item 5).
+Readers take the records from the main checkout, committed or kept under
+`_dev/farm/records/` (`records.files`), so an open lane is seen before its PR
+merges (item 5).
 """
 from __future__ import annotations
 
@@ -104,7 +107,7 @@ class LaneEntry:
 def read(path: Path) -> list[LaneEntry]:
     """Every lane of the records under `path`, a tree (see registry_path)."""
     path = Path(path)
-    if not (path / records.LANES_OPENED).is_dir():
+    if not records.has_dir(path, records.LANES_OPENED):
         raise RegistryError(f"no lane records at {path / records.LANES_OPENED}")
     out: list[LaneEntry] = []
     try:
@@ -135,7 +138,7 @@ def find(path: Path, lane: str) -> LaneEntry:
 def append(path: Path, entry: LaneEntry) -> Path:
     """Write the lane's open record under `path`; returns the record file."""
     path = Path(path)
-    existing = read(path) if (path / records.LANES_OPENED).is_dir() else []
+    existing = read(path) if records.has_dir(path, records.LANES_OPENED) else []
     if any(e.lane == entry.lane for e in existing):
         raise RegistryError(
             f"lane {entry.lane!r} is already registered; a second registration "

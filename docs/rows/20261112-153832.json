@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261110-153957",
+  "spec": "docs/specs/setup-command.md",
+  "status": "open",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "このlaneがsetup走らせるの？いや走らせなくていいよ.これはmainに報告しようか。setupを走らせるコマンドを作りたいって。",
+  "owner_date": "2026-11-10",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude"
+}

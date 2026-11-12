@@ -1,0 +1,1 @@
+../../opencode-ops/scripts/client.py

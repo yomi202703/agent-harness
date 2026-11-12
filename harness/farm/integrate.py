@@ -163,7 +163,7 @@ def lane_own_files(repo: Path, lane: str, entry) -> list[str]:
     own = [entry.contract]
     found = records.lane_open_record(home, lane)
     if found is not None:
-        own.append(found.relative_to(home).as_posix())
+        own.append(records.repo_path(home, found))
     return own
 
 
@@ -268,7 +268,7 @@ def gather_issues(repo: Path, lane: str, main: str | None = None
             issues.append(f"(a) uncommitted: {line.strip()}")
 
     # (b) the contract still hashes to the anchored value
-    contract_path = repo / entry.contract
+    contract_path = _records().locate(repo, entry.contract)
     try:
         actual = contract_mod.sha256_of(contract_path)
         contract = contract_mod.load(contract_path)
@@ -880,7 +880,7 @@ DEFER_ROW_MATERIAL = "AGENT_HARNESS_DEFER_ROW_MATERIAL"
 def finish_landing_records(repo, lane, head, args, commit=None):
     registry = _load("registry")
     entry = registry.find(registry.registry_path(repo), lane)
-    contract = _load("contract").load(repo / entry.contract)
+    contract = _load("contract").load(_records().locate(repo, entry.contract))
     spec = _load("spec")
     if spec.enabled(repo):
         try:
@@ -933,7 +933,7 @@ def land_once(repo: Path, lane: str, args):
     assert head is not None
     registry_mod = _load("registry")
     entry = registry_mod.find(registry_mod.registry_path(repo), lane)
-    contract = _load("contract").load(repo / entry.contract)
+    contract = _load("contract").load(_records().locate(repo, entry.contract))
     try:
         spec = _load("spec")
         if args is not None and spec.binding(repo, contract, entry) is not None:
@@ -965,8 +965,8 @@ def land_once(repo: Path, lane: str, args):
           f"{main[:12]} + {lane} {head[:12]}", flush=True)
 
     registry_mod = _load("registry")
-    contract = _load("contract").load(
-        repo / registry_mod.find(registry_mod.registry_path(repo), lane).contract)
+    contract = _load("contract").load(_records().locate(
+        repo, registry_mod.find(registry_mod.registry_path(repo), lane).contract))
     receipts_mod = _load("receipts")
     acceptance = contract.acceptance
     results, integrity = run_acceptance(repo, commit, acceptance)
@@ -1040,7 +1040,7 @@ def after_merge(repo: Path, lane: str, head: str, args, new_main: str) -> int:
 def finish_argv(repo: Path, lane: str, args) -> list[str]:
     """The landing's own arguments, for its post-merge process."""
     argv = [lane, "--repo", str(repo)]
-    for flag in ("outcome", "note", "target", "remainder_spec"):
+    for flag in ("outcome", "note"):
         value = getattr(args, flag, None)
         if value is not None:
             argv += ["--" + flag.replace("_", "-"), value]
@@ -1376,7 +1376,7 @@ def choose_outcome(repo, lane, args):
                   f"commit already holds its reconciliation", file=sys.stderr)
             return EXIT_REFUSED
         record = json.loads(Path(journal['record']).read_text())
-        chosen = {flag: getattr(args, flag) for flag in ('outcome', 'note', 'target', 'remainder_spec')
+        chosen = {flag: getattr(args, flag) for flag in ('outcome', 'note')
                   if getattr(args, flag, None) is not None}
         save_pr_journal(path, {**journal, 'outcome': chosen})
         publish_ready(repo, lane, record)
@@ -1527,14 +1527,7 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
         for path in lane_input_files(home, lane):
             if not (tree / path).exists():
                 (tree / path).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(home / path, tree / path)
-        # The derived REMAINDER or CONSOLIDATE Spec the controller wrote in the
-        # main checkout goes into the record commit (item 4).
-        derived = getattr(outcome, "remainder_spec", None)
-        if derived and (home / derived).is_file():
-            (tree / derived).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(home / derived, tree / derived)
-            overlay.pop(derived, None)
+                shutil.copyfile(records.locate(home, path), tree / path)
         if spec.binding(tree, contract, entry) is not None:
             spec.preflight(tree, contract, entry, head, outcome, judged=head)
             spec.finish(tree, contract, entry, head, outcome, lane=lane)
@@ -1603,7 +1596,7 @@ def _publish_ready(repo, lane, record):
         raise ValueError('lane branch moved after readiness checks')
     registry = _load('registry')
     entry = registry.find(registry.registry_path(repo), lane)
-    contract = _load('contract').load(repo / entry.contract)
+    contract = _load('contract').load(_records().locate(repo, entry.contract))
     path = pr_journal(repo, lane)
     old = json.loads(path.read_text()) if path.exists() else {}
     if old.get('lane') != lane:
@@ -1614,8 +1607,7 @@ def _publish_ready(repo, lane, record):
     chosen = old.get('outcome') or {}
     outcome = argparse.Namespace(
         outcome=chosen.get('outcome') or 'DONE',
-        note=chosen.get('note') or f'Landed lane {lane} at judged head {head}',
-        target=chosen.get('target'), remainder_spec=chosen.get('remainder_spec'))
+        note=chosen.get('note') or f'Landed lane {lane} at judged head {head}')
     remote = fetch_main(repo, config)
     pr_head = record_commit(repo, lane, entry, contract, head, remote, outcome)
     combined = build_candidate(repo, lane, remote, pr_head)
@@ -1683,10 +1675,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", default=".")
     parser.add_argument("--check-only", action="store_true",
                         help="report and stop; do not merge")
-    parser.add_argument("--outcome", choices=("DONE", "REMAINDER", "CONSOLIDATE", "CONTINUE"))
+    parser.add_argument("--outcome", choices=("DONE", "CONTINUE"))
     parser.add_argument("--note", help="controller's post-landing reconciliation evidence")
-    parser.add_argument("--target", help="surviving row for CONSOLIDATE")
-    parser.add_argument("--remainder-spec", help="derived Spec for REMAINDER or CONSOLIDATE")
     # Internal: land() runs the post-merge steps here, under its own lock.
     parser.add_argument("--finish-landed", metavar="LANE_HEAD:COMMIT", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
@@ -1706,7 +1696,7 @@ def main(argv: list[str] | None = None) -> int:
                 if holder is not None:
                     return EXIT_BUSY
                 given = any(getattr(args, f) is not None
-                            for f in ('outcome', 'note', 'target', 'remainder_spec'))
+                            for f in ('outcome', 'note'))
                 result = (choose_outcome if given else finish_merged)(repo, args.lane, args)
         else:
             result = land(repo, args.lane, args)

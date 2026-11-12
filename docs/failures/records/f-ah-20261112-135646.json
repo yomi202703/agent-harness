@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261112-135646",
+  "premise": "After `/adopt NAME` admits the Spec as a TODO row, investigate.py adopt starts the controller pass that opens the row's lane from the investigation's branch.",
+  "source": "~/.claude/skills/adopt (When to use: \"starts the controller pass that opens the row's lane from that branch\"); scripts/investigate.py adopt, start_lane_pass",
+  "broke": "In TDF, `/adopt test-refactor` printed {\"name\": \"test-refactor\", \"row\": \"t-ah-20261111-155847\", \"closed\": [\"w4:t3\"]} with no error. About 50 minutes later TDF had no _dev/farm/controller/log directory, no lane worktree and no lane registration, and branch investigate/test-refactor held only the admission commit. harness/farm/controller.py detach returns without output when the repository has no harness/farm/controller.py, and TDF has none. The earlier `/adopt karte-speed` in TDF started no lane either; the main session implemented that row by hand.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-12; actor=main session; model=claude-opus-5-5; kind=premise; observed=2026-11-12; git=b91ca46f3; run=adopt test-refactor (TDF)"
+}

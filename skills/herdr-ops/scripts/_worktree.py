@@ -79,15 +79,30 @@ def main_root(cwd: str | Path) -> Path:
 
 FARM_REGISTRY = Path("docs") / "lanes" / "opened"
 FARM_CLOSED = Path("docs") / "lanes" / "closed"
+# Where a configured repository's main checkout keeps the lane records the
+# controller writes, uncommitted and ignored by git, at their repository paths
+# below it (agent-harness scripts/records.py STORE; controller-no-main item 4).
+FARM_STORE = Path("_dev") / "farm" / "records"
+
+
+def _places(root: Path, directory: Path) -> list[Path]:
+    root = Path(root)
+    return [root / directory, *([root / FARM_STORE / directory] if (root / ".git").is_dir() else [])]
 
 
 def is_farm(root: Path) -> bool:
-    return (root / FARM_REGISTRY).is_dir()
+    return any(place.is_dir() for place in _places(root, FARM_REGISTRY))
 
 
-def _lane_records(directory: Path) -> list[dict]:
+def _lane_records(root: Path, directory: Path) -> list[dict]:
+    """The records of `directory` at `root`; at a main checkout, the committed
+    ones and those kept under FARM_STORE, a name in both read once, committed."""
+    found: dict[str, Path] = {}
+    for place in _places(root, directory):
+        for path in place.glob("*.json") if place.is_dir() else []:
+            found.setdefault(path.name, path)
     out = []
-    for path in sorted(directory.glob("*.json")) if directory.is_dir() else []:
+    for path in (found[name] for name in sorted(found)):
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -100,10 +115,10 @@ def _lane_records(directory: Path) -> list[dict]:
 def lane_rows(root: Path) -> list[dict]:
     """Every lane's open record of the main tree, with its close record's fields when closed."""
     closed = {}
-    for record in _lane_records(root / FARM_CLOSED):
+    for record in _lane_records(root, FARM_CLOSED):
         closed.setdefault(record.get("lane"), record)
     return [{**row, **{k: v for k, v in closed.get(row.get("lane"), {}).items() if k != "lane"}}
-            for row in _lane_records(root / FARM_REGISTRY)]
+            for row in _lane_records(root, FARM_REGISTRY)]
 
 
 def farm_lane(path: str | Path) -> dict | None:

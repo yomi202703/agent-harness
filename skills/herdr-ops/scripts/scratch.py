@@ -336,7 +336,7 @@ def lanes_closed(lanes: list[dict], registries: dict[str, list[dict]]) -> bool:
     for lane in lanes:
         repo = str(lane["repo"])
         if repo not in registries:
-            if not (Path(repo) / W.FARM_REGISTRY).is_dir():
+            if not W.is_farm(Path(repo)):
                 raise ValueError(f"{repo}: no lane records at {W.FARM_REGISTRY}")
             registries[repo] = W.lane_rows(Path(repo))
         rows = [r for r in registries[repo] if r.get("lane") == lane["name"]]

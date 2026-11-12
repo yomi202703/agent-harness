@@ -25,11 +25,14 @@ Three things follow from where the gate sits:
 
 Once the checks pass, open-lane cuts the worktree and branch from `--repo`'s
 HEAD, writes the lane's open record (docs/lanes/opened/, scripts/records.py)
-in the main checkout's working tree, where it stays uncommitted beside the
-contract the controller wrote there, and commits those two files on the lane
-branch in the new worktree ("farm: open LANE"), so the lane's PR carries them
-and the lane's base on main is unchanged by the open
-(docs/specs/local-main-pr-only.md item 4). A commit that fails takes the
+in the main checkout, where it stays uncommitted beside the contract the
+controller wrote there, and commits those two files at their repository paths
+on the lane branch in the new worktree ("farm: open LANE"), so the lane's PR
+carries them and the lane's base on main is unchanged by the open
+(docs/specs/local-main-pr-only.md item 4). In a repository configured by
+`.agent-harness.json` the main checkout keeps both under `_dev/farm/records/`,
+which git ignores, and the contract is loaded, hashed and checked there
+(docs/specs/controller-no-main.md item 3). A commit that fails takes the
 record, the worktree and the branch back with it, so a refused open leaves
 nothing.
 
@@ -99,7 +102,7 @@ def gather(repo: Path, registry_mod, self_lane: str,
     try:
         registry_mod.read(registry_path)
     except registry_mod.RegistryError as exc:
-        if (registry_path / registry_mod.REGISTRY).is_dir():
+        if registry_mod.records.has_dir(registry_path, registry_mod.records.LANES_OPENED):
             registry_error = str(exc)
     lanes = [ref[len(LANE_REF_PREFIX):] for ref in lane_refs(repo)]
     return [name for name in lanes if name != self_lane], registry_error
@@ -293,10 +296,9 @@ def main(argv: list[str] | None = None) -> int:
 
     repo = Path(args.repo).resolve()
     contract_rel = args.contract or f"contracts/{args.lane}.toml"
-    contract_path = repo / contract_rel
-
     contract_mod = _load("contract")
     registry_mod = _load("registry")
+    contract_path = registry_mod.records.locate(repo, contract_rel)
     try:
         contract = contract_mod.load(contract_path)
         digest = contract_mod.sha256_of(contract_path)
@@ -394,11 +396,11 @@ def main(argv: list[str] | None = None) -> int:
         record = registry_mod.append(registry_path, entry)
         commit = commit_open(worktree, {
             contract_rel: contract_path,
-            record.relative_to(registry_path).as_posix(): record,
+            registry_mod.records.repo_path(registry_path, record): record,
         }, f"farm: open {args.lane}")
     except (registry_mod.RegistryError, OSError, ValueError) as exc:
         if existing is not None:
-            copies = [contract_rel] + ([record.relative_to(registry_path).as_posix()] if record else [])
+            copies = [contract_rel] + ([registry_mod.records.repo_path(registry_path, record)] if record else [])
             left = undo_existing(repo, record, worktree, args.lane, source_branch, copies)
         else:
             left = undo_open(repo, record, worktree, args.lane, base_commit)
@@ -416,7 +418,7 @@ def main(argv: list[str] | None = None) -> int:
     # same files go on main too, and identical adds merge cleanly.
     import todo_v3
     try:
-        todo_v3.commit_local(registry_path, [contract_rel, record.relative_to(registry_path).as_posix()],
+        todo_v3.commit_local(registry_path, [contract_rel, registry_mod.records.repo_path(registry_path, record)],
                              f"farm: open {args.lane}")
     except todo_v3.V3Error as exc:
         print(f"open-lane: open record {record.name} committed on lane/{args.lane} but not on "

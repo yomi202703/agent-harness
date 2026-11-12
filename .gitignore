@@ -22,3 +22,5 @@ __pycache__/
 /_dev/farm/attest/
 /_dev/farm/controller/
 /_dev/farm/rounds/
+# Controller records of the main checkout: uncommitted, at their repository paths (docs/specs/controller-no-main.md)
+/_dev/farm/records/

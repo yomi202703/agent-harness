@@ -1,0 +1,10 @@
+{
+  "lane": "111326-1",
+  "worktree": "~/harness/lane-111326-1",
+  "contract": "contracts/111326-1.toml",
+  "contract_sha256": "e8bee8c29db10b1f1a7443337c34e276c2e45ab078f51c8b1a42f5e927bb2bec",
+  "base_commit": "5565fdd7a7ecfa2b448f391f3a9d5ca578150342",
+  "opened_at": "2026-11-12T05:20:24Z",
+  "row_id": "t-ah-20261111-111326",
+  "spec": "docs/specs/controller-no-main.md"
+}

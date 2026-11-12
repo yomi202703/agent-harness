@@ -40,8 +40,10 @@ text is the owner's nonempty words, copied verbatim.
 remain valid after reconciliation. The section does not create a dependency.
 
 `ready_rows` withholds the old row while its current replacement is unfinished.
-REMAINDER and CONSOLIDATE transfer replacement through their recorded survivors
-without rewriting the section. Consolidating back into the old row releases it.
+A row dropped by REMAINDER or CONSOLIDATE before those outcomes were removed
+(d-ah-20261112-144903) transfers replacement through its recorded survivor
+without rewriting the section; a recorded consolidation back into the old row
+releases it.
 When the replacement is done, `reconcile` drops the old row with the original
 words and the done row's judged head in its reason, moves unfinished
 dependants to that done row, and makes direct next steps ordinary rows whose
