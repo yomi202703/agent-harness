@@ -308,7 +308,7 @@ def gather_issues(repo: Path, lane: str, main: str | None = None
                               f"{base}..{head}").split("\n") if p and p not in own]
     issues.extend(f"(c) {line}" for line in own_issues)
     issues.extend(f"(c) {line}" for line in scope_mod.check_scope(
-        changed, contract.owned_paths, contract.forbidden_paths))
+        changed, contract.forbidden_paths))
     try:
         _load("spec").check_lane(repo, lane, contract, entry)
     except (ValueError, OSError) as exc:

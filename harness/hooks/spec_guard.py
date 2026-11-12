@@ -23,7 +23,7 @@ whose git directory is its common directory):
     `touch`, `truncate` and `dd of=`.
 
 What passes: the writers of Specs. `investigate.py start` prepares the
-Spec and `todo_v3.py admit` writes derived Owned paths from inside Python;
+Spec and `todo_v3.py admit` writes its Spec edits from inside Python;
 their command lines name a Spec but write it with no shell operator, so
 nothing here matches them. The investigate agent of investigation NAME edits
 `docs/specs/NAME.md` with Write/Edit: that one path passes when this hook runs

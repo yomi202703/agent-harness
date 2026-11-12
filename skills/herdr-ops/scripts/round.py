@@ -298,7 +298,7 @@ def quotation(args):
         if row.get("id") == args.row:
             if "spec" in row:
                 return ("\nReviewer: judge changes against the Spec's Scope and Non-goals, including "
-                        "edits to the Spec itself even when Owned paths includes docs/specs/**. "
+                        "edits to the Spec itself. "
                         "Workers may update Execution notes, not adopt new requirements.\n")
             quote = row.get("quote")
             if not isinstance(quote, dict):
