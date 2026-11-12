@@ -12,6 +12,14 @@ setup does not add placeholder files or stage anything.
 A new AGENTS.md holds only its title line, and CLAUDE.md is created as a
 symlink to it in the same run; TEAM.md starts as the empty name and role
 table, and CONTRIBUTING.md holds the four team rules (docs/specs/team-repo.md).
+
+`--all` sets up every git repository under ~/Projects and ~/harness, one after
+another: a directory holding a `.git` directory, never a worktree's `.git`
+file, and the search does not go inside a directory holding `.git` of either
+kind. After setup each tree is checked by check_repo_shape.py's rules and its
+remaining violations are printed. A refused tree is reported and the run goes
+on; the exit is 2 if any setup was refused, else 1 if any tree keeps a
+violation, else 0 (docs/specs/setup-command.md).
 """
 from __future__ import annotations
 
@@ -22,9 +30,11 @@ from pathlib import Path
 import subprocess
 import sys
 
-from check_repo_shape import COMMON_IGNORE, REQUIRED, TEAM_HEADER, git
+from check_repo_shape import COMMON_IGNORE, REQUIRED, TEAM_HEADER, check_root, git
 from check_test_evidence import empty_tree
 
+
+SEARCH_ROOTS = (Path("~/Projects"), Path("~/harness"))
 
 CONTRIBUTING = """# Contributing
 
@@ -95,17 +105,52 @@ def setup(root: Path) -> None:
                 os.symlink("AGENTS.md", root / "CLAUDE.md")
 
 
+def repositories(bases: tuple[Path, ...] = SEARCH_ROOTS) -> list[Path]:
+    """Every directory under bases holding a `.git` directory, not inside one."""
+    found: list[Path] = []
+    for base in bases:
+        base = base.expanduser()
+        if not base.is_dir():
+            continue
+        for current, dirs, _files in os.walk(base):
+            marker = Path(current) / ".git"
+            if marker.exists() or marker.is_symlink():
+                if marker.is_dir() and not marker.is_symlink():
+                    found.append(Path(current))
+                dirs[:] = []
+                continue
+            dirs.sort()
+    return found
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--root", type=Path, required=True)
+    form = parser.add_mutually_exclusive_group(required=True)
+    form.add_argument("--root", type=Path, help="one tree to set up and check")
+    form.add_argument("--all", action="store_true",
+                      help="every git repository under ~/Projects and ~/harness")
     args = parser.parse_args(argv)
-    try:
-        setup(args.root.expanduser().resolve())
-    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
-        print(f"repo-setup: {exc}", file=sys.stderr)
+    roots = repositories() if args.all else [args.root]
+    refused = violated = False
+    for given in roots:
+        root = given.expanduser().resolve()
+        try:
+            setup(root)
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+            print(f"repo-setup: {exc}", file=sys.stderr, flush=True)
+            refused = True
+            continue
+        print(f"repo-setup: {given}: ready", flush=True)
+        result = check_root(root)
+        for error in result.errors:
+            print(f"repo-shape: {error}", file=sys.stderr, flush=True)
+        for violation in result.violations:
+            print(violation, file=sys.stderr, flush=True)
+        refused = refused or bool(result.errors)
+        violated = violated or bool(result.violations)
+    if refused:
         return 2
-    print(f"repo-setup: {args.root}: ready")
-    return 0
+    return 1 if violated else 0
 
 
 if __name__ == "__main__":
