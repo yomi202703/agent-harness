@@ -41,7 +41,7 @@ def route_commands() -> list[list[str]]:
         [sys.executable, "scripts/check_always_loaded.py", "harness/global/CLAUDE.md"],
         # Added 2026-10-05 with the fourth governance role (d-ah-20261005-013713):
         # one record per premise that reality contradicted, append-only like the
-        # ledger, and the hub's collection log beside them.
+        # ledger.
         [sys.executable, "scripts/check_failure_records.py"],
         # Replaces check_todo.py over docs/TODO.jsonl (local-main-pr-only item
         # 2): every record is one file, never rewritten, and the rows its state

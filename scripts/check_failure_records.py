@@ -51,7 +51,6 @@ NONE = "NONE"
 DECISION_TOKENS = (UNKNOWN, NONE)
 
 FAILURE_DIRS = ("docs/failures", "report/failures", "failures")
-LOG_NAME = "collected.jsonl"
 JSON_NAME = "failures.jsonl"
 SKIP_NAMES = frozenset({"README.md"})
 
@@ -65,8 +64,6 @@ STORE_DIRS = (RECORDS_DIR, STATUS_DIR, EVENTS_DIR)
 
 
 @dataclass(frozen=True)
-
-
 class Issue:
     path: Path
     message: str
@@ -79,8 +76,6 @@ class Issue:
 
 
 @dataclass
-
-
 class Record:
     path: Path
     fields: dict[str, str]
@@ -202,8 +197,6 @@ def _repo_root(start: Path) -> Path | None:
 
 
 @contextmanager
-
-
 def failure_lock(directory: Path):
     """Both writers lock the same file, including across linked worktrees."""
     common = _git(directory, "rev-parse", "--git-common-dir")

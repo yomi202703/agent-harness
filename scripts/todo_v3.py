@@ -868,16 +868,13 @@ def main_failures(root: Path) -> list[dict]:
 def known_failure_ids(root: Path) -> set[str]:
     """Ids a row's `failures` may name: the failure records on main, and
     those of this checkout's HEAD, which a row reaching main lands beside."""
-    checker = failure_checker()
     found = set()
-    for reference in ("HEAD", None):
-        try:
-            if reference is None:
-                found |= {r["id"] for r in main_failures(root)}
-            elif not git(root, "rev-parse", "--verify", "--quiet", "HEAD", check=False).returncode:
-                found |= {r["id"] for r in checker.committed_failures(root, reference)}
-        except (V3Error, OSError, subprocess.CalledProcessError):
-            continue
+    try:
+        found |= {r["id"] for r in main_failures(root)}
+    except V3Error:
+        pass
+    if not git(root, "rev-parse", "--verify", "--quiet", "HEAD", check=False).returncode:
+        found |= {r["id"] for r in failure_checker().committed_failures(root, "HEAD")}
     return found
 
 
