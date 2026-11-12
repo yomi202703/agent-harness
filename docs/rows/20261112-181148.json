@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261112-152603",
+  "spec": "docs/specs/bitbucket-landing.md",
+  "status": "open",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "先にbitbucketverの想定もした方が良いだろうね",
+  "owner_date": "2026-11-12",
+  "session": "d27dca49-e913-47ce-8f92-bc945604b7a8",
+  "runtime": "claude"
+}
