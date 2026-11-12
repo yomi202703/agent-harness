@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261112-140011",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261112-152603"
+  ],
+  "reason": "",
+  "owner_words": "先にこっちinvestigateで解決しようか.これはtdfではないがagentharness側の失敗です。　解決するには、既存のagentharnessをそのrepoから別プロジェクトで使えるようにする、という改善が必須ですね.",
+  "owner_date": "2026-11-12"
+}
