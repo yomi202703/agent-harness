@@ -24,3 +24,5 @@ __pycache__/
 /_dev/farm/rounds/
 # Controller records of the main checkout: uncommitted, at their repository paths (docs/specs/controller-no-main.md)
 /_dev/farm/records/
+# Other repositories the farm drives: this machine's paths, one per line, written by hand (docs/specs/farm-any-repo.md)
+/_dev/farm/repositories

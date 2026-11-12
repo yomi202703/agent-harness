@@ -12,6 +12,7 @@ import logging
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -97,22 +98,77 @@ def home_checkout() -> Path:
     return Path(os.environ.get(HOME_ENV) or Path.home() / "harness/agent-harness").expanduser().resolve()
 
 
+# The agent-harness checkout this controller.py belongs to: every farm tool it
+# runs and every later pass it starts is taken from here, never from the
+# repository it drives (docs/specs/farm-any-repo.md item 1).
+TOOLS = HERE.parents[1]
+# Other repositories the farm drives: one absolute main-checkout path per line,
+# written by hand in the home checkout and ignored by git (item 3).
+REPOSITORIES = Path("_dev/farm/repositories")
+# The farm writes these in a configured repository's main checkout on every
+# lane; scripts/records.py relies on git ignoring them (item 6).
+FARM_IGNORED = ("/_dev/farm/controller/", "/_dev/farm/rounds/", "/_dev/farm/records/")
+
+
+def registered(root: Path) -> bool:
+    path = home_checkout() / REPOSITORIES
+    try:
+        lines = path.read_text().splitlines()
+    except FileNotFoundError:
+        return False
+    target = Path(root).resolve()
+    return any(line.strip() and Path(line.strip()).expanduser().resolve() == target for line in lines)
+
+
+def setup_refusal(root: Path) -> str | None:
+    """Why a registered repository cannot be driven yet, or None (item 6)."""
+    import repo_policy
+    home = shlex.quote(str(TOOLS))
+    try:
+        config = repo_policy.settings(root)
+    except repo_policy.PolicyError as exc:
+        return f"{root}: {exc}"
+    if not config:
+        return (f"{root} has no .agent-harness.json; write it with "
+                f"`python3 {home}/scripts/setup_repo.py --root {shlex.quote(str(root))} --landing-remote NAME`")
+    missing = []
+    for line in FARM_IGNORED:
+        probe = line.strip("/") + "/probe"
+        if V.git(root, "check-ignore", "-q", "--no-index", probe, check=False).returncode:
+            missing.append(line)
+    if missing:
+        return f"{root}: git does not ignore the farm's runtime and record paths; add to .gitignore: {', '.join(missing)}"
+    if not (Path(root) / V.CHECK_FILE).is_file():
+        return (f"{root} has no {V.CHECK_FILE}; its first nonblank line must be the command "
+                "that judges its lanes")
+    return None
+
+
+def start_refusal(root: Path) -> str | None:
+    """Why `detach(root)` starts no pass, or None when it starts one (items 3, 4, 6)."""
+    if os.environ.get(ANY_CHECKOUT_ENV) == "1" or Path(root).resolve() == home_checkout():
+        return None
+    if registered(root):
+        return setup_refusal(root)
+    return not_home(root)
+
+
 def may_start(root: Path) -> bool:
-    return os.environ.get(ANY_CHECKOUT_ENV) == "1" or Path(root).resolve() == home_checkout()
+    return start_refusal(root) is None
 
 
 def not_home(root: Path) -> str:
-    return (f"{root} is not the farm's checkout {home_checkout()}; no controller starts here"
+    return (f"{root} is neither the farm's checkout {home_checkout()} nor a repository listed in"
+            f" {home_checkout() / REPOSITORIES}; no controller starts here"
             f" (set {ANY_CHECKOUT_ENV}=1 to start one anyway)")
 
 
 def detach(root: Path, command: str = "run", *args: str):
     """Shared, non-waiting trigger; preserve the caller's environment."""
-    path = root / "harness/farm/controller.py"
-    if not path.is_file():  # Older repositories can still use the farm tools.
-        return
-    if not may_start(root):
-        print(f"controller: {not_home(root)}", file=sys.stderr)
+    path = TOOLS / "harness/farm/controller.py"
+    refusal = start_refusal(root)
+    if refusal:
+        print(f"controller: no pass starts: {refusal}", file=sys.stderr)
         return
     # The shell execs Python, so $$ is the child's pid: its output and its own
     # log share the one file Spec item 1 names.
@@ -359,6 +415,7 @@ class Controller:
                     break
                 occurrence += 1
             if item is None:
+                decision = decision + self.answer_hint(identity, evidence)
                 item = dict(id=identity, type="ESCALATION", recipient=recipient, status="pending",
                             rows=rows, lane=lane, decision=shared(decision), evidence=shared(evidence),
                             created_at=datetime.now().astimezone().isoformat(),
@@ -391,6 +448,19 @@ class Controller:
                 V.write_input(self.root, V.records.INPUT_ITEMS,
                               {k: v for k, v in item.items() if k != "status"})
         return item
+
+    def answer_hint(self, identity, evidence):
+        """For a repository other than this agent-harness checkout, the item
+        names its main checkout and its answer command in full; an item of
+        the farm's own checkout reads as before (docs/specs/farm-any-repo.md item 8)."""
+        if Path(self.root).resolve() == TOOLS.resolve():
+            return ""
+        root = shlex.quote(str(self.root))
+        command = f"cd {root} && python3 {shlex.quote(str(TOOLS / 'harness/farm/controller.py'))} answer --id {identity}"
+        review = isinstance(evidence, dict) and evidence.get("kind") == REVIEW
+        return (f"\n\nThis item belongs to the repository at {self.root}. Answer it with "
+                f"`{command} --text W`, or with the owner's own words `{command} --owner-words W`"
+                + (f", or ask the owner with `{command} --owner-question W`" if review else "") + ".")
 
     def lane_name(self, row, used):
         stem = row["id"].rsplit("-", 1)[-1]
@@ -462,7 +532,7 @@ class Controller:
                     V.atomic_write(written, text)
                 place = (["--worktree", tree, "--existing"] if tree
                          else ["--worktree", self.root.parent / f"lane-{lane}"])
-                opened = self.call([sys.executable, self.root / "harness/farm/open_lane.py", lane,
+                opened = self.call([sys.executable, TOOLS / "harness/farm/open_lane.py", lane,
                                     *place,
                                     "--contract", contract, "--repo", self.root, "--independent-of",
                                     *[r["lane"] for r in self.registry() if not r.get("closed_at")]])
@@ -772,7 +842,7 @@ class Controller:
         ledger = Path(record["paths"]["ledger"])
         saved = json.loads(ledger.read_text())
         worker = next(e for e in saved["created"] if e["attempt_id"] == question["attempt_id"])
-        args = [sys.executable, self.root / "harness/workers/scripts/deliver.py", "--target",
+        args = [sys.executable, TOOLS / "harness/workers/scripts/deliver.py", "--target",
                 worker["name"], "--created-file", ledger, "--attempt-id", question["attempt_id"],
                 "--resolve-key", question["question_key"], "--text", self.words(item)]
         if item["recipient"] == "owner" or (self.directory / "answers" / f"{item['id']}.owner").exists():
@@ -790,7 +860,7 @@ class Controller:
 
     def landing(self, lane, state, record, entry):
         # The round ran the row's acceptance at this head; it is not run again.
-        result = self.call(["bash", self.root / "harness/farm/integrate.sh", lane,
+        result = self.call(["bash", TOOLS / "harness/farm/integrate.sh", lane,
                             "--repo", self.root, "--check-only"])
         if result.returncode == INTEGRATE_FETCH_FAILED:
             self.fetch_stopped(lane, f"{result.stdout} {result.stderr}")
@@ -839,12 +909,12 @@ class Controller:
         import repo_policy
         if not repo_policy.settings(self.root):
             return False
-        result = self.call(["bash", self.root / "harness/farm/integrate.sh", lane, "--repo", self.root])
+        result = self.call(["bash", TOOLS / "harness/farm/integrate.sh", lane, "--repo", self.root])
         return result.returncode == 0
 
     def recheck(self, lane, state):
         """Recheck an idle landing lane; True means its driver must restart."""
-        result = self.call(["bash", self.root / "harness/farm/integrate.sh", lane,
+        result = self.call(["bash", TOOLS / "harness/farm/integrate.sh", lane,
                             "--repo", self.root, "--check-only"])
         if result.returncode == INTEGRATE_FETCH_FAILED:
             self.fetch_stopped(lane, f"{result.stdout} {result.stderr}")
@@ -1028,7 +1098,7 @@ class Controller:
                 # owner session's: spawn.py reads HERDR_WORKSPACE_ID when no
                 # --workspace is given (docs/specs/supervisor-owns.md item 2).
                 workspace = lane_workspace(self.root)
-                result = self.call([sys.executable, self.root / "harness/workers/scripts/round.py",
+                result = self.call([sys.executable, TOOLS / "harness/workers/scripts/round.py",
                                     "--lane", lane, "--worktree", str(Path(entry["worktree"]).expanduser()),
                                     "--branch", f"lane/{lane}", "--base", state["base"], "--row", state["row"],
                                     "--round-dir", state["round_dir"], "--round-offset", str(state["offset"]),
@@ -1112,7 +1182,7 @@ class Controller:
         ledger = Path(state["round_dir"]) / f"round-{spent}" / "ledger.json"
         try:
             # The exhausted round is over; its screens are kept under screens/.
-            self.call([sys.executable, self.root / "harness/workers/scripts/cleanup.py",
+            self.call([sys.executable, TOOLS / "harness/workers/scripts/cleanup.py",
                        "--created-file", ledger, "--discard-unfinished"])
         except OSError as exc:
             logging.warning("lane %s exhausted round %s cleanup unavailable: %s", lane, spent, exc)
@@ -1305,8 +1375,9 @@ def main(argv=None):
         parser.error("invalid lane name")
     try:
         root = main_root(Path.cwd())
-        if args.command in ("run", "drive") and not may_start(root):
-            print(f"controller: {not_home(root)}", file=sys.stderr)
+        refusal = start_refusal(root) if args.command in ("run", "drive") else None
+        if refusal:
+            print(f"controller: {refusal}", file=sys.stderr)
             return 2
         controller = Controller(root)
         if args.command == "plan":

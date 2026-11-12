@@ -1,0 +1,11 @@
+{
+  "lane": "140011-1",
+  "worktree": "~/harness/investigate-farm-any-repo",
+  "contract": "contracts/140011-1.toml",
+  "contract_sha256": "9013be63c9fd8267f35b1b2a9cf87d59fddaadfb68c08efb72253fb1aec06be1",
+  "base_commit": "b30f872e2dffd8708eea904709167ac53eb28333",
+  "opened_at": "2026-11-12T11:03:20Z",
+  "row_id": "t-ah-20261112-140011",
+  "spec": "docs/specs/farm-any-repo.md",
+  "admitted": "e33d22962c204b76fcb4eb97d14bdc86780be3e0"
+}
