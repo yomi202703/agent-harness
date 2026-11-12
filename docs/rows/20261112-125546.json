@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261110-194639",
+  "spec": "docs/specs/explainer-judge-backends.md",
+  "status": "open",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "やっぱこのapiしか対応していないの不便だな. herdrと結びつけてopencodeやcodex, claudecodeなど呼んで使えるようにしたい.",
+  "owner_date": "2026-11-10",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "yolo": true
+}
