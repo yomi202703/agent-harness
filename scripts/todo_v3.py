@@ -1943,7 +1943,7 @@ def spec_title(root: Path, path: str) -> str:
 
 def relativize_own_home(text: str, root: Path) -> str:
     """The leak-check commit gate's rewrite of own-home absolute paths."""
-    source = Path(__file__).resolve().parents[1] / "skills/leak-check/relativize.py"
+    source = Path(__file__).resolve().parents[1] / "harness/leak-check/relativize.py"
     spec = importlib.util.spec_from_file_location("leak_check_relativize", source)
     if spec is None or spec.loader is None:
         raise V3Error(f"cannot load {source}")

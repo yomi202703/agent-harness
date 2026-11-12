@@ -292,7 +292,7 @@ def publication_scan(root, refs):
     remote already holds is subtracted (d-ah-20261108-052025, owner 2026-11-08
     「全履歴とはしない。」), and the identities it holds are dropped.
     """
-    scanner = INSTALL / 'skills/leak-check/leak_scan.sh'
+    scanner = INSTALL / 'harness/leak-check/leak_scan.sh'
     if not scanner.is_file() or not refs:
         raise PolicyError('publication scan needs refs and an installed leak scanner')
     commits = value(root, 'rev-list', *refs).splitlines()
@@ -312,7 +312,7 @@ def publication_scan(root, refs):
                     pairs.add(meta[1] + b' blob ' + meta[3] + b'\t' + raw[index + 1])
         listing = temp / 'records'
         messages = temp / 'commit-messages.txt'
-        # As skills/leak-check/hooks/pre-push does, drop the pusher's exact
+        # As harness/leak-check/hooks/pre-push does, drop the pusher's exact
         # identity: Git writes it into every commit, so scanning it would block
         # every push from that machine, while any other identity is still scanned.
         name, email = (git(root, 'config', key, check=False).stdout.decode().strip()
@@ -436,7 +436,7 @@ def hook(root, event, arguments):
         return
     config = settings(root)
     if event == 'pre-commit':
-        leak = INSTALL / 'skills/leak-check/hooks/pre-commit'
+        leak = INSTALL / 'harness/leak-check/hooks/pre-commit'
         if not leak.is_file():
             raise PolicyError('required leak pre-commit hook missing')
         if subprocess.run(['sh', str(leak)], cwd=root).returncode:
@@ -444,7 +444,7 @@ def hook(root, event, arguments):
     if event == 'post-commit':
         # Stages again the files the leak pre-commit relativized, which a
         # pathspec commit leaves unstaged in the index kept for the next commit.
-        leak = INSTALL / 'skills/leak-check/hooks/post-commit'
+        leak = INSTALL / 'harness/leak-check/hooks/post-commit'
         if not leak.is_file():
             raise PolicyError('required leak post-commit hook missing')
         if subprocess.run(['sh', str(leak)], cwd=root).returncode:
@@ -457,7 +457,7 @@ def hook(root, event, arguments):
             if refs:
                 publication_scan(root, refs)
         else:
-            leak = INSTALL / 'skills/leak-check/hooks/pre-push'
+            leak = INSTALL / 'harness/leak-check/hooks/pre-push'
             if not leak.is_file() or subprocess.run(['sh', str(leak), *arguments], cwd=root).returncode:
                 raise PolicyError('leak pre-push failed')
 
@@ -489,7 +489,7 @@ def main(argv=None):
             # operation on the machine. Their outgoing history still passes the
             # machine-wide leak gate.
             if args.action == 'pre-push':
-                leak = INSTALL / 'skills/leak-check/hooks/pre-push'
+                leak = INSTALL / 'harness/leak-check/hooks/pre-push'
                 if not leak.is_file() or subprocess.run(['sh', str(leak), *args.arguments]).returncode:
                     raise PolicyError('leak pre-push failed')
             return 0

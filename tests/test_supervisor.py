@@ -1201,7 +1201,7 @@ print(json.dumps(dict(result=result)))
     for name, value in dict(HERDR_ENV='1', HERDR_WORKSPACE_ID='fixture-workspace', HERDR_BIN_PATH=str(fake),
                             HERDR_OPS_RUNS_ROOT=str(tmp_path / 'runs'), AGENT_SUPERVISOR_STATE_DIR=str(state)).items():
         monkeypatch.setenv(name, value)
-    path = ROOT / 'skills/herdr-ops/scripts'
+    path = ROOT / 'harness/workers/scripts'
     monkeypatch.syspath_prepend(str(path))
     spec = importlib.util.spec_from_file_location('start_path_round', path / 'round.py')
     r = importlib.util.module_from_spec(spec)

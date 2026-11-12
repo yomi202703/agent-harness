@@ -716,6 +716,7 @@ class HarnessManager:
             raise SkillError(
                 "skill validation failed: " + json.dumps(validation, ensure_ascii=False)
             )
+        denylist_messages = move_leak_denylist(self.repo, dry_run)
         context = self.skills.identity_context()
         group = prepared_group or self._prepare_group(dry_run=dry_run)
         group_id = group['id']
@@ -748,11 +749,11 @@ class HarnessManager:
                 atomic_write_json(path, group)
             hooks_messages = self._install_global_hooks(dry_run=dry_run, group=group)
             if dry_run:
-                return None, skill_messages + surface_messages + hooks_messages
+                return None, denylist_messages + skill_messages + surface_messages + hooks_messages
             group['status'] = 'committed'
             atomic_write_json(path, group)
             self._discard_journal(group)
-            return group_id, skill_messages + surface_messages + hooks_messages
+            return group_id, denylist_messages + skill_messages + surface_messages + hooks_messages
         except Exception:
             if not dry_run:
                 self.recover_incomplete_groups()
@@ -1131,6 +1132,29 @@ class HarnessManager:
                             "upgrade Codex so hooks and configured models work"
                         )
         return failures
+
+
+def move_leak_denylist(repo: Path, dry_run: bool) -> list[str]:
+    """Carry the machine's untracked denylist to where leak_scan.sh now reads it.
+
+    leak-check moved from skills/leak-check/ to harness/leak-check/
+    (docs/specs/skill-to-harness.md). The denylist is untracked, so the merge
+    that moved the scanner leaves it behind; the post-merge install moves it.
+    """
+    old_dir = repo / "skills" / "leak-check"
+    old, new = old_dir / ".leak-denylist", repo / "harness" / "leak-check" / ".leak-denylist"
+    if not old.is_file() or lexists(new) or not new.parent.is_dir():
+        return []
+    messages = [f"MOVE {old} -> {new}"]
+    if dry_run:
+        return messages
+    os.replace(old, new)
+    try:
+        old_dir.rmdir()
+        messages.append(f"REMOVE empty {old_dir}")
+    except OSError:
+        pass
+    return messages
 
 
 def git_sync(repo: Path, action: str, dry_run: bool) -> list[str]:

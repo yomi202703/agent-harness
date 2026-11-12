@@ -2,7 +2,7 @@
 # leak-check ── pre-commit hook。staged 集合に PII/secret/実データが無いか検査し、
 # fail(exit 1)なら commit を止める。warn(binary データ)は通す。
 # 導入: このファイルを .git/hooks/pre-commit に置く(cp + chmod +x)か、
-#       git config core.hooksPath skills/leak-check/hooks で丸ごと有効化(reference/gitignore-allowlist.md 参照)。
+#       git config core.hooksPath harness/leak-check/hooks で丸ごと有効化(reference/gitignore-allowlist.md 参照)。
 # 緊急で迂回: git commit --no-verify
 
 SCAN=""
@@ -41,19 +41,20 @@ case "$commit_email" in
     fi
     ;;
 esac
+install="$(git config --get agent-harness.installRoot 2>/dev/null)"; [ -n "$install" ] || install="$HOME/harness/agent-harness"
 for cand in \
   "$here/leak_scan.sh" \
-  "$top/skills/leak-check/leak_scan.sh" \
-  "$HOME/.claude/skills/leak-check/leak_scan.sh"; do
+  "$top/harness/leak-check/leak_scan.sh" \
+  "$install/harness/leak-check/leak_scan.sh"; do
   [ -f "$cand" ] && { SCAN="$cand"; break; }
 done
 # scanner 不在は「clean」ではない ── 走れなかった gate を pass に潰さず commit を止める。
 # (以前は skip して exit 0 だったため、scanner を見失った瞬間に無検査の commit が通った。)
 [ -z "$SCAN" ] && {
   echo "ERROR: commit scanner is unavailable"
-  echo "NEXT: restore skills/leak-check/leak_scan.sh or install the leak-check skill, then retry commit"
+  echo "NEXT: restore harness/leak-check/leak_scan.sh in the agent-harness install, then retry commit"
   echo "leak-check: leak_scan.sh 不在 ── commit を中止(検査できない = 安全ではない)"
-  echo "  skills/leak-check/leak_scan.sh を置くか、~/.claude/skills/leak-check/ を入れる"
+  echo "  agent-harness install の harness/leak-check/leak_scan.sh を戻す"
   echo "  緊急で通す時のみ: git commit --no-verify"
   exit 1
 }

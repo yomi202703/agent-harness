@@ -17,15 +17,6 @@ pi = "~/.pi/agent/skills"
 source = "skills/xlsx-router"
 enabled = true
 
-[skills.leak-check]
-source = "skills/leak-check"
-enabled = true
-
-[skills.herdr-ops]
-source = "skills/herdr-ops"
-enabled = true
-requires = ["codex-ops"]
-
 [skills.chatgpt-app]
 source = "skills/chatgpt-app"
 enabled = true

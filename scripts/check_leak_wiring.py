@@ -4,7 +4,7 @@
 Usage:
     python3 scripts/check_leak_wiring.py [--root PATH]
 
-Runs `sh skills/leak-check/leak_scan.sh doctor` inside the tree at `--root`
+Runs `sh harness/leak-check/leak_scan.sh doctor` inside the tree at `--root`
 (this repository by default) and returns its verdict: exit 0 when every wire
 the doctor reads is in place, exit 1 when one is missing or taken, exit 2 when
 the tree is not a git repository.  The doctor's own lines are the report; this
@@ -30,7 +30,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DOCTOR = ROOT / "skills" / "leak-check" / "leak_scan.sh"
+DOCTOR = ROOT / "harness" / "leak-check" / "leak_scan.sh"
 
 
 def doctor(root: Path) -> int:

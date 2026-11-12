@@ -22,7 +22,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 EVIDENCE = "EVIDENCE.jsonl"
-TEST_DIRECTORIES = ("tests", "skills/*/scripts/tests", "skills/*/tests", "harness/farm/tests")
+TEST_DIRECTORIES = ("tests", "skills/*/scripts/tests", "skills/*/tests", "harness/farm/tests",
+                    "harness/workers/scripts/tests", "harness/leak-check/tests")
 TEST_FILE_PATTERNS = ("test_*.py", "*_test.py")
 GROUNDS = ("finding", "contract")
 STATUSES = ("VERIFIED", "UNVERIFIED")

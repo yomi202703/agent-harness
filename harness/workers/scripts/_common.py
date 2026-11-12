@@ -1,4 +1,4 @@
-"""Shared plumbing for the herdr-ops scripts.
+"""Shared plumbing for the harness/workers scripts (formerly herdr-ops).
 
 Every CLI script prints exactly one JSON object on stdout in herdr's own shape:
 `{"id": "herdr-ops:<verb>", "result": {...}}` on exit 0, or
@@ -205,13 +205,8 @@ def _output_trace(line: str, exit_code: int, code: str | None = None) -> None:
 STDOUT_CAP = 1024
 PROTOCOL_TEMPLATE = (
     "Write your report to {report} by writing {report}.tmp in the same directory and publishing it as the next line says; "
-    "the report is completed only after the controller observes your final response; "
-    "do not run `herdr server stop`, `herdr server reload-config`, `herdr server update-agent-manifests`, "
-    "`herdr update`, `herdr integration install`, `herdr integration uninstall`, `herdr machine`, "
-    "`herdr --machine`, `herdr pane split`, `herdr workspace create`, `herdr workspace close`, "
-    "any herdr group or leaf with no arguments, `herdr agent send-keys` or `herdr pane send-keys`, "
-    "or the socket method `command.invoke`; learn a command with `--help`. "
-    "close nothing you did not create. If you need a decision from me, append one line "
+    "the report is completed only after the controller observes your final response. "
+    "If you need a decision from me, append one line "
     "`needs-decision: <question>` to {report}.status and end your turn; if you cannot continue, "
     "append `blocked: <why>` there. I answer in this pane. "
     "Questions may use `needs-decision: [key=<slug>] <question>` or "

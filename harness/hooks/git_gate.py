@@ -378,11 +378,11 @@ def main() -> int:
         f"gate watching it: {', '.join(faults)}. Nothing would read this "
         "content for secrets, PII or real data before it lands. Install the "
         "gate first (leak-check reference/gitignore-allowlist.md):\n"
-        "  sh ~/.claude/skills/leak-check/leak_scan.sh install\n"
+        "  sh ~/harness/agent-harness/harness/leak-check/leak_scan.sh install\n"
         "which sets core.hooksPath (or `install --copy` to copy both hooks in "
         "and chmod +x them) and ends with `doctor`. Then audit what is already "
         "tracked before the first commit:\n"
-        "  sh ~/.claude/skills/leak-check/leak_scan.sh --tracked\n"
+        "  sh ~/harness/agent-harness/harness/leak-check/leak_scan.sh --tracked\n"
         "A repository that must genuinely run without the gate opts out with "
         f"`touch $(git rev-parse --absolute-git-dir)/{OPTOUT}`, which is the "
         "owner's call to make, not yours.",

@@ -191,7 +191,7 @@ confirming a request. It fails when the resident cannot identify the caller.
 
 The SessionStart registration and backup hooks use local IPC. Failed reports
 remain in a private durable inbox. Claude owner sessions use an addressed-file
-`asyncRewake` waiter; herdr-ops Claude workers use checked `agent prompt`, and
+`asyncRewake` waiter; harness/workers Claude workers use checked `agent prompt`, and
 Codex workers use their recorded thread with `codex queue`. Route failure keeps
 the request available for the next input. `working` is wake evidence only;
 it never confirms a request or finishes background work.

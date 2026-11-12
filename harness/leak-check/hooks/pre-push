@@ -12,18 +12,19 @@ remote_name="${1:-}"
 SCAN=""
 top="$(git rev-parse --show-toplevel 2>/dev/null)"
 here="$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)"
+install="$(git config --get agent-harness.installRoot 2>/dev/null)"; [ -n "$install" ] || install="$HOME/harness/agent-harness"
 for cand in \
   "$here/leak_scan.sh" \
-  "$top/skills/leak-check/leak_scan.sh" \
-  "$HOME/.claude/skills/leak-check/leak_scan.sh"; do
+  "$top/harness/leak-check/leak_scan.sh" \
+  "$install/harness/leak-check/leak_scan.sh"; do
   [ -f "$cand" ] && { SCAN="$cand"; break; }
 done
 # scanner 不在は「clean」ではない ── remote に届く直前の backstop を skip で通さない。
 [ -z "$SCAN" ] && {
   echo "ERROR: push scanner is unavailable"
-  echo "NEXT: restore skills/leak-check/leak_scan.sh or install the leak-check skill, then retry push"
+  echo "NEXT: restore harness/leak-check/leak_scan.sh in the agent-harness install, then retry push"
   echo "leak-check(push): leak_scan.sh 不在 ── push を中止(検査できない = 安全ではない)"
-  echo "  skills/leak-check/leak_scan.sh を置くか、~/.claude/skills/leak-check/ を入れる"
+  echo "  agent-harness install の harness/leak-check/leak_scan.sh を戻す"
   echo "  緊急で通す時のみ: git push --no-verify"
   exit 1
 }
@@ -279,9 +280,9 @@ if grep -q -- '--records-from' "$SCAN" 2>/dev/null; then
 else
   # blob を読めない世代の scanner。作業ツリーを読む古い経路に落として通すより止める。
   echo "ERROR: scanner does not support --records-from"
-  echo "NEXT: update $SCAN to the current leak-check skill (harnessctl install), then retry push"
+  echo "NEXT: update $SCAN to the current harness/leak-check/leak_scan.sh (harnessctl install), then retry push"
   echo "leak-check(push): scanner が古い(--records-from 非対応)── push を中止"
-  echo "  $SCAN を leak-check skill の現行版に更新する(harnessctl install)"
+  echo "  $SCAN を harness/leak-check/leak_scan.sh の現行版に更新する(harnessctl install)"
   rc=1
 fi
 if [ "$rc" != 0 ]; then

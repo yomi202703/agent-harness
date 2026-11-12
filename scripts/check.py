@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def skill_test_suites() -> list[Path]:
-    """Every `skills/<name>/scripts/tests` directory, in name order.
+    """Every `skills/<name>/scripts/tests` directory, in name order, then the workers' suite.
 
     Discovered and not enumerated, because the defect this closes was a suite
     nothing ran: a list would need a second check that the list is complete,
@@ -24,7 +24,9 @@ def skill_test_suites() -> list[Path]:
     """
     # A suite whose tests were all cut (d-ah-20261108-061439) keeps only its
     # ledger; pytest exits 5 on a directory with nothing to collect.
-    return sorted(p for p in ROOT.glob("skills/*/scripts/tests")
+    # harness/workers was the herdr-ops skill until 2026-11-12
+    # (docs/specs/skill-to-harness.md); its suite stays on the route.
+    return sorted(p for p in [*ROOT.glob("skills/*/scripts/tests"), ROOT / "harness/workers/scripts/tests"]
                   if p.is_dir() and any(p.glob("test_*.py")))
 
 
@@ -36,7 +38,7 @@ def route_commands() -> list[list[str]]:
         # Added 2026-10-25 from f-ah-20261025-175120: the investigate skill
         # landed without its inventory record and nothing on the route read
         # the inventory, so every later script-owned landing failed on main.
-        [sys.executable, "skills/herdr-ops/scripts/non_grill_inventory.py"],
+        [sys.executable, "scripts/non_grill_inventory.py"],
         [sys.executable, "scripts/check_decision_records.py"],
         [sys.executable, "scripts/check_always_loaded.py", "harness/global/CLAUDE.md"],
         # Added 2026-10-05 with the fourth governance role (d-ah-20261005-013713):
