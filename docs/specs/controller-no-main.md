@@ -418,7 +418,7 @@ in the working tree, else the stored one; `listing` and `lane_open_record` are
 the union. The controller's `starting` writes the contract through `target`,
 and `open_lane.py`, `integrate.py` (checks (b), `land_once`,
 `finish_landing_records`, `_publish_ready`, `record_commit`), `spec.py`
-(`binding`, the derived Spec in `preflight`), `todo_v3.py` `active_contracts`,
+`binding`, `todo_v3.py` `active_contracts`,
 `_worktree.py`, `scratch.py`, `receipt_run.py` and the Supervisor's watched
 input directories read through it. `_worktree.py` keeps its own copy of the
 union, since the skill does not import agent-harness's `scripts/`.
@@ -426,3 +426,6 @@ union, since the skill does not import agent-harness's `scripts/`.
 no close record. `tests/test_supervisor_integration.py`'s admission fixture
 admitted in the main checkout on main, which this Spec rules out; it now admits
 in a session worktree and fast-forwards the clone's main to it.
+The merge of main 5aa0088d5 removed the REMAINDER and CONSOLIDATE outcomes
+(d-ah-20261112-144903), so no derived Spec is written or carried any more; the
+Spec's mentions of it describe nothing in the code.
