@@ -1,0 +1,14 @@
+{
+  "id": "t-ah-20261112-140011",
+  "spec": "docs/specs/farm-any-repo.md",
+  "status": "open",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261112-152603"
+  ],
+  "reason": "",
+  "owner_words": "先にこっちinvestigateで解決しようか.これはtdfではないがagentharness側の失敗です。　解決するには、既存のagentharnessをそのrepoから別プロジェクトで使えるようにする、という改善が必須ですね.",
+  "owner_date": "2026-11-12",
+  "session": "d27dca49-e913-47ce-8f92-bc945604b7a8",
+  "runtime": "claude"
+}
