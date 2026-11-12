@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261111-165924",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261112-130939",
+  "owner_words": "これ,codex対応化,はtodoに残しておきたい(と言うよりも他opencodeなども含めて)",
+  "owner_date": "2026-11-11"
+}
