@@ -13,7 +13,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import client  # noqa: E402
 
-FAILURE = "f-ah-20261005-013020"
 API_MESSAGE = ("Invalid schema for response_format 'codex_output_schema': "
                "In context=(), 'allOf' is not permitted.")
 
@@ -39,4 +38,3 @@ def test_a_refused_request_reports_the_api_message_on_one_error_line():
     assert len(lines) == 2, report
     assert lines[0] == f"ERROR: schema-refused: {API_MESSAGE}", lines[0]
     assert lines[1].startswith("NEXT: "), lines[1]
-    print(f"protected {FAILURE}: read docs/failures/failures.jsonl id {FAILURE} for the reason")

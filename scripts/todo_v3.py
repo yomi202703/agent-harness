@@ -41,7 +41,7 @@ CONSOLIDATED_SPEC = "docs/specs/todo-reconciliation-v02.md"
 FAILURE_RECORDS = "docs/failures/f-*.md"
 FIELDS = {"id", "spec", "status", "p", "depends_on", "reason"}
 OPTIONAL_FIELDS = {"runtime", "session", "hold", "owner_words", "owner_date", "next_step_of", "landed", "yolo",
-                   "merged_from"}
+                   "merged_from", "failures"}
 # A yolo row's lane PR is merged by the farm once it is ready, without the
 # owner's merge; only the owner's own `/adopt NAME yolo` sets it. Owner,
 # 2026-11-11: 「それぞれのtodo自体にyoloかどうかの項目を追加し、yoloのものは承認不要」.
@@ -806,7 +806,19 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
         if path in specs:
             raise V3Error(f"multiple rows point to {path}")
         specs[path] = read_spec(root, path, texts)
+    failure_ids = None
     for row in rows:
+        if "failures" in row:
+            named = row["failures"]
+            if (not isinstance(named, list) or not named or not all(isinstance(f, str) for f in named)
+                    or len(set(named)) != len(named)):
+                raise V3Error(f"{row['id']}: failures must be a nonempty list of distinct failure ids")
+            if failure_ids is None:
+                failure_ids = known_failure_ids(root)
+            absent = [f for f in named if f not in failure_ids]
+            if absent:
+                raise V3Error(f"{row['id']}: failures names {', '.join(absent)}, "
+                              "not a failure record of this repository")
         if "merged_from" in row:
             merged = row["merged_from"]
             if (not isinstance(merged, list) or not merged
@@ -837,6 +849,47 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
     for identity in seen:
         visit(identity)
     return specs
+
+
+def failure_checker():
+    import check_failure_records
+    return check_failure_records
+
+
+def main_failures(root: Path) -> list[dict]:
+    """The repository's failure records committed on its main, as
+    `scripts/check_failure_records.py` reads them there (six fields each)."""
+    reference = main_ref(root)
+    if git(root, "rev-parse", "--verify", "--quiet", reference + "^{commit}", check=False).returncode:
+        raise V3Error(f"{reference} does not resolve; failures are read from main")
+    return failure_checker().committed_failures(root, reference)
+
+
+def known_failure_ids(root: Path) -> set[str]:
+    """Ids a row's `failures` may name: the failure records on main, and
+    those of this checkout's HEAD, which a row reaching main lands beside."""
+    checker = failure_checker()
+    found = set()
+    for reference in ("HEAD", None):
+        try:
+            if reference is None:
+                found |= {r["id"] for r in main_failures(root)}
+            elif not git(root, "rev-parse", "--verify", "--quiet", "HEAD", check=False).returncode:
+                found |= {r["id"] for r in checker.committed_failures(root, reference)}
+        except (V3Error, OSError, subprocess.CalledProcessError):
+            continue
+    return found
+
+
+def unmerged_failures(root: Path) -> list[dict]:
+    """Each failure on main that no row but a dropped one names in `failures`,
+    oldest observed first: id, observed, premise and broke."""
+    rows, _ = load(root)
+    held = {f for r in rows if r["status"] != "dropped" for f in r.get("failures", [])}
+    checker = failure_checker()
+    found = [dict(id=r["id"], observed=checker.observed_day(r), premise=r["premise"], broke=r["broke"])
+             for r in main_failures(root) if r["id"] not in held]
+    return sorted(found, key=lambda r: (r["observed"], r["id"]))
 
 
 def valid_day(value) -> bool:
@@ -2220,19 +2273,27 @@ def idea(root: Path, transcript, *, words: str | None = None, priority: int = 2)
         return row
 
 
-def merge(root: Path, identities: list[str], transcript=None, *, words: str | None = None):
-    """Gather idea rows, and optionally the owner's further words, into one new
-    idea row; each merged row becomes dropped (docs/specs/idea-merge.md).
+def merge(root: Path, identities: list[str], transcript=None, *, words: str | None = None,
+          failures: list[str] = ()):
+    """Gather idea rows, optionally failure records on main and the owner's
+    further words, into one new idea row; each merged row becomes dropped
+    (docs/specs/idea-merge.md, docs/specs/failure-merge.md).
 
     No owner_words text is parsed: each merged row gives one piece, the new
-    words one more, each placed by one date."""
+    words one more, each placed by one date; a failure gives no piece."""
     order = list(dict.fromkeys(identities))
+    given = list(dict.fromkeys(failures))
     if not order:
-        raise V3Error("merge needs at least one --row")
+        raise V3Error("merge needs at least one --row; failures are gathered into idea rows")
     if words is not None and transcript is None:
         raise V3Error("--owner-words needs --transcript")
-    if len(order) == 1 and transcript is None:
-        raise V3Error("merging one row needs new words through --transcript")
+    if len(order) == 1 and transcript is None and not given:
+        raise V3Error("merging one row needs new words through --transcript or a --failure")
+    if given:
+        on_main = {r["id"] for r in main_failures(root)}
+        absent = [f for f in given if f not in on_main]
+        if absent:
+            raise V3Error(f"{', '.join(absent)}: not a failure record committed on main")
     added = idea_words(transcript, words) if transcript is not None else None
     with queue_lock(root):
         rows, _ = load(root)
@@ -2256,6 +2317,9 @@ def merge(root: Path, identities: list[str], transcript=None, *, words: str | No
                                                  if d not in order)),
                    reason="", owner_words="\n\n".join(text for _, text in pieces),
                    owner_date=pieces[0][0], merged_from=order)
+        named = list(dict.fromkeys([*given, *(f for r in merged for f in r.get("failures", []))]))
+        if named:
+            row["failures"] = named
         for old in merged:
             old.update(status="dropped", reason=f"Merged into {identity}")
         for other in rows:
@@ -2264,7 +2328,9 @@ def merge(root: Path, identities: list[str], transcript=None, *, words: str | No
                     identity if d in order else d for d in other["depends_on"]))
         written = publish(root, before, [*rows, row])
         try:
-            commit_paths(root, written, f"Merge idea rows {', '.join(order)} into {identity}")
+            commit_paths(root, written, f"Merge idea rows {', '.join(order)}"
+                                        + (f" and failures {', '.join(given)}" if given else "")
+                                        + f" into {identity}")
         except BaseException:
             for name in written:
                 (root / name).unlink(missing_ok=True)
@@ -2576,7 +2642,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
 def main(argv=None):
     parser = argparse.ArgumentParser(add_help=False)
     subs = parser.add_subparsers(dest="mode", required=True)
-    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "release", "after", "drop", "land", "idea", "merge", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
+    for name in ("validate", "owned", "migrate", "ready", "contract", "brief", "admit", "release", "after", "drop", "land", "idea", "merge", "failures", "reconcile", "input", "inputs", "stale-inputs", "resolve-input", "withdraw-input", "acceptance",
                  "acceptance-missing"):
         sub = subs.add_parser(name, add_help=False)
         sub.add_argument("--root", type=Path, default=Path.cwd())
@@ -2617,6 +2683,7 @@ def main(argv=None):
             sub.add_argument("--p", type=int, choices=(1, 2, 3), default=2)
         if name == "merge":
             sub.add_argument("--row", action="append", required=True, metavar="ID")
+            sub.add_argument("--failure", action="append", default=[], metavar="ID")
             sub.add_argument("--transcript", type=Path)
             sub.add_argument("--owner-words")
         if name == "reconcile":
@@ -2697,11 +2764,14 @@ def main(argv=None):
             import land_records
             print(json.dumps(land_records.land_quietly(root), ensure_ascii=False), file=sys.stderr)
         elif args.mode == "merge":
-            print(json.dumps(merge(root, args.row, args.transcript, words=args.owner_words),
-                             ensure_ascii=False))
+            print(json.dumps(merge(root, args.row, args.transcript, words=args.owner_words,
+                                   failures=args.failure), ensure_ascii=False))
             # Like `idea`, the row holds only the owner's own words.
             import land_records
             print(json.dumps(land_records.land_quietly(root), ensure_ascii=False), file=sys.stderr)
+        elif args.mode == "failures":
+            for failure in unmerged_failures(root):
+                print(json.dumps(failure, ensure_ascii=False))
         elif args.mode == "land":
             print(json.dumps(land(root, args.row, args.pr), ensure_ascii=False))
         elif args.mode == "drop":

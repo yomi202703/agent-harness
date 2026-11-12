@@ -33,7 +33,6 @@ OWNER_FIELD = {
     records.LANES_CLOSED: "lane",
     records.FAILURE_RECORDS: "id",
     records.FAILURE_STATUS: "failure",
-    records.FAILURE_LINKS: "subject",
     records.FAILURE_EVENTS: "id",
 }
 

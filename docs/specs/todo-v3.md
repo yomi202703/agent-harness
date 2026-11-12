@@ -403,6 +403,7 @@ JSONL 形式は変更しない。
 | `owner_words` | Optional nonempty string: the owner's verbatim words an `idea` row was recorded from; kept on adoption and drop |
 | `owner_date` | Optional `YYYY-MM-DD`: the local date of the human message holding `owner_words` |
 | `merged_from` | Optional nonempty list of existing row ids, not the row itself: the idea rows `todo_v3.py merge` gathered into this row, in the order given |
+| `failures` | Optional nonempty list of ids of the repository's failure records (`scripts/check_failure_records.py`'s form): those `todo_v3.py merge --failure` gathered into this row, in the order given, then those of the merged rows, a repeated id once. Absent when that list is empty |
 
 On a row with `merged_from`, `owner_words` is the merged pieces ordered by
 date and separated by one blank line, each the owner's verbatim words behind
@@ -411,7 +412,7 @@ its `YYYY-MM-DD: ` date prefix (a piece from a row that itself has
 oldest piece's date.
 
 The first six fields are required; `session`, `hold`, `owner_words` and
-`owner_date` are optional, as is `merged_from`. An `idea` row requires `owner_words` and
+`owner_date` are optional, as are `merged_from` and `failures`. An `idea` row requires `owner_words` and
 `owner_date`, has `spec: null` and takes no `hold`.
 `admit` records `session` when `CLAUDE_CODE_SESSION_ID` is set. Rows without
 `session` retain their existing dispatch behaviour. A controller pass starts
@@ -602,11 +603,15 @@ An idea row leaves this status in one of four ways:
   it keeps `spec: null` and its owner words.
 - Land. `todo_v3.py land --row ID --pr PR` marks it `done` by the merged PR
   that carried it, with `landed` naming that PR.
-- Merge. `todo_v3.py merge --row ID [--row ID ...] [--transcript PATH
-  [--owner-words WORDS]]` gathers the owner's words of one or more idea rows,
-  and optionally new words taken as `idea` takes them, into one new idea row,
-  so one topic is held by one row; with one `--row` the new words are
-  required. The new row has `merged_from` (the ids in the order given, a
+- Merge. `todo_v3.py merge --row ID [--row ID ...] [--failure ID ...]
+  [--transcript PATH [--owner-words WORDS]]` gathers the owner's words of one
+  or more idea rows, optionally failure records committed on the
+  repository's main, and optionally new words taken as `idea` takes them,
+  into one new idea row, so one topic is held by one row; with one `--row`
+  and no `--failure` the new words are required. A failure gives no piece of
+  `owner_words`; the row's `failures` names the given ids and those of the
+  merged rows (docs/specs/failure-merge.md), and a failure id not on main is
+  refused before any write. The new row has `merged_from` (the ids in the order given, a
   repeated id once), `depends_on` the union of the merged rows' less the
   merged rows, and `p` their smallest. Each merged row becomes `dropped`,
   keeping its owner words, with reason `Merged into NEW_ID`; every other
@@ -615,6 +620,11 @@ An idea row leaves this status in one of four ways:
   message holds is refused before any write. Like `idea`, it commits on the
   checkout's branch and lands through `land_records.land_quietly`. The new
   row is investigated and adopted like any idea row.
+- `todo_v3.py failures` prints, oldest observed first, one JSON line per
+  failure record of the `--root` repository's main that no row other than a
+  `dropped` one names in `failures`, with its `id`, `observed` date,
+  `premise` and `broke`: the list the owner and the main session read before
+  a merge.
 
 Rows hand-admitted with a placeholder Spec before 2026-11-07 are left as they
 are; they are not migrated.

@@ -18,7 +18,7 @@ state is its state record with the greatest id.
     python3 scripts/records.py migrate [--root PATH]
 
 turns the old shared files (`docs/TODO.jsonl`, `docs/TODO.done.jsonl`,
-`docs/human-input.jsonl`, `contracts/lanes.jsonl` and the failure files) into
+`docs/human-input.jsonl`, `contracts/lanes.jsonl` and `failures.jsonl`) into
 record files whose ids keep the order of the lines and sort before every
 record written after the migration. It reads the old files and writes only
 new files; removing the old files is the switch-over's, not this tool's.
@@ -43,13 +43,15 @@ INPUT_WITHDRAWALS = "docs/human-input/withdrawals"
 LANES_OPENED = "docs/lanes/opened"
 LANES_CLOSED = "docs/lanes/closed"
 FAILURE_RECORDS = "docs/failures/records"
+# No tool writes or reads these two any more; they stay record directories,
+# so their files are never rewritten or deleted, until they are removed
+# together with their files (docs/specs/failure-merge.md, Non-goals).
 FAILURE_STATUS = "docs/failures/status"
-FAILURE_LINKS = "docs/failures/links"
 FAILURE_EVENTS = "docs/failures/events"
 # Directories whose files are named by a clock id. Failure records are named
 # by their failure id, which new_decision.py takes from the clock itself.
 CLOCK_DIRS = (ROWS, INPUT_ITEMS, INPUT_ANSWERS, INPUT_WITHDRAWALS, LANES_OPENED, LANES_CLOSED,
-              FAILURE_STATUS, FAILURE_LINKS, FAILURE_EVENTS)
+              FAILURE_STATUS, FAILURE_EVENTS)
 ALL_DIRS = (*CLOCK_DIRS, FAILURE_RECORDS)
 # A clock id, or a migrated one: the migration's second plus the line's place.
 ID_RE = re.compile(r"\d{8}-\d{6}(?:-\d{5})?\Z")
@@ -64,13 +66,12 @@ OLD_DONE = "docs/TODO.done.jsonl"
 OLD_INPUTS = "docs/human-input.jsonl"
 OLD_LANES = "contracts/lanes.jsonl"
 OLD_FAILURES = "docs/failures/failures.jsonl"
-OLD_COLLECTED = "docs/failures/collected.jsonl"
-OLD_RELATIONS = "docs/failures/relations.jsonl"
 # Fields an answer or withdrawal of a human-input item set on its old line.
 ANSWER_FIELDS = ("answer", "closed_at", "withdrawn", "owner_words", "answered_at")
 WITHDRAWAL_FIELDS = ("withdrawn", "owner_words", "closed_at")
 LANE_CLOSE_FIELDS = ("closed_at", "abandoned")
-FAILURE_STATUS_FIELDS = ("status", "check", "tried", "prevented")
+# A failure record is its six original fields and nothing else.
+FAILURE_FIELDS = ("id", "premise", "source", "broke", "decision", "provenance")
 
 
 class RecordError(ValueError):
@@ -306,15 +307,9 @@ def migration_plan(root: Path) -> list[tuple[str, str | None, dict]]:
         if "closed_at" in line:
             plan.append((LANES_CLOSED, None, {"lane": line["lane"],
                                               **{k: line[k] for k in LANE_CLOSE_FIELDS if k in line}}))
+    # Failure records only: no status, link or event is written.
     for line in _lines(root / OLD_FAILURES):
-        fields = {k: v for k, v in line.items() if k not in FAILURE_STATUS_FIELDS}
-        plan.append((FAILURE_RECORDS, line["id"], fields))
-        plan.append((FAILURE_STATUS, None, {"failure": line["id"],
-                                            **{k: line[k] for k in FAILURE_STATUS_FIELDS if k in line}}))
-    for line in _lines(root / OLD_RELATIONS):
-        plan.append((FAILURE_LINKS, None, line))
-    for line in _lines(root / OLD_COLLECTED):
-        plan.append((FAILURE_EVENTS, None, line))
+        plan.append((FAILURE_RECORDS, line["id"], {k: line[k] for k in FAILURE_FIELDS if k in line}))
     return plan
 
 

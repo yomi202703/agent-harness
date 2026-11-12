@@ -47,7 +47,7 @@ Bring a repository into shape with `~/harness/agent-harness/scripts/setup_repo.p
 | always-loaded knowledge | root `AGENTS.md` | at every session start | when learning a fact from outside the tree | facts no command in the tree can reproduce (d-ah-20261001-214241) |
 | what is next | `docs/TODO.jsonl` | before choosing work and reporting completion | when deciding next work | one item per line with an observation showing completion |
 | why | `docs/decisions/units/` | before changing a settled rule, default or path | when reaching a decision | one append-only fixed-field record per decision, plus relations |
-| what went wrong | `docs/failures/failures.jsonl` here; markdown elsewhere | by leak-check `collect` on the owner's word, and when a check goes red | when a relied-on premise is contradicted | premise, source, how it broke, decision it realised; never cause or fix. Status `recorded`, or `enforced` with `check`, `tried`, `prevented`. A `stop` guard / `fix` test emits `protected <id>: read docs/failures/failures.jsonl id <id> for the reason`. `scripts/try_failure.py` writes proof; handwritten proof needs replay. Lost protection: set `recorded`, drop `prevented`. (d-ah-20261005-013713) |
+| what went wrong | `docs/failures/failures.jsonl` here; markdown elsewhere | through `todo_v3.py failures` before a merge, and when a check goes red | when a relied-on premise is contradicted | premise, source, how it broke, decision it realised; never cause or fix. Six fields only; the owner and the main session gather failures to investigate into an idea row with `todo_v3.py merge --failure`. (d-ah-20261005-013713) |
 
 ## Failures
 
@@ -69,7 +69,7 @@ Bring a repository into shape with `~/harness/agent-harness/scripts/setup_repo.p
 
 - Read `~/harness/agent-harness/harness/global/reference/governance-decisions.md` before writing a decision unit or relation record, and when a field cannot be filled honestly. (d-ah-20261001-214241)
 - Read `~/harness/agent-harness/harness/global/reference/governance-todo.md` before reading a TODO queue to choose work, before writing to it, and when judging whether a line belongs on it. (d-ah-20261001-214241)
-- Read `~/harness/agent-harness/harness/global/reference/governance-failures.md` before filing a contradicted premise or collecting or reviewing failure records. (d-ah-20261005-013713)
+- Read `~/harness/agent-harness/harness/global/reference/governance-failures.md` before filing a contradicted premise or merging failures. (d-ah-20261005-013713)
 - Read `~/harness/agent-harness/harness/global/reference/governance-faq.md` when a governance rule needs explanation or a repository crosses a threshold it names. (d-ah-20261001-214241)
 
 - Run `python3 ~/harness/agent-harness/harness/supervisor/supervisor.py whoami` when you want to know who this session is in the Supervisor's registry. (d-ah-20261104-211852)

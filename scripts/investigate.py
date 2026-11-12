@@ -368,11 +368,35 @@ def agent_argv():
     return ["--model", CLAUDE_MODEL, "--permission-mode", "bypassPermissions"]
 
 
-def brief_text(name, spec, understanding):
+def failures_text(failures):
+    """Each failure record the work started from: its id, premise and broke."""
+    return "".join(f"\n- {f['id']}\n  premise: {f['premise']}\n  broke: {f['broke']}\n" for f in failures)
+
+
+def row_failures(root, row):
+    """The failure records an idea row's `failures` names, in its order, as
+    the repository's main holds them (docs/specs/failure-merge.md)."""
+    named = row.get("failures") or []
+    if not named:
+        return []
+    import todo_v3
+    try:
+        on_main = {f["id"]: f for f in todo_v3.main_failures(root)}
+    except todo_v3.V3Error as exc:
+        raise Refused(str(exc)) from exc
+    absent = [f for f in named if f not in on_main]
+    if absent:
+        raise Refused(f"{', '.join(absent)}: not a failure record on main")
+    return [{k: on_main[f][k] for k in ("id", "premise", "broke")} for f in named]
+
+
+def brief_text(name, spec, understanding, failures=()):
     prohibitions = (PROHIBITIONS.replace("{spec}", spec)
                     .replace("{rules}", str(ROOT / "docs/specs/spec-writing.md")))
     role = ROLE.replace("{name}", name).replace("{spec}", spec)
-    return ("# The main session's understanding\n\n" + understanding.rstrip("\n")
+    started = ("\n\n# The failure records this work started from\n" + failures_text(failures).rstrip("\n")
+               if failures else "")
+    return ("# The main session's understanding\n\n" + understanding.rstrip("\n") + started
             + "\n\n# Your role\n\n" + role + "\n\n# Fixed prohibitions\n\n" + prohibitions + "\n")
 
 
@@ -439,8 +463,10 @@ def start(args, root):
     # FILE is outside _dev/explore/NAME/, which does not exist yet.
     understanding = args.understanding.read_text(encoding="utf-8")
     rows = records.current_rows(root)
-    if not any(row.get("id") == args.idea_row and row.get("status") == "idea" for row in rows):
+    idea = next((row for row in rows if row.get("id") == args.idea_row and row.get("status") == "idea"), None)
+    if idea is None:
         raise Refused(f"{args.idea_row} is not an idea row")
+    failures = row_failures(root, idea)
     # The investigation's own branch and worktree, from the remote's main as
     # fetched now, beside the main checkout as the farm's lanes are
     # (docs/specs/branch-lanes.md item 1).
@@ -472,7 +498,7 @@ def start(args, root):
         status["herdr"] = herdr
         write_json(directory / "status.json", status)
         brief = directory / "brief.md"
-        brief.write_text(brief_text(name, spec, understanding), encoding="utf-8")
+        brief.write_text(brief_text(name, spec, understanding, failures), encoding="utf-8")
         herdr_call("deliver.py", ["--target", name, "--created-file", str(ledger),
                                   "--text-file", str(brief)], root)
     except Refused as exc:
@@ -502,7 +528,7 @@ def reconsider_text(history):
     return BARE_RECONSIDER.replace("{history}", runs)
 
 
-def bare_check(directory, root, spec, commit, content, owner_words="", history=()):
+def bare_check(directory, root, spec, commit, content, owner_words="", history=(), failures=()):
     """Today's bare check of the given Spec content; (record, findings). With
     an earlier run's findings in `history`, the attempt's session reconsiders
     its first answer against them in a second turn."""
@@ -511,6 +537,9 @@ def bare_check(directory, root, spec, commit, content, owner_words="", history=(
         # The Spec holds no conversation, so the over-built judgment reads the
         # owner's words from the idea row the investigation started from.
         text += "\nThe owner's words this work started from, verbatim:\n" + owner_words + "\n"
+    if failures:
+        # The failures the idea row gathered (docs/specs/failure-merge.md).
+        text += "\nThe failure records this work started from:\n" + failures_text(failures)
     for stale in ["bare-findings.json", *(f"bare-{n}.json" for n in range(1, BARE_ATTEMPTS + 1))]:
         (directory / stale).unlink(missing_ok=True)
     (directory / "bare-brief.md").write_text(text, encoding="utf-8")
@@ -661,7 +690,7 @@ def bare(args, root):
     history_path = directory / "bare-history.json"
     history = read_json(history_path) if history_path.exists() else []
     record, findings = bare_check(directory, tree, spec, commit, content, idea.get("owner_words", ""),
-                                  history)
+                                  history, row_failures(root, idea))
     record["spec_sha256"] = hashlib.sha256(content).hexdigest()
     if record["state"] == "completed":
         write_json(history_path, [*history, {"run": len(history) + 1, "findings": findings}])

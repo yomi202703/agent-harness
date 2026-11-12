@@ -295,3 +295,11 @@ candidate groups built from them are removed.
 - `tests/test_supervisor.py`
 - `tests/test_supervisor_integration.py`
 
+
+## Execution notes
+
+- `scripts/check_failure_records.py` keeps the six-field check for every form and the staged rewrite/delete refusal over `records/`, `status/` and `events/`; `committed_failures(root, revision)` reads a repository's failures at a revision, and `todo_v3.py` reads them at its main ref. A JSON line's other keys (an old `status`) are ignored, not refused.
+- `todo_v3.py validate` accepts a `failures` id found on main or at the checkout's HEAD; `merge` accepts only ids on main.
+- `todo_v3.py failures` prints one JSON line per failure: `id`, `observed` (provenance `observed=`, else `date=`), `premise`, `broke`; ties by id.
+- `scripts/check_repo_shape.py` also drops `docs/failures/links` from its record directories.
+- Removed tests are in `tests/DELETED.jsonl` under d-ah-20261112-154603; their `tests/EVIDENCE.jsonl` and `tests/KEEP.jsonl` lines are gone.

@@ -90,7 +90,7 @@ then includes tracked files that name them by path, filename or Python import.
 It takes one reference step, sorts the result, and excludes `docs/decisions/**`,
 `contracts/**`, `_dev/plan/**`, archive directories and the record directories
 `docs/rows/**`, `docs/human-input/**`, `docs/lanes/**`, `docs/failures/records/**`,
-`docs/failures/status/**`, `docs/failures/links/**` and `docs/failures/events/**`.
+`docs/failures/status/**` and `docs/failures/events/**`.
 An untracked file
 is included only when Scope explicitly identifies it for creation, for example
 `Create scripts/new_guard.py` or `scripts/new_guard.py will be created`.
