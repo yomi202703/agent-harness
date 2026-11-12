@@ -163,7 +163,7 @@ def lane_own_files(repo: Path, lane: str, entry) -> list[str]:
     own = [entry.contract]
     found = records.lane_open_record(home, lane)
     if found is not None:
-        own.append(found.relative_to(home).as_posix())
+        own.append(records.repo_path(home, found))
     return own
 
 
@@ -268,7 +268,7 @@ def gather_issues(repo: Path, lane: str, main: str | None = None
             issues.append(f"(a) uncommitted: {line.strip()}")
 
     # (b) the contract still hashes to the anchored value
-    contract_path = repo / entry.contract
+    contract_path = _records().locate(repo, entry.contract)
     try:
         actual = contract_mod.sha256_of(contract_path)
         contract = contract_mod.load(contract_path)
@@ -880,7 +880,7 @@ DEFER_ROW_MATERIAL = "AGENT_HARNESS_DEFER_ROW_MATERIAL"
 def finish_landing_records(repo, lane, head, args, commit=None):
     registry = _load("registry")
     entry = registry.find(registry.registry_path(repo), lane)
-    contract = _load("contract").load(repo / entry.contract)
+    contract = _load("contract").load(_records().locate(repo, entry.contract))
     spec = _load("spec")
     if spec.enabled(repo):
         try:
@@ -933,7 +933,7 @@ def land_once(repo: Path, lane: str, args):
     assert head is not None
     registry_mod = _load("registry")
     entry = registry_mod.find(registry_mod.registry_path(repo), lane)
-    contract = _load("contract").load(repo / entry.contract)
+    contract = _load("contract").load(_records().locate(repo, entry.contract))
     try:
         spec = _load("spec")
         if args is not None and spec.binding(repo, contract, entry) is not None:
@@ -965,8 +965,8 @@ def land_once(repo: Path, lane: str, args):
           f"{main[:12]} + {lane} {head[:12]}", flush=True)
 
     registry_mod = _load("registry")
-    contract = _load("contract").load(
-        repo / registry_mod.find(registry_mod.registry_path(repo), lane).contract)
+    contract = _load("contract").load(_records().locate(
+        repo, registry_mod.find(registry_mod.registry_path(repo), lane).contract))
     receipts_mod = _load("receipts")
     acceptance = contract.acceptance
     results, integrity = run_acceptance(repo, commit, acceptance)
@@ -1527,7 +1527,7 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
         for path in lane_input_files(home, lane):
             if not (tree / path).exists():
                 (tree / path).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(home / path, tree / path)
+                shutil.copyfile(records.locate(home, path), tree / path)
         if spec.binding(tree, contract, entry) is not None:
             spec.preflight(tree, contract, entry, head, outcome, judged=head)
             spec.finish(tree, contract, entry, head, outcome, lane=lane)
@@ -1596,7 +1596,7 @@ def _publish_ready(repo, lane, record):
         raise ValueError('lane branch moved after readiness checks')
     registry = _load('registry')
     entry = registry.find(registry.registry_path(repo), lane)
-    contract = _load('contract').load(repo / entry.contract)
+    contract = _load('contract').load(_records().locate(repo, entry.contract))
     path = pr_journal(repo, lane)
     old = json.loads(path.read_text()) if path.exists() else {}
     if old.get('lane') != lane:

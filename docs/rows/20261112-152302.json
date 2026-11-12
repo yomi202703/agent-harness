@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261111-111326",
+  "spec": "docs/specs/controller-no-main.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation db94eaaae824d2ba43e8781a38ff3fe568989534 t-ah-20261111-111326 DONE: Landed lane 111326-1 at judged head db94eaaae824d2ba43e8781a38ff3fe568989534 (lane 111326-1)",
+  "owner_words": "controllerはmainにcommitを入れない、を規則としたい。",
+  "owner_date": "2026-11-11",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "note": "Reconciliation db94eaaae824d2ba43e8781a38ff3fe568989534 t-ah-20261111-111326 DONE: Landed lane 111326-1 at judged head db94eaaae824d2ba43e8781a38ff3fe568989534 (lane 111326-1)"
+}
