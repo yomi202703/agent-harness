@@ -18,6 +18,8 @@
 #   [SECRET]   API key/token・sk-/ghp_/AKIA・PEM 秘密鍵・api_key= 形       → fail(exit 1)
 #   [EMAIL]    個人 email(noreply/example/invalid は除外)                → fail
 #   [HOMEPATH] 絶対ホームパス /Users/<名> ・/home/<名> ・C:\Users\<名>      → fail(placeholder 名は除外)
+#              commit 時(hooks/pre-commit)は hard hit が全部自機ホームの HOMEPATH なら、hook が
+#              relativize.py で相対パスへ書き換えて通す(scanner 自身は書かない・HOMEPATH-OWN 行で知らせる)
 #   [DATAFILE] 追跡下の binary データ(xlsx/pdf/docx 等・中身は未走査)      → warn(実/顧客データでないか確認)
 #   [DATAFILE_TEXT] 追跡下の csv/tsv(実質テキスト・中身は走査済み)         → warn(確認済みは .leak-dataok で抑制可)
 #   [DENY]     ローカル denylist(実名・勤務先・顧客名 等)の語             → fail
@@ -124,7 +126,7 @@ doctor() {
   if [ -n "$hp_origin" ]; then echo "  hooks: $(rel_home "$hooksdir")(core.hooksPath ← $(rel_home "${hp_origin#file:}"))"
   else echo "  hooks: $(rel_home "$hooksdir")(.git/hooks)"; fi
   canon="$(cd "$here/hooks" 2>/dev/null && pwd -P)"
-  for h in pre-commit pre-push; do
+  for h in pre-commit pre-push post-commit; do
     f="$hooksdir/$h"
     if [ ! -f "$f" ]; then d_bad "$h: 不在 ── sh leak_scan.sh install"
     elif [ ! -x "$f" ]; then d_bad "$h: 実行ビットが無い(git は黙って飛ばす)── chmod +x $(rel_home "$f")"
@@ -205,7 +207,7 @@ install_gate() { # [--copy]
     # cp + chmod +x。更新が届かないので既定ではない ── 別 tool が hooksPath を持つ repo 向け。
     hooksdir="$(abs_under "$(git rev-parse --git-path hooks 2>/dev/null)" "$top")"
     mkdir -p "$hooksdir" || { refuse 'cannot create hooks directory' 'restore hook directory permissions and rerun install'; return 1; }
-    for h in pre-commit pre-push; do
+    for h in pre-commit pre-push post-commit; do
       f="$hooksdir/$h"
       if [ -f "$f" ] && ! grep -q 'leak' -- "$f" 2>/dev/null; then
         echo "install: $h は別 tool の hook が名前を取っている($(rel_home "$f"))── 上書きしない。その hook から leak-check の hooks/$h を呼ぶ"
@@ -213,7 +215,7 @@ install_gate() { # [--copy]
         return 1
       fi
     done
-    for h in pre-commit pre-push; do cp "$here/hooks/$h" "$hooksdir/$h" && chmod +x "$hooksdir/$h" || { refuse 'cannot install hook' 'restore hook file access and rerun install --copy'; return 1; }; done
+    for h in pre-commit pre-push post-commit; do cp "$here/hooks/$h" "$hooksdir/$h" && chmod +x "$hooksdir/$h" || { refuse 'cannot install hook' 'restore hook file access and rerun install --copy'; return 1; }; done
     echo "install: hooks を $(rel_home "$hooksdir") へ cp + chmod +x(更新は届かない ── 既定は core.hooksPath)"
   else
     cur="$(git config --local --get core.hooksPath 2>/dev/null)"

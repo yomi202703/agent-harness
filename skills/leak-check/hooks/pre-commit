@@ -68,6 +68,21 @@ scan_out="$(mktemp)" || {
   exit 1
 }
 sh "$SCAN" --staged >"$scan_out" 2>&1; scan_rc=$?
+# ── 自機ホームの絶対パスだけなら拒否せず相対パスへ書き換えて通す。scanner は書かない
+# (docs/specs/leak-scan-no-writes.json)ので、書き換えは hook が scanner の隣の relativize.py で行う。
+# scanner の HOMEPATH-OWN 行は「hard hit が全部この機械自身のホームの HOMEPATH」の意味で、
+# 他の hit(SECRET/EMAIL/DENY/SUBMODULE・他人のホーム)が1件でもあれば出ない ── その時は今までどおり拒否。
+# 書き換えた後は staged scan をもう一度走らせ、その判定で通すか止めるかを決める。
+if [ "$scan_rc" = 1 ] && grep -q '^HOMEPATH-OWN: ' "$scan_out"; then
+  echo "leak-check: 自機ホームの絶対パスを相対パスへ書き換えた(index と作業ツリー)"
+  python3 -B "$(dirname "$SCAN")/relativize.py" stage || {
+    echo "ERROR: relativizing own-home paths failed"
+    echo "NEXT: replace the absolute home paths with relative ones by hand and retry commit"
+    rm -f "$scan_out"
+    exit 1
+  }
+  sh "$SCAN" --staged >"$scan_out" 2>&1; scan_rc=$?
+fi
 [ "$scan_rc" = 0 ] && [ -z "$LEAK_CHECK_VERBOSE" ] && grep -q '^GATE: pass' "$scan_out" || cat "$scan_out"
 rm -f "$scan_out"
 [ "$scan_rc" = 0 ] || {
@@ -75,7 +90,8 @@ rm -f "$scan_out"
   echo "ERROR: commit refused by leak-check"
   echo "NEXT: follow the scanner's repair instructions and rerun the staged scan before retrying commit"
   echo "leak-check: commit を中止 ── 上の hit を処置してから再 commit"
-  echo '  redact/placeholder 化・~ へ相対化・実データは .gitignore・既知 FP は行末 `leak-ok`'
+  echo '  redact/placeholder 化・実データは .gitignore・既知 FP は行末 `leak-ok`'
+  echo '  自機ホームの絶対パスだけなら gate が相対パスへ書き換えて通す。他の hit と混ざると書き換えないので、他の hit を処置して再 commit'
   echo "  緊急で通す時のみ: git commit --no-verify"
   exit 1
 }
