@@ -710,14 +710,19 @@ def unfinished_dependencies(tree, idea_row):
     return [d for d in idea.get("depends_on") or [] if (rows.get(d) or {}).get("status") != "done"]
 
 
-def start_lane_pass(root, row, worktree):
-    """A registered controller pass, started as controller.py `detach` starts
-    one, whose request names the admitted row and the worktree its lane opens
-    from (docs/specs/branch-lanes.md item 4)."""
+def farm_controller():
     farm = str(ROOT / "harness/farm")
     if farm not in sys.path:
         sys.path.insert(0, farm)
     import controller
+    return controller
+
+
+def start_lane_pass(root, row, worktree):
+    """A registered controller pass, started as controller.py `detach` starts
+    one, whose request names the admitted row and the worktree its lane opens
+    from (docs/specs/branch-lanes.md item 4)."""
+    controller = farm_controller()
     controller.detach(controller.main_root(root), "run", "--adopted-row", row,
                       "--adopted-worktree", str(worktree))
 
@@ -729,6 +734,12 @@ def adopt(args, root):
     if os.environ.get("HERDR_ENV") != "1":
         raise Refused("adopt must run inside a herdr pane (HERDR_ENV=1), as herdr-ops does")
     name = component(check_owner_words(args.transcript, [], command="adopt")[-1].split()[0])
+    # Asked before anything is done, so no admitted row is left that no pass
+    # opens (docs/specs/farm-any-repo.md item 4).
+    controller = farm_controller()
+    refusal = controller.start_refusal(controller.main_root(root))
+    if refusal:
+        raise Refused(f"no controller pass would start: {refusal}; /adopt {name} again once that is fixed")
     status = read_json(run_path(root, name) / "status.json")
     spec, worktree = status["spec"], worktree_of(status)
     content = current_spec(worktree, name)

@@ -58,6 +58,10 @@ HEADINGS = ("Scope",)
 # names; a Spec carries no test case (owner, 2026-11-08: 「specでtestを作成する
 # こと自体が間違いだろう」, 「共通の検査で判定」; d-ah-20261108-054540).
 COMMON_CHECK = "python3 scripts/check.py"
+# A repository sets the command that judges its lanes here, at the root of its
+# tree; its first nonblank line is run as a shell command string from that
+# root. Absent, the common check judges it (docs/specs/farm-any-repo.md item 5).
+CHECK_FILE = ".agent-harness-check"
 ID_RE = re.compile(r"t-ah-(\d{8}-\d{6})\Z")
 
 
@@ -357,7 +361,21 @@ def read_spec(root: Path, path: str, texts: dict[str, str] | None = None) -> Spe
     replaces(text)
     if not parts.get("Scope", "").strip():
         raise V3Error(f"{path}: missing or empty ## Scope")
-    return Spec(path, text, shlex.split(COMMON_CHECK))
+    return Spec(path, text, shlex.split(check_command(root)))
+
+
+def check_command(root: Path) -> str:
+    """The command that judges a lane of the tree at `root` (farm-any-repo item 5)."""
+    try:
+        text = read_utf8(Path(root) / CHECK_FILE)
+    except FileNotFoundError:
+        return COMMON_CHECK
+    except (OSError, UnicodeError) as error:
+        raise V3Error(f"{CHECK_FILE}: cannot read: {error}") from error
+    line = next((line.strip() for line in text.splitlines() if line.strip()), None)
+    if line is None:
+        raise V3Error(f"{CHECK_FILE}: holds no command")
+    return line
 
 
 def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
@@ -1081,7 +1099,8 @@ def worker_brief(root: Path, identity: str) -> str:
         raise V3Error(f"no row {identity}")
     spec = specs[spec_of(row)]
     brief = (f"Implement row {identity}. Its implementation instruction is {spec.path}, reproduced below.\n"
-            "Read relevant code, decide unspecified technical details, implement, run Acceptance, and report "
+            "Read relevant code, decide unspecified technical details, implement, run Acceptance "
+            f"(`{check_command(root)}`, run from the root of the lane's worktree), and report "
             "results with concise Execution notes. Do not create Design, Phase, review-plan or questionnaire "
             "deliverables. Only the owner decides landing, irreversible acts and recurrence. "
             "The controller writes TODO and decisions; acceptance success does not authorize landing.\n\n" + spec.text)
@@ -1275,10 +1294,11 @@ def validate_lane(root: Path, lane: str, rows, specs):
 
 
 def acceptance_command(root: Path, row: dict) -> str:
-    # Every row has the same check; an Acceptance left in an older Spec is
-    # not run (d-ah-20261108-054540).
+    # Every row of a tree has the same check, its `.agent-harness-check` or
+    # the common one; an Acceptance left in an older Spec is not run
+    # (d-ah-20261108-054540).
     read_spec(root, spec_of(row))
-    return COMMON_CHECK
+    return check_command(root)
 
 
 def notes_only_issue(root: Path, spec: Spec) -> str | None:

@@ -1119,7 +1119,11 @@ def latest_rejoin(previous, record):
 
 def acceptance(args, record, save):
     row = row_of(args)
-    command = (shlex.join([sys.executable, "scripts/todo_v3.py", "acceptance", "--row", args.row])
+    # The agent-harness checkout's adapter, run in the lane's worktree, which it
+    # reads the row, the Spec and `.agent-harness-check` from
+    # (docs/specs/farm-any-repo.md items 1, 5).
+    command = (shlex.join([sys.executable, str(SCRIPTS.parents[2] / "scripts/todo_v3.py"),
+                           "acceptance", "--row", args.row])
                if "spec" in row else row.get("acceptance"))
     commit = record["judged_commit"]
     try:

@@ -1717,11 +1717,15 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
         for path, shown in kept_out.items():
             (tree / path).parent.mkdir(parents=True, exist_ok=True)
             (tree / path).write_bytes(shown)
-        checked = subprocess.run((sys.executable, "scripts/check.py"), cwd=tree,
-                                 capture_output=True, text=True)
+        # The tree's own check: its `.agent-harness-check`, else the common
+        # check (docs/specs/farm-any-repo.md item 5).
+        _records()
+        import todo_v3
+        command = todo_v3.check_command(tree)
+        checked = subprocess.run(command, shell=True, cwd=tree, capture_output=True, text=True)
         if checked.returncode:
             tail = "\n".join((checked.stdout + checked.stderr).strip().splitlines()[-20:])
-            raise ValueError(f"the common check fails at the record commit {commit[:12]}; "
+            raise ValueError(f"the check `{command}` fails at the record commit {commit[:12]}; "
                              f"nothing is pushed:\n{tail}")
         return commit
     finally:
