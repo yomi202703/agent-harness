@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261110-004446",
+  "spec": "docs/specs/local-main-pr-only.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation d733a2e5eed19188bb650701c165b0186ade87b1 t-ah-20261110-004446 DONE: Landed lane 004446-1 at judged head d733a2e5eed19188bb650701c165b0186ade87b1 (lane 004446-1); PR #101 merged 2026-11-10 without its own close records, which this lane introduced",
+  "session": "cede492a-9589-4c60-9387-989009236d69",
+  "note": "Reconciliation d733a2e5eed19188bb650701c165b0186ade87b1 t-ah-20261110-004446 DONE: Landed lane 004446-1 at judged head d733a2e5eed19188bb650701c165b0186ade87b1 (lane 004446-1); PR #101 merged 2026-11-10 without its own close records, which this lane introduced"
+}
