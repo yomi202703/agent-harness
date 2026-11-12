@@ -28,32 +28,14 @@ An exclusive observer lock serializes writes; state and history replacements
 use flushed same-directory temporary files. Sleep differences of 10ms or less
 are ignored to avoid recording latency between the two clock reads as sleep.
 
-The optional `infrastructure-monitor.plist` runs `once` every 60 seconds and
-at load. It lets macOS sleep normally. To install it after choosing the stable
-repository checkout, run the following from that checkout with the Python
-interpreter that launchd should use:
-
-```sh
-python3 - <<'PY'
-import pathlib, plistlib, sys
-root = pathlib.Path.cwd().resolve()
-source = root / 'harness/config/infrastructure-monitor.plist'
-job = plistlib.loads(source.read_bytes())
-job['ProgramArguments'][:2] = [sys.executable, str(root / 'harness/infrastructure/monitor.py')]
-destination = pathlib.Path.home() / 'Library/LaunchAgents/local.agent-harness.infrastructure-monitor.plist'
-destination.parent.mkdir(parents=True, exist_ok=True)
-destination.write_bytes(plistlib.dumps(job))
-print(destination)
-PY
-launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/local.agent-harness.infrastructure-monitor.plist"
-```
-
-The template is inert until rendered and bootstrapped. Installing it changes
-machine state outside this tree, so the owner runs these steps once, after this
-monitor lands on main; no harness command installs it. Until then no observation
-is scheduled and `status` reports `UNKNOWN`, never a stale `ONLINE`. It schedules observations
-while the user is logged in; reboot detection happens on the first observation
-after login.
+The resident Supervisor (`harness/supervisor/supervisor.py serve`) runs `once`
+every 60 seconds; no launchd job of its own schedules it
+(docs/specs/supervisor-owns.md item 1). When the Supervisor starts it boots
+out the retired launchd jobs `local.agent-harness.infrastructure-monitor` and
+`com.ivymee.explore-sweep` if they are loaded, and removes their plist files
+from `~/Library/LaunchAgents`. While the Supervisor is not running no
+observation is made and `status` reports `UNKNOWN`, never a stale `ONLINE`.
+Reboot detection happens on the first observation after the Supervisor starts.
 
 `monitor.py excluded --state-dir DIR --since ISO8601 --until ISO8601 --kind work`
 returns the union of recorded network and sleep intervals clipped to that window,

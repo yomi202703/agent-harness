@@ -1,0 +1,11 @@
+{
+  "lane": "162254-1",
+  "worktree": "~/harness/investigate-supervisor-owns",
+  "contract": "contracts/162254-1.toml",
+  "contract_sha256": "5d5b1477fe92ef9835b6313f6127f2021bf5cdb4ba1b92bf52e51a2869c3db80",
+  "base_commit": "b16eea47317bbb3f1481b98fe546da9795536190",
+  "opened_at": "2026-11-12T06:26:54Z",
+  "row_id": "t-ah-20261111-162254",
+  "spec": "docs/specs/supervisor-owns.md",
+  "admitted": "2badab2b75ff0a5d94829e307e2e381a03b4758b"
+}

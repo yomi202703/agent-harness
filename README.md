@@ -207,9 +207,23 @@ the registration, waiter and backup hooks also use. Bootstrap that file in
 `KeepAlive.SuccessfulExit=false` restarts abnormal exits. The template does not
 install itself. Runtime hooks are installed by the existing harness installer.
 The daemon's optional `serve --config FILE` JSON accepts `settings`
-(`reconcile_seconds`, `herdr_seconds`, `wake_seconds`, `stall_seconds`), `queues`,
-and `run_roots`. The `herdr_argv`, `usage_argv`, and `wake_argv` overrides accept
+(`reconcile_seconds`, `herdr_seconds`, `wake_seconds`, `stall_seconds`,
+`monitor_seconds`), `queues`, and `run_roots`. The `herdr_argv`, `usage_argv`, and `wake_argv` overrides accept
 argv arrays for isolated local stand-ins. No shell evaluates their arguments.
+
+The Supervisor owns the timed work (docs/specs/supervisor-owns.md). Started
+without `--config`, as the launchd agent starts it, it runs
+`harness/infrastructure/monitor.py once` every 60 seconds and, at each start,
+boots out the retired launchd jobs `local.agent-harness.infrastructure-monitor`
+and `com.ivymee.explore-sweep` and removes their plist files from
+`~/Library/LaunchAgents`; the agent-supervisor plist is the only launchd agent
+left. With `--config`, only a `monitor_argv` array or a `retired_launch_agents`
+object (`directory`, `labels`, `launchctl` argv) in the file schedules either,
+so an isolated check never touches the real machine. It also watches each open
+lane through its `controller.py drive` process: a lane with no driver, no pass or
+answer of its repository running, not closed or landing, and not waiting on an
+open ESCALATION its state names, is reported once to the lane's origin session as
+a `LANE_STOPPED` notice naming the lane.
 
 Acceptance uses temporary stores and stand-ins, including a unique launchd job:
 

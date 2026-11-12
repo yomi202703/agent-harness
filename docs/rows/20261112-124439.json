@@ -1,0 +1,20 @@
+{
+  "id": "t-ah-20261111-162254",
+  "spec": "docs/specs/supervisor-owns.md",
+  "status": "open",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "2026-11-08: 自動削除はsupervisorが走らせます\n\n2026-11-10: 時間系は、supervisor以外廃止したい.\n\n2026-11-10: これもcontrollerよりもsupervisorが管理した方が良いのかもねぇ....\n\n2026-11-10: 閉じちゃうのは問題だね.supervisorで管理できるようにするべきかもね。後別セッションから見るとエスカレーション対応できないみたいだ。それも問題だと思う.そこらへんの自由度を許容させたい.todoに書いておいて\n\n2026-11-10: 本来、investigateとか関係なく,agent自体を監視できる方が理想なんだろうね.",
+  "owner_date": "2026-11-08",
+  "merged_from": [
+    "t-ah-20261108-065615",
+    "t-ah-20261110-120843",
+    "t-ah-20261110-130236",
+    "t-ah-20261110-203531",
+    "t-ah-20261110-172208"
+  ],
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "yolo": true
+}

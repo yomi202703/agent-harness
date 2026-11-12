@@ -1,0 +1,22 @@
+{
+  "id": "d43dc38938a5b4e7224a",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261111-162254"
+  ],
+  "lane": "162254-1",
+  "decision": "round refused without a matching record",
+  "evidence": {
+    "exit_code": 1,
+    "stop_state": null,
+    "refusal": {
+      "stdout": "",
+      "stderr": "Traceback (most recent call last):\n  File \"~/harness/agent-harness/skills/herdr-ops/scripts/round.py\", line 1520, in <module>\n    main()\n    ~~~~^^\n  File \"~/harness/agent-harness/skills/herdr-ops/scripts/round.py\", line 1503, in main\n    record = drive(args, directory)\n  File \"~/harness/agent-harness/skills/herdr-ops/scripts/round.py\", line 1453, in drive\n    run(args, previous, record, save, resume=args.resume or args.retry)\n    ~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"~/harness/agent-harness/skills/herdr-ops/scripts/round.py\", line 952, in run\n    record[\"human_input\"] = S.landing_input(args.worktree, args.row, args.lane,\n                            ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n        record[\"judged_commit\"], [record[\"paths\"][\"record\"], record[\"acceptance\"][\"output\"]], record=record)\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"~/harness/agent-harness/skills/herdr-ops/scripts/_spec.py\", line 66, in landing_input\n    return integrate.publish_ready(root, lane, record)\n           ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^\n  File \"~/harness/agent-harness/harness/farm/integrate.py\", line 1474, in publish_ready\n    return _publish_ready(repo, lane, record)\n  File \"~/harness/agent-harness/harness/farm/integrate.py\", line 1580, in _publish_ready\n    issues, actual = gather_issues(repo, lane)\n                     ~~~~~~~~~~~~~^^^^^^^^^^^^\n  File \"~/harness/agent-harness/harness/farm/integrate.py\", line 237, in gather_issues\n    entry = registry_mod.find(registry_path, lane)\n  File \"~/harness/agent-harness/harness/farm/registry.py\", line 132, in find\n    for entry in read(path):\n                 ~~~~^^^^^^\n  File \"~/harness/agent-harness/harness/farm/registry.py\", line 110, in read\n    if not records.has_dir(path, records.LANES_OPENED):\n           ^^^^^^^^^^^^^^^\nAttributeError: module 'records' has no attribute 'has_dir'\n"
+    }
+  },
+  "created_at": "2026-11-12T15:55:06.946611+09:00",
+  "origin_writer": true,
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude"
+}
