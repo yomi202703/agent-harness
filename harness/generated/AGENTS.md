@@ -51,6 +51,10 @@ Bring a repository into shape with `~/harness/agent-harness/scripts/setup_repo.p
 | why | `docs/decisions/units/` | before changing a settled rule, default or path | when reaching a decision | one append-only fixed-field record per decision, plus relations |
 | what went wrong | `docs/failures/failures.jsonl` here; markdown elsewhere | by leak-check `collect` on the owner's word, and when a check goes red | when a relied-on premise is contradicted | premise, source, how it broke, decision it realised; never cause or fix. Status `recorded`, or `enforced` with `check`, `tried`, `prevented`. A `stop` guard / `fix` test emits `protected <id>: read docs/failures/failures.jsonl id <id> for the reason`. `scripts/try_failure.py` writes proof; handwritten proof needs replay. Lost protection: set `recorded`, drop `prevented`. (d-ah-20261005-013713) |
 
+## Failures
+
+- A failure is a premise you relied on that reality contradicted: a manual line, a script default, a plan, an unwritten expectation, or your own report. File it as soon as you or the owner see it was wrong, before moving on to the fix. A guard or check that stopped the operation is protection working, not a failure to file. (d-ah-20261112-132149)
+
 ## Authoring a rule
 
 - Before adding or substantively rewriting a governance rule, ask whether one command can decide if it holds. If yes, implement it in a script and name the file; otherwise use prose. (d-ah-20261001-220350)
