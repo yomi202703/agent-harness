@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""The lane contract: what a lane owns, what it must never touch, and what it
-must pass before anything it produced can be integrated.
+"""The lane contract: the Specs a lane implements, what it must never touch,
+and what it must pass before anything it produced can be integrated.
 
 The hash is taken over the parsed value, not the file bytes, so reformatting
 and comments do not move it while any change to a path glob or an acceptance
 command does. Where the hash is *stored* is the point: not in this file. A
-contract that carries its own hash is checked against itself, so widening
-owned_paths and rewriting the hash passes. The anchor lives in the lane
+contract that carries its own hash is checked against itself, so narrowing
+forbidden_paths and rewriting the hash passes. The anchor lives in the lane
 registry, which is committed when the lane opens.
 """
 from __future__ import annotations
@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 DEFAULT_TEST_PATHS = ["tests/**", "**/test_*.py", "**/*_test.py"]
-REQUIRED = ("lane", "owned_paths", "forbidden_paths", "acceptance", "on_deviation")
+REQUIRED = ("lane", "forbidden_paths", "acceptance", "on_deviation")
 
 
 class ContractError(ValueError):
@@ -36,13 +36,15 @@ class Acceptance:
 @dataclass(frozen=True)
 class Contract:
     lane: str
-    owned_paths: list[str]
     forbidden_paths: list[str]
     acceptance: list[Acceptance]
     on_deviation: str
     test_paths: list[str] = field(default_factory=lambda: list(DEFAULT_TEST_PATHS))
     row_id: str = ""
     spec: str = ""
+    # The Spec paths the lane implements. A contract written before this
+    # field existed lists them among its owned_paths, which is read instead.
+    carried_specs: list[str] = field(default_factory=list)
 
 
 def _parse(path: Path) -> dict:
@@ -99,16 +101,18 @@ def load(path: Path) -> Contract:
             raise ContractError(f"{path}: acceptance[{index}].live must be a boolean")
         acceptance.append(Acceptance(name=str(item["name"]), command=list(command),
                                      red_at_base=red_at_base, live=live))
-    for key in ("owned_paths", "forbidden_paths"):
-        if not isinstance(data[key], list):
-            raise ContractError(f"{path}: {key} must be a list of globs")
+    if not isinstance(data["forbidden_paths"], list):
+        raise ContractError(f"{path}: forbidden_paths must be a list of globs")
+    carried = data.get("carried_specs", data.get("owned_paths", []))
+    if not isinstance(carried, list):
+        raise ContractError(f"{path}: carried_specs must be a list of Spec paths")
     return Contract(
         lane=str(data["lane"]),
-        owned_paths=list(data["owned_paths"]),
         forbidden_paths=list(data["forbidden_paths"]),
         acceptance=acceptance,
         on_deviation=str(data["on_deviation"]),
         test_paths=list(data.get("test_paths", DEFAULT_TEST_PATHS)),
         row_id=str(data.get("row_id", "")),
         spec=str(data.get("spec", "")),
+        carried_specs=list(carried),
     )

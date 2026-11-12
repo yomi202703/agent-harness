@@ -38,10 +38,9 @@
 - `scripts/**`
 - `skills/**/scripts/**`
 
-For new admissions, `scripts/todo_v3.py admit` derives ownership from Scope and
-tracked referrers before a lane opens. Owned paths do not limit edits; only the
+Owned paths are no longer derived or required (d-ah-20261112-150202): only the
 contract's forbidden paths refuse a change, and conflicts are accepted at the PR
-(d-ah-20261019-012614, d-ah-20261029-131753).
+(d-ah-20261029-131753). The heading above is a record of this Spec's admission.
 
 New Spec admission also requires `--investigation NAME`, naming a completed
 owner-started `/investigate` run at `_dev/explore/NAME/status.json`. Missing,
@@ -165,7 +164,7 @@ Design の作成やレビューは実装開始条件ではない。
 | Spec の新規採用 | Owner |
 | Spec 内の未指定事項 | Agent |
 | 実装方法・ライブラリ・内部構造 | Agent |
-| Acceptance の調整と Owned paths の機械的再導出 | Controller |
+| Acceptance の調整 | Controller |
 | Lane の割り当て | Controller |
 | 実装上の依存関係の更新 | Controller |
 | 統合時 Reconciliation | Controller |
@@ -209,10 +208,7 @@ ChatGPT が作成した Markdown Spec は、そのまま Spec として採用で
 
 翻訳、要約、Design 化、Phase 分割も要求しない。
 
-When the execution headings are present, admission preserves the reply except
-for replacing Owned paths with the mechanically derived list. A reply with
-nonempty Scope and Acceptance but no Owned paths heading is likewise kept in
-place; admission inserts only the derived Owned paths section before Acceptance.
+A reply with a nonempty Scope is kept in place by admission.
 
 不足する実行項目がある場合は、同じ Markdown ファイルに最小限の実行ヘッダーを追加する。
 
@@ -232,7 +228,6 @@ An executable Spec requires these three nonempty headings. The existing
 | Heading | Required content |
 |---|---|
 | `## Scope` | Behaviour to add, change or remove, concrete enough to check |
-| `## Owned paths` | Mechanically derived files that may change; with `--spec`, each glob must match a tracked file unless Scope names it as a file to create |
 | `## Acceptance` | One command that checks completion |
 
 The optional hand-off section `## Next step of` contains exactly one existing
@@ -253,32 +248,10 @@ work. Steps and their order belong to the agent unless the order itself is a
 contract. Do not add Phase, Forbidden changes, Verification or Authority sections.
 See `docs/specs/spec-writing.md` for writing and requesting a Spec.
 
-`python3 scripts/todo_v3.py owned --spec PATH` prints the sorted repository
-files named in Scope, plus their direct tracked referrers. References include
-paths (also spelled through a checkout, as in
-`~/harness/agent-harness/scripts/check.py`, or relative to the directory a
-`$(...)` expression or a variable the file assigns from one resolves to, as
-`"$ROOT/scripts/check.py"` or `"$(dirname "$0")/check.py"`), bare filenames
-shared by no other file or naming a sibling in the referrer's own directory,
-and imports in Python files, extensionless ones with a Python shebang included.
-Derivation excludes
-`docs/decisions/**`, `contracts/**`, `_dev/plan/**`, archive directories,
-`docs/TODO.jsonl` and `docs/TODO.done.jsonl`. Missing files are allowed only when Scope explicitly
-names them for creation, for example `Create scripts/new_guard.py` or
-`This lane creates scripts/new_guard.py`. Such a
-path with a directory has an alphabetic extension or sits in an existing
-directory; a root-level name has an extension a tracked file already uses or
-is conventional, as `Makefile`, `LICENSE` or `.gitignore` are.
-A root path in Scope, such as `README.md`, names the root file even when
-other files share its filename. `admit` writes this derived list in place of
-the section's path bullets (annotated ones included), keeping its other prose, even if the
-reply already has Owned paths; it takes no caller-supplied `--owned-path`. Rerunning `admit`
-on an admitted Spec rewrites its Owned paths without adding a row or decision, and
-needs no `--owner-words`. Headerless replies become Scope
-without paraphrasing (their level-two headings demoted one level), with the
-original also preserved under Source text.
-The implementation is `scripts/todo_v3.py`; no main-session ownership choice
-is required (d-ah-20261019-012614).
+A Spec with or without an `## Owned paths` heading is valid; the heading
+changes nothing (d-ah-20261112-150202). Headerless replies become Scope without paraphrasing
+(their level-two headings demoted one level), with the original also preserved
+under Source text.
 
 詳細仕様、データ構造、アルゴリズム、UI、エラー処理、移行方法などは必要に応じて本文に記述する。
 
@@ -316,7 +289,6 @@ Spec が全実装詳細を定義している必要はない。
 - ファイル構造が未指定：既存コードを調査して決める。
 - Error handling is unspecified: follow behaviour required by the Spec or an existing contract; add no unrequested handling and do not hide failure.
 - 複数の実装案が成立：推奨案を1つ選ぶ。
-- An owned path is missing: report the gap to the Controller. The hand-off is corrected before a new lane opens; the current lane is not extended.
 - Acceptance が重すぎる：Controller が実質的に同等の軽量な確認方法を選ぶ。
 - An external resource is unavailable: report the failure; use an alternative only when the Spec or an existing contract leads to it. If execution cannot proceed, report the concrete reason as `blocked`.
 
@@ -336,10 +308,9 @@ Owner が採用した目的・要求は Agent が勝手に変更できない。
 
 **実装上の変更**
 
-The Controller may adjust Acceptance and rerun mechanical ownership derivation
-(`scripts/todo_v3.py admit`) before opening a lane. Owned paths are not selected by hand or added to an
-open lane; a readmission that rewrites a Spec an open lane holds closes that lane
-instead (section 5.4).
+The Controller may adjust Acceptance before opening a lane. An open lane is not
+extended; a readmission of a Spec an open lane holds, revised since its last
+admission, closes that lane instead (section 5.4).
 
 変更理由を Execution notes に記録する。
 
@@ -650,8 +621,8 @@ R. `direct_next_steps` lists them by id, leaving out a held row and a row
 whose `session` differs from R's; `next_steps` carries those rows and
 then their own next steps through the whole chain. A row left out waits for R
 to finish and then starts on its own. The dependency prevents
-independent dispatch while R is unfinished. The generated contract includes
-every carried Spec and its Owned paths, and requires committed Specs. The
+independent dispatch while R is unfinished. The generated contract lists
+every carried Spec as `carried_specs`, and requires committed Specs. The
 worker brief reproduces each Spec and tells the worker to implement it in the
 same lane. Acceptance runs R then the chain its open lane carries, or the
 whole chain without one, stopping at the first failure and naming its row. Each carried Spec is notes-only, just like R's Spec;
@@ -735,7 +706,7 @@ Owner が「この Spec を実行する」と明示した時点で、Controller 
 Controller は次の処理を行う。
 
 1. Markdown Spec を `docs/specs/` に配置する。
-2. Supply missing execution headings and write mechanically derived Owned paths using `scripts/todo_v3.py admit`.
+2. Supply missing execution headings using `scripts/todo_v3.py admit`.
 3. 対応する TODO row を1件追加する。
 4. Decision Ledger に採用を記録する。
 5. Farm Lane に dispatch できる状態にする。
@@ -809,15 +780,14 @@ Controller は実行可能な row を選び、`spec` が指す Markdown を Farm
 
 Lane contract の内容は Spec から取得する。
 
-- Owned paths
+- Carried Spec paths
 - Acceptance
 - Spec path
 - Row ID
 
-A lane never writes `contracts/**`, even when the Spec owns it. A path the Spec
-owns is not otherwise forbidden. Contract generation uses the farm scope glob
-rules to omit `registry.toml` from forbidden paths when an owned path matches it;
-otherwise `registry.toml` stays forbidden.
+A lane never writes `contracts/**`. Contract generation omits `registry.toml`
+from forbidden paths when a carried Spec's Scope names it; otherwise
+`registry.toml` stays forbidden.
 
 同じ要求を contract に再記述しない。
 
@@ -852,15 +822,15 @@ Worker の通常の成果物は以下とする。
 
 独立した Writer → Reviewer の複数ラウンドは必須にしない。
 
-#### 5.4 Ownership before lane opening
+#### 5.4 Readmission of an open lane's Spec
 
-Owned paths are derived before opening a lane. They do not limit edits: a
-Worker may change any file outside the contract's forbidden paths, and
-conflicts are accepted at the PR (d-ah-20261029-131753).
+A Worker may change any file outside the contract's forbidden paths, and
+conflicts are accepted at the PR (d-ah-20261029-131753). Opening a lane checks
+no paths against other lanes (d-ah-20261112-150202).
 
-An open lane's contract is not extended. When `admit` readmits a Spec and
-would rewrite it (its re-derived Owned paths differ, or it has
-`## Next step of`) while the row is held by an open lane, as `held_rows`
+An open lane's contract is not extended. When `admit` readmits a Spec that
+changed outside Execution notes since its last admission, or has
+`## Next step of`, while the row is held by an open lane, as `held_rows`
 finds it, admit closes that lane itself with `close_lane.py --readmit`; the
 owner's `/adopt` is the word for it. Unlanded commits are abandoned as
 `--abandon` does, kept by hash and subject in `contracts/lanes.jsonl` and the
@@ -1092,12 +1062,11 @@ v3 固有の構造検査は次の1つのプログラムに集約する。
 2. `id` が一意である。
 3. `spec` が `docs/specs/` 以下の既存 `.md` ファイルを指す。`idea` row（および idea のまま dropped になった row）だけは `null` で、`owner_words` と `owner_date` を持つ。
 4. 同じ Spec を複数の row が指していない。
-5. The Spec contains Scope, Owned paths and Acceptance. Non-goals and Agent discretion are optional.
+5. The Spec contains Scope. Owned paths, Non-goals and Agent discretion are optional.
 6. 必須セクションが空でない。
 7. `Acceptance` が1つのコマンドとして記述されている。
-8. Owned paths contains parseable globs. With `--spec PATH`, each glob must also match a tracked file unless Scope explicitly names the exact path as a file to create.
-9. `status` と `p` が許可された値である。
-10. `depends_on` に自己参照や循環がない。
+8. `status` と `p` が許可された値である。
+9. `depends_on` に自己参照や循環がない。
 
 Markdown の見出しは完全一致で判定する。
 
@@ -1209,23 +1178,14 @@ Migration は専用コマンド1つで完了する。
 `Non-goals` には、Source text にない新規目的の追加と Design 成果物の作成を禁止することを記載する。
 
 Generated Specs do not add an `Agent discretion` section. Admission adds only
-missing required execution headings, writes Owned paths as
-`scripts/todo_v3.py owned` derives them, and preserves the original reply
-under `Source text`; a Spec with the three required headings already present
-is kept in place except for replacing Owned paths, as section 2.2 states.
+a missing Scope and preserves the original reply under `Source text`; a Spec
+with a nonempty Scope is kept in place, as section 2.2 states.
 Contract and brief generation require no Agent discretion
 section.
 
 本文の要約や LLM による書き直しは実施しない。
 
 `owned_paths` が空の場合は、当初はリポジトリ全体を対象とする排他的な Lane として扱う。
-
-The Controller does not narrow this ownership by hand; it reruns
-`scripts/todo_v3.py admit` while the row has no open lane, which replaces it
-with the mechanically derived Owned paths. A migrated Scope delegates to its
-Source text, so derivation reads both; when neither names a repository file,
-admission is refused and the whole-repository lane remains
-(d-ah-20261019-012614).
 
 #### 10.4 Row の変換
 
@@ -1383,8 +1343,6 @@ Spec に実装詳細が不足していても、Agent が推奨案を選んで進
 通常の技術判断は Human Input Queue に追加されない。
 
 **D. Lane isolation**
-
-Spec の Owned paths から既存の Lane ownership を構築できる。
 
 範囲外変更は Landing 前に検出される。
 

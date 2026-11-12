@@ -1,0 +1,11 @@
+{
+  "lane": "164840-1",
+  "worktree": "~/harness/investigate-pr-format",
+  "contract": "contracts/164840-1.toml",
+  "contract_sha256": "c62cdc43ad8bb0421a2d437ffe4adf28269b707d074029a0ff5698b12cce3159",
+  "base_commit": "9f438f641c6735ab679b16f182deda9442db58c8",
+  "opened_at": "2026-11-12T07:11:05Z",
+  "row_id": "t-ah-20261110-164840",
+  "spec": "docs/specs/pr-format.md",
+  "admitted": "64bbcf312666a55c807294a5c0987bf56268382f"
+}

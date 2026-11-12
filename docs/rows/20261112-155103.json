@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261110-153957",
+  "spec": "docs/specs/setup-command.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 2b328bd00e6f9bffa51c9e59127b184a2cd907d3 t-ah-20261110-153957 DONE: Landed lane 153957-1 at judged head 2b328bd00e6f9bffa51c9e59127b184a2cd907d3 (lane 153957-1)",
+  "owner_words": "このlaneがsetup走らせるの？いや走らせなくていいよ.これはmainに報告しようか。setupを走らせるコマンドを作りたいって。",
+  "owner_date": "2026-11-10",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "note": "Reconciliation 2b328bd00e6f9bffa51c9e59127b184a2cd907d3 t-ah-20261110-153957 DONE: Landed lane 153957-1 at judged head 2b328bd00e6f9bffa51c9e59127b184a2cd907d3 (lane 153957-1)"
+}

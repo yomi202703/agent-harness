@@ -328,7 +328,8 @@ class Controller:
                     if caller and ":" in caller:
                         item["runtime"], item["session"] = caller.split(":", 1)
                 # One new item file in the main checkout, committed nowhere
-                # there: the lane's PR, or the session's records PR, carries it.
+                # there (under `_dev/farm/records/` in a configured repository):
+                # the lane's PR carries it, or it waits (controller-no-main items 5, 6).
                 # Its pending status follows from which records exist, so the
                 # file does not hold it (item 2).
                 V.write_input(self.root, V.records.INPUT_ITEMS,
@@ -395,11 +396,14 @@ class Controller:
                 status_path=str(self.directory / f"{lane}.json"))))
             if entry is None:
                 contract = f"contracts/{lane}.toml"
-                # Written in the main checkout and left uncommitted there;
-                # open_lane.py commits it on the lane branch (item 4).
+                # Written in the main checkout and left uncommitted there, under
+                # `_dev/farm/records/` in a configured repository, which git
+                # ignores; open_lane.py commits it on the lane branch (item 4;
+                # docs/specs/controller-no-main.md item 3).
+                written = V.records.target(self.root, contract)
                 with V.queue_lock(self.root):
                     text = V.contract_for(Path(tree) if tree else self.root, row, lane)
-                    V.atomic_write(self.root / contract, text)
+                    V.atomic_write(written, text)
                 place = (["--worktree", tree, "--existing"] if tree
                          else ["--worktree", self.root.parent / f"lane-{lane}"])
                 opened = self.call([sys.executable, self.root / "harness/farm/open_lane.py", lane,
@@ -410,7 +414,7 @@ class Controller:
                     # Close first: if the escalation cannot be written, a
                     # starting lane would rerun open_lane.py on every pass.
                     if not any(r["lane"] == lane for r in self.registry()):
-                        (self.root / contract).unlink(missing_ok=True)
+                        written.unlink(missing_ok=True)
                     state["state"] = "closed"
                     self.save(lane, state)
                     self.escalate(row, lane, ["open-refused", opened.returncode],
