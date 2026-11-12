@@ -430,9 +430,8 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
     for row in rows:
         if "failures" in row:
             named = row["failures"]
-            if (not isinstance(named, list) or not named or not all(isinstance(f, str) for f in named)
-                    or len(set(named)) != len(named)):
-                raise V3Error(f"{row['id']}: failures must be a nonempty list of distinct failure ids")
+            if not isinstance(named, list) or not named or not all(isinstance(f, str) for f in named):
+                raise V3Error(f"{row['id']}: failures must be a nonempty list of failure ids")
             if failure_ids is None:
                 failure_ids = known_failure_ids(root)
             absent = [f for f in named if f not in failure_ids]
