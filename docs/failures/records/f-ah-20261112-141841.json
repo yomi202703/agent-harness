@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261112-141841",
+  "premise": "`scripts/todo_v3.py drop` commits and lands its row record as `todo_v3.py idea` and `merge` do.",
+  "source": "UNKNOWN",
+  "broke": "Eight `todo_v3.py drop --root <records worktree>` runs each printed the dropped row, but their docs/rows files stayed untracked; `todo_v3.py merge` run next landed PR #146 without them, and they reached main only after a hand commit and `land_records.py` (PR #147).",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-12; actor=main session; model=claude-opus-5-5; kind=tool; observed=2026-11-12; git=7ec3b47d5@wt-records-cc39361b; run=todo_v3.py drop x8 2026-11-12"
+}
