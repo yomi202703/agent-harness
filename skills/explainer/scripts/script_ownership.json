@@ -1,7 +1,7 @@
 {
   "skill": "explainer",
   "status": "reviewed-clear",
-  "reviewed_sha256": "6ad9f17c7cb031af867f3a1deefb25e4a1853e05cf39822bb09015df01b0ea80",
+  "reviewed_sha256": "6759e77310211c43cb0e6537b42f541f0086a31c94d5e801665727c7dad5610e",
   "caller_choices": [
     "| When to use | Choose this skill to explain a system or a business to a reader from cited sources, as a deck the owner can read and fine-tune. |",
     "| Workflow order | Write the model first, then the claims it is about, then judge them, then pages and figure layouts, then build; each step refuses what the previous one does not support. |",

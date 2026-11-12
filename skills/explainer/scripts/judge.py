@@ -1,13 +1,21 @@
-"""Judgments by the light model, through the judge API, cached beside the ledger.
+"""Judgments by the light model, through the configured backend, cached beside the ledger.
 
 A claim's judgment is keyed by a hash of the claim, the text at each locator (for a hypothesis, its `from` claims)
 and the other claims it is compared with; a sentence's judgment by a hash of the sentence and the claims it rests
-on. Only what changed is judged again. Neither a judgment nor an excerpt is ever shown on a page.
+on. Only what changed is judged again; changing the backend or the model does not change a key. Neither a judgment
+nor an excerpt is ever shown on a page.
 
-The judge API is any endpoint speaking the Messages format (POST <base_url>/v1/messages with a forced tool), so a
-project brings its own provider and key: explainer.json `judge` names the `base_url`, the environment variable
-holding the key (`api_key_env`, default JUDGE_API_KEY), and how the key is sent (`auth`: `x-api-key`, the default,
-or `bearer` as an Authorization header).
+explainer.json `judge.backend` chooses one of four backends, `api` when omitted:
+
+- `api`: any endpoint speaking the Messages format (POST <base_url>/v1/messages with a forced tool), so a project
+  brings its own provider and key: `model` (default claude-sonnet-5-5), `base_url`, the environment variable holding
+  the key (`api_key_env`, default JUDGE_API_KEY), how the key is sent (`auth`: `x-api-key`, the default, or `bearer`
+  as an Authorization header) and `max_tokens`.
+- `opencode`, `codex`, `claude`: one headless prompt-only call per judgment through that agent's shared client
+  (opencode-ops, codex-ops, claude-ops). The prompt is the system text followed by the judged input, the schema the
+  verdict tool's `input_schema`. `model` is passed to `opencode` and `claude` when set, and left to the client
+  when not; `codex` runs on the codex-ops model pin and reads no `model`. These backends read none of the `api`
+  keys; a CLI's login is its client's concern.
 """
 from __future__ import annotations
 
@@ -134,9 +142,36 @@ def fetch_url(url: str, heading: str) -> str:
     return found
 
 
-# ---------- the API
+# ---------- the backends
 def call(project: Project, system: str, content: str, tool: dict) -> dict:
+    """One verdict from the configured backend: the tool's input, a field answered null read as absent."""
     cfg = project.judge_config()
+    if cfg["backend"] == "api":
+        return call_api(cfg, system, content, tool)
+    return call_cli(cfg, system, content, tool)
+
+
+def call_cli(cfg: dict, system: str, content: str, tool: dict) -> dict:
+    """A prompt-only call through the backend's shared client; its refusal or failure is a ProjectError naming its
+    ERROR and its NEXT on one line."""
+    backend = cfg["backend"]
+    if backend == "codex":
+        import codex_client as client
+        error, kwargs = client.CodexOpsError, {}
+    elif backend == "opencode":
+        import opencode_client as client
+        error, kwargs = client.OpencodeOpsError, {"model": cfg.get("model")}
+    else:
+        import claude_client as client
+        error, kwargs = client.ClaudeOpsError, {"model": cfg.get("model")}
+    try:
+        answer = client.prompt_only(f"{system}\n\n{content}", tool["input_schema"], **kwargs)
+    except error as exc:
+        raise ProjectError(" ".join(exc.report().split("\n"))) from exc
+    return {k: v for k, v in answer.items() if v is not None}
+
+
+def call_api(cfg: dict, system: str, content: str, tool: dict) -> dict:
     key = os.environ.get(cfg["api_key_env"])
     if not key:
         raise ProjectError(f"judgment needs the judge API key in ${cfg['api_key_env']}")

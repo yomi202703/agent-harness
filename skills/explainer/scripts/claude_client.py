@@ -1,0 +1,1 @@
+../../claude-ops/scripts/client.py
