@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261105-145656",
+  "spec": "docs/specs/farm-other-repo.md",
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Owner approved dropping this row: 123OK 4drop 5はこれ何者だ？",
+  "session": "cede492a-9589-4c60-9387-989009236d69",
+  "hold": true
+}
