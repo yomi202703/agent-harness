@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261112-211115",
+  "premise": "The machine-wide Claude Code PreToolUse hook that runs ~/.claude/skills/herdr-ops/scripts/deny_herdr_commands.py keeps working once a landed change moves skills/herdr-ops in the agent-harness checkout.",
+  "source": "the hook entry in the user-level Claude Code settings, and PR #182 (lane 141238-1), which moved skills/herdr-ops to harness/workers.",
+  "broke": "After the local main checkout was fast-forwarded to origin/main at 213604014 (which holds #182), every Bash call in the main session failed with \"PreToolUse:Bash hook error: ... can't open file '.../.claude/skills/herdr-ops/scripts/deny_herdr_commands.py': [Errno 2] No such file or directory\", until the session was restarted.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-12, actor=main session, model=claude-opus-5-5; observed=2026-11-12; git=213604014@ah-fail; run=session d27dca49"
+}
