@@ -14,7 +14,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import client as cx  # noqa: E402
 
-FAILURE = "f-ah-20261005-013018"
 DROPS_CONFIG = "--ignore-user-config"
 TOOLS_OFF = ("--disable", "plugins", "--disable", "apps")
 
@@ -50,4 +49,3 @@ def test_every_exec_argv_keeps_the_owner_config(tmp_path, monkeypatch):
     for argv in execs:
         assert _has_run(argv, TOOLS_OFF), argv
     assert cx.auth_env({}, home=home)["CODEX_HOME"] == str(home)
-    print(f"protected {FAILURE}: read docs/failures/failures.jsonl id {FAILURE} for the reason")

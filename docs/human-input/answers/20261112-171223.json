@@ -1,0 +1,5 @@
+{
+  "input": "1a423917d9ebd908a8c9",
+  "answer": "[main session] round.py crashed with AttributeError records.has_dir: a round loaded scripts/records.py before main fast-forwarded to d71c92ef1 and registry.py after. Main now holds has_dir; drive the lane again.",
+  "closed_at": "2026-11-12T17:12:23.601677+09:00"
+}

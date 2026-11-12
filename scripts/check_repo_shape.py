@@ -110,7 +110,7 @@ RECORD_STORES = {"docs/TODO.jsonl": "docs/rows", "contracts/lanes.jsonl": "docs/
 RECORD_DIRS = frozenset((
     "docs/rows", "docs/human-input/items", "docs/human-input/answers",
     "docs/human-input/withdrawals", "docs/lanes/opened", "docs/lanes/closed",
-    "docs/failures/records", "docs/failures/status", "docs/failures/links",
+    "docs/failures/records", "docs/failures/status",
     "docs/failures/events",
 ))
 EXPLORE = "_dev/explore"

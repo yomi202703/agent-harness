@@ -14,8 +14,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import client  # noqa: E402
 
-FAILURE = "f-ah-20261005-012844"
-
 
 def test_resume_starts_process_in_caller_cwd(tmp_path, monkeypatch):
     opened = tmp_path / "opened"
@@ -38,4 +36,3 @@ def test_resume_starts_process_in_caller_cwd(tmp_path, monkeypatch):
                           resume="t-1", runner=runner)
     assert run.payload == "ok"
     assert Path(seen["cwd"]).resolve() == opened.resolve()
-    print(f"protected {FAILURE}: read docs/failures/failures.jsonl id {FAILURE} for the reason")

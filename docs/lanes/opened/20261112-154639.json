@@ -1,0 +1,11 @@
+{
+  "lane": "135317-1",
+  "worktree": "~/harness/investigate-failure-merge",
+  "contract": "contracts/135317-1.toml",
+  "contract_sha256": "46fe5e8a422803580319b16c23548e2c606fa0659a019143fbee4e60b3ba8230",
+  "base_commit": "ba1cd022acedb9e141e3ca621fc15d6d85cfe9fd",
+  "opened_at": "2026-11-12T06:46:39Z",
+  "row_id": "t-ah-20261112-135317",
+  "spec": "docs/specs/failure-merge.md",
+  "admitted": "9981ee65df94349a3dc7c23ac678c78f38d3b60e"
+}

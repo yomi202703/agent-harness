@@ -29,7 +29,6 @@ Usage, from anywhere inside a repository that keeps a unit-form ledger:
     python3 scripts/new_decision.py unit < body.md
     python3 scripts/new_decision.py relation < body.md
     python3 scripts/new_decision.py failure [--observed WHEN] [--run LOCATOR] < body.md
-    python3 scripts/new_decision.py failure-link --subject F1 --object F2 [--actor WHO]
 
 The body on stdin is the field list without the title line and without the
 `id` field; both are written from the allocated id. A failure record lives in
@@ -44,15 +43,9 @@ record appended to `failures.jsonl` it is followed by ` id <record id>`.
 When the failures directory keeps one file per record (its `records/`
 directory exists; docs/specs/local-main-pr-only.md item 2), failure filing
 creates `records/<id>.json` holding the six original fields, with O_EXCL
-after the id is claimed; the failure's status is `recorded` until a status
-record says otherwise. When failures.jsonl exists instead, it appends one
-recorded object under the shared failure lock. Other repositories keep the
-markdown writer. Nothing is committed.
-
-`failure-link` writes one "same failure as" link between two failure records
-as a new file under `docs/failures/links/` (or, beside failures.jsonl,
-appends it to `relations.jsonl` under the same lock); it reads no body, and
-its provenance carries the date, actor and git locator.
+after the id is claimed. When failures.jsonl exists instead, it appends one
+object of the six original fields under the shared failure lock. Other
+repositories keep the markdown writer. Nothing is committed.
 
 Nothing about the ledger is assumed. The decisions root is found by walking
 up from the working directory, because repos put it in different places
@@ -286,8 +279,8 @@ def allocate_store(directory: Path, prefix: str, body: str, now: datetime) -> tu
             draft = Path(tmp) / f"{record_id}.md"
             draft.write_text(text, encoding="utf-8")
             parsed = failure_checker.parse_record(draft)[0].fields
-        problems.extend(failure_checker.record_shape(dict(parsed, status="recorded")))
-        # Filing only writes the original fields, never trial metadata.
+        problems.extend(failure_checker.record_problems(parsed))
+        # Filing only writes the six original fields.
         if set(parsed) != set(failure_checker.FIELDS):
             problems.append("failure body must hold only the five original fields without id")
         if problems:
@@ -327,9 +320,9 @@ def allocate_json(directory: Path, prefix: str, body: str, now: datetime) -> tup
                 draft = Path(tmp) / f"{record_id}.md"
                 draft.write_text(text, encoding="utf-8")
                 parsed = failure_checker.parse_record(draft)[0].fields
-            record = dict(parsed, status="recorded")
-            problems.extend(failure_checker.record_shape(record))
-            # Filing only writes the original fields, never trial metadata.
+            record = {k: parsed.get(k) for k in failure_checker.FIELDS}
+            problems.extend(failure_checker.record_problems(record))
+            # Filing only writes the six original fields.
             if set(parsed) != set(failure_checker.FIELDS):
                 problems.append("failure body must hold only the five original fields without id")
             if problems:
@@ -394,7 +387,7 @@ def with_captured(body: str, observed: str, locator: str, run: str | None) -> st
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=sorted([*KINDS, "failure-link"]), help="what to write")
+    parser.add_argument("kind", choices=sorted(KINDS), help="what to write")
     parser.add_argument("--observed", default=None,
                         help="failure only: when reality contradicted the premise "
                              "(default: today), which is not the filing time the id carries")
@@ -414,31 +407,7 @@ def main(argv: list[str] | None = None) -> int:
         help="namespace prefix such as d-ah- "
         "(default: read off the ids already in the directory)",
     )
-    parser.add_argument("--subject", help="failure-link only: the record joining a group")
-    parser.add_argument("--object", dest="object_", help="failure-link only: a record of that group")
-    parser.add_argument("--actor", default="UNKNOWN", help="failure-link only: who decided the link")
     args = parser.parse_args(argv)
-
-    if args.kind == "failure-link":
-        if not args.subject or not args.object_:
-            raise SystemExit("failure-link needs --subject and --object")
-        base = args.root or find_root(Path.cwd())
-        if base is None:
-            raise SystemExit("no decisions root at or above the working directory; pass --root")
-        directory = Path(os.path.normpath(base / "../failures"))
-        store = failure_checker.record_store(directory)
-        if not store and not (directory / failure_checker.JSON_NAME).is_file():
-            raise SystemExit(f"neither {directory / failure_checker.RECORDS_DIR} nor "
-                             f"{directory / failure_checker.JSON_NAME} exists")
-        provenance = (f"date={datetime.now():%Y-%m-%d}; actor={' '.join(args.actor.split())}; "
-                      f"git={git_locator(Path.cwd())}")
-        try:
-            failure_checker.append_link(directory, args.subject, args.object_, provenance)
-        except ValueError as exc:
-            raise SystemExit(f"failure link refused: {exc}")
-        where = directory / (failure_checker.LINKS_DIR if store else failure_checker.RELATIONS_NAME)
-        print(f"{where} {args.subject} same-failure {args.object_}")
-        return 0
 
     root = args.root or find_root(Path.cwd())
     if root is None:
