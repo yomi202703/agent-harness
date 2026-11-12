@@ -345,7 +345,9 @@ def task_text(args, previous, record):
                  + json.dumps(handed, ensure_ascii=False) + "\n")
     # Durable answers and the lane review's judgments (below) are the only
     # caller-authored additions to an assignment.
-    answers = [R.read_json(path) for path in Path(args.round_dir).expanduser().resolve().rglob("answer-*.json")]
+    # Answers sit directly in each round's run directory; a worker's own
+    # files of the same name further down are not answers.
+    answers = [R.read_json(path) for path in Path(args.round_dir).expanduser().resolve().glob("round-*/answer-*.json")]
     answers.sort(key=lambda a: (a["question_key"], a["sequence"]))
     record["answers"] = [answer for answer in answers if answer.get("question_kind") == "needs_decision"]
     for answer in record["answers"]:

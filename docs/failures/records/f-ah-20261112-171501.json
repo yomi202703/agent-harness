@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261112-171501",
+  "premise": "Every `answer-*.json` file under a lane's round directory is a recorded answer that `round.py` replays into the next assignment.",
+  "source": "skills/herdr-ops/scripts/round.py, assignment building (`rglob(\"answer-*.json\")` under `--round-dir`)",
+  "broke": "Lane 160711-1 rounds 2 and 3 each stopped at stage `allocated` with `round_error: 'question_key'` (TERMINAL_REFUSAL, no traceback); `find _dev/farm/rounds/160711-1 -name 'answer-*.json'` listed four files only under round-1's writer directory `w-160711-1-r1-.../scratch/` (work1, work2, out/opus), none in a round's run directory.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-12; actor=main session; model=claude-opus-5-5; kind=tool; observed=2026-11-12; git=3e301c87b@wt-answer-glob; run=controller.py answer --id 5bbd3c2ec11e4dd49744 2026-11-12"
+}
