@@ -89,7 +89,9 @@ def route_commands() -> list[list[str]]:
         # tests/ took about 100 s and was the whole route's critical path
         # (2026-11-12).
         *([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(path.relative_to(ROOT))]
-          for path in sorted((ROOT / "tests").glob("test_*.py"))),
+          for path in sorted((ROOT / "tests").glob("test_*.py"))
+          # A file whose tests were all cut collects nothing, and pytest exits 5.
+          if "def test" in path.read_text(encoding="utf-8")),
         # Added 2026-11-08: two misplaced ledger lines reached main because the
         # evidence checker was on no route.
         [sys.executable, "scripts/check_test_evidence.py"],
