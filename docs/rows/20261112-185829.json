@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261112-185828",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "2026-11-12: あそういや_dev/planってもう全廃止でいいと思うんだよね。たまにまだ使っているrepoがあるけど。引用とかしているやつは仕方ないからarchiveに入れるべきかもしれないが\n\n2026-11-12: いや/dev/specに一本化する、って感じだね。investigateの",
+  "owner_date": "2026-11-12",
+  "merged_from": [
+    "t-ah-20261112-185329"
+  ]
+}
