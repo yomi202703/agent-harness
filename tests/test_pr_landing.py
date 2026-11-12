@@ -101,8 +101,8 @@ def installation(tmp_path):
     # Existing decision checker imports the metrics checker lazily.
     shutil.copytree(ROOT / 'harness/metrics', dest / 'harness/metrics')
     for event in ('pre-commit', 'pre-push'):
-        write(dest, 'skills/leak-check/hooks/' + event, '#!/bin/sh\nexit 0\n')
-    write(dest, 'skills/leak-check/leak_scan.sh', '#!/bin/sh\nexit 0\n')
+        write(dest, 'harness/leak-check/hooks/' + event, '#!/bin/sh\nexit 0\n')
+    write(dest, 'harness/leak-check/leak_scan.sh', '#!/bin/sh\nexit 0\n')
     return dest
 
 
@@ -317,7 +317,7 @@ def test_landing_retries_a_transient_5xx_on_reads_only(pr_env, monkeypatch, caps
 
 
 def test_publication_scan_drops_only_the_pushers_own_identity(repo):
-    # skills/leak-check/hooks/pre-push drops the pusher's exact identity line;
+    # harness/leak-check/hooks/pre-push drops the pusher's exact identity line;
     # the publication scan that replaces it keeps that and scans every other one.
     git(repo, 'config', 'user.name', 'Pat Doe')
     git(repo, 'config', 'user.email', 'pat.doe.work@gmail.com')  # leak-ok

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ACC-1..4 evidence on macOS; fixtures are authored before sandboxed scans.
 
-Run: python3 skills/leak-check/tests/no_writes.py [--large]
+Run: python3 harness/leak-check/tests/no_writes.py [--large]
 The base scanner is read directly from the admitted revision. Compare stdout
 apart from the ERROR/NEXT additions required by script-owned-leak-check.md,
 and exact stderr/status. Compare the candidate's complete output with and
@@ -26,7 +26,7 @@ import time
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[3]
-SCAN = ROOT / 'skills/leak-check/leak_scan.sh'
+SCAN = ROOT / 'harness/leak-check/leak_scan.sh'
 BASE = '0b8044362ad291c316f4b22b988fb6e4c1faeb9c'
 SPEC_HASH = '81d4ad385f2e5831360dacc4b140a883c05b919b032819f5d1de71b2d654c2a5'
 # file-write-data permits device opening in Seatbelt. The controls below show
@@ -462,6 +462,7 @@ def verify(work, *, include_large=False):
     baseline_dir = work / 'base'
     baseline_dir.mkdir()
     baseline = baseline_dir / 'leak_scan.sh'
+    # BASE predates the move from skills/ to harness/.
     baseline.write_bytes(git(ROOT, 'show', f'{BASE}:skills/leak-check/leak_scan.sh'))
     global_deny = SCAN.parent / '.leak-denylist'
     if global_deny.exists():

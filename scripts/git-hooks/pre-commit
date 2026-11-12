@@ -1,6 +1,6 @@
 #!/bin/sh
 # agent-harness pre-commit: the gates at the commit boundary.
-#   1. leak-check  ── delegate to the leak-check skill's hook (staged PII/secret/real-data scan).
+#   1. leak-check  ── delegate to harness/leak-check's hook (staged PII/secret/real-data scan).
 #   2. render gate ── reject a commit whose rendered output is stale, so a stale
 #      harness/agents/codex/*.toml (or any rendered surface) never enters history.
 #      Previously the staleness check ran only at `harnessctl install`; a commit

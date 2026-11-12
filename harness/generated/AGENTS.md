@@ -73,5 +73,6 @@ Bring a repository into shape with `~/harness/agent-harness/scripts/setup_repo.p
 - Read `~/harness/agent-harness/harness/global/reference/governance-todo.md` before reading a TODO queue to choose work, before writing to it, and when judging whether a line belongs on it. (d-ah-20261001-214241)
 - Read `~/harness/agent-harness/harness/global/reference/governance-failures.md` before filing a contradicted premise or merging failures. (d-ah-20261005-013713)
 - Read `~/harness/agent-harness/harness/global/reference/governance-faq.md` when a governance rule needs explanation or a repository crosses a threshold it names. (d-ah-20261001-214241)
+- Read `~/harness/agent-harness/harness/leak-check/README.md` before scanning for private content or choosing which public surface to protect. (d-ah-20261112-190524)
 
 - Run `python3 ~/harness/agent-harness/harness/supervisor/supervisor.py whoami` when you want to know who this session is in the Supervisor's registry. (d-ah-20261104-211852)

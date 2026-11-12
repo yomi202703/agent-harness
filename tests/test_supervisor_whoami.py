@@ -121,7 +121,7 @@ print(json.dumps(dict(result=result)))
     monkeypatch.setenv('HERDR_BIN_PATH', str(fake))
     monkeypatch.setenv('HERDR_OPS_RUNS_ROOT', str(tmp_path / 'runs'))
     monkeypatch.setenv('AGENT_SUPERVISOR_STATE_DIR', str(tmp_path / 'offline-supervisor'))
-    path = ROOT / 'skills/herdr-ops/scripts'
+    path = ROOT / 'harness/workers/scripts'
     sys.path.insert(0, str(path))
     spec = importlib.util.spec_from_file_location('whoami_round', path / 'round.py')
     r = importlib.util.module_from_spec(spec)

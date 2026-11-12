@@ -219,7 +219,7 @@ def test_admit_and_request_writers_keep_runtime_qualified_origin(tmp_path, monke
         # Main holds the row once the session's records PR merges.
         subprocess.run(['git', '-C', str(root), 'merge', '-q', '--ff-only', 'fixture-session'], check=True)
         # round.py's LANDING start function, not register_input called by hand.
-        sys.path.insert(0, str(ROOT / 'skills/herdr-ops/scripts'))
+        sys.path.insert(0, str(ROOT / 'harness/workers/scripts'))
         import _spec
         import repo_policy
         # PR publishing is outside this check; the plain LANDING path is kept.

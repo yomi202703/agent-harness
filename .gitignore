@@ -13,7 +13,7 @@ __pycache__/
 /harness/ai-tone/_dev/
 /skills/*/scripts/.venv/
 /skills/*/reference/.leak-denylist
-/skills/leak-check/.leak-denylist
+/harness/leak-check/.leak-denylist
 /skills/*/local_defaults.json
 /runs/
 /baseline/

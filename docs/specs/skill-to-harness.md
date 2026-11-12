@@ -181,3 +181,26 @@ below.
 
 A Supervisor entrance through which one session sends text to another,
 addressed by name, is its own Spec (owner, 2026-11-12: 「別specにしましょうか。」).
+
+## Execution notes
+
+- Lane 141238-1, round 1: moved with `git mv`; `codex_client.py` now links
+  `../../../skills/codex-ops/scripts/client.py`. The hook search lists read the
+  install root as `git config agent-harness.installRoot`, else
+  `$HOME/harness/agent-harness`, and also keep `$top/harness/leak-check/` for
+  the agent-harness tree itself. Before the merge, a repository outside this
+  tree finds no scanner under `~/harness/agent-harness/harness/leak-check/`;
+  measured in a fresh `git init` with `installRoot` set to this worktree, doctor
+  finds it.
+- `harnessctl.py install` moves `skills/leak-check/.leak-denylist` and removes
+  `skills/leak-check/` only if then empty; the main checkout also holds
+  untracked `skills/leak-check/_dev/`, `__pycache__/` and
+  `scripts/tests/`, so the directory stays there with them. The main
+  checkout's denylist held 1 term on 2026-11-12. A sandbox `install --dry-run`
+  printed `RETIRE managed` for the four `herdr-ops`/`leak-check` discovery links.
+- The decision unit the new `- Read` pointer cites is
+  d-ah-20261112-190524, written in this lane because the Spec asks for it.
+- `harness/leak-check/tests/no_writes.py` keeps reading the old path at its
+  pinned historical `BASE` commit, which predates the move.
+- Specs of other open rows and `tests/EVIDENCE.jsonl` evidence text were left
+  as written; `governance-failures.md` held no old path.

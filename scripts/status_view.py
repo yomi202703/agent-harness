@@ -30,7 +30,7 @@ def instant(value):
 
 
 def attempt_key(entry):
-    """The key wait_any saves a worker under: skills/herdr-ops/scripts/_run_state.py::attempt."""
+    """The key wait_any saves a worker under: harness/workers/scripts/_run_state.py::attempt."""
     if entry.get('attempt_id'):
         return entry['attempt_id']
     identity = {k: entry.get(k) for k in ('name', 'pane_id', 'tab_id', 'created_at', 'report')}

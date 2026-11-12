@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """The one place a caller in another skill learns how to call codex.
 
-herdr-ops reaches this file through a relative symlink,
-`<skill>/scripts/codex_client.py ->
-../../codex-ops/scripts/client.py`, and declares `requires = ["codex-ops"]` in
-registry.toml, which `skillctl validate` checks.
+harness/workers reaches this file through a relative symlink,
+`harness/workers/scripts/codex_client.py ->
+../../../skills/codex-ops/scripts/client.py`.
 
 A caller chooses only what the run means: the prompt, the access level, the
 working directory, a fresh thread or a resume, and an optional schema. The
