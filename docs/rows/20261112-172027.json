@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261112-135317",
+  "spec": "docs/specs/failure-merge.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 3c7c90783d2201ed1537d3093e3751a0e0930aec t-ah-20261112-135317 DONE: Landed lane 135317-1 at judged head 3c7c90783d2201ed1537d3093e3751a0e0930aec (lane 135317-1)",
+  "owner_words": "あと、failureについては自動処理されないようにした方が良いと感じました。aiの作るものはちょっと微妙すぎる。ただの記録だけで十分だが、todoと同じというかtodoのようにmerge（まとめてinvestigateするための前処理)を導入したいと考えている",
+  "owner_date": "2026-11-12",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "note": "Reconciliation 3c7c90783d2201ed1537d3093e3751a0e0930aec t-ah-20261112-135317 DONE: Landed lane 135317-1 at judged head 3c7c90783d2201ed1537d3093e3751a0e0930aec (lane 135317-1)"
+}
