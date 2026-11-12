@@ -70,22 +70,6 @@ REVIEW_PERIOD = 5
 REVIEW = "lane-review"
 REVIEW_OWNER = "lane-review-owner"
 REVIEWS = "reviews"  # per-lane judgments, under RUNTIME and outside any round directory
-# Failure-group workers (docs/specs/failure-auto-resolve.md): one generated
-# Spec and row per candidate same-failure group, at most this many at work.
-FAILURE_SPEC = "docs/specs/failure-group-{}.md"
-FAILURE_SPEC_RE = re.compile(r"docs/specs/failure-group-(f-[a-z][a-z0-9]*-\d{8}-\d{3,})(?:-\d+)?\.md\Z")
-FAILURE_WORKERS = 2
-# Finished 1: only agent-harness's own records, whose namespace is `f-ah-`.
-FAILURE_NAMESPACE = "f-ah-"
-# A listed record's id with the status it had when its worker Spec was
-# written; an id a premise or source merely quotes is not listed.
-FAILURE_LISTED_RE = re.compile(r"^[ \t]*- `(f-[a-z][a-z0-9]*-\d{8}-\d{3,})`(?: \((\w+)\))?", re.M)
-# The owner's standing words under which the controller adopts every
-# failure-group row (Finished 6); the row waits for the owner only at its merge.
-FAILURE_ADOPTION = ("docs/specs/failure-auto-resolve.md Finished 6: A worker is an ordinary lane: "
-                    "its row is admitted, its worktree opened and its rounds run without waiting "
-                    "for the owner. 2026-11-09: 「2 mainではなくworkerの方が良い。controllerが失敗ごとに"
-                    "workerを立てる。」「3 私が決めるのはPRのmergeだけ。」")
 # Only the owner's checkout opens lanes and starts workers. A clone or a
 # temporary copy made to rehearse admit or an Acceptance would otherwise open
 # real lanes and real herdr workers (f-ah-20261021-162334, f-ah-20261025-181913).
@@ -186,70 +170,6 @@ def shared(value):
     return value
 
 
-def failure_group_spec(group: list[str], records: dict) -> str:
-    """The generated Spec of one candidate same-failure group's worker."""
-    first = next(i for i in group if records[i]["status"] == "recorded")
-
-    def quoted(text):
-        return " ".join(text.split())
-    listing = "\n".join(
-        f"  - `{i}` ({records[i]['status']}): " + quoted(records[i]["premise"])
-        + "\n    Source: " + quoted(records[i]["source"]) for i in group)
-    hook = f"harness/hooks/{first.replace('-', '_')}.py"
-    return f"""# Resolve failure group {first}
-
-## Scope
-
-### The owner's words (verbatim)
-
-- 2026-11-09, quoted in `docs/specs/failure-auto-resolve.md`: 「1 全部対象。ただし先に過去の失敗と同じものかをチェックする段階を通す。2 mainではなくworkerの方が良い。controllerが失敗ごとにworkerを立てる。」
-- 2026-11-09, quoted there too: 「4 そのまとまりに入れて直し直す。statusはrecordedに戻す。私には報告だけ。」「4 まとまりで1つの確かめと試しで足りる。」
-
-### Now
-
-- `harness/farm/controller.py` started this lane for one candidate group
-  that `skills/leak-check/scripts/collect.py groups` formed from the records'
-  premise shape in the failure records under `docs/failures/records/` and
-  the links under `docs/failures/links/`:
-
-{listing}
-
-- Where the work lands: a `stop` check is a hook declared in
-  `harness/config/hooks.toml`; when no existing hook fits, the worker may
-  create `{hook}` for it. A `fix` is made in the files the listed records
-  name as their source, and its check beside the code it changes.
-
-### Finished
-
-1. The worker decides which listed records are the same failure. Each
-   decision is one link appended with
-   `python3 scripts/new_decision.py failure-link --subject <id> --object <id> --actor <lane>`;
-   each link is one new file under `docs/failures/links/`;
-   a listed record judged a different failure gets no link and is not
-   changed here, and the report names it.
-2. When a listed `enforced` record is the same failure and that failure
-   reproduces, it joins the group: a new status record under
-   `docs/failures/status/` sets it back to `recorded` without `prevented`, and the group is
-   fixed again. The report and Execution notes name each such record as
-   reopened; this is told to the owner, not asked.
-3. In this order: check that the failure reproduces, analyse the cause, write
-   the check, see it fail, fix, see it pass.
-4. The group is resolved by one check and one trial: one record of the group
-   carries `check` and `tried` (`stop` with its earlier commit, or `fix`), and
-   `python3 scripts/try_failure.py <id>` run once makes every record of the
-   group `enforced`. `python3 scripts/check_failure_records.py` passes. The
-   cause and the fix are not written into any failure record.
-5. A failure that does not reproduce and whose condition is not known stays
-   `recorded`: the worker appends
-   `blocked: [key=not-reproduced] <ids>: <what was tried>` to its status file,
-   which escalates it to the owner. No network check or link to other
-   metadata is added.
-
-## Execution notes
-
-""", first
-
-
 def recorded_answer(stdout):
     """An unconfirmed delivery whose answer record exists still answers the question."""
     try:
@@ -315,8 +235,6 @@ class Controller:
     def __init__(self, root: Path):
         self.root = root
         self.directory = root / RUNTIME
-        # Rows this pass sent to work (pass_once); failure_workers counts them.
-        self.resumed = set()
         self.fetch_stops = set()  # lanes this process stopped on a failed fetch
 
     def registry(self):
@@ -540,26 +458,6 @@ class Controller:
         with lock(self.directory / f"{lane}.lock") as free:
             return free
 
-    def resolved_since(self, spec, ids, by_id):
-        """Whether any of ids is enforced now or was made enforced in a commit
-        after spec was added, so a group set back to recorded is reopened."""
-        if any(by_id.get(i, {}).get("status") == "enforced" for i in ids):
-            return True
-        added = V.git(self.root, "log", "-1", "--diff-filter=A", "--format=%H", "--", spec, check=False)
-        start = added.stdout.decode().strip()
-        if not ids or added.returncode or not start:
-            return False
-        added = V.git(self.root, "log", "--diff-filter=A", "--name-only", "--format=", f"{start}..HEAD", "--",
-                      V.records.FAILURE_STATUS, check=False)
-        for name in added.stdout.decode(errors="replace").split():
-            try:
-                record = V.records.read(self.root / name)
-            except V.records.RecordError:
-                continue
-            if record.get("failure") in ids and record.get("status") == "enforced":
-                return True
-        return False
-
     def escalate_once(self, condition, decision, evidence):
         """A failure-worker refusal the owner has seen, answered or not, is not
         asked again on every later pass while it recurs unchanged."""
@@ -568,102 +466,6 @@ class Controller:
             return False
         self.escalate("", "", condition, decision, evidence)
         return True
-
-    def failure_workers(self):
-        """Finished 5: one worker row per candidate same-failure group on
-        every run, with at most FAILURE_WORKERS groups at work."""
-        if not (self.root / V.records.FAILURE_RECORDS).is_dir():
-            return
-        import collect
-        records, links = collect.hub_records(self.root)
-        # Another repository's records are not handled (Finished 1).
-        if not any(r["id"].startswith(FAILURE_NAMESPACE) for r in records):
-            return
-        by_id = {r["id"]: r for r in records}
-        rows = V.record_rows(self.root)
-        at_work, covered = set(), set()
-        busy = 0
-        for row in rows:
-            if not FAILURE_SPEC_RE.fullmatch(row.get("spec") or ""):
-                continue
-            blob = V.git(self.root, "show", f"HEAD:{row['spec']}", check=False)
-            # Only the generated listing names records; Execution notes may
-            # name others the worker judged a different failure.
-            listing = blob.stdout.decode().partition("\n## Execution notes")[0]
-            listed = FAILURE_LISTED_RE.findall(listing) if blob.returncode == 0 else []
-            named = {i for i, _ in listed}
-            if row["status"] not in V.TERMINAL:
-                if row.get("hold"):
-                    # An earlier pass admitted it but its release failed.
-                    V.release(self.root, row["id"])
-                # A worker parked on the owner (its LANDING merge or an
-                # escalation) is not being worked on, but its records stay
-                # its own (Finished 5, 6, 9); pass_once keeps it parked while
-                # two others are at work (slot_taken).
-                # A parked worker this pass sent back to work takes a slot
-                # before its driver reopens the row.
-                busy += row["status"] == "open" or row["id"] in self.resumed
-                at_work |= named
-            elif not self.resolved_since(row["spec"], {i for i, was in listed if was != "enforced"}, by_id):
-                # A finished worker that resolved nothing is not restarted;
-                # one that resolved part of its group judged the rest a
-                # different failure, which gets a worker of its own (Finished 1, 2, 5).
-                # A member already enforced when the Spec was written is no
-                # resolution of this worker's.
-                covered |= named
-        # A refused group whose question still waits on the owner is not tried again.
-        asked = {i["evidence"]["group"] for i in V.input_records(self.root)
-                 if i.get("type") == "ESCALATION" and i.get("status") == "pending"
-                 and isinstance(i.get("evidence"), dict) and "group" in i["evidence"]}
-        for group in collect.candidate_groups(records, links):
-            if busy >= FAILURE_WORKERS:
-                return
-            targets = {i for i in group if by_id[i]["status"] == "recorded"}
-            # One failure is never worked on by two fixes at once.
-            if targets & (at_work | asked) or targets <= covered:
-                continue
-            text, first = failure_group_spec(group, by_id)
-            path, n = FAILURE_SPEC.format(first), 1
-            while (self.root / path).exists():
-                n += 1
-                path = FAILURE_SPEC.format(f"{first}-{n}")
-            V.atomic_write(self.root / path, text)
-            try:
-                row = V.admit(self.root, path, owner_words=FAILURE_ADOPTION, actor="controller",
-                              why=f"Resolve failure group {first}", hold=True)
-            except (V.V3Error, OSError, ValueError) as exc:
-                # A refused group must not keep the later groups from starting.
-                (self.root / path).unlink(missing_ok=True)
-                logging.exception("failure group %s not admitted", first)
-                # A new question to the owner takes one of the two slots, so
-                # one pass asks about at most two refused groups.
-                busy += self.escalate_once(["failure-workers", first, str(exc)], str(exc),
-                                           {"refusal": str(exc), "group": first})
-                continue
-            except BaseException:
-                (self.root / path).unlink(missing_ok=True)
-                raise
-            V.release(self.root, row["id"])
-            logging.info("failure group %s admitted as %s", first, row["id"])
-            busy += 1
-            at_work |= set(group)
-            covered |= set(group)
-
-    def slot_taken(self, identity):
-        """Whether a failure worker parked off the two slots (its row not
-        open) must stay parked because two other workers are at work
-        (Finished 5)."""
-        if not identity or not (self.root / V.records.ROWS).is_dir():
-            return False
-        rows = V.record_rows(self.root)
-        row = next((r for r in rows if r["id"] == identity), {})
-        if row.get("status") == "open" or not FAILURE_SPEC_RE.fullmatch(row.get("spec") or ""):
-            return False
-        # A worker this pass already sent back takes a slot before its driver
-        # reopens the row.
-        return sum((r["status"] == "open" or r["id"] in self.resumed)
-                   and bool(FAILURE_SPEC_RE.fullmatch(r.get("spec") or ""))
-                   for r in rows) >= FAILURE_WORKERS
 
     def follow_main(self):
         """Fast-forward local main to GitHub's main when it has advanced, and
@@ -703,7 +505,6 @@ class Controller:
         self.retry_leftovers()
         registry = {r["lane"]: r for r in self.registry()}
         unreachable = []
-        self.resumed = set()
         for lane, state in self.files():
             if state["state"] == "closed":
                 continue
@@ -712,25 +513,16 @@ class Controller:
             if registry.get(lane, {}).get("closed_at"):
                 state["state"] = "closed"
                 self.save(lane, state)
-            elif state["state"] == "waiting" and self.slot_taken(state.get("row")):
-                continue
             elif state["state"] == "starting":
                 if session_matches(self.queue_row(state["row"], state.get("tree")), unreachable):
                     self.starting(lane, state)
             elif state["state"] == "landing":
                 with lock(self.directory / f"{lane}.lock") as free:
-                    # A merged worker is finished even while two others work;
-                    # only sending it back to work waits for a slot.
-                    sent_back = (free and not self.finished(lane) and not self.slot_taken(state.get("row"))
-                                 and self.recheck(lane, state))
+                    sent_back = free and not self.finished(lane) and self.recheck(lane, state)
                 if sent_back:
-                    self.resumed.add(state["row"])
                     detach(self.root, "drive", lane)
             elif self.actionable(state) and self.idle(lane):
-                self.resumed.add(state.get("row"))
                 detach(self.root, "drive", lane)
-        # New failure-group workers are paused until the records are sorted
-        # by whether removing a mechanism removes the failure (d-ah-20261109-183525).
         seen = set()
         row = self.adopted_row(adopted, unreachable)
         if row is not None and not any(s.get("row") == row["id"] and s["state"] != "closed"
