@@ -10,8 +10,9 @@ herdr-ops way (`spawn.py` with that worktree as its working directory, then
 the first `deliver.py`) (docs/specs/branch-lanes.md item 1). The owner then
 talks to that agent in its tab; the agent edits the Spec in its worktree. The
 owner's `/barecheck NAME`, typed in the main session or in the agent's tab,
-runs `idle` (skills/barecheck); nothing else does, so no check starts on a
-message the owner did not mean as one. `idle` starts `bare` in the background,
+runs `idle` (skills/barecheck); `idle` refuses unless the transcript it is
+given holds a human `/barecheck NAME` no earlier `idle` used, so no check
+starts on a message the owner did not mean as one. `idle` starts `bare` in the background,
 which checks the current Spec against the investigation branch's tree in fresh
 clones, records the latest result in
 `status.json` for `/adopt` (docs/specs/investigate-session.md), appends the
@@ -230,6 +231,29 @@ def check_owner_words(transcript, words, command="investigate", until=None):
         raise Refused(f"each owner-words value must be a human {slash} command's verbatim arguments"
                       f" ({seen}); the owner types: {slash} WORDS")
     return found
+
+
+def latest_command(transcript, command, name):
+    """The uuid of the newest human `/COMMAND NAME` in the transcript; Refused
+    when there is none. Only the owner's typing makes such an entry."""
+    tag = f"<command-name>/{command}</command-name>"
+    for line in newest_first(transcript):
+        if not line.strip():
+            continue
+        entry = json.loads(line)
+        if not isinstance(entry, dict):
+            continue
+        origin, message = entry.get("origin"), entry.get("message")
+        if (entry.get("type") != "user" or entry.get("isCompactSummary")
+                or not isinstance(origin, dict) or origin.get("kind") != "human"
+                or not isinstance(message, dict) or not isinstance(message.get("content"), str)):
+            continue
+        content = message["content"]
+        args = re.search(re.escape(tag) + r"(?:(?!<command-name>).)*?<command-args>(.*?)</command-args>",
+                         content, re.S)
+        if args and args[1].split()[:1] == [name] and entry.get("uuid"):
+            return entry["uuid"]
+    raise Refused(f"no human /{command} {name} in {transcript}; only the owner starts a bare check")
 
 
 def write_json(path, value):
@@ -542,6 +566,14 @@ def idle(args, root):
     in the background."""
     directory = run_path(root, args.name)
     status = read_json(directory / "status.json")
+    # Each owner's /barecheck starts at most one check: an agent cannot type a
+    # human command, and one it finds already used starts nothing.
+    command = latest_command(args.transcript, "barecheck", args.name)
+    if command in status.get("barecheck_commands", []):
+        raise Refused(f"the newest /barecheck {args.name} in {args.transcript} was already run;"
+                      f" only the owner's next /barecheck {args.name} starts a check")
+    status["barecheck_commands"] = [*status.get("barecheck_commands", []), command]
+    write_json(directory / "status.json", status)
     checked = status.get("bare") or {}
     content = current_spec(worktree_of(status), args.name)
     if (checked.get("state") == "completed"
@@ -713,6 +745,8 @@ def main(argv=None):
     for mode in ("idle", "bare"):
         p = subs.add_parser(mode, add_help=False)
         p.add_argument("--name", required=True)
+        if mode == "idle":
+            p.add_argument("--transcript", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         # The investigation's records live in the main checkout, which `idle`
