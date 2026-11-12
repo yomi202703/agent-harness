@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261111-155111",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261112-141755",
+  "owner_words": "そもそもcontrollerって必要だと思う？laneなんてlaneをみるやつが管理したらいいだろうし、adoptもべつのスクリプトがかんがえたら良いだろうしみたいなのを考えると必要なのかわかんなくなるな",
+  "owner_date": "2026-11-11"
+}
