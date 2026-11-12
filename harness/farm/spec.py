@@ -92,7 +92,7 @@ def preflight(repo, contract, entry, head, args, judged=None):
         branch = V3.git(Path(repo), "symbolic-ref", "--short", "HEAD").stdout.decode().strip()
         if f"refs/heads/{branch}" != V3.main_ref(Path(repo)):
             raise ValueError("v3 landing and reconciliation must run on main")
-    # The owner's merge of the PR on GitHub, or the owner's own local landing
+    # The owner's merge of the PR on the configured service, or the owner's own local landing
     # run, is the landing approval; no answered LANDING request is required.
     if not args.outcome or not args.note or not args.note.strip():
         raise ValueError("v3 landing needs a controller --outcome and --note to reconcile")

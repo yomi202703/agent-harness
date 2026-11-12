@@ -529,7 +529,7 @@ class Controller:
         return True
 
     def follow_main(self):
-        """Fast-forward local main to GitHub's main when it has advanced, and
+        """Fast-forward local main to the configured remote's main when it has advanced, and
         remove the lanes that brought their close records (item 6)."""
         import repo_policy
         config = repo_policy.settings(self.root)
@@ -546,7 +546,7 @@ class Controller:
         except (SystemExit, ValueError, OSError, subprocess.SubprocessError) as exc:
             problems = [str(exc)]
         for line in problems:
-            logging.error("local main was not fast-forwarded to GitHub's main: %s", line)
+            logging.error("local main was not fast-forwarded to the configured remote's main: %s", line)
 
     def adopted_row(self, adopted, unreachable):
         """The row `investigate.py adopt` admitted on its investigation's
@@ -786,7 +786,7 @@ class Controller:
         # which it would find idle and drive again at once, and still serves
         # the other lanes and ready rows. A later retry is deliberately left open.
         self.fetch_stops.add(lane)
-        logging.error("lane %s: GitHub's main could not be fetched; stopped without a verdict: %s",
+        logging.error("lane %s: the configured remote's main could not be fetched; stopped without a verdict: %s",
                       lane, detail)
 
     def landing(self, lane, state, record, entry):
@@ -833,9 +833,9 @@ class Controller:
         return True
 
     def finished(self, lane):
-        """Finish a landing lane whose PR the owner merged on GitHub; True once closed.
+        """Finish a landing lane whose PR the owner merged on the configured service; True once closed.
 
-        Without a configured GitHub main, landing is the owner's own integrate.sh run.
+        Without a configured remote main, landing is the owner's own integrate.sh run.
         """
         import repo_policy
         if not repo_policy.settings(self.root):

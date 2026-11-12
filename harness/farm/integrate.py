@@ -61,14 +61,14 @@ Exit codes:
      the recorded one cannot hold
   8  --check-only: the configured remote's main could not be fetched or read;
      no verdict was reached and nothing changed
-  9  with a configured GitHub main: the lane's PR is not merged yet
+  9  with a configured remote main: the lane's PR is not merged yet
 
-With a configured GitHub main, landing is the owner's merge of the lane's PR
-on GitHub. The row's reconciliation and the lane's close record are already
-in that PR: `publish_ready` builds them, at each push, into a record commit
+With a configured remote main, landing is the owner's merge of the lane's PR
+on the configured service (GitHub or Bitbucket). The row's reconciliation
+and the lane's close record are already in that PR: `publish_ready` builds them, at each push, into a record commit
 whose only parent is the judged head (docs/specs/local-main-pr-only.md item
 4). Run without --check-only, this script then finishes the lane: it
-fast-forwards local main to GitHub's main and removes the lane's worktree and
+fast-forwards local main to the remote's main and removes the lane's worktree and
 branch, committing nothing (item 6); when local main cannot fast-forward it
 stops (exit 6) and changes nothing.
 
@@ -1061,7 +1061,7 @@ def close_landed(repo: Path, lane: str) -> int:
 
 
 # PR landing uses the same candidate materialisation and acceptance runner as
-# local integration. GitHub freezes only the head; post-merge verification is
+# local integration. The service freezes only the head; post-merge verification is
 # what detects the remaining base race. Never report that race as safely landed.
 def repo_policy():
     scripts = str(HERE.parents[1] / 'scripts')
@@ -1104,18 +1104,202 @@ def gh_read(repo, *argv):
         time.sleep(delay)
 
 
+# One hosting interface, two services (docs/specs/bitbucket-landing.md item 2).
+# Every pull request operation of the farm and scripts/land_records.py goes
+# through `hosting(repo, config)`, and every PR comes back in one form
+# (item 4): number, url, title, body, source/destination repository and
+# branch, source commit, and state 'open', 'merged' or 'closed'.
+
+def head_matches(pr, head):
+    """Whether the PR's source commit is `head`; Bitbucket abbreviates it."""
+    commit = pr.get('source_commit') or ''
+    return bool(commit) and bool(head) and head.startswith(commit)
+
+
+class GitHub:
+    service = 'github'
+
+    def __init__(self, repo, config):
+        self.repo, self.config = repo, config
+        self.repository = config['repository']
+
+    @staticmethod
+    def form(pr):
+        return dict(number=pr['number'], url=pr['html_url'], title=pr.get('title'), body=pr.get('body'),
+                    source_repository=pr['head']['repo']['full_name'], source_branch=pr['head']['ref'],
+                    source_commit=pr['head']['sha'],
+                    destination_repository=pr['base']['repo']['full_name'],
+                    destination_branch=pr['base']['ref'],
+                    state='merged' if pr.get('merged') else 'open' if pr['state'] == 'open' else 'closed')
+
+    def open_prs(self, branch):
+        prs = gh_read(self.repo, 'api', '--method', 'GET', f"repos/{self.repository}/pulls",
+                      '-f', 'state=open', '-f', f"head={self.repository.split('/')[0]}:{branch}",
+                      '-f', f"base={self.config['main_branch']}")
+        return [self.form(pr) for pr in prs]
+
+    def open_pr(self, branch, title, body):
+        return self.form(gh_json(self.repo, 'api', f"repos/{self.repository}/pulls", '-f', f'title={title}',
+                                 '-f', f'head={branch}', '-f', f"base={self.config['main_branch']}",
+                                 '-f', f'body={body}'))
+
+    def update_pr(self, number, title, body):
+        gh_json(self.repo, 'api', '--method', 'PATCH', f"repos/{self.repository}/pulls/{number}",
+                '-f', f'title={title}', '-f', f'body={body}')
+
+    def read_pr(self, number):
+        return self.form(gh_read(self.repo, 'api', f"repos/{self.repository}/pulls/{number}"))
+
+    def merge_pr(self, number, head):
+        # GitHub's own head guard: the merge is refused unless the head is `head`.
+        gh_json(self.repo, 'api', '--method', 'PUT', f"repos/{self.repository}/pulls/{number}/merge",
+                '-f', 'merge_method=merge', '-f', f'sha={head}')
+
+    def close_pr(self, number):
+        gh_json(self.repo, 'api', '--method', 'PATCH', f"repos/{self.repository}/pulls/{number}",
+                '-f', 'state=closed')
+
+    def attach_status(self, commit, branch, description):
+        gh_json(self.repo, 'api', f"repos/{self.repository}/statuses/{commit}", '-f', 'state=success',
+                '-f', 'context=farm/acceptance', '-f', f'description={description}')
+
+
+class BitbucketError(GhError):
+    """A failed Bitbucket Cloud REST API request; `stderr` carries `HTTP NNN`."""
+
+
+BITBUCKET_API = 'https://api.bitbucket.org/2.0'
+BITBUCKET_KEYCHAIN = 'agent-harness-bitbucket'
+
+
+def bitbucket_credential():
+    """The Atlassian account email and API token of the login Keychain item
+    `agent-harness-bitbucket` (item 3); the token never leaves this process."""
+    found = subprocess.run(['security', 'find-generic-password', '-s', BITBUCKET_KEYCHAIN],
+                           capture_output=True, text=True, timeout=30)
+    account = re.search(r'"acct"<blob>="([^"]*)"', found.stdout)
+    token = subprocess.run(['security', 'find-generic-password', '-s', BITBUCKET_KEYCHAIN, '-w'],
+                           capture_output=True, text=True, timeout=30)
+    if found.returncode or token.returncode or not account or not token.stdout.strip():
+        raise ValueError(f'the Keychain item {BITBUCKET_KEYCHAIN} (account: Atlassian email, '
+                         'password: API token) could not be read')
+    return account.group(1), token.stdout.strip()
+
+
+class Bitbucket:
+    service = 'bitbucket'
+
+    def __init__(self, repo, config):
+        self.repo, self.config = repo, config
+        self.repository = config['repository']
+        self._credential = None
+
+    def request(self, method, path, body=None, query=None):
+        import base64
+        import urllib.error
+        import urllib.parse
+        import urllib.request
+        if self._credential is None:
+            self._credential = bitbucket_credential()
+        url = path if path.startswith('https://') else (
+            f"{BITBUCKET_API}/repositories/{self.repository}/{path}"
+            + (('?' + urllib.parse.urlencode(query)) if query else ''))
+        auth = base64.b64encode(':'.join(self._credential).encode()).decode()
+        request = urllib.request.Request(
+            url, method=method, data=None if body is None else json.dumps(body).encode(),
+            headers={'Authorization': 'Basic ' + auth, 'Accept': 'application/json',
+                     **({'Content-Type': 'application/json'} if body is not None else {})})
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                raw = response.read()
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode(errors='replace')[:400]
+            message = f'HTTP {exc.code}: {detail}'
+            raise BitbucketError(f'bitbucket {method} {url.split("?")[0]}: {message}', message) from exc
+        except (urllib.error.URLError, OSError) as exc:
+            raise BitbucketError(f'bitbucket {method} {url.split("?")[0]}: {exc}', str(exc)) from exc
+        try:
+            return json.loads(raw) if raw.strip() else {}
+        except ValueError as exc:
+            raise ValueError('Bitbucket returned invalid JSON') from exc
+
+    def read(self, path, query=None):
+        # A read is retried on a server error (5xx) as gh_read retries; a 4xx,
+        # any other failure and every write fail at once.
+        for delay in (*GH_READ_DELAYS, None):
+            try:
+                return self.request('GET', path, query=query)
+            except BitbucketError as exc:
+                if delay is None or not re.search(r'\bHTTP 5\d\d\b', exc.stderr):
+                    raise
+            time.sleep(delay)
+
+    @staticmethod
+    def form(pr):
+        source, destination = pr['source'], pr['destination']
+        return dict(number=pr['id'], url=pr['links']['html']['href'], title=pr.get('title'),
+                    body=pr.get('description'),
+                    source_repository=source['repository']['full_name'],
+                    source_branch=source['branch']['name'], source_commit=source['commit']['hash'],
+                    destination_repository=destination['repository']['full_name'],
+                    destination_branch=destination['branch']['name'],
+                    state={'OPEN': 'open', 'MERGED': 'merged'}.get(pr['state'], 'closed'))
+
+    def open_prs(self, branch):
+        page = self.read('pullrequests', query={'state': 'OPEN', 'q': f'source.branch.name="{branch}"'})
+        prs = list(page.get('values', []))
+        while page.get('next'):
+            page = self.read(page['next'])
+            prs += page.get('values', [])
+        return [pr for pr in map(self.form, prs)
+                if pr['source_branch'] == branch and pr['destination_branch'] == self.config['main_branch']]
+
+    def open_pr(self, branch, title, body):
+        return self.form(self.request('POST', 'pullrequests', body=dict(
+            title=title, description=body, source=dict(branch=dict(name=branch)),
+            destination=dict(branch=dict(name=self.config['main_branch'])))))
+
+    def update_pr(self, number, title, body):
+        self.request('PUT', f'pullrequests/{number}', body=dict(title=title, description=body))
+
+    def read_pr(self, number):
+        return self.form(self.read(f'pullrequests/{number}'))
+
+    def merge_pr(self, number, head):
+        # Bitbucket's merge takes no expected head: read the PR and merge only
+        # when its source commit is the head that was pushed (item 5).
+        if not head_matches(self.read_pr(number), head):
+            raise ValueError(f'PR #{number} source commit is not the published head {head[:12]}; not merged')
+        self.request('POST', f'pullrequests/{number}/merge', body=dict(merge_strategy='merge_commit'))
+
+    def close_pr(self, number):
+        self.request('POST', f'pullrequests/{number}/decline')
+
+    def attach_status(self, commit, branch, description):
+        # The refname, the PR's source branch, links the status to the PR.
+        workspace, slug = self.repository.split('/')
+        self.request('POST', f'commit/{commit}/statuses/build', body=dict(
+            state='SUCCESSFUL', key='farm-acceptance', name='farm/acceptance', refname=branch,
+            description=description, url=f'https://bitbucket.org/{workspace}/{slug}/branch/{branch}'))
+
+
+def hosting(repo, config):
+    """The hosting interface of the configured `service`."""
+    return {'github': GitHub, 'bitbucket': Bitbucket}[config['service']](repo, config)
+
+
 def pr_read(repo, config, number):
-    return gh_read(repo, 'api', f"repos/{config['repository']}/pulls/{number}")
+    return hosting(repo, config).read_pr(number)
 
 
 def pr_identity(pr, config, lane, head, number):
     try:
-        if (pr['number'] != int(number) or pr['base']['repo']['full_name'] != config['repository']
-                or pr['base']['ref'] != config['main_branch']
-                or pr['head']['repo']['full_name'] != config['repository']
-                or pr['head']['ref'] != f'lane/{lane}' or pr['head']['sha'] != head):
+        if (pr['number'] != int(number) or pr['destination_repository'] != config['repository']
+                or pr['destination_branch'] != config['main_branch']
+                or pr['source_repository'] != config['repository']
+                or pr['source_branch'] != f'lane/{lane}' or not head_matches(pr, head)):
             raise ValueError('PR repository, lane, base or approved head differs')
-        if not pr.get('merged') and pr['state'] != 'open':
+        if pr['state'] == 'closed':
             raise ValueError('PR is closed without merge; not landed')
     except (KeyError, TypeError) as exc:
         raise ValueError('PR identity cannot be established') from exc
@@ -1219,7 +1403,7 @@ def fast_forward_remote(repo, remote):
         return []
     if not _is_ancestor(repo, current, remote):
         return [f"local main {current[:12]} cannot fast-forward to {remote[:12]}: it holds "
-                "commits GitHub's main lacks; nothing was changed"]
+                "commits the configured remote's main lacks; nothing was changed"]
     problems, kept = clear_added_untracked(repo, current, remote)
     if problems:
         return problems
@@ -1268,7 +1452,7 @@ def remove_closed(repo, lanes):
 
 
 def follow_remote(repo, config, also=()):
-    """Fetch GitHub's main, fast-forward local main to it and remove the lanes
+    """Fetch the configured remote's main, fast-forward local main to it and remove the lanes
     it closed; returns the problems (local-main-pr-only item 6)."""
     remote = fetch_main(repo, config)
     old = main_head(repo)
@@ -1325,24 +1509,26 @@ def _row_tree(repo, row_id):
 
 
 def finish_merged(repo, lane, args):
-    """Finish a lane whose PR the owner merged on GitHub: fast-forward local
-    main to GitHub's main and remove the lane, committing nothing."""
+    """Finish a lane whose PR the owner merged on the configured service:
+    fast-forward local main to the configured remote's main and remove the
+    lane, committing nothing."""
     try:
         config = repo_policy().settings(repo, required=True)
+        host = hosting(repo, config)
         journal = json.loads(pr_journal(repo, lane).read_text())
         number = journal['number']
-        pr = pr_read(repo, config, number)
+        pushed = journal.get('pr_head', journal.get('head'))
+        pr = host.read_pr(number)
         # The PR head must be the record commit this farm pushed.
-        pr_identity(pr, config, lane, journal.get('pr_head', journal.get('head')), number)
-        if not pr.get('merged') and yolo_row(repo, lane):
+        pr_identity(pr, config, lane, pushed, number)
+        if pr['state'] != 'merged' and yolo_row(repo, lane):
             # A yolo row's lane needs no owner merge (todo_v3 YOLO_WORD): the
             # farm merges the PR at the head it published and judged.
-            gh_json(repo, 'api', '--method', 'PUT', f"repos/{config['repository']}/pulls/{number}/merge",
-                    '-f', 'merge_method=merge', '-f', f"sha={pr['head']['sha']}")
-            pr = pr_read(repo, config, number)
-        if not pr.get('merged'):
-            print(f'integrate: PR #{number} for {lane} is not merged; the owner merges it on GitHub',
-                  file=sys.stderr)
+            host.merge_pr(number, pushed)
+            pr = host.read_pr(number)
+        if pr['state'] != 'merged':
+            print(f"integrate: PR #{number} for {lane} is not merged; the owner merges it on "
+                  f"{config['service']}", file=sys.stderr)
             return EXIT_UNMERGED
         problems = follow_remote(repo, config, also=[lane])
     except (ValueError, OSError, KeyError, subprocess.SubprocessError, SystemExit) as exc:
@@ -1353,7 +1539,8 @@ def finish_merged(repo, lane, args):
         for line in problems:
             print(f'  {line}', file=sys.stderr)
         return EXIT_UNCLOSED
-    print(f'integrate: {lane} PR #{number} merged; local main is at GitHub\'s main and the lane is removed')
+    print(f"integrate: {lane} PR #{number} merged; local main is at {config['remote']}'s "
+          f"{config['main_branch']} and the lane is removed")
     return EXIT_READY
 
 
@@ -1371,7 +1558,7 @@ def choose_outcome(repo, lane, args):
         path = pr_journal(repo, lane)
         journal = json.loads(path.read_text())
         pr = pr_read(repo, config, journal['number'])
-        if pr.get('merged') or pr.get('state') != 'open':
+        if pr['state'] != 'open':
             print(f"integrate: PR #{journal['number']} for {lane} is no longer open; its record "
                   f"commit already holds its reconciliation", file=sys.stderr)
             return EXIT_REFUSED
@@ -1417,7 +1604,7 @@ def pr_title(lane, contract):
 
 def pr_body(repo, lane, entry, contract, record, head, config):
     """A lane PR's body under the three headings every PR carries (pr-format):
-    What, Check, Left out; GitHub itself shows the changed files."""
+    What, Check, Left out; the hosting service itself shows the changed files."""
     def section(title, lines):
         return f'## {title}\n\n' + '\n'.join(lines)
     findings = [f.get('finding', '') if isinstance(f, dict) else str(f) for f in record.get('findings', [])]
@@ -1441,7 +1628,7 @@ def pr_body(repo, lane, entry, contract, record, head, config):
 def publish_ready(repo, lane, record):
     """L1-L3: publish the checked head as a PR.
 
-    A failed git or gh call is a ValueError too: the lane stays unpublished
+    A failed git or hosting call is a ValueError too: the lane stays unpublished
     and the caller's retry resumes here.
     """
     try:
@@ -1469,12 +1656,12 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
 
     It is built in a temporary detached checkout of the judged head, which is
     removed afterwards, so neither the main checkout nor the lane's worktree
-    changes. The records and Specs GitHub's main added or modified, where the
+    changes. The records and Specs the remote's main added or modified, where the
     judged head left them as they were at its base, are put there for
     `preflight` to judge the outcome against, and left out of the commit
     unless `finish` edits them there.
     The repository's common check runs at the record commit, with those
-    records and Specs of GitHub's main beside it as the merge has them; when it fails,
+    records and Specs of the remote's main beside it as the merge has them; when it fails,
     a ValueError names it and nothing is pushed.
     """
     records = _records()
@@ -1485,7 +1672,7 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
     tree = scratch / "tree"
     git(repo, "worktree", "add", "--detach", "-q", str(tree), head)
     try:
-        # What GitHub's main added or modified since the lane's base, where
+        # What the remote's main added or modified since the lane's base, where
         # the lane left the path as it was; restored after the judgement.
         base = git(repo, "merge-base", head, remote).strip()
         def changed(tip):
@@ -1507,7 +1694,7 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
             spec.finish(tree, contract, entry, head, outcome, lane=lane)
         registry.close(tree, lane, _now())
         # A path `finish` edited keeps its edit: that edit is the record
-        # commit's tree (item 4); one it left as GitHub's main has it goes back.
+        # commit's tree (item 4); one it left as the remote's main has it goes back.
         kept_out = {}
         for path, (original, shown) in overlay.items():
             if (tree / path).exists() and (tree / path).read_bytes() != shown:
@@ -1523,8 +1710,8 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
         commit = git(repo, "commit-tree", written, "-p", head,
                      "-m", f"farm: records of lane {lane} at {head}").strip()
         git(tree, "checkout", "-q", "--detach", commit)
-        # The check sees the record commit beside what GitHub's main added, as
-        # the merge does: a state record `finish` wrote for a row only GitHub's
+        # The check sees the record commit beside what the remote's main added, as
+        # the merge does: a state record `finish` wrote for a row only the remote's
         # main has (a relinked dependant) stands with that row's records and
         # Spec, which the commit itself does not carry.
         for path, shown in kept_out.items():
@@ -1595,14 +1782,13 @@ def _publish_ready(repo, lane, record):
         return None
     body = pr_body(repo, lane, entry, contract, record, head, config)
     title = pr_title(lane, contract)
-    prs = gh_read(repo, 'api', '--method', 'GET', f"repos/{config['repository']}/pulls",
-                  '-f', 'state=open', '-f', f"head={config['repository'].split('/')[0]}:{branch}",
-                  '-f', f"base={config['main_branch']}")
+    host = hosting(repo, config)
+    prs = host.open_prs(branch)
     if len(prs) > 1:
         raise ValueError('multiple open PRs for the ready lane')
     pr = prs[0] if prs else None
     # The lease is the PR head this farm last pushed; a branch never pushed
-    # must not exist on GitHub yet.
+    # must not exist on the configured remote yet.
     lease = old.get('pr_head', old.get('head', ''))
     policy.publication_scan(repo, [pr_head])
     git(repo, 'push', f'--force-with-lease=refs/heads/{branch}:{lease}', config['remote'],
@@ -1613,28 +1799,22 @@ def _publish_ready(repo, lane, record):
     # Recheck the remote branch before attaching a result or opening the PR.
     if git(repo, 'ls-remote', '--exit-code', config['remote'], 'refs/heads/' + branch).split()[0] != pr_head:
         raise ValueError('pushed head differs from the record commit')
-    gh_json(repo, 'api', f"repos/{config['repository']}/statuses/{pr_head}", '-f', 'state=success',
-            '-f', 'context=farm/acceptance',
-            '-f', f'description=Farm review and acceptance passed at judged head {head[:12]}')
+    host.attach_status(pr_head, branch, f'Farm review and acceptance passed at judged head {head[:12]}')
     if pr is None:
-        pr = gh_json(repo, 'api', f"repos/{config['repository']}/pulls", '-f',
-                     f'title={title}', '-f', f'head={branch}', '-f',
-                     f"base={config['main_branch']}", '-f', f'body={body}')
+        pr = host.open_pr(branch, title, body)
     else:
         if pr.get('body') != body or pr.get('title') != title:
-            gh_json(repo, 'api', '--method', 'PATCH',
-                    f"repos/{config['repository']}/pulls/{pr['number']}", '-f', f'title={title}',
-                    '-f', f'body={body}')
+            host.update_pr(pr['number'], title, body)
         # Each publish pushes a new record commit, and the PR was read before
-        # the push: read it back until GitHub shows the pushed head.
+        # the push: read it back until the service shows the pushed head.
         for delay in (*GH_READ_DELAYS, None):
-            pr = pr_read(repo, config, pr['number'])
-            if pr['head']['sha'] == pr_head or delay is None:
+            pr = host.read_pr(pr['number'])
+            if head_matches(pr, pr_head) or delay is None:
                 break
             time.sleep(delay)
     pr_identity(pr, config, lane, pr_head, pr['number'])
     result = dict(lane=lane, repository=config['repository'], number=pr['number'],
-                  head=pr_head, pr_head=pr_head, judged=head, url=pr['html_url'], stage='ready',
+                  head=pr_head, pr_head=pr_head, judged=head, url=pr['url'], stage='ready',
                   record=record.get('paths', {}).get('record'),
                   **({'outcome': chosen} if chosen else {}))
     # Retain the merge-attempt journal on an idempotent readiness retry.

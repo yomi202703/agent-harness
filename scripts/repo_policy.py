@@ -59,6 +59,30 @@ def blob(root, rev, path):
     return git(root, 'cat-file', 'blob', spec).stdout
 
 
+# The hosting services a setting may name: the host of a remote URL that is
+# the configured repository, and what `repository` names there.
+SERVICES = {'github': ('github.com', 'owner/name'),
+            'bitbucket': ('ssh.bitbucket.org', 'workspace/repo_slug')}
+
+
+def repository_url(service, url):
+    """The `repository` a remote URL names on `service`, or None.
+
+    GitHub: `github.com[:/]owner/name`. Bitbucket: only the SSH form
+    `git@ssh.bitbucket.org:workspace/repo_slug`. Either may end in `.git`.
+    """
+    pattern = {'github': r'github\.com[:/]([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?/?$',
+               'bitbucket': r'^git@ssh\.bitbucket\.org:([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+?)(?:\.git)?$'}
+    found = re.search(pattern[service], url or '', re.I)
+    return found.group(1) if found else None
+
+
+def names_repository(config, url):
+    """Whether a remote URL is the configured repository on the configured service."""
+    found = repository_url(config['service'], url)
+    return found is not None and found.lower() == config['repository'].lower()
+
+
 def parse_config(raw):
     try:
         c = json.loads(raw)
@@ -69,10 +93,10 @@ def parse_config(raw):
     for key in ('service', 'repository', 'remote', 'main_branch'):
         if not isinstance(c.get(key), str) or not c[key].strip():
             raise PolicyError(f'{CONFIG}: missing {key}')
-    if c['service'] != 'github':
+    if c['service'] not in SERVICES:
         raise PolicyError(f"unsupported hosting service: {c['service']}")
     if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', c['repository']):
-        raise PolicyError('repository must be owner/name')
+        raise PolicyError('repository must be ' + SERVICES[c['service']][1])
     if (c['remote'].startswith('-') or not re.fullmatch(r'[A-Za-z0-9_.-]+', c['remote'])
             or c['main_branch'].startswith('-') or '..' in c['main_branch']
             or not re.fullmatch(r'[A-Za-z0-9_./-]+', c['main_branch'])):
@@ -173,9 +197,7 @@ def configured_remote(root, config, remote, url=None):
     for extra in ((), ('--push',)):
         known.update(git(root, 'remote', 'get-url', '--all', *extra, config['remote'],
                          check=False).stdout.decode().split())
-    repository = re.escape(config['repository'])
-    return any(u in known or re.search(rf'github\.com[:/]{repository}(?:\.git)?/?$', u, re.I)
-               for u in (remote, url) if u)
+    return any(u in known or names_repository(config, u) for u in (remote, url) if u)
 
 
 def confirmed(root):
@@ -364,7 +386,7 @@ def pruned(root, ref, current):
 
 
 def main_moves(root, config, text):
-    """Refuse any move of local main other than a fast-forward to GitHub's main.
+    """Refuse any move of local main other than a fast-forward to the configured remote's main.
 
     Judged in the `prepared` state, after git has locked the refs. The current
     value is read here rather than taken from the old value git passes, which is

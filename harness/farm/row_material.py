@@ -462,21 +462,19 @@ class Removal:
         if listed.returncode:
             self.keep(f"{config['remote']} {branch}", f"remote not readable: {listed.stderr.strip()[:300]}")
             return
-        prs = subprocess.run(["gh", "pr", "list", "--repo", config["repository"], "--head", branch,
-                              "--state", "open", "--json", "number"], capture_output=True, text=True,
-                             cwd=self.main)
+        # The configured service's open PRs from the lane's branch, closed
+        # without merging (declined on Bitbucket).
         try:
-            numbers = [p["number"] for p in json.loads(prs.stdout or "[]")] if not prs.returncode else None
-        except (ValueError, KeyError, TypeError):
-            numbers = None
-        if numbers is None:
-            self.keep(f"{config['remote']} {branch}", f"open PRs not readable: {prs.stderr.strip()[:300]}")
+            host = _load("integrate").hosting(self.main, config)
+            numbers = [pr["number"] for pr in host.open_prs(branch)]
+        except (ValueError, OSError, KeyError, TypeError, subprocess.SubprocessError) as exc:
+            self.keep(f"{config['remote']} {branch}", f"open PRs not readable: {str(exc).strip()[:300]}")
             return
         for number in numbers:
-            closed = subprocess.run(["gh", "pr", "close", str(number), "--repo", config["repository"]],
-                                    capture_output=True, text=True, cwd=self.main)
-            if closed.returncode:
-                self.keep(f"PR #{number}", f"not closed: {closed.stderr.strip()[:300]}")
+            try:
+                host.close_pr(number)
+            except (ValueError, OSError, subprocess.SubprocessError) as exc:
+                self.keep(f"PR #{number}", f"not closed: {str(exc).strip()[:300]}")
                 return
             self.removed.append(f"PR #{number} closed without merging")
         pushed = _git(self.main, "push", "--quiet", config["remote"], "--delete", branch)
