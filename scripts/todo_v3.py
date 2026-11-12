@@ -1879,6 +1879,18 @@ def spec_title(root: Path, path: str) -> str:
     return title[1].strip() if title else ""
 
 
+def relativize_own_home(text: str, root: Path) -> str:
+    """The leak-check commit gate's rewrite of own-home absolute paths."""
+    source = Path(__file__).resolve().parents[1] / "skills/leak-check/relativize.py"
+    spec = importlib.util.spec_from_file_location("leak_check_relativize", source)
+    if spec is None or spec.loader is None:
+        raise V3Error(f"cannot load {source}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    top = git(root, "rev-parse", "--show-toplevel", check=False)
+    return module.relativize_text(text, top=top.stdout.decode().strip() if not top.returncode else str(root))
+
+
 def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
           after=(), investigation=None, hold=False, idea_row=None, actor="owner", yolo=False):
     """Register an owner-adopted spec; no review or Design prerequisite.
@@ -2053,6 +2065,10 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
             identity = idea["id"]
             row = dict(idea, spec=path, status="open", reason="")
         prepared = bind_acceptance_placeholder(prepared, identity)
+        # The leak-check commit gate relativizes own-home paths in the Spec it
+        # commits; apply the same rewrite first, so the SHA-256 recorded below
+        # is the SHA-256 of the Spec as committed.
+        prepared = relativize_own_home(prepared, root)
         spec = read_spec(root, path, {path: prepared})
         row["depends_on"] = dependencies
         # The adopting session, as for a new row: the controller starts an

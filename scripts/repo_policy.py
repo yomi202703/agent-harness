@@ -24,7 +24,7 @@ import tempfile
 INSTALL = Path(__file__).resolve().parents[1]
 CONFIG = '.agent-harness.json'
 ZERO = '0' * 40
-HOOKS = ('pre-commit', 'pre-push', 'reference-transaction')
+HOOKS = ('pre-commit', 'post-commit', 'pre-push', 'reference-transaction')
 
 
 class PolicyError(ValueError):
@@ -419,6 +419,14 @@ def hook(root, event, arguments):
             raise PolicyError('required leak pre-commit hook missing')
         if subprocess.run(['sh', str(leak)], cwd=root).returncode:
             raise PolicyError('leak pre-commit failed')
+    if event == 'post-commit':
+        # Stages again the files the leak pre-commit relativized, which a
+        # pathspec commit leaves unstaged in the index kept for the next commit.
+        leak = INSTALL / 'skills/leak-check/hooks/post-commit'
+        if not leak.is_file():
+            raise PolicyError('required leak post-commit hook missing')
+        if subprocess.run(['sh', str(leak)], cwd=root).returncode:
+            raise PolicyError('leak post-commit failed')
     if event == 'pre-push':
         if config:
             updates = sys.stdin.read()
@@ -435,7 +443,7 @@ def hook(root, event, arguments):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path.cwd())
-    parser.add_argument('action', choices=['pre-commit', 'pre-push', 'reference-transaction', 'install', 'hooks', 'scan-publication', 'begin-publication',
+    parser.add_argument('action', choices=['pre-commit', 'post-commit', 'pre-push', 'reference-transaction', 'install', 'hooks', 'scan-publication', 'begin-publication',
                                           'confirm-publication'])
     parser.add_argument('arguments', nargs='*')
     args = parser.parse_args(argv)

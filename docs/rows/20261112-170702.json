@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261111-012017",
+  "spec": "docs/specs/relative-paths.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 37204e17cca4dfa0998e382be23b4487c887b284 t-ah-20261111-012017 DONE: Landed lane 012017-1 at judged head 37204e17cca4dfa0998e382be23b4487c887b284 (lane 012017-1)",
+  "owner_words": "思ったんだけど、絶対パスだけならleakcheckで拒否ではなく相対パスかするというロジックでも良さそうだけどね。私の絶対パスをハードコードせずに",
+  "owner_date": "2026-11-11",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "note": "Reconciliation 37204e17cca4dfa0998e382be23b4487c887b284 t-ah-20261111-012017 DONE: Landed lane 012017-1 at judged head 37204e17cca4dfa0998e382be23b4487c887b284 (lane 012017-1)"
+}
