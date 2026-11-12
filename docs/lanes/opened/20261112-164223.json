@@ -1,0 +1,11 @@
+{
+  "lane": "012017-1",
+  "worktree": "~/harness/investigate-relative-paths",
+  "contract": "contracts/012017-1.toml",
+  "contract_sha256": "043be59da3dcf08ee76ddac6f6a8f399d1398f5abd61273bdd8e1c21620e761e",
+  "base_commit": "cac4e6fa5c523086629c26bc3051e8f00e8ffe33",
+  "opened_at": "2026-11-12T07:42:23Z",
+  "row_id": "t-ah-20261111-012017",
+  "spec": "docs/specs/relative-paths.md",
+  "admitted": "3b5c0dd14bc0d41e045f3cf52da85c116661c5cf"
+}
