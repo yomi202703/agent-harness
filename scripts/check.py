@@ -85,7 +85,11 @@ def route_commands() -> list[list[str]]:
         [sys.executable, "scripts/check_plan_citations.py"],
         # pytest, not unittest discover: discover ran only the TestCase classes,
         # so every pytest-style test under tests/ was on no route (2026-11-08).
-        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"],
+        # One pytest per file, so the files run in parallel: one pytest over
+        # tests/ took about 100 s and was the whole route's critical path
+        # (2026-11-12).
+        *([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(path.relative_to(ROOT))]
+          for path in sorted((ROOT / "tests").glob("test_*.py"))),
         # Added 2026-11-08: two misplaced ledger lines reached main because the
         # evidence checker was on no route.
         [sys.executable, "scripts/check_test_evidence.py"],
