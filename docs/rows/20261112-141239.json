@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261112-141238",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "そろそろherdropsとleakcheckをskillではなくharness側に移したいんだよなー。skillじゃないもん",
+  "owner_date": "2026-11-12"
+}
