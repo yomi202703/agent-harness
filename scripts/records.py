@@ -354,9 +354,7 @@ def _carried_lane(rel: str, record: dict | None, item_lanes: dict) -> str | None
     if rel.startswith(CONTRACTS + "/"):
         return Path(rel).stem
     directory = rel.rsplit("/", 1)[0]
-    if directory in (LANES_OPENED, LANES_CLOSED):
-        return (record or {}).get("lane")
-    if directory == INPUT_ITEMS:
+    if directory in (LANES_OPENED, LANES_CLOSED, INPUT_ITEMS):
         return (record or {}).get("lane")
     if directory in (INPUT_ANSWERS, INPUT_WITHDRAWALS):
         return item_lanes.get((record or {}).get("input"))
