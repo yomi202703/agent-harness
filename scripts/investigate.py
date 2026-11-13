@@ -12,7 +12,11 @@ talks to that agent in its tab; the agent edits the Spec in its worktree. The
 owner's `/barecheck NAME`, typed in the main session or in the agent's tab,
 runs `idle` (skills/barecheck); `idle` refuses unless the transcript it is
 given holds a human `/barecheck NAME` no earlier `idle` used, so no check
-starts on a message the owner did not mean as one. `idle` starts `bare` in the background,
+starts on a message the owner did not mean as one. The owner's
+`/investigate NAME yolo` starts a yolo investigation instead, whose
+understanding holds a `## Goal` section and whose agent runs `idle` itself,
+with no transcript, until a bare check finds nothing (docs/specs/yolomode.md).
+`idle` starts `bare` in the background,
 which checks the current Spec against the investigation branch's tree in fresh
 clones, records the latest result in
 `status.json` for `/adopt` (docs/specs/investigate-session.md), appends the
@@ -65,14 +69,25 @@ test name. A lane is judged by the repository's common check."""
 ROLE = """You are the investigate agent of investigation {name}. You talk with the
 owner, who talks to you in this tab, and write and keep refining {spec} in
 this conversation. The Spec states only the finished behaviour, never the
-conversation that led to it. You ask the owner every question only the owner can answer. You do not aim to
-finish; the owner decides when the investigation ends.
-A bare check of the Spec starts only when the owner types `/barecheck {name}`,
-in this tab or the main session; run it then, and never otherwise. A message that begins with `[bare check] ` lists findings on the
+conversation that led to it. You ask the owner every question only the owner can answer. {checks} A message that begins with `[bare check] ` lists findings on the
 Spec: fix those the owner's words, a source you read or existing behaviour
 settles, and ask the owner the rest. One that begins with `[main session] ` is the main
 session's. Every other message is the owner's. Talk to the owner only about
 the topic, never about these commands or messages."""
+OWNER_CHECKS = """You do not aim to
+finish; the owner decides when the investigation ends.
+A bare check of the Spec starts only when the owner types `/barecheck {name}`,
+in this tab or the main session; run it then, and never otherwise."""
+# The yolo agent's own bare checks, in place of the owner's
+# (docs/specs/yolomode.md items 2 to 4).
+YOLO_CHECKS = """This is a yolo
+investigation: write {spec} from the main session's understanding, the
+repository and the records the failure left, and state the understanding's
+`## Goal` as the Spec's completion condition. Run
+`python3 {script} idle --name {name}` yourself, from this worktree, when you
+judge the Spec ready and again after you have fixed findings; it needs no
+`/barecheck {name}` from the owner. Stop when a bare check of the current Spec
+finds nothing; the owner then types `/adopt {name}`."""
 REPORT = """# investigation {name}
 
 - Spec: {spec}
@@ -396,10 +411,17 @@ def row_failures(root, row):
     return [{k: on_main[f][k] for k in ("id", "premise", "broke")} for f in named]
 
 
-def brief_text(name, spec, understanding, failures=()):
+def goal(understanding):
+    """The text of the understanding's `## Goal` section, stripped."""
+    section = re.search(r"(?ms)^## Goal[ \t]*\n(.*?)(?=^#{1,2} |\Z)", understanding)
+    return section[1].strip() if section else ""
+
+
+def brief_text(name, spec, understanding, failures=(), yolo=False):
     prohibitions = (PROHIBITIONS.replace("{spec}", spec)
                     .replace("{rules}", str(ROOT / "docs/specs/spec-writing.md")))
-    role = ROLE.replace("{name}", name).replace("{spec}", spec)
+    checks = YOLO_CHECKS.replace("{script}", str(Path(__file__).resolve())) if yolo else OWNER_CHECKS
+    role = ROLE.replace("{checks}", checks).replace("{name}", name).replace("{spec}", spec)
     started = ("\n\n# The failure records this work started from\n" + failures_text(failures).rstrip("\n")
                if failures else "")
     return ("# The main session's understanding\n\n" + understanding.rstrip("\n") + started
@@ -461,13 +483,20 @@ def herdr_call(script, argv, cwd):
 def start(args, root):
     if os.environ.get("HERDR_ENV") != "1":
         raise Refused("start must run inside a herdr pane (HERDR_ENV=1), as the harness/workers scripts do")
-    # NAME is the owner's own latest /investigate arguments (d-ah-20261020-133142).
-    name = herdr_name(component(check_owner_words(args.transcript, [])[-1].strip()))
+    # NAME is the first word of the owner's own latest /investigate arguments
+    # (d-ah-20261020-133142), and `yolo` after it makes the investigation yolo
+    # (docs/specs/yolomode.md item 1).
+    words = check_owner_words(args.transcript, [])[-1].split()
+    name = herdr_name(component(words[0] if words else ""))
+    yolo = words[1:2] == ["yolo"]
     directory = run_path(root, name)
     if directory.exists() or directory.is_symlink():
         raise Refused("investigation NAME already exists")
     # FILE is outside _dev/explore/NAME/, which does not exist yet.
     understanding = args.understanding.read_text(encoding="utf-8")
+    if yolo and not goal(understanding):
+        raise Refused("the understanding of a yolo investigation needs a nonempty `## Goal` section:"
+                      " the work's completion condition as an observable result")
     rows = records.current_rows(root)
     idea = next((row for row in rows if row.get("id") == args.idea_row and row.get("status") == "idea"), None)
     if idea is None:
@@ -490,7 +519,7 @@ def start(args, root):
     (directory / "herdr").mkdir(mode=0o700)
     ledger, report = directory / "herdr/ledger.json", directory / "report.md"
     status = {"state": "running", "spec": spec, "started_at": now(), "idea_row": args.idea_row,
-              "branch": branch, "worktree": str(worktree)}
+              "branch": branch, "worktree": str(worktree), **({"yolo": True} if yolo else {})}
     write_json(directory / "status.json", status)
     herdr = {"ledger": str(ledger), "report": str(report)}
     try:
@@ -504,7 +533,7 @@ def start(args, root):
         status["herdr"] = herdr
         write_json(directory / "status.json", status)
         brief = directory / "brief.md"
-        brief.write_text(brief_text(name, spec, understanding, failures), encoding="utf-8")
+        brief.write_text(brief_text(name, spec, understanding, failures, yolo), encoding="utf-8")
         herdr_call("deliver.py", ["--target", name, "--created-file", str(ledger),
                                   "--text-file", str(brief)], root)
     except Refused as exc:
@@ -597,18 +626,22 @@ def bare_check(directory, root, spec, commit, content, owner_words="", history=(
 
 
 def idle(args, root):
-    """The owner's /barecheck NAME: start the bare check of the current Spec
-    in the background."""
+    """The owner's /barecheck NAME, or a yolo investigation's agent: start the
+    bare check of the current Spec in the background."""
     directory = run_path(root, args.name)
     status = read_json(directory / "status.json")
-    # Each owner's /barecheck starts at most one check: an agent cannot type a
-    # human command, and one it finds already used starts nothing.
-    command = latest_command(args.transcript, "barecheck", args.name)
-    if command in status.get("barecheck_commands", []):
-        raise Refused(f"the newest /barecheck {args.name} in {args.transcript} was already run;"
-                      f" only the owner's next /barecheck {args.name} starts a check")
-    status["barecheck_commands"] = [*status.get("barecheck_commands", []), command]
-    write_json(directory / "status.json", status)
+    if not status.get("yolo"):
+        # Each owner's /barecheck starts at most one check: an agent cannot type a
+        # human command, and one it finds already used starts nothing.
+        if args.transcript is None:
+            raise Refused(f"idle of investigation {args.name} requires --transcript holding the"
+                          f" owner's /barecheck {args.name}")
+        command = latest_command(args.transcript, "barecheck", args.name)
+        if command in status.get("barecheck_commands", []):
+            raise Refused(f"the newest /barecheck {args.name} in {args.transcript} was already run;"
+                          f" only the owner's next /barecheck {args.name} starts a check")
+        status["barecheck_commands"] = [*status.get("barecheck_commands", []), command]
+        write_json(directory / "status.json", status)
     checked = status.get("bare") or {}
     content = current_spec(worktree_of(status), args.name)
     if (checked.get("state") == "completed"
@@ -665,8 +698,12 @@ def notify(directory, root, name, status, findings):
         # The Spec (in the investigation's worktree, item 2 of
         # docs/specs/branch-lanes.md) was edited while the check ran; say so rather than let a
         # file time stand for which version was read.
-        body += (f"\nThis check read an earlier version of {status['spec']}; it has changed since, "
-                 f"so `/adopt {name}` refuses until the owner's next `/barecheck {name}` completes.")
+        body += f"\nThis check read an earlier version of {status['spec']}; it has changed since, "
+        if status.get("yolo"):
+            body += (f"so `/adopt {name}` refuses until a check of the current Spec completes;"
+                     f" run `python3 {Path(__file__).resolve()} idle --name {name}` again yourself.")
+        else:
+            body += f"so `/adopt {name}` refuses until the owner's next `/barecheck {name}` completes."
     message = directory / "bare-message.md"
     message.write_text("[bare check] " + body + "\n", encoding="utf-8")
     env = {**os.environ, "HERDR_ENV": "1"}
@@ -823,7 +860,8 @@ def main(argv=None):
         p = subs.add_parser(mode, add_help=False)
         p.add_argument("--name", required=True)
         if mode == "idle":
-            p.add_argument("--transcript", type=Path, required=True)
+            # Required unless the investigation is yolo (docs/specs/yolomode.md item 3).
+            p.add_argument("--transcript", type=Path)
     args = parser.parse_args(argv)
     try:
         # The investigation's records live in the main checkout, which `idle`
