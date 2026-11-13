@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261114-014920",
+  "premise": "Restarting the Supervisor releases the files it holds open under `_dev/explore/` and relieves its load for a while (the main session's report to the owner before the restart).",
+  "source": "main session report, 2026-11-14 01:45 JST",
+  "broke": "After `launchctl kickstart -k` at 01:47:33 JST, within 75 seconds the new Supervisor process held 128 open files under `_dev/explore/` again (24 of them in llm-survey), ran at 96% CPU, and one of three `whoami` calls timed out at 4.6 s.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-14; actor=main-session-cc39361b; model=claude-opus-5-5; observed=2026-11-14; git=0a9400c45@wt-records-fblk; run=Supervisor restart 2026-11-14 01:47 JST"
+}
