@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261113-131147",
+  "premise": "The .agent-harness.json that setup_repo.py --landing-remote writes at a repository's root can be committed on a branch, as docs/specs/farm-any-repo.md's setup step 4 says.",
+  "source": "docs/specs/farm-any-repo.md, setup of TDF, MSprimary and lab_akatsuki_pipeline, steps 2 and 4; scripts/setup_repo.py --landing-remote.",
+  "broke": "In MSprimary, whose .gitignore ignores every top-level path (/*) and re-includes only listed ones, git add .agent-harness.json refused with \"The following paths are ignored by one of your .gitignore files\". TDF's .gitignore ignores it by the same /* rule.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-13, actor=main session, model=claude-opus-5-5; observed=2026-11-13; git=7b134171c@ah-fail2; run=session d27dca49"
+}

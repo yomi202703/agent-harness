@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261113-132710",
+  "premise": "Running security add-generic-password -s agent-harness-bitbucket -a EMAIL -w and pasting the Atlassian API token at its prompt stores the whole token, as the main session told the owner.",
+  "source": "the main session's instruction to the owner on 2026-11-13, for the Keychain item harness/farm/integrate.py bitbucket_credential reads.",
+  "broke": "The stored item held a 128-character value beginning ATATT, shorter than the pasted token, and every Bitbucket API call with it, GET /2.0/user included, answered HTTP 401.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-13, actor=main session, model=claude-opus-5-5; observed=2026-11-13; git=f9c3c5c1e@ah-fail2; run=session d27dca49"
+}
