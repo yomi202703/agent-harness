@@ -1796,7 +1796,13 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                                if not committed.returncode else None)
             linking = parent is not None and (parent not in existing["depends_on"]
                                               or parent != previous_parent)
-            if prepared != original or revised or linking or reopened or closing:
+            # The readmitted Spec's `## Replaces` is the row's `replaces` field.
+            replacing = existing.get("replaces") != replaces_field(replacement)
+            if replacing:
+                existing.pop("replaces", None)
+                if replacement:
+                    existing["replaces"] = replaces_field(replacement)
+            if prepared != original or revised or linking or reopened or closing or replacing:
                 # Section 2.6: the reason for the readmission is recorded.
                 note = (f"Linked as Next step of {parent} on readmission: " if linking
                         else "Readmitted: ") + " ".join(why.split())
@@ -1819,7 +1825,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                     for item in withdrawn:
                         written.append(write_input(root, records.INPUT_WITHDRAWALS, dict(
                             input=item["id"], closed_at=item["closed_at"], withdrawn=item["withdrawn"])))
-                    if linking or reopened:
+                    if linking or reopened or replacing:
                         paths += publish(root, before, rows)
                     # Committed on the branch this checkout names: the
                     # session's own, never main (local-main-pr-only item 7).
