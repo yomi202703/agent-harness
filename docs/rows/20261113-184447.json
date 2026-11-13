@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261113-184446",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "mergeしたので同じsessionに文章が送信されなかった原因を調査させるか。",
+  "owner_date": "2026-11-13"
+}
