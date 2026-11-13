@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261114-021726",
+  "premise": "Answering TDF question bdd42e47885dfde62edb, which lane 211145-2 waited on, resumes that lane's round with the answer delivered to its writer (the main session's report to the owner, 2026-11-14 02:0x JST).",
+  "source": "main session report, 2026-11-14",
+  "broke": "After the answer, lane 211145-2 ended `closed`, and the controller opened lane 211145-3 for row t-ah-20261021-211145, still `open` on TDF's main though the owner had said 「こいつ片付けて。まだやらないわ」 at 00:57. Its start escalated \"timed out\" (1910686df7caa702ae6f, 02:09) and its writer then asked the owner whether to stop or ask (c) (5b7cb1edaa30ec86ac49, 02:13).",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-14; actor=main-session-cc39361b; model=claude-opus-5-5; observed=2026-11-14; git=5b5451897@wt-records-fblk; run=TDF lane 211145-2 answer, 2026-11-14 02:0x JST"
+}
