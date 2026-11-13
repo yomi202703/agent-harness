@@ -1,0 +1,16 @@
+{
+  "id": "t-ah-20261114-043504",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "2026-11-14: a. Spec を消す部分を、別の lane に分ける。",
+  "owner_date": "2026-11-14",
+  "merged_from": [
+    "t-ah-20261114-041657"
+  ],
+  "failures": [
+    "f-ah-20261114-041905"
+  ]
+}
