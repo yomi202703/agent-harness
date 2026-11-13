@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261112-210958",
+  "premise": "Spec docs/specs/skill-to-harness.md, landed with PR #182 (lane 141238-1): moving herdr-ops out of skills/ and removing its skill leaves the machine's running sessions working.",
+  "source": "the old skills/herdr-ops/SKILL.md frontmatter, which registered PreToolUse hooks `python3 \"$HOME/.claude/skills/herdr-ops/scripts/deny_delegation.py\"` (Agent|Task|Workflow) and `.../deny_herdr_commands.py` (Bash); PR #182 deleted both scripts and the skill link",
+  "broke": "A Claude session in ~/Projects/TDF that had loaded the herdr-ops skill before the landing kept those skill hooks; after the landing python3 could not open the scripts, exited 2, and every Bash call of that session was blocked.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-12, actor=main session, model=claude-opus-5-5; observed=2026-11-12; git=213604014@wt-records-cc39361b; run=141238-1"
+}
