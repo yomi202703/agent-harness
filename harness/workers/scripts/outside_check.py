@@ -465,9 +465,9 @@ def opus_argv(binary):
     # disables instruction discovery while keeping normal authentication.
     # https://code.claude.com/docs/en/cli-reference (--safe-mode)
     # With settings off, the owner's effortLevel does not reach this call, so
-    # it names the same effort the lane's workers run at (owner, 2026-11-13).
+    # it names its effort: xhigh, above the lane's workers (owner, 2026-11-13).
     return [binary, "-p", "--safe-mode", "--output-format", "json", "--json-schema", json.dumps(SCHEMA, separators=(",", ":")),
-            "--model", "opus", "--effort", "high", "--tools", OPUS_TOOLS, "--allowedTools", *OPUS_ALLOWED,
+            "--model", "opus", "--effort", "xhigh", "--tools", OPUS_TOOLS, "--allowedTools", *OPUS_ALLOWED,
             "--disallowedTools", *OPUS_DISALLOWED, "--permission-mode", "dontAsk",
             "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands"]
 
