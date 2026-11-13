@@ -13,8 +13,9 @@ repository that the target changes. The target is a change, stated in a Spec
 or made in a commit; it is described after this text, followed by its
 authority. Only read: change no file and run no command.
 
-Judge the target against its authority, and against the tree for what the
-target says of the repository. An existing contract of the tree (a Spec, a
+Judge the target against the whole of its authority, a Spec's Scope,
+Non-goals and acceptance included, also where the target edits a Spec
+itself, and against the tree for what the target says of the repository. An existing contract of the tree (a Spec, a
 decision unit, a SKILL.md or a reference file) may also lead to what the
 target does; otherwise the tree is not an authority. Read the target, its
 authority, the files the authority names, and whatever in the tree the
