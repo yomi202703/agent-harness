@@ -1,0 +1,11 @@
+{
+  "lane": "202643-1",
+  "worktree": "~/harness/investigate-decisions-json",
+  "contract": "contracts/202643-1.toml",
+  "contract_sha256": "54ab4e4f72475bb062e93911b727b5aa592143aeebae34e4a4b14d5dc2a19507",
+  "base_commit": "536683bede94b3661e61480a92dcf0df1270424e",
+  "opened_at": "2026-11-13T18:02:14Z",
+  "row_id": "t-ah-20261112-202643",
+  "spec": "docs/specs/decisions-json.md",
+  "admitted": "09bc1a7bd5dfc0aa41dd179c40712da47b93bfa2"
+}
