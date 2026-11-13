@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261114-023659",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "2026-11-14: いやそれよりも先に、xlsx-jsfとdotfilesをそもそも必要なものなのかを考えるというのをやりたいかも。こいつらが邪魔になっている\n\n2026-11-14: 2はありだね。これskillでしょ？ あと3というか,agentharnessの中の適切な位置とかないのかな？",
+  "owner_date": "2026-11-14",
+  "merged_from": [
+    "t-ah-20261114-023626"
+  ]
+}
