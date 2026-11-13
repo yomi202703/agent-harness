@@ -1,0 +1,11 @@
+{
+  "lane": "152025-1",
+  "worktree": "~/harness/investigate-publication-accept",
+  "contract": "contracts/152025-1.toml",
+  "contract_sha256": "75fdd586e483ab0814b756739d147982cb713cc5d140ca556d2093c8674ac956",
+  "base_commit": "e82bce7663f0d20f135cbdacf296339d266278c9",
+  "opened_at": "2026-11-13T06:38:29Z",
+  "row_id": "t-ah-20261113-152025",
+  "spec": "docs/specs/publication-accept.md",
+  "admitted": "203fc4d0fabb3f60242aa59cdc2b87038b4bc034"
+}
