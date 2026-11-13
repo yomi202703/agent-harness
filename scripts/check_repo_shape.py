@@ -23,9 +23,11 @@ adds `docs/archive/TODO.v2.jsonl` and `docs/human-input.jsonl` to the named
 docs files.
 
 Specs, the settled designs, live under `docs/specs/` in every repository,
-not under `_dev/plan/`, which is no longer drawn or required; what a
-`_dev/plan/` already holds stays where it is (docs/specs/work-placement.md
-item 5).
+not under `_dev/plan/`, which is no longer drawn or required
+(docs/specs/work-placement.md item 5). `_dev/plan/` is retired: a tree whose
+working tree still has it is reported, and `setup_repo.py --root` moves what it
+holds to the same names under `_dev/archive/plan/`, so a citation of
+`_dev/plan/X` is read at `_dev/archive/plan/X` (docs/specs/plan-retire.md).
 
 Every entry the shape tree draws is required on disk, empty if there is
 nothing to put in it, gitignored entries included (d-ah-20261014-121625). That
@@ -75,6 +77,9 @@ ORIENTATION = ("README.md", "AGENTS.md")
 GOVERNANCE = ("docs/TODO.jsonl", "docs/rows", "docs/decisions")
 DEV = "_dev"
 FROZEN = "_dev/archive/"
+# Retired; setup_repo.py moves its entries under ARCHIVED_PLAN (docs/specs/plan-retire.md).
+PLAN = "_dev/plan"
+ARCHIVED_PLAN = "_dev/archive/plan"
 # `data/` first: the drawn shape names it, and the owner withdrew the 2026-07-10
 # `_data/` ruling (d-ah-20261003-090732). `_data/` is still accepted while TDF
 # and lab_akatsuki_pipeline move off it on their own queues.
@@ -479,6 +484,11 @@ def check_root(root: Path, client: bool = False) -> Result:
                     "this repository decided is in any history")
 
         violations.extend(explore_violations(root))
+
+        if (root / PLAN).is_dir():
+            violations.append(
+                f"{root}: {PLAN}/ is retired and still present; "
+                f"`setup_repo.py --root` moves it to {ARCHIVED_PLAN}/")
 
         # Client engagements only, and only when asked: a repository that
         # takes no material from a client needs no place to keep it, and

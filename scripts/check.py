@@ -75,16 +75,6 @@ def route_commands() -> list[list[str]]:
         # because this tree is one of the nine and passes, and a checker in no
         # route is a checker nobody runs.
         [sys.executable, "scripts/check_repo_shape.py"],
-        # Added 2026-10-02 (d-ah-20261002-003347 named the file; the measurement
-        # that shaped it is its own unit). A plan citing a companion by line was
-        # checked only by a session remembering to re-derive it, and the memory
-        # failed: a record claimed round 57 audited all twelve citations in the
-        # plan of the since-retired exsource skill, and n=7 of the n=8
-        # re-derivable ones named an unrelated paragraph. Three mechanisms for deciding whether a cited line
-        # still carries its claim were measured against those n=7 and all three
-        # failed, so what runs here decides existence, and the claim half is
-        # decided only where a citation carries its own anchor.
-        [sys.executable, "scripts/check_plan_citations.py"],
         # pytest, not unittest discover: discover ran only the TestCase classes,
         # so every pytest-style test under tests/ was on no route (2026-11-08).
         # One pytest per file, so the files run in parallel: one pytest over

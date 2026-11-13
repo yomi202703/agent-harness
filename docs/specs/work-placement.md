@@ -390,8 +390,8 @@
    entry, and `setup_repo.py --root` creates it there, keeping every
    existing file; an empty drawn directory is not tracked by git and is
    treated as every empty drawn directory is today. What
-   `_dev/plan/` already holds in any repository stays where it is, so the
-   decisions that cite it still resolve.
+   `_dev/plan/` already holds in any repository is moved by
+   `setup_repo.py` to `_dev/archive/plan/` (`docs/specs/plan-retire.md`).
 
 ### Non-goals
 
@@ -417,9 +417,6 @@
   run, and the `deleg/*` worktrees and branches they cut, even when their
   `task_id` is a row's id.
 - Holding Specs, failure records, TODO rows or `AGENTS.md` to the rule.
-- Moving or removing what `_dev/plan/` already holds, and changing the
-  tools that read it (`scripts/check_plan_citations.py`, the owned-path
-  exclusion of `_dev/plan/` in `scripts/todo_v3.py`).
 
 ## Owned paths
 

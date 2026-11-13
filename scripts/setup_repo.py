@@ -9,6 +9,9 @@ EVIDENCE.jsonl binds to HEAD, or Git's empty tree in an unborn repository.
 Git resolves that tree in every clone without an object or ref being written,
 and it grandfathers no tests. Empty directories stay on disk;
 setup does not add placeholder files or stage anything.
+Every entry of a retired `_dev/plan/` moves, with its whole subtree, to the
+same name under `_dev/archive/plan/`, and the emptied `_dev/plan/` is removed
+(docs/specs/plan-retire.md).
 A new AGENTS.md holds only its title line, and CLAUDE.md is created as a
 symlink to it in the same run; TEAM.md starts as the empty name and role
 table, and CONTRIBUTING.md holds the four team rules (docs/specs/team-repo.md).
@@ -37,7 +40,8 @@ from pathlib import Path
 import subprocess
 import sys
 
-from check_repo_shape import COMMON_IGNORE, REQUIRED, TEAM_HEADER, check_root, git
+from check_repo_shape import (ARCHIVED_PLAN, COMMON_IGNORE, PLAN, REQUIRED, TEAM_HEADER,
+                               check_root, git)
 from check_test_evidence import empty_tree
 
 
@@ -110,6 +114,24 @@ def setup(root: Path) -> None:
                 output.write(content)
             if entry == "AGENTS.md":
                 os.symlink("AGENTS.md", root / "CLAUDE.md")
+
+    retire_plan(root)
+
+
+def retire_plan(root: Path) -> None:
+    """Move each `_dev/plan/` entry to `_dev/archive/plan/` and drop the empty directory."""
+    plan = root / PLAN
+    if not plan.is_dir() or plan.is_symlink():
+        return
+    archive = root / ARCHIVED_PLAN
+    archive.mkdir(parents=True, exist_ok=True)
+    for entry in sorted(plan.iterdir()):
+        # An archived entry is frozen and never overwritten; one that would
+        # collide stays in `_dev/plan/`, which the shape check then reports.
+        if not os.path.lexists(archive / entry.name):
+            entry.rename(archive / entry.name)
+    if not any(plan.iterdir()):
+        plan.rmdir()
 
 
 def landing_setting(root: Path, remote: str) -> Path:
