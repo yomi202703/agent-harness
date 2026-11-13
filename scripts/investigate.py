@@ -82,6 +82,8 @@ REPORT = """# investigation {name}
 BARE_ATTEMPTS = 3
 CLAUDE_MODEL = "opus"
 CLAUDE_TIMEOUT = 1800
+# Settings are off in claude_result, so the bare check names its effort (owner, 2026-11-13).
+CLAUDE_EFFORT = "xhigh"
 BARE_BRIEF = """Read the Spec at {spec} and the repository. Look for exactly these four kinds:
 - contradiction: statements of the Spec that disagree with each other;
 - unworkable: places where the Spec, done as written, would not work, including
@@ -327,7 +329,7 @@ def claude_result(text, clone, schema, tools, allowed, session=("--no-session-pe
     `--session-id ID` to start a session and `--resume ID` to continue it."""
     result = subprocess.run([
         "claude", "-p", "--safe-mode", "--output-format", "json", "--json-schema", json.dumps(schema),
-        "--model", CLAUDE_MODEL, "--tools", tools, "--allowedTools", *allowed,
+        "--model", CLAUDE_MODEL, "--effort", CLAUDE_EFFORT, "--tools", tools, "--allowedTools", *allowed,
         "--permission-mode", "dontAsk", "--setting-sources", "", "--strict-mcp-config",
         "--disable-slash-commands", *session],
         input=text, cwd=clone, capture_output=True, text=True, timeout=CLAUDE_TIMEOUT)
