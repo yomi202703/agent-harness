@@ -12,8 +12,7 @@ owner's merge, as every other PR is.
   scripts/land_records.py [--root WORKTREE]
 
 Prints one JSON object: {"landed": true, "number": N, "url": ...} or
-{"landed": false, "reason": ...}. A repository with no configured remote main
-has nothing to land.
+{"landed": false, "reason": ...}.
 """
 from __future__ import annotations
 
@@ -58,9 +57,7 @@ def records_body(subjects: str) -> str:
 
 
 def land(root: Path) -> dict:
-    config = repo_policy.settings(root)
-    if not config or config.get("landing_mode") != "pr":
-        return dict(landed=False, reason="no configured remote main")
+    config = repo_policy.settings(root, required=True)
     url = git(root, "remote", "get-url", config["remote"])
     if not repo_policy.names_repository(config, url):
         return dict(landed=False, reason=f"{config['remote']} is not {config['repository']} on {config['service']}")

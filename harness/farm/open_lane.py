@@ -29,8 +29,8 @@ in the main checkout, where it stays uncommitted beside the contract the
 controller wrote there, and commits those two files at their repository paths
 on the lane branch in the new worktree ("farm: open LANE"), so the lane's PR
 carries them and the lane's base on main is unchanged by the open
-(docs/specs/local-main-pr-only.md item 4). In a repository configured by
-`.agent-harness.json` the main checkout keeps both under `_dev/farm/records/`,
+(docs/specs/local-main-pr-only.md item 4). The main checkout keeps both
+under `_dev/farm/records/`,
 which git ignores, and the contract is loaded, hashed and checked there
 (docs/specs/controller-no-main.md item 3). A commit that fails takes the
 record, the worktree and the branch back with it, so a refused open leaves
@@ -78,12 +78,6 @@ def _load(name: str):
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(("git", "-C", str(repo)) + args, capture_output=True,
                           text=True)
-
-
-def _lines(result: subprocess.CompletedProcess[str]) -> list[str]:
-    if result.returncode != 0:
-        return []
-    return [line for line in result.stdout.splitlines() if line.strip()]
 
 
 def lane_refs(repo: Path) -> list[str]:
@@ -226,9 +220,8 @@ def joined_main(repo: Path, head: str) -> str:
         sys.path.insert(0, str(scripts))
     import repo_policy
     import todo_v3
-    config = repo_policy.settings(repo)
-    mains = [f"refs/remotes/{config['remote']}/{config['main_branch']}"] if config else []
-    for main in [*mains, todo_v3.main_ref(repo)]:
+    config = repo_policy.settings(repo, required=True)
+    for main in [f"refs/remotes/{config['remote']}/{config['main_branch']}", todo_v3.main_ref(repo)]:
         joined = _git(repo, "merge-base", head, main)
         if joined.returncode == 0 and joined.stdout.strip():
             return joined.stdout.strip()
@@ -413,16 +406,6 @@ def main(argv: list[str] | None = None) -> int:
             print("open-lane: nothing was left: no open record, no worktree, "
                   "no branch", file=sys.stderr)
         return 1
-
-    # A repository that lands locally keeps its direct commits on main: the
-    # same files go on main too, and identical adds merge cleanly.
-    import todo_v3
-    try:
-        todo_v3.commit_local(registry_path, [contract_rel, registry_mod.records.repo_path(registry_path, record)],
-                             f"farm: open {args.lane}")
-    except todo_v3.V3Error as exc:
-        print(f"open-lane: open record {record.name} committed on lane/{args.lane} but not on "
-              f"main: {exc}", file=sys.stderr)
 
     print(f"open-lane: {args.lane} at {entry.worktree}")
     print(f"  contract {contract_rel} anchored at {digest[:12]}")

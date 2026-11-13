@@ -20,10 +20,10 @@ from pathlib import Path
 from typing import Any, Iterable
 
 try:
-    from mutation_guard import atomic_write_json, fingerprint
+    from mutation_guard import atomic_write_json, fingerprint, lexists
 except ModuleNotFoundError:  # Direct importlib loading in the unit-test harness.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from mutation_guard import atomic_write_json, fingerprint
+    from mutation_guard import atomic_write_json, fingerprint, lexists
 
 
 IGNORED_NAMES = {".DS_Store", "__pycache__", ".git"}
@@ -40,10 +40,6 @@ def expand_path(value: str, home: Path | None = None) -> Path:
     else:
         expanded = os.path.expanduser(expanded)
     return Path(expanded).resolve()
-
-
-def lexists(path: Path) -> bool:
-    return os.path.lexists(path)
 
 
 def within(path: Path, root: Path) -> bool:
@@ -128,14 +124,6 @@ def read_frontmatter(skill_file: Path) -> tuple[dict, list[str]]:
     if not isinstance(data, dict):
         return {}, ["frontmatter: not a YAML mapping"]
     return data, []
-
-
-def frontmatter_name(skill_file: Path) -> str | None:
-    return read_frontmatter(skill_file)[0].get('name')
-
-
-def frontmatter_keys(skill_file: Path) -> list[str]:
-    return list(read_frontmatter(skill_file)[0])
 
 
 MAX_SKILL_NAME_LENGTH = 64
@@ -252,8 +240,7 @@ class Manager:
             self.registry.get("protected_runtime_paths", ("_dev",))
         )
         self.state_root = state_root or expand_path(
-            os.environ.get("AGENT_HARNESS_STATE")
-            or os.environ.get("AGENT_SKILLS_STATE", "~/.local/state/agent-harness"),
+            os.environ.get("AGENT_HARNESS_STATE", "~/.local/state/agent-harness"),
             self.home,
         )
 
@@ -484,7 +471,6 @@ class Manager:
         names: Iterable[str] | None = None,
         *,
         replace: bool = False,
-        copy_mode: bool = False,
         retire_legacy: bool = False,
         dry_run: bool = False,
         group_id: str | None = None,
@@ -590,7 +576,7 @@ class Manager:
                                 f"({', '.join(runtime_only)}); move or remove them, then rerun {rerun}"
                             )
                     messages.append(
-                        f"{'COPY' if copy_mode else 'LINK'} {target_name}/{skill.name} -> {skill.source}"
+                        f"LINK {target_name}/{skill.name} -> {skill.source}"
                     )
                     if dry_run:
                         continue
@@ -610,12 +596,9 @@ class Manager:
                     atomic_write_json(txdir / "manifest.json", manifest)
                     if backup is not None:
                         shutil.move(str(dest), str(backup))
-                    if copy_mode:
-                        shutil.copytree(skill.source, dest, symlinks=True)
-                    else:
-                        temporary = root / f".{skill.name}.link-{uuid.uuid4().hex[:8]}"
-                        os.symlink(skill.source, temporary, target_is_directory=True)
-                        os.replace(temporary, dest)
+                    temporary = root / f".{skill.name}.link-{uuid.uuid4().hex[:8]}"
+                    os.symlink(skill.source, temporary, target_is_directory=True)
+                    os.replace(temporary, dest)
                     action["postimage"] = fingerprint(dest)
                     atomic_write_json(txdir / "manifest.json", manifest)
                 if retire_legacy and "codex_legacy" in self.inventory_roots:

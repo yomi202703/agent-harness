@@ -7,12 +7,11 @@
 #
 #   harness/farm/integrate.sh <lane> [--repo <path>] [--check-only]
 #
-# Exit codes are integrate.py's: 0 ready or landed, 1 refused, 3 stale-ready,
-# 4 another landing holds the lock, 5 the merge candidate failed (in --check-only,
-# only a conflict or failing earlier-row acceptance), 6 landed but
-# the lane's close (which a landing runs itself) did not finish.
-# 7 means landed but reconciliation is incomplete; rerun with the same owner input.
-# 8 (--check-only) means the configured remote's main could not be fetched: no verdict.
+# Exit codes are integrate.py's: 0 ready or finished, 1 refused, 4 another
+# landing holds the lock, 5 (--check-only) the lane conflicts with main,
+# 6 the PR is merged but the lane's finish did not complete, 8 (--check-only)
+# the configured remote's main could not be fetched: no verdict, 9 the lane's
+# PR is not merged yet.
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 exec python3 "$ROOT/harness/farm/integrate.py" "$@"

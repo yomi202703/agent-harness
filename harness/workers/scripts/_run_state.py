@@ -8,7 +8,6 @@ from __future__ import annotations
 from contextlib import contextmanager
 import copy
 import fcntl
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -136,10 +135,7 @@ def waiter_info(directory):
 
 
 def attempt(entry):
-    if entry.get("attempt_id"):
-        return entry["attempt_id"]
-    identity = {k: entry.get(k) for k in ("name", "pane_id", "tab_id", "created_at", "report")}
-    return "legacy-" + hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:16]
+    return entry["attempt_id"]
 
 
 def validate_identity(state, run_id):
@@ -168,8 +164,8 @@ def is_ledger(value):
 def admit_ledger(ledger_path, ledger, claim=False):
     """Under ledger.lock, refuse a different run before any worker allocation.
 
-    The owner record covers arbitrary future ledger filenames. Discover legacy
-    JSON ledgers and durable wait state without rewriting or recovering them.
+    The owner record covers arbitrary future ledger filenames. Discover named
+    ledgers and durable wait state without rewriting or recovering them.
     """
     directory = run_dir(ledger_path)
     run_id = ledger["run_id"] if ledger else None
@@ -188,33 +184,14 @@ def admit_ledger(ledger_path, ledger, claim=False):
                     raise ValueError("unsupported wait state version")
                 owners.append((state["run_id"], str(directory / name)))
     for path in directory.iterdir():
-        if not path.is_file() or path.name in {
-                "run-owner.json", "wait-state.json", "wait-journal.json",
-                "events.jsonl", "wait.lock", "state.lock", "ledger.lock"}:
+        # Known ledger names are authoritative, even when unreadable.
+        if not path.is_file() or not (path.name == "ledger.json" or path.name.endswith("-ledger.json")):
             continue
-        # Known ledger names are authoritative, even when unreadable. Other
-        # legacy names need a cheap header marker before full JSON parsing.
-        named_ledger = path.name == "ledger.json" or path.name.endswith(("-ledger.json", ".ledger"))
-        if not named_ledger:
-            try:
-                with path.open("rb") as fh:
-                    header = fh.read(4096)
-            except OSError:
-                continue  # Unrelated unreadable files do not veto admission.
-            if b'"run_id"' not in header or b'"created"' not in header:
-                continue
-        if named_ledger:
-            with admission_source(path):
-                value = read_json(path)
-                if not is_ledger(value):
-                    raise ValueError("expected ledger object with run_id and created list")
-        else:
-            try:
-                value = read_json(path)
-            except (OSError, ValueError):
-                continue  # Markers in briefs/reports are only a discovery hint.
-        if is_ledger(value):
-            owners.append((value["run_id"], str(path)))
+        with admission_source(path):
+            value = read_json(path)
+            if not is_ledger(value):
+                raise ValueError("expected ledger object with run_id and created list")
+        owners.append((value["run_id"], str(path)))
     for existing_id, source in owners:
         if existing_id != run_id:
             raise RunIdentityMismatch(

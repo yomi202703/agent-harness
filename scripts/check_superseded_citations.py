@@ -28,12 +28,12 @@ What is out of scope, and why each one is history rather than an oversight:
   The three entries below were added by d-ah-20261026-020535.
   - `docs/failures/` -- failure records are append-only like the ledger, and
     each one states a premise as it stood when it broke.
+  - `tests/DELETED.jsonl`, the record of removed tests: each line names the
+    decision its removal was made under.
   - The record files under `docs/human-input/` and `docs/lanes/`, and every
     state record under `docs/rows/` but the current one of a row whose status
     is not terminal: each is written once and never rewritten
-    (docs/specs/local-main-pr-only.md item 2). The Spec a terminal row names
-    is that row's history the way a closed lane's contract is; the Spec of an
-    open row stays live.
+    (docs/specs/local-main-pr-only.md item 2).
   - A Spec under `docs/specs/` whose SHA-256 a decision unit records: an
     admitted Spec is immutable (d-ah-20261008-171106; d-ah-20261009-015116
     replaced only its validator clauses), and naming a successor in it would
@@ -82,12 +82,15 @@ EXCLUDED_PREFIXES = (
     "docs/failures/",
     # One file per record, never rewritten (local-main-pr-only item 2): each
     # states what held when it was written, as a decision unit does. A row's
-    # state records are judged in terminal_rows instead.
+    # state records are judged in row_history instead.
     "docs/human-input/",
     "docs/lanes/",
 )
-# The shared files the records replaced, while a tree still holds them.
-EXCLUDED_FILES: tuple[str, ...] = ("docs/TODO.jsonl", "docs/TODO.done.jsonl", "docs/human-input.jsonl")
+# The shared files the records replaced, while a tree still holds them, and
+# the record of removed tests: each line states the decision a removal was
+# made under, as a decision unit does.
+EXCLUDED_FILES: tuple[str, ...] = ("docs/TODO.jsonl", "docs/TODO.done.jsonl", "docs/human-input.jsonl",
+                                   "tests/DELETED.jsonl")
 
 
 @dataclass(frozen=True)
@@ -167,23 +170,19 @@ def closed_lane_contracts(root: Path) -> set[str]:
     return closed
 
 
-def terminal_rows(root: Path) -> tuple[set[str], set[str]]:
-    """The Specs that terminal rows name, and the state records that are
-    history: every one but the current record of a row that is not terminal."""
+def row_history(root: Path) -> set[str]:
+    """The state records that are history: every one but the current record
+    of a row that is not terminal."""
     try:
         states = records.row_states(root)
     except records.RecordError as exc:
         raise RuntimeError(str(exc)) from exc
-    specs: set[str] = set()
     history: set[str] = set()
     for row_states in states.values():
-        current = row_states[-1][1]
-        terminal = current.get("status") in TERMINAL
-        if terminal and isinstance(current.get("spec"), str):
-            specs.add(current["spec"])
+        terminal = row_states[-1][1].get("status") in TERMINAL
         kept = row_states if terminal else row_states[:-1]
         history.update(f"{records.ROWS}/{identity}.json" for identity, _ in kept)
-    return specs, history
+    return history
 
 
 def pinned_digests(units_dir: Path) -> set[str]:
@@ -201,9 +200,7 @@ def check_tree(root: Path, relations_dir: Path) -> Result:
             f"no supersedes relation found in {relations_dir}; a check that "
             "can report nothing cannot report a pass",))
     violations: list[str] = []
-    closed_contracts = closed_lane_contracts(root)
-    closed_specs, row_history = terminal_rows(root)
-    history = closed_contracts | closed_specs | row_history
+    history = closed_lane_contracts(root) | row_history(root)
     pinned = pinned_digests(relations_dir.parent / "units")
     for relative in tracked_files(root):
         if not in_scope(relative) or relative in history:

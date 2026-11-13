@@ -17,7 +17,6 @@ The script places the headings; the session only edits the text under each
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import subprocess
 import sys
@@ -26,21 +25,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import repo_policy  # noqa: E402
+from land_records import _integrate, git  # noqa: E402
 
 HEADINGS = ("What", "Check", "Left out")
-
-
-def git(root: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True,
-                          check=True).stdout.strip()
-
-
-def _integrate():
-    spec = importlib.util.spec_from_file_location("integrate", HERE.parent / "harness/farm/integrate.py")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules.setdefault("integrate", module)
-    spec.loader.exec_module(module)
-    return sys.modules["integrate"]
 
 
 def branch_of(root: Path) -> str:

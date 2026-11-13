@@ -431,3 +431,19 @@ fail on.
   existing one).
 - No check counts duplicates. The brief's rule and the review of a lane
   keep them from accumulating.
+
+## Execution notes
+
+- 2026-11-14, lane 183545-1: implemented. `python3 scripts/check.py`
+  CHECK-SUMMARY 25/25, the same as before the change.
+- Every Spec under `docs/specs/` except this one is deleted; the only live
+  row is t-ah-20261112-183545. `records.carry` and `integrate.record_commit`
+  delete the Spec of a row that ends.
+- `## Replaces` moved into the row's state field `replaces: {row, words}`.
+- `tests/DELETED.jsonl` is excluded from `check_superseded_citations.py` as a
+  record, because its lines name deleted tests and the Specs they came from.
+- `skills/chatgpt-app/scripts/ask.py` skips an attempt record whose outcome
+  is not a current one; one `owner_resolved` record on this machine is left
+  unread.
+- `deliver.py --reviewer` adds the branch's new deadcode candidates. The two
+  scans take about 35 s for each delivery.

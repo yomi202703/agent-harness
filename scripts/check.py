@@ -22,8 +22,9 @@ def skill_test_suites() -> list[Path]:
     nothing ran: a list would need a second check that the list is complete,
     and a skill added tomorrow with a red suite is exactly what a gate is for.
     """
-    # A suite whose tests were all cut (d-ah-20261108-061439) keeps only its
-    # ledger; pytest exits 5 on a directory with nothing to collect.
+    # A suite whose tests were all cut (d-ah-20261108-061439; rerun by hand per
+    # d-ah-20261114-035220) keeps only its ledger; pytest exits 5 on a
+    # directory with nothing to collect.
     # harness/workers was the herdr-ops skill until 2026-11-12
     # (docs/specs/skill-to-harness.md); its suite stays on the route.
     return sorted(p for p in [*ROOT.glob("skills/*/scripts/tests"), ROOT / "harness/workers/scripts/tests"]

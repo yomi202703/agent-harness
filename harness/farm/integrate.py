@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""The one route by which lane work enters main.
+"""The one route by which lane work enters main: the lane's PR on the service
+`.agent-harness.json` configures (GitHub or Bitbucket).
 
 Five checks, in order, and every failing one is printed rather than the first:
 a report that stops at the first problem makes the caller run the gate once per
@@ -13,69 +14,36 @@ defect, which is how a gate becomes something people work around.
      object id
   f  every fix commit carries a test     the reproduction ships with the fix
 
-Passing all five makes a lane ready against the main it was cut from, and only
-that main. Before reporting ready or stale-ready, --check-only trial-merges
-current main. A conflict sends the lane back to its worker to merge main and
-resolve it.
-A lane whose head main already carries has nothing left to land: both modes
-say so and exit 0, as the plain merge this replaced did ("Already up to
-date"), rather than minting a token nothing will spend and landing an empty
-merge.
+Every judgement against main uses the configured remote's main as fetched for
+that judgement (docs/specs/main-sync.md); a failed fetch stops it, and nothing
+falls back to the local branch. --check-only also trial-merges the lane, or
+its record commit once pushed, with that main. A conflict sends the lane back
+to its worker to merge main and resolve it. A lane whose head main already
+carries has nothing left to land, and --check-only says so and exits 0.
 
-Landing never merges the lane tree on trust. Under an integration lock (one
-landing at a time) it builds the merge of current main and the lane head as a
-candidate commit, adds a temporary worktree for it (never the main one) with
---no-checkout, so no post-checkout hook runs, and writes the candidate's files
-there from the object database: every blob's bytes, mode and symlink target,
-with no checkout filter and no eol conversion. A tree entry it cannot write
-exactly, such as a submodule, refuses the candidate. It runs the contract's
-acceptance there, once, and writes a candidate receipt naming main, the lane
-head and the candidate tree. The checkout is compared with the candidate tree on raw
-bytes after it is written and after every acceptance entry, so acceptance
-itself cannot make a run count for files that will not land. The worktree is
-then removed, even when locked, and `git worktree list` must show it gone; a
-removal that cannot be shown is a failure. Only a green candidate lands, and
-main is then moved to that exact commit, so the tree that lands is the tree
-that passed. The lane's
-own commits are never rebased or rewritten.
-
-Threat model (d-ah-20261011-105135): landing trusts its own code, the local
-git executable and object database, and the account it runs as; an attacker
-who can already run code as that account, by planting a hook for example, is
-out of scope. The checks before and after each entry do not prove that
-acceptance never saw a transient change to a tracked file while it ran.
+Landing is the owner's merge of the lane's PR. The row's reconciliation and
+the lane's close record are already in that PR: `publish_ready` builds them,
+at each push, into a record commit whose only parent is the judged head
+(docs/specs/local-main-pr-only.md item 4); that commit also deletes the Spec
+of each row whose done or dropped state record it carries
+(docs/specs/code-audit.md). Run without --check-only, this script then
+finishes the lane: it fast-forwards local main to the remote's main and
+removes the lane's worktree and branch, committing nothing (item 6); when
+local main cannot fast-forward it stops (exit 6) and changes nothing. Given
+--outcome or --note, it instead rebuilds and pushes the record commit with
+that outcome.
 
 Exit codes:
-  0  ready (--check-only), or landed
-  1  refused by the five checks, or the landing could not be verified
-  3  stale-ready (--check-only): ready against an older main
+  0  ready (--check-only), or finished
+  1  refused by the five checks, or the lane could not be finished or its
+     outcome published
   4  another landing holds the integration lock
-  5  --check-only: the lane conflicts with main;
-     landing: the candidate conflicts, holds an entry landing cannot materialise, fails
-     acceptance, its checkout is not exactly the candidate tree, or that
-     checkout cannot be shown removed; main is unchanged
-  6  landed, but closing the lane (close_lane.py, which a landing runs
-     itself) did not finish
-  7  landed, but the controller's reconciliation was not recorded; rerun with
-     the same owner input before closing the lane, with another outcome if
-     the recorded one cannot hold
+  5  --check-only: the lane conflicts with main; main is unchanged
+  6  the PR is merged, but local main could not fast-forward or the lane's
+     removal did not finish
   8  --check-only: the configured remote's main could not be fetched or read;
      no verdict was reached and nothing changed
-  9  with a configured remote main: the lane's PR is not merged yet
-
-With a configured remote main, landing is the owner's merge of the lane's PR
-on the configured service (GitHub or Bitbucket). The row's reconciliation
-and the lane's close record are already in that PR: `publish_ready` builds them, at each push, into a record commit
-whose only parent is the judged head (docs/specs/local-main-pr-only.md item
-4). Run without --check-only, this script then finishes the lane: it
-fast-forwards local main to the remote's main and removes the lane's worktree and
-branch, committing nothing (item 6); when local main cannot fast-forward it
-stops (exit 6) and changes nothing.
-
-In a repository configured by `.agent-harness.json`, every judgement against
-main uses the configured remote's main as fetched for that judgement
-(docs/specs/main-sync.md); a failed fetch stops it, and nothing falls back to
-the local branch. Without that setting, main is the local checkout's HEAD.
+  9  the lane's PR is not merged yet
 """
 from __future__ import annotations
 
@@ -83,14 +51,12 @@ import argparse
 import contextlib
 import datetime
 import fcntl
-import hashlib
 import importlib.util
 import json
 import os
 import re
 import shlex
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
@@ -167,6 +133,12 @@ def lane_own_files(repo: Path, lane: str, entry) -> list[str]:
     return own
 
 
+def _blob(repo: Path, rev: str, path: str) -> str:
+    """The object id of `path` at `rev`, or "" when it holds none."""
+    return subprocess.run(("git", "-C", str(repo), "rev-parse", "--verify", "-q", f"{rev}:{path}"),
+                          capture_output=True, text=True).stdout.strip()
+
+
 def own_file_issues(repo: Path, entry, head: str, own: list[str]) -> tuple[list[str], list[str]]:
     """(files left out of (c) and (f), issues): the lane's own files when the
     open commit on the lane branch added them, each one that differs at head
@@ -178,11 +150,7 @@ def own_file_issues(repo: Path, entry, head: str, own: list[str]) -> tuple[list[
     opened = added[-1]
     issues = []
     for path in own:
-        then = subprocess.run(("git", "-C", str(repo), "rev-parse", "--verify", "-q", f"{opened}:{path}"),
-                              capture_output=True, text=True).stdout.strip()
-        now = subprocess.run(("git", "-C", str(repo), "rev-parse", "--verify", "-q", f"{head}:{path}"),
-                             capture_output=True, text=True).stdout.strip()
-        if then != now:
+        if _blob(repo, opened, path) != _blob(repo, head, path):
             issues.append(f"{path}: the lane's own file differs at {head[:12]} from what its open "
                           f"commit {opened[:12]} wrote")
     return own, issues
@@ -196,16 +164,10 @@ def admission_file_issues(repo: Path, entry, contract, head: str) -> tuple[list[
     admitted = getattr(entry, "admitted", "")
     if not admitted:
         return [], []
-    _records()
-    import todo_v3
-    files = [p for p in todo_v3.admission_files(repo, admitted) if p != contract.spec]
+    files = [p for p in _todo_v3().admission_files(repo, admitted) if p != contract.spec]
     issues = []
     for path in files:
-        then = subprocess.run(("git", "-C", str(repo), "rev-parse", "--verify", "-q", f"{admitted}:{path}"),
-                              capture_output=True, text=True).stdout.strip()
-        now = subprocess.run(("git", "-C", str(repo), "rev-parse", "--verify", "-q", f"{head}:{path}"),
-                             capture_output=True, text=True).stdout.strip()
-        if then != now:
+        if _blob(repo, admitted, path) != _blob(repo, head, path):
             issues.append(f"{path}: the admission's file differs at {head[:12]} from what its admission "
                           f"commit {admitted[:12]} wrote")
     return files, issues
@@ -219,12 +181,18 @@ def _records():
     return records
 
 
+def _todo_v3():
+    _records()
+    import todo_v3
+    return todo_v3
+
+
 def gather_issues(repo: Path, lane: str, main: str | None = None
                   ) -> tuple[list[str], str | None]:
     """Return (issues, head commit). Head is None when it could not be resolved.
 
-    `main` is the main commit the caller judges against; when it is omitted in
-    a configured repository, the remote's main is fetched here.
+    `main` is the main commit the caller judges against; when it is omitted,
+    the configured remote's main is fetched here.
     """
     contract_mod = _load("contract")
     registry_mod = _load("registry")
@@ -289,8 +257,7 @@ def gather_issues(repo: Path, lane: str, main: str | None = None
     # the anchored base.
     base = entry.base_commit
     if main is None:
-        config = repo_policy().settings(repo)
-        main = fetch_main(repo, config) if config else 'refs/heads/main'
+        main = fetch_main(repo, repo_policy().settings(repo, required=True))
     joined = subprocess.run(("git", "-C", str(repo), "merge-base", head, main),
                             capture_output=True, text=True)
     if joined.returncode == 0 and _is_ancestor(repo, base, joined.stdout.strip()):
@@ -324,7 +291,6 @@ def gather_issues(repo: Path, lane: str, main: str | None = None
 
 EXIT_READY = 0
 EXIT_REFUSED = 1
-EXIT_STALE = 3
 EXIT_BUSY = 4
 EXIT_CANDIDATE = 5
 EXIT_UNCLOSED = 6
@@ -352,15 +318,6 @@ def _is_ancestor(repo: Path, older: str, newer: str) -> bool:
 def is_landed(repo: Path, main: str, head: str) -> bool:
     """Does main already carry the lane head?"""
     return _is_ancestor(repo, head, main)
-
-
-def is_stale(repo: Path, main: str, head: str) -> bool:
-    """Is the lane's ready taken against a main older than `main`?
-
-    The lane tree is the tree that would land exactly when main is already in
-    the lane's history; otherwise the merge brings in commits the lane never ran.
-    """
-    return not _is_ancestor(repo, main, head)
 
 
 @contextlib.contextmanager
@@ -415,419 +372,11 @@ def build_candidate(repo: Path, lane: str, main: str, head: str
     return tree, commit
 
 
-def combine_refused(repo: Path, lane: str, detail: str, *, landing=False) -> int:
+def combine_refused(lane: str, detail: str) -> int:
     print(f"integrate: {lane} cannot combine with main: {detail}; main is unchanged. "
           "The lane's worker merges current main into the lane, resolves the "
           "conflict, then runs the usual checks before another landing request.", file=sys.stderr)
-    if landing:
-        _trigger_controller(repo)
     return EXIT_CANDIDATE
-
-
-# Git calls on the candidate checkout consult nothing git could have cached
-# about its files.
-_FRESH = ("-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false",
-          "-c", "core.splitIndex=false")
-
-MODE_FILE = "100644"
-MODE_EXEC = "100755"
-MODE_LINK = "120000"
-MODE_GITLINK = "160000"
-
-
-class Entry:
-    """One blob of the candidate tree: path, mode and object id."""
-    __slots__ = ("mode", "oid", "path")
-
-    def __init__(self, mode: str, oid: str, path: str):
-        self.mode, self.oid, self.path = mode, oid, path
-
-
-def tree_entries(repo: Path, tree: str) -> list[Entry]:
-    """Every non-tree entry of `tree`, recursively, from ls-tree."""
-    result = subprocess.run(("git", "-C", str(repo), "ls-tree", "-r", "-z",
-                             "--full-tree", tree), capture_output=True)
-    if result.returncode != 0:
-        raise SystemExit(f"integrate: git ls-tree {tree} failed in {repo}: "
-                         f"{result.stderr.decode(errors='replace').strip()}")
-    entries = []
-    for record in result.stdout.split(b"\0"):
-        if record:
-            meta, path = record.split(b"\t", 1)
-            mode, _, oid = meta.decode().split()
-            entries.append(Entry(mode, oid, os.fsdecode(path)))
-    return entries
-
-
-def unsupported_entries(entries: list[Entry]) -> list[str]:
-    """Why each entry the materialiser cannot reproduce exactly is refused."""
-    problems = []
-    for e in entries:
-        if e.mode == MODE_GITLINK:
-            problems.append(f"the candidate holds a submodule at {e.path}, "
-                            "which landing does not materialise")
-        elif e.mode not in (MODE_FILE, MODE_EXEC, MODE_LINK):
-            problems.append(f"the candidate holds {e.path} with mode {e.mode}, "
-                            "which landing does not materialise")
-        elif any(part in ("", ".", "..") or part.lower() == ".git"
-                 for part in e.path.split("/")):
-            problems.append(f"the candidate holds a path landing will not "
-                            f"write: {e.path!r}")
-    return problems
-
-
-def read_blobs(repo: Path, oids: list[str]):
-    """Yield the raw bytes of each blob in `oids`, in order: cat-file --batch,
-    which applies no filter and no eol conversion."""
-    proc = subprocess.Popen(("git", "-C", str(repo), "cat-file", "--batch"),
-                            stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-    assert proc.stdin and proc.stdout
-    try:
-        for oid in oids:
-            proc.stdin.write(oid.encode() + b"\n")
-            proc.stdin.flush()
-            header = proc.stdout.readline().split()
-            if len(header) != 3 or header[1] != b"blob":
-                raise SystemExit(f"integrate: cat-file {oid}: "
-                                 f"{b' '.join(header).decode(errors='replace')}")
-            size = int(header[2])
-            data = proc.stdout.read(size)
-            proc.stdout.read(1)
-            yield data
-    finally:
-        proc.stdin.close()
-        proc.stdout.close()
-        proc.wait()
-
-
-def materialise(repo: Path, tree_dir: Path, entries: list[Entry]) -> list[str]:
-    """Write every entry into `tree_dir` from the object database.
-
-    Regular and executable files get their blob bytes (created through the
-    umask, as git does); a symlink gets its blob as the target. No checkout
-    filter, eol conversion or hook is involved. A file is never written
-    through a symlink or over an existing path, so two entries that collide
-    on a case-insensitive filesystem are a problem rather than a silent
-    overwrite.
-    """
-    problems = []
-    for e, data in zip(entries, read_blobs(repo, [e.oid for e in entries])):
-        path = tree_dir / e.path
-        try:
-            parent = tree_dir
-            for part in e.path.split("/")[:-1]:
-                parent = parent / part
-                if parent.is_symlink():
-                    raise OSError(f"{parent.relative_to(tree_dir)} is a "
-                                  "symlink")
-                parent.mkdir(exist_ok=True)
-            if e.mode == MODE_LINK:
-                os.symlink(os.fsdecode(data), path)
-                continue
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL
-                         | os.O_NOFOLLOW,
-                         0o777 if e.mode == MODE_EXEC else 0o666)
-            with os.fdopen(fd, "wb") as fh:
-                fh.write(data)
-        except OSError as exc:
-            problems.append(f"{e.path} could not be written: {exc}")
-    return problems
-
-
-def _blob_id(algo: str, data: bytes) -> str:
-    h = hashlib.new(algo)
-    h.update(b"blob %d\0" % len(data))
-    h.update(data)
-    return h.hexdigest()
-
-
-def disk_paths(tree_dir: Path) -> dict[str, os.stat_result]:
-    """Every non-directory path under `tree_dir` (except its top-level .git
-    file) with its lstat; a symlink is listed, never followed."""
-    found = {}
-    for dirpath, dirnames, filenames in os.walk(tree_dir):
-        rel = Path(dirpath).relative_to(tree_dir)
-        for name in list(dirnames):
-            full = Path(dirpath) / name
-            if full.is_symlink():
-                dirnames.remove(name)
-                filenames.append(name)
-        for name in filenames:
-            if rel == Path(".") and name == ".git":
-                continue
-            key = (rel / name).as_posix()
-            found[key] = os.lstat(Path(dirpath) / name)
-    return found
-
-
-def checkout_problems(tree_dir: Path, commit: str, entries: list[Entry],
-                      algo: str, *, untracked: bool) -> list[str]:
-    """How the checkout at `tree_dir` differs from `commit`, whose tree
-    holds `entries`.
-
-    Compared on raw bytes with no filter: the path set, the file type, the
-    mode (executable or not), the content and the symlink target, each
-    against the candidate tree. HEAD and the checkout's own index are checked
-    too. With `untracked`, any path the tree does not hold, ignored or not, is
-    a difference as well: right after materialising there should be none.
-    """
-    def run(*args: str):
-        return subprocess.run(("git", "-C", str(tree_dir)) + _FRESH + args,
-                              capture_output=True, text=True)
-
-    problems: list[str] = []
-    head = run("rev-parse", "--verify", "HEAD")
-    if head.returncode != 0:
-        return [f"the checkout has no HEAD: {head.stderr.strip()}"]
-    if head.stdout.strip() != commit:
-        problems.append(f"the checkout's HEAD is {head.stdout.strip()[:12]}, "
-                        f"not the candidate {commit[:12]}")
-    staged = run("diff-index", "--cached", "--no-renames", "--name-status",
-                 commit)
-    if staged.returncode != 0:
-        problems.append(f"the checkout's index cannot be read: "
-                        f"{staged.stderr.strip()}")
-    else:
-        problems.extend(f"the checkout's index differs from the candidate: "
-                        f"{line}" for line in staged.stdout.splitlines())
-
-    on_disk = disk_paths(tree_dir)
-    for e in entries:
-        st = on_disk.pop(e.path, None)
-        where = f"the checkout's {e.path}"
-        if st is None:
-            problems.append(f"{where} is missing")
-            continue
-        if e.mode == MODE_LINK:
-            if not stat.S_ISLNK(st.st_mode):
-                problems.append(f"{where} is not a symlink")
-            elif _blob_id(algo, os.fsencode(os.readlink(tree_dir / e.path))
-                          ) != e.oid:
-                problems.append(f"{where} links somewhere other than the "
-                                "candidate's target")
-            continue
-        if not stat.S_ISREG(st.st_mode):
-            problems.append(f"{where} is not a regular file")
-            continue
-        mode = MODE_EXEC if st.st_mode & stat.S_IXUSR else MODE_FILE
-        if mode != e.mode:
-            problems.append(f"{where} has mode {mode}, not {e.mode}")
-        with open(tree_dir / e.path, "rb") as fh:
-            if _blob_id(algo, fh.read()) != e.oid:
-                problems.append(f"{where} differs from the candidate's bytes")
-    if untracked:
-        problems.extend(f"the checkout holds a file the candidate does not: "
-                        f"{path}" for path in sorted(on_disk))
-    return problems
-
-
-def _realpath(path: Path | str) -> str:
-    return os.path.realpath(path)
-
-
-def registered_worktrees(repo: Path) -> set[str] | None:
-    """The real paths `git worktree list --porcelain` names, or None when it
-    cannot be read."""
-    result = subprocess.run(("git", "-C", str(repo), "worktree", "list",
-                             "--porcelain", "-z"), capture_output=True)
-    if result.returncode != 0:
-        return None
-    return {_realpath(os.fsdecode(field[len(b"worktree "):]))
-            for field in result.stdout.split(b"\0")
-            if field.startswith(b"worktree ")}
-
-
-def _still_registered(repo: Path, path: str) -> bool | None:
-    paths = registered_worktrees(repo)
-    return None if paths is None else path in paths
-
-
-def _admin_dir(repo: Path, tree_dir: Path) -> Path | None:
-    """The checkout's own registration directory, read from its .git file,
-    and only when it sits where `git worktree add` puts one."""
-    dotgit = tree_dir / ".git"
-    if not dotgit.is_file() or dotgit.is_symlink():
-        return None
-    text = dotgit.read_text(encoding="utf-8", errors="replace").strip()
-    if not text.startswith("gitdir: "):
-        return None
-    admin = Path(_realpath(text[len("gitdir: "):]))
-    common = git(repo, "rev-parse", "--git-common-dir").strip()
-    worktrees = Path(_realpath(repo / common)) / "worktrees"
-    return admin if admin.parent == worktrees else None
-
-
-def remove_checkout(repo: Path, scratch: Path, tree_dir: Path) -> list[str]:
-    """Remove the one worktree this landing created and its scratch directory,
-    and show from `git worktree list --porcelain` that it is gone.
-
-    `worktree remove` with force given twice removes it even when locked, and
-    names only this path. If its registration is left anyway, that
-    registration's own directory is deleted; no global `worktree prune` runs,
-    so no other registration is touched. Every way this cannot be shown
-    complete is returned as a problem.
-    """
-    real = _realpath(tree_dir)
-    admin = _admin_dir(repo, tree_dir)
-    removed = subprocess.run(("git", "-C", str(repo), "worktree", "remove",
-                              "--force", "--force", str(tree_dir)),
-                             capture_output=True, text=True)
-    if admin is not None and _still_registered(repo, real) is not False:
-        shutil.rmtree(admin, ignore_errors=True)
-    shutil.rmtree(scratch, ignore_errors=True)
-    problems = []
-    if scratch.exists():
-        problems.append(f"cleanup: the scratch directory {scratch} could not "
-                        "be deleted")
-    registered = _still_registered(repo, real)
-    if registered is None:
-        problems.append(f"cleanup: `git worktree list` could not be read, so "
-                        f"the removal of {real} cannot be shown")
-    elif registered:
-        why = removed.stderr.strip() or f"remove exit {removed.returncode}"
-        problems.append(f"cleanup: the temporary worktree {real} is still "
-                        f"registered ({why})")
-    return problems
-
-
-def run_acceptance(repo: Path, commit: str, acceptance
-                   ) -> tuple[list[dict], list[str]]:
-    """Run every acceptance entry on `commit` in a temporary worktree.
-
-    The worktree is added with --no-checkout, so no post-checkout hook runs;
-    its files are materialised from the object database and its index is set
-    to the candidate tree. Returns the runs and every way the checkout was
-    not exactly the candidate: checked once it exists and again after each
-    entry, so a run is only reported on files that are the candidate's from
-    before it starts until after it ends. An acceptance command that rewrites
-    a tracked file is refused as well: what it went on to check, and what any
-    later entry checks, is not the tree that would land. On the first
-    difference no further entry runs. Removing the worktree is part of the
-    result: a removal that cannot be shown complete is a problem too.
-    """
-    scratch = Path(tempfile.mkdtemp(prefix="farm-candidate-"))
-    tree_dir = scratch / "candidate"
-    results: list[dict] = []
-    try:
-        problems = _accept(repo, commit, acceptance, tree_dir, results)
-    except BaseException:
-        for line in remove_checkout(repo, scratch, tree_dir):
-            print(f"integrate: {line}", file=sys.stderr)
-        raise
-    return results, problems + remove_checkout(repo, scratch, tree_dir)
-
-
-def ignored_shape_entries(tree_dir: Path) -> list[str]:
-    """Create the drawn shape entries git ignores, empty, as a lane worktree has them.
-
-    A fresh checkout holds no ignored entry, so check_repo_shape.py, which
-    requires them on disk (d-ah-20261014-121625), failed on every candidate
-    while it passed in the lane (f-ah-20261020-145435). Only ignored, absent
-    entries are made; nothing tracked is touched.
-    """
-    spec = importlib.util.spec_from_file_location("farm_repo_shape", HERE.parents[1] / "scripts/check_repo_shape.py")
-    shape = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = shape  # its dataclasses look themselves up there
-    spec.loader.exec_module(shape)
-    made = []
-    for entry in shape.REQUIRED:
-        relative = entry.rstrip("/")
-        path = tree_dir / relative
-        # A trailing slash lets a directory-only pattern such as `data/` match.
-        if path.exists() or path.is_symlink() or not shape.is_ignored(tree_dir, entry):
-            continue
-        if entry.endswith("/"):
-            path.mkdir(parents=True)
-        else:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.touch()
-        made.append(entry)
-    return made
-
-
-def _accept(repo: Path, commit: str, acceptance, tree_dir: Path,
-            results: list[dict]) -> list[str]:
-    tree = git(repo, "rev-parse", f"{commit}^{{tree}}").strip()
-    algo = git(repo, "rev-parse", "--show-object-format").strip()
-    entries = tree_entries(repo, tree)
-    problems = unsupported_entries(entries)
-    if problems:
-        return problems
-    added = subprocess.run(
-        ("git", "-C", str(repo), "worktree", "add", "--quiet", "--detach",
-         "--no-checkout", str(tree_dir), commit), capture_output=True, text=True)
-    if added.returncode != 0:
-        return [f"the candidate could not be checked out: "
-                f"{added.stderr.strip() or f'exit {added.returncode}'}"]
-    problems = materialise(repo, tree_dir, entries)
-    if problems:
-        return [f"materialising: {p}" for p in problems]
-    indexed = subprocess.run(("git", "-C", str(tree_dir)) + _FRESH
-                             + ("read-tree", tree), capture_output=True,
-                             text=True)
-    if indexed.returncode != 0:
-        return [f"the checkout's index could not be set to the candidate: "
-                f"{indexed.stderr.strip()}"]
-    problems = checkout_problems(tree_dir, commit, entries, algo,
-                                 untracked=True)
-    if problems:
-        return [f"after checkout: {p}" for p in problems]
-    ignored_shape_entries(tree_dir)
-    for entry in acceptance:
-        print(f"integrate: acceptance {entry.name} on the candidate: "
-              f"{' '.join(entry.command)}", flush=True)
-        started = _now()
-        try:
-            # A receipt from the lane must never replace execution on the
-            # materialised merge, including in a nested harness/verify/run.sh.
-            code = subprocess.run(entry.command, cwd=str(tree_dir), env={
-                **os.environ, "HARNESS_VERIFY_FORCE": str(tree_dir.resolve())}).returncode
-        except OSError as exc:
-            print(f"integrate: acceptance {entry.name} could not start: {exc}",
-                  file=sys.stderr)
-            code = 127
-        results.append({"name": entry.name, "argv": list(entry.command),
-                        "exit": code, "started_at": started,
-                        "finished_at": _now(), "cwd": str(tree_dir)})
-        print(f"integrate: acceptance {entry.name} exit {code}", flush=True)
-        problems = checkout_problems(tree_dir, commit, entries, algo,
-                                     untracked=False)
-        if problems:
-            return [f"after acceptance {entry.name}: {p}" for p in problems]
-    return []
-
-
-def candidate_receipt_path(repo: Path, lane: str) -> Path:
-    return repo / "_dev" / "farm" / "candidates" / f"{lane}.json"
-
-
-def report_stale(repo: Path, landed: str, main: str) -> None:
-    """Name every other open lane whose ready this landing has made stale.
-
-    Only a lane that is ready, by the same six checks, can be stale-ready: a
-    lane still failing them is not ready against any main, and a lane main
-    already carries has nothing to land.
-    """
-    registry_mod = _load("registry")
-    try:
-        entries = registry_mod.open_lanes(registry_mod.registry_path(repo))
-    except registry_mod.RegistryError:
-        return
-    for entry in entries:
-        if entry.lane == landed:
-            continue
-        worktree = registry_mod.worktree_path(entry)
-        result = subprocess.run(("git", "-C", str(worktree), "rev-parse", "HEAD"),
-                                capture_output=True, text=True)
-        if result.returncode != 0:
-            continue
-        head = result.stdout.strip()
-        if is_landed(repo, main, head) or not is_stale(repo, main, head):
-            continue
-        issues, _ = gather_issues(repo, entry.lane)
-        if not issues:
-            print(f"integrate: {entry.lane} is now stale-ready against "
-                  f"{main[:12]}; its landing will revalidate it")
 
 
 def refuse(lane: str, issues: list[str]) -> int:
@@ -844,225 +393,6 @@ def already_landed(lane: str, head: str, main: str) -> int:
     return EXIT_READY
 
 
-def farm_landed(repo: Path, lane: str, head: str) -> bool:
-    """Whether main carries this farm's own candidate for head, so a retry
-    after an interrupted close still closes; a plain merge has nothing to land."""
-    path = candidate_receipt_path(repo, lane)
-    try:
-        receipt = json.loads(path.read_text())
-    except (OSError, ValueError):
-        return False
-    return (receipt.get("lane_head") == head and isinstance(receipt.get("commit"), str)
-            and is_landed(repo, main_head(repo), receipt["commit"]))
-
-
-def finish_landing(repo, lane, head, args, commit=None):
-    before = main_head(repo)
-    os.environ[DEFER_ROW_MATERIAL] = "1"
-    try:
-        result = finish_landing_records(repo, lane, head, args, commit)
-    finally:
-        os.environ.pop(DEFER_ROW_MATERIAL, None)
-    if result != 7:
-        # The landed lane closes ordinarily first; then every row the
-        # reconciliation ended on main leaves with its material
-        # (docs/specs/work-placement.md item 3).
-        material = _load("row_material")
-        material.remove_rows(repo, material.ended_between(repo, before, main_head(repo)))
-    return result
-
-
-# While set, scripts/todo_v3.py `publish` leaves the removal of the rows it
-# ends to the landing, which closes its own lane before removing them.
-DEFER_ROW_MATERIAL = "AGENT_HARNESS_DEFER_ROW_MATERIAL"
-
-
-def finish_landing_records(repo, lane, head, args, commit=None):
-    registry = _load("registry")
-    entry = registry.find(registry.registry_path(repo), lane)
-    contract = _load("contract").load(_records().locate(repo, entry.contract))
-    spec = _load("spec")
-    if spec.enabled(repo):
-        try:
-            bound = spec.preflight(repo, contract, entry, head, args)
-            if bound is None:
-                if commit is None and not farm_landed(repo, lane, head):
-                    return already_landed(lane, head, main_head(repo))
-            else:
-                if commit is None:
-                    receipt = json.loads(candidate_receipt_path(repo, lane).read_text())
-                    if receipt["lane_head"] != head:
-                        raise ValueError("candidate receipt is for a different lane head")
-                    commit = receipt["commit"]
-                spec.finish(repo, contract, entry, commit, args)
-        except (ValueError, OSError, KeyError) as exc:
-            print(f"integrate: {lane} landed, but reconciliation is incomplete: {exc}; "
-                  "rerun integration with the same owner input; change --outcome and --note "
-                  "if the failure is the outcome's own (for example DONE's acceptance on main)", file=sys.stderr)
-            return 7
-    return close_landed(repo, lane)
-
-
-MAIN_MOVES = 3
-
-
-def land(repo: Path, lane: str, args=None) -> int:
-    with integration_lock(repo) as holder:
-        if holder is not None:
-            print(f"integrate: another landing holds the integration lock "
-                  f"({holder}); {lane} was not landed", file=sys.stderr)
-            return EXIT_BUSY
-        # Controller and queue commits do not take this lock, so main may move
-        # while the candidate's acceptance runs (f-ah-20261024-193840).
-        for _ in range(MAIN_MOVES):
-            result = land_once(repo, lane, args)
-            if result is not MAIN_MOVED:
-                return result
-            print(f"integrate: main moved while {lane}'s candidate was checked; "
-                  f"rebuilding it on the new main", flush=True)
-        return refuse(lane, [f"main moved {MAIN_MOVES} times during the landing"])
-
-
-MAIN_MOVED = object()
-
-
-def land_once(repo: Path, lane: str, args):
-    issues, head = gather_issues(repo, lane)
-    if issues:
-        return refuse(lane, issues)
-    assert head is not None
-    registry_mod = _load("registry")
-    entry = registry_mod.find(registry_mod.registry_path(repo), lane)
-    contract = _load("contract").load(_records().locate(repo, entry.contract))
-    try:
-        spec = _load("spec")
-        if args is not None and spec.binding(repo, contract, entry) is not None:
-            if args.outcome is None:
-                args.outcome = "DONE"
-            if args.note is None:
-                args.note = f"Landed {lane} at {head}"
-        spec.preflight(repo, contract, entry, head, args)
-    except (ValueError, OSError) as exc:
-        return refuse(lane, [f"(h) {exc}"])
-    main = main_head(repo)
-    if is_landed(repo, main, head):
-        if _load("spec").enabled(repo):
-            return finish_landing(repo, lane, head, args)
-        return already_landed(lane, head, main)
-    stale = is_stale(repo, main, head)
-    print(f"integrate: {lane} passes every check at {head[:12]}"
-          + (f"; ready against an older main, revalidating on {main[:12]}"
-             if stale else ""))
-
-    try:
-        built = build_candidate(repo, lane, main, head)
-    except ValueError as exc:
-        return refuse(lane, [str(exc)])
-    if isinstance(built, str):
-        return combine_refused(repo, lane, built, landing=True)
-    tree, commit = built
-    print(f"integrate: candidate {commit[:12]} (tree {tree[:12]}) = main "
-          f"{main[:12]} + {lane} {head[:12]}", flush=True)
-
-    registry_mod = _load("registry")
-    contract = _load("contract").load(_records().locate(
-        repo, registry_mod.find(registry_mod.registry_path(repo), lane).contract))
-    receipts_mod = _load("receipts")
-    acceptance = contract.acceptance
-    results, integrity = run_acceptance(repo, commit, acceptance)
-    path = candidate_receipt_path(repo, lane)
-    receipts_mod.write_candidate(path, receipts_mod.candidate_receipt(
-        lane, main, head, tree, commit, results, integrity))
-    if integrity:
-        print(f"integrate: candidate refused ── acceptance cannot be shown "
-              f"to have run on exactly the candidate tree {tree[:12]} in a "
-              f"checkout that is now gone:", file=sys.stderr)
-        for line in integrity:
-            print(f"  {line}", file=sys.stderr)
-        print(f"integrate: main is unchanged at {main[:12]}; receipt "
-              f"{path}", file=sys.stderr)
-        return EXIT_CANDIDATE
-    failed = [r["name"] for r in results if r["exit"] != 0]
-    if failed:
-        print(f"integrate: candidate refused ── acceptance failed on the "
-              f"merge of main and {lane}: {', '.join(failed)}; main is "
-              f"unchanged at {main[:12]}; receipt {path}", file=sys.stderr)
-        return EXIT_CANDIDATE
-
-    # Re-read what was written and compare it with what is about to land,
-    # so what lands is checked from the receipt and not from memory.
-    expected = [(a.name, a.command) for a in acceptance]
-    problems = receipts_mod.check_candidate(
-        path, expected, main_head(repo), head,
-        git(repo, "rev-parse", f"{commit}^{{tree}}").strip())
-    if problems:
-        if main_head(repo) != main:
-            return MAIN_MOVED
-        return refuse(lane, [f"(g) {p}" for p in problems])
-
-    # --ff-only onto the candidate commit: main becomes exactly the commit
-    # whose tree passed, and if main moved under us git refuses instead of
-    # merging something nobody ran.
-    # The lane's contract and open record, which open_lane.py left untracked
-    # in the main checkout and committed on the lane branch, come in with the
-    # candidate; the equal untracked copies give way to them.
-    problems, kept = clear_added_untracked(repo, main, commit)
-    if problems:
-        return refuse(lane, problems)
-    result = subprocess.run(
-        ("git", "-C", str(repo), "merge", "--ff-only", commit))
-    if result.returncode != 0:
-        restore_untracked(repo, kept)
-        return MAIN_MOVED if main_head(repo) != main else result.returncode
-    landed = git(repo, "rev-parse", "HEAD^{tree}").strip()
-    if landed != tree:
-        print(f"integrate: main's tree {landed[:12]} is not the candidate "
-              f"tree {tree[:12]} that passed", file=sys.stderr)
-        return EXIT_REFUSED
-    new_main = main_head(repo)
-    print(f"integrate: landed {lane} as {new_main[:12]} (tree {tree[:12]})")
-    finished = after_merge(repo, lane, head, args, new_main)
-    report_stale(repo, lane, main_head(repo))
-    return finished
-
-
-def after_merge(repo: Path, lane: str, head: str, args, new_main: str) -> int:
-    """Run the post-merge steps in a fresh process, from the merged files.
-
-    The merge may have changed the farm's own modules, already loaded here
-    (f-ah-20261020-145429). The caller keeps the integration lock.
-    """
-    sys.stdout.flush()
-    return subprocess.run([sys.executable, str(HERE / "integrate.py"), *finish_argv(repo, lane, args),
-                           "--finish-landed", f"{head}:{new_main}"]).returncode
-
-
-def finish_argv(repo: Path, lane: str, args) -> list[str]:
-    """The landing's own arguments, for its post-merge process."""
-    argv = [lane, "--repo", str(repo)]
-    for flag in ("outcome", "note"):
-        value = getattr(args, flag, None)
-        if value is not None:
-            argv += ["--" + flag.replace("_", "-"), value]
-    return argv
-
-
-def close_landed(repo: Path, lane: str) -> int:
-    """A landed lane is closed here, not by whoever remembers to (d-ah-20261013-205244)."""
-    target = git(repo, "symbolic-ref", "--quiet", "--short", "HEAD").strip()
-    argv = [sys.executable, str(HERE / "close_lane.py"), lane, "--repo", str(repo),
-            "--target", target]
-    sys.stdout.flush()
-    if subprocess.run(argv).returncode != 0:
-        print(f"integrate: {lane} landed, but closing it did not finish; after "
-              f"fixing the cause named above, run: {shlex.join(argv)}", file=sys.stderr)
-        return EXIT_UNCLOSED
-    return EXIT_READY
-
-
-# PR landing uses the same candidate materialisation and acceptance runner as
-# local integration. The service freezes only the head; post-merge verification is
-# what detects the remaining base race. Never report that race as safely landed.
 def repo_policy():
     scripts = str(HERE.parents[1] / 'scripts')
     if scripts not in sys.path:
@@ -1325,14 +655,6 @@ def _fetch_main(repo, config):
     return git(repo, 'rev-parse', f"refs/remotes/{config['remote']}/{config['main_branch']}").strip()
 
 
-def remote_main(repo, config):
-    output = git(repo, 'ls-remote', '--exit-code', config['remote'],
-                 'refs/heads/' + config['main_branch']).split()
-    if len(output) != 2:
-        raise ValueError('remote main could not be read')
-    return output[0]
-
-
 def pr_journal(repo, lane):
     if not re_lane(lane):
         raise ValueError('invalid lane name')
@@ -1344,10 +666,7 @@ def re_lane(lane):
 
 
 def save_pr_journal(path, data):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix('.tmp')
-    temporary.write_text(json.dumps(data, indent=2) + '\n')
-    os.replace(temporary, path)
+    _todo_v3().atomic_write(path, json.dumps(data, indent=2) + '\n')
 
 
 def clear_added_untracked(repo, current, target):
@@ -1503,11 +822,7 @@ def followed_base(repo):
 
 
 def record_followed(repo, commit):
-    path = Path(repo) / MAIN_FOLLOWED
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(commit + "\n", encoding="utf-8")
-    os.replace(temporary, path)
+    _todo_v3().atomic_write(Path(repo) / MAIN_FOLLOWED, commit + "\n")
 
 
 def committed_closed(repo, rev):
@@ -1537,9 +852,7 @@ def yolo_row(repo, lane):
 
 def _row_tree(repo, row_id):
     """The tree a lane's row is read from: todo_v3 `row_tree`."""
-    _records()
-    import todo_v3
-    return todo_v3.row_tree(Path(repo), row_id)
+    return _todo_v3().row_tree(Path(repo), row_id)
 
 
 def finish_merged(repo, lane, args):
@@ -1684,6 +997,24 @@ def lane_input_files(home, lane):
     return found
 
 
+def ended_specs(tree, overlaid):
+    """The Spec paths, present in `tree`, of the rows whose done or dropped
+    state record this record commit adds: the landed row, the next steps its
+    DONE finishes and the rows its reconciliation drops. A state record put
+    there from the remote's main (`overlaid`) is not this commit's."""
+    rows = _records().ROWS
+    found = []
+    for line in git(tree, "status", "--porcelain", "-z", "--untracked-files=all", "--", rows).split("\0"):
+        path = line[3:]
+        if not line.startswith("?? ") or path in overlaid:
+            continue
+        state = json.loads((tree / path).read_text(encoding="utf-8"))
+        spec = state.get("spec")
+        if state.get("status") in ("done", "dropped") and spec and (tree / spec).is_file() and spec not in found:
+            found.append(spec)
+    return found
+
+
 def record_commit(repo, lane, entry, contract, head, remote, outcome):
     """Build the lane's record commit, whose only parent is the judged head
     (local-main-pr-only item 4); returns its id.
@@ -1693,7 +1024,8 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
     changes. The records and Specs the remote's main added or modified, where the
     judged head left them as they were at its base, are put there for
     `preflight` to judge the outcome against, and left out of the commit
-    unless `finish` edits them there.
+    unless `finish` writes them there. The commit deletes the Spec of every
+    row whose done or dropped state record it carries (`ended_specs`).
     The repository's common check runs at the record commit, with those
     records and Specs of the remote's main beside it as the merge has them; when it fails,
     a ValueError names it and nothing is pushed.
@@ -1724,21 +1056,24 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
                 (tree / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(records.locate(home, path), tree / path)
         if spec.binding(tree, contract, entry) is not None:
-            spec.preflight(tree, contract, entry, head, outcome, judged=head)
+            spec.preflight(tree, contract, entry, head, outcome)
             spec.finish(tree, contract, entry, head, outcome, lane=lane)
+        removed = ended_specs(tree, set(overlay))
+        for path in removed:
+            (tree / path).unlink()
         registry.close(tree, lane, _now())
         # A path `finish` edited keeps its edit: that edit is the record
         # commit's tree (item 4); one it left as the remote's main has it goes back.
         kept_out = {}
         for path, (original, shown) in overlay.items():
-            if (tree / path).exists() and (tree / path).read_bytes() != shown:
+            if path in removed or (tree / path).exists() and (tree / path).read_bytes() != shown:
                 continue
             kept_out[path] = shown
             if original is None:
                 (tree / path).unlink(missing_ok=True)
             else:
                 (tree / path).write_bytes(original)
-        # Only records and Spec edits: acceptance run there leaves other files.
+        # Only records and Spec removals: acceptance run there leaves other files.
         git(tree, "add", "-A", "--", *[d for d in records.ALL_DIRS if (tree / d).exists()], "docs/specs")
         written = git(tree, "write-tree").strip()
         commit = git(repo, "commit-tree", written, "-p", head,
@@ -1753,9 +1088,7 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
             (tree / path).write_bytes(shown)
         # The tree's own check: its `.agent-harness-check`, else the common
         # check (docs/specs/farm-any-repo.md item 5).
-        _records()
-        import todo_v3
-        command = todo_v3.check_command(tree)
+        command = _todo_v3().check_command(tree)
         checked = subprocess.run(command, shell=True, cwd=tree, capture_output=True, text=True)
         if checked.returncode:
             tail = "\n".join((checked.stdout + checked.stderr).strip().splitlines()[-20:])
@@ -1816,7 +1149,7 @@ def _publish_ready(repo, lane, record):
         # so the conflict sends the lane back (item 4). `pr_head` stays the
         # lease of the last push.
         save_pr_journal(path, {**old, 'lane': lane, 'trial': dict(judged=head, commit=pr_head)})
-        combine_refused(repo, lane, combined)
+        combine_refused(lane, combined)
         return None
     body = pr_body(repo, lane, entry, contract, record, head, config)
     title = pr_title(lane, contract)
@@ -1871,40 +1204,31 @@ def main(argv: list[str] | None = None) -> int:
                         help="report and stop; do not merge")
     parser.add_argument("--outcome", choices=("DONE", "CONTINUE"))
     parser.add_argument("--note", help="controller's post-landing reconciliation evidence")
-    # Internal: land() runs the post-merge steps here, under its own lock.
-    parser.add_argument("--finish-landed", metavar="LANE_HEAD:COMMIT", help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
     repo = Path(args.repo).resolve()
-    if args.finish_landed:
-        head, commit = args.finish_landed.split(":", 1)
-        return finish_landing(repo, args.lane, head, args, commit)
 
     try:
-        policy = repo_policy()
-        config = policy.settings(repo)
+        config = repo_policy().settings(repo, required=True)
     except ValueError as exc:
         return refuse(args.lane, [str(exc)])
     if not args.check_only:
-        if config:
-            with integration_lock(repo) as holder:
-                if holder is not None:
-                    return EXIT_BUSY
-                given = any(getattr(args, f) is not None
-                            for f in ('outcome', 'note'))
-                result = (choose_outcome if given else finish_merged)(repo, args.lane, args)
-        else:
-            result = land(repo, args.lane, args)
+        with integration_lock(repo) as holder:
+            if holder is not None:
+                return EXIT_BUSY
+            given = any(getattr(args, f) is not None
+                        for f in ('outcome', 'note'))
+            result = (choose_outcome if given else finish_merged)(repo, args.lane, args)
         if result == EXIT_READY:
             _trigger_controller(repo)
         return result
 
     try:
         # Fetched once, before any verdict, and used for every judgement below.
-        main = fetch_main(repo, config) if config else main_head(repo)
+        main = fetch_main(repo, config)
     except FetchFailed as exc:
         print(f"{exc}; no verdict for {args.lane}", file=sys.stderr)
         return EXIT_FETCH
-    issues, head = gather_issues(repo, args.lane, main=main if config else None)
+    issues, head = gather_issues(repo, args.lane, main=main)
     if issues:
         return refuse(args.lane, issues)
     assert head is not None
@@ -1913,34 +1237,23 @@ def main(argv: list[str] | None = None) -> int:
     # The PR head is the lane's record commit on the judged head, so the
     # trial merge is of that commit once it is pushed (item 4).
     target = head
-    if config:
-        try:
-            journal = json.loads(pr_journal(repo, args.lane).read_text())
-        except (OSError, ValueError):
-            journal = {}
-        trial = journal.get('trial') or {}
-        if trial.get('judged') == head and trial.get('commit'):
-            # The record commit last built at this head did not combine.
-            target = trial['commit']
-        elif journal.get('judged') == head and journal.get('pr_head'):
-            target = journal['pr_head']
+    try:
+        journal = json.loads(pr_journal(repo, args.lane).read_text())
+    except (OSError, ValueError):
+        journal = {}
+    trial = journal.get('trial') or {}
+    if trial.get('judged') == head and trial.get('commit'):
+        # The record commit last built at this head did not combine.
+        target = trial['commit']
+    elif journal.get('judged') == head and journal.get('pr_head'):
+        target = journal['pr_head']
     try:
         built = build_candidate(repo, args.lane, main, target)
     except ValueError as exc:
         return refuse(args.lane, [str(exc)])
     if isinstance(built, str):
-        return combine_refused(repo, args.lane, built)
-    if config:
-        print(f'integrate: {args.lane} {head} passes candidate checks against current main {main}')
-        return EXIT_READY
-    if is_stale(repo, main, head):
-        base = subprocess.run(("git", "-C", str(repo), "merge-base", main, head),
-                              capture_output=True, text=True).stdout.strip()
-        print(f"integrate: {args.lane} is stale-ready at {head[:12]}: its "
-              f"lane joined main at {base[:12] or '?'}, and main is "
-              f"now {main[:12]}; landing will re-run acceptance on the merge")
-        return EXIT_STALE
-    print(f"integrate: {args.lane} passes every check at {head[:12]}")
+        return combine_refused(args.lane, built)
+    print(f'integrate: {args.lane} {head} passes candidate checks against current main {main}')
     return EXIT_READY
 
 
