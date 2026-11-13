@@ -48,7 +48,7 @@ Bring a repository into shape with `~/harness/agent-harness/scripts/setup_repo.p
 | --- | --- | --- | --- | --- |
 | always-loaded knowledge | root `AGENTS.md` | at every session start | when learning a fact from outside the tree | facts no command in the tree can reproduce (d-ah-20261001-214241) |
 | what is next | `docs/TODO.jsonl` | before choosing work and reporting completion | when deciding next work | one item per line with an observation showing completion |
-| why | `docs/decisions/units/` | before changing a settled rule, default or path | when reaching a decision | one append-only fixed-field record per decision, plus relations |
+| why | `docs/decisions/units/` | through `new_decision.py show <id>` before changing a settled rule, default or path | when reaching a decision | one append-only fixed-field record per decision, plus relations |
 | what went wrong | `docs/failures/failures.jsonl` here; markdown elsewhere | through `todo_v3.py failures` before a merge, and when a check goes red | when a relied-on premise is contradicted | premise, source, how it broke, decision it realised; never cause or fix. Six fields only; the owner and the main session gather failures to investigate into an idea row with `todo_v3.py merge --failure`. (d-ah-20261005-013713) |
 
 ## Failures

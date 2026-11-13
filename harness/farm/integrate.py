@@ -205,10 +205,35 @@ def admission_file_issues(repo: Path, entry, contract, head: str) -> tuple[list[
                               capture_output=True, text=True).stdout.strip()
         now = subprocess.run(("git", "-C", str(repo), "rev-parse", "--verify", "-q", f"{head}:{path}"),
                              capture_output=True, text=True).stdout.strip()
+        # A `.md` unit `migrate` turned into its `.json` file is unchanged
+        # (docs/specs/decisions-json.md item 3).
+        if then != now and not now and migrated_unit(repo, admitted, head, path):
+            continue
         if then != now:
             issues.append(f"{path}: the admission's file differs at {head[:12]} from what its admission "
                           f"commit {admitted[:12]} wrote")
     return files, issues
+
+
+def migrated_unit(repo: Path, admitted: str, head: str, path: str) -> bool:
+    """Whether `path`, a `.md` decision unit the admission commit added, is
+    held at `head` by the `.json` file of the same id that
+    `new_decision.py migrate` makes of it (docs/specs/decisions-json.md
+    item 3)."""
+    pure = Path(path)
+    if pure.suffix != ".md" or pure.parent.name != "units":
+        return False
+    def read(commit: str, name: str) -> str | None:
+        done = subprocess.run(("git", "-C", str(repo), "show", f"{commit}:{name}"),
+                              capture_output=True)
+        return done.stdout.decode("utf-8") if not done.returncode else None
+    then = read(admitted, path)
+    now = read(head, pure.with_suffix(".json").as_posix())
+    if then is None or now is None:
+        return False
+    _records()
+    import new_decision
+    return now == new_decision.markdown_to_json_text(then, pure.stem)
 
 
 def _records():

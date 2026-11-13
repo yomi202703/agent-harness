@@ -122,7 +122,7 @@ PreToolUse = "Agent|Task"
 # SessionStart) was registered here until 2026-09-30 and is removed, scripts
 # and all. Its marker reached sessions that had nothing to do with the work it
 # described, and it carried file paths and commands from one session into the
-# next unasked. See docs/decisions/units/d-ah-20260930-191617.md.
+# next unasked. See docs/decisions/units/d-ah-20260930-191617.json.
 
 # lavish-axi's Codex SessionStart hook was adopted here on 2026-08-02 and is
 # dropped on 2026-09-30: the binary was no longer installed, so every Codex

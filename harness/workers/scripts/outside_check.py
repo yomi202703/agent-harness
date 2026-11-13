@@ -123,6 +123,16 @@ def show(worktree, commit, path):
         return None
 
 
+def unit_path(worktree, commit, unit):
+    """A decision unit's path at commit: its `.json` record, or its `.md`
+    record in a tree from before the ledger held `.json` records
+    (docs/specs/decisions-json.md item 1)."""
+    path = f"docs/decisions/units/{unit}.json"
+    if show(worktree, commit, path) is None and show(worktree, commit, path[:-5] + ".md") is not None:
+        return path[:-5] + ".md"
+    return path
+
+
 def rows_at(worktree, commit, identity):
     """The row's latest state record at commit, as a one-item list, or []."""
     # A commit with no rows has no row to find, as a missing queue had none.
@@ -161,7 +171,7 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
     matches = rows_at(worktree, commit, row)
     # An idea row has spec null; its authority is then the decision unit.
     authority_path = (matches[0]["spec"] if len(matches) == 1 and matches[0].get("spec")
-                      else f"docs/decisions/units/{unit}.md")
+                      else unit_path(worktree, commit, unit))
     decision = show(worktree, commit, authority_path)
     if len(matches) != 1 or decision is None:
         raise Incomplete("the row or its implementation authority is not readable at the judged commit")
@@ -277,17 +287,17 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
         # and documents explicitly referenced by that authority. Full source files
         # and callers are collected only when the checker asks for them.
         documents = {}
-        unit_path = f"docs/decisions/units/{unit}.md" if unit else None
-        if unit_path and unit_path != authority_path:
+        unit_file = unit_path(worktree, commit, unit) if unit else None
+        if unit_file and unit_file != authority_path:
             # A Spec row ignores --unit; an unreadable unit is simply not sent
             # (a v2 row's unit is its authority, checked above).
-            body = show(worktree, commit, unit_path)
+            body = show(worktree, commit, unit_file)
             if body is not None:
-                documents[unit_path] = body
+                documents[unit_file] = body
         # A Spec may name its decisions by id rather than Markdown path. Load
         # those first so their amended documents are part of the first message.
         authority_text = "" if authority_path in omitted else decision
-        candidates = [f"docs/decisions/units/{identity}.md"
+        candidates = [unit_path(worktree, commit, identity)
                       for identity in re.findall(r"\bd-ah-\d{8}-[\w-]+", authority_text)]
         for path in candidates:
             if path != authority_path and path not in documents:

@@ -56,7 +56,7 @@ are exempt, and a terminal row is never checked for it, since the file it
 quoted may have moved on; a quotation an exempt row carries is not checked
 either, nor is one in a queue without the key. The repository root is the queue's directory, or
 its parent when that directory is `docs/`. The file must be the row's own unit
-(the units directory beside the queue, <decision>.md) or a path written in that
+(the units directory beside the queue, <decision>.json) or a path written in that
 unit's text, the design it lands with; it must exist and hold the text. The
 text matches verbatim once every run of whitespace is one space on both sides,
 so a passage wrapped across lines still matches; nothing else is normalised.
@@ -101,6 +101,9 @@ import sys
 from datetime import date, datetime
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_decision_records as decision_records  # noqa: E402
 
 
 KEYS = ("body", "p", "done")
@@ -318,23 +321,31 @@ def quote_problem(path: Path, row: dict) -> str | None:
     if not (isinstance(decision, str) and UNIT_ID_RE.fullmatch(decision)):
         return "key 'quote' needs the row's decision unit, which it quotes or which names the file"
     root = quote_root(path)
-    unit = path.parent / UNITS_DIR / f"{decision}.md"
+    units = path.parent / UNITS_DIR
+    unit = decision_records.unit_file(units, decision)
     unit_name = unit.relative_to(root).as_posix()
-    if name != unit_name:
-        try:
-            unit_text = unit.read_text(encoding="utf-8")
-        except (OSError, UnicodeError, ValueError):
+    # A row recorded before its ledger held `.json` records quotes the unit
+    # by its `.md` path; the unit is the same one (decisions-json item 1).
+    unit_names = {unit_name, unit.with_suffix(".md").relative_to(root).as_posix()}
+    unit_text = decision_records.unit_text(units, decision)
+    if name not in unit_names:
+        if unit_text is None:
             return f"key 'quote' file {name!r} is not {unit_name}, and that unit cannot be read"
         mention = re.compile(MENTION_BEFORE + re.escape(name) + MENTION_AFTER)
         if mention.search(unit_text) is None:
             return (f"key 'quote' file {name!r} is neither the row's unit {unit_name} "
                     "nor a path written in that unit's text")
-    try:
-        text = (root / name).read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return f"key 'quote' file {name!r} does not exist"
-    except (OSError, UnicodeError, ValueError) as error:
-        return f"key 'quote' file {name!r} cannot be read: {error}"
+    if name in unit_names:
+        if unit_text is None:
+            return f"key 'quote' file {name!r} does not exist"
+        text = unit_text
+    else:
+        try:
+            text = (root / name).read_text(encoding="utf-8")
+        except FileNotFoundError:
+            return f"key 'quote' file {name!r} does not exist"
+        except (OSError, UnicodeError, ValueError) as error:
+            return f"key 'quote' file {name!r} cannot be read: {error}"
     if collapse(quote["text"]) not in collapse(text):
         return f"key 'quote' text is not found verbatim in {name}"
     return None
@@ -387,7 +398,7 @@ def _check_policy_row(
         if not (isinstance(decision, str) and UNIT_ID_RE.fullmatch(decision)):
             issues.append(_line_issue(
                 path, line_number, "key 'decision' must be a decision unit id"))
-        elif not (units / f"{decision}.md").is_file():
+        elif not decision_records.unit_file(units, decision).is_file():
             issues.append(_line_issue(
                 path, line_number,
                 f"key 'decision' names {decision}, which is not a unit in "
@@ -534,7 +545,7 @@ def drop_reason_problem(reason: object, units: Path) -> str | None:
     cited = CITED_UNIT_RE.findall(reason)
     if not cited:
         return "a dropped row's 'reason' must name the decision unit (d-...) it is dropped under"
-    if not any((units / f"{unit}.md").is_file() for unit in cited):
+    if not any(decision_records.unit_file(units, unit).is_file() for unit in cited):
         return (f"a dropped row's 'reason' names {', '.join(cited)}, which is not "
                 f"a unit in {units}")
     return None

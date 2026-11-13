@@ -281,7 +281,11 @@ def assignment(args):
         return S.V3.worker_brief(Path(args.worktree), args.row)
     if row.get("decision") != args.unit:
         refuse("round_row", "row does not name the supplied unit")
-    if not (queue.parent / "decisions/units" / f"{args.unit}.md").is_file():
+    # The unit's `.json` record, or its `.md` one in a ledger holding no
+    # `.json` record (docs/specs/decisions-json.md item 1).
+    units = queue.parent / "decisions/units"
+    if not ((units / f"{args.unit}.json").is_file()
+            or (not any(units.glob("*.json")) and (units / f"{args.unit}.md").is_file())):
         refuse("round_unit", "row decision unit does not exist")
     return (f"Work TODO row {args.row}. Read it in {queue}.\n"
             f"Decision units live in {queue.parent / 'decisions/units'}; this row names {args.unit}.\n"

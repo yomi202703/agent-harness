@@ -49,6 +49,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import re
 import subprocess
 import sys
@@ -105,8 +106,21 @@ class Result:
 
 
 def supersessions(relations_dir: Path) -> dict[str, list[str]]:
-    """superseded id -> the ids that superseded it, in file order."""
+    """superseded id -> the ids that superseded it, in file order. A ledger
+    holding `.json` relations is read in that form (decisions-json item 1)."""
     out: dict[str, list[str]] = {}
+    paths = sorted(relations_dir.glob("r-*.json"))
+    for path in paths:
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
+            continue
+        if isinstance(record, dict) and record.get("type") == "supersedes":
+            subject, obj = record.get("subject"), record.get("object")
+            if isinstance(subject, str) and isinstance(obj, str) and subject and obj:
+                out.setdefault(obj, []).append(subject)
+    if paths:
+        return out
     for path in sorted(relations_dir.glob("r-*.md")):
         text = path.read_text(encoding="utf-8")
         kind = TYPE_RE.search(text)
@@ -188,7 +202,8 @@ def terminal_rows(root: Path) -> tuple[set[str], set[str]]:
 
 def pinned_digests(units_dir: Path) -> set[str]:
     """Every SHA-256 a decision unit records, such as an admitted Spec's."""
-    return {digest for path in units_dir.glob("*.md")
+    paths = sorted(units_dir.glob("*.json")) or sorted(units_dir.glob("*.md"))
+    return {digest for path in paths
             for digest in DIGEST_RE.findall(path.read_text(encoding="utf-8"))}
 
 
