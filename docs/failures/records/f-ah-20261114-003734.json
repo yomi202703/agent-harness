@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261114-003734",
+  "premise": "When a farm round reports a writer as WORKER_BLOCKED and escalates to the owner, the writer cannot go on without the owner.",
+  "source": "UNKNOWN",
+  "broke": "TDF lane 144035-1 round 1 raised WORKER_BLOCKED for target wK:p6 and escalated to the owner. Just before that, the writer's status line said it had paused until its page-dump runs finished. Its later status lines record that it resumed, ran acceptance, made commits c040b1b and 6aea3cf, and wrote report.md and report.md.ready.json at 23:54 local time on 2026-11-13.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-14; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-11-13; git=33e273e4c; run=TDF farm round 144035-1 round-1"
+}

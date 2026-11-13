@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261114-011123",
+  "premise": "Once TDF was registered again with every open row kept, the main session's controller pass would open no lane the owner had not asked for.",
+  "source": "the main session's own report to the owner on 2026-11-13, which named no row the pass would open",
+  "broke": "After the Supervisor restart on 2026-11-13, the controller pass this session started opened lane 211145-2 for row t-ah-20261021-211145, which the owner had not asked to run. Its writer put questions to the owner. On 2026-11-14 the owner said 「勝手にlaneが開かれて勝手に質問されて色々崩れたべ」, and the lane was abandoned and the row put on hold (Bitbucket PR #7).",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-14; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-11-13; git=10b0bd27e; run=TDF re-register and controller pass 2026-11-13"
+}
