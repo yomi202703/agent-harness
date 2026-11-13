@@ -1,0 +1,19 @@
+{
+  "id": "t-ah-20261113-184515",
+  "spec": "docs/specs/deliver-pane.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 6582e782ec985d655146ede632af3fd3c13a74b0 t-ah-20261113-184515 DONE: Landed lane 184515-1 at judged head 6582e782ec985d655146ede632af3fd3c13a74b0 (lane 184515-1)",
+  "owner_words": "2026-11-13: mergeしたので同じsessionに文章が送信されなかった原因を調査させるか。",
+  "owner_date": "2026-11-13",
+  "merged_from": [
+    "t-ah-20261113-184446"
+  ],
+  "failures": [
+    "f-ah-20261113-184003"
+  ],
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "note": "Reconciliation 6582e782ec985d655146ede632af3fd3c13a74b0 t-ah-20261113-184515 DONE: Landed lane 184515-1 at judged head 6582e782ec985d655146ede632af3fd3c13a74b0 (lane 184515-1)"
+}

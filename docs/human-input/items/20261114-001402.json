@@ -1,0 +1,15 @@
+{
+  "id": "bb33692586d2f6130be5",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261113-184515"
+  ],
+  "lane": "184515-1",
+  "decision": "timed out",
+  "evidence": {
+    "refusal": "timed out"
+  },
+  "created_at": "2026-11-14T00:14:02.008526+09:00",
+  "origin_writer": true
+}
