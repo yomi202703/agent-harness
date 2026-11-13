@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261114-032003",
+  "premise": "A lane worker may append Execution notes to its row's admitted Spec, and only Execution notes are implicitly owned, so such an edit passes the lane's acceptance.",
+  "source": "the farm start brief for lane 202643-1 (\"Workers may update Execution notes, not adopt new requirements\"; \"report results with concise Execution notes\")",
+  "broke": "After appending a `## Execution notes` section to docs/specs/decisions-json.md, `python3 scripts/check.py` failed `scripts/check_superseded_citations.py` with \"docs/specs/decisions-json.md:163: d-ah-20260730-018 was superseded by d-ah-20260730-037; name the successor here\": the Spec's SHA-256 no longer matched the digest its adoption unit pins, so it was judged as a live file, and its Now section, which a worker may not edit, cites the superseded unit.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-14; actor=lane 202643-1 worker; model=claude-opus-5-5; kind=lane; observed=2026-11-14; git=4a225a0cb@investigate-decisions-json; run=lane 202643-1 check.py 2026-11-14"
+}
