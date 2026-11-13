@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261113-125451",
+  "spec": "docs/specs/yolomode.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 941772c3706731e1b040f016d5d89518d32cdcbf t-ah-20261113-125451 DONE: Landed lane 125451-1 at judged head 941772c3706731e1b040f016d5d89518d32cdcbf (lane 125451-1)",
+  "owner_words": "あと、investigateのyoloも作りたいと思った。　これは今,あなたがbranchに介入して対応している業務をあなたがやらないでinvestigateのbareもまとめてやって、わからなければエスカレーションし,そしてadoptはせずに実行される感じです。",
+  "owner_date": "2026-11-13",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "note": "Reconciliation 941772c3706731e1b040f016d5d89518d32cdcbf t-ah-20261113-125451 DONE: Landed lane 125451-1 at judged head 941772c3706731e1b040f016d5d89518d32cdcbf (lane 125451-1)"
+}

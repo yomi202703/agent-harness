@@ -1,0 +1,11 @@
+{
+  "lane": "125451-1",
+  "worktree": "~/harness/investigate-yolomode",
+  "contract": "contracts/125451-1.toml",
+  "contract_sha256": "fa8750dc20eeb8f8ac27e4f4575cfdbd3bfbf0fae654e976a7a80dec7e4763cb",
+  "base_commit": "5214090959ce17cae8aec9db9fcd9ad3e882ef83",
+  "opened_at": "2026-11-13T08:19:45Z",
+  "row_id": "t-ah-20261113-125451",
+  "spec": "docs/specs/yolomode.md",
+  "admitted": "aebc285bd1955e04ae31c68b5902521cac288160"
+}

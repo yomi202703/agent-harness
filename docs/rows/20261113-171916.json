@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261113-125451",
+  "spec": "docs/specs/yolomode.md",
+  "status": "open",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "あと、investigateのyoloも作りたいと思った。　これは今,あなたがbranchに介入して対応している業務をあなたがやらないでinvestigateのbareもまとめてやって、わからなければエスカレーションし,そしてadoptはせずに実行される感じです。",
+  "owner_date": "2026-11-13",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude"
+}
