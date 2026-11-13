@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261113-155439",
+  "premise": "A lane's outside check is repeated by the other model family when it has no findings: bare Opus in odd loop rounds and a shell-less Codex in even ones (harness/workers/scripts/round.py docstring; docs/specs/lane-review.md \"Facts this Spec relies on\").",
+  "source": "harness/workers/scripts/round.py module docstring and outside_check.py client_for.",
+  "broke": "_dev/farm/codex-paused has existed since 2026-11-08 04:54, created when a Codex usage limit stopped lanes (answer to ESCALATION 5ddf4a2a93dbcee465b5, \"the next round runs on Claude\"), and was never removed. Every outside check since then, including the repeat, ran on Opus: in every lane round record from 2026-11-09 to 2026-11-12 under _dev/farm/rounds/ the outside_checks clients are all opus. On lane 160711-1-c1 round 1 the two Opus checks of the same commit and the same 92357-byte material returned 0 findings (57 s) and 1 finding (130 s).",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-13, actor=main session, model=claude-opus-5-5; observed=2026-11-13; git=55d764b01@wt-records-cc39361b; run=lane round records 2026-11-09..12"
+}
