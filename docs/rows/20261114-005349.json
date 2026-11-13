@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261113-183104",
+  "spec": "docs/specs/row-end.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 528e507e9893431e9fde62da3cf67a53487b75ad t-ah-20261113-183104 DONE: Landed lane 183104-1 at judged head 528e507e9893431e9fde62da3cf67a53487b75ad (lane 183104-1)",
+  "owner_words": "lane を閉じても、行が open のまま残ること\n  - git pull で main を進めても、後片付けが動かないこと\nを原因調査し解決したい.",
+  "owner_date": "2026-11-13",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "note": "Reconciliation 528e507e9893431e9fde62da3cf67a53487b75ad t-ah-20261113-183104 DONE: Landed lane 183104-1 at judged head 528e507e9893431e9fde62da3cf67a53487b75ad (lane 183104-1)"
+}

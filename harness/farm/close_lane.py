@@ -38,6 +38,11 @@ which is what nobody does when they are reading the registry (d-ah-20261001-2259
 
 What this refuses, and why each refusal is the point rather than caution:
 
+- In a repository configured by `.agent-harness.json`, a plain close,
+  --abandon or --keep-branch of a lane whose row is neither done nor dropped
+  in the main checkout. Such a row's work ends by its drop, which closes the
+  lane itself; a lane closed by hand left its row open for a new lane
+  (docs/specs/row-end.md item 1).
 - A lane already closed, except for --after-merge. A second close record would
   hide when the worktree stopped being live.
 - A worktree holding commits the target does not have. Removing it destroys
@@ -153,6 +158,30 @@ def recovery_command(repo: Path, registry: Path, lane: str,
 
 
 
+
+
+def unfinished_row(repo: Path, entry) -> str:
+    """Why a hand close of this lane is refused, or "" (docs/specs/row-end.md item 1).
+
+    In a repository configured by `.agent-harness.json`, a lane whose row is
+    neither done nor dropped in the main checkout is closed only by the end of
+    its row's work: the drop, which closes the row's open lane itself. A
+    repository without the setting lands locally and closes its landed lane
+    with a plain close, unchanged.
+    """
+    import records
+    import todo_v3
+    main = records.main_checkout(repo)
+    if not entry.row_id or not (main / records.POLICY_FILE).is_file():
+        return ""
+    states = records.row_states(main).get(entry.row_id)
+    status = states[-1][1].get("status") if states else None
+    if status in todo_v3.TERMINAL:
+        return ""
+    return (f"its row {entry.row_id} is {status or 'without a state record'} in {main}, "
+            f"and a lane of an unfinished row is not closed by hand. End the row's work "
+            f"on the owner's words instead; the drop closes this lane itself: "
+            f"{todo_v3.drop_command(main, entry.row_id)}")
 
 
 def has_receipts(worktree: Path) -> bool:
@@ -683,6 +712,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"close-lane: lane {args.lane!r} was already closed at "
               f"{entry.closed_at}", file=sys.stderr)
         return 2
+    # --readmit stands for --row-ended too (set above); --after-merge and
+    # both of these are the farm's routes, which hand the row on or follow its end.
+    if not (args.after_merge or args.readmit):
+        refusal = unfinished_row(repo, entry)
+        if refusal:
+            print(f"close-lane: refusing {args.lane}: {refusal}", file=sys.stderr)
+            return 2
 
     worktree = registry_mod.worktree_path(entry)
     branch = f"lane/{args.lane}"

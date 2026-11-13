@@ -1,0 +1,11 @@
+{
+  "lane": "183104-1",
+  "worktree": "~/harness/investigate-row-end",
+  "contract": "contracts/183104-1.toml",
+  "contract_sha256": "6df9a957091be08e991fa49dbf8d27ccbef42436e9ce7a2df1a27e2845340ccf",
+  "base_commit": "33e273e4cdc6d345e76b11c9a5c31514a5ae9782",
+  "opened_at": "2026-11-13T15:08:47Z",
+  "row_id": "t-ah-20261113-183104",
+  "spec": "docs/specs/row-end.md",
+  "admitted": "f0a994d5e549147bf63a46aa86a016d7023a4f75"
+}

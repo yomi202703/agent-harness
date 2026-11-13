@@ -16,8 +16,9 @@ temporary trees (listed in its `bare-clones.txt`) and its herdr-ops run.
 When a row's status becomes `done` or `dropped` and the main checkout holds
 that ending state record, the process that put it there removes all of it:
 `scripts/todo_v3.py` when it writes the record in the main checkout, and
-`harness/farm/integrate.py` `follow_remote` for every ending record a
-fast-forward of local main brings in. Before anything is removed, every
+`harness/farm/integrate.py` `follow_remote` for every ending record that
+reached local main since the commit it last brought local main to, by its own
+fast-forward or by any other (docs/specs/row-end.md item 3). Before anything is removed, every
 process still working for the row is stopped: the herdr workers of the
 lanes' runs and of the investigation (`cleanup.py --discard-unfinished`), the
 controller's driver of each lane (the holder of `<lane>.lock` other than this

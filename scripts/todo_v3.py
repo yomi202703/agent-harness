@@ -1733,8 +1733,26 @@ def after(root: Path, identity: str, dependency: str):
         return row
 
 
+def drop_command(main: Path, row: str) -> str:
+    """The drop that ends a row's work in the repository whose main checkout
+    is `main`, run by this agent-harness checkout (docs/specs/row-end.md item 2)."""
+    return shlex.join(["python3", str(INSTALL_ROOT / "scripts" / "todo_v3.py"), "drop",
+                       "--root", str(main), "--row", row]) + " --owner-words WORDS"
+
+
 def drop(root: Path, identity: str, owner_words: str):
-    """Drop one unfinished row on the owner's word by one new state record."""
+    """Drop one unfinished row on the owner's word by one new state record.
+
+    In a repository configured by `.agent-harness.json` the record is written
+    only in the main checkout, where the controller reads it and the row's
+    material, its open lane included, is removed at once
+    (docs/specs/row-end.md item 2); any other root is refused.
+    """
+    main = records.main_checkout(Path(root))
+    if Path(root).resolve() != main.resolve() and (Path(main) / records.POLICY_FILE).is_file():
+        raise V3Error(f"{root} is not the main checkout {main}; a drop is written there, "
+                      f"where the controller and the removal of the row's material see it: "
+                      f"{drop_command(main, identity)}")
     if not owner_words.strip():
         raise V3Error("dropping a row requires the owner's words")
     with queue_lock(root):
