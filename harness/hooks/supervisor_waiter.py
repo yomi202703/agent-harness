@@ -11,6 +11,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 def wait(directory, key):
     from harness.supervisor.supervisor import addressed_path, private_directory, take_waiter_lock
+    # The runtime starts this hook as its own child. Once that session is
+    # gone the waiter is reparented and nothing can take its notice, so it
+    # ends instead of holding its directory open for weeks.
+    parent = os.getppid()
     path = addressed_path(directory, key, '.notice')
     private_directory(path.parent)
     with addressed_path(directory, key, '.lock').open('a') as lock:
@@ -25,6 +29,8 @@ def wait(directory, key):
                 print(text, file=sys.stderr, flush=True)
                 return 2
             except FileNotFoundError:
+                if os.getppid() != parent:
+                    return 0
                 time.sleep(.1)
 
 
