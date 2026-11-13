@@ -1,0 +1,11 @@
+{
+  "lane": "173120-1",
+  "worktree": "~/harness/investigate-check-skill2",
+  "contract": "contracts/173120-1.toml",
+  "contract_sha256": "c43436c057cadedd0d3c5d726480e2bd96a855c7bcbf6070dcd7b7b929a61c47",
+  "base_commit": "86ef638e1338e02083d3d1475f9a3d373c04cda3",
+  "opened_at": "2026-11-13T10:13:24Z",
+  "row_id": "t-ah-20261113-173120",
+  "spec": "docs/specs/check-skill2.md",
+  "admitted": "c2a6980246b104fe03e68a0c8d0cd62ec278a89a"
+}
