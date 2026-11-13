@@ -28,7 +28,7 @@ TEST_FILE_PATTERNS = ("test_*.py", "*_test.py")
 GROUNDS = ("finding", "contract")
 STATUSES = ("VERIFIED", "UNVERIFIED")
 # Its presence marks this repository's adopted reset; elsewhere the original check holds.
-RESET_SPEC = "_dev/plan/evidence-driven-review-spec.md"
+RESET_SPEC = "_dev/archive/plan/evidence-driven-review-spec.md"
 
 
 @dataclass(frozen=True)
