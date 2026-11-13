@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261114-043232",
+  "premise": "Merging idea rows with `todo_v3.py merge` only gathers their words and failures into a new idea row; the main session merged idea row t-ah-20261114-034058 on the owner's 「全部やって」 without checking what depended on it.",
+  "source": "The main session's merge proposal to the owner on 2026-11-14 and `scripts/todo_v3.py merge`.",
+  "broke": "The merge (PR #238, into t-ah-20261114-042908) ended t-ah-20261114-034058, and the removal of an ended row's material removed the running investigation discard-words started from it: its worktree, branch `investigate/discard-words` and the agent's tab w1:t2B. Its last snapshot survived only as the dangling commit de99ac647; `_dev/explore/discard-words` was kept because the Supervisor (pid 56727) held it open. The owner saw the session vanish.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-14; actor=main-session-cc39361b; model=claude-opus-5-5; observed=2026-11-14; git=06a5cfb44@wt-records-tmo; run=PR #238 and controller leftover record for t-ah-20261114-034058"
+}
