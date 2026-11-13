@@ -351,6 +351,24 @@ def test_collaborator_push_drops_identities_the_remote_already_holds(repo):
     P.publication_scan(repo, ['HEAD'])
 
 
+def test_phase0_scan_leaves_out_history_the_remote_already_holds(repo):
+    # Spec publication-accept item 1-3: before confirmation too, history and
+    # identities the configured remote's refs hold are not published again;
+    # a finding the remote does not hold still fails.
+    git(repo, 'config', 'user.email', 'author.person.real@gmail.com')  # leak-ok
+    stage(repo, 'a.txt', 'plain content\n')
+    held = commit(repo)
+    git(repo, 'config', 'user.email', 'policy@example.invalid')
+    stage(repo, 'a.txt', None)
+    commit(repo)
+    git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+    assert not P.confirmed(repo)
+    P.publication_scan(repo, ['HEAD'])
+    git(repo, 'update-ref', 'refs/remotes/origin/main', held + '~1')
+    with pytest.raises(P.PolicyError, match='leak scan'):
+        P.publication_scan(repo, ['HEAD'])
+
+
 @pytest.mark.parametrize('hook_set', ['git-hooks', 'git-hooks-global'])
 def test_hooks_let_git_create_a_repository(tmp_path, hook_set):
     # git init and clone write their first ref before the repository exists;
