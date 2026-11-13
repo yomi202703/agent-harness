@@ -1,0 +1,11 @@
+{
+  "lane": "184515-1",
+  "worktree": "~/harness/investigate-deliver-pane",
+  "contract": "contracts/184515-1.toml",
+  "contract_sha256": "97e21625b8c328ca5384f3a686cec75d582ce6b4825b3e3520361843063053c9",
+  "base_commit": "33e273e4cdc6d345e76b11c9a5c31514a5ae9782",
+  "opened_at": "2026-11-13T15:17:59Z",
+  "row_id": "t-ah-20261113-184515",
+  "spec": "docs/specs/deliver-pane.md",
+  "admitted": "e861327b2393d8c1beca26c7aa6962fba40c12be"
+}
