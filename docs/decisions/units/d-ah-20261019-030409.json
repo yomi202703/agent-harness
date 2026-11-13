@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261019-030409",
+  "question": "When a worker needs a file outside its lane's Owned paths, are paths added to the open lane, or is the hand-off fixed before the lane opens?",
+  "choice": "Owned paths are given in full when the lane opens; no path is added to an open lane. A lane that still needs an outside file stops and escalates (d-ah-20261019-012754), and the hand-off is corrected before a new lane opens. The adding of paths to an open lane in docs/specs/todo-v3.md section 5.4 is not built.",
+  "rejected": [
+    "a tool that updates the Spec and the anchored Lane contract of an open lane (todo-v3.md 5.4) - the owner judged that needing it means the paths were not given properly at the start"
+  ],
+  "unknown-then": "How often the mechanical derivation still misses a file; whether reopening lanes costs more than an in-lane addition would have.",
+  "retrigger": "Lanes are reopened for missing paths often enough to matter after the mechanical derivation lands.",
+  "confirmation": "UNKNOWN - the decision is that something is not built; no command can show an absence of a future tool beyond grepping, and the derivation it relies on does not exist yet.",
+  "provenance": "date=2026-10-19; actor=owner; model=claude-opus-5-5; basis=guard-removal-1 reopened as guard-removal-2 on 2026-10-19 because its anchored contract could not take scripts/new_todo.py; kind=owned-paths; note=owner words 「2そもそも最初に満足に与えていないのが間違いに見える.」"
+}

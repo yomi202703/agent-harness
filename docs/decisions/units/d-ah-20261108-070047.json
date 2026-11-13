@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261108-070047",
+  "question": "What does the global Authority section say, and which of the separately recorded owner-only rules does it keep?",
+  "choice": "One sentence. The owner decides landing on main (merge, farm integrate, fast-forward, pushing main) and irreversible acts: deleting data, branches or refs, force-pushing, killing processes, abandoning a lane with `close_lane --abandon`, and non-refundable spending. The session decides and reports everything else. The separately recorded owner-only rules are folded in: those that are irreversible are named in that sentence, and the rest (settings, env and hook edits, starting or stopping the controller, `--no-verify`, the Codex folder-trust prompt, plan changes) are the session's to decide and report. The left_behind sentence and the reviewer-label sentence go, because `round.py` and `review_summary.py` hold left_behind, and a Spec bounds a lane's scope. Publishing outside this machine is no longer named: work branches are the session's (d-ah-20261107-221630) and pushing main is landing. Spec changes stay the owner's through `/investigate`, held by `spec_guard.py`.",
+  "rejected": [
+    "keep \"Specific owner-only rules remain in force until superseded by a decision unit\" - the owner chose 「中身を合わせる」 over 「残す」",
+    "drop that sentence with no fold - the owner chose 「中身を合わせる」 over 「消す」, so irreversible ones stay named"
+  ],
+  "unknown-then": "Whether a rule the session now decides (a hook or settings edit, `--no-verify`) will be used in a way the owner would have refused.",
+  "retrigger": "The session takes a newly allowed act the owner then says should have been asked, or a new irreversible act appears that the sentence does not name.",
+  "confirmation": "`grep -c \"Specific owner-only rules\" harness/global/CLAUDE.md` prints 0",
+  "provenance": "date=2026-11-08; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-08 「Authority 規則の削減を対応しましょう.」 and the answer 「中身を合わせる」; kind=authority"
+}

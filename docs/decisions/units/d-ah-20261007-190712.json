@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261007-190712",
+  "question": "How should shared skill state cover Claude projects not previously visited by the harness?",
+  "choice": "Enroll projects through scripts/claude_skill_guard.py at SessionStart, retain ownership history after retirement, and include enrolled projects in later install/audit. Reject drift at prompt, direct skill expansion, Skill tool and ConfigChange boundaries. Startup repair blocks the cached session until restart; normal hook-enabled local Claude sessions are the supported integration.",
+  "rejected": [
+    "Limit repairs to current cwd or list unchecked files - the owner approved expanding both repeated findings to their full affected scope."
+  ],
+  "unknown-then": "Claude 2.1.292 was observed to cache native switches before SessionStart; reloadSkills alone does not refresh those switches. Explicit hook-disabling modes bypass this integration.",
+  "retrigger": "A new project can execute with divergent managed skill state, or a listed policy source can bypass its declared route contract.",
+  "confirmation": "`python3 -m unittest tests.test_claude_skill_guard tests.test_skill_policy_boundary tests.test_skill_lifecycle` verifies first-use enforcement and negative boundary fixtures.",
+  "provenance": "date=2026-10-07; actor=owner; model=GPT-6; basis=owner answer 2件とも対象を広げて修正を続行 to ChatGPT round 7 repeat escalation; kind=scope; n=2 escalated items"
+}

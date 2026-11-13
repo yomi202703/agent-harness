@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260810-004",
+  "subject": "d-ah-20260810-006",
+  "type": "constrained-by",
+  "object": "d-ah-20260810-005",
+  "provenance": "date=2026-08-10; actor=main loop (Claude); basis=d-ah-20260810-005 chose the LF-only split and wrote into §2.2 that a bare CR therefore stays inside match text. That sentence is the requirement d-ah-20260810-006 has to satisfy: it was false at the time it was written, because the capture rewrote CR before the split ran, and the capture contract exists to make it true; kind=mixed"
+}

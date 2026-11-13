@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261005-182254",
+  "question": "How should the agentlog-review report list repeat_call and retry_loop candidates so that one loop cannot fill a list?",
+  "choice": "the report and the database view grouped_calls group them by category, context, tool and canonical input into one row with a count and first and last locators, ranked by count; every fleet top list takes at most REPORT_SESSION_CAP rows (three) from one session before the top N; per-occurrence findings stay in findings.jsonl and the findings table; the fleet offered-versus-used table is capped to the top N with the full view in the database",
+  "rejected": [
+    "one row per occurrence, as v1.1 did - on the owner's live run the ten repeat_call rows were occurrences 47 to 56 of one Bash call in one session",
+    "dropping per-occurrence findings - the locators of each occurrence are evidence the database query paths need"
+  ],
+  "unknown-then": "whether the grouped count should be limited to the finding window; the reviewer noted that grouped_calls counts every same-signature call in the context, so the count can exceed the findings, and that its correlated subquery has no supporting index",
+  "retrigger": "a grouped count is reported that the findings do not support, the view becomes slow on a larger corpus, or the reread list is flooded the same way",
+  "confirmation": "`grep -n \"REPORT_SESSION_CAP = 3\" skills/agentlog-review/scripts/review.py`",
+  "provenance": "date=2026-10-05; actor=owner (second live run, go), orchestrator (live db spot-check, brief), writer w-alr4 (choice), reviewer r-alr4 verdict ok; model=claude-opus-5-5; basis=owner-run live review of agentlog-review v1.1 and the snapshot frozen 2026-10-05, lane agentlog-review-4 commit c12da4a4 merged; kind=design"
+}

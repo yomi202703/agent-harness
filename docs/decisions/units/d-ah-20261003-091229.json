@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261003-091229",
+  "question": "ChatGPT's review of chatgpt-app (conversation 6ac042ff, 2026-10-03) named five places where the skill relied on the caller knowing the docs, or where the script did not hold its own invariant. Which of them does the script now decide, and how?",
+  "choice": "All five, in ask.py. (1) Every prompt is a new chat; `--new` is accepted and changes nothing, and joining a conversation takes `--continue --window ID`. (2) A named `--window` goes through the same freshness check as any claim: a managed worker with a finished conversation is reset, any other window holding a conversation is refused at once, and the sidebar New chat click (`new_chat`) is deleted, with run_prompt only verifying the window is still clean. (3) A prompt that is not `--continue` exits 2 on the viewer port, and a `--window` id is resolved to whichever instance holds it. (4) The effort is set twice and a run whose effort will not set exits 7 before sending; `--effort keep` opts out. (5) grow() takes one blocking allocation lock around the cap check, the port choice and the launch. client.py gains exit 7 and refuses `new=False`, which no caller passes.",
+  "rejected": [
+    "Making effort best-effort and changing the docs instead - the owner's direction is that the script enforces and the docs do not ask the agent to check stderr or meta",
+    "Keeping `new_chat` as a fallback for named windows - it is the route measured not to work on 26.924 and 26.928, and a fallback that does not work is the silent-contamination path the claim exists to close",
+    "Refusing every prompt on the viewer, continuation included - the owner asked on 2026-10-03 to send a follow-up into the conversation they were reading, and the viewer is where they read it",
+    "Per-port spawn locks with the cap read outside them (the previous grow) - a caller that lost one port moved on to the next, so simultaneous callers could exceed --max-instances"
+  ],
+  "unknown-then": "How long callers block on the allocation lock while a launch that never becomes ready runs out its 40s wait, and whether the two-attempt effort setter is enough on a slow window; neither was measured, only unit-tested. Also whether any caller outside seats and exsource relied on a bare prompt continuing a conversation; none was found in the tree.",
+  "retrigger": "When a caller needs to continue a conversation without a window id, when exit 7 starts appearing in seats or exsource runs, or when instance launches start timing out under fan-out.",
+  "confirmation": "`python3 -m pytest skills/chatgpt-app/scripts/tests/test_ask.py -k \"bare_prompt or continue or viewer or effort or allocation or named_window\"`",
+  "provenance": "date=2026-10-03; actor=ivymee; model=claude-opus-5-5; basis=ChatGPT review of the code path in conversation 6ac042ff-5334-83ec-b392-04c70de2d1bd, owner's go in session 2026-10-03; grow race confirmed by reading the code; kind=design"
+}

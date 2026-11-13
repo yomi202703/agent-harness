@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261016-135447",
+  "question": "Which live TODO rows are stale and are removed, on the owner's word 2026-10-16 「腐っているものを洗い出して全て消してください」?",
+  "choice": "Every live row matching one of four rules is dropped (n=26 rows of n=44 live): (1) it rests on something retired - seats, the design layer, the pre-admission spec review and admission route, work packets, the controller design, the farm control ref: 20261001-233738, 20261007-022124, 20261007-113141, 20261009-172308, 20261009-123546, 20261009-123547, 20261006-162134, 20261006-173947, 20261006-173948, 20261006-173949, 20261015-182508, 20261009-144318; (2) an adopted spec now covers it - TODO v3 (d-ah-20261016-123933): 20261015-211512, 20261015-211513, 20261015-211514, 20261015-205434, 20261007-021543, 20261005-122520; test sunset (d-ah-20261016-122619): 20261014-133417, 20261015-213021; chatgpt-app wait (d-ah-20261016-114849): 20261014-115433; (3) it asks workers to stop and ask, which TODO v3 reverses: 20261014-122751; (4) it is a later phase of a design split into rows, or an old row with no decision unit: 20261014-163338, 20261014-163350, 20261014-163402, 20261006-173950. Row ids omit the t-ah- prefix. A dropped requirement that is still wanted comes back as one spec under docs/specs/.",
+  "rejected": [
+    "converting each row to its own spec under the TODO v3 migration - keeps the fragmentation the owner named (「specを細切れにしたままになっていませんか?」)"
+  ],
+  "unknown-then": "Whether any dropped PR-landing phase is still wanted as a whole spec.",
+  "retrigger": "The owner asks for a dropped requirement again.",
+  "confirmation": "`python3 scripts/check_todo.py docs/TODO.jsonl`",
+  "provenance": "date=2026-10-16; actor=owner; model=claude-opus-5-5; basis=owner 2026-10-16 「腐っているものを洗い出して全て消してください」; kind=scope"
+}

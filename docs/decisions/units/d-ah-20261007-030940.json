@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261007-030940",
+  "question": "Before a unit is admitted, the owner-visible chatgpt-app review of its spec runs (_dev/plan/grill-run-v2-design.md section 3). What does that review ask, and what is ChatGPT given, so that a statement an LLM chose on its own, the session's or ChatGPT's, cannot pass as the owner's?",
+  "choice": "The review asks two questions in one conversation. First, each statement of the spec is classed as one of three: in the owner's words (the quote given), following necessarily from the owner's words (which quote, and why it follows), or with no basis in them (chosen by an LLM). Second, whether the design is sound. ChatGPT is given the spec and the owner's words verbatim, extracted by a script from the session transcripts and the chatgpt-app conversations the spec cites, never a summary written by the session. Every statement classed as having no basis is listed to the owner, including one the session was entitled to decide under d-ah-20261006-150646, and the list is checked against the unit's provenance split between owner-settled and the session's.",
+  "rejected": [
+    "design soundness alone, the review as run on 2026-10-06 and 2026-10-07 - ChatGPT adds its own proposals, and what an LLM chose is left for the owner to find",
+    "the basis classification alone - the owner ruled both (「設計の良し悪しも一緒に、だなどっちも考えさせていいや.」)",
+    "the session's summary of the owner's words as input - the summary is the session's own reading, which is what the review checks",
+    "putting the classification in grill-run's sixth seat over a finished branch - the owner chose the design stage (「A。」)"
+  ],
+  "unknown-then": "Whether ChatGPT classes statements reliably; whether two questions in one conversation dilute each other; how much of what the owner settled is in no transcript and will come back as having no basis.",
+  "retrigger": "The owner finds a statement the review classed as the owner's or as following from them that the owner never settled; the no-basis list is routinely empty or routinely longer than the owner reads.",
+  "confirmation": "UNKNOWN - the extraction script and the review step do not exist yet; the queue row naming this unit builds them, and its check confirms this decision once it passes.",
+  "provenance": "date=2026-10-07; actor=owner+session; model=claude-opus-5-5; kind=design; basis=the owner in session projects-de: 「specからのchatgpt確認を, llmが勝手に考えた部分を検出する場、にしたいんだよね。」 and 「A。 設計の良し悪しも一緒に、だなどっちも考えさせていいや.」; note=the three classes, verbatim extraction by script, listing statements within the session's authority, and the provenance cross-check are the session's"
+}

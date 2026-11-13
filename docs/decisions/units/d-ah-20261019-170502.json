@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261019-170502",
+  "question": "What byte target splits a ChatGPT outside-check prompt into separate conversations?",
+  "choice": "450,000 bytes, counting the review instructions (`CHATGPT_PROMPT_TARGET_BYTES` in skills/herdr-ops/scripts/outside_check.py).",
+  "rejected": [
+    "1,000,000 bytes (d-ah-20261019-132503) - every recorded send of 595,459 characters or more ended with no saved conversation id, while every settled send was at most 463,793 characters (n=126 attempt records measured 2026-10-19, _dev/explore/outside-timeout/report.md)."
+  ],
+  "unknown-then": "Why the app or server does not save a first turn of about 600 K characters, and where the exact cut lies between 463,793 and 595,459 characters.",
+  "retrigger": "A send at or under 450,000 bytes ends with no saved conversation id, or a settled send above 463,793 characters is recorded.",
+  "confirmation": "`grep -n \"CHATGPT_PROMPT_TARGET_BYTES = 450_000\" skills/herdr-ops/scripts/outside_check.py`",
+  "provenance": "date=2026-10-19; actor=owner; model=claude-opus-5-5; basis=1OK. 2止める; note=The owner approved lowering the split target from 1 MB to 450,000 bytes after chatgpt-uncertain-2's unsplit 606 KB checks got no saved id twice.; kind=default"
+}

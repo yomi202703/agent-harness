@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260810-007",
+  "subject": "d-ah-20260810-009",
+  "type": "supersedes",
+  "object": "d-ah-20260810-008",
+  "provenance": "date=2026-08-10; actor=main loop (Claude); basis=d-ah-20260810-008 fixed the root scrub for rg's stderr and described the no-absolute-layout rule as holding. It held at that one call site and at no other: four unverifiable:unreadable sites, the search_error launch-failure branch, command_error and verifier_error all published the root. d-ah-20260810-009 replaces the call-site enforcement with a single boundary helper, so the earlier record's scope claim should not be read as current; its boundary set and its ':' trade survive unchanged; kind=mixed"
+}

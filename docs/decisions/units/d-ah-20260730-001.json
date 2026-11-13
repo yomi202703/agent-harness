@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20260730-001",
+  "question": "How should rika-chan's doc-sync pass know which decisions form is in force in the repo it is maintaining?",
+  "choice": "Read the form off the repo rather than assume one. A freeze pointer beside the ledger means the per-unit form; its absence means the prose ledger. State that branch in `skills/rika-chan/reference/doc-sync.md`, the doc the pass actually loads, covering the prohibition on appending to frozen prose, one unit file per judgment, relations as independent records, and an honest UNKNOWN over a guess in `unknown-then` and `retrigger`. Route the field list, id shape and relation types to `harness/global/reference/doc-governance-detail.md` instead of restating them.",
+  "rejected": [
+    "Leave the unit-form rule in `skills/rika-chan/MEMORY.md` ── MEMORY declares itself the place for findings that speed up the next run, not contract, and the pass loads doc-sync.md; the rule was reachable only by accident, which is how a maintained repo on the unit form could be told to append to its own frozen ledger.",
+    "Restate the field list inside doc-sync.md ── duplicates a spec that already has one home, and the copy drifts from it on the next edit.",
+    "Name agent-harness in doc-sync.md as the unit-form repo ── the form is meant to spread, so a named repo in an instruction doc goes stale the moment a second one adopts."
+  ],
+  "unknown-then": "Whether the freeze pointer is a reliable enough switch when a repo adopts the form partially; whether the three new unit-form violations (append to frozen prose, relation nested in a unit, a required field left blank instead of UNKNOWN) can be checked mechanically or only by reading; what the pass should do in a repo that carries units but no pointer.",
+  "retrigger": "When doc-sync next runs on a repo carrying a freeze pointer; when a second repository adopts the unit form; when the closed relation-type list changes; when a compliance validator for the unit form is designed.",
+  "provenance": "date=2026-07-30; actor=Claude (LLM) during a rika-chan run, under owner direction; basis=harness/global/reference/doc-governance-detail.md, skills/rika-chan/reference/doc-sync.md before this change, skills/rika-chan/MEMORY.md line 131, and the observed adoption state of docs/decisions (29 units, 6 relations, freeze pointer present); kind=mixed"
+}

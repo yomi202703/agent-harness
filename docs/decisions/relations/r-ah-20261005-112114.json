@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20261005-112114",
+  "subject": "d-ah-20261005-112114",
+  "type": "enabled-by",
+  "object": "d-ah-20261003-101812",
+  "provenance": "date=2026-10-05; actor=claude-fable-5-1; kind=design; note=grok-ops rebuilt on the codex-ops client shape; third pass of the non-grill skill sweep"
+}

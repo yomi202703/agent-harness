@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260930-134226",
+  "subject": "d-ah-20260930-134221",
+  "type": "supersedes",
+  "object": "d-ah-20260930-042117",
+  "provenance": "date=2026-09-30; actor=Claude (fork of the main loop); basis=the supported agents.enabled switch replaces the catalogue route for the same depth-0 rule; kind=llm"
+}

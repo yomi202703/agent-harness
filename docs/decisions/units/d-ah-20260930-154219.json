@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20260930-154219",
+  "question": "exsource's pass criterion (2) is that the main session is handed no page text. Its done_criteria says criteria (1) to (3) are decided mechanically from the run's own logs (「ここまではrunのログだけで機械的に決まる」). What instrument decides (2), given that `new.json` carries a material path by the owner's own word (「new.jsonのその件はそこへのパスだけを持つ」) and main could in principle open that path outside `run.py`'s file helper?",
+  "choice": "Three assertions, of which two are properties of the files and one is a log. (a) No doc in `new.json` or `restored.json` carries a `body`, `content` or `html` key. (b) No file under `~/.local/state/exsource/material/` is referenced by main's three input files other than as an opaque path string. (c) `<run-dir>/main-reads.jsonl` ── one line per file main opened through `run.py`'s file helper, `{\"path\": <~-form path>, \"ts\": <iso>}` ── names no path under that root. Main's whole input surface is three files: `new.json`, `verdict.json`, `table-gaps.json`. (a) and (b) carry the criterion because they hold whatever any process did; (c) corroborates.",
+  "rejected": [
+    "Removing the material path from `new.json` ── the owner's word puts it there (「new.jsonのその件はそこへのパスだけを持つ」), so it cannot be taken away.",
+    "Sandboxing the main session's file reads ── the only remaining fix for a read that bypasses the helper, and it is not built and the frame does not ask for it. done_criteria fixes the instrument for all three criteria as the run's own files and logs.",
+    "Resting the criterion on `main-reads.jsonl` alone ── a log records what the helper saw, so a criterion carried by (c) alone would be a claim about one code path rather than about the handover.",
+    "Borrowing criterion (3)'s parenthetical (「ログを通らない通信までは証明しない(ログを読む検査の既知の限界)」) as this criterion's limit ── it is written under criterion (3) in the frame, and (2) does not need it, because (a) and (b) are properties of the handover itself."
+  ],
+  "unknown-then": "The residue is a read of a material path that leaves no trace in any of the three assertions. Nothing in this design decides it, and the plan states that rather than implying the check reaches further.",
+  "retrigger": "When main is given a fourth input file; when a sandbox for the main session's file reads exists, at which point the residue closes; when `new.json`'s doc shape changes such that page text could arrive under a key other than `body`, `content` or `html`.",
+  "confirmation": "UNKNOWN ── nothing is implemented yet. The plan's `checks/phase8.sh` is what will confirm it, through the `two_main_unread` gate check and the fixture that fails exactly that check and no other.",
+  "provenance": "date=2026-09-30; actor=Claude Code main loop under grill-plan seats audit of _dev/plan/exsource-jev.md, on the owner's \"A\" authorising extraction of ADR content out of the plan; model=claude-opus-5[1m]; basis=the grill outcome and done_criteria slots as recorded in the plan's Input frame, read 2026-09-30; kind=design"
+}

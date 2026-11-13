@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261003-084905",
+  "question": "The owner wants to talk to one agent and have work done by other agents launched on herdr, in the shape of firstmate, where every task runs in its own git worktree. herdr-ops cuts no worktree today: spawn.py passes --cwd to tab create and nothing else, and worktrees exist only in harness/farm/open_lane.py. Which delegated workers get a worktree of their own?",
+  "choice": "Only workers that write. A writing worker runs in a worktree cut for it before it is spawned; a worker that only reads or investigates runs with the delegating agent's cwd and gets no worktree.",
+  "rejected": [
+    "a worktree for every worker, as firstmate does - a reader cannot collide with anything, and each worktree is one more lane to open and close for no protection",
+    "no worktree at all, as now - two writing workers in one tree collide, which is the failure the change exists to remove"
+  ],
+  "unknown-then": "How the delegating agent tells a writing task from a reading one before the worker runs; whether that is declared in the brief or inferred, and what happens when a reader turns out to write.",
+  "retrigger": "When a worker classed as reading is found to have modified the tree it ran in, or when a read-only task needs a pinned snapshot that main moving under it would break.",
+  "confirmation": "UNKNOWN - nothing implements the split yet; the check is the test that lands with the generalized herdr-ops spawn path and refuses a writing worker without a worktree.",
+  "provenance": "date=2026-10-03; actor=ivymee; model=claude-opus-5-5; basis=owner ruling in session 2026-10-03 on improving herdr-ops toward kunchenguid/firstmate (https://github.com/kunchenguid/firstmate); kind=design"
+}

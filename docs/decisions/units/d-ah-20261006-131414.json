@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261006-131414",
+  "question": "How should agentlog-review detect sessions that wait on background work by sleeping, the pattern its v1.2 detectors left buried under generic repeat_call?",
+  "choice": "A wait_poll category classifies every Bash call with the deployed hook's own function, find_violation() in harness/hooks/idle_wait_guard.py, loaded by path at analysis time and never copied, so audit and prevention cannot drift; the classifier path and sha256 are recorded in metrics. Any exception at import marks the detector unavailable and the run still succeeds; an exception on one command leaves it unclassified and is counted as classifier_errors. Hook-deniable calls in one transcript and context with at most two intervening tool calls, split at compaction, form one episode carrying cycles, foreground_idle_seconds (the ranking key), background_timer_seconds (shown, never ranked on) and the rule names. Literal sleep sums are not measured idle time. Measured on the frozen snapshot of 2026-10-05 (n=43682 Bash calls): 36 episodes covering exactly the 301 hook-deniable calls, 0 classifier errors; the top episode has 133 cycles, 23051 foreground seconds and 136762 background timer seconds.",
+  "rejected": [
+    "Reimplement the wait classifier inside the analyzer - two definitions of the same shapes drift; importing the deployed file keeps the audit's exact-deny subset identical to enforcement.",
+    "A shared module installed for both hook and analyzer - it couples two install paths for no gain over reading the deployed file by path.",
+    "Generic repeated n-gram motif mining - on ~44k Bash calls it surfaces healthy edit-test cycles; withdrawn in the ChatGPT review in favour of one cost-bearing shape.",
+    "Rank on combined literal seconds - a reviewer showed one background sleep 3599 timer outranked a long foreground poll although it never blocked the agent."
+  ],
+  "unknown-then": "Whether the hook's narrow rules miss waits that matter (pipelines, variable durations), which the audit inherits by design. Whether the two-call grouping distance joins distinct waits or splits one on live logs. A per-command exception in the hook's helper functions, as opposed to find_violation itself, still aborts the run (reviewer minor, left open).",
+  "retrigger": "When idle_wait_guard.py changes its rules or its find_violation signature. When a live run shows a wait shape the hook allows. When the helper-exception minor is fixed.",
+  "confirmation": "`python3 -m unittest discover -s skills/agentlog-review/scripts/tests -t skills/agentlog-review/scripts -q`",
+  "provenance": "date=2026-10-06; actor=owner approved after a three-round design review with ChatGPT run by Claude Opus 5.5 as orchestrator, a Codex writer, a Codex fix writer and Claude reviewers on herdr; model=claude-opus-5-5; basis=contracts/agentlog-review-5.toml; d-ah-20261006-114657; ~/.local/state/agentlog-review/v13-snapshot/; kind=detector"
+}

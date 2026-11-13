@@ -1,0 +1,16 @@
+{
+  "id": "d-ah-20260825-001",
+  "question": "After `/grill` on a one-line wish turned into a vault tour and an adversarial hold that made the owner pay resistance cost and narrowed into nitpicks, how should grill move: restore boil-down in the existing skill, mint a second skill, or keep hold-under-pushback and only add a counter-proposal?",
+  "choice": "Rewrite `skills/grill` in place. One proposal per turn from the talker. The owner's 違う is enough to move; leftover distinctions that do not change this week's work are dropped even if true. A question is earned only by the two-or-more-readings test and is authored by `scripts/question.py` (owner utterances, facts, surviving readings; no talker opinion) via a tool-free `grok-4.6 --effort high --json-schema` dispatch. No second skill. No question-tree file. No self-advance to a plan. Hold-under-pushback and the seats refuter leave this skill.",
+  "rejected": [
+    "A new second grill skill - `/grill` would still load the old body, and neighbouring descriptions already compete for one utterance.",
+    "Restoring the question-tree markdown plus plan compiler - that is the retired pipeline, not boil-down.",
+    "Keeping hold-under-pushback and only requiring a counter-proposal - the labour of moving the conversation would still sit on the owner.",
+    "Always dispatching a docs-only cold worker for every question - that was a different experiment (cold, documents, exhaustive \"most dangerous question\"), not this brief.",
+    "Letting the talker write the question when `question.py` fails - the failure mode this rewrite exists to stop."
+  ],
+  "unknown-then": "Whether grok-4.6 as the question worker still writes thin questions. Whether a grok session dispatching `grok -p` for this job is a problem in practice. Whether 違う-moves-without-grading lets a rubber-stamp through. Whether the live `grok --json-schema` path on the current CLI still fills `structuredOutput` for this tool-free job.",
+  "retrigger": "The first real `/grill` after this rewrite. A `question.py` return that is thinner than the work. A session where the owner still has to write a resistance essay to move the talker. The next grok CLI upgrade, before trusting `--json-schema` on this dispatch (grok-manual §4.6).",
+  "confirmation": "`python3 skills/grill/scripts/tests/test_question.py` exits 0. `skills/grill/SKILL.md` description does not contain \"hold\" or \"knock it down\". `question.py` rejects a brief that carries `proposal`. `python3 scripts/check_decision_records.py` accepts this unit. Live `question.py` against grok is not confirmed in this change.",
+  "provenance": "date=2026-08-25; actor=Grok under owner direction (\"OK.改善してみてください.\"); model=grok-4.6; basis=the grill conversation that produced this rewrite, `skills/grill/SKILL.md` as rewritten, `skills/grill/scripts/question.py`; kind=mixed"
+}

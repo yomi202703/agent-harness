@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20261014-133355",
+  "subject": "d-ah-20261014-133351",
+  "type": "supersedes",
+  "object": "d-ah-20261014-120258",
+  "provenance": "date=2026-10-14; actor=owner+session; model=claude-opus-5-5; kind=partial-supersession; note=for skills/herdr-ops and skills/chatgpt-app only, the old tests are deleted behind minimal guards instead of grandfathered, and the section 8 pilot is replaced by the reset; the object stands everywhere else, including its EVIDENCE.jsonl rule and repository shape"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261018-042133",
+  "question": "In the herdr-ops round loop, what do the fixing reviewer and the outside check (bare Opus and ChatGPT) each look for?",
+  "choice": "The fixing reviewer stays as it is: it searches the changed sites and the paths they reach thoroughly (grep), fixes what it finds, and looks elsewhere only if it chooses. The outside check, bare Opus and ChatGPT alike, is given both jobs, spec verification and bug finding, because it reads the whole material. It checks three directions: spec to code (the required behaviour is there), code to spec (no behaviour was added that the spec does not lead to), and code to existing behaviour (nothing working was broken). It cites the spec and the code for each finding, and does not reject internal code only because the spec does not name it.",
+  "rejected": [
+    "replacing the reviewer with a spec verifier - the owner said a faithful result that still has bugs is not faithful, so the reviewer's function stays",
+    "splitting spec verification and bug finding between ChatGPT and bare Opus - the owner said both may be given both tasks because both read everything"
+  ],
+  "unknown-then": "Whether one outside check can do both jobs without one crowding out the other; whether the three directions catch a reversal like 33110e86.",
+  "retrigger": "A round is judged done while an owner decision has been reversed in the code, or the outside check stops finding real defects.",
+  "confirmation": "UNKNOWN - herdr-ops outside_check is not changed yet; its row's acceptance becomes the check once it lands.",
+  "provenance": "date=2026-10-18; actor=owner; model=claude-opus-5-5; basis=owner 2026-10-18 in ChatGPT conversation 6ad39a42-9d88-83e8-b85e-6f6bbd2c41ef turns 7-13, the summary of turn 13, and 「OK」 in the session: 「だからreviewerではなく, spec検証役が欲しいな. それがchatgptやbare agentとなるな。」「忠実ではあるが、バグの残る忠実は忠実ではないのは確か.だから今のreviewerの機能自体は維持するべきだろう.」「正直, bare agentとchatgptにはどちらものタスクを与えて良い。なぜならば全部を読むから。」「reviewerは今のところ修正した箇所を徹底的(grep)に、それ以外は任意といった感じである。」; kind=review-roles"
+}

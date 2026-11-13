@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261019-020713",
+  "question": "How does the main session learn that pending owner inputs in docs/human-input.jsonl have gone stale?",
+  "choice": "A script detects stale owner inputs and makes the main session notice them without the session asking. Stale means a pending input whose rows are all done or dropped, or a pending input that duplicates another pending input for the same rows and decision.",
+  "rejected": [
+    "the main session checks the queue by hand - on 2026-10-19 four of five pending inputs were stale (three LANDING records for rows already landed, one duplicate) and nobody noticed until the owner looked"
+  ],
+  "unknown-then": "Through which channel the script reaches the main session (a session hook, a commit-time check or another route); whether stale inputs are closed automatically or only reported.",
+  "retrigger": "Stale pending inputs are found again; the owner-facing view in ivy shows items the owner cannot act on.",
+  "confirmation": "UNKNOWN - the detecting script does not exist yet, so no command can show that stale inputs reach the main session.",
+  "provenance": "date=2026-10-19; actor=owner; model=claude-opus-5-5; basis=todo_v3.py inputs on 2026-10-19 listed 5 pending LANDING inputs, 3 for done rows 000115/045618/050948 and 2 identical for 042228; kind=human-input-queue; note=owner words 「あとなんで私の判断が残っている方は結構腐っているんだ？これも大問題だな.これはscriptでmainに気づかせるようにするべきだ.」"
+}

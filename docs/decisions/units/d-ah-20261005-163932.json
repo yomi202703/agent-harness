@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261005-163932",
+  "question": "How does rika-chan delete unreachable code with no model in the loop without breaking the repository?",
+  "choice": "One subject at a time from the 3c `review` tier, deleted alone and kept only when the verify command stays green (or red only where the baseline was, for parsed pytest output); otherwise restored. Spans come from parsers: Python's ast with decorators and the comment block above, JS/TS from the repository's own `typescript` through node, refused when the span shares a line or a name has non-contiguous statements. No verify command, or a red baseline that cannot be compared, deletes nothing. The npm verify command runs `typecheck` and `lint` before `test` when the package has them. Generation repeats after a round that kept something. A deletion interrupted before its verdict is restored on resume.",
+  "rejected": [
+    "Batch all deletions and verify once - a red result would not say which deletion caused it",
+    "Regex spans for TS definitions - a wrong span would be caught only if the verify command happened to cover it",
+    "Tests alone as the verify command for npm packages - a deletion can break types or lint while every test passes"
+  ],
+  "unknown-then": "How often a kept deletion leaves something the verify command does not flag (the xlsx-jsf trial left an unused type import), and how long verify-per-deletion takes on large repositories.",
+  "retrigger": "When a kept deletion is found to have broken something the verify command missed, or a run's verify time per deletion makes the run impractical.",
+  "confirmation": "`python3 -m unittest discover -s skills/rika-chan/scripts/tests -q`",
+  "provenance": "date=2026-10-05; actor=owner; model=claude-opus-5-5; basis=owner 「go」 on N1; xlsx-jsf clone at 730d24e: the same 3 functions deleted, 0 restored, 2 upstream-identical files protected; lane rika-n1 merged; kind=design"
+}

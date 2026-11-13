@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261017-033807",
+  "question": "The session picks which TODO row to run next. The rule is that lower p comes first, ties oldest id first (d-ah-20261007-031909), and the reference says the checker cannot enforce which item a reader takes. On 2026-10-17 the session left row t-ah-20261016-182655 (p1, its dependencies done) behind p2 rows with no recorded reason. How is the order held?",
+  "choice": "A script holds it. Dispatch refuses a row unless it is the first of the executable rows: open, its dependencies done, not bound to an open lane, and its owned paths clear of every open lane, ranked by p and then oldest id. A row whose paths collide with an open lane is skipped by that rule, not chosen around by the session. In v3 the check sits where scripts/todo_v3.py generates a lane's contract from a row, on top of ready_rows; it is built after lane todo-v3-3 lands, since that lane owns scripts/todo_v3.py and binds lanes to rows.",
+  "rejected": [
+    "keeping the order a reading rule in prose - the 2026-10-17 reordering was made under that prose rule",
+    "letting the session pass a reason to skip a higher row - the reason would be the session's own words again (d-ah-20261017-022706)"
+  ],
+  "unknown-then": "Whether a row that cannot start for a reason outside the queue (an owner wait, a broken acceptance) needs a recorded status so it stops blocking the rows behind it.",
+  "retrigger": "Dispatch refuses the only row the owner wants run now, or a row stays first for days while nothing can run it.",
+  "confirmation": "`grep -n \"ready_rows\" scripts/todo_v3.py`",
+  "provenance": "date=2026-10-17; actor=owner; model=claude-opus-5-5; basis=owner 2026-10-17 「なんであなたが後回しにすることが許されるんだ？」 then 「それもスクリプトで強制するべきだ」; kind=scope"
+}

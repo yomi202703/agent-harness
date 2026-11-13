@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260805-006",
+  "subject": "d-ah-20260805-013",
+  "type": "supersedes",
+  "object": "d-ah-20260805-012",
+  "provenance": "date=2026-08-05; actor=main loop (Claude); basis=d-ah-20260805-012 records the clean-fork spawn gate as enforcement on a confirmation citing unit tests, a boundary pair and a headless run against a throwaway settings file, none of which exercise the installed runtime configuration; the gate was absent from the merged surface and a deliberate violation in this session reached a child unrefused, which d-ah-20260805-013 corrects; kind=correction"
+}

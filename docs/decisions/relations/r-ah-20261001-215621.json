@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20261001-215621",
+  "subject": "d-ah-20261001-215356",
+  "type": "enabled-by",
+  "object": "d-ah-20261001-214241",
+  "provenance": "date=2026-10-01; actor=ivymee; model=claude-opus-5[1m]; kind=decision; note=the pointer form only became decidable once there were four pointers and a checker reading them; before the split there was one pointer and nothing that resolved it"
+}

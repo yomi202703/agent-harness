@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261006-132559",
+  "question": "How should agentlog-review detect sessions that wait on background work by sleeping, now that the v1.3 reviewer's open minor (a hook helper raising aborts the run) is fixed?",
+  "choice": "Unchanged from d-ah-20261006-131414 except the per-command guard. A wait_poll category classifies every Bash call with the deployed hook's find_violation() in harness/hooks/idle_wait_guard.py, loaded by path and never copied, with the classifier path and sha256 in metrics; an import failure marks the detector unavailable and the run still succeeds. Classification and the idle-second computation through the hook's _parts and _sleep helpers now share one per-command exception guard: any exception there counts once in classifier_errors and contributes neither a cycle nor seconds, as reference/definitions.md states. Episodes (same transcript and context, at most two intervening calls, split at compaction) carry cycles, foreground_idle_seconds (the ranking key), background_timer_seconds (shown, never ranked) and rule names.",
+  "rejected": [
+    "Keep the helpers outside the guard - a helper raising after find_violation succeeded aborted the whole run, contrary to the per-command contract.",
+    "Count a helper failure as a cycle with zero seconds - it would inflate cycles for a command whose wait shape was never confirmed; the error count already records it."
+  ],
+  "unknown-then": "Whether the hook's narrow rules miss waits that matter (pipelines, variable durations), which the audit inherits by design. Whether the two-call grouping distance joins distinct waits or splits one on live logs.",
+  "retrigger": "When idle_wait_guard.py changes its rules, its find_violation signature or its helper names. When a live run shows a wait shape the hook allows.",
+  "confirmation": "`python3 -m unittest discover -s skills/agentlog-review/scripts/tests -t skills/agentlog-review/scripts -q`",
+  "provenance": "date=2026-10-06; actor=Claude Opus 5.5 as orchestrator under the owner's \"直して\", a Codex writer and a Claude reviewer on herdr; model=claude-opus-5-5; basis=contracts/agentlog-review-6.toml; commit bc261f42; d-ah-20261006-131414; kind=detector"
+}

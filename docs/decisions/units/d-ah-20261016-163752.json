@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261016-163752",
+  "question": "The evidence-driven review spec lists \"changing production behaviour\" as a non-goal, while its G2/G7 passage asks for RED/GREEN guards and prefers simplifying dispatch records and report finalization. Lane test-sunset-2 fixed herdr-ops and grill-run defects its guards reproduced, and its loop-3 reviewer blocked on the non-goal. Are those fixes kept?",
+  "choice": "Kept. A production change is in scope when a kept guard's RED evidence at base reproduces the defect it fixes; any other production change stays out. The spec's Non-goals line reads that way from now on.",
+  "rejected": [
+    "reverting the fixes and moving them to another lane - the guards that reproduce the defects would stay red in this lane"
+  ],
+  "unknown-then": "none",
+  "retrigger": "A production change in a test-sunset lane with no guard whose RED evidence names its defect.",
+  "confirmation": "`python3 scripts/check_test_evidence.py` in the lane worktree",
+  "provenance": "date=2026-10-16; actor=owner; model=claude-opus-5-5; basis=owner 2026-10-16 「OK」 to keeping the fixes; kind=scope"
+}

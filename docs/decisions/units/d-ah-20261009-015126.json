@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261009-015126",
+  "question": "What belongs in a build spec (d-ah-20261008-171106), and what does not?",
+  "choice": "A spec records the owner's decisions and nothing else: the owner's words, the problem as decided, one requirement per owner decision, the constraints the owner fixed, the scope, and acceptance conditions stated as the observable property each decision demands. It carries no verification procedure, recording method, fixture, evidence format or test detail, and is not revised to prove before the build that its conditions can be checked: how a condition is met and shown is the writer's and reviewer's work, and a condition that cannot be met stops the run for the owner as d-ah-20261008-171106 already provides.",
+  "rejected": [
+    "spelling out verification methods in acceptance conditions so pass/fail is fully determinate before the build - in the scanner pilot this pulled reviewer-level detail into the owner's contract, more than tripled the spec's size over a draft holding the decisions alone, and kept the owner answering questions about detail that the reviewer exists to judge"
+  ],
+  "unknown-then": "Whether property-level acceptance conditions leave reviewers enough to judge consistently across runs.",
+  "retrigger": "Two reviewers of spec-based runs reach different verdicts on the same evidence because a condition was underspecified; or a spec again carries a verification procedure.",
+  "confirmation": "UNKNOWN - the spec linter checks shape, not whether a field states a decision or a procedure; no command can tell the two apart.",
+  "provenance": "date=2026-10-09; actor=owner+session; model=claude-opus-5-5; kind=process; basis=scanner pilot spec v8 against the decisions-only v9 (scratchpad drafts, sizes measured 2026-10-09 by wc -c); owner: 「今やっていることって,壊れる可能性がある細かい、そして本来reviewerが見つけるべきかつspecに書く必要がないことを議論し続けているように感じます。」 and 「specは意思決定のframeworkを整える場であって,細部を詰める場所ではない.」"
+}

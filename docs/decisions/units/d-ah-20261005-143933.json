@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261005-143933",
+  "question": "What should a herdr-ops waiter do when a worker's pane settles idle or done with no report file?",
+  "choice": "On the wait_any path it is nonterminal: after the grace set by DEFAULT_GRACE_MS in wait_any.py (a design default, not a measurement) it emits one stalled_suspect event per settle episode and keeps waiting on that worker; a worker-declared status line \"paused: <job> until <condition>\" suppresses stall events until new activity or the report; wait_report.py keeps protocol_violation for the single-worker diagnostic path.",
+  "rejected": [
+    "treat settle-without-report as terminal everywhere - a worker that backgrounds a long job reads done while still working (contract-0.9.0 §5), and firstmate 81c94db turned the same case into an inspect wake rather than a failure",
+    "a longer hold before declaring failure - any fixed hold is wrong for some job length; the earlier 30-minute subagent hold was removed for that reason (d-ah-20260915-011)"
+  ],
+  "unknown-then": "whether that default grace is a good one on live panes; how often real workers will declare paused",
+  "retrigger": "stalled_suspect wakes become noise in live runs, or a stalled worker goes unnoticed because paused was never cleared",
+  "confirmation": "`python3 -m unittest discover -s skills/herdr-ops/scripts/tests -t skills/herdr-ops/scripts -p test_wait_any.py -k stall -k paused -q`",
+  "provenance": "date=2026-10-05; actor=owner (approved \"go\"); model=claude-opus-5-5; basis=_dev/plan/herdr-ops-multiwait-design.md, firstmate commits 81c94db, 7788fa3, 96542a4; kind=design"
+}

@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260920-134053",
+  "subject": "d-ah-20260920-134047",
+  "type": "supersedes",
+  "object": "d-ah-20260920-133413",
+  "provenance": "date=2026-09-20; actor=Claude Opus 5 (1M context); basis=partial: 133413 rejected stripping \"Match the owner's language everywhere.\" from grill's SKILL.md and said the line stays until the owner says otherwise; the owner then said 「外して」 and 134047 removes it. Everything else in 133413 stands -- grill-plan's English templates, the deleted reading check, and grill-exec's label alias map; kind=llm"
+}

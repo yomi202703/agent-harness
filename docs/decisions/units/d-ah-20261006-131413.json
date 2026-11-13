@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261006-131413",
+  "question": "What should the agentlog-review report.md contain, now that the v1.2 live report reached 253 KB over 706 lines and the most useful finding of that run came from querying the database by hand rather than from the report?",
+  "choice": "report.md holds fleet totals and five fixed top-three lists, one per behavioural category, each ranked by that category's own metric with no cross-category score: wait_poll by foreground idle seconds then cycles, retry_loop by retries, repeat_call by occurrences over grouped_calls, reread by findings per path, oversized_output by bytes. unused_config leaves the action lists and stays in the fleet configuration table. Deleted: the report-only output floor (REPORT_OUTPUT_BYTES and --report-output-bytes), the separate media, PDF and text output rankings, REPORT_SESSION_CAP with its per-list session caps, and the omission bookkeeping. Kept: the 8000-byte detection floor (--output-bytes), output_kind as metadata, grouped_calls, and REPORT_MAX_BYTES as a safety ceiling. Complete evidence stays in findings.jsonl and agentlog.db. Measured on the frozen snapshot of 2026-10-05 (n=313 JSONL files): report.md is 13469 bytes over 72 lines (lane agentlog-review-5, merged a0348078).",
+  "rejected": [
+    "A unified cross-category score with capped weighted terms - proposed in a design review with ChatGPT on 2026-10-06 and withdrawn there: hand weights across categories are the same tuning burden as the cap machinery being deleted, and each category already has a natural metric.",
+    "Keep the session caps and per-kind output rankings and only lower the limits - they existed to make an oversized report less pathological; with three items per category there is nothing for them to bound.",
+    "Remove the skill packaging and keep a plain CLI - the owner's stated goal is a skill, and the report already carries raw command strings, so the database is no more private than the report the model reads."
+  ],
+  "unknown-then": "Whether three items per category is enough on the owner's live logs, where one session may dominate a list. Whether the owner reads the shorter report more than the database.",
+  "retrigger": "When a live run's report hides a pattern the owner then finds in the database. When a category's top three are all one session and that loses something.",
+  "confirmation": "`grep -n \"Five fixed top-three lists\" skills/agentlog-review/scripts/review.py`",
+  "provenance": "date=2026-10-06; actor=owner approved after a three-round design review with ChatGPT run by Claude Opus 5.5 as orchestrator, a Codex writer, a Codex fix writer and Claude reviewers on herdr; model=claude-opus-5-5; basis=contracts/agentlog-review-5.toml; ~/.local/state/agentlog-review/v13-snapshot/; kind=report-shape"
+}

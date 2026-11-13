@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260830-002",
+  "subject": "d-ah-20260830-003",
+  "type": "supersedes",
+  "object": "d-ah-20260829-001",
+  "provenance": "date=2026-08-30; actor=main loop (Claude); basis=supersession is limited to the breeder worker mechanism and the disposition vocabulary: d-ah-20260829-001's choice named a clean-context subagent as the question breeder and spelled dispositions \"asked / looked up / dropped\", and by owner ruling the shipped implementation replaces that with the regen.py pinned-dispatch external worker and the ledger statuses open|asked|resolved|dropped. The floor model, owner-only closure and every other part of d-ah-20260829-001 stand; kind=design"
+}

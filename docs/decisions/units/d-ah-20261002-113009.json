@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261002-113009",
+  "question": "One of the four term extractors matches any word followed by a dotted number, and on the measured corpus it produced 42 of 162 candidates of which none of the six judged was an entity. Should that extractor be dropped, tightened, or left as it is?",
+  "choice": "Tightened, by requiring a word boundary and a capital at the start of the stem. Measured 2026-10-02 on the 96-document wave 00 of r-20261002-attack-guards-4 that cuts the extractor from 42 candidates to 16, and the 26 it drops are the noise the loose form was producing: a definite article, a preposition, an adjective and the words version, release and tag, each in front of a dotted number, plus bare version strings with no stem at all. It keeps the versioned names that are entities, including two benchmark releases, a report format and two model versions, which the capitalised-run extractor reaches only as a bare stem because it needs two capitalised tokens and a hyphenated benchmark name is one. Dropping the extractor would lose those. The leading boundary is load-bearing on its own: without it the pattern starts matching inside a word and cuts an arxiv identifier down to a three-letter fragment plus the number, which is a mangled term rather than a dropped one.",
+  "rejected": [
+    "Drop the extractor - removes 42 judgements but also the versioned names, which no other extractor reaches because the capitalised-run pattern requires a second capitalised token and a hyphenated name supplies only one.",
+    "Leave it as it is - the judgement does answer no to the noise, so the risk is spend rather than contamination, but it is 24 percent of the judgements for no measured yield.",
+    "Require the capital without the word boundary - produces a mangled term: the pattern then starts matching at the capital inside a word, so an arxiv identifier becomes a fragment of itself, which is worse than dropping it because a fragment can still be judged and still be searched.",
+    "Filter the noise after extraction with a stopword list - a list has to be maintained and the corpus decides its contents, where the capital is a property of the string itself."
+  ],
+  "unknown-then": "Whether the 16 that survive are worth their judgements. Two of them are licence identifiers and three are metric values rather than names, and the judgement was not asked about the tightened set, only about six of the loose one. The total candidate count falls from 162 to 136, so the saving is 26 judgements and not the 42 the extractor produced.",
+  "retrigger": "When an extractor is added or changed, or the first time a versioned entity name is missing from the candidates of a run whose corpus names it.",
+  "confirmation": "`grep -q \"VERSION = r'.b\\[A-Z\\]\" ~/harness/lane-exsource-jev-1/skills/exsource/scripts/jevterms.py`",
+  "provenance": "date=2026-10-02; actor=owner; model=claude-opus-5[1m]; basis=offline re-extraction over r-20261002-attack-guards-4 wave 00 new.json and dispatch/web-chatgpt.json, jevterms.py extractor constants, _dev/plan/exsource-jev/wiring.md extractor listing; kind=owner"
+}

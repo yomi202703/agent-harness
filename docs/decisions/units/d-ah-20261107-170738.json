@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261107-170738",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/status-view.md as the implementation authority; SHA-256 29c210bbda18dca487a7ff6634128e166358b24c0f0ffc2e4c4341d8f135e359.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-11-07; actor=owner; model=UNKNOWN; basis=/adopt status-view; note=A read-only status view that shows main the whole state in one run; kind=spec"
+}

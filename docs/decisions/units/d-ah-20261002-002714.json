@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261002-002714",
+  "question": "The lane registry held 29 rows and exactly one was closed. d-ah-20261001-225937 closed the one lane whose state had been measured and walked none of the rest, so 28 rows said \"open\" with nothing behind the word. What is actually in them?",
+  "choice": "On 2026-10-02 every lane in the registry was walked with `close_lane.py --check-only`, and 26 of the 28 closed. The registry now holds 29 rows, 27 closed and 2 open, and both of the two are open for a reason the tool named rather than for want of looking. The 26 share one shape: the worktree is gone from disk and no `lane/<name>` branch exists, so there is nothing left to integrate and nothing a close could abandon -- 19 of them are `seats-*` lanes from panel runs, and the rest are rika-memory-1, seats-brief-1, seats-grill-1 and the two leakcheck lanes. They were closed with one shared timestamp, 2026-10-02T00:30:00Z, so the batch reads as one act rather than 26 coincidences, and with `--keep-worktree` because there was no worktree to remove. The two that stay open: `exsource-jev-1` carries 49 commits that are not in main and belongs to a live peer session, and `grok-ops-1` has landed its HEAD into main but its worktree holds modified tracked files under `_dev/`, which is the dirty-tree refusal doing its job.",
+  "rejected": [
+    "Closing all 28 and reporting afterwards - the two refusals are exactly what the walk was for, and `exsource-jev-1` is another session's live work",
+    "Writing a fresh judgment of each lane instead of running close_lane.py - the tool was built the previous day for this and encodes the three refusals; re-deciding them by hand in a loop would be a second implementation with no tests",
+    "Giving each lane its own close timestamp from the clock - 26 timestamps seconds apart suggest 26 separate decisions were made, and one was",
+    "Removing the 26 rows instead of closing them - the registry is append-only and a closed row is the record that the lane existed; deleting it loses the contract and the base commit it was opened against"
+  ],
+  "unknown-then": "Whether the 26 lanes' work ever landed. A gone worktree and a gone branch prove only that nothing can be integrated now, not that anything was. For a lane whose commits were abandoned, `closed_at` records that the lane is finished, which is true, and says nothing about whether it succeeded -- the registry has no field for that and this did not add one.",
+  "retrigger": "When `grok-ops-1`'s worktree is cleaned or its changes committed, which makes it closable. Also when the registry passes 40 rows, because a walk of 28 was still cheap to read and a walk of 40 may want a summary mode in the tool rather than a loop around it.",
+  "confirmation": "`python3 -c \"import json;rows=[json.loads(l) for l in open('harness/farm/lanes.jsonl') if l.strip()];print(len(rows),sum(1 for r in rows if r.get('closed_at')))\"` prints 29 27.",
+  "provenance": "date=2026-10-02; actor=ivymee; model=claude-opus-5[1m]; basis=close_lane.py --check-only run against all 28 open rows on 2026-10-02, then the 26 it accepted; kind=maintenance"
+}

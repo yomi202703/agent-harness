@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260805-004",
+  "subject": "d-ah-20260805-012",
+  "type": "constrained-by",
+  "object": "d-ah-20260805-008",
+  "provenance": "date=2026-08-05; actor=main loop (Claude); basis=d-ah-20260805-008 established that a gate must not read the state it enforces on out of the work tree, after the hook took its notion of open lanes from a registry file a reset had emptied; d-ah-20260805-012 builds a second gate over the same subject matter and enumerates open lanes from git refs for that reason, and it also inherits that record's untested multi-lane case as a live rather than hypothetical situation; kind=mixed"
+}

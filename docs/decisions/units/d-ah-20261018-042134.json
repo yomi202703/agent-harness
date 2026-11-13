@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261018-042134",
+  "question": "When does the herdr-ops round loop stop for the owner?",
+  "choice": "The owner decides changes to a spec, acts the owner has not delegated, and landing and the other acts reserved to the owner. A fix failing twice on one item is not one of these: the second left_behind no longer stops the loop for the owner and no longer needs --owner-continue; it goes to the session like the first. An exhausted retry is the session's to handle, and the text saying such rows go to the owner is removed. The other causes of looping found on 2026-10-18 (re-submitted findings, closures the outside check never sees) are handled apart from this and from the spec format.",
+  "rejected": [
+    "keeping the second left_behind as an owner stop - the owner observed it was being read conveniently to escalate, and the summary states that failing twice is not a reason for an owner decision"
+  ],
+  "unknown-then": "How the session will tell a fix it cannot make from one that needs a spec change, without the count.",
+  "retrigger": "A loop runs on an item that in fact needed a spec change, or the session lands work the owner would have stopped.",
+  "confirmation": "UNKNOWN - round.py is not changed yet; its row's acceptance becomes the check once it lands.",
+  "provenance": "date=2026-10-18; actor=owner; model=claude-opus-5-5; basis=owner 2026-10-18 in ChatGPT conversation 6ad39a42-9d88-83e8-b85e-6f6bbd2c41ef turns 7-13, the summary of turn 13, and 「OK」 in the session, and earlier 2026-10-18 in the session 「仕様を変えざるを得ない変更、に限定するとかが良い方法であるのかもしれないよね.」; kind=escalation"
+}

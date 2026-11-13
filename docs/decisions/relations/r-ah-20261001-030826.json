@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20261001-030826",
+  "subject": "d-ah-20261001-030816",
+  "type": "supersedes",
+  "object": "d-ah-20261001-025820",
+  "provenance": "date=2026-10-01; actor=Claude (LLM) under owner direction; model=claude-opus-5[1m]; note=Partial. 025820's two corrections stand - clause 2 is the absence of final_url, and the drop record has no route class. Three of its consequences are replaced here: clause 3 is independent and load-bearing rather than a reason-selector, since a stuck return carries a final_url; the gate tests the drop record's host with landed true independent of the reason, rather than being scoped to the sns reason, which removes the need for a precedence between overlapping clauses; and blocked is removed from the reasons, no clause being able to select it; kind=correction"
+}

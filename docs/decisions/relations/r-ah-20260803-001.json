@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260803-001",
+  "subject": "d-ah-20260803-008",
+  "type": "enabled-by",
+  "object": "d-ah-20260803-003",
+  "provenance": "date=2026-08-03; actor=Claude (LLM), on the owner's instruction to resolve the open items from the hallmark-skill run; basis=d-ah-20260803-003 removed the reference sheet's blocking stop from `skills/hallmark/SKILL.md`. `docs/views/hallmark-flow.html` draws that stop as the page's one full-bleed band and its only break in the node rhythm, so the same-day change falsified the view's structure rather than a detail in it, and the retirement recorded in 008 has no cause without 003. The edge is enabled-by rather than supersedes: 003 says nothing about the view and 008 changes nothing about the flow; kind=reasoned"
+}

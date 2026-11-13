@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261018-042132",
+  "question": "What does a spec under docs/specs/ contain, and what rule holds for behaviour a spec does not state?",
+  "choice": "A spec states the behaviour the finished work must have, not the steps to get there. Its headings are Scope, Owned paths, Acceptance and, only when needed, Non-goals. Agent discretion is dropped, and no Forbidden changes, Verification, Authority or Phase section is added; steps and order are the agent's plan, unless an order is itself a contract. Scope names the behaviour to add, change or remove concretely enough to be checked. One harness-wide rule replaces per-spec lists: an agent adds no behaviour that the spec or an existing contract does not lead to, including unrequested exception handling, retries, fallbacks, automatic recovery and input limits, and a failure is not hidden. scripts/todo_v3.py validate stops requiring Agent discretion and Non-goals; specs already written with them stay valid. When an owner decision changes, the current spec is updated so agents do not reconcile old and new decisions. This supersedes the heading list in docs/specs/todo-v3.md and row t-ah-20261018-020732's non-goal of no validator change.",
+  "rejected": [
+    "adding Forbidden changes, Verification or Authority sections - the owner judged them too much; the owner cannot list in advance every feature an AI might add, and the spec already states what is wanted",
+    "Phase sections in a spec - the owner said concrete steps are for the agent to decide",
+    "adopting Spec Kit, OpenSpec, Kiro or Tessl as a format - the summary kept the current simple form and only borrowed the idea of naming changed behaviour"
+  ],
+  "unknown-then": "Whether Scope written as behaviour is enough for reviewers to read it one way; how often the harness-wide rule will be needed to reject an added behaviour.",
+  "retrigger": "Two reviewers read one Scope two opposite ways again, or an agent adds an unrequested behaviour that the rule did not stop.",
+  "confirmation": "UNKNOWN - the change to scripts/todo_v3.py and the docs is not made yet; its row's acceptance becomes the check once it lands.",
+  "provenance": "date=2026-10-18; actor=owner; model=claude-opus-5-5; basis=owner 2026-10-18 in ChatGPT conversation 6ad39a42-9d88-83e8-b85e-6f6bbd2c41ef turns 7-13, the summary of turn 13, and 「OK」 in the session: 「仕様に明記されていない、よりも仕様を逸脱した機能の追加、がよくないと思うんだよな。」「俺例外処理嫌いなんだよな。aiに考えさせたくない.」「authorityもあんまいらないかもな。spec自体にやりたいこと自体を明記しているはずだから.」「## Agent discretion を明記する必要がない.」「でも具体的な手順ってagentが考えればいいことだ、つまりspecに入れる必要性が薄い.」; kind=spec-format"
+}

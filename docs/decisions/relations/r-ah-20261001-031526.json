@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20261001-031526",
+  "subject": "d-ah-20261001-031514",
+  "type": "supersedes",
+  "object": "d-ah-20261001-030816",
+  "provenance": "date=2026-10-01; actor=Claude (LLM) under owner direction; model=claude-opus-5[1m]; note=Partial. 030816's other choices stand - clause 3 is independent and load-bearing, the gate ignores the reason, and there is no blocked reason. Two of its spellings are extended here: clause 1 matches five fields rather than two, since steps[].outcome names an in-loop landing and a step-0 request_failed text names a redirect target that .page does not; and four_no_sns_visited reads every field of <n>.visit.json that clause 1 matches, since that file retains steps and console_events verbatim. 030816's single overlap fixture is replaced by two, each isolating what the other cannot fail on; kind=correction"
+}

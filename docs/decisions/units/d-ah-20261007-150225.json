@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261007-150225",
+  "question": "The TODO queue usually holds several items at once. How far may grill-run work them in parallel, and when is that built? The v2 design (_dev/plan/grill-run-v2-design.md section 10 item 3) says only \"Rows in parallel: not in v2\", with no rule for after it.",
+  "choice": "Parallelism comes after v2 lands, as its own step. v2 stays one run at a time. The next step allows runs in parallel only across units, never across rows of one unit, because one unit's rows share one branch and are committed on it in turn (design section 4). Two runs may go at once only when the union of each unit's rows' owned_paths does not overlap the other's and no row of one waits on a row of the other (depends_on). At most 2 runs at once. Everything that goes to the owner (landing, a same-theme recurrence, a worker's needs_decision) is put to the owner one item at a time, in queue order, never in parallel. A parallel chatgpt-app run needs no change for this: runs already take separate windows or instances; only the shared viewer is single (d-ah-20261007-145453).",
+  "rejected": [
+    "building parallel runs into v2 now - v2's recovery is still being fixed round by round (lane grill-run-v2-q2 round 7), and parallel runs would surface the same defects twice as fast",
+    "parallel rows inside one unit - they share one branch and commit in turn, so they would collide on it",
+    "no cap on parallel runs - what limits throughput is the owner's decisions, and the plan's token allowance is already tight (2026-10-07 the owner moved reviewers to codex for that reason)"
+  ],
+  "unknown-then": "Whether 2 is the right cap; whether the owner's queue of decisions is better put one at a time or batched; how the farm's --independent-of check and owned_paths overlap combine for runs started by a program rather than by hand.",
+  "retrigger": "grill-run v2 lands (phase 4 done); two runs collide on a path or branch; the owner is asked two questions at once.",
+  "confirmation": "UNKNOWN: nothing implements parallel runs yet; row t-ah-20261007-150231 carries the check (tests named parallel_units) once run.py can start a second run, and until then the rule is prose in this unit only.",
+  "provenance": "date=2026-10-07; actor=owner+session; model=claude-opus-5-5; kind=design; basis=owner in session projects-de: 「並列で作業することってどこまで許容なのだろうか？…複数の作業があるケースって多い」 then 「OK」 to the proposal; design section 10 item 3 and section 4"
+}

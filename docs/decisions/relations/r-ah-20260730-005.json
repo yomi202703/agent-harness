@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260730-005",
+  "subject": "d-ah-20260730-013",
+  "type": "enabled-by",
+  "object": "d-ah-20260730-012",
+  "provenance": "date=2026-07-30; actor=main loop (Claude); basis=d-ah-20260730-012 refetched the conjunction arm with no result cap and established that it reaches 39 of the full-text-verified 41 against the phrase arm's 35, which is the measurement the doctrine change rests on. Before that refetch the same arm read as 33 against 35, and four readers working from the capped rows had concluded the opposite: that the form finding collapsed on the verified target. The doctrine could not have been written from the truncated arm without inverting it; kind=mixed"
+}

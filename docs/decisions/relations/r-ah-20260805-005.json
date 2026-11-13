@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260805-005",
+  "subject": "d-ah-20260805-013",
+  "type": "supersedes",
+  "object": "d-ah-20260805-009",
+  "provenance": "date=2026-08-05; actor=main loop (Claude); basis=d-ah-20260805-009 records the observation-budget gate as installed enforcement on a confirmation citing unit tests and direct script invocation only; the gate was declared in source but absent from the merged runtime surface and had never fired, so the record's claim of enforcement did not hold until d-ah-20260805-013 merged it and confirmed a refusal through the ordinary tool path; kind=correction"
+}

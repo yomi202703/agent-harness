@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261109-035754",
+  "question": "Should `scripts/investigate.py` and `scripts/todo_v3.py admit` refuse a Spec in which `scripts/check_spec_tests.py` finds a test case?",
+  "choice": "No. Both refusals are removed. The rule of d-ah-20261108-054540 that a Spec writes no test case stays as prose, in the investigator's prohibitions and in `docs/specs/spec-writing.md`; nothing checks it mechanically. `scripts/check_spec_tests.py` itself is left to the tool-simplify Spec.",
+  "rejected": [
+    "keep the refusals - they refused tool-simplify round 6 for a line that only described the refusal (f-ah-20261109-035342), and 112 of 115 Specs fail the check"
+  ],
+  "unknown-then": "Whether Specs start naming tests again without the check.",
+  "retrigger": "A lane is judged by a test its Spec named instead of by `scripts/check.py`.",
+  "confirmation": "`grep -c check_spec_tests scripts/investigate.py scripts/todo_v3.py` prints 0 for both files",
+  "provenance": "date=2026-11-09; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-09 /investigate tool-simplify 「テスト名を見つけて拒否する処理(investigate.py、todo_v3.py admit、scripts/check_spec_tests.py)は全部消す」, then 「細かいな質問が」 to the session asking whether to remove them before admission, and 「GO」 to recording this unit; kind=policy"
+}

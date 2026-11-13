@@ -1,0 +1,16 @@
+{
+  "id": "d-ah-20261002-112905",
+  "question": "When a document read returns a body under 200 characters and the worker writes a safe pointer instead of a document, what URL should that pointer name as its destination?",
+  "choice": "The URL the read landed on, that is final_url, falling back to the start URL only where the read did not move. The worker had written the start URL in both fields, and a from equals to line is unsatisfiable by the row that consumes it: the web-chase row forbids inventing a destination that was not in the pointer, and lists returning the pointer page itself instead of the artefact it names among its own failure modes, so the chase can only do the thing its row calls a failure, or skip. The plan specified the reason on this arm and never the target, so the self-pointer was a hole in the plan rather than a ruling.",
+  "rejected": [
+    "Keep the self-pointer and let web-chase re-read the same page under its own jev-task - the consuming row names that exact outcome as one of its failure modes, so the option asks the chase to violate its own contract, and the landing stays discarded either way.",
+    "Write no pointer at all where the landing equals the start URL, and filter the read instead - spends nothing on a useless chase but throws away the landing, which is the one piece of information the read did produce.",
+    "Record the landing on the document record instead of the pointer - the read produced no document, so there is no record to carry it; the pointer file is the only output of this arm.",
+    "Raise the 200-character floor so a short landing page becomes a document - the floor is not what failed here, and a body that short cannot be judged for facets.",
+    "Relax the web-chase do-not-invent rule so the chase may follow a landing itself - moves the fix into the row that consumes the data rather than the one that produces it, and the producer already holds final_url."
+  ],
+  "unknown-then": "Whether the chase turns this landing into a document. Measured on r-20261002-attack-guards-4 the literature read of an arxiv abs page walked to a zenodo record and came back under 200 characters, and nothing has yet read that zenodo record. The retention fence guards final_url and the pointer writer guards both ends, so an SNS landing is still dropped, but a landing that is neither SNS nor a document is unmeasured.",
+  "retrigger": "When a row that consumes pointers changes its contract, or when a new arm of the worker starts writing pointers, or the first time the chase reports zero on a pointer whose from and to differ.",
+  "confirmation": "`grep -q \"self.pointer(url, visit.get('final_url') or url)\" ~/harness/lane-exsource-jev-1/skills/exsource/scripts/jevworker.py`",
+  "provenance": "date=2026-10-02; actor=owner; model=claude-opus-5[1m]; basis=r-20261002-attack-guards-4 pointers/literature.jsonl and visits/literature.jsonl, skills/exsource/reference/sources.json web-chase row, _dev/plan/exsource-jev/worker.md; kind=owner"
+}

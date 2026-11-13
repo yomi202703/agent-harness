@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261014-163212",
+  "question": "How does a ready farm lane in agent-harness land on main, so that the owner's merge decision is no longer a question a live session waits on?",
+  "choice": "Phase 0 then phase 1 of _dev/plan/pr-landing-design.md v0.2. Phase 0: a leak scan of every blob `origin/main..main` would publish, then the owner's fast-forward push; `origin/main` becomes the authoritative main. Phase 1: a ready lane (reviewer ok, acceptance passes, `integrate.sh --check-only` passes) is pushed and opened as a PR whose body a script assembles from records (row, decision, contract, owner's words, review summary, acceptance receipts, diffstat; a section with no source says so) and the reviewer checks against the diff; the farm result is posted as a commit status at that exact head. The session reports \"PR ready: <url>\" and never asks for a merge in chat. Merges happen only in a landing session the owner starts: the owner names PRs and order; each is re-read, refused if not open, its head moved or its status not success at that head, rechecked when main moved, and merged with `gh pr merge --merge --match-head-commit`; never --auto, --admin or squash; then local main fast-forwards, close_lane and the done-run follow; a partial landing is reported as partial. Decision units, rows, contracts and specs stay direct commits on main (P3). Batch preflight (phase 2) and team readiness (phase 3) are the next stages, kept as queue rows.",
+  "rejected": [
+    "the chat question 「landing してよいですか」 per lane (current flow) - the owner wants it removed (「merge判断をせかされているこの状況を仕組かしたい」)",
+    "ChatGPT's whole v1.0 at once (batch, team roles) - the owner made them the next stages (「見送る、ではなくtodoの次の段階だな」)",
+    "governance commits through PRs as well - the owner chose 「P3通さない」",
+    "a local-only ready file instead of GitHub PRs - UNKNOWN as a criterion; the owner's request names PRs and kunchenguid's firstmate, which hands back GitHub PRs"
+  ],
+  "unknown-then": "How often main moves between ready and the landing session (each move reruns the farm check); whether the other session's direct commits keep fast-forwarding cleanly.",
+  "retrigger": "Landing sessions repeatedly stall on main moving (phase 2 batch preflight); a second maintainer (phase 3); a merge made outside the landing session.",
+  "confirmation": "UNKNOWN - the PR tools, the landing session and the pre-push check do not exist yet; the phase 1 row's acceptance becomes the check when it lands.",
+  "provenance": "date=2026-10-14; actor=owner; model=claude-opus-5-5; basis=_dev/plan/pr-landing-design.md v0.2; ChatGPT review of v0.1 (owner-shown, 2026-10-14); owner's words 「あと、今後はPRを必須workflowするようにしたいです. kunchenguidを参考にしてください。」「B. OK」「P3通さない」; kind=workflow"
+}

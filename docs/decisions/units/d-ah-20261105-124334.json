@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261105-124334",
+  "question": "Should round.py register a trusted-project entry for throwaway clones so the codex TUI does not stop on its folder-trust prompt, or are /tmp end-to-end lanes not supported?",
+  "choice": "Approve automatically. round.py registers trust for the throwaway clone it starts codex in, so the folder-trust prompt no longer waits for the owner. Failures f-ah-20261026-030330 and f-ah-20261026-021734 motivated this.",
+  "rejected": [
+    "Leave /tmp end-to-end lanes unsupported - rehearsals in a throwaway clone stopped on the prompt."
+  ],
+  "unknown-then": "Where codex 0.166 keeps trusted projects and how entries for removed clones are cleaned up.",
+  "retrigger": "codex stops on the folder-trust prompt in a throwaway clone again, or trust is registered for a directory that is not a throwaway clone.",
+  "confirmation": "UNKNOWN: not implemented yet; the change to skills/herdr-ops/scripts/round.py waits until the open lanes owning it land.",
+  "provenance": "date=2026-11-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-05 「10自動承認」; kind=policy"
+}

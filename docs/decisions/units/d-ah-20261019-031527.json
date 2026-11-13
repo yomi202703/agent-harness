@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261019-031527",
+  "question": "Who chooses the reconciliation outcome after a landing, and who files the findings a landed lane leaves open?",
+  "choice": "The controller script does both. A landing passes acceptance, so it records the outcome DONE; when the landed lane's last round leaves open findings, the script admits one follow-up row whose spec quotes those findings verbatim. The main session no longer chooses the outcome or writes the follow-up row.",
+  "rejected": [
+    "the main session keeps choosing - acceptance must pass before a landing, so the choice is already decided and the main session adds nothing"
+  ],
+  "unknown-then": "Which outcome applies when acceptance passes but the spec's finished behaviour is only partly met (REMAINDER today); what the follow-up row's acceptance is when the findings name no command.",
+  "retrigger": "A landed row recorded DONE whose finished behaviour is found not met.",
+  "confirmation": "UNKNOWN - the controller script does not exist yet, so no command can show it records the outcome or files the follow-up row.",
+  "provenance": "date=2026-10-19; actor=owner; model=claude-opus-5-5; basis=chatgpt-module-1 landed 2026-10-19 with four minor findings filed by hand as t-ah-20261019-022525; kind=controller-reconcile; note=owner word 「A」 choosing the script over the main session"
+}

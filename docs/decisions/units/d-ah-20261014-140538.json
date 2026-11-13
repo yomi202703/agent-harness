@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261014-140538",
+  "question": "Repository .gitignore files share no common part (n=9 trees surveyed 2026-10-14: `.env` ignored in 3, `data/` in 4, `_dev/explore/` in 1, 11 to 94 lines), so the shape of d-ah-20261014-121625, which draws `.env`, `data/` and `_dev/explore/` as gitignored, cannot hold in agent-harness, whose root .gitignore a lane row had forbidden. The owner: 「なんで触らないんだそれ知らん変更だな。あなたがcommitしてoK. というかgitignoreの設計も考え直すべきだ。全部で最低限統一するべきだ」, then 「OK. 入れる. todo行のルートはよくわからん。これいらなくね.」 and, on bringing other repositories into shape, 「作業ではなくハーネス側でこの形を強制する（最低限のsetupとして）スクリプトを作り、明示するべきだ.」 What .gitignore does every repository carry, and how does a repository come into shape?",
+  "choice": "Every repository's .gitignore begins with one common block, verbatim, whose single original lives in harness/global: `/.env`, `/data/`, `/_dev/explore/`, `__pycache__/`, `.pytest_cache/`; lines of the repository's own follow it. scripts/check_repo_shape.py refuses a .gitignore that does not begin with the block. A harness setup script creates whatever the shape draws and a repository lacks, including the block, never overwriting what exists, and the global shape section names it as the way a repository is brought into shape. Repositories are brought into shape by running that script, not by sessions sweeping them by hand. In agent-harness the block goes into the root .gitignore, and `_dev/explore/.gitignore` is not needed.",
+  "rejected": [
+    "a nested `_dev/explore/.gitignore` per repository - it cannot ignore root `.env` or `data/`, and each repository would differ again",
+    "leaving agent-harness without `.env` as an exception - the shape says every entry is required",
+    "sessions bringing each of the 13 trees into shape by hand - the owner wants the harness to enforce it as setup"
+  ],
+  "unknown-then": "Whether the five lines are enough for every repository (non-Python trees such as vault carry `__pycache__/` for nothing); how the setup script treats files whose minimal valid content another validator defines (TODO.policy.json, EVIDENCE.jsonl); whether a repository may reorder or comment inside the block.",
+  "retrigger": "A repository needs one of the five ignored paths tracked; a further path is ignored by every repository; the setup script overwrites something.",
+  "confirmation": "UNKNOWN: not built yet; the shape row replacing t-ah-20261014-121649 carries the acceptance.",
+  "provenance": "date=2026-10-14; actor=owner+session; model=claude-opus-5-5; kind=process; basis=the owner's words of 2026-10-14 in session cede492a quoted above; read-only survey of .gitignore in 9 trees under ~/Projects and ~/harness, 2026-10-14; explore-shape-1 worker report, 2026-10-14"
+}

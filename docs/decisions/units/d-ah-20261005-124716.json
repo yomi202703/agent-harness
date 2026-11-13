@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261005-124716",
+  "question": "`smoke_live.py --write` built a fresh scratch repository under `<out>/repo` every run, so claude and codex met the folder-trust dialog every run and the writer smoke had no kind that ran unattended (d-ah-20261005-115510). The dialog is the owner's to answer and is never pre-registered. How does the writer smoke run without answering trust on the owner's behalf?",
+  "choice": "The writer smoke reuses one fixed, marked repository, `~/.local/state/herdr-ops/smoke-repo` (`HERDR_OPS_SMOKE_REPO` overrides, `--repo` wins). It is created once with a committed `.herdr-ops-smoke-repo` marker and is never deleted or rebuilt; an existing path without the marker, not clean on main, or holding `deleg/*` branches is refused as `smoke_repo_refused` with the leftovers named. `smoke_live.py --trust-setup --kind <kind>` starts one reader in that repository, sends no keys and leaves the tab; the owner answers the folder-trust dialog there once per kind and the tab is closed with `cleanup.py`. A writer run that still starts blocked records `trust_needed: {repo, kind}` in summary.json. Measured 2026-10-05 after the owner answered each kind's dialog once: the claude writer smoke and the codex writer smoke each passed every stage on 2 of 2 runs (n=2 per kind), no dialog. The trust-setup worker name is `hotrust` plus 24 lowercase hex characters, so it always satisfies spawn.py's name pattern (fix 69ef5732).",
+  "rejected": [
+    "pre-registering trust for the scratch path from a script - trust is the owner's answer; a script that writes it removes the dialog's purpose",
+    "a fresh repository per run with the owner answering each time - one answer per run makes the writer smoke an attended check forever",
+    "running the writer smoke inside an already trusted repository such as agent-harness - its branches, hooks and farm would be touched by a smoke"
+  ],
+  "unknown-then": "Whether Claude Code or codex ever expires or re-asks trust for the fixed path.",
+  "retrigger": "`trust_needed` appearing in a writer smoke summary after setup; a `smoke_repo_refused` on the default path.",
+  "confirmation": "`python3 -m unittest discover -s skills/herdr-ops/scripts/tests -t skills/herdr-ops/scripts -q`; live: run smoke_live.py with HERDR_OPS_LIVE=1, --write and --runs 2 for each of --kind claude and codex, and read write_ok equal to runs with no trust_needed",
+  "provenance": "date=2026-10-05; actor=claude-opus-5-5; model=claude-opus-5-5; basis=commits 4aa9e9b7 merged as 3460e85d and 69ef5732 merged as ad7f1aa1, owner's \"あなたが一度だけ確認に答える運用にする。\"; kind=design"
+}

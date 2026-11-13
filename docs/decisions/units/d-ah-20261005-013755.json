@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261005-013755",
+  "question": "`check_always_loaded.py` measured a top-level bullet from its `- ` to the next `- ` wherever that was, so the last bullet of a section carried the next section's heading, table and paragraph. The role table was therefore measured twice, as a block and inside the language-policy bullet above it, and the two together sat under the cap by less than one table row. Where does a bullet end?",
+  "choice": "Where Markdown ends the list item: at the next top-level bullet, at a heading, at a fence, or at a blank line whose next non-blank line is not indented. An indented paragraph after a blank line stays in the item. What follows a bullet after a blank line is still measured, because `_unbulleted_blocks` already collects it as a block of its own, so no text leaves the cap; only the double count does. Measured 2026-10-05 on `harness/global/CLAUDE.md`: with the fourth role row the language-policy bullet read as n=1632 bytes against the cap of n=1200 while the table block itself was n=1187.",
+  "rejected": [
+    "shortening the three settled rows to make room - the rows carry the reading conditions d-ah-20261001-214241 settled, and the cap would still be met by a reading of the file that Markdown does not share",
+    "moving the role table into a reference file - d-ah-20261001-214241 keeps the table in the always-loaded layer as one of the three things that cannot live elsewhere",
+    "raising the bullet cap - the cap is the owner's ceiling on context spent, and the defect was in the measurement, not in the text"
+  ],
+  "unknown-then": "Whether any always-loaded file in the fleet relied on the old reading to pass, which would show as a new unbulleted-block violation; `scripts/check_always_loaded.py` over this repository's file passes after the change and no other file was run.",
+  "retrigger": "A bullet whose continuation is written as a non-indented paragraph after a blank line and is meant to be part of the rule; a block-cap violation on a paragraph that used to pass inside a bullet.",
+  "confirmation": "`python3 -m unittest tests.test_check_always_loaded` passes with `test_a_bullet_ends_at_the_blank_line_before_the_next_section`, and `python3 scripts/check_always_loaded.py harness/global/CLAUDE.md` exits 0 with the four-row table.",
+  "provenance": "date=2026-10-05; actor=claude-fable-5-1; model=claude-fable-5-1; basis=the measurement above while adding the fourth governance role (d-ah-20261005-013713); kind=checker-correction"
+}

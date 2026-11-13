@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261011-112436",
+  "question": "Under d-ah-20261010-155932, after review rounds 1, 4, 5 and 6 of lane chatgpt-ids-1 each found a gap between the new-chat check and the keystrokes that send (a retry without a check; a failed state query read as empty; separate queries; and a document replaced between the guarded steps and Input.insertText or Enter), how does a send make it impossible to type into or send from a page that is not the proven empty new chat?",
+  "choice": "Check and act are one in-page step. Focusing the composer, inserting the prompt text and triggering the send each run inside a single page evaluation that first proves, in that same JavaScript task, that the document is the one the check armed (same document token) and is still the empty new chat, and does nothing otherwise; no CDP Input event or keystroke is issued after a check in a separate round trip. A send whose in-page insertion or trigger the app does not accept refuses with nothing sent (fail closed), and the first owner-run send after landing measures whether the app accepts it. A refused or finished send disarms everything it placed on the page in the same step. Crash-helper reaping verifies each helper's start time and command in the same step that signals it.",
+  "rejected": [
+    "keeping CDP Input.insertText and Enter behind an in-page guard and closing further races one by one - four review rounds found a new gap each time (n=4); the owner chose 「確認と入力を一体に (推奨)」",
+    "declaring a replaced document in a locked worker window out of scope - the owner did not choose 「範囲を決めて受け入れる」"
+  ],
+  "unknown-then": "Whether the ChatGPT app's composer accepts text and a send triggered from inside a page evaluation; measured only on a plain contenteditable in Chrome 154.",
+  "retrigger": "A send types into or sends from a conversation other than the new chat it checked, or every send refuses because the app ignores in-page insertion.",
+  "confirmation": "UNKNOWN - built on lane chatgpt-ids-1 for row t-ah-20261010-155942; the owner's first real send after landing confirms it.",
+  "provenance": "date=2026-10-11; actor=owner; model=claude-opus-5-5; kind=interface; basis=codex review rounds 1-6 of lane chatgpt-ids-1 (herdr-ops runs gpidsrev1-gpidsrev6); owner: 「確認と入力を一体に (推奨)」"
+}

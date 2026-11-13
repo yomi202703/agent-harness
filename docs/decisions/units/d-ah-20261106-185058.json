@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261106-185058",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/continue-outcome.md as the implementation authority; SHA-256 fd4575a7a2b58feb37dfe51d031067fefc5724e312a2b5accf34097033335a92.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-11-06; actor=owner; model=UNKNOWN; basis=この仕組み自体がいらない、では？これは別件のtodoにmainがしておいて; note=Whether the CONTINUE landing outcome is needed at all; kind=spec"
+}

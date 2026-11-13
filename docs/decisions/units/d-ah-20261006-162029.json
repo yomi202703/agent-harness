@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261006-162029",
+  "question": "What must a row of docs/TODO.jsonl carry so that a controller can start it with no human in the loop, and who turns a raw item into such rows, given that check_todo.py today admits exactly body, p and done?",
+  "choice": "An executable row carries id, owned_paths (becomes the lane contract's owned_paths), done (one non-destructive command opening with an allowlisted runner, as check_todo.py already requires; it is the acceptance entrypoint, not the whole meaning of done), kind (a writer profile; the default profile is a codex writer with a claude reviewer), and optionally depends_on and parent. The row is the contract: the controller generates contracts/<lane>.toml from it and the contract hash anchored at lane open keeps the worker from weakening acceptance. Intake stays free. A row without these fields is not returned to the owner; a planner, itself a fresh worker session, splits it into executable child rows carrying parent, and the raw row stays until its children land. Only a genuinely ambiguous product or authority choice reaches the owner. The reviewer judges against body, done and contract, never against the exit code alone.",
+  "rejected": [
+    "the owner writes owned_paths, done and kind - moves orchestration onto the human, against 「merge以外は自走」",
+    "returning field-less rows to the owner, my first proposal - the same objection",
+    "inferring dependencies between rows from their paths - hopeless; depends_on is written",
+    "naming a specific agent in the row - a profile is enough, and equivalent workers can sit behind one profile"
+  ],
+  "unknown-then": "How planner output is admitted (deterministic checks on scope, acceptance, forbidden paths and authority before a child row is claimable) is undesigned. Whether rows will ever be agent-generated; then done is an agent-written shell interface and needs an allowlist of named targets beyond the runner list. Whether one default profile survives rows that edit model-facing prose.",
+  "retrigger": "A row no controller can start sits for a day. A planner emits a child row touching a forbidden path. An agent writes a row. check_todo.py is edited.",
+  "confirmation": "`grep -c 'owned_paths' scripts/check_todo.py`",
+  "provenance": "date=2026-10-06; actor=ivymee; model=claude-fable-5-1; basis=owner adoption 2026-10-06 of the amended design after the ChatGPT critique (points 6, 9, 10); kind=governance"
+}

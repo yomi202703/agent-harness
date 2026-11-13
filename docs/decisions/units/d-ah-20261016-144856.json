@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261016-144856",
+  "question": "Does open_lane.py keep its ceiling on concurrently open farm lanes, on the owner's word 2026-10-16 「4自体撤廃しましょう」?",
+  "choice": "The ceiling is removed: `MAX_OPEN_LANES` and its fan-out halt are deleted from `harness/farm/open_lane.py`. The other checks of d-ah-20260805-012 stay: owned-path collision, dirty owned file, live sibling process, and `--independent-of` naming every open lane. The number 4 carried no stated ground in d-ah-20260805-012, and on 2026-10-16 it held a bug-fix lane closed while n=2 open lanes waited on that fix.",
+  "rejected": [
+    "raising the ceiling to 5 - keeps an ungrounded number that blocks the next fix the same way"
+  ],
+  "unknown-then": "Whether many open lanes at once strain the machine or the plan allowance.",
+  "retrigger": "Concurrent lanes exhaust memory, herdr panes or the usage allowance.",
+  "confirmation": "`python3 harness/farm/open_lane.py --help`",
+  "provenance": "date=2026-10-16; actor=owner; model=claude-opus-5-5; basis=owner 2026-10-16 「4自体撤廃しましょう」; kind=scope"
+}

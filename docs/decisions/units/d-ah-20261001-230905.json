@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261001-230905",
+  "question": "Phase 9's proving run r-20261001-attack-guards returned zero documents from all six wave-01 searching routes, and the plan's own study_present grep stopped the Validation block. Is the barren run the result, or is the query contract the defect?",
+  "choice": "The query contract is the defect, it was fixed, and the proving run is re-run under a new run id. Measured in the run's visits logs: every searching route was sent the whole 198-character owner question as its URL query string -- arxiv, csdn, juejin, segmentfault and bing search URLs each carry it verbatim -- and five of the six declare a language the question is not in (literature en, hf en, chinese-csdn and chinese-juejin and chinese-segmentfault zh; only web-general lists ja). Wave 00 was productive because its two routes are a local semantic search and an LLM search layer, both of which accept a paragraph, while wave 01's six are keyword search URLs, which do not. brief.py now carries a language rule and a terms rule, each attached only where a route takes terms, and the derivation of the terms stays with the worker that already holds the question.",
+  "rejected": [
+    "Running wave 02 unchanged -- the design treats one zero wave as ordinary and only auto-stops after two consecutive zeros (run.py:1848), so it is cheap and sanctioned, but wave 02 would re-send the same query to the same six routes and the near-certain result is a second zero and a stop record that teaches nothing the first wave did not.",
+    "Freezing the barren run as the proving run's result -- adopt_min blocks on zero rows, so the freeze commit would record a run the gate refuses, and criterion (4) cannot be evaluated against an empty result set at all.",
+    "Writing per-route queries by hand into the per-class map -- the plan's own words are that nothing in the run is main's to invent, and a hand-written keyword list per route is exactly that."
+  ],
+  "unknown-then": "Whether a brief rule is enough. The worker is a model and the rule is prose, so the next run measures compliance rather than guaranteeing it; nothing yet fails a run whose logged visit URL carries a sentence of the question.",
+  "retrigger": "When a wave returns zero from every searching route, or when a logged visit URL is found to carry a sentence of the question.",
+  "confirmation": "`grep -q 'Wherever this route takes search terms' ~/harness/lane-exsource-jev-1/skills/exsource/scripts/brief.py`",
+  "provenance": "date=2026-10-01; actor=ivymee; model=claude-opus-5[1m]; basis=the proving run's six wave-01 route records each returned zero docs and its visits logs show the question sent verbatim as the query; the owner chose fix-and-rerun over running wave 02 unchanged and over freezing the barren run; kind=owner"
+}

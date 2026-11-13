@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20261010-161500",
+  "subject": "d-ah-20261010-161500",
+  "type": "supersedes",
+  "object": "d-ah-20261010-130955",
+  "provenance": "date=2026-10-10; actor=owner; model=claude-opus-5-5; kind=authority; note=replaces only the clause sending the first left_behind to the owner, for the reviewer-fixes loop; the first left_behind goes to the orchestrator and a second on the same item to the owner; the labels, review_summary.py deciding them, and every other clause of 130955 stand"
+}

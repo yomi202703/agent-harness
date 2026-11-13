@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260810-001",
+  "subject": "d-ah-20260810-001",
+  "type": "supersedes",
+  "object": "d-ah-20260805-014",
+  "provenance": "date=2026-08-10; actor=main loop (Claude) under owner direction; basis=d-ah-20260805-014 suspended grok fleet-wide on an exhausted Build balance and named its own end condition (\"when the owner restores the grok Build balance (or says grok is usable again)\"); the owner said so on 2026-08-10, so d-ah-20260810-001 ends the suspension and restores the grok pins to obeyed status. It supersedes rather than reverses: the suspension's substantive calls survive it ── no retrofit of grok-pinning assets, `--substitute-runtime` kept as the general outage mechanism, and the codex model/effort pin of d-ah-20260806-007 untouched ── and its one stale element, the `harness/global/CLAUDE.md` line 57 restoration path, is superseded because commit 2430dc8 deleted that bullet in the interim; kind=llm"
+}

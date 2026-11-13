@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20260920-123138",
+  "question": "How should decision record ids be allocated when several sessions write into one working tree at once?",
+  "choice": "Allocate the id from the clock at write time as d-ah-YYYYMMDD-HHMMSS, create the file with O_EXCL through scripts/new_decision.py, and refuse at commit time any staged change that modifies or deletes a record that already exists.",
+  "rejected": [
+    "Scan the directory for the highest suffix and add one ── the scan and the write are separated by the length of a session, so the numbers read as free are taken by the time they are used",
+    "Suffix the id with a session identifier ── removes the collision but makes the id unreadable and still allows a stale write to clobber, since the redirect itself is what overwrites",
+    "Reserve the id by staging it with git add on allocation ── shares an index other sessions commit from, so a reservation can be swept into somebody else's commit"
+  ],
+  "unknown-then": "Whether one-second granularity is enough in practice, or whether concurrent writers will land in the same second often enough for the step-forward path to be the common case rather than the rare one.",
+  "retrigger": "When a record is written, when the id pattern is changed, and when a session finds a record it did not write reported as modified.",
+  "confirmation": "scripts/new_decision.py refuses to overwrite an existing file and steps to the next free second; check_decision_records.py exits non-zero on a staged modification or deletion under units/ or relations/; tests/test_new_decision.py and the AppendOnlyGuardTest cases in tests/test_check_decision_records.py cover both.",
+  "provenance": "date=2026-09-20; actor=claude-code session bff6317a; model=claude-opus-5; basis=two overwrites observed in this working tree on 2026-09-19 and 2026-09-20, recovered with git checkout; kind=mixed"
+}

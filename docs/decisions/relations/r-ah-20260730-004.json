@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260730-004",
+  "subject": "d-ah-20260730-012",
+  "type": "supersedes",
+  "object": "d-ah-20260727-001",
+  "provenance": "date=2026-07-30; actor=main loop (Claude) as orchestrator, on a rerun verified by two independent readers on different vendors in isolated working directories; basis=d-ah-20260727-001 reports that 54 conjunctive predicates \"recovered 14 of the 26 the phrase arms had missed\" and that the conjunctive arm \"costs about 2.3 times the reading at equal recall\". Both were computed on an arm truncated at 400 results on 19 of its 54 predicates, and both were scored against a target that a later full-text pass showed to be 60 percent off. Measured uncapped against the full-text-verified 41, the recovery is 5 of the 6 papers the phrase arm misses. Seven of the record's eight numbers were independently recomputed on 2026-07-30 and hold as stated; the eighth, in-slice precision 25.7 percent, belongs to the 366-predicate arm rather than to the 294 the record's own first number defines. The record's conclusion, that predicate shape rather than vocabulary is the binding constraint, survives on the verified target once the arm is measured at its ceiling, which is the opposite of what the capped rows showed; what does not survive is the 14 of 26 and the 2.3 times as figures about that conclusion; kind=measured"
+}

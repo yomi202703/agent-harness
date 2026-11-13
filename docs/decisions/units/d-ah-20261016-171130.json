@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261016-171130",
+  "question": "d-ah-20261016-122619 runs the evidence-driven review spec as one row and one lane. Lane test-sunset-2 grew to 168 files across herdr-ops, grill-run and the repository's tests; its outside-check material reached 2,065,946 bytes (n=1 lane, freeze 2026-10-16), and it rewrote review_summary.py, which main also changed. How is it carried?",
+  "choice": "In three rows and lanes, each built from lane test-sunset-2's tip: herdr-ops (skills/herdr-ops/**, reconciled with main's outside_check.py and review_summary.py changes, which stand), grill-run retirement (d-ah-20261016-171129), and the rest (tests/**, scripts/check_test_evidence.py, the other skills' tests and the spec), which lands last because its acceptance checks the whole tree. Row t-ah-20261016-122619 is dropped and lane test-sunset-2 is closed without landing; its branch stays as the source.",
+  "rejected": [
+    "finishing the single lane - its review keeps spanning three areas and its material stays near the bare-Opus limit"
+  ],
+  "unknown-then": "none",
+  "retrigger": "A split lane cannot pass its acceptance without another's change.",
+  "confirmation": "`python3 scripts/check_test_evidence.py` on main after the last of the three lands",
+  "provenance": "date=2026-10-16; actor=owner; model=claude-opus-5-5; basis=owner 2026-10-16 「分けてください.」; kind=scope"
+}

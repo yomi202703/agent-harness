@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261007-195058",
+  "question": "The grill-run v2 design (section 9 item 4, d-ah-20261007-021526) settles one inventory of every existing docs/TODO.jsonl row against the row contract at adoption, the only edit to a row's immutable fields on main. scripts/check_todo.py refuses any staged change to an immutable field of a v2 row (V2_IMMUTABLE), so the pre-commit hook would refuse that inventory commit. How is the one inventory admitted without leaving a standing way to edit immutable fields?",
+  "choice": "docs/TODO.policy.json gains an optional key `inventoried`, a decision unit id. A staged commit that adds that key where HEAD's policy lacks it may change `body`, `p`, `owned_paths` and `acceptance` of existing rows; it still retains every row, keeps every `id`, `decision`, `origin`, `status`, `reason` and `depends_on` unchanged, and adds no row. Once HEAD's policy holds `inventoried`, the key can be neither removed nor changed, so the exception is spent, and every row must carry `owned_paths`. The inventory itself fills `owned_paths` on every row lacking it and fixes a `body` or `acceptance` that is ambiguous or names something removed; it changes no status: a row it judges stale is reported, not closed.",
+  "rejected": [
+    "an environment variable or command-line flag that lets check_todo pass an immutable change - a standing bypass the hook cannot tell from a worker edit",
+    "replacing each inventoried row with a new id - d-ah-20261007-021526 keeps rows and never removes one, so every old row would stay open beside its copy",
+    "the inventory setting stale rows `done` - status is written only by run.py, and done needs a reviewer's ok"
+  ],
+  "unknown-then": "How many rows are stale or ambiguous; whether owned_paths can be derived for the rows that predate the contract without the owner.",
+  "retrigger": "A second inventory is proposed, or a row's immutable field needs a change after the key is set.",
+  "confirmation": "UNKNOWN - built in scripts/check_todo.py and tests/test_check_todo.py on lane grill-run-v2-q5, then the inventory commit on the same lane",
+  "provenance": "date=2026-10-07; actor=session; model=claude-opus-5-5; kind=design; basis=d-ah-20261007-021526 (owner-settled one inventory at adoption); scripts/check_todo.py V2_IMMUTABLE check read at main dfcf3400; the session decides within d-ah-20261006-150646"
+}

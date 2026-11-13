@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261006-142353",
+  "question": "How does a farm lane whose close_lane record commit failed get its closed row and contract committed, and when may close_lane point at that recovery, now that the first version's three reviewer minors are known?",
+  "choice": "close_lane.py <lane> --commit-only --repo <repo> [--registry <r>] still commits the record of a lane already closed in the work-tree registry through the unchanged commit_close path and touches no worktree, branch or registry file, refusing a lane that is not closed. It now makes no commit and exits 0 with \"record already committed\" when HEAD holds this lane's closed row with the same closed_at and the contract with the same blob and executable mode. The commit-failure error names the command beside the cause; the already-closed refusal names it only when the registry resolves inside --repo and HEAD lacks the matching closed row. A malformed JSONL line in HEAD's registry counts as no matching row instead of raising.",
+  "rejected": [
+    "Let a plain re-run of close_lane redo the commit when it finds the lane already closed - it would mix the destructive close path with a record-only repair.",
+    "Report a malformed HEAD registry line as its own error from the refusal path - the refusal exists to tell the operator the lane is closed; treating the line as no match errs only toward printing a recovery hint that --commit-only can then act on or refuse."
+  ],
+  "unknown-then": "A malformed line before a matching row makes the check return no match, so the hint can print when the record is in fact committed; --commit-only then goes through commit_close. Not yet used on a live failure.",
+  "retrigger": "When a live close fails and --commit-only is run for real, or when an empty farm: close commit appears in the log.",
+  "confirmation": "`python3 -m pytest -q tests/test_farm_close_lane.py tests/test_farm_open_lane.py tests/test_farm_integrate.py tests/test_farm_registry.py`",
+  "provenance": "date=2026-10-06; actor=owner asked for the open minors to be fixed (\"解決して\"); a Codex writer, diff read by Claude Opus 5.5 as orchestrator; model=claude-opus-5-5; basis=contracts/farm-close-minors-1.toml; commit 99809e00; kind=tooling"
+}

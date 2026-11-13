@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20260920-124227",
+  "question": "The chatgpt-app skill serialised every caller behind a process-wide lock held in skills/seats/scripts/chatgpt.py. The owner runs seats from several sessions at once and several ChatGPT operations follow, so a lock inside one Python process never sees the other callers. How should concurrent callers in separate processes each get their own conversation?",
+  "choice": "Move the claim down into skills/chatgpt-app/scripts/ask.py and make it an flock on a lock file named by port and target id, so the claim is held by the operating system and crosses processes and sessions. A run that finds every window busy launches a headless managed instance of its own rather than queueing, and claims a window there. The process-wide lock in the seats launcher is deleted, since it now only hides the parallelism the flock provides.",
+  "rejected": [
+    "Keep the process-wide lock ── it is scoped to one interpreter, so two sessions each hold their own copy of it and neither sees the other's run",
+    "Open one window per caller with Target.createTarget ── a window created that way comes up with no preload and no app inside it, so it can never hold a conversation",
+    "Drive chatgpt.com in a browser, where tabs are free ── rejected on its own evidence in d-ah-20260920-009",
+    "Queue callers behind a single window and accept the wall-clock ── the case that prompted this is several seats panels running at once, which is precisely when queueing costs the most"
+  ],
+  "unknown-then": "Whether the app's own windows and second instances stay stable under sustained fan-out, and how many instances this machine takes before memory rather than the app becomes the limit.",
+  "retrigger": "When a caller reports that runs are serialising, when the instance ceiling is changed, and when another seat is added that drives the same app.",
+  "confirmation": "skills/seats/scripts/tests/test_chatgpt.py::test_the_launcher_does_not_serialise_calls asserts that more than one call is in flight at once; skills/chatgpt-app/scripts/tests/test_ask.py covers the flock claim, the growth cap and the pinned-port case where growth is off; `ask.py instances` reports the busy count of every instance while a fan-out runs.",
+  "provenance": "date=2026-09-20; actor=Claude Opus 5 (this session), on the owner's statement that they run seats from several sessions at once; model=claude-opus-5; basis=skills/chatgpt-app/scripts/ask.py (WindowLock, claim, grow), skills/seats/scripts/chatgpt.py, and the paired parallel and serial runs recorded in d-ah-20260920-011; kind=mixed; this record is a rewrite. The original was written at d-ah-20260920-008 and destroyed there by an id collision before it was ever tracked, so git holds no copy and the wording here is reconstructed rather than restored. The id was not reclaimed because it has since been committed to another session's record; the citations that pointed at it are repointed here instead."
+}

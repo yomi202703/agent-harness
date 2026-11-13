@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261105-131615",
+  "question": "Should the leak scan be enforced where a client cannot skip it (for example a server-side check over every new object), accepting that client hooks stay cooperative?",
+  "choice": "The leak scan's gate is before push. The pre-push hook already runs repo_policy.py publication_scan over everything reachable from each pushed ref (scripts/repo_policy.py:742-747), and that stays the enforcement point; no server-side check is added. An agent's --no-verify stays refused by git-gate. Failure f-ah-20261027-204451 motivated this.",
+  "rejected": [
+    "A server-side check over every new object - the owner chose the push as the point where content leaves this machine."
+  ],
+  "unknown-then": "Whether the two home-path records the failure names were removed by the Phase 0 history rewrite.",
+  "retrigger": "Private content reaches the remote through a push the pre-push scan did not cover.",
+  "confirmation": "`grep -n \"publication_scan(root, refs)\" scripts/repo_policy.py`",
+  "provenance": "date=2026-11-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-05 「12→これpush前にやる、に決定して良さそうだけど。」; kind=policy"
+}

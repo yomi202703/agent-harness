@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261006-173813",
+  "question": "Once the owner settles only what lands on main, which refs may the session move without asking, and where does the state that main carries today but is not admitted work go?",
+  "choice": "Only an owner-authorized admission advances refs/heads/main; commits and integrations on every other ref are session authority, so the owner approves one candidate SHA per admission, not one per commit. The target layout is three layers. main holds admitted durable state. session/* branches hold candidate work: code, contracts, registry updates, and decision units, which are provisional until admitted, so a canonical relation never names a unit that main does not have. A dedicated control ref (refs/farm/control) holds live coordination, the work queue and lane ownership reservations, as one file per event, written only by the controller with a compare-and-swap update-ref and no human gate. open_lane reads a contract's body from an exact session commit and hash, and takes the reservation from the control ref. infrastructure under harness/farm/** gets a maintenance lane route rather than a direct-main exception. Until the control ref exists, governance writes on main continue as they do today.",
+  "rejected": [
+    "open_lane reading the contract from the opening branch alone - two sessions can each declare src/foo/** and neither branch shows the other, so main-first was serving as the global reservation table and removing it removes the check",
+    "a union merge driver for docs/TODO.jsonl - it settles merge conflicts, not visibility, and leaves duplicate rows and topology-dependent order; a live queue behind a human merge also stops the controller from seeing work",
+    "keeping main as the shared lock and queue - every contract and every queue change then needs an admission, so the owner's approval cadence equals the commit cadence under another name",
+    "a standing direct-main exception for harness/farm/** - the missing lane route is a gap in the lane model, not a category of work that belongs on main"
+  ],
+  "unknown-then": "Whether one compare-and-swap ref is enough once several controllers run at once; whether the TODO row form the controller design settled maps onto queue events without losing the done needle; how decision units supersede across two candidate sessions admitted in different orders.",
+  "retrigger": "When refs/farm/control is first written; when a second machine writes this repository; when an admission needs to be approved on something other than a candidate SHA.",
+  "confirmation": "`git -C ~/harness/agent-harness rev-parse --verify -q refs/farm/control`",
+  "provenance": "date=2026-10-06; actor=owner+session; model=claude-opus-5-5; basis=owner 2026-10-06 that main should do no work and the only human decision is the merge, and a ChatGPT critique of the session's main-only-by-merge assessment the same day; kind=rule-change"
+}

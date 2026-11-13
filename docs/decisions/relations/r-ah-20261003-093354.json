@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261003-093354",
+  "subject": "d-ah-20261003-093006",
+  "object": "d-ah-20261002-133327",
+  "type": "constrained-by",
+  "note": "That unit chose discovery over an enumerated list and said why. The count assertion was the one enumerated thing the change left behind, in the test rather than in the route, and it is what broke when the tree moved. The choice stands unchanged; this removes the last place it was contradicted.",
+  "provenance": "date=2026-10-03; actor=ivymee; model=claude-opus-5[1m]; basis=the failing assertion was written in the same change as the object unit, and the route it guards needed no edit; kind=decision"
+}

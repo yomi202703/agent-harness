@@ -1,0 +1,10 @@
+{
+  "id": "d-ah-20260930-194347",
+  "question": "Does grok's compaction at 175K (d-ah-20260915-008) lose documents an exsource worker had found but not yet written?",
+  "choice": "Keep compacting at 175K. Across 18 compacted exsource worker sessions in the six runs after 2026-09-15 (11 once, 6 twice, 1 three times), every checkpoint summary kept candidate URLs with dates and grades and the pending tasks; the missing candidates that were checked were triaged by the worker after compaction. The low per-worker doc counts (0-14 against the 7-45 baseline of r-20260915-selftracking-ingest wave 01) match same-wave workers that never compacted, and track narrower questions and the since window.",
+  "rejected": "Decide from doc counts against the baseline. They are confounded by question breadth and window.",
+  "unknown-then": "Candidates a worker fetched but never put into a summary cannot be ruled out from the segment logs. One case (attack-guards chinese-csdn, hao_wujing 153481256, graded C in the summary) was never written and has no reject line.",
+  "retrigger": "A worker's written docs omit a candidate its own checkpoint summary graded B or better.",
+  "confirmation": "find ~/.grok/sessions -type d -name compaction_checkpoints | wc -l counts the compacted sessions; the per-session comparison was read by hand and is not re-runnable as one command.",
+  "provenance": "date=2026-09-30; actor=Claude (LLM) under owner direction, measured by read-only subagents and spot-checked by the main session; model=claude-opus-5-5[1m]; basis=the queue row's trigger had fired unobserved and the owner chose to measure from the surviving records"
+}

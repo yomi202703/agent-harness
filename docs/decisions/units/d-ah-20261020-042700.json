@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261020-042700",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/controller-exhausted-tabs.md as the implementation authority; SHA-256 bdd6323a30497024ccba197eab65a52e762f3c31afc4f62fe3d983fb602e1416.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-10-20; actor=owner; model=UNKNOWN; basis=TODOにして; note=An exhausted round leaves its worker tabs open because the controller continues the lane without closing them; kind=spec"
+}

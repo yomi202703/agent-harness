@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261109-190250",
+  "question": "Should todo_v3 refuse a Spec whose Owned paths match no tracked file, or whose hand-written Owned paths are missing from the derived list?",
+  "choice": "No. Admission and `todo_v3.py validate --spec` no longer refuse an Owned path that matches no tracked file, and readmission keeps hand-written Owned paths beside the derived ones instead of refusing them. Derivation failing is still refused only when no path is left at all.",
+  "rejected": [
+    "keep the refusals - they stopped admissions over the Spec's wording, and a lane that writes outside its paths is still caught by the scope check at the lane"
+  ],
+  "unknown-then": "Whether a mistyped Owned path now reaches a lane and is noticed only when the lane's scope check refuses its change.",
+  "retrigger": "A lane stops on a scope refusal caused by a mistyped Owned path that admission used to catch.",
+  "confirmation": "`grep -c validate_owned_paths scripts/todo_v3.py` prints 0",
+  "provenance": "date=2026-11-09; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-09 「234で」 and 「これ別にinvestigateではなくworkerでよくね」 after the failure-record sort; kind=policy"
+}

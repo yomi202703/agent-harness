@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20261001-142010",
+  "subject": "d-ah-20261001-141212",
+  "type": "supersedes",
+  "object": "d-ah-20261001-134122",
+  "provenance": "date=2026-10-01; actor=Claude Code session 9aa0c022 [exsource-jev]; model=claude-opus-5[1m]; basis=134122 set the span ceiling at 240 from two package constants and recorded 172 offered options for chinese-juejin; 141212 measured that neither constant governs the jev ask path, that the only limit is Choice's 255, and that 172 and the 190/191 figures before it came from reading the fixture envelope instead of its page.content -- the ceiling, the option counts and the synthetic 17491 are all replaced, while 134122's ruling that nothing windows and that the existing drop loop is the enforcement point stands; kind=llm"
+}

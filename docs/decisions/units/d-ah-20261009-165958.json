@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261009-165958",
+  "question": "Should the design for enforcing how specs are written and reviewed (_dev/plan/spec-discipline-design.md, rows t-ah-20261009-144319 and t-ah-20261009-144947) be admitted as it stands after its one admission review?",
+  "choice": "Admit it with only the S3 fix the review named: the owner's request to initiate an admission review is itself the owner's request to see it, and admit or reject stays after the discussion. S1 one JSON spec form under docs/specs that must lint; S2 one script as the only admission-review route, three questions, a receipt with the spec's SHA-256 and the conversation id, and a second review refused without the owner's recorded words; S3 the review is shown to the owner, who discusses it with ChatGPT and returns the result, and only what the owner settled is applied; S4 admission checks the receipt. One TODO row builds S2 to S4 and the chatgpt-app exception.",
+  "rejected": [
+    "re-reviewing the fixed draft - d-ah-20261009-015116 allows one review; the owner read the conversation",
+    "adding a rationale or alternatives field to the spec form, as ChatGPT suggested in the discussion (ADR practice) - the why already lives in decision units, and d-ah-20261009-015126 keeps a spec to decisions",
+    "more than one review for large or risky specs, which ChatGPT said experts sometimes use - the owner kept one review"
+  ],
+  "unknown-then": "Whether every design fits the existing schema (the design's U1) and whether spec_review.py's basis classification survives the three questions (U2); both are the owner's to settle when the row is built.",
+  "retrigger": "A design needs a field the schema lacks, or an admission review is sent headless or twice.",
+  "confirmation": "`grep -c 'owner.s request to initiate an admission review' _dev/plan/spec-discipline-design.md`",
+  "provenance": "date=2026-10-09; actor=owner+session; model=claude-opus-5-5; kind=process; basis=_dev/plan/spec-discipline-design.md and chatgpt-app conversation 6ac88a88-296c-83ec-9fe7-28a86b24dbcd; owner: 「そのままでOK」"
+}

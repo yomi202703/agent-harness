@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261005-151426",
+  "question": "Phase 0's Targets (a) in `_dev/plan/grill-run/plan.md` said the plan passes when it has the four sections and \"every `### Phase` heading is followed by a `Validation:` line\". Over a plan with no phase heading that clause is vacuous, so the text admits such a plan, while repair A5 (round 1, d-ah-20261005-121018's lane) made `scripts/check_plan.py` refuse it with `no phase headings` and the sealed check pinned the refusal. Generations g3 and g4 named the gap as a re-specification by repair, the same shape as P-c (P-d). Does the text name the requirement, or does A5 go?",
+  "choice": "The text names it (owner's word 「A」, 2026-10-05, said#17). Targets (a) now reads: the plan has the four sections, at least one `### Phase` heading (a plan with none is refused with `no phase headings`), and every `### Phase` heading is followed by a `Validation:` line carrying something after the colon. A5 and sealed cases A5 and A10 stand unchanged.",
+  "rejected": [
+    "Revert A5 and admit a plan with no phase - grill-run's start condition exists to refuse a plan that cannot be run phase by phase; a plan with zero phases has nothing for the controller to do, and nobody argued for admitting it.",
+    "Leave the text vacuous and rely on the code - the plan is the accepted statement of the target; a reader of the text alone would expect the opposite of what the check does, which is what four generations reported."
+  ],
+  "unknown-then": "Whether later checks of plan shape (Phase 5's plan writer) take the same requirement from this sentence or from the code. Whether a plan with phases only inside a fenced or HTML block, which A3, A13 and A21 make invisible, is reported as `no phase headings` alone or together with the missing sections (today: together).",
+  "retrigger": "When a plan with no phase heading is next offered to grill-run. When Phase 5 writes a plan by script.",
+  "confirmation": "`grep -q 'P-d, ruled by' _dev/plan/grill-run/plan.md`",
+  "provenance": "date=2026-10-05; actor=Claude Fable 5.1 as the main session running the grill-run mock, recording the owner's ruling; model=claude-fable-5-1; basis=owner's word 「A」 (said#17) to the P-d question asked in plain Japanese with the recommendation A; ledger rows q161 and q193; plan.md section 4 Phase 0 Targets (a); kind=owner-ruling"
+}

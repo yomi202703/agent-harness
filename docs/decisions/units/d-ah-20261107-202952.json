@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261107-202952",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/direct-fix.md as the implementation authority; SHA-256 793ede5d79ca89fa95539029239594c5fde69589433fc1c9c4d2b57e9ebfe04f.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-11-07; actor=owner; model=UNKNOWN; basis=/adopt direct-fix; note=direct-fix: a TODO row made from main's instruction runs the lane flow without an investigation or an Acceptance, once the owner adopts it; kind=spec"
+}

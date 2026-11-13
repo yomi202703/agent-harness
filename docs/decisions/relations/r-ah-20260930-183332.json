@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260930-183332",
+  "subject": "d-ah-20260930-183300",
+  "type": "enabled-by",
+  "object": "d-ah-20260930-174724",
+  "provenance": "date=2026-09-30; actor=grill-plan seats audit, between rounds 34 and 35; model=claude-opus-5[1m]; note=174724 gave dispatch.py the --run parameter after establishing it held no run id. 183300 is what came out of grounding that change in the companion that carries Phase 7's edits in full: the same reading of run_dispatch's call sites showed one test pinning the parameter list by duplicating it, and reading Phase 4's two worker forms against wiring.md's argv block showed the companion describing an older CLI, a --wave nothing supplies, and a --urls file no phase writes. None of it is a correction of 174724, whose choice stands unchanged; all of it is reachable only from it, which is why the relation is enabled-by rather than constrained-by; kind=trace"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261002-123214",
+  "subject": "d-ah-20261002-123208",
+  "object": "d-ah-20261002-115811",
+  "type": "enabled-by",
+  "note": "The quote repair is what made the r43 test false. Its rewrite, and the discovery that no gate would have caught the breakage, are consequences of that repair rather than a correction of it: -115811's rule stands unchanged, and the test it broke was recording the loss it removed.",
+  "provenance": "date=2026-10-02; actor=ivymee; model=claude-opus-5[1m]; basis=ran the seats suite after committing the repair and traced the single failure to the repair's own case; kind=measurement"
+}
