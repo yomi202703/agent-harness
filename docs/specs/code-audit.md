@@ -436,9 +436,12 @@ fail on.
 
 - 2026-11-14, lane 183545-1: implemented. `python3 scripts/check.py`
   CHECK-SUMMARY 25/25, the same as before the change.
-- Every Spec under `docs/specs/` except this one is deleted; the only live
-  row is t-ah-20261112-183545. `records.carry` and `integrate.record_commit`
-  delete the Spec of a row that ends.
+- Every Spec under `docs/specs/` except this one was deleted in bfd94665b;
+  the owner restored them in 9c072cfcd and split their removal into a
+  separate lane. With them back, `check_superseded_citations.py` keeps
+  excluding the Spec a terminal row names (f2a021d34), or `scripts/check.py`
+  is red. `records.carry` and `integrate.record_commit` delete the Spec of a
+  row that ends.
 - `## Replaces` moved into the row's state field `replaces: {row, words}`.
 - `tests/DELETED.jsonl` is excluded from `check_superseded_citations.py` as a
   record, because its lines name deleted tests and the Specs they came from.
