@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261114-034401",
+  "premise": "The main session's report to the owner on 2026-11-14 that idea row t-ah-20261114-034058 was recorded.",
+  "source": "The main session ran `scripts/todo_v3.py idea` in a records worktree on a detached HEAD and read only the row it printed, not whether it landed.",
+  "broke": "The row was committed on the detached HEAD (ed66b633e) and nothing was pushed or landed; `investigate.py start --idea-row t-ah-20261114-034058` then refused: \"t-ah-20261114-034058 is not an idea row\". It landed only after the main session put the commit on a branch and ran `scripts/land_records.py` (PR #234).",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-14; actor=main-session-cc39361b; model=claude-opus-5-5; observed=2026-11-14; git=34d62b3b3@wt-records-tmo; run=PR #234 and the investigate.py start refusal of 2026-11-14"
+}

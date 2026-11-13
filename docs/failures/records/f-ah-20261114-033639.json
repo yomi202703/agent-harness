@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261114-033639",
+  "premise": "scripts/todo_v3.py human_messages (line 1786) finds every message the owner typed in a Claude Code transcript, so an idea row can take the owner's words from any of them.",
+  "source": "scripts/todo_v3.py human_messages and its caller (around line 1825): \"WORDS must stand verbatim inside one human message\".",
+  "broke": "On 2026-11-14 the owner sent \"やっぱ、 claude bareの既定 xhighではなくhighにしましょう...\" while the main session's turn was running. Claude Code stored it in the transcript as a `queue-operation` record and an `attachment` record of type `queued_command`, not as a `user` message, and `todo_v3.py idea --owner-words` refused it twice: \"--owner-words must be the owner's verbatim words from one human message in this transcript; none holds them\".",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-14; actor=main-session-cc39361b; model=claude-opus-5-5; observed=2026-11-14; git=07e3ab339@wt-records-tmo; run=main session cc39361b transcript, queued_command attachment 2026-11-14"
+}

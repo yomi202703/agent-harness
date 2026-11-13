@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261114-041905",
+  "premise": "Answering lane 183545-1's terminal escalation with `controller.py answer --text` delivers the text to the lane's writer, who can then restore the removed Specs.",
+  "source": "The main session's expectation when it answered escalation fe65076c77be4a5bba0f on 2026-11-14.",
+  "broke": "The resumed round stopped again before any prompt was sent, on the same refusal (\"docs/specs/t-ah-20261013-124717.md: cannot read spec\"), and raised escalation d0874e3bf807cbf200a7; the farm's main-checkout todo_v3.py reads every row's Spec in the lane worktree before delivering. The lane moved on only after the main session restored the Specs on the lane branch by hand (commit 9c072cfcd).",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-14; actor=main-session-cc39361b; model=claude-opus-5-5; observed=2026-11-14; git=f2031fa8b@wt-records-tmo; run=lane 183545-1 round-1 record in the agent-harness farm rounds"
+}
