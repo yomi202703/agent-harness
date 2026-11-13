@@ -512,9 +512,8 @@ def show(root: Path, unit_id: str) -> list[str]:
         if relation.get("type") == "supersedes":
             superseding.setdefault(str(relation.get("object")), []).append(relation)
 
-    # Walk from object to subject, along every successor; a successor met
-    # again on its own path is a cycle.
-    walk: list[str] = []
+    # Check the walk from object to subject, along every successor, before
+    # printing it: a successor met again on its own path is a cycle.
     done: set[str] = set()
 
     def visit(current: str, path: list[str]) -> None:
@@ -527,7 +526,6 @@ def show(root: Path, unit_id: str) -> list[str]:
         if current in done:
             return
         done.add(current)
-        walk.append(current)
         for relation in superseding.get(current, []):
             visit(str(relation.get("subject")), [*path, current])
 
