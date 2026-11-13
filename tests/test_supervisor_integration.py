@@ -3,7 +3,6 @@ from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
-import signal
 import subprocess
 import sys
 import time
@@ -225,7 +224,7 @@ def test_admit_and_request_writers_keep_runtime_qualified_origin(tmp_path, monke
         # Main holds the row once the session's records PR merges.
         subprocess.run(['git', '-C', str(root), 'merge', '-q', '--ff-only', 'fixture-session'], check=True)
         from harness.farm.controller import Controller
-        escalation = Controller(root).escalate(row['id'], 'fixture-lane', ['fixture'], 'Inspect fixture', {})
+        Controller(root).escalate(row['id'], 'fixture-lane', ['fixture'], 'Inspect fixture', {})
         records = V.input_records(root)
         assert any(r['type'] == 'ESCALATION' and r.get('runtime') == 'codex' and r.get('session') == 'fixture' for r in records)
     # A new row without an established session is refused and nothing is written.
