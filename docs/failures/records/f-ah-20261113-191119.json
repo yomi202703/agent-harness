@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261113-191119",
+  "premise": "The investigate session's report to the owner that ~/Projects/MSprimary and ~/Projects/TDF have no remote, so a PR cannot carry their decision-ledger migration.",
+  "source": "The session's own report in investigation decisions-json, 2026-11-13, resting on `git remote get-url origin` alone.",
+  "broke": "The owner asked whether MSprimary and TDF were not already set up for PRs. `git remote -v` in each shows a remote named `bitbucket`, each `.agent-harness.json` holds `\"landing_mode\": \"pr\"`, and each main holds merged Bitbucket pull requests #1 to #3.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-13; actor=investigate session; model=claude-opus-5-5; kind=report; observed=2026-11-13; git=1eec09b4f@investigate-decisions-json; run=investigate decisions-json"
+}
