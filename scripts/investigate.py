@@ -399,6 +399,71 @@ def herdr_call(script, argv, cwd):
     return envelope["result"]
 
 
+def herdr_modules():
+    """harness/workers' _common and _reports. Its directory stays on sys.path,
+    after this tree's own, because _reports imports its siblings lazily."""
+    if str(HERDR_OPS) not in sys.path:
+        sys.path.append(str(HERDR_OPS))
+    import _common
+    import _reports
+    import _worker_failure
+    return _common, _reports, _worker_failure
+
+
+def bind_session(ledger_path, attempt_id, rebind=True):
+    """Keep the ledger entry of the investigation's agent on that agent's Claude
+    session (docs/specs/deliver-pane.md items 1 to 4).
+
+    While the entry records no `agent_session` and its recorded pane holds the
+    agent it launched, the entry learns that agent's session. When it records
+    one and its recorded pane no longer holds it, the entry is rebound, as
+    round.py recover_reboot rebinds a restored session, to the one live herdr
+    agent holding that session; with none or several, nothing changes and the
+    delivery that follows stops as before."""
+    C, P, F = herdr_modules()
+    entries = [e for e in (C.load_ledger(ledger_path) or {}).get("created", [])
+               if e.get("attempt_id") == attempt_id]
+    if len(entries) != 1:
+        return
+    entry = entries[0]
+    try:
+        if not entry.get("agent_session"):
+            if not entry.get("pane_id"):
+                return
+            call = C.run_herdr(["agent", "get", entry["pane_id"]], 30)
+            if call.get("exit") == 0:
+                P.remember_session(ledger_path, entry, (call.get("json", {}).get("result") or {}).get("agent"))
+            if not entry.get("agent_session"):
+                return
+        if not rebind:
+            return
+        inventory = C.run_herdr(["agent", "list"], 30)
+    except C.HerdrCallError:
+        return
+    agents = (inventory.get("json", {}).get("result") or {}).get("agents")
+    if inventory.get("exit") != 0 or not isinstance(agents, list):
+        return
+    session = entry["agent_session"]
+    holders = [agent for agent in agents if isinstance(agent, dict) and P.session_identity(agent) == session
+               and agent.get("pane_id") and agent.get("tab_id")
+               and agent.get("agent_status") not in F.DEAD_STATUSES]
+    if any(agent["pane_id"] == entry.get("pane_id") and agent["tab_id"] == entry.get("tab_id")
+           for agent in holders) or len(holders) != 1:
+        return
+    agent = holders[0]
+    import _run_state as R
+    with R.lock(R.run_dir(ledger_path) / "ledger.lock"):
+        saved = C.load_ledger(ledger_path)
+        matches = [e for e in saved["created"] if e.get("attempt_id") == attempt_id]
+        if len(matches) != 1 or matches[0].get("agent_session") != session:
+            return
+        matches[0].update(pane_id=agent["pane_id"], tab_id=agent["tab_id"],
+                          workspace_id=agent.get("workspace_id"), boot_id=P.current_boot_id(),
+                          agent_session=session, restored_session=session)
+        saved["workspace"] = agent.get("workspace_id")
+        C.write_ledger(ledger_path, saved)
+
+
 def start(args, root):
     if os.environ.get("HERDR_ENV") != "1":
         raise Refused("start must run inside a herdr pane (HERDR_ENV=1), as the harness/workers scripts do")
@@ -455,6 +520,7 @@ def start(args, root):
         brief.write_text(brief_text(name, spec, understanding, failures, yolo), encoding="utf-8")
         herdr_call("deliver.py", ["--target", name, "--created-file", str(ledger),
                                   "--text-file", str(brief)], root)
+        bind_session(str(ledger), herdr["attempt_id"], rebind=False)
     except Refused as exc:
         write_json(directory / "status.json", {**status, "state": "failed", "failed": str(exc),
                                                "herdr": herdr})
@@ -595,6 +661,7 @@ def notify(directory, root, name, status, findings):
     message = directory / "bare-message.md"
     message.write_text("[bare check] " + body + "\n", encoding="utf-8")
     env = {**os.environ, "HERDR_ENV": "1"}
+    bind_session(herdr["ledger"], herdr["attempt_id"])
     result = subprocess.run([sys.executable, str(HERDR_OPS / "deliver.py"), "--target", name,
                              "--created-file", herdr["ledger"], "--text-file", str(message)],
                             cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env)
@@ -642,6 +709,8 @@ def tell(args, root):
     if not herdr.get("ledger"):
         raise Refused(f"investigation {args.name} records no agent ledger")
     env = {**os.environ, "HERDR_ENV": "1"}
+    if herdr.get("attempt_id"):
+        bind_session(herdr["ledger"], herdr["attempt_id"])
     result = subprocess.run([sys.executable, str(HERDR_OPS / "deliver.py"), "--target", args.name,
                              "--created-file", herdr["ledger"], "--text", "[main session] " + args.text],
                             cwd=root, stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env)
