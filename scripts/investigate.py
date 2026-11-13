@@ -23,7 +23,9 @@ clones, records the latest result in
 delivered findings to `bare-history.json`, publishes the report and delivers
 the findings to the agent's tab. From the second completed run on, each
 attempt resumes its own Claude session once to reconsider its findings
-against that history (docs/specs/review-recheck.md).
+against that history (docs/specs/review-recheck.md). The check itself, its
+text, answer form and `claude` calls, is skills/barecheck/scripts/bare.py
+(docs/specs/check-skill2.md).
 
 `adopt` runs in the main session after the owner's `/adopt NAME`: it merges
 the configured remote's main, fetched now, into `investigate/NAME`, admits the
@@ -49,13 +51,13 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
-import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/barecheck/scripts"))
+import bare as barecheck  # noqa: E402
 import records  # noqa: E402
 
 
@@ -96,55 +98,8 @@ REPORT = """# investigation {name}
 
 BARE_ATTEMPTS = 3
 CLAUDE_MODEL = "opus"
+# Each `claude` call of a bare check gets the whole of it (owner, 2026-11-13).
 CLAUDE_TIMEOUT = 1800
-# Settings are off in claude_result, so the bare check names its effort (owner, 2026-11-13).
-CLAUDE_EFFORT = "xhigh"
-BARE_BRIEF = """Read the Spec at {spec} and the repository. Look for exactly these four kinds:
-- contradiction: statements of the Spec that disagree with each other;
-- unworkable: places where the Spec, done as written, would not work, including
-  statements false of the repository or of an outside tool;
-- design-gap: a case the ordinary path always reaches that the Spec leaves open;
-  a rare case, input or failure left open is not a gap;
-- over-built: the Spec settles exceptional cases, special handling or
-  implementation detail that the owner's words do not ask for, or splits by
-  case where one general rule would do.
-Check every fact about an outside tool (CLI, flags, output, service or library)
-in its latest official documentation using WebSearch and WebFetch. Cite that
-official page's http or https URL and the text relied on in the finding's sources.
-Read only the Spec and repository; modify no file and run no commands.
-Return only JSON: {"findings": []}, with one entry per finding:
-{"kind": "contradiction|unworkable|design-gap|over-built", "finding": "text",
- "spec": {"path": "Spec path", "line": 1, "text": "literal passage"},
- "sources": [{"path": "repository-relative path", "line": 1, "text": "literal text"},
-             {"url": "https://official.example/page", "quote": "text relied on"}]}.
-Use one-based file line numbers. Return an empty findings list when none are found.
-"""
-BARE_RECONSIDER = """Each finding below was delivered to the investigate agent, who fixed it
-or had the owner decide it, so the current Spec you have read is the result of
-handling them. These are the findings of every earlier bare check of this
-investigation, verbatim and grouped by run; each finding's Spec citations point
-into the Spec as it was at that run.
-{history}
-With that understanding, decide for each finding of your first answer whether
-to withdraw it, keep it or adjust it. Answer with the resulting findings list
-in the same JSON form as your first answer: {"findings": []}.
-"""
-KINDS = ["contradiction", "unworkable", "design-gap", "over-built"]
-WEB_URL = r"^https?://[^/\s]+"
-FILE_SCHEMA = {"type": "object", "properties": {
-    "path": {"type": "string"}, "line": {"type": "integer", "minimum": 1}, "text": {"type": "string"}},
-    "required": ["path", "line", "text"], "additionalProperties": False}
-WEB_SCHEMA = {"type": "object", "properties": {
-    "url": {"type": "string", "pattern": WEB_URL},
-    "quote": {"type": "string"}}, "required": ["url", "quote"], "additionalProperties": False}
-BARE_SCHEMA = {"type": "object", "properties": {
-    "findings": {"type": "array", "items": {"type": "object", "properties": {
-        "kind": {"type": "string", "enum": KINDS},
-        "finding": {"type": "string"}, "spec": FILE_SCHEMA,
-        "sources": {"type": "array", "items": {"anyOf": [FILE_SCHEMA, WEB_SCHEMA]}}},
-        "required": ["kind", "finding", "spec", "sources"], "additionalProperties": False}}},
-    "required": ["findings"], "additionalProperties": False}
-
 
 # One line per bare check's clone path; harness/farm/row_material.py reads it.
 BARE_CLONES = "bare-clones.txt"
@@ -169,26 +124,6 @@ def run_path(root, name):
     if not path.resolve().is_relative_to(root.resolve()):
         raise Refused("investigation path leaves the repository")
     return path
-
-
-def bare_findings(answer):
-    def citation(source, web=False):
-        if isinstance(source, dict) and set(source) == {"path", "line", "text"}:
-            return (isinstance(source["path"], str) and isinstance(source["text"], str)
-                    and type(source["line"]) is int and source["line"] > 0)
-        return (web and isinstance(source, dict) and set(source) == {"url", "quote"}
-                and isinstance(source["quote"], str) and isinstance(source["url"], str)
-                and re.match(WEB_URL, source["url"]) is not None)
-    if not isinstance(answer, dict) or set(answer) != {"findings"} or not isinstance(answer["findings"], list):
-        raise Refused("bare answer must contain only a findings list")
-    for finding in answer["findings"]:
-        if (not isinstance(finding, dict) or set(finding) != {"kind", "finding", "spec", "sources"}
-                or finding["kind"] not in KINDS or not isinstance(finding["finding"], str)
-                or not citation(finding["spec"]) or not isinstance(finding["sources"], list)
-                or not all(citation(source, web=True) for source in finding["sources"])):
-            raise Refused("invalid bare finding: kind, finding, a Spec file citation and"
-                          " file or http/https web sources are required")
-    return answer["findings"]
 
 
 def newest_first(transcript, chunk=1 << 20):
@@ -337,24 +272,6 @@ def current_spec(root, name):
     if path.is_symlink() or (path.exists() and not path.is_file()):
         raise Refused("the investigation Spec must be a regular file")
     return path.read_bytes() if path.exists() else b""
-
-
-def claude_result(text, clone, schema, tools, allowed, session=("--no-session-persistence",)):
-    """One `claude -p` answer; `session` is `--no-session-persistence`, or
-    `--session-id ID` to start a session and `--resume ID` to continue it."""
-    result = subprocess.run([
-        "claude", "-p", "--safe-mode", "--output-format", "json", "--json-schema", json.dumps(schema),
-        "--model", CLAUDE_MODEL, "--effort", CLAUDE_EFFORT, "--tools", tools, "--allowedTools", *allowed,
-        "--permission-mode", "dontAsk", "--setting-sources", "", "--strict-mcp-config",
-        "--disable-slash-commands", *session],
-        input=text, cwd=clone, capture_output=True, text=True, timeout=CLAUDE_TIMEOUT)
-    if result.returncode:
-        raise Refused(f"Claude exited {result.returncode}: {result.stderr[-500:]}")
-    envelope = json.loads(result.stdout)
-    if not isinstance(envelope, dict) or envelope.get("is_error"):
-        raise Refused("Claude returned an error result")
-    answer = envelope.get("structured_output")
-    return answer if isinstance(answer, dict) else json.loads(envelope["result"])
 
 
 def snapshot(root, commit, clone):
@@ -545,42 +462,23 @@ def start(args, root):
     return {"directory": str(directory), "name": name, "branch": branch, "worktree": str(worktree), **herdr}
 
 
-def forget_session(session_id):
-    """Remove the transcript a bare attempt's session left under ~/.claude/projects,
-    as harness/workers outside_check.py forget_opus_session does."""
-    projects = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
-    for transcript in projects.glob(f"*/{session_id}.jsonl"):
-        transcript.unlink(missing_ok=True)
-        shutil.rmtree(transcript.with_suffix(""), ignore_errors=True)
-        try:
-            transcript.parent.rmdir()
-        except OSError:
-            pass
-
-
-def reconsider_text(history):
-    """The second turn's message: every earlier run's findings, grouped by run."""
-    runs = "".join(f"\nRun {entry['run']}:\n" + json.dumps(entry["findings"], ensure_ascii=False, indent=1) + "\n"
-                   for entry in history)
-    return BARE_RECONSIDER.replace("{history}", runs)
-
-
 def bare_check(directory, root, spec, commit, content, owner_words="", history=(), failures=()):
-    """Today's bare check of the given Spec content; (record, findings). With
-    an earlier run's findings in `history`, the attempt's session reconsiders
-    its first answer against them in a second turn."""
-    text = BARE_BRIEF.replace("{spec}", spec)
-    if owner_words:
-        # The Spec holds no conversation, so the over-built judgment reads the
-        # owner's words from the idea row the investigation started from.
-        text += "\nThe owner's words this work started from, verbatim:\n" + owner_words + "\n"
+    """The bare check of the given Spec content by skills/barecheck/scripts/bare.py;
+    (record, findings). Every earlier run's findings in `history` are handed
+    to it to reconsider against (docs/specs/review-recheck.md)."""
+    target = (f"The Spec at {spec}, which states a change to this repository. Its line numbers are"
+              " those of that file in this tree.")
+    # The Spec holds no conversation, so the over-built judgment reads the
+    # owner's words from the idea row the investigation started from.
+    authority = "The owner's words this work started from, verbatim:\n" + (owner_words or "(none recorded)") + "\n"
     if failures:
         # The failures the idea row gathered (docs/specs/failure-merge.md).
-        text += "\nThe failure records this work started from:\n" + failures_text(failures)
+        authority += "\nThe failure records this work started from:\n" + failures_text(failures)
+    earlier = [{"check": f"Run {entry['run']}", "findings": entry["findings"]} for entry in history]
     for stale in ["bare-findings.json", *(f"bare-{n}.json" for n in range(1, BARE_ATTEMPTS + 1))]:
         (directory / stale).unlink(missing_ok=True)
-    (directory / "bare-brief.md").write_text(text, encoding="utf-8")
-    failures = []
+    (directory / "bare-brief.md").write_text(barecheck.first_prompt(target, authority), encoding="utf-8")
+    failed = []
     for attempt in range(1, BARE_ATTEMPTS + 1):
         try:
             with tempfile.TemporaryDirectory(prefix=f"bare-{attempt}-", dir=directory) as temporary:
@@ -603,28 +501,16 @@ def bare_check(directory, root, spec, commit, content, owner_words="", history=(
                                 "-c", "commit.gpgSign=false",
                                 "commit", "--quiet", "--allow-empty", "-m", "Spec for bare check"],
                                cwd=clone, check=True, capture_output=True)
-                session = str(uuid.uuid4())
-                try:
-                    answer = claude_result(text, clone, BARE_SCHEMA, "Read,Glob,WebSearch,WebFetch",
-                                           ["Read", "Glob", "WebSearch", "WebFetch"], ("--session-id", session))
-                    write_json(directory / f"bare-{attempt}.json", answer)
-                    findings = bare_findings(answer)
-                    if history:
-                        answer = claude_result(reconsider_text(history), clone, BARE_SCHEMA,
-                                               "Read,Glob,WebSearch,WebFetch",
-                                               ["Read", "Glob", "WebSearch", "WebFetch"], ("--resume", session))
-                        write_json(directory / f"bare-{attempt}.json", answer)
-                        findings = bare_findings(answer)
-                finally:
-                    forget_session(session)
+                findings = barecheck.check(clone, target, authority, CLAUDE_TIMEOUT, earlier=earlier)
+                write_json(directory / f"bare-{attempt}.json", {"findings": findings})
                 if subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=all"],
                                            cwd=clone):
                     raise Refused("the bare check must modify no file")
                 write_json(directory / "bare-findings.json", findings)
                 return {"state": "completed", "findings": len(findings), "attempts": attempt}, findings
         except Exception as exc:
-            failures.append(str(exc))
-    return {"state": "failed", "failed": failures, "attempts": BARE_ATTEMPTS}, []
+            failed.append(str(exc))
+    return {"state": "failed", "failed": failed, "attempts": BARE_ATTEMPTS}, []
 
 
 def idle(args, root):

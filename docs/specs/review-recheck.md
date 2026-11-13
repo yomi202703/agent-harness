@@ -43,54 +43,64 @@ investigate agent's tab as a `[bare check] ` message.
    before `notify` delivers it. A failed run appends nothing. Nothing deletes
    or rewrites an entry.
 
-2. **The first turn sees no history.** Each attempt starts as now: the
-   first call's standard input is `bare-brief.md` as built now, holding no
-   earlier findings, and its answer is checked by `bare_findings` as now.
+2. **The first turn sees no history.** Each attempt runs
+   `skills/barecheck/scripts/bare.py` (docs/specs/check-skill2.md): its first
+   call's standard input, also written to `bare-brief.md`, is the "Checking"
+   part of `skills/barecheck/reference/check.md` followed by the Spec as the
+   target and the owner's words and failure records of the idea row as the
+   authority, holding no earlier findings, and `bare.py` checks its answer
+   against its answer form.
 
-3. **The second turn reconsiders, in the same session.** When
-   `bare-history.json` holds at least one entry, the attempt then resumes the
-   first call's Claude session with `--resume` and sends one more message,
-   holding every entry of `bare-history.json` verbatim, grouped by run, with
-   the note that each entry's Spec citations point into the Spec as it was at
-   that run. The message tells the session that each of those findings was
-   delivered to the investigate agent, who fixed it or had the owner decide
-   it, so the current Spec it has read is the result of handling them, and
-   tells it to
-   decide for each finding of its first answer, with that understanding,
-   whether to withdraw it, keep it or adjust it; the message sets no further
-   rule for that decision. It tells the session to answer with the resulting findings list in `BARE_SCHEMA`. That
-   list, checked by `bare_findings`, is the attempt's answer: it is what
-   `bare-findings.json`, the history entry and `notify` carry, and what
-   `status.json` `bare.findings` counts. When the history is empty (the investigation's first
-   completed run) the first answer is the attempt's answer and no second
-   call is made.
-   - Both calls of one attempt run in the same clone, which is removed only
-     after the second call; the first call is started with `--session-id`
-     set to a fresh UUID instead of `--no-session-persistence`, and the
-     second call passes `--resume` with that UUID. Both calls carry the
-     same model, tools, `--allowedTools`, isolation options, `--json-schema`
-     and timeout that `claude_result` passes now, as the herdr-ops outside
-     check's `ask_opus` resumes its Opus session with identical limits.
-   - The attempt fails as now, and the retry rule of `BARE_ATTEMPTS` applies
-     to the whole attempt: when either call fails, either answer fails
-     `bare_findings`, or the clone is not clean at the attempt's end.
-   - When the attempt ends, the session's transcript under
-     `~/.claude/projects` is removed, as the outside check's
-     `forget_opus_session` removes its own.
+3. **The second turn reconsiders, in the same session.** One reconsider
+   message serves every caller of `bare.py`: the "Reconsidering" part of
+   `skills/barecheck/reference/check.md`, followed by the earlier findings
+   verbatim and grouped by the check that gave them. It says that each
+   earlier finding was handed on to be handled, and may since have been
+   fixed, closed, decided by the owner or left open, so the current target
+   the session has read is the result of handling them; that each finding's
+   citations point into the tree as it was at that check; and to decide for
+   each finding of its first answer whether to withdraw, keep or adjust it,
+   answering in the same form. It sets no further rule for that decision.
+   When `bare.py` is handed earlier findings, it resumes the first call's
+   session with `--resume` and sends that message; the second answer is the
+   check's answer. With none, the first answer is the check's answer and no
+   second call is made.
+   - The investigation hands every entry of `bare-history.json`, one group
+     per run (`Run K`). The reconsidered list is the attempt's answer: it is
+     what `bare-findings.json`, the history entry and `notify` carry, and
+     what `status.json` `bare.findings` counts.
+   - A lane's `round.py` hands `outside_check.py`, and `outside_check.py`'s
+     Opus check hands `bare.py`, the findings of every completed outside
+     check of every earlier round in its round directory, one group per
+     check, as each `round-N.json` records them in `outside_checks`. A
+     round's first outside check and its repeat by the other family are
+     handed the same earlier rounds. A Codex check reconsiders nothing.
+   - Both calls run in the same tree; the first is started with
+     `--session-id` set to a fresh UUID and the second passes `--resume` with
+     it. Both carry the same flags, and each gets the whole timeout the
+     caller handed `bare.py`.
+   - A failed call or an unreadable answer is the caller's to handle: the
+     investigation's retry rule of `BARE_ATTEMPTS` applies to the whole
+     attempt, as does its refusal of a clone that is not clean at the
+     attempt's end; a lane's outside check stops the round as
+     `outside_incomplete` or `outside_unreadable`.
+   - When the check ends, `bare.py` removes the session's transcript under
+     `~/.claude/projects`.
    - `bare-A.json` holds attempt A's answer of item 3.
 
-4. **What does not change.** `BARE_BRIEF` and the owner's words after it,
-   `BARE_SCHEMA`, the four kinds,
-   `bare_findings`, `BARE_ATTEMPTS`, `idle` (including its `unchanged` reply
-   for an already-checked Spec), the `[bare check] ` message form, the shape
-   of `status.json` `bare` (`findings` a count) and admission by `scripts/todo_v3.py` stay as they are.
-   `bare.log` keeps collecting standard output and is no longer the only
-   record of earlier findings.
+4. **What does not change.** `BARE_ATTEMPTS`, `idle` (including its
+   `unchanged` reply for an already-checked Spec), the `[bare check] `
+   message form, the shape of `status.json` `bare` (`findings` a count) and
+   admission by `scripts/todo_v3.py` stay as they are. `bare.log` keeps
+   collecting standard output and is no longer the only record of earlier
+   findings.
 
-This Spec changes `scripts/investigate.py` only; it extends the bare check
-of `docs/specs/investigate-session.md` item 5 and replaces, for the second
-turn, `docs/specs/spec-bare-check.md`'s rule that the bare check sees no
-earlier round's findings.
+This Spec extends the bare check of `docs/specs/investigate-session.md`
+item 5 and replaces, for the second turn, `docs/specs/spec-bare-check.md`'s
+rule that the bare check sees no earlier round's findings. Since
+docs/specs/check-skill2.md, the checking text, answer form, reconsider
+message and `claude` calls are `bare.py`'s, for the investigation and a
+lane's Opus outside check alike.
 
 ## Owned paths
 

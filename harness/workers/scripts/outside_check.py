@@ -3,10 +3,16 @@
 
 Required: --worktree --base --commit --row --round --out-dir.
 Odd loop rounds use bare Opus; even loop rounds use a shell-less Codex.
-Both verify the Spec and find bugs, with no earlier context. Opus reads a
-tracked-tree snapshot through Read and Glob and has WebSearch and WebFetch;
-GitHub WebFetch domains and every other tool, including Bash, are refused.
-Codex has native live web search/fetch and receives repository material in
+Both verify the Spec and find bugs. The Opus check is the bare check of
+skills/barecheck/scripts/bare.py, which owns its text, answer form and
+`claude` calls (docs/specs/check-skill2.md): it is handed a tracked-tree
+snapshot of the judged commit, with no .git, as the tree to check, the change
+as the target, and the row, its authority, the lane review judgments and the
+documents the authority names as the authority. With --earlier, the findings
+of every earlier round's outside checks, it reconsiders its first answer
+against them. Each finding becomes the line round.py reads,
+`- [severity] path:line sentence`, the sentence followed by its sources.
+Codex has no earlier context. Codex has native live web search/fetch and receives repository material in
 messages, never through a shell. It runs in an empty directory inside its
 conversation directory, whose empty .git marker stops AGENTS.md discovery.
 
@@ -24,11 +30,6 @@ files follow the same rule for their text and own diff; own diffs that fit alone
 but not together move whole out of the shared diff into packed material. Each
 conversation gets the whole --timeout-ms.
 
-Opus gets the row, authority, named documents and a short-context diff over
-stdin, reads the rest itself, and resumes with identical tool limits. Its
-snapshot has no .git; settings, MCP servers, instruction discovery, slash
-commands and delegation are disabled.
-
 Any command_execution item in a Codex turn fails closed as outside_incomplete.
 Client errors and unfinished answers are outside_incomplete; unreadable JSON
 or invalid answer shapes are outside_unreadable. These machinery errors stop
@@ -37,8 +38,8 @@ answer. Prompts, answers, requests and session ids are saved.
 --judgments names the controller's per-lane lane-review record; its judgments
 close the shared header for Opus and Codex alike (docs/specs/lane-review.md).
 
-Test seams: HERDR_OPS_CLAUDE_BIN selects the claude binary; run_process is
-Opus's process boundary and codex_client.run_exec is Codex's shared client.
+Test seams: HERDR_OPS_CLAUDE_BIN selects the claude binary bare.py runs, and
+codex_client.run_exec is Codex's shared client.
 """
 from __future__ import annotations
 
@@ -48,12 +49,13 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
+import sys
 import time
-import uuid
 
 import _common as C
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "skills/barecheck/scripts"))
+import bare as B  # noqa: E402
 import _run_state as R
 import _worker_failure as F
 import codex_client as cx
@@ -69,19 +71,10 @@ FIRST_MESSAGE_TARGET_BYTES = CONVERSATION_BUDGET_BYTES // 2
 # Material leaves this much of the budget for the asking conversation's
 # unavailable notices, which are answered there and never moved to a split.
 NOTICE_RESERVE_BYTES = 16_384
-OPUS_TOOLS = "WebSearch,WebFetch,Read,Glob"
-# Read and Glob are allowed by default inside the working directory only;
-# dontAsk refuses every path outside it (measured 2026-10-24).
-OPUS_ALLOWED = ("WebSearch", "WebFetch")
 OPUS_DIFF_CONTEXT = 3
 # A directory gaining more files than this in one change holds generated
 # records; the material names it with a count instead of its files.
 BULK_ADDED_FILES = 20
-# GitHub fetch domains remain withheld; other web fetches are allowed.
-OPUS_DISALLOWED = ("Agent", "Task", "Bash", "Edit", "Write", "MultiEdit", "NotebookEdit",
-                   "Grep", "Skill", "TodoWrite", "WebFetch(domain:github.com)",
-                   "WebFetch(domain:api.github.com)", "WebFetch(domain:raw.githubusercontent.com)",
-                   "WebFetch(domain:gist.github.com)")
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["complete", "findings", "need"],
           "properties": {"complete": {"type": "boolean"},
                          "need": {"type": "array", "items": {"type": "string"}},
@@ -109,13 +102,6 @@ def client_for(loop_round):
     """The loop round alone fixes the client, except that Opus runs every
     round while Codex is paused (_common.CODEX_PAUSE)."""
     return "opus" if loop_round % 2 == 1 or C.CODEX_PAUSE.exists() else "codex"
-
-
-def run_process(argv, *, stdin=None, timeout, cwd=None, env=None):
-    """The one process boundary: (exit code, stdout, stderr)."""
-    proc = subprocess.run(argv, input=stdin, capture_output=True, text=True, timeout=timeout,
-                          cwd=cwd, env=env, check=False)
-    return proc.returncode, proc.stdout, proc.stderr
 
 
 def git(worktree, *args):
@@ -244,16 +230,16 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
     while True:
         while True:
             if (not parts[1].startswith("UNAVAILABLE ")
-                    and not file_fits("\n\n".join([parts[0], *parts[2:], *notices(), *tail]), parts[1], reads=reads)):
+                    and not file_fits("\n\n".join([parts[0], *parts[2:], *notices(), *tail]), parts[1])):
                 omit_authority()
             shared = "\n\n".join(parts + notices() + tail)
             newly_omitted = {path: oversized_notice(path, stored(path)) for path in changed_text
-                             if path not in omitted and not file_fits(shared, own_section(path), reads=reads)}
+                             if path not in omitted and not file_fits(shared, own_section(path))}
             # A changed authority's text already stands in parts[1], checked above.
             newly_listed = {path: oversized_notice(path, body) for path, (body, _) in changed_text.items()
                             if path not in omitted and path not in listed and path != authority_path
                             and body is not None
-                            and not file_fits(shared, f"CHANGED FILE {path}:\n{body}", reads=reads)}
+                            and not file_fits(shared, f"CHANGED FILE {path}:\n{body}")}
             if not newly_omitted and not newly_listed:
                 break
             listed.update(newly_listed)
@@ -272,7 +258,7 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
                                 "in your working directory):\n" + "\n".join(moved))
             header = "\n\n".join(parts + sections + tail)
             unfit = [path for path in moved if not reads and not file_fits(header, own_section(path))]
-            if file_fits(header, "", reads=reads) and not unfit:
+            if file_fits(header, "") and not unfit:
                 break
             remaining = [path for path in changed_text if path not in omitted and path not in moved]
             if remaining:
@@ -309,7 +295,7 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
                 if body is not None:
                     documents[path] = body
         references = authority_text + "\n" + "\n".join(body for body in documents.values()
-                                                      if file_fits("\n\n".join(parts), body, reads=reads))
+                                                      if file_fits("\n\n".join(parts), body))
         for path in re.findall(r"[\w./-]+\.md\b", references):
             if path == authority_path or path in documents:
                 continue
@@ -318,7 +304,7 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
                 documents[path] = body
         listing = ("DOCUMENTS THE AUTHORITY NAMES (read them in your working directory):\n"
                    + "\n".join(documents)) if reads and documents else None
-        if listing and not file_fits("\n\n".join(parts), listing, reads=reads):
+        if listing and not file_fits("\n\n".join(parts), listing):
             if not parts[1].startswith("UNAVAILABLE "):
                 omit_authority()
                 del parts[fixed:]
@@ -327,11 +313,17 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
             listing = None
         break
     if reads:
+        # A checker that reads the tree is handed the change as its target and
+        # the row, its authority and the lane review judgments as the
+        # authority, with the documents the authority names to read.
+        bare = {"target": "\n\n".join(part for part in parts[2:] if part not in extra),
+                "authority": "\n\n".join([parts[0], parts[1], *extra]),
+                "files": [authority_path, *(documents if listing else ())]}
         if listing:
             parts.append(listing)
         return "\n\n".join(parts), [], {"changed": changed, "related": [],
                                           "omitted": list({**listed, **omitted}),
-                                          "initial_paths": [authority_path]}
+                                          "initial_paths": [authority_path], "bare": bare}
     header = "\n\n".join(parts)
     files = []
     for path, body in documents.items():
@@ -359,13 +351,7 @@ def material(worktree, base, commit, row, unit):
     return "\n\n".join([header, *files]), summary
 
 
-READS_NOTE = ("Your working directory is the complete tracked tree at the judged commit. Read and Glob "
-              "work only inside it: read the changed files, their callers and callees, and any Spec, "
-              "decision or document you need. Files listed as UNAVAILABLE are too large to send whole "
-              "and were not sent; read only the parts of them you need. Leave need empty.")
-
-
-def prompt(text, reads=False):
+def prompt(text):
     return ("You are an outside check of one commit on a lane. Use the material in this conversation and only "
             "read; you cannot change anything. Perform both spec verification and bug finding against "
             "the row and authority (the Spec for v3, including Scope, Non-goals and acceptance even for "
@@ -379,9 +365,8 @@ def prompt(text, reads=False):
             "Do not reject internal implementation code merely because the Spec does not name it. "
             "Each finding must cite the relevant Spec passage (or legacy authority) and code path/line, "
             "explaining the defect; include those citations in the finding sentence. "
-            + (READS_NOTE + " Web search and web fetch are also available.\n" if reads else
-               "There is no repository access and no shell. Native live web search and web fetch "
-               "are available.\n")
+            + "There is no repository access and no shell. Native live web search and web fetch "
+            "are available.\n"
             + "Answer with exactly one JSON object and nothing else: "
             '{"complete": true or false, "findings": [{"severity": "blocking" or "minor", "path": "<repo path>", '
             '"line": <line >= 1>, "finding": "<one sentence>"}], "need": [] or ["<repo path>", ...]}. '
@@ -416,10 +401,10 @@ def part_end(index, count):
 MATERIAL_END = "END OF MATERIAL."
 
 
-def file_fits(header, section, *, reads=False):
+def file_fits(header, section):
     """Can one whole file fit with context, split framing and the notice reserve?"""
     text = "\n\n".join([part_note(999, 999), header, section, part_end(999, 999)])
-    return (len(prompt(text, reads=reads).encode("utf-8")) + NOTICE_RESERVE_BYTES
+    return (len(prompt(text).encode("utf-8")) + NOTICE_RESERVE_BYTES
             <= CONVERSATION_BUDGET_BYTES)
 
 
@@ -460,18 +445,6 @@ def material_parts(header, files, target=None):
             for index, group in enumerate(groups, 1)]
 
 
-def opus_argv(binary):
-    # --setting-sources controls settings, not ~/.claude/CLAUDE.md. Safe mode
-    # disables instruction discovery while keeping normal authentication.
-    # https://code.claude.com/docs/en/cli-reference (--safe-mode)
-    # With settings off, the owner's effortLevel does not reach this call, so
-    # it names its effort: xhigh, above the lane's workers (owner, 2026-11-13).
-    return [binary, "-p", "--safe-mode", "--output-format", "json", "--json-schema", json.dumps(SCHEMA, separators=(",", ":")),
-            "--model", "opus", "--effort", "xhigh", "--tools", OPUS_TOOLS, "--allowedTools", *OPUS_ALLOWED,
-            "--disallowedTools", *OPUS_DISALLOWED, "--permission-mode", "dontAsk",
-            "--setting-sources", "", "--strict-mcp-config", "--disable-slash-commands"]
-
-
 def snapshot(worktree, commit, tree):
     """Extract the judged commit's tracked files, without .git, into tree."""
     partial = tree.with_name(tree.name + ".partial")
@@ -487,52 +460,38 @@ def snapshot(worktree, commit, tree):
     partial.rename(tree)
 
 
-def ask_opus(text, timeout, out_dir, session):
-    binary = os.environ.get("HERDR_OPS_CLAUDE_BIN") or "claude"
-    command = opus_argv(binary)
-    if session.get("id"):
-        command += ["--resume", session["id"]]
-    else:
-        session["id"] = str(uuid.uuid4())
-        command += ["--session-id", session["id"]]
-    # A stable directory and persistent session are necessary for resume.
-    # Every invocation repeats the same tool, settings and permission limits.
-    tree = Path(session["directory"]) / "opus-work"
-    if not tree.exists():
-        snapshot(*session["source"], tree)
-    (Path(out_dir) / "session.json").write_text(json.dumps(session), encoding="utf-8")
-    # The snapshot sits inside the lane's repository; stop git from finding it.
-    env = {**os.environ, "GIT_CEILING_DIRECTORIES": str(tree.parent)}
+def lane_line(finding):
+    """The lane's record of one bare.py finding: `- [severity] path:line sentence`,
+    the sentence carrying each of the finding's sources (round.py reads it)."""
+    passage = finding["passage"]
+    if not re.fullmatch(r"\S+", passage["path"]):
+        raise Unreadable("a finding's passage path is not one repository path")
+    sources = [f'{source["path"]}:{source["line"]} "{source["text"]}"' if "path" in source
+               else f'{source["url"]} "{source["quote"]}"' for source in finding["sources"]]
+    sentence = " ".join(" ".join([finding["finding"], *sources]).split())
+    return f"- [{finding['severity']}] {passage['path']}:{passage['line']} {sentence}"
+
+
+def opus_check(args, bare, out_dir, result):
+    """The Opus outside check: skills/barecheck/scripts/bare.py on a snapshot of
+    the judged commit, reconsidering against the earlier rounds' findings."""
+    tree = out_dir / "opus-work"
+    snapshot(args.worktree, args.commit, tree)
+    earlier = json.loads(Path(args.earlier).read_text(encoding="utf-8")) if args.earlier else []
+    target = (f"The change {args.base}..{args.commit} made in commits of lane row {args.row}. This tree"
+              " is the judged commit; line numbers are those of its files.\n\n" + bare["target"])
     try:
-        code, out, err = run_process(command, stdin=prompt(text, reads=True), timeout=timeout, cwd=tree, env=env)
-    except subprocess.TimeoutExpired:
-        raise Incomplete(f"bare Opus gave no answer within {timeout:.0f}s") from None
-    except OSError as exc:
-        raise Incomplete(f"bare Opus could not start: {exc}") from None
-    (Path(out_dir) / "stdout.txt").write_text(out, encoding="utf-8")
-    (Path(out_dir) / "stderr.txt").write_text(err, encoding="utf-8")
-    if code:
-        raise Incomplete(f"bare Opus exited {code}: {err.strip()[-300:]}")
-    try:
-        data = json.loads(out)
-    except ValueError:
-        raise Unreadable("bare Opus printed no JSON result", answered=False) from None
-    if isinstance(data, list):
-        data = next((d for d in reversed(data) if isinstance(d, dict) and d.get("type") == "result"), None)
-    if not isinstance(data, dict):
-        raise Unreadable("bare Opus printed no result object", answered=False)
-    if data.get("is_error"):
-        raise Incomplete("bare Opus reported an error")
-    if data.get("session_id") != session["id"]:
-        raise Incomplete("bare Opus did not confirm the requested session id")
-    # The answer is the result, not the envelope stdout.txt keeps; the
-    # conversation budget counts only the answer's bytes.
-    if isinstance(data.get("structured_output"), dict):
-        return json.dumps(data["structured_output"], ensure_ascii=False), data["structured_output"]
-    try:
-        return data["result"], json.loads(data.get("result"))
-    except (KeyError, TypeError, ValueError):
-        raise Unreadable("bare Opus result carries no JSON object") from None
+        findings = B.check(tree, target, bare["authority"], args.timeout_ms / 1000, files=bare["files"],
+                           earlier=earlier, record_dir=out_dir / "bare",
+                           claude=os.environ.get("HERDR_OPS_CLAUDE_BIN") or "claude")
+    except B.Failed as exc:
+        raise Incomplete(f"bare Opus: {exc}") from None
+    except B.Unreadable as exc:
+        raise Unreadable(f"bare Opus: {exc}", answered=exc.answered) from None
+    (out_dir / "answer.txt").write_text(json.dumps({"findings": findings}, ensure_ascii=False, indent=1),
+                                        encoding="utf-8")
+    result["findings"] = [lane_line(finding) for finding in findings]
+    result["answer"] = str(out_dir / "answer.txt")
 
 
 def reject_shell(run):
@@ -608,7 +567,7 @@ def needs_of(answer):
     return answer["need"]
 
 
-def requested_sections(worktree, commit, requests, sent, *, context="", reads=False):
+def requested_sections(worktree, commit, requests, sent, *, context=""):
     """Resolve exact paths or glob patterns against the judged tree, never the working copy.
 
     `sent` is what this conversation itself already received. A path that is
@@ -638,13 +597,13 @@ def requested_sections(worktree, commit, requests, sent, *, context="", reads=Fa
         section = (f"REQUESTED FILE {path} (full text at {commit}):\n{body}" if body is not None else
                    f"UNAVAILABLE {path}: not a tracked UTF-8 text file at {commit}; do not request it again.")
         available = body is not None
-        if available and not file_fits(context, section, reads=reads):
+        if available and not file_fits(context, section):
             section, available = oversized_notice(path, body), False
         pairs.append((path, section, available))
     return pairs
 
 
-def rally(client, args, header, files, summary, out_dir, result):
+def rally(args, header, files, summary, out_dir, result):
     """Complete every conversation and every split before finalizing findings."""
     initial = list(zip(summary["initial_paths"][1:], files))
     # Each conversation: (context, first text, parent, paths it receives,
@@ -654,14 +613,11 @@ def rally(client, args, header, files, summary, out_dir, result):
     # needs a path new to the lineage (an unavailable one is answered and
     # joins it too) or a tracked one it has not yet served again; both sets
     # only grow, so no split repeats its parent's request.
-    # Opus reads the tree itself: its initial material is one conversation;
-    # requested files keep the budget and split like Codex's.
-    parts = (["\n\n".join([header, *files, MATERIAL_END])] if client == "opus"
-             else material_parts(header, files))
+    parts = material_parts(header, files)
     pending = [(header, part, None, [summary["initial_paths"][0],
                 *(path for path, section in initial if section in part)], set(), set())
                for part in parts]
-    combined, findings, sessions = [], [], []
+    combined, findings = [], []
     journal = {"commit": args.commit, "budget_bytes": CONVERSATION_BUDGET_BYTES,
                "conversations": []}
     journal_path = out_dir / "rally.json"
@@ -681,9 +637,6 @@ def rally(client, args, header, files, summary, out_dir, result):
             directory = out_dir / f"part-{len(journal['conversations']) + 1:03d}"
             directory.mkdir(exist_ok=True)
             session = {"directory": str(directory.resolve())}
-            sessions.append(session)
-            if client == "opus":
-                session["source"] = [str(args.worktree), args.commit]
             record = {"directory": str(directory), "parent": parent, "complete": False,
                       "bytes": 0, "turns": []}
             journal["conversations"].append(record)
@@ -694,7 +647,7 @@ def rally(client, args, header, files, summary, out_dir, result):
                 turn_dir.mkdir(exist_ok=True)
                 material_path = turn_dir / "material.md"
                 material_path.write_text(text, encoding="utf-8")
-                sent_prompt = prompt(text, reads=client == "opus")
+                sent_prompt = prompt(text)
                 (turn_dir / "prompt.txt").write_text(sent_prompt, encoding="utf-8")
                 turn = {"material": str(material_path), "prompt_bytes": len(sent_prompt.encode()),
                         "supplied_paths": supplied_paths}
@@ -704,8 +657,7 @@ def rally(client, args, header, files, summary, out_dir, result):
                 timeout = deadline - time.monotonic()
                 if timeout <= 0:
                     raise Incomplete(f"an outside conversation gave no final answer within {args.timeout_ms / 1000:.0f}s")
-                raw, answer = (ask_opus(text, timeout, turn_dir, session) if client == "opus"
-                               else ask_codex(text, timeout, turn_dir, session))
+                raw, answer = ask_codex(text, timeout, turn_dir, session)
                 sent.update(supplied_paths)
                 answer_path = turn_dir / "answer.txt"
                 answer_path.write_text(raw, encoding="utf-8")
@@ -733,7 +685,7 @@ def rally(client, args, header, files, summary, out_dir, result):
                                  "request one of those only when this check needs its text.")
                 pairs = requested_sections(args.worktree, args.commit,
                                            [pair[0] for pair in deferred] + requests, sent,
-                                           context=split_context, reads=client == "opus")
+                                           context=split_context)
                 deferred = []
                 paths, sections = [p for p, _, _ in pairs], [section for _, section, _ in pairs]
                 turn["resolved_paths"] = paths
@@ -745,8 +697,7 @@ def rally(client, args, header, files, summary, out_dir, result):
                 # The answer is not known yet; reserve this conversation's
                 # largest answer so far for it.
                 answer_bytes = max(t["response_bytes"] for t in record["turns"])
-                reads = client == "opus"
-                if (record["bytes"] + len(prompt(followup, reads=reads).encode()) + answer_bytes
+                if (record["bytes"] + len(prompt(followup).encode()) + answer_bytes
                         + NOTICE_RESERVE_BYTES <= CONVERSATION_BUDGET_BYTES):
                     text = followup
                     supplied_paths = paths
@@ -763,7 +714,7 @@ def rally(client, args, header, files, summary, out_dir, result):
                 # overflowing the conversation.
                 notice = ("FURTHER MATERIAL (same judged commit):\n\n" + "\n\n".join(unavailable.values())
                           + "\n\nOther requested material, if any, follows separately.\n\nEND OF FURTHER MATERIAL.")
-                if (unavailable and record["bytes"] + len(prompt(notice, reads=reads).encode()) + answer_bytes
+                if (unavailable and record["bytes"] + len(prompt(notice).encode()) + answer_bytes
                         <= CONVERSATION_BUDGET_BYTES):
                     deferred = [pair for pair in pairs if pair[0] not in unavailable]
                     text = notice
@@ -807,27 +758,6 @@ def rally(client, args, header, files, summary, out_dir, result):
         raise
     finally:
         save()
-        if client == "opus":
-            for session in sessions:
-                forget_opus_session(session.get("id"))
-
-
-def forget_opus_session(session_id):
-    """Remove the transcript a finished Opus conversation left under ~/.claude/projects.
-
-    Resume needs it only within one rally; nothing removed it afterwards, so every
-    check kept the full material there (f-ah-20261020-160431).
-    """
-    if not session_id:
-        return
-    projects = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
-    for transcript in projects.glob(f"*/{session_id}.jsonl"):
-        transcript.unlink(missing_ok=True)
-        shutil.rmtree(transcript.with_suffix(""), ignore_errors=True)
-        try:
-            transcript.parent.rmdir()
-        except OSError:
-            pass
 
 
 def main(argv=None):
@@ -839,6 +769,8 @@ def main(argv=None):
     parser.add_argument("--round", type=int, required=True, help="the loop round; it fixes the client")
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
     parser.add_argument("--judgments", default="", help="the controller's per-lane lane-review record")
+    parser.add_argument("--earlier", default="",
+                        help="JSON groups of earlier rounds' outside findings; Opus reconsiders against them")
     args = parser.parse_args(argv)
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -850,10 +782,14 @@ def main(argv=None):
     try:
         header, files, summary = material_sections(args.worktree, args.base, args.commit, args.row, args.unit,
                                                    reads=client == "opus", extra=judgment_sections(args.judgments))
+        bare = summary.pop("bare", None)
         text = "\n\n".join([header, *files])
         (out_dir / "material.md").write_text(text, encoding="utf-8")
         result.update(summary, material=str(out_dir / "material.md"), material_bytes=len(text.encode()))
-        rally(client, args, header, files, summary, out_dir, result)
+        if client == "opus":
+            opus_check(args, bare, out_dir, result)
+        else:
+            rally(args, header, files, summary, out_dir, result)
     except Incomplete as exc:
         C.emit_error(VERB, "outside_incomplete", str(exc), exit_code=2, extra={**extra, **result, **exc.details})
     except Unreadable as exc:
