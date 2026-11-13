@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261113-171030",
+  "premise": "An idea row adopted while its repository could not yet be driven by the farm opens its lane when the owner types `/adopt NAME` again once the repository is set up (the main session's report of 2026-11-13 to the owner; investigate.py adopt refuses before admitting when no controller pass would start, docs/specs/farm-any-repo.md item 4).",
+  "source": "The main session's report to the owner, leaning on docs/specs/farm-any-repo.md item 4 and the adopt skill.",
+  "broke": "TDF's test-refactor was admitted on 2026-11-12 (admission commit on investigate/test-refactor) before item 4's refusal existed, and no lane started. After TDF's setup on 2026-11-13, `/adopt test-refactor` refused with \"docs/specs/test-refactor.md differs from the Spec the bare check read\": the branch holds the admitted Spec (sha256 9dfd8280...), the bare check's status records 9e907ad7.... No command starts the pass for a row already admitted on its branch.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-13, actor=main session, model=claude-opus-5-5; observed=2026-11-13; git=521409095@ah-rec2"
+}
