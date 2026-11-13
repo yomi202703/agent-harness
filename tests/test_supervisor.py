@@ -1606,3 +1606,62 @@ def test_worker_tools_send_the_ledger_facts_the_supervisor_uses(engine, tmp_path
     engine.handle(sent, None)
     work = engine.s['work']['attempt-7']
     assert work['codex_thread'] == 'thread-7' and work['agent_session']['value'] == 'thread-7'
+
+
+def test_a_controller_registered_during_an_older_table_read_is_kept(tmp_path):
+    # supervisor-stall item 13: a controller leaves when its process has ended.
+    # A table read begun before it registered does not show it and proves no
+    # end, so a running driver is kept and its lane is not reported stopped.
+    import threading
+    table = {10: dict(pid=10, parent=1, start='runtime-1', name='claude')}
+    gate, calls, armed = threading.Event(), [], []
+
+    def processes():
+        snapshot = dict(table)  # the table as it was when the read began
+        if armed:
+            calls.append(1)
+            if len(calls) == 1:
+                gate.wait(5)  # the pass's read returns after the registration
+        return snapshot
+
+    e = S.Supervisor(tmp_path / 'state', clock=Clock(), processes=processes)
+    try:
+        key = S.session_key('claude', 'one')
+        e.s['sessions'][key] = dict(key=key, runtime='claude', native='one', pid=10, start='runtime-1',
+                                    binding=1, identity='confirmed', liveness='open', response='waiting')
+        status = tmp_path / 'lane-a.json'
+        status.write_text(json.dumps(dict(state='running')))
+        e.register_work(dict(id='lane:lane-a', kind='lane', lane='lane-a', origin=key,
+                             repository=str(tmp_path), status_path=str(status)))
+        resident = S.Resident(e, dict(queues=[], file_notifications=False))
+
+        async def main_pass():
+            await resident.hold_table()
+            try:
+                resident.read_files()
+            finally:
+                resident.release_table()
+
+        async def scenario():
+            armed.append(1)
+            first = asyncio.create_task(main_pass())
+            while not calls:
+                await asyncio.sleep(0.01)
+            # The driver starts and registers while the pass's read runs.
+            table[40] = dict(pid=40, parent=10, start='driver', name='python')
+            e.register_work(dict(id='controller:40:driver', kind='controller', pid=40, start='driver',
+                                 origin=key, repository=str(tmp_path), status='running',
+                                 process='running', command='drive', lane='lane-a'))
+            gate.set()
+            await first
+            for _ in range(3):  # later passes with fresh tables, the driver running
+                await main_pass()
+
+        asyncio.run(scenario())
+        assert 'controller:40:driver' in e.s['work'], 'a running driver was dropped'
+        assert not any(n['record']['type'] == S.LANE_STOPPED for n in e.s['notices'].values())
+        del table[40]
+        asyncio.run(main_pass())
+        assert 'controller:40:driver' not in e.s['work'], 'an ended driver leaves'
+    finally:
+        e.close()

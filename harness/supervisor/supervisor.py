@@ -518,6 +518,10 @@ class Supervisor:
         # One process table read off the event loop serves a whole pass, so
         # the pass costs one outside call however many sessions it observes.
         self.pass_table = None
+        # In memory only: the table reads begun, the one pass_table came from,
+        # and per controller the reads begun when it registered. A read begun
+        # before a registration cannot show that controller's end (item 13).
+        self.table_reads, self.pass_table_read, self.controller_reads = 0, None, {}
         self.install_queues = set()
         # Per queue, in this process's memory only: the record files read
         # since it started, and the requests their answers or withdrawals
@@ -776,6 +780,8 @@ class Supervisor:
         if isinstance(record.get('lane'), dict):
             record['lane'] = record['lane'].get('name')
         record.setdefault('registered_at', self.clock())
+        if record.get('kind') == 'controller':
+            self.controller_reads[record['id']] = self.table_reads
         self.s['work'][record['id']] = prior | record
         if not prior and record.get('kind') == 'lane':  # A worker's origin session enrolls itself.
             self.enroll(record.get('repository'))
@@ -1905,13 +1911,17 @@ class Resident:
     async def hold_table(self):
         """Read the process table in a thread for the await-free pass that follows;
         release_table ends it. A failed read leaves each call to read its own."""
+        e = self.engine
+        e.table_reads += 1
+        read = e.table_reads
         try:
-            self.engine.pass_table = await asyncio.to_thread(self.engine.processes)
+            e.pass_table = await asyncio.to_thread(e.processes)
+            e.pass_table_read = read
         except (OSError, ValueError, subprocess.SubprocessError):
-            self.engine.pass_table = None
+            e.pass_table = e.pass_table_read = None
 
     def release_table(self):
-        self.engine.pass_table = None
+        self.engine.pass_table = self.engine.pass_table_read = None
 
     def queue_paths(self):
         # A new item, answer or withdrawal is a new file in one of these; a
@@ -2050,8 +2060,12 @@ class Resident:
                 elif work.get('kind') == 'controller':
                     # A controller's end is not a fault: its record leaves
                     # (supervisor-stall item 13); a lane stays judged from the
-                    # running processes.
-                    e.drop_work([work['id']])
+                    # running processes. A table read begun before it registered
+                    # does not show it and proves no end.
+                    if (e.pass_table is None or e.pass_table_read is None
+                            or e.pass_table_read > e.controller_reads.get(work['id'], 0)):
+                        e.controller_reads.pop(work['id'], None)
+                        e.drop_work([work['id']])
                     return
                 elif work.get('process') != 'vanished':
                     work.update(process='vanished', process_vanished_at=e.clock())
