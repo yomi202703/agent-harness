@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261113-184003",
+  "premise": "A bare check started by `/barecheck NAME` delivers its findings to the investigation agent's tab (skills/barecheck/SKILL.md, \"the findings reach the investigate agent's tab when it completes\").",
+  "source": "skills/barecheck/SKILL.md; scripts/investigate.py `notify`",
+  "broke": "On 2026-11-13 the TDF investigation test-refactor's agent ran in a resumed Claude session in herdr pane w4:pG, while its status and herdr ledger still named pane w4:p3. The check started 17:24 JST completed at 17:28 with 0 findings, and deliver.py stopped with `agent target w4:p3 not found`; the agent had reported \"結果が届いたら同じように対応します\" and the owner saw nothing arrive an hour later.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-13; actor=main-session-cc39361b; model=claude-opus-5-5; observed=2026-11-13; git=467219e98@wt-records-fpane; run=investigation test-refactor (TDF) bare check 2026-11-13 17:24 JST"
+}
