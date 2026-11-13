@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261114-032228",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "controller の直し：Supervisor が時間切れについてだが、そもそも時間切れって必要なの？もちろんある程度のは必要だろうが",
+  "owner_date": "2026-11-14"
+}
