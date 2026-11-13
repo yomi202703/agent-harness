@@ -105,13 +105,13 @@ class Refused(ValueError):
     """A running Supervisor answered and refused; it was not down."""
 
 
-def submit(message, directory=None):
+def submit(message, directory=None, timeout=4):
     """Fail-open facts only. An offline input cannot later authenticate its caller."""
     directory = Path(directory or state_directory())
     message = dict(message, event_id=message.get('event_id') or uuid.uuid4().hex,
                    observed_at=message.get('observed_at', time.time()))
     try:
-        return rpc(message, directory)
+        return rpc(message, directory, timeout=timeout)
     except Refused as error:
         # Input the Supervisor already judged is not unprocessed input (item 1).
         return {'ok': False, 'reason': str(error)}

@@ -41,7 +41,9 @@ def main():
         # prompt_id is only an event id. The prompt and reply are never inspected.
         identity = ':'.join(str(x) for x in (event, payload.get('session_id'),
                           payload.get('prompt_id') or payload.get('turn_id') or uuid.uuid4().hex))
-        result = rpc(dict(op='backup', repository=str(root), event_id=identity))
+        # The runtime discards a hook past its 5 s limit and says so to the
+        # owner, so the reply wait and the fallback record fit under it.
+        result = rpc(dict(op='backup', repository=str(root), event_id=identity), timeout=3)
         if result.get('text'):
             # The hand-off text goes unchanged, as on every route; the attempt
             # goes in systemMessage, a field both runtimes' hook output names.
@@ -54,7 +56,7 @@ def main():
         # no answer means the backup cannot be used and is recorded so.
         # No output is claimed as delivered, and no session is blocked.
         try:
-            submit(dict(op='backup_unavailable', reason=str(error)))
+            submit(dict(op='backup_unavailable', reason=str(error)), timeout=1)
         except Exception:
             pass
     return 0
