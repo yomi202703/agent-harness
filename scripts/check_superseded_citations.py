@@ -33,7 +33,9 @@ What is out of scope, and why each one is history rather than an oversight:
   - The record files under `docs/human-input/` and `docs/lanes/`, and every
     state record under `docs/rows/` but the current one of a row whose status
     is not terminal: each is written once and never rewritten
-    (docs/specs/local-main-pr-only.md item 2).
+    (docs/specs/local-main-pr-only.md item 2). The Spec a terminal row names
+    is that row's history the way a closed lane's contract is; the Spec of an
+    open row stays live.
   - A Spec under `docs/specs/` whose SHA-256 a decision unit records: an
     admitted Spec is immutable (d-ah-20261008-171106; d-ah-20261009-015116
     replaced only its validator clauses), and naming a successor in it would
@@ -82,7 +84,7 @@ EXCLUDED_PREFIXES = (
     "docs/failures/",
     # One file per record, never rewritten (local-main-pr-only item 2): each
     # states what held when it was written, as a decision unit does. A row's
-    # state records are judged in row_history instead.
+    # state records are judged in terminal_rows instead.
     "docs/human-input/",
     "docs/lanes/",
 )
@@ -170,19 +172,23 @@ def closed_lane_contracts(root: Path) -> set[str]:
     return closed
 
 
-def row_history(root: Path) -> set[str]:
-    """The state records that are history: every one but the current record
-    of a row that is not terminal."""
+def terminal_rows(root: Path) -> tuple[set[str], set[str]]:
+    """The Specs that terminal rows name, and the state records that are
+    history: every one but the current record of a row that is not terminal."""
     try:
         states = records.row_states(root)
     except records.RecordError as exc:
         raise RuntimeError(str(exc)) from exc
+    specs: set[str] = set()
     history: set[str] = set()
     for row_states in states.values():
-        terminal = row_states[-1][1].get("status") in TERMINAL
+        current = row_states[-1][1]
+        terminal = current.get("status") in TERMINAL
+        if terminal and isinstance(current.get("spec"), str):
+            specs.add(current["spec"])
         kept = row_states if terminal else row_states[:-1]
         history.update(f"{records.ROWS}/{identity}.json" for identity, _ in kept)
-    return history
+    return specs, history
 
 
 def pinned_digests(units_dir: Path) -> set[str]:
@@ -200,7 +206,8 @@ def check_tree(root: Path, relations_dir: Path) -> Result:
             f"no supersedes relation found in {relations_dir}; a check that "
             "can report nothing cannot report a pass",))
     violations: list[str] = []
-    history = closed_lane_contracts(root) | row_history(root)
+    closed_specs, row_history = terminal_rows(root)
+    history = closed_lane_contracts(root) | closed_specs | row_history
     pinned = pinned_digests(relations_dir.parent / "units")
     for relative in tracked_files(root):
         if not in_scope(relative) or relative in history:
