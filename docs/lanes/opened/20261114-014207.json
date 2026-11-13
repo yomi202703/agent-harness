@@ -1,0 +1,11 @@
+{
+  "lane": "185828-1",
+  "worktree": "~/harness/investigate-plan-retire",
+  "contract": "contracts/185828-1.toml",
+  "contract_sha256": "8a24d448ce86bcce20c294b184764e037bccb7c780d1a762c7bf37573e8425ed",
+  "base_commit": "10b0bd27ed221d80f674292654f46416997c4258",
+  "opened_at": "2026-11-13T16:42:06Z",
+  "row_id": "t-ah-20261112-185828",
+  "spec": "docs/specs/plan-retire.md",
+  "admitted": "f2cc893c6cd307b381675740fe69bccdcdbfe9f8"
+}
