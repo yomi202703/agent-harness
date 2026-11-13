@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261113-173120",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "本来、laneの途中で流れるbareもスクリプトがそのlaneでbarecheckというskillをプロンプトとして入力して起動する、みたいな方が依存が少なくていいと思うんだよね",
+  "owner_date": "2026-11-11"
+}
