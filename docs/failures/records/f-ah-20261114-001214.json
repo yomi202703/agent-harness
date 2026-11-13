@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261114-001214",
+  "premise": "A writer pane herdr reports as `blocked` cannot go on without the owner, so `round.py` stops the round with WORKER_BLOCKED and escalates (harness/workers/scripts/_worker_failure.py `normalize`).",
+  "source": "harness/workers/scripts/_worker_failure.py; harness/workers/scripts/round.py",
+  "broke": "On 2026-11-13 TDF lanes 144035-1 and 155847-1 each stopped with WORKER_BLOCKED one second after their writer ran a removal command that Claude Code's built-in safety check held for approval (writer commands at 23:41:52 and 23:53:16 JST, rounds stopped 23:41:53 and 23:53:17). About two minutes later the check denied the command, the writers carried on and wrote their reports (23:54:33 and 23:56:23), but both lanes stayed `waiting` on the escalation.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-14; actor=main-session-cc39361b; model=claude-opus-5-5; observed=2026-11-13; git=33e273e4c@wt-records-fblk; run=TDF lanes 144035-1 and 155847-1 round 1"
+}

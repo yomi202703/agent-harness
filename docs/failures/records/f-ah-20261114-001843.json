@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261114-001843",
+  "premise": "After `/adopt NAME`, the controller pass opens the adopted row's lane (skills/adopt/SKILL.md).",
+  "source": "skills/adopt/SKILL.md; harness/farm/controller.py `starting`",
+  "broke": "On 2026-11-14 00:14 JST, after `/adopt deliver-pane`, the pass's `rpc(op: work)` to the Supervisor raised `timed out`; `starting` caught it as OSError, set lane 184515-1 `closed` and escalated \"timed out\" to the session. Nothing retried it. The Supervisor (74% CPU, 741 MB RSS) answered `whoami` in 1.2 s, 2.4 s and then timed out at 4.6 s. The main session restarted the pass by hand and the lane opened at 00:17.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-14; actor=main-session-cc39361b; model=claude-opus-5-5; observed=2026-11-14; git=c297c3d14@wt-records-fblk; run=adopt deliver-pane, lane 184515-1 start"
+}
