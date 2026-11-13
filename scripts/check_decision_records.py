@@ -793,7 +793,7 @@ def _check_confirmation_content(record: ParsedRecord) -> list[Issue]:
     is worse than prose because it reads as enforcement. It can only be: name
     the enforcer, or record that there is none, greppably.
 
-    `grep -c '^- confirmation: UNKNOWN' docs/decisions/units/*.md` is what the
+    `grep -l '"confirmation": "UNKNOWN' docs/decisions/units/*.json` is what the
     second arm buys: the units with no mechanical check become countable, and
     the ones whose check exists but is never run stay visible as the larger
     problem they are.
