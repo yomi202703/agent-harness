@@ -58,7 +58,7 @@ else:
 ''')
     argv = lambda mode: [sys.executable, str(fake), mode, str(facts), str(calls)]
     config = tmp_path / 'config.json'
-    config.write_text(json.dumps(dict(queues=[str(repo)], run_roots=[],
+    config.write_text(json.dumps(dict(queues=[str(repo)],
         settings=dict(reconcile_seconds=.3, herdr_seconds=.2),
         herdr_argv=argv('snapshot'), usage_argv={'codex': argv('usage')},
         wake_argv={'codex': argv('wake'), 'unsupported': argv('wake')})))
@@ -102,16 +102,21 @@ def test_resident_detects_file_changes_dispatches_and_recovers_unknown_attempt(t
     settings = json.loads(config.read_text())
     settings['file_notifications'] = False  # Deliberately drop every file notification.
     config.write_text(json.dumps(settings))
+    # A request written before the start is read at the start (supervisor-stall item 6).
+    key = request(repo, 'A')
     with daemon(directory, config, tmp_path) as process:
         worker(directory)
-        key = request(repo, 'A')
         eventually(lambda: calls.exists() and calls.read_text())
         state = S.rpc(dict(op='audit'), directory)['state']
         assert key in state['notices'] and process.poll() is None
         assert S.audit(directory)['answering'], 'audit of a running Supervisor answers live'
         assert any(a['notice'] == key for a in state['attempts'].values())
-        # A file change whose notification is dropped is found by reconciliation.
+        # A file change whose notification is dropped is not found by the
+        # file-read interval, but by the next backup from its repository.
         key_b = request(repo, 'B')
+        time.sleep(1)  # Over three file-read intervals.
+        assert key_b not in S.rpc(dict(op='audit'), directory)['state']['notices']
+        S.rpc(dict(op='backup', repository=str(repo), event_id='owner-prompt'), directory)
         eventually(lambda: key_b in S.rpc(dict(op='audit'), directory)['state']['notices'])
         start = state['starts'][-1]['generation']
         before = {i: a.get('result') for i, a in S.rpc(dict(op='audit'), directory)['state']['attempts'].items()}
@@ -259,6 +264,9 @@ def test_controller_registers_lane_before_driver_and_refuses_when_unavailable(tm
         starts.append(args)
     monkeypatch.setattr(C, 'detach', fake_driver)  # Only the outside driver start is replaced.
     controller = C.Controller(root)
+    # As every caller of starting() does, the lane's state file is saved
+    # first: a lane whose state file is missing has ended (supervisor-stall item 18).
+    controller.save('fixture-lane', dict(row='fixture-row', state='starting'))
     with daemon(directory, config, tmp_path):
         controller.starting('fixture-lane', dict(row='fixture-row', state='starting'))
     assert len(starts) == 1

@@ -675,6 +675,23 @@ def write_ledger(path: str, ledger: dict) -> None:
         _write_ledger(path, ledger)
 
 
+def register_worker(ledger_path: str, entry: dict) -> None:
+    """Send the Supervisor a worker's whole ledger entry (op: work).
+
+    The Supervisor reads no ledger: spawn.py sends the entry when it starts the
+    worker, and a tool that later writes a fact the Supervisor uses (its herdr
+    session id, or the pane a reboot restored it in) sends the entry again
+    (docs/specs/supervisor-stall.md item 9). Fail-open: an unavailable
+    Supervisor keeps it in its durable inbox."""
+    root = str(Path(__file__).resolve().parents[3])
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from harness.supervisor.supervisor import submit
+    submit(dict(op='work', record=dict(entry, id=entry.get('attempt_id') or entry['worker_id'], kind='worker',
+        runtime=entry.get('kind'), row=entry.get('task_id'), ledger=os.path.abspath(ledger_path),
+        repository=entry.get('repository', entry.get('cwd')))))
+
+
 # ---------------------------------------------------------------- worker status file
 #
 # A worker appends one `<kind>: <text>` line per event to `<report>.status`,

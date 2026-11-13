@@ -78,7 +78,8 @@ def resolve(repo, identity, status):
     kind = dict(answered='answers', withdrawn='withdrawals')[status]
     directory = repo / INPUTS / kind
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / f'20990101-{len(list(directory.iterdir())):06d}.json').write_text(json.dumps(dict(input=identity)))
+    # A record file is written once and never rewritten: one name per record.
+    (directory / f'{kind}-{identity}.json').write_text(json.dumps(dict(input=identity)))
 
 
 def queue(tmp_path, records=()):
@@ -88,10 +89,11 @@ def queue(tmp_path, records=()):
     (repo / 'docs/rows').mkdir(parents=True, exist_ok=True)
     shutil.rmtree(repo / INPUTS, ignore_errors=True)
     (repo / INPUTS / 'items').mkdir(parents=True)
-    for number, record in enumerate(records):
+    for record in records:
         record = dict(record)
         status = record.pop('status', 'pending')
-        (repo / INPUTS / 'items' / f'20260101-{number:06d}.json').write_text(json.dumps(record))
+        # One name per record, never rewritten with another (supervisor-stall item 6).
+        (repo / INPUTS / 'items' / f'item-{record["id"]}.json').write_text(json.dumps(record))
         if status in {'answered', 'withdrawn'}:
             resolve(repo, record['id'], status)
     return repo
@@ -216,23 +218,27 @@ def test_only_queue_answer_or_withdrawal_resolves_and_bad_reads_keep_last_state(
     key = session(engine)
     n = notice(engine, tmp_path, key)
     repo = tmp_path / 'queue'
-    [path] = (repo / INPUTS / 'items').iterdir()
-    saved = path.read_text()
+    # Its rows ending resolves nothing, and no staleness is judged (supervisor-stall item 8).
     (repo / 'docs/rows/20260101-000000.json').write_text(json.dumps(dict(id='row', status='done')) + '\n')
     engine.read_queue(repo)
-    assert engine.s['notices'][n]['stale_reason']
-    assert not engine.s['notices'][n]['resolved']
-    path.write_text('{')
+    assert n in engine.s['notices'] and 'stale_reason' not in engine.s['notices'][n]
+    assert 'stale:' not in engine.show(n, None)
+    # An unreadable new record is a queue fault; the notice keeps its last state.
+    broken = repo / INPUTS / 'items' / 'item-broken.json'
+    broken.write_text('{')
     engine.read_queue(repo)
-    assert not engine.s['notices'][n]['resolved']
+    assert n in engine.s['notices']
+    assert engine.s['faults'][json.dumps([str(repo.resolve()), 'queue'])]['active']
+    broken.unlink()
     shutil.rmtree(repo / INPUTS)
     engine.read_queue(repo)
-    assert not engine.s['notices'][n]['resolved']
-    (repo / INPUTS / 'items').mkdir(parents=True)
-    path.write_text(saved)
-    resolve(repo, json.loads(saved)['id'], 'withdrawn')
+    assert n in engine.s['notices']
+    assert not engine.s['faults'].get(json.dumps([str(repo.resolve()), 'queue']), {}).get('active')
+    resolve(repo, 'A', 'withdrawn')
     engine.read_queue(repo)
-    assert engine.s['notices'][n]['resolved']
+    # A resolved notice leaves with its deliveries (supervisor-stall item 16).
+    assert n not in engine.s['notices']
+    assert not [d for d in engine.s['deliveries'].values() if d['notice'] == n]
 
 
 @pytest.mark.parametrize('runtime,pid', [('claude', 10), ('codex', 20)])
@@ -360,7 +366,7 @@ def test_reset_time_reapplies_state_rules_and_holds_b(engine, tmp_path, state):
     if state == 'closed':
         engine.test_table.pop(10)
     observe(engine, key, {'waiting': 'idle', 'unknown': 'odd'}.get(state, state))
-    resident = S.Resident(engine, dict(queues=[], run_roots=[], file_notifications=False))
+    resident = S.Resident(engine, dict(queues=[], file_notifications=False))
     async def usage(runtime):
         return dict(runtime=runtime, windows=[dict(used_percent=20, reset_at=5000)])
     resident.usage = usage
@@ -507,10 +513,10 @@ def test_progress_heartbeat_and_worker_verdicts(engine, tmp_path):
     report.write_text('two units')
     resident.read_work(work)
     assert not work['stalled_suspect']
-    work.update(kind='worker', stalled_suspect=False, infrastructure_hold=True)
-    engine.test_clock.advance(901)
-    resident.read_work(work)
-    assert not work['stalled_suspect'] and work['infrastructure_hold']
+    # A worker's files are neither read nor watched (supervisor-stall item 10).
+    engine.register_work(dict(id='w', kind='worker', runtime='claude', status_file=str(status), report=str(report)))
+    resident.read_files()
+    assert {'heartbeat', 'progress_at', 'stalled_suspect'}.isdisjoint(engine.s['work']['w'])
 
 
 def test_launch_tokens_join_only_their_verified_session(engine):
@@ -599,7 +605,7 @@ def test_durable_registration_and_show_inbox_recovery_never_forges_confirmation(
     n = notice(engine, tmp_path, key)
     attempt = send(engine, key)
     S.submit(dict(op='show', key=n, event_id='offline-show'), engine.directory)
-    S.Resident(engine, dict(run_roots=[])).read_files()
+    S.Resident(engine, {}).read_files()
     assert not engine.s['deliveries'][attempt['delivery']]['confirmed']
     assert engine.s['show_uses'][-1]['process_chain_walked'] is False
     assert not list((engine.directory / 'inbox').glob('*.json'))
@@ -613,7 +619,7 @@ def test_inbox_registration_written_while_down_is_taken_up_on_recovery(engine):
     out = S.submit(dict(op='register', runtime='claude', session_id='late', source='startup',
                         event_id='offline-register'), engine.directory)
     assert out['ok'] is False and list((engine.directory / 'inbox').glob('*.json'))
-    S.Resident(engine, dict(run_roots=[])).read_files()
+    S.Resident(engine, {}).read_files()
     late = engine.s['sessions'][S.session_key('claude', 'late')]
     assert late['identity'] == 'identity_pending' and late['liveness'] == 'unknown'
     assert not list((engine.directory / 'inbox').glob('*.json'))
@@ -628,7 +634,7 @@ def test_inbox_tokened_registration_keeps_the_session_and_leaves_its_launch_inco
     out = S.submit(dict(op='register', runtime='claude', session_id='late', source='startup',
                         token=token, event_id='offline-tokened'), engine.directory)
     assert out['ok'] is False
-    S.Resident(engine, dict(run_roots=[])).read_files()
+    S.Resident(engine, {}).read_files()
     late = engine.s['sessions'].get(S.session_key('claude', 'late'))
     assert late and late['identity'] == 'identity_pending'
     assert not engine.s['launches'][token].get('session')
@@ -691,8 +697,9 @@ def test_resolved_notice_cancels_reserved_dispatch(engine, tmp_path):
     resolve(repo, queue_records(repo)[0]['id'], 'answered')
     engine.read_queue(repo)
     assert not engine.dispatching(attempt['id'])
-    assert engine.s['notices'][n]['resolved']
-    assert not engine.s['deliveries'][attempt['delivery']]['slot']
+    # The resolved notice left with its delivery and attempt (supervisor-stall item 16).
+    assert n not in engine.s['notices'] and attempt['delivery'] not in engine.s['deliveries']
+    assert attempt['id'] not in engine.s['attempts']
 
 
 def test_backup_confirmation_does_not_heal_failed_routine_route(engine, tmp_path):
@@ -768,9 +775,14 @@ def test_closed_origin_is_handed_again_only_when_the_same_session_resumes(engine
     del engine.test_table[10]
     observe(engine, key, 'unknown')
     assert attempt['phase'] == 'closed_origin' and engine.reserve(other) is None
+    # Its worker record left with the closed session (supervisor-stall item 11).
+    assert 'worker-one' not in engine.s['work']
     engine.test_table[30] = dict(pid=30, parent=1, start='runtime-3', name='claude')
     engine.register(dict(runtime='claude', session_id='one', source='resume'), 30)
     bind_pane(engine, key, 'pane-3')
+    # The worker tools register the resumed worker again (round.py after a reboot).
+    engine.register_work(dict(id='worker-one', kind='worker', runtime='claude', origin=key, pane_id='pane-3',
+                              runtime_pid=30, runtime_start='runtime-3', name='worker-one', row='row'))
     observe(engine, key, 'idle')
     again = engine.reserve(key)
     assert again and again['delivery'] == attempt['delivery']
@@ -889,6 +901,8 @@ def test_audit_lists_an_orphaned_lane_with_its_notices_and_invalid_origins(engin
 
 
 def test_reconciliation_after_a_restart_takes_up_the_status_subscription(engine, tmp_path, monkeypatch):
+    """The subscription names each followed pane, after the fresh herdr read,
+    and is not asked again while that set is unchanged (supervisor-stall item 19)."""
     import socket as socketlib
     import threading
     path = Path('/tmp') / f'sv-sub-{os.getpid()}-{time.time_ns()}.sock'
@@ -897,35 +911,51 @@ def test_reconciliation_after_a_restart_takes_up_the_status_subscription(engine,
     server.listen(4)
     requests = []
     def accept():
-        for _ in range(2):
+        while True:
             try:
                 connection, _ = server.accept()
             except OSError:
                 return
-            with connection:
-                requests.append(json.loads(connection.makefile('rb').readline()))
+            with connection, connection.makefile('rb') as stream:
+                requests.append(json.loads(stream.readline()))
+                # herdr 0.9.0 accepts a subscription whose entries each name a pane.
+                connection.sendall((json.dumps(dict(id='supervisor-status',
+                    result=dict(type='subscription_started'))) + '\n').encode())
+                stream.read()  # Held open until the Supervisor lets it go.
     thread = threading.Thread(target=accept, daemon=True)
     thread.start()
     monkeypatch.setenv('HERDR_SOCKET_PATH', str(path))
+    key = session(engine)
+    s = engine.s['sessions'][key]
+    seen = [dict(agent='agent-one', pane='pane-1', runtime='claude', native='one', status='idle',
+                 ready=True, pid=s['pid'], start=s['start'])]
+    engine.fault('herdr', 'subscription', 'invalid_request: missing field pane_id')
     try:
         for start in range(1, 3):  # the first start, then a restart on the same state
-            resident = S.Resident(engine, dict(queues=[], run_roots=[], file_notifications=False))
-            fetched = []
+            resident = S.Resident(engine, dict(queues=[], file_notifications=False))
+            asked_before_read = []
             async def snapshot():
-                fetched.append(True)
-                return []
+                asked_before_read.append(len(requests))
+                return seen
             resident.snapshot = snapshot
             async def run():
                 await resident.reconcile()
                 deadline = time.monotonic() + 3
                 while len(requests) < start and time.monotonic() < deadline:
                     await asyncio.sleep(.02)
+                await asyncio.sleep(.1)
+                # The accepting reply forces a herdr read; it finds the same panes.
+                await resident.fetch()
+                await asyncio.sleep(.1)
                 resident.subscription_task.cancel()
                 await asyncio.gather(resident.subscription_task, return_exceptions=True)
             asyncio.run(run())
-            assert fetched, 'reconciliation reads herdr afresh'
+            assert asked_before_read[0] == start - 1, 'reconciliation reads herdr afresh before subscribing'
         assert [r['method'] for r in requests] == ['events.subscribe'] * 2
-        assert requests[-1]['params']['subscriptions'] == [{'type': 'pane.agent_status_changed'}]
+        assert requests[-1]['params']['subscriptions'] == [{'type': 'pane.agent_status_changed', 'pane_id': 'pane-1'}]
+        assert not engine.s['faults'].get(json.dumps(['herdr', 'subscription']), {}).get('active')
+        assert engine.s['fault_history'][-1] == dict(target='herdr', kind='subscription', event='cleared',
+                                                     at=engine.test_clock())
     finally:
         server.close()
         path.unlink(missing_ok=True)
@@ -1056,7 +1086,7 @@ def test_supervisor_opens_no_transcript_and_probes_no_network(engine, tmp_path, 
     n = notice(engine, tmp_path, key)
     a = send(engine, key)
     engine.show(n, 12)
-    resident = S.Resident(engine, dict(queues=[str(tmp_path / 'queue')], run_roots=[], file_notifications=False))
+    resident = S.Resident(engine, dict(queues=[str(tmp_path / 'queue')], file_notifications=False))
     async def snapshot():
         return []
     resident.snapshot = snapshot
@@ -1185,7 +1215,7 @@ print(json.dumps(dict(result=result)))
     with S.socket_directory(state):
         server.bind('control.sock')
     server.listen()
-    asked = []
+    asked, sent = [], []
     def answer():
         while True:
             try:
@@ -1195,6 +1225,7 @@ print(json.dumps(dict(result=result)))
             with connection, connection.makefile('rb') as stream:
                 message = json.loads(stream.readline())
                 asked.append(message['op'])
+                sent.append(message)
                 reply = dict(ok=True, key='claude:starter') if message['op'] == 'controller_identity' else dict(ok=True)
                 connection.sendall((json.dumps(reply) + '\n').encode())
     threading.Thread(target=answer, daemon=True).start()
@@ -1215,7 +1246,10 @@ print(json.dumps(dict(result=result)))
     finally:
         server.close()
     assert 'controller_identity' in asked
-    S.Resident(engine, dict(ledgers=[str(ledger)], run_roots=[], queues=[], file_notifications=False)).read_files()
+    # The record spawn.py sends is the Supervisor's source; no ledger is read
+    # (supervisor-stall item 9).
+    [registration] = [m for m in sent if m['op'] == 'work']
+    engine.handle(registration, None)
     work = engine.s['work'][result['attempt_id']]
     assert work['kind'] == 'worker' and work['worker_id'] == work['name'] == 'worker-w'
     assert work['run_id'] == json.loads(ledger.read_text())['run_id'] and work['row'] == 'row'
@@ -1320,15 +1354,16 @@ def test_a_worker_not_ready_in_an_unknown_state_is_a_wait_not_a_route_fault(engi
 
 def test_finished_work_and_its_faults_leave_the_registry(engine, tmp_path):
     # The registry was rewritten whole on every save; finished workers and
-    # faults about their vanished files made it 40MB and never shrank.
+    # faults about their vanished files made it 40MB and never shrank. No run
+    # root or ledger is searched or read (supervisor-stall item 9).
     run = tmp_path / 'runs' / 'run-1'
     run.mkdir(parents=True)
     entry = lambda name: dict(worker_id=name, kind='claude', task_id='row', cwd=str(tmp_path),
                               status_file=str(run / f'{name}.status'))
     (run / 'ledger.json').write_text(json.dumps(dict(created=[entry('done-w'), entry('live-w')])))
-    (run / 'wait-state.json').write_text(json.dumps(dict(workers={
-        'done-w': dict(terminal='result'), 'live-w': dict(pane_status='working')})))
-    resident = S.Resident(engine, dict(run_roots=[str(tmp_path / 'runs')], queues=[], file_notifications=False))
+    engine.register_work(dict(entry('live-w'), id='live-w', kind='worker', ledger=str(run / 'ledger.json')))
+    engine.register_work(dict(id='done-w', kind='background', status='result'))
+    resident = S.Resident(engine, dict(queues=[], file_notifications=False))
     engine.fault('gone-w', 'status_file', 'missing')
     engine.fault('cleared', 'queue', 'x')
     engine.fault('cleared', 'queue')
@@ -1339,3 +1374,235 @@ def test_finished_work_and_its_faults_leave_the_registry(engine, tmp_path):
     assert 'gone-w' not in targets and 'done-w' not in targets and 'cleared' not in targets
     resident.read_files()
     assert set(engine.s['work']) == {'live-w'}
+
+
+def test_a_slow_reply_and_a_long_hold_are_recorded_outside_the_registry(engine, monkeypatch):
+    # supervisor-stall items 1 to 5: what held up a reply is kept in
+    # stalls.jsonl beside the registry, by name, time, duration and size only.
+    import socket as socketlib
+    import struct
+    import threading
+    from datetime import datetime
+    lines = []
+    server = socketlib.socket(socketlib.AF_UNIX, socketlib.SOCK_STREAM)
+    with S.socket_directory(engine.directory):
+        server.bind('control.sock')
+    server.listen()
+    def answer():
+        connection, _ = server.accept()
+        with connection, connection.makefile('rb') as stream:
+            lines.append(json.loads(stream.readline()))
+            connection.sendall(b'{"ok": true}\n')
+    threading.Thread(target=answer, daemon=True).start()
+    before = time.time()
+    S.rpc(dict(op='audit'), engine.directory)
+    server.close()
+    (engine.directory / 'control.sock').unlink()
+    assert before <= lines[0]['sent_at'] <= time.time(), 'a request carries when it was sent (item 1)'
+    session(engine)
+    stored = registry_bytes(engine.directory)
+    resident = S.Resident(engine, {})
+    class Peer:
+        def getsockopt(self, *args):
+            return 12 if len(args) == 2 else struct.pack('3i', 12, os.getuid(), 0)
+    class Reader:
+        async def readline(self):
+            return (json.dumps(dict(op='identity', sent_at=time.time() - 2)) + '\n').encode()
+    class Writer:
+        def get_extra_info(self, name):
+            return Peer()
+        def write(self, data):
+            pass
+        async def drain(self):
+            raise BrokenPipeError(32, 'Broken pipe')  # The caller has left.
+        def close(self):
+            pass
+        async def wait_closed(self):
+            pass
+    asyncio.run(resident.connection(Reader(), Writer()))
+    path = engine.directory / 'stalls.jsonl'
+    [reply] = [json.loads(line) for line in path.read_text().splitlines()]
+    assert set(reply) == {'kind', 'at', 'seconds', 'op', 'read', 'handled', 'caller_left'}
+    assert (reply['kind'], reply['op'], reply['caller_left']) == ('reply', 'identity', True)
+    assert reply['seconds'] >= 2 and reply['read'] >= 2 and reply['handled'] < 1
+    assert datetime.fromisoformat(reply['at']).utcoffset() is not None
+    async def held():
+        ready = asyncio.Event()
+        ready.set()
+        with resident.stalls.part('first'):
+            time.sleep(.6)
+            # Returns without suspending: the hold goes on (item 3).
+            await asyncio.wait_for(ready.wait(), 1)
+            time.sleep(.6)
+        await asyncio.sleep(0)  # Suspends: the hold ends.
+    async def main():
+        await resident.spawn('dispatch', held())
+    asyncio.run(main())
+    hold = json.loads(path.read_text().splitlines()[-1])
+    assert (hold['kind'], hold['task'], hold['op'], hold['woke'], hold['paths']) == ('hold', 'dispatch', None, [], [])
+    assert hold['seconds'] >= 1.2 and [p['part'] for p in hold['parts']] == ['first']
+    assert hold['parts'][0]['seconds'] >= 1.2 and hold['state_bytes'] == engine.registry.stored_bytes
+    assert registry_bytes(engine.directory) == stored, 'recording adds no registry write (item 4)'
+    monkeypatch.setattr(S, 'STALL_RECORDS', 3)
+    for number in range(5):
+        resident.stalls.append(dict(kind='reply', number=number))
+    assert [json.loads(line).get('number') for line in path.read_text().splitlines()] == [2, 3, 4]
+
+
+def test_queue_files_are_read_once_and_a_notice_keeps_only_what_is_used(engine, tmp_path, monkeypatch):
+    # supervisor-stall items 6, 7 and 16.
+    sys.path.insert(0, str(ROOT / 'scripts'))
+    import records as R
+    key = session(engine)
+    repo = queue(tmp_path, [dict(id='A', type='ESCALATION', recipient='owner', runtime='claude', session='one',
+                                 rows=['row'], decision='Inspect', evidence='x' * 1000, recommendation='merge'),
+                            dict(id='done', type='ESCALATION', runtime='claude', session='one', status='answered')])
+    reads = []
+    real = R.read
+    monkeypatch.setattr(R, 'read', lambda path: reads.append(Path(path).name) or real(path))
+    engine.read_queue(repo)
+    n = str(repo) + '#A'
+    assert set(engine.s['notices'][n]['record']) <= S.NOTICE_FIELDS
+    assert engine.s['notices'][n]['record']['decision'] == 'Inspect'
+    assert str(repo) + '#done' not in engine.s['notices'], 'answered before the read: no notice'
+    assert sorted(reads) == ['answers-done.json', 'item-A.json', 'item-done.json']
+    reads.clear()
+    engine.read_queue(repo)
+    assert reads == [], 'a file read once is not read again while the Supervisor runs'
+    (repo / INPUTS / 'items' / 'item-B.json').write_text(json.dumps(dict(
+        id='B', type='LANDING', runtime='claude', session='one', rows=['row'], decision='Merge')))
+    engine.read_queue(repo)
+    assert reads == ['item-B.json']
+    a = engine.reserve(key)
+    assert a['notice'] == n and engine.dispatching(a['id'])
+    resolve(repo, 'A', 'answered')
+    engine.read_queue(repo)
+    assert n not in engine.s['notices'] and a['id'] not in engine.s['attempts']
+    assert not [d for d in engine.s['deliveries'].values() if d['notice'] == n]
+    engine.close()
+    again = S.Supervisor(engine.directory, clock=engine.test_clock, processes=lambda: engine.test_table)
+    try:
+        reads.clear()
+        again.read_queue(repo)  # A start reads every file once.
+        assert sorted(reads) == ['answers-A.json', 'answers-done.json', 'item-A.json', 'item-B.json', 'item-done.json']
+        assert n not in again.s['notices'] and str(repo) + '#B' in again.s['notices']
+    finally:
+        again.close()
+    engine.registry, engine.lock = again.registry, again.lock  # the fixture closes these
+
+
+def test_an_unchanged_state_and_a_continuing_fault_are_not_written(engine, monkeypatch):
+    # supervisor-stall items 14 and 15.
+    engine.fault('herdr', 'watch', 'down')
+    engine.registry.save()
+    fault = engine.s['faults'][json.dumps(['herdr', 'watch'])]
+    at, history = fault['at'], len(engine.s['fault_history'])
+    stored = registry_bytes(engine.directory)
+    serialized = []
+    real = S.json.dumps
+    monkeypatch.setattr(S.json, 'dumps', lambda value, *a, **k: (
+        serialized.append(1) if value is engine.s else None) or real(value, *a, **k))
+    engine.test_clock.advance(5)
+    engine.fault('herdr', 'watch', 'down')
+    engine.tick()
+    engine.registry.save()
+    assert fault['at'] == at and len(engine.s['fault_history']) == history
+    assert not serialized and registry_bytes(engine.directory) == stored
+    engine.fault('herdr', 'watch', 'refused')
+    engine.registry.save()
+    assert fault['reason'] == 'refused' and fault['at'] != at and serialized
+    assert registry_bytes(engine.directory) != stored
+
+
+def test_ended_work_and_sessions_leave_the_registry(engine, tmp_path):
+    # supervisor-stall items 11, 13, 17 and 18.
+    key = session(engine)
+    resident = S.Resident(engine, dict(queues=[], file_notifications=False))
+    def read():
+        engine.pass_table = engine.test_table
+        try:
+            resident.read_files()
+        finally:
+            engine.pass_table = None
+    engine.test_table[40] = dict(pid=40, parent=10, start='driver', name='python')
+    engine.register_work(dict(id='controller:40:driver', kind='controller', pid=40, start='driver', origin=key,
+                              repository=str(tmp_path), status='running', process='running', command='drive',
+                              lane='lane-a'))
+    status = tmp_path / 'lane-a.json'
+    status.write_text(json.dumps(dict(state='running')))
+    engine.register_work(dict(id='lane:lane-a', kind='lane', lane='lane-a', origin=key, repository=str(tmp_path),
+                              status_path=str(status)))
+    read()
+    assert {'controller:40:driver', 'lane:lane-a', 'worker-one'} <= set(engine.s['work'])
+    del engine.test_table[40]
+    read()
+    assert 'controller:40:driver' not in engine.s['work'], 'an ended controller leaves (item 13)'
+    assert not any(f.get('target') == 'controller:40:driver' for f in engine.s['faults'].values())
+    assert not any(h['target'] == 'controller:40:driver' for h in engine.s.get('fault_history', []))
+    del engine.test_table[10]
+    observe(engine, key, 'unknown')
+    assert engine.s['sessions'][key]['liveness'] == 'closed'
+    assert 'worker-one' not in engine.s['work'], 'a worker leaves with its session (item 11)'
+    read()
+    read()
+    assert key in engine.s['sessions'], 'a closed session stays while a lane names it'
+    assert any(n['record']['type'] == S.LANE_STOPPED for n in engine.s['notices'].values())
+    status.unlink()
+    read()
+    assert 'lane:lane-a' not in engine.s['work'], 'a lane whose state file is gone leaves (item 18)'
+    assert not engine.s['notices'] and not engine.s['deliveries']
+    assert key not in engine.s['sessions'], 'then nothing waits for the closed session (item 17)'
+    status.write_text(json.dumps(dict(state='closed')))
+    engine.register_work(dict(id='lane:lane-b', kind='lane', lane='lane-b', status_path=str(status)))
+    read()
+    assert 'lane:lane-b' not in engine.s['work'], 'a closed lane leaves (item 18)'
+    # Once, on the first start that reads no ledger (item 11).
+    engine.register_work(dict(id='gone', kind='worker', ledger=str(tmp_path / 'gone.json')))
+    engine.register_work(dict(id='pytest', kind='worker', ledger='/var/x/pytest-of-u/pytest-1/run/ledger.json'))
+    engine.register_work(dict(id='kept', kind='worker', ledger=str(ROOT / 'README.md'), heartbeat='h',
+                              stalled_suspect=True))
+    engine.fault(str(tmp_path / 'gone.json'), 'ledger', 'missing')
+    engine.s['cleanups'].pop('supervisor-stall')
+    engine.registry.save()
+    engine.close()
+    again = S.Supervisor(engine.directory, clock=engine.test_clock, processes=lambda: engine.test_table)
+    try:
+        assert set(again.s['work']) == {'kept'}
+        assert {'heartbeat', 'stalled_suspect'}.isdisjoint(again.s['work']['kept'])
+        assert not any(f['kind'] == 'ledger' for f in again.s['faults'].values())
+        again.register_work(dict(id='later', kind='worker', ledger=str(tmp_path / 'gone.json')))
+        again.registry.save()
+    finally:
+        again.close()
+    again = S.Supervisor(engine.directory, clock=engine.test_clock, processes=lambda: engine.test_table)
+    try:
+        assert 'later' in again.s['work'], 'the drop runs once'
+    finally:
+        again.close()
+    engine.registry, engine.lock = again.registry, again.lock  # the fixture closes these
+
+
+def test_worker_tools_send_the_ledger_facts_the_supervisor_uses(engine, tmp_path, monkeypatch):
+    # supervisor-stall item 9: the herdr session id remember_session() records
+    # reaches the worker's record with the whole ledger entry, Codex thread included.
+    monkeypatch.syspath_prepend(str(ROOT / 'harness/workers/scripts'))
+    import _reports as P
+    monkeypatch.setenv('AGENT_SUPERVISOR_STATE_DIR', str(tmp_path / 'offline'))
+    monkeypatch.setattr(P, 'matches_agent', lambda entry, agent: True)
+    monkeypatch.setattr(P, 'predates_reboot', lambda entry: False)
+    entry = dict(attempt_id='attempt-7', worker_id='w', kind='codex', task_id='row', cwd=str(tmp_path),
+                 origin='codex:origin', pane_id='pane-7', codex_thread='thread-7')
+    ledger = tmp_path / 'run' / 'ledger.json'
+    ledger.parent.mkdir()
+    ledger.write_text(json.dumps(dict(run_id='r', created=[entry])))
+    agent = dict(agent='codex', agent_session=dict(agent='codex', kind='id', source='herdr:codex', value='thread-7'))
+    P.remember_session(str(ledger), dict(entry), agent)
+    [sent] = [json.loads(p.read_text()) for p in (tmp_path / 'offline' / 'inbox').glob('*.json')]
+    record = sent['record']
+    assert sent['op'] == 'work' and record['id'] == 'attempt-7' and record['kind'] == 'worker'
+    assert (record['runtime'], record['row'], record['repository']) == ('codex', 'row', str(tmp_path))
+    assert record['ledger'] == str(ledger) and record['agent_session']['value'] == 'thread-7'
+    engine.register_work(dict(id='attempt-7', kind='worker', runtime='codex', origin='codex:origin', pane_id='pane-7'))
+    engine.handle(sent, None)
+    work = engine.s['work']['attempt-7']
+    assert work['codex_thread'] == 'thread-7' and work['agent_session']['value'] == 'thread-7'

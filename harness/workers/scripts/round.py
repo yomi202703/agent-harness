@@ -576,7 +576,7 @@ def recover_reboot(record, save):
         reboot_hold(record, save, "restored session inventory is unavailable; no work resent")
     with R.lock(R.run_dir(path) / "ledger.lock"):
         saved = C.load_ledger(path)
-        restored_workspaces = []
+        restored_workspaces, restored = [], []
         for entry in saved["created"]:
             if not P.predates_reboot(entry) and not entry.get("restored_session"):
                 continue
@@ -598,6 +598,7 @@ def recover_reboot(record, save):
                              spawn_state="running", started=True)
                 entry["workspace_id"] = agent.get("workspace_id")
                 restored_workspaces.append(agent.get("workspace_id"))
+                restored.append(entry)
                 entry.pop("reboot_detached", None)
             elif P.complete(entry):
                 # A sealed result needs no restored process. Its old pane may
@@ -607,6 +608,10 @@ def recover_reboot(record, save):
             saved["workspace"] = (restored_workspaces[0] if restored_workspaces[0]
                                   and len(set(restored_workspaces)) == 1 else None)
         C.write_ledger(path, saved)
+    for entry in restored:
+        # Its record left the Supervisor when its old session was found
+        # closed; the restored pane registers it again (supervisor-stall item 9).
+        C.register_worker(path, entry)
     for role in roles(record):
         current = record[role]
         entries = [e for e in saved["created"] if e.get("attempt_id") == current.get("attempt_id")]

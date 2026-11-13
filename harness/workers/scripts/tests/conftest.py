@@ -54,3 +54,13 @@ SPAWN_PIN_CHECK = spawn_pin_check()
 @pytest.fixture(autouse=True)
 def pinned_herdr_probes(monkeypatch):
     monkeypatch.setattr(spawn, "pin_check", SPAWN_PIN_CHECK)
+
+
+@pytest.fixture(autouse=True)
+def private_supervisor(monkeypatch, tmp_path_factory):
+    """Every worker tool a test starts talks to a Supervisor state directory
+    of its own, never the launchd job's, however the suite is run: a worker
+    record with a pane no session has never reaches the live registry
+    (docs/specs/supervisor-stall.md item 11). A short path: the socket
+    address is relative to it, but the inbox lives under it."""
+    monkeypatch.setenv("AGENT_SUPERVISOR_STATE_DIR", str(tmp_path_factory.mktemp("sv")))
