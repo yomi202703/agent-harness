@@ -7,7 +7,9 @@ writer in the lane worktree, only after the previous pane is closed, handed
 the previous round's open items. No round after the first spawns a writer.
 The read-only outside check (outside_check.py: bare Opus in odd loop rounds,
 a shell-less Codex in even ones) then judges the reviewer's last commit; a check
-with no blocking finding is repeated there by the other family. The row's
+with no blocking finding is repeated there by the other family. Both checks are
+handed the findings of every completed outside check of the directory's earlier
+rounds, which the Opus check reconsiders against. The row's
 acceptance runs on that same commit. A round's open items are the outside
 findings, each failing acceptance test with its output, and every finding the
 reviewer reported unfixed; they go to the next round's reviewer. Done (exit 0)
@@ -1020,16 +1022,35 @@ def outside_check(args, record, save):
                              clients=[check.get("client") for check in checks])
 
 
+def earlier_outside_findings(record):
+    """Every completed outside check of every earlier round in this round
+    directory, one group per check, as its round-N.json records it."""
+    directory = Path(record["paths"]["record"]).parent
+    groups = []
+    for number in range(1, record["round"]):
+        old = R.read_json(directory / f"round-{number}.json")
+        for index, check in enumerate(old.get("outside_checks") or [], 1):
+            if check.get("complete"):
+                groups.append({"check": f"Round {number}, outside check {index} ({check.get('client')})",
+                               "findings": check["findings"]})
+    return groups
+
+
 def one_outside_check(args, record, commit, client_round):
-    """One complete outside check on commit by client_round's client, else a refusal."""
+    """One complete outside check on commit by client_round's client, else a refusal.
+    Both checks of a round are handed the same earlier rounds' findings
+    (docs/specs/check-skill2.md item 5)."""
     out_dir = Path(record["paths"]["directory"]) / f"outside-{len(record.get('outside_attempts', [])) + 1}"
     record.setdefault("outside_attempts", []).append(str(out_dir))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    earlier = out_dir / "earlier.json"
+    earlier.write_text(json.dumps(earlier_outside_findings(record), ensure_ascii=False, indent=1), encoding="utf-8")
     try:
         result = call("outside_check.py", "--worktree", args.worktree, "--base",
                       judged_base(args.worktree, args.base),
                       "--commit", commit, "--row", args.row, "--unit", args.unit or "",
                       "--round", client_round, "--out-dir", out_dir,
-                      "--timeout-ms", args.outside_timeout_ms,
+                      "--timeout-ms", args.outside_timeout_ms, "--earlier", earlier,
                       *(["--judgments", args.judgments] if getattr(args, "judgments", "") else []))
     except Refusal as exc:
         # A machinery error, never no findings: the round stops died and is not

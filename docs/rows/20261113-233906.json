@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261113-173120",
+  "spec": "docs/specs/check-skill2.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation cb17552ee302080332e1d2068925fe7be7475e8b t-ah-20261113-173120 DONE: Landed lane 173120-1 at judged head cb17552ee302080332e1d2068925fe7be7475e8b (lane 173120-1)",
+  "owner_words": "本来、laneの途中で流れるbareもスクリプトがそのlaneでbarecheckというskillをプロンプトとして入力して起動する、みたいな方が依存が少なくていいと思うんだよね",
+  "owner_date": "2026-11-11",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "note": "Reconciliation cb17552ee302080332e1d2068925fe7be7475e8b t-ah-20261113-173120 DONE: Landed lane 173120-1 at judged head cb17552ee302080332e1d2068925fe7be7475e8b (lane 173120-1)"
+}
