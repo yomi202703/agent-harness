@@ -633,7 +633,10 @@ def load_json_record(path: Path) -> tuple[ParsedRecord | None, list[Issue]]:
             issues.append(Issue(path, f"field '{name}' must be a string"))
             value = json.dumps(value, ensure_ascii=False)
         fields[name] = value.strip()
-        body_lines.extend((None, line) for line in value.splitlines()[1:])
+        # Every line, the first included: the `.json` form no longer says
+        # whether a value's first line was the field line or a nested bullet,
+        # and a nested `- supersedes: ...` is the relation the unit may not hold.
+        body_lines.extend((None, line) for line in value.splitlines())
     return ParsedRecord(path, fields, {}, list(data), body_lines, raw=data), issues
 
 

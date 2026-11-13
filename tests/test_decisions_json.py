@@ -188,3 +188,17 @@ def test_admission_markdown_unit_counts_unchanged_when_migrated(repo):
     json_path.write_text(json_path.read_text().replace("One JSON file.", "Something else."))
     git(repo, "commit", "-qam", "rewrite")
     assert not integrate.migrated_unit(repo, admitted, git(repo, "rev-parse", "HEAD"), path)
+
+
+def test_unit_nesting_a_relation_is_refused_in_the_json_form(repo):
+    put(repo, "units", unit("d-ah-20261101-000001"))
+    body = ("- question: Q?\n- choice: C\n- rejected:\n  - R - why\n"
+            "- unknown-then:\n  - supersedes: d-ah-20261101-000001\n- retrigger: T\n"
+            "- confirmation: `python3 -c 1`\n"
+            "- provenance: date=2026-11-01; actor=test; model=test; kind=test\n")
+    written = tool(repo, "unit", input=body)
+    assert written.returncode != 0 and "nested relation" in written.stderr
+    put(repo, "units", unit("d-ah-20261101-000002",
+                            **{"unknown-then": "supersedes: d-ah-20261101-000001"}))
+    refused = tool(repo, "check")
+    assert refused.returncode == 1 and "nested relation" in refused.stderr
