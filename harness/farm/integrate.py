@@ -1453,9 +1453,14 @@ def remove_closed(repo, lanes):
 
 def follow_remote(repo, config, also=()):
     """Fetch the configured remote's main, fast-forward local main to it and remove the lanes
-    it closed; returns the problems (local-main-pr-only item 6)."""
+    it closed; returns the problems (local-main-pr-only item 6).
+
+    What arrived is read from the commit this last brought local main to
+    (`MAIN_FOLLOWED`), not from local main's head before this fast-forward, so
+    commits a hand-run `git pull` brought in are handled here too
+    (docs/specs/row-end.md item 3)."""
     remote = fetch_main(repo, config)
-    old = main_head(repo)
+    old = followed_base(repo) or main_head(repo)
     problems = fast_forward_remote(repo, remote)
     if problems:
         return problems
@@ -1473,7 +1478,36 @@ def follow_remote(repo, config, also=()):
     # reported and retried by the controller, not a problem of the follow.
     material = _load("row_material")
     material.remove_rows(repo, material.ended_between(repo, old, remote))
+    record_followed(repo, remote)
     return problems
+
+
+MAIN_FOLLOWED = Path("_dev/farm/controller/main-followed")
+
+
+def followed_base(repo):
+    """The commit `follow_remote` last brought local main to, or "" when none is
+    recorded (docs/specs/row-end.md item 3).
+
+    Commits that reached local main another way since (a hand-run `git pull`,
+    `scripts/open_session.py close`) are handled from it, as if this call had
+    made their fast-forward.
+    """
+    try:
+        named = (Path(repo) / MAIN_FOLLOWED).read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+    found = subprocess.run(("git", "-C", str(repo), "rev-parse", "--verify", "-q",
+                            f"{named}^{{commit}}"), capture_output=True, text=True)
+    return found.stdout.strip() if named and not found.returncode else ""
+
+
+def record_followed(repo, commit):
+    path = Path(repo) / MAIN_FOLLOWED
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(commit + "\n", encoding="utf-8")
+    os.replace(temporary, path)
 
 
 def committed_closed(repo, rev):
