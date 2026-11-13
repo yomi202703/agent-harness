@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261113-164152",
+  "spec": "docs/specs/supervisor-stall.md",
+  "status": "open",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "原因調査のinvestigateを立てましょうか。",
+  "owner_date": "2026-11-13",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude"
+}
