@@ -1,0 +1,14 @@
+{
+  "id": "t-ah-20261113-152025",
+  "spec": "docs/specs/publication-accept.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation d0c76d1b40dcb847706f39ab9ec0f229460a57c2 t-ah-20261113-152025 DONE: Landed lane 152025-1 at judged head d0c76d1b40dcb847706f39ab9ec0f229460a57c2 (lane 152025-1)",
+  "owner_words": "例外を加えるのはあんまり納得がいかないんだよなぁ。",
+  "owner_date": "2026-11-12",
+  "session": "d27dca49-e913-47ce-8f92-bc945604b7a8",
+  "runtime": "claude",
+  "yolo": true,
+  "note": "Reconciliation d0c76d1b40dcb847706f39ab9ec0f229460a57c2 t-ah-20261113-152025 DONE: Landed lane 152025-1 at judged head d0c76d1b40dcb847706f39ab9ec0f229460a57c2 (lane 152025-1)"
+}

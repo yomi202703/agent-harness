@@ -3,8 +3,12 @@
 
 Install with `python3 scripts/repo_policy.py install`. This sets an absolute
 common hooksPath and verifies every registered worktree (including old lanes).
-`hooks` only observes wiring. `scan-publication REF...` scans the entire reachable
-history, including deleted blobs and commit messages.
+`hooks` only observes wiring. `scan-publication REF...`, `confirm-publication`
+and the pre-push scan judge by one rule, confirmed or not: they scan the commits
+reachable from the named refs and from no ref of the configured remote, with
+their blobs (deleted ones included) and messages, and drop the identities the
+remote's refs already hold; the owner's home path stays a finding. A checkout
+with no ref of that remote scans everything reachable.
 `begin-publication` lets the checkout performing the owner's Phase 0 replace
 history its remote already holds until `confirm-publication REF...` reads it
 back. No hook can constrain a
@@ -287,17 +291,20 @@ def private_home_hits(root, pairs, messages):
 def publication_scan(root, refs):
     """Scan the published blobs, every path alias, messages and identities.
 
-    Use the existing leak scanner's blob interface. The initial scan reads
-    everything reachable; once Phase 0 is confirmed, history the configured
-    remote already holds is subtracted (d-ah-20261108-052025, owner 2026-11-08
-    「全履歴とはしない。」), and the identities it holds are dropped.
+    Use the existing leak scanner's blob interface. Whether or not Phase 0 is
+    confirmed, only the commits reachable from `refs` and from no ref of the
+    configured remote (`--remotes=REMOTE`) are scanned, with their blobs
+    (files deleted in those commits included) and messages, and the
+    identities the remote's refs already hold are dropped (owner 2026-11-13,
+    narrowing d-ah-20261108-052025). The owner's home path stays a finding.
+    A checkout with no ref of the configured remote scans everything reachable.
     """
     scanner = INSTALL / 'harness/leak-check/leak_scan.sh'
     if not scanner.is_file() or not refs:
         raise PolicyError('publication scan needs refs and an installed leak scanner')
     commits = value(root, 'rev-list', *refs).splitlines()
-    # Only after Phase 0: the initial scan judges everything it publishes.
-    config = settings(root) if confirmed(root) else None
+    # History the configured remote already holds is not published again.
+    config = settings(root)
     held = [f"--remotes={config['remote']}"] if config else []
     unpublished = [*refs, '--not', *held] if held else list(refs)
     with tempfile.TemporaryDirectory(prefix='publication-scan-') as temporary:
