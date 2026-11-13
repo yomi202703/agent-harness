@@ -1,0 +1,16 @@
+{
+  "id": "t-ah-20261113-184515",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "2026-11-13: mergeしたので同じsessionに文章が送信されなかった原因を調査させるか。",
+  "owner_date": "2026-11-13",
+  "merged_from": [
+    "t-ah-20261113-184446"
+  ],
+  "failures": [
+    "f-ah-20261113-184003"
+  ]
+}
