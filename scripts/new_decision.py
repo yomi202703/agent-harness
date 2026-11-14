@@ -284,9 +284,6 @@ def allocate(directory: Path, prefix: str, body: str, kind: str, now: datetime) 
         else:
             text = markdown_to_json_text(text, record_id)
             path = directory / f"{record_id}.json"
-            if (directory / f"{record_id}.md").exists():
-                last_error = [f"{directory / f'{record_id}.md'} already exists"]
-                continue
         if claims is not None:
             try:
                 os.close(os.open(claims / record_id,
