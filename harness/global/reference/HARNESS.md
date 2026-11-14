@@ -82,7 +82,8 @@ reinstall.
 
 ## Fresh machine setup
 
-Order below is the read-only-first path. Not every step has been exercised from a
+Order below installs the tools first, then runs the read-only probe and doctor
+before anything writes into `~/.claude`. Not every step has been exercised from a
 truly empty `~/.claude`; treat the first `install` on a new box as the one place
 to go slowly and use `--dry-run` first.
 
