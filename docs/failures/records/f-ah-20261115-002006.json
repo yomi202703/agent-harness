@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261115-002006",
+  "premise": "A lane worker stopped by an API error is detected by wait_any.py (API_ERROR, \"^\\W*API Error:\") as died and replaced without spending a retry.",
+  "source": "harness/workers/scripts/wait_any.py around lines 244-257.",
+  "broke": "Lane 183545-1 round 4: the reviewer's Claude Code printed \"API Error: Your computer went to sleep mid-response.\" at 2026-11-14 06:55 JST and went idle. wait_any.py recorded only a `stalled_suspect` event (seq 1) and round.py kept waiting with a new wait_any.py --after-seq 1; at 2026-11-15 00:20 the round had waited about 17 hours with no replacement and no escalation.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-15; actor=main-session-cc39361b; model=claude-opus-5-5; observed=2026-11-15; git=637b7f6ff@wt-records-tmo; run=lane 183545-1 round-4 events and wait-state in the agent-harness farm rounds"
+}
