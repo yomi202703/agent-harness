@@ -15,11 +15,14 @@ describes the library accurately. The fork adds one thing on top: an `artifact`
 command that writes a package a coding agent can answer from without opening the
 original workbook.
 
-    $ npm run build && node dist/cli.mjs artifact <file.xlsx> --out <dir>
+    $ node dist/cli.mjs artifact <file.xlsx> --out <dir>
     $ node --experimental-transform-types src/cli.ts artifact <file.xlsx> --out <dir>
 
 Both produce byte-identical output, checked file by file over 28 real workbooks.
-The first starts about three times faster and is what the calling skill uses.
+The first starts about three times faster and is what the calling skill uses,
+through `../scripts/xlsx_artifact.sh`. `../scripts/setup_converter.sh` builds
+`dist/` outside the skill and leaves only the bundle and the runtime packages
+here; run it again after the source changes, and with `--test` to run the tests.
 
 It writes:
 
@@ -47,10 +50,6 @@ Inside a sheet:
   rewritten
 - every drawing is annotated, not only the ones carrying text, because a shape's
   meaning is usually the range it covers
-
-Fork-specific development notes, the design, and the measurements are indexed
-in [_dev/README.md](./_dev/README.md). The decision ledger and its frozen prose
-archive are indexed in [docs/decisions/README.md](./docs/decisions/README.md).
 
 
 ## Installing

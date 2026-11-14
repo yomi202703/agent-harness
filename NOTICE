@@ -17,9 +17,9 @@ This product includes material from @borgar/xlsx-convert.
   Commit:  f0d9d5ea4bfc93f323c7c15d3e79c7a10d707931
   License: MIT License (kept beside it as skills/xlsx-router/converter/LICENSE)
 
-skills/xlsx-router/converter/ is that library, modified: the owner's changes
-since f0d9d5e are under its src/. It came from the fork xlsx-jsf as files only,
-without its history (docs/specs/fold-repos.md).
+skills/xlsx-router/converter/ is that library, modified by the owner since
+f0d9d5e. It came from the fork xlsx-jsf as files only, without its history
+(docs/specs/fold-repos.md).
 
 Everything else in this repository is the owner's own work.
 
