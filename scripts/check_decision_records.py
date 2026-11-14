@@ -220,11 +220,9 @@ def main_base(top: Path) -> str | None:
     None when it does not resolve."""
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import repo_policy
-    if repo_policy.enabled(top):
-        config = repo_policy.settings(top, required=True)
-        ref = f"refs/remotes/{config['remote']}/{config['main_branch']}"
-    else:
-        ref = "refs/heads/main"
+    config = repo_policy.settings(top)
+    ref = (f"refs/remotes/{config['remote']}/{config['main_branch']}"
+           if config else "refs/heads/main")
     return ref if _git_out(top, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}") else None
 
 
