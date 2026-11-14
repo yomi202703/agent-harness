@@ -1,0 +1,11 @@
+{
+  "lane": "022025-1",
+  "worktree": "~/harness/investigate-migrate-ledgers",
+  "contract": "contracts/022025-1.toml",
+  "contract_sha256": "1ec12b35eb62d2587f7c97043613b0f3c6ccff6855affe8c233d4b1c755a0310",
+  "base_commit": "7c16e3e9e6b45864b25025683675767f66a1ede4",
+  "opened_at": "2026-11-14T18:08:05Z",
+  "row_id": "t-ah-20261115-022025",
+  "spec": "docs/specs/migrate-ledgers.md",
+  "admitted": "9cfcdd8720f15a9598df1bfd20cb2ada2fe87d44"
+}
