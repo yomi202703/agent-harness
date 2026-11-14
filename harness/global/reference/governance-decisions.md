@@ -2,7 +2,7 @@
 
 Read this when writing a decision unit or a relation record, or when a field will not fill honestly. The record validator is the authority on shape and settles every question by being run; what is here is the part it cannot see.
 
-Read a decision through `~/harness/agent-harness/scripts/new_decision.py show <id>`: it prints the decision you looked up, every decision on its `supersedes` chain, and the current answer to its question, each with every relation that names it. A record file can still be opened directly, but it reads exactly as it did when it was in force; only `show` says it was replaced.
+Read a decision through `~/harness/agent-harness/scripts/new_decision.py show <id>`: it prints the decision you looked up, every decision on its `supersedes` chain, and the current answer to its question, each with every relation that names it. A record file can still be opened directly, but a unit reads exactly as it did when it was in force; only a `supersedes` relation record says it was replaced, and `show` gathers those for you.
 
 ## per-unit decision record (unit form)
 
