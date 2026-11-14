@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261115-021728",
+  "premise": "Moving the destroyed discard-words investigation's directory to `_dev/explore/discard-words-20261114-lost/` set it aside, so nothing would act on the new discard-words investigation's worktree through it.",
+  "source": "The main session's recovery of the discard-words investigation on 2026-11-14.",
+  "broke": "On 2026-11-15 `harness/farm/controller.py run` after lane 202643-1 landed printed \"row-material: t-ah-20261114-034058: kept <HOME>/harness/investigate-discard-words (open by a running process (pid 53592))\": row_material.py still read the moved directory's status.json, whose idea_row is the dropped row t-ah-20261114-034058 and whose worktree, branch and tab are the running investigation's; only the running agent's open files kept the worktree.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-15; actor=main-session-cc39361b; model=claude-opus-5-5; observed=2026-11-15; git=6e458f156@wt-records-tmo; run=controller run after lane 202643-1 landing"
+}
