@@ -1,0 +1,10 @@
+{
+  "id": "d-ah-20261001-015319",
+  "question": "G22 (a) drops a code-github repository with 0 stars, but no phase produced a star count and every numeric route to one is forbidden (the official github endpoint, the gh CLI and the github MCP by the frame's API line; git clone carries no count). Where does the count come from, or does the filter go?",
+  "choice": "The count is read from the repository's own page by one anonymous jev-browser load placed immediately before the clone, and doc carries it as stars. A load that returns no count keeps the item. The load is the sanctioned route for a page that matches no declared API endpoint, needs no key, token, contract or login, and costs less than the clone it gates.",
+  "rejected": "Dropping filter (a) and keeping only the date filter. It is implementable at zero cost and the plan's own measurement says star 0 never predicted a bad row on this shelf (2 of 329 code-github rows, both graded A), but the frame's done_criteria names star0 explicitly as a filter whose over-reach is recorded in the 指摘, so removing it voids a frame sentence and belongs to grill rather than to planning. Also rejected - reading the count from a shields.io badge already present in a round-up body, because the badge belongs to the round-up's author rather than to the repository and G8b has just removed badge URLs from every pointer list.",
+  "unknown-then": "Whether the repository page serves its star count anonymously inside the export cap and the step budget on the format the rows carry. Not measured here. If a load reliably returns no count, every code-github item keeps and filter (a) becomes vacuous in fact - which is the moment to take the frame sentence back to grill rather than to weaken the filter in the plan.",
+  "retrigger": "A measured load that returns no star count on a majority of repository pages, or a frame revision that removes star0 from done_criteria.",
+  "provenance": "session=ivymee-9aa0c022 model=claude-opus-5[1m] plan=_dev/plan/exsource-jev.md finding=r46-execute-4",
+  "confirmation": "20260731"
+}

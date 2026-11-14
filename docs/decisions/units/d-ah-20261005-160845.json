@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261005-160845",
+  "question": "How should herdr-ops scripts label an OSError, given that both a herdr call and the local run-state files can raise one and each needs a different next step?",
+  "choice": "run_herdr raises HerdrCallError, an OSError subclass, and spawn.py and wait_any.py catch it before their local-state handlers, so a herdr failure keeps code error with herdr's NEXT and only a local file failure becomes local_state_failed; a spawn that fails after creating a worktree or tab names those kept resources in its error envelope and NEXT.",
+  "rejected": [
+    "matching on errno or message text to tell the two apart - both sources raise the same errno values, so the label would depend on the failure rather than its source"
+  ],
+  "unknown-then": "whether OSError from git subprocesses in the writer worktree helpers belongs to the local or the backend side; the round-2 review found it still lands in local_state_failed with a NEXT about run files, and it was left out of this lane's scope",
+  "retrigger": "a git failure while preparing a writer worktree is reported as local_state_failed, or another backend besides herdr is called from these scripts",
+  "confirmation": "`grep -n \"class HerdrCallError\" skills/herdr-ops/scripts/_common.py`",
+  "provenance": "date=2026-10-05; actor=reviewer of round 1 (finding), writer w-wa2b (choice); model=claude-opus-5-5; basis=lane herdr-waitany-2 commit d4a0a597, merged as 57456173; kind=design"
+}

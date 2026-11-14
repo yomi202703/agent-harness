@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260804-001",
+  "subject": "d-ah-20260804-011",
+  "type": "supersedes",
+  "object": "d-ah-20260804-006",
+  "provenance": "date=2026-08-04; actor=Claude (LLM), recording the owner's correction of a target the gate had passed; basis=006 counted the gate's first outcome as precedent 1 toward retirement, on the reading that the agent's three picks survived uncorrected. 011 shows one of them did not: the owner's aside 「月次レポートはデザインなのか果たして？」 was the correction arriving at the gate and being misfiled as unanswered silence, and it has now been issued plainly. supersedes rather than corrects, because what changes is 006's verdict itself ── the count it established is reset to zero, not adjusted. 006's account of the gate mechanism working (it stopped the run, the owner ruled, 01 was rebuilt on three.js) stands and is not disturbed; kind=reasoned"
+}

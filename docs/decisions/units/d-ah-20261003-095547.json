@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261003-095547",
+  "question": "The delegating agent is told not to do the work itself, but nothing stops it from handing work to an in-process subagent or a Workflow, which the owner cannot see and which dies with the session. The owner ruled the refusal belongs to the skill, not to the always-loaded layer, and may be a hook. Where does it live?",
+  "choice": "In herdr-ops's SKILL.md frontmatter as a PreToolUse hook with matcher `Agent|Task|Workflow`, running `scripts/deny_delegation.py`, which answers `permissionDecision: deny` with a reason naming the herdr-ops scripts. Claude Code turns a skill's hooks on when the skill is invoked and leaves them on for the rest of that session (documentation, hooks.md, read by a claude-code-guide agent 2026-10-03); a session that never invokes herdr-ops never loads it. `scripts/skillctl.py` admits `hooks` to the frontmatter key set closed in d-ah-20260910-004 (Agent Skills spec keys); it is Claude Code's own key and other runtimes ignore it. The SKILL.md sentence allowing a short read-only subagent lookup is removed.",
+  "rejected": [
+    "a global hook in settings - the owner ruled it is not to be always loaded",
+    "a hook that asks Claude Code which skill is active - hook input carries no skill context (documentation, same read)",
+    "prose only - one command decides whether the tool call is refused, so it is script"
+  ],
+  "unknown-then": "Not measured live: whether the frontmatter hook fires on this machine's Claude Code build, and whether `$HOME` expands in the hook command. Whether the hook also reaches a claude worker that reads SKILL.md as an orchestra, which would bar its own subagents too (intended).",
+  "retrigger": "A session that invoked herdr-ops and still spawned an Agent or Workflow; a Claude Code release that changes the lifetime of skill hooks.",
+  "confirmation": "`python3 -m unittest skills/herdr-ops/scripts/tests/test_pending.py` passes DenyDelegationTests, and `python3 scripts/skillctl.py validate --all` prints VALID",
+  "provenance": "date=2026-10-03; actor=claude-opus-5-5; model=claude-opus-5-5; basis=owner's ruling \"subagentとworkflowはhookで拒否してoK\", firstmate d719ef3 subagent guard (incident 2026-07-22), code.claude.com hooks.md as reported by a claude-code-guide agent; kind=model"
+}

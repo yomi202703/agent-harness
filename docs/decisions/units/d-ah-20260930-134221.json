@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20260930-134221",
+  "question": "d-ah-20260930-042117 enforced depth 0 on codex through a rewritten model catalogue, an unsupported route. A review through chatgpt-app pointed at a config switch in the 0.159.0 source. Which route should codex-ops use?",
+  "choice": "The supported switches. Every argv codex-ops' client builds carries `-c agents.enabled=false --disable multi_agent_v2 --disable multi_agent` (`DEPTH0_ARGS`). The catalogue copy, `depth0_catalog()`, `load_catalog()` and their canary are removed. The client also refuses a codex whose `--version` is not 0.159.x (`check_version()`), which takes over the refusal path callers had for the catalogue.",
+  "rejected": [
+    "Keeping the catalogue copy ── unsupported by the vendor, and on resume the version the thread recorded could come back. The switch overrides both the catalogue and the resumed history.",
+    "`agents.enabled=false` without `--disable multi_agent_v2` ── in the source, the v2 feature being on wins over `agents.enabled`, so the owner's config could reopen the tools."
+  ],
+  "unknown-then": "Whether a later codex keeps `agents.enabled` meaning this. That is why the version check exists.",
+  "retrigger": "`check_version()` refuses a new codex. A rollout under a codex-ops dispatch shows `thread_source: subagent`.",
+  "confirmation": "rust-v0.159.0 source: `Config::multi_agent_version_override` in `core/src/config/mod.rs` returns V2 when the multi_agent_v2 feature is on, else Disabled when `agents.enabled` is false; `core/src/session/mod.rs:733` applies it before the thread's history. Live runs frozen at 2026-09-30 on codex-cli 0.159.0, n=3 runs: a fresh `exec` recorded `multi_agent_version: disabled` and listed no agent tool; `exec resume` of a thread started as `v2` recorded `disabled` and listed none; the herdr TUI smoke (`smoke_live.py --kind codex --runs 1`) passed spawn, deliver, report and cleanup and its rollout recorded `disabled`.",
+  "provenance": "date=2026-09-30; actor=Claude (fork of the main loop) on the owner's \"ok\" to the review fixes; model=claude-opus-5-5[1m]; basis=codex rust-v0.159.0 source and three live runs; kind=policy"
+}

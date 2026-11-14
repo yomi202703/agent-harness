@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261110-175255",
+  "question": "Does a small agent-harness fix keep a path that skips the Spec and the lane review, now that fixes made through fix-pr have proven loose?",
+  "choice": "No. The fix-pr skill, its script skills/fix-pr/scripts/fix_pr.py and its registry entry are removed, and a small fix goes through /investigate, /adopt and a lane like any other row, so the bare check and the round loop's outside checks read it. The removal itself landed as a plain branch and PR that the owner reviews, because it only deletes and adds nothing to trust.",
+  "rejected": [
+    "keep fix-pr and run one read-only bare Opus check in publish before the PR - the owner judged a main-session Opus's own account of a fix not trustworthy enough to stand in for the investigate path",
+    "land the removal through /investigate and a lane - the owner chose a plain branch and PR for a change that only deletes"
+  ],
+  "unknown-then": "Whether routing every small fix through investigate and a lane makes the owner skip or batch small fixes that used to land the same day.",
+  "retrigger": "The owner asks again for a same-day small fix without a lane, or small fixes pile up as idea rows that never reach /investigate.",
+  "confirmation": "`test ! -e skills/fix-pr/SKILL.md`",
+  "provenance": "date=2026-11-10; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-10 「というよりもこのskill廃止した方が良いと思った.main opusの出すspec、やっぱりあまり信用にならないから.」 after learning fix-pr calls no bare Opus, and the owner's choice of 「素の branch+PR」 and 「今すぐ OFF」; kind=policy"
+}

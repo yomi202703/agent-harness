@@ -1,0 +1,10 @@
+{
+  "id": "d-ah-20260930-194346",
+  "question": "Why were 4 of 9 web-chatgpt chase pointers chase-miss on fetchable hosts in the 2026-09-15 smoke (d-ah-20260915-011), and does it persist?",
+  "choice": "The chase-miss cause in the web-chatgpt smoke was the chase worker's own rejects, not a key mismatch: all 4 are in payload.rejected of r-20260915-smoke-chatgpt/waves/01/dispatch/web-chase.web-chatgpt.json (3 \"before since 2025-09-15\" on older GitHub repos, because the brief applies the since window to the destination's date; 1 empty body with no Wayback copy). skills/exsource/scripts/run.py labels every pointer absent from the chase docs as chase-miss without reading payload.rejected, so a deliberate reject reads as a loss. Later runs miss 2 of 31 (attack-guards wave 02), both silent drops with no reject record.",
+  "rejected": "Treat the key-mismatch hypothesis in d-ah-20260915-011 as confirmed. Every returned chase URL matches its pointer key exactly.",
+  "unknown-then": "Why the two attack-guards wave 02 pointers (consulthunter/TestMap, arpitthool/SafeAIMerge) were dropped; sent is empty and the scratch directory holds nothing.",
+  "retrigger": "run.py starts reading payload.rejected, or a later run's silent-drop rate rises above a few per cent.",
+  "confirmation": "python3 -c \"import json,os;print(len(json.load(open(os.path.expanduser('~/Projects/exsource-shelf/runs/r-20260915-smoke-chatgpt/waves/01/dispatch/web-chase.web-chatgpt.json')))['payload']['rejected']))\" prints 4.",
+  "provenance": "date=2026-09-30; actor=Claude (LLM) under owner direction, measured by read-only subagents and spot-checked by the main session; model=claude-opus-5-5[1m]; basis=the queue row's trigger had fired unobserved and the owner chose to measure from the surviving records"
+}

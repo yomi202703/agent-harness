@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261019-010950",
+  "question": "Which of the commit-time and turn-end guards that stopped workers between 2026-10-03 and 2026-10-17 stay, and which are removed?",
+  "choice": "Keep exec-guard, git-gate (harness/hooks/git_gate.py) and the decision-record append-only guard (scripts/check_decision_records.py at pre-commit, in agent-harness and, through the global dispatcher, in every repository). Remove the skill-lifecycle Stop hook (harness/hooks/skill_lifecycle_guard.py and its hooks.toml entry), the skill-lifecycle step in scripts/git-hooks/pre-commit, the doc-script gate (scripts/check_doc_script_gate.py, its pre-commit step and its check.py route), the TODO expiry rule in scripts/check_todo.py, and every check other than the decision-record check from the global dispatcher's governance gate. check_skill_lifecycle.py and check_todo.py stay as scripts because other code imports or runs them. Removal comes before any other guard work.",
+  "rejected": [
+    "remove every guard except exec-guard - git-gate caught the 2026-10-05 lefthook displacement of the leak hooks and the append-only guard redirected an in-place amend of a committed unit; nothing else in the tree does either",
+    "keep every guard - 9 of 11 worker stops by the removed guards stopped correct work and none of them is on record catching a real mistake"
+  ],
+  "unknown-then": "Codex-side Stop-hook firings and Codex questions never relayed to a Claude session (not read); whether the TODO expiry rule ever prompted a real stale-row drop (56bf2611 is plausible, unverified); whether other repositories relied on the dispatcher's TODO, always-loaded or failure-record checks for anything beyond the MSprimary append-only episode.",
+  "retrigger": "A session leaves a skill unregistered or uninstalled and nothing notices; a governance document and a check script are found contradicting each other; an unfinished row is found rotting for weeks; another repository's TODO or failure ledger is found invalid at commit.",
+  "confirmation": "`bash -c '! test -e harness/hooks/skill_lifecycle_guard.py && ! test -e scripts/check_doc_script_gate.py && ! grep -q check_skill_lifecycle scripts/git-hooks/pre-commit && test -e harness/hooks/git_gate.py'`",
+  "provenance": "date=2026-10-19; actor=owner; model=claude-opus-5-5; basis=_dev/explore/guard-removal investigation report 2026-10-19 (11 worker stops by 6 guards: 2 verified true catches, 9 false stops); kind=guard-retirement; note=owner words 「じゃあ残すべき場所を残して,他は片付けましょうか.まずは片付けからやりたい.」"
+}

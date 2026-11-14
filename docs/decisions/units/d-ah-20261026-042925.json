@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261026-042925",
+  "question": "When an outside review of a Spec written under d-ah-20261026-033829 finds defects, may the rewrite's writer be handed that review in addition to the owner's words and the completed report?",
+  "choice": "Yes. The writer that rewrites the Spec may also be handed the review as the owner pasted it, verbatim, and the Spec draft it reviewed. The main session still writes no part of the Spec and adds no summary or assessment of the review to the brief. The writer keeps the same limits: Read, Glob and a Write of the one Spec file, with no shell and no edit tool.",
+  "rejected": [
+    "a new /investigate run whose report then feeds an unchanged-brief writer - slower, and the review's defects are about the Spec draft, not missing material on the code (session proposal 2026-10-26, owner chose the other option)",
+    "the main session editing the Spec to apply the review - d-ah-20261021-161654 forbids main-session authorship"
+  ],
+  "unknown-then": "Whether a writer handed a review weighs its claims against the source or adopts them uncritically; the review itself says it did not see scripts/investigate.py. Whether the main session's own check of the review (that it confirmed findings 1 and 3-7) belongs in the brief; it was left out.",
+  "retrigger": "A rewritten Spec whose brief carries text from the main session beyond the fixed instructions, or a review not pasted by the owner.",
+  "confirmation": "UNKNOWN: the rewrite is a one-off manual run; no tool composes this brief yet.",
+  "provenance": "date=2026-10-26; actor=owner; model=claude-opus-5-5; basis=owner pasted the ChatGPT review of docs/specs/investigate-spec-writer.md, then answered 「1」 to the session's options, option 1 being to rerun the restricted writer with the review added as material; kind=authority"
+}

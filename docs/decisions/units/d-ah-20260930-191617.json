@@ -1,0 +1,10 @@
+{
+  "id": "d-ah-20260930-191617",
+  "question": "session-cut (cut_watch.py on Stop, cut_sense.py on SessionStart, d-ah-20260730-040) injects the previous session's recent files and commands into every new session in the same working tree. Does it stay?",
+  "choice": "No. Both hooks are removed from harness/config/hooks.toml and from ~/.claude/settings.json, the two scripts and their three test files are deleted, the design and impl plans move to _dev/archive/plan/, and the deposited markers under ~/.local/state/agent-harness/session-cut/ (about 12 MB) are deleted. obs_budget.py, which borrowed cut_watch's read_tail and extract, now reads the transcript tail and the last main-loop usage row itself.",
+  "rejected": "Keep the Stop half and drop only SessionStart. The marker is only written to be read at SessionStart; with no reader it is 12 MB of transcript-derived residue that nobody consumes. || Keep both but scope them tighter. The owner's reaction was to the layer itself, not to its scope, and nothing is left that depends on it.",
+  "unknown-then": "Whether compaction loss, the gap d-ah-20260730-023 held the threshold at 45 per cent for, becomes felt again without the marker.",
+  "retrigger": "The owner reports that a new or compacted session lost the thread of work in a way a handoff file would have prevented.",
+  "confirmation": "On 2026-09-30 the owner opened a session in the home directory, asked what /loop was, and received the exsource-jev marker's paths and commands as start-of-session context; a cd into agent-harness in that session then woke the seats rounds gate on a loop the session had never touched. The owner asked who wrote the hook and then ordered it deleted outright. tests/test_obs_budget.py, tests/test_e2e_harness.py and tests/test_render_harness.py pass after the removal.",
+  "provenance": "date=2026-09-30; actor=Claude (LLM) under owner direction; model=claude-opus-5-5[1m]; basis=owner's instruction to delete it completely, including the Stop half"
+}

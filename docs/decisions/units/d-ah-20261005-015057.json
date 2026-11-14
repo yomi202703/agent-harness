@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261005-015057",
+  "question": "rika-chan still carries repo-tidying passes (step 0.1 six-role detection, doc-sync, repo-shape, repo-docs, repo-rulings) built on the four/six-role frame, while global CLAUDE.md now settles repo shape and governance as docs/TODO.jsonl, decisions/units, failures and scripts/check_repo_shape.py. Should rika-chan keep any repo-tidying pass?",
+  "choice": "Remove every repo-tidying pass from rika-chan. Deleted: reference/doc-sync.md, repo-shape.md, repo-docs.md, repo-rulings.md, check_six_roles.py, list_six_role_targets.py, fleet_survey.py; the repo mode of shape_gate.py; the --jaccard mode of detect.sh; SKILL.md steps 0.1, 2, 4, 5 and their return lines, with steps renumbered. Kept: blind-sweep, C0, cleanup passes 3a/3b/3c, skill-shape (shape_guard hook depends on shape_gate.py and detector_rules.py), verification, leak-check commits. Repo shape is checked by scripts/check_repo_shape.py and governance by the global rules.",
+  "rejected": [
+    "Rewrite the passes to the current global frame - the owner ruled 「repo整える系に関しては完全削除できるだろう。現在のglobalmdと大幅に乖離があるので」, and check_repo_shape.py already decides shape by command",
+    "Remove skill-shape with them - shape_guard.py hook and tests/test_detector_rules.py import shape_gate.py and detector_rules.py, so the write-time guard would stop"
+  ],
+  "unknown-then": "Whether the owner's planned full scripting of rika-chan will want a governance-currency check back as a script; UNKNOWN which form it would take.",
+  "retrigger": "When rika-chan is rewritten as a script, or when a repository's governance drifts and no command in the tree catches it.",
+  "confirmation": "`test ! -e skills/rika-chan/reference/check_six_roles.py`",
+  "provenance": "date=2026-10-05; actor=owner+claude; model=claude-opus-5-5; basis=owner ruling in session 2026-10-05; kind=retirement"
+}

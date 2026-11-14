@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261006-162028",
+  "question": "When is a farm lane ready to land on main, and may the owner land ready lanes in any order? Two lanes cut from the same main both pass their receipts; landing one leaves the other's receipts certified against a main that no longer exists, and `integrate.py` today checks the lane tree, not the tree that results from the merge.",
+  "choice": "Ready is relative to a main sha. ready@M means the review envelope says approve, `integrate.sh --check-only` exits 0 and the row's done command is green, all on the lane tree cut from M. At landing, integrate.py builds an ephemeral merge candidate of current main and the lane head under an integration lock, re-runs the contract's acceptance commands on that candidate, writes a receipt naming the main sha, the lane sha and the candidate tree, lands only that exact tree, and marks every other ready receipt taken against an older main stale. Ready lanes are never rebased: the reviewed commits are not rewritten. Lane ownership, the lane ref the collision gate counts, lasts until landing or abandonment as it already does, so a ready lane blocking queued rows is an actionable merge event for the owner, not a failure. Ready carries no clock; the owner lands when they like, and the controller lists what is ready and what each ready lane blocks.",
+  "rejected": [
+    "landing in any order because owned_paths are disjoint - disjoint write paths do not imply independent behaviour: shared config, generated artifacts, test discovery, and done commands that read what another lane writes",
+    "rebasing every ready lane after each landing - churn, and it rewrites commits a reviewer approved",
+    "re-running every waiting lane's acceptance on every landing - lazy invalidation plus revalidating the one lane chosen next is enough",
+    "releasing a ready lane's path ownership so it blocks nothing - a later lane could land on the same paths and the ready lane's exclusivity would be gone"
+  ],
+  "unknown-then": "Whether the acceptance commands here are cheap enough to re-run at landing (seats tests take about 32 s; skillctl and render-check seconds). Whether integrate.py can build the candidate without touching the main worktree (a temporary worktree or a temporary index). Resource collisions outside paths (ports, $HOME caches, the ChatGPT app instance) are not modelled by this unit.",
+  "retrigger": "A lane lands green and main goes red within the hour. A receipt taken on one main is consumed on another. Two lanes' done commands touch the same external state.",
+  "confirmation": "`grep -c 'test_integrate_candidate' docs/TODO.jsonl`",
+  "provenance": "date=2026-10-06; actor=ivymee; model=claude-fable-5-1; basis=ChatGPT critique point 1 (stale-ready, 2026-10-06) adopted by the owner 「修正案はgreateだな」; the hole is real in harness/farm/integrate.py which certifies the lane tree only; kind=farm"
+}

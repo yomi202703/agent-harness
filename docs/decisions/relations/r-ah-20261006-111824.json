@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20261006-111824",
+  "subject": "d-ah-20261006-111757",
+  "type": "constrained-by",
+  "object": "d-ah-20261005-110815",
+  "provenance": "date=2026-10-05; actor=Claude Fable 5.1 as the main session running the grill-run mock; kind=phase-result; note=round 9 of the audit loop that unit defines, one lane, a round without progress under the metric P-h fixed (seven, four, eight, six, eight, five, six, five, six), the first of a new streak"
+}

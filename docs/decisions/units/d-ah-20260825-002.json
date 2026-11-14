@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20260825-002",
+  "question": "After a survey of public grilling/interview skills, which mechanism should the in-place grill rewrite actually import: interview-me's stop-and-GUESS, Pocock's frontier rounds, sear-and-build's decide-and-implement, or Ouroboros's question-author split as a new surface?",
+  "choice": "Import interview-me's stop test (predict the next three reactions, then restate and wait for an explicit yes; hollow yes is not yes) and attach the talker's one proposal as GUESS under the worker-written Q. Keep the existing question-author split in `question.py`. Isolate that worker with a temp HOME that symlinks only `~/.grok` so `~/.agents/skills/grill` does not load. Reject newlines in brief strings and duplicate `readings.what`. Do not import frontier rounds. Do not import sear-and-build's implement-while-review.",
+  "rejected": [
+    "Replacing grill with interview-me wholesale - that skill has the talking model author the questions, which is the 揚げ足 path this rewrite exists to cut.",
+    "Pocock v1.2 frontier rounds - they save the author's wait, not the owner's resistance cost; the official opt-out is one-question-at-a-time.",
+    "sear-and-build - closest scar (丸コゲ) but the job is decide-and-start-coding, which is the self-advance grill already forbids.",
+    "Adding an Ouroboros MCP as a new surface - the split is already `question.py`; the defect was isolation, not the absence of MCP."
+  ],
+  "unknown-then": "Whether predict-next-three is checkable enough that a model will actually stop, or will keep asking. Whether bundled grok skills that still load under the isolated HOME (design, implement, review) bias the question. Whether a grok talker following SKILL.md finds `scripts/question.py` by realpath.",
+  "retrigger": "The first `/grill` after this change. A session that still loads grill into the question worker (`grok inspect` under the isolated HOME). A session that asks a fourth question after claiming it can predict.",
+  "confirmation": "`python3 skills/grill/scripts/tests/test_question.py` exits 0. `SKILL.md` contains `GUESS:` and `next three` and does not contain `frontier` as the questioning loop. `isolated_home` does not create `.agents`. `validate_brief` rejects a newline in `owner_utterances`.",
+  "provenance": "date=2026-08-25; actor=Grok under owner direction (\"OK.採用しましょう.\"); model=grok-4.6; basis=the grill conversation, addyosmani/agent-skills interview-me SKILL.md as fetched, seats run on question.py (isolation leak), Qiita sear-and-build as a rejected alternative; kind=mixed"
+}

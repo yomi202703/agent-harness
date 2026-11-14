@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261009-015721",
+  "question": "Should the read-only leak scanner skills/leak-check/leak_scan.sh stop writing files at run time, and under what owner-decided rules is that change built?",
+  "choice": "Yes. The change is built against the admitted spec named below, which is its sole task-specific build contract (d-ah-20261008-171106) and records only the owner's decisions (d-ah-20261009-015126): no process the scanner starts, git included, writes to the filesystem, with /dev/null, /dev/tty and /dev/dtracehelper openings the only exemptions; no lazy fetch; expected submodule unavailability stays a warning and every other submodule-path failure is an operational error; a needed object absent locally is an operational error; precedence fail > error > warn > pass with errors still reported; a large-repository scan (size in the spec) within 10 minutes. Admission record: one owner-visible chatgpt-app review (6ac7c887) of draft v9 under d-ah-20261009-015116 named two omissions of owner decisions, both fixed as v10, which the owner admitted. This unit replaces queue row t-ah-20261006-121211's proposed TMPDIR relocation.",
+  "spec_ref": "{\"path\": \"docs/specs/leak-scan-no-writes.json\", \"sha256\": \"81d4ad385f2e5831360dacc4b140a883c05b919b032819f5d1de71b2d654c2a5\"}",
+  "rejected": [
+    "give both mktemp calls a template under ${TMPDIR:-/tmp} (row t-ah-20261006-121211) - keeps the writable state the owner questioned and leaves the shell here-document failing under a write-denying sandbox",
+    "permit temporary files only under TMPDIR - the owner chose prohibition (「a, 必要ない.」)",
+    "exempt git's incidental writes - no fact requires it (「なんでgitだけ例外認める必要があるんだい？」)"
+  ],
+  "unknown-then": "Whether git's read-only commands run with no write at all on every repository shape the scanner meets; whether the absence of writes and fetches can be shown with the tools on this machine. Either failing stops the run for the owner.",
+  "retrigger": "The build stops on an acceptance condition it cannot meet; or a caller needs the scanner to write.",
+  "confirmation": "UNKNOWN - nothing is built yet; the spec's acceptance conditions ACC-1 to ACC-4 are judged by the build's independent reviewer, and the queue row naming this unit carries the closing check.",
+  "provenance": "date=2026-10-09; actor=owner+session; model=claude-opus-5-5; kind=design; basis=owner question 2026-10-08 「read-onlyのscannerなのに、対象一覧を渡すためだけに余計なwritable state＝temp fileを持っているのは本当に必要か？」, answers 「a, 必要ない.」, 「2」, 「A,A」, 「なんでgitだけ例外認める必要があるんだい？」, 「10分にして良い.」, 「OK」 (device exemptions), admission 「OK」 on v10; chatgpt-app 6ac7c887; f-ah-20261006-121138"
+}

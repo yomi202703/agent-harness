@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260930-172658",
+  "subject": "d-ah-20260930-172640",
+  "type": "constrained-by",
+  "object": "d-ah-20260930-165923",
+  "provenance": "date=2026-09-30; actor=grill-plan seats audit round 30; model=claude-opus-5[1m] with codex seats; basis=165923 decided that the deadline bounds every blocking call and fixed the clamp, all of which stands; 172640 decides only how the budget reaches those calls, what the lock wait is composed from, and what becomes of a candidate refused mid-judgement, which 165923 left unstated; kind=mixed"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261005-164451",
+  "question": "Which renames may rika-chan follow into prose with no model, and from what evidence?",
+  "choice": "Renames read from all of git history: a path rename is git's `R` status; an identifier rename is a commit in which every hunk of that file is the same name substitution line for line, one of them a definition line. A chain is followed to the single name that exists now; a fork, an old path that exists again, or an old identifier still in any code file stops it. Only current-role Markdown outside history headings is edited, and a line that already names the new form is left. No verify run, since only prose changes.",
+  "rejected": [
+    "Only the run's scope (last commit plus dirty tree) - a stale name is stale however old its rename, and reading all history costs about 2 s on agent-harness",
+    "A definition-line-only hunk as proof of an identifier rename - -U0 puts a body edit in its own hunk; on agent-harness it admitted 27 renames, most of them tests whose behaviour changed with the name",
+    "Rewriting governing docs (AGENTS.md, CLAUDE.md) - owner-written rules are not edited by the script"
+  ],
+  "unknown-then": "How often renames happen together with other edits in the same file, which this rule declines to follow.",
+  "retrigger": "When stale names in current docs are found that a declined rename would have fixed, or when a rewrite turns out wrong.",
+  "confirmation": "`python3 -m unittest discover -s skills/rika-chan/scripts/tests -q`",
+  "provenance": "date=2026-10-05; actor=owner; model=claude-opus-5-5; basis=Phase N design; measured agent-harness 150 path renames, 0 identifier renames, 0 edits; xlsx-jsf 1 identifier rename, 0 edits; lane rika-n2 merged; kind=design"
+}

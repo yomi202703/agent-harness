@@ -51,6 +51,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import re
 import subprocess
 import sys
@@ -63,9 +64,6 @@ import records  # noqa: E402
 RELATIONS = Path("docs/decisions/relations")
 TERMINAL = {"done", "dropped"}
 
-SUBJECT_RE = re.compile(r"^- subject:\s*(\S+)\s*$", re.M)
-OBJECT_RE = re.compile(r"^- object:\s*(\S+)\s*$", re.M)
-TYPE_RE = re.compile(r"^- type:\s*(\S+)\s*$", re.M)
 # d-ah-20260730-018 and d-ah-20261001-231348 are both live id shapes: the suffix
 # is a counter on the early records and a clock time on the later ones. The
 # second example used to be a unit this file had no other business citing, and
@@ -112,14 +110,15 @@ class Result:
 def supersessions(relations_dir: Path) -> dict[str, list[str]]:
     """superseded id -> the ids that superseded it, in file order."""
     out: dict[str, list[str]] = {}
-    for path in sorted(relations_dir.glob("r-*.md")):
-        text = path.read_text(encoding="utf-8")
-        kind = TYPE_RE.search(text)
-        if not kind or kind.group(1) != "supersedes":
+    for path in sorted(relations_dir.glob("r-*.json")):
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError:
             continue
-        subject, obj = SUBJECT_RE.search(text), OBJECT_RE.search(text)
-        if subject and obj:
-            out.setdefault(obj.group(1), []).append(subject.group(1))
+        if isinstance(record, dict) and record.get("type") == "supersedes":
+            subject, obj = record.get("subject"), record.get("object")
+            if isinstance(subject, str) and isinstance(obj, str) and subject and obj:
+                out.setdefault(obj, []).append(subject)
     return out
 
 
@@ -193,7 +192,7 @@ def terminal_rows(root: Path) -> tuple[set[str], set[str]]:
 
 def pinned_digests(units_dir: Path) -> set[str]:
     """Every SHA-256 a decision unit records, such as an admitted Spec's."""
-    return {digest for path in units_dir.glob("*.md")
+    return {digest for path in units_dir.glob("*.json")
             for digest in DIGEST_RE.findall(path.read_text(encoding="utf-8"))}
 
 

@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261005-143934",
+  "question": "When is an open worker question (needs-decision or blocked) considered answered, so that a restarted orchestrator neither re-asks it nor forgets it?",
+  "choice": "Each wake line carries [key=<slug>] or gets a per-line key, is kept in a persisted open-question set qualified by attempt id, and is closed only by deliver.py --resolve-key after confirmed delivery (close-only retry on close failure, never a resend); a worker's report landing does not resolve other open questions; spawn.py allocates a per-attempt report and status path so keys and channels never cross attempts.",
+  "rejected": [
+    "--status-from line offsets as the only record of what was answered - not persisted, so a compaction loses it",
+    "closing open questions when the worker reports done - firstmate's ship/scout done clears open decisions and that is a known defect there (unmerged PR #5955)",
+    "task-scoped report paths shared by retries - a retry could read the previous attempt's report or status as its own"
+  ],
+  "unknown-then": "UNKNOWN - no live run has yet answered a keyed question through --resolve-key",
+  "retrigger": "a question is re-asked or silently dropped after a restart, or a retry reads an earlier attempt's files",
+  "confirmation": "`python3 -m unittest discover -s skills/herdr-ops/scripts/tests -t skills/herdr-ops/scripts -p test_wait_any.py -k resolve_key -k allocates -k shared_report -q`",
+  "provenance": "date=2026-10-05; actor=owner (approved \"go\"); model=claude-opus-5-5; basis=_dev/plan/herdr-ops-multiwait-design.md, firstmate commit 6c206ed and PR #5955; kind=design"
+}

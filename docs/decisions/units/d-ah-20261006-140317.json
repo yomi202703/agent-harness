@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261006-140317",
+  "question": "`scripts/check_plan.py` counted a `### Phase` heading anywhere in the plan, so a plan whose Phases section is empty and whose only `### Phase 1: a` sits under `## Appendix` passed (round 5's finding, reproduced on 1c2be240), and Phase 0's Targets (a) stated no rule on where a phase heading counts. Do phase headings count only inside the Phases section, an empty Phases section being `no phase headings` and a heading outside it uncounted (A), anywhere, written down as the rule (B), or something else (C)?",
+  "choice": "A, the owner's word 「A」 (2026-10-06, said#26): Targets (a) now says a `### Phase` heading counts only inside the Phases section, from its level-2 heading to the next level-2 heading or the end of the plan; a plan whose Phases section holds none is refused with `no phase headings` whatever lies under other sections; a `### Phase` heading outside it is that section's text, neither counted nor asked for a Validation line. The code follows through the round-12 repair lane, pinned first by a sealed case (the P-d route: a ruling becomes a sealed case and a worker's repair, never a main-session edit of the owned files).",
+  "rejected": [
+    "B, counting a phase heading anywhere and writing that down - the plan's own shape puts the phases under `## Phases` (open item 2's four sections), and a heading counted from under another section lets a plan with an empty Phases section pass, which is the shape the finding showed.",
+    "Refusing a `### Phase` heading found outside the Phases section (2 or 1) rather than ignoring it - the check is a shape gate, not a style gate; an appendix may quote a phase heading, and the owner chose not counting over refusing.",
+    "Editing check_plan.py on main under the ruling - the owned files are the worker's; the ruling reaches the code as a sealed case first (P-b, P-d)."
+  ],
+  "unknown-then": "Whether a plan places its `## Phases` heading twice (two Phases sections), and which one counts then (the first, by default, as the four-section rule reads the first matching heading). How the owner rules P-m and P-n.",
+  "retrigger": "When the round-12 repair lane's sealed section is written (the case for this rule goes there). When a plan with two Phases sections is offered. When the owner rules P-m.",
+  "confirmation": "`grep -c 'P-l, ruled by the owner' _dev/plan/grill-run/plan.md` is 1 and `python3 scripts/check_plan.py _dev/plan/grill-run/plan.md` returns 0",
+  "provenance": "date=2026-10-06; actor=owner (「A」, said#26) with Claude Fable 5.1 as the main session running the grill-run mock, who wrote the sentence; model=claude-fable-5-1; basis=_dev/plan/grill-run/plan.md Phase 0 Targets (a); the round-5 log paragraph naming P-l; the reproduction on 1c2be240 (`## Phases` empty, `### Phase 1: a` under `## Appendix`, exit 0); d-ah-20261005-121018 (P-b); kind=owner-ruling"
+}

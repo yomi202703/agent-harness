@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20260930-031815",
+  "question": "What changes when the language policy decision moves to unit form?",
+  "choice": "Preserve the two existing language-policy rules in substance and point each always-loaded bullet at this unit. Carry the frozen prose decision forward as provenance without widening the allowed pointer shape beyond a decision unit id.",
+  "rejected": [
+    "Accept the frozen prose filename as a pointer - the always-loaded contract admits only a decision unit id and checks the target unit exists.",
+    "Leave the language bullets pointerless - every top-level bullet in an always-loaded document is governed by the same pointer rule.",
+    "Rewrite the frozen prose decision - the prose ledger is frozen and corrections or current projections are new unit records."
+  ],
+  "unknown-then": "Whether other always-loaded global rules still depend only on frozen prose decisions and will need their own unit-form projection when edited.",
+  "retrigger": "When a language-policy bullet is substantively changed; when an always-loaded document is checked for decision pointers; when a frozen prose decision is the only basis for a current always-loaded rule.",
+  "confirmation": "Both language-policy bullets in harness/global/CLAUDE.md contain this unit id; python3 scripts/check_always_loaded.py harness/global/CLAUDE.md exits zero; docs/decisions/2026-07-17-english-unification.md remains unchanged.",
+  "provenance": "date=2026-09-30; actor=Codex working from the owner-approved doc-roles-3 phase frame; model=gpt-5.6-sol; basis=docs/decisions/2026-07-17-english-unification.md and _dev/plan/doc-roles-3.md Phase 4; kind=mixed"
+}

@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20261005-013846",
+  "subject": "d-ah-20261005-013755",
+  "type": "enabled-by",
+  "object": "d-ah-20261005-013713",
+  "provenance": "date=2026-10-05; actor=claude-fable-5-1; kind=checker-correction; note=the double count was found when the fourth row would not fit"
+}

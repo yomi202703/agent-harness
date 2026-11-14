@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261007-155038",
+  "question": "Should docops and agentlog-review remain installed skills?",
+  "choice": "Retire both at the owner's explicit request: delete skill source and dedicated tests, remove registration and runtime discovery links. Move the existing documentation governance commit wrapper into scripts/governance_gate.py because the global Git gate still depends on those validators. Append-only decision records and completed farm contracts remain historical records.",
+  "rejected": [
+    "Disable the skills while retaining their implementations - the owner explicitly requested complete skill deletion.",
+    "Delete the governance commit gate with docops - the existing repository checks remain required independently of a skill."
+  ],
+  "unknown-then": "UNKNOWN",
+  "retrigger": "A live command or installed hook still refers to either retired skill.",
+  "confirmation": "`test ! -d skills/docops` and `test ! -d skills/agentlog-review`; `python3 -m pytest -q tests/test_governance_gate.py tests/test_hook_wiring.py` verifies the relocated gate.",
+  "provenance": "date=2026-10-07; actor=owner; model=GPT-6; basis=explicit deletion request in the conversation; kind=retirement"
+}

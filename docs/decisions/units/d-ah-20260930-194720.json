@@ -1,0 +1,10 @@
+{
+  "id": "d-ah-20260930-194720",
+  "question": "Does the relative link seats/scripts/chatgpt_client.py -> ../../chatgpt-app/scripts/client.py resolve in a `skillctl install --copy` layout as it does through the symlink install (the unknown-then of d-ah-20260930-020741)?",
+  "choice": "Yes on POSIX; the queue row is closed. seats and chatgpt-app were copied into one scratch root with `shutil.copytree(..., symlinks=True)`, the same call `skillctl install --copy` makes (scripts/skillctl.py:514), and `import chatgpt_client` from the copied seats/scripts resolved `__file__` and `ASK` to the copied chatgpt-app/scripts/client.py and ask.py. No test file was added.",
+  "rejected": "Keeping the row until a real copy install or a Windows share. The copy half is measured now; the Windows half is a different question.",
+  "unknown-then": "copytree keeps the link as a link, so on Windows or through an archive that drops symlinks the link itself may not survive. Not measured.",
+  "retrigger": "The first Windows share of seats or exsource, or any copy install whose transport does not preserve symlinks.",
+  "confirmation": "copy seats and chatgpt-app into one root with copytree(symlinks=True), then from <root>/seats/scripts run python3 -c \"import chatgpt_client as c; print(c.ASK)\" and see <root>/chatgpt-app/scripts/ask.py.",
+  "provenance": "date=2026-09-30; actor=Claude (main loop) under owner direction; owner exchange verbatim: 「消してOK.」; model=claude-opus-5-5[1m]; basis=TODO stock-take, row on skillctl requires"
+}

@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260726-001",
+  "subject": "d-ah-20260726-003",
+  "type": "enabled-by",
+  "object": "d-ah-20260726-001",
+  "provenance": "date=2026-07-26; actor=no-mistakes documentation pass (LLM) under captain instruction; basis=d-ah-20260726-001 adopted the unit form and left \"whether the separate validator job will be needed for compliance\" open, which is the question d-ah-20260726-003 answers; kind=mixed"
+}

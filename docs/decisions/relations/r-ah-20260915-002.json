@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260915-002",
+  "subject": "d-ah-20260915-011",
+  "type": "supersedes",
+  "object": "d-ah-20260915-004",
+  "provenance": "date=2026-09-15; actor=Claude (main loop) under owner direction; basis=d-ah-20260915-004 kept the settled check by holding it 30 minutes for a worker marked `subagents: true`, a number derived from `skills/seats`' launcher timeout; d-ah-20260915-011 removes the mark, the flag and the derived hold and makes fan-out an orchestra worker in tabs of its own. The supersession is the hold and the flag only: -004's finding that the check must be held rather than skipped stands, and the single `--hold-ms` still holds it; kind=llm"
+}

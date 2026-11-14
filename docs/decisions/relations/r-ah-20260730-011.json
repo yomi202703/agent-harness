@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260730-011",
+  "subject": "d-ah-20260730-023",
+  "type": "supersedes",
+  "object": "d-ah-20260730-021",
+  "provenance": "date=2026-07-30; actor=Claude (LLM) under owner direction in session d474a766; model=claude-opus-5[1m]; basis=only the threshold value is superseded, from 30 per cent to 45 per cent of the window. The mechanism (`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` in `~/.claude/settings.json`), the formula read out of the 2.1.220 binary, the decision to drop the two-tier hook design on the band analysis, and every measurement in 021 stand unchanged. The reason for the reversal is a gap 021 did not consider: compaction writes no file, so the four-role governance docs are not updated when it fires, and 021 raised the frequency of that lossy event while deferring the capture layer meant to receive the state. 45 per cent is a holding value near the p25 of the owner's own manual cutting points (451,805), not a new optimum; the descent to 30 resumes once the `Stop`-hook marker deposit in `_dev/plan/session-cut-design.md` passes its acceptance criteria; kind=mixed"
+}

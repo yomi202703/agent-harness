@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260731-003",
+  "subject": "d-ah-20260731-008",
+  "type": "supersedes",
+  "object": "d-ah-20260730-053",
+  "provenance": "date=2026-07-31; actor=main loop; model=claude-opus-5[1m]; basis=053 weighed a fork cost paid at every re-sync against a size cost paid at every fire, found neither rate recorded, and recorded the size as a standing cost rather than acting. One side of that weighing is now zero: there is no re-sync. So the answer is not to record the cost but to delete what carries it, and 053's retrigger, `At the next re-sync`, cannot fire; kind=judged"
+}

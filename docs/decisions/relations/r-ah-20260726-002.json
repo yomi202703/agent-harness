@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260726-002",
+  "subject": "d-ah-20260726-006",
+  "type": "enabled-by",
+  "object": "d-ah-20260726-005",
+  "provenance": "date=2026-07-26; actor=main loop (Claude); basis=the resume path in d-ah-20260726-006 fires exactly on the condition d-ah-20260726-005 detects; without the structuredOutputError gate the schema-shaped placeholder in the `text` field was accepted as an answer, so no run reached a state that could be resumed; kind=mixed"
+}

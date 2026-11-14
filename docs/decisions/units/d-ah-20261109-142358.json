@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261109-142358",
+  "question": "Should spawn.py refuse a herdr writer without `--worktree` in a repository that keeps a farm registry?",
+  "choice": "No. A writer without `--worktree` gets a `deleg/*` worktree cut from HEAD in any repository; `farm_lane_required` and deliver.py's farm-only quotation-base refusal are removed. A farm lane is still passed with `--worktree` when the work is a lane's.",
+  "rejected": [
+    "keep the refusal - it forced a contract and lane for every small writer task"
+  ],
+  "unknown-then": "Whether deleg worktrees in the farm repository pile up unnoticed.",
+  "retrigger": "A deleg worktree's work is lost or landed outside a PR.",
+  "confirmation": "`git grep -c farm_lane_required -- skills` prints nothing",
+  "provenance": "date=2026-11-09; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-09 「3457全部消して.」 for item 7 of the session's list (writers must be in a farm lane), after 「例外処理というか処理をメタ撃ちしておりあまり想像しきれていないからこそ不整合が出ているケースを洗い出し、そこから何を削除すれば解決するかを導き出したい」; kind=policy"
+}

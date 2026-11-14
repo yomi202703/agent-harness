@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261108-062051",
+  "question": "Should a test that has caught no bug for a while be deleted without anyone choosing it?",
+  "choice": "Yes. `python3 scripts/prune_tests.py prune` deletes every test in a suite scripts/check.py runs that no recorded lane round or herdr run shows failing and whose `def` entered history at least 14 days ago, unless tests/KEEP.jsonl names it; each deletion is recorded in tests/DELETED.jsonl so scripts/deleted_tests.py can still run it. tests/KEEP.jsonl starts with the 14 tests kept on 2026-11-08 (main publication and leak collection guards).",
+  "rejected": [
+    "30 or 60 days - the owner chose 14 (「14日」); a deleted test can be rerun from DELETED.jsonl.",
+    "No exception list - the owner kept rare, costly guards (例外として残す)."
+  ],
+  "unknown-then": "Who runs prune and how often; failures outside lane rounds (local runs, hooks) are not counted, so a deleted test may have caught bugs that left no record.",
+  "retrigger": "A deleted test, rerun with deleted_tests.py, fails because its bug came back; or a kept test's reason no longer holds.",
+  "confirmation": "`python3 scripts/prune_tests.py list`",
+  "provenance": "date=2026-11-08; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-08 「0かい再現が一定期間続いているなら削除する機能でも追加するか.」, 「14日」, 「例外として残す」; kind=policy"
+}

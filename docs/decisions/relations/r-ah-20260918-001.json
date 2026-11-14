@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260918-001",
+  "subject": "d-ah-20260918-001",
+  "type": "supersedes",
+  "object": "d-ah-20260915-009",
+  "provenance": "date=2026-09-18; actor=Claude (main loop); basis=partial: 009 introduced the skill with \"quit the app when the run is over\" and a seats-only lock; 001 withdraws the quit rule and moves the lock into ask.py, and leaves 009's CDP route, selectors and seats runtime standing; kind=llm"
+}

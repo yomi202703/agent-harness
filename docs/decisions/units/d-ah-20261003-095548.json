@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261003-095548",
+  "question": "Run directories lived under `$TMPDIR` and only the delegating agent's context knew where. After a restart or a compaction the workers keep running in their panes but nothing finds their ledgers, reports or questions. How does a delegating agent recover them?",
+  "choice": "Runs live under one known root, `~/.local/state/herdr-ops/runs/` (`HERDR_OPS_RUNS_ROOT` overrides), and `spawn.py --report` records each worker's report path in its ledger entry. New script `pending.py` reads every ledger there with no `cleaned_at`, plus any `--created-file`, and lists each worker's `tab_alive` (from `tab list`; null outside herdr), `report_exists`, `status_lines`, `last_wake`, `last_status` and, for a writer, the `cleanup.writer_state` branch and commit count. It is read-only. `cleanup.py` writes `cleaned_at` into the ledger after a clean run, never on `--dry-run` or `close_failed`. SKILL.md tells the agent to run it first after a restart or compaction.",
+  "rejected": [
+    "a registry file listing live runs - a second record that can disagree with the ledgers; each ledger already is the record",
+    "recording which wake lines were answered - the answer goes through `deliver.py` and nothing writes it back; the pane is the witness",
+    "firstmate's durable wake queue with `--ack-through` - it serves a watcher herdr-ops does not have"
+  ],
+  "unknown-then": "Whether runs root grows without bound; cleaned ledgers are never pruned. Whether `last_wake` alone is enough to tell an answered question from an open one without reading the pane.",
+  "retrigger": "A recovered session that resumed a wait on an already-answered question, or the runs root becoming slow to list.",
+  "confirmation": "`python3 -m unittest skills/herdr-ops/scripts/tests/test_pending.py` passes PendingTests and SpawnReportTests",
+  "provenance": "date=2026-10-03; actor=claude-opus-5-5; model=claude-opus-5-5; basis=owner's request \"3もやるべきだな\" after the firstmate comparison (its durable inbox and restart recovery); unit tests with fake_herdr; kind=model"
+}

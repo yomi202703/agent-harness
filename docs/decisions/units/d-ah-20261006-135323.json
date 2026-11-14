@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261006-135323",
+  "question": "Done criterion 1 as amended by P-b says the sealed check is written and seen red before Phase 0's code is written and is green once the phase's lane is integrated, which describes the first sections (a) and (b) only; the audit rounds since round 1 have added a section per round after the code exists, each seen red on the unrepaired tree with a receipt before the repair lane opens, a practice the criterion's text does not cover. Does the criterion's text follow the practice (A), does the rule live in section 3's audit loop alone with the criterion unchanged (B), or something else (C)?",
+  "choice": "A, the owner's word 「OK」 to the recommendation (2026-10-06, said#24): done criterion 1 gains the sentence that every section an audit round adds to the sealed check is written after the code exists, seen red on the unrepaired tree with a receipt before the round's repair lane opens, and green once that lane is integrated. Nothing in the practice changes; the twelve red receipts under `phase0/` (red.json to red-r14.json) are the record the sentence names.",
+  "rejected": [
+    "B, the criterion unchanged and the rule in the audit loop paragraph alone - the done criteria are what the oracle is derived from (section 7's heading), so a rule the final acceptance stands on belongs there, not only in the loop's procedure.",
+    "Reading the P-b sentence as already covering the rounds - its words are \"before Phase 0's code is written\", which is false for sections (c) onward, and a criterion read against its words would mark eleven rounds as outside it."
+  ],
+  "unknown-then": "Whether a round ever adds a section that is green on the unrepaired tree in every case (an oracle-gap-only round), and whether such a round still counts as \"seen red\" (so far every round carried at least one red case beside its oracle gaps). How the owner rules P-k, P-l, P-m and P-n.",
+  "retrigger": "When an audit round's new section is green on the unrepaired tree in every case. When a phase other than Phase 0 enters the audit loop. When the owner rules P-k.",
+  "confirmation": "`grep -c 'P-j, ruled by the owner' _dev/plan/grill-run/plan.md` is 1 and `python3 scripts/check_plan.py _dev/plan/grill-run/plan.md` returns 0",
+  "provenance": "date=2026-10-06; actor=owner (「OK」, said#24) with Claude Fable 5.1 as the main session running the grill-run mock, who wrote the sentence; model=claude-fable-5-1; basis=_dev/plan/grill-run/plan.md section 7 done criterion 1; d-ah-20261005-121018 (P-b); the red receipts phase0/red.json to red-r14.json; kind=owner-ruling"
+}

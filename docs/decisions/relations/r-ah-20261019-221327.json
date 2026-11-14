@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20261019-221327",
+  "subject": "d-ah-20261019-221320",
+  "type": "supersedes",
+  "object": "d-ah-20261014-163212",
+  "provenance": "date=2026-10-19; actor=owner; kind=policy; note=replaces phase 0 (publishing agent-harness main) and the GitHub-remote target; the aim of PR landing stands"
+}

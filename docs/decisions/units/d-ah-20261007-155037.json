@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261007-155037",
+  "question": "How should incomplete local skill creation be detected?",
+  "choice": "scripts/check_skill_lifecycle.py checks sources including untracked files, registration, universal target coverage, installation and common switches. harnessctl register validates and installs a completed source on all targets. The deterministic route checks source stages; Claude and Codex Stop hooks plus the staged Git gate require live completion for changed skills.",
+  "rejected": [
+    "A skill describing the creation procedure - the owner requires mechanical enforcement independent of skill invocation.",
+    "Checking only registered sources - an unregistered new SKILL.md or implementation directory would remain invisible."
+  ],
+  "unknown-then": "Client launch flags and project-specific settings outside the invocation directory can override global discovery; they cannot be exhaustively observed by a source check.",
+  "retrigger": "An unfinished creation stage reaches completion without a finding, or another client gains a compatible lifecycle hook.",
+  "confirmation": "`python3 -m pytest -q tests/test_skill_lifecycle.py tests/test_render_harness.py` observes incomplete and completed states through the live gate and Stop hook.",
+  "provenance": "date=2026-10-07; actor=owner; model=GPT-6; basis=conversation requiring harness enforcement rather than a skill; kind=enforcement"
+}

@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260730-023",
+  "subject": "d-ah-20260730-051",
+  "type": "constrained-by",
+  "object": "d-ah-20260730-050",
+  "provenance": "date=2026-07-30; actor=main loop; model=claude-opus-5[1m]; basis=050 made the direction count an output of which axes a brief leaves open. 051 sits inside that: the open axes decide how many workers are dispatched and whether each needs its own document, so the authorship rule has no count of its own. 051 also marks where 050's dissolution stops, since convergence between directions does not follow from the axes and needed its own decision; kind=judged"
+}

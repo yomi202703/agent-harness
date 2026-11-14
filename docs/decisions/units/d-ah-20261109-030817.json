@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261109-030817",
+  "question": "Should Specs, tools and checks in agent-harness be designed for exceptional cases?",
+  "choice": "No. The first principle is not to design for exceptional cases: a Spec, a tool or a check handles the normal path only, and an unusual combination is left undecided and unhandled, not refused. It is written at the top of `AGENTS.md`, which every session, worker and investigator in this tree loads, and the file's scope line now names it beside the machine facts.",
+  "rejected": [
+    "keep refusing unusual combinations \"to be safe\" - the refusals added for them were what stopped main commits, worker briefs and landing checks on 2026-11-09 (f-ah-20261109-014202, f-ah-20261109-015242, f-ah-20261109-022353)"
+  ],
+  "unknown-then": "Which existing refusals and Spec items fall under this principle and should be removed; the tool-simplify investigation is working on part of it.",
+  "retrigger": "An unhandled unusual combination causes damage that a refusal would have prevented.",
+  "confirmation": "`grep -c \"do not design for exceptional cases\" AGENTS.md` prints 1",
+  "provenance": "date=2026-11-09; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-09 「例外ケースを考慮しない、を第一原則におきましょうか。 agentharnessのlocalclaudemdに書くか？」 and 「OK」 to the drafted wording; kind=policy"
+}

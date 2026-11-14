@@ -29,9 +29,29 @@ Usage, from anywhere inside a repository that keeps a unit-form ledger:
     python3 scripts/new_decision.py unit < body.md
     python3 scripts/new_decision.py relation < body.md
     python3 scripts/new_decision.py failure [--observed WHEN] [--run LOCATOR] < body.md
+    python3 scripts/new_decision.py show <unit id>
+    python3 scripts/new_decision.py check
+    python3 scripts/new_decision.py migrate
+
+This is the one command that writes, reads and checks decisions
+(docs/specs/decisions-json.md item 7). A unit or relation is one JSON file,
+`units/<id>.json` or `relations/<id>.json`, created once and never rewritten.
 
 The body on stdin is the field list without the title line and without the
-`id` field; both are written from the allocated id. A failure record lives in
+`id` field; the id is written from the allocated one. `unit` and `relation`
+write the JSON object `migrate` would make of that field list: each field a
+string, and a `rejected` written as nested bullets an array with one string
+per bullet. A new relation carries `- description: <how the subject relates
+to the object>`, and a new `supersedes` relation `- extent: whole` or
+`- extent: partial`.
+
+`show <id>` prints the current answer to the unit's question: it follows the
+`supersedes` relations from object to subject until units no relation
+supersedes, and prints the walk under `# looked up`, `# superseded` and
+`# current answer`, each unit with every relation that names it. `check` runs
+check_decision_records.py on the root. `migrate` turns every markdown record
+under the root's `units/` and `relations/` into its `.json` file and removes
+the markdown file, writing nothing when the result would fail `check`. A failure record lives in
 `failures/` beside the decisions root, takes the ledger's namespace with an
 `f-` letter, and has `observed=` and `git=` added to its provenance here, so
 the filer never looks them up: `observed=` defaults to the filing date and
@@ -140,7 +160,7 @@ def infer_prefix(directory: Path, letter: str) -> str | None:
                 match = ID_RE.match(identity) if isinstance(identity, str) else None
                 if match:
                     counts[match.group(1)] += 1
-    for path in directory.glob("*.md"):
+    for path in (*directory.glob("*.md"), *directory.glob("*.json")):
         if path.name in SKIP_NAMES:
             continue
         match = ID_RE.match(path.stem)
@@ -192,8 +212,14 @@ def validate(kind: str, record_id: str, text: str) -> list[str]:
             units.mkdir()
             relations.mkdir()
             directory = units if kind == "unit" else relations
-            (directory / f"{record_id}.md").write_text(text, encoding="utf-8")
+            path = directory / f"{record_id}.json"
+            path.write_text(markdown_to_json_text(text, record_id), encoding="utf-8")
             issues = checker.validate_tree(units, relations, staged_only=False)
+            # A new record is not on main: it may not cite a tool-prepared or
+            # drafts place, and a relation says how its ends relate.
+            record, _ = checker.load_json_record(path)
+            if record is not None:
+                issues.extend(checker.fresh_issues(record, kind))
     finally:
         checker.UNIT_ID_RE, checker.RELATION_ID_RE = saved
     keep = []
@@ -202,10 +228,6 @@ def validate(kind: str, record_id: str, text: str) -> list[str]:
         if kind == "relation" and "does not resolve to an existing" in message:
             continue
         keep.append(f"{record_id}: {message}")
-    # A new unit or relation may not cite a tool-prepared or drafts place
-    # (docs/specs/work-placement.md item 1); refused before any file exists.
-    for kind_name, place in checker.cited_places(text):
-        keep.append(f"{record_id}: {checker.place_message(kind_name, place)}")
     return keep
 
 
@@ -228,6 +250,19 @@ def claim_dir(directory: Path) -> Path | None:
     return claims
 
 
+def to_json(record_id: str, text: str) -> dict:
+    """The JSON object of a markdown record: the fields as
+    check_decision_records.py parses them (docs/specs/decisions-json.md
+    item 2)."""
+    record, _ = checker.parse_text(text, Path(f"{record_id}.md"))
+    return checker.json_object(record)
+
+
+def markdown_to_json_text(text: str, record_id: str) -> str:
+    """The text of the `.json` file `migrate` makes of a markdown record."""
+    return checker.dump_json(to_json(record_id, text))
+
+
 def allocate(directory: Path, prefix: str, body: str, kind: str, now: datetime) -> Path:
     """Write the record under the first free second-stamped id from `now`."""
     last_error: list[str] = []
@@ -242,7 +277,13 @@ def allocate(directory: Path, prefix: str, body: str, kind: str, now: datetime) 
                 "record is not valid; no id was taken and nothing was written:\n"
                 + "\n".join(f"  {line}" for line in problems)
             )
-        path = directory / f"{record_id}.md"
+        if kind == "failure":
+            # A failures directory with neither records/ nor failures.jsonl
+            # keeps the markdown writer; failure records are not this form.
+            path = directory / f"{record_id}.md"
+        else:
+            text = markdown_to_json_text(text, record_id)
+            path = directory / f"{record_id}.json"
         if claims is not None:
             try:
                 os.close(os.open(claims / record_id,
@@ -385,9 +426,151 @@ def with_captured(body: str, observed: str, locator: str, run: str | None) -> st
     return body
 
 
+def migrate(root: Path) -> list[Path]:
+    """Turn every markdown record under `root`'s units/ and relations/ into
+    its `.json` file and remove the markdown file; return the files written.
+
+    The resulting ledger is built and checked in a throwaway copy first,
+    judged against this tree's main and history, so a result that would fail
+    `check` writes nothing (docs/specs/decisions-json.md item 2).
+    """
+    directories = (root / "units", root / "relations")
+    pending: list[tuple[Path, Path, str]] = []
+    for directory in directories:
+        for source in checker._iter_record_files(directory):
+            target = source.with_suffix(".json")
+            if target.exists():
+                raise SystemExit(f"{target} already exists beside {source.name}; nothing was written")
+            pending.append((source, target, markdown_to_json_text(
+                source.read_text(encoding="utf-8"), source.stem)))
+    if not pending:
+        return []
+    with tempfile.TemporaryDirectory(prefix="decisions-migrate-") as tmp:
+        copies = (Path(tmp) / "units", Path(tmp) / "relations")
+        for directory, copy in zip(directories, copies):
+            copy.mkdir()
+            for path in checker._iter_record_files(directory, ".json"):
+                (copy / path.name).write_bytes(path.read_bytes())
+        for source, target, text in pending:
+            (Path(tmp) / source.parent.name / target.name).write_text(text, encoding="utf-8")
+        issues = checker.validate_tree(*copies, staged_only=False, git_dirs=directories)
+    if issues:
+        raise SystemExit("the migrated ledger would fail check; nothing was written:\n"
+                         + "\n".join(f"  {issue.format()}" for issue in issues))
+    written: list[Path] = []
+    for source, target, text in pending:
+        handle = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            stream.write(text)
+        written.append(target)
+    for source, _, _ in pending:
+        source.unlink()
+    return written
+
+
+class Unreachable(Exception):
+    """An id `show` could not reach."""
+
+
+def load_ledger(root: Path) -> tuple[dict[str, dict], list[dict]]:
+    """Every `.json` unit by id, and every `.json` relation."""
+    units: dict[str, dict] = {}
+    relations: list[dict] = []
+    for kind, directory in (("unit", root / "units"), ("relation", root / "relations")):
+        for path in checker._iter_record_files(directory, ".json"):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, ValueError) as error:
+                raise Unreachable(f"{path} is not a JSON record: {error}") from error
+            if not isinstance(data, dict):
+                raise Unreachable(f"{path} does not hold one JSON object")
+            if kind == "unit":
+                units[path.stem] = data
+            else:
+                relations.append(data)
+    relations.sort(key=lambda r: str(r.get("id", "")))
+    return units, relations
+
+
+def extent(relation: dict) -> str:
+    """A `supersedes` relation without `extent` predates the field and is
+    read as `partial` (docs/specs/decisions-json.md item 6)."""
+    return relation.get("extent", "partial")
+
+
+def show(root: Path, unit_id: str) -> list[str]:
+    """The lines `show` prints for `unit_id` (docs/specs/decisions-json.md
+    item 8); raises Unreachable for an id it cannot reach."""
+    units, relations = load_ledger(root)
+    if unit_id not in units:
+        raise Unreachable(f"cannot reach {unit_id}: no unit record with this id under {root / 'units'}")
+    superseding: dict[str, list[dict]] = {}
+    for relation in relations:
+        if relation.get("type") == "supersedes":
+            superseding.setdefault(str(relation.get("object")), []).append(relation)
+
+    # Check the walk from object to subject, along every successor, before
+    # printing it: a successor met again on its own path is a cycle.
+    done: set[str] = set()
+
+    def visit(current: str, path: list[str]) -> None:
+        if current in path:
+            raise Unreachable(f"cannot reach {current}'s current answer: cycle of supersedes "
+                              "relations " + " -> ".join([*path[path.index(current):], current]))
+        if current not in units:
+            raise Unreachable(f"cannot reach {current}: it supersedes {path[-1]} and has no "
+                              f"unit record under {root / 'units'}")
+        if current in done:
+            return
+        done.add(current)
+        for relation in superseding.get(current, []):
+            visit(str(relation.get("subject")), [*path, current])
+
+    visit(unit_id, [])
+    # Breadth order reads better than depth order: successors after their
+    # objects, generation by generation.
+    order: list[str] = []
+    frontier = [unit_id]
+    while frontier:
+        following: list[str] = []
+        for current in frontier:
+            if current in order:
+                continue
+            order.append(current)
+            following.extend(str(r.get("subject")) for r in superseding.get(current, []))
+        frontier = following
+
+    def relation_line(relation: dict) -> str:
+        keys = ("id", "subject", "type", "object", "description", "extent")
+        return json.dumps({k: relation[k] for k in keys if k in relation}, ensure_ascii=False)
+
+    def block(current: str) -> list[str]:
+        whole = [r for r in superseding.get(current, []) if extent(r) == "whole"]
+        lines = ([f"superseded: {current} by {r.get('subject')}" for r in whole] if whole
+                 else [json.dumps(units[current], ensure_ascii=False)])
+        lines.extend(relation_line(r) for r in relations
+                     if current in (r.get("subject"), r.get("object")))
+        return lines
+
+    current_answers = [u for u in order if u not in superseding]
+    lines = ["# looked up", *block(unit_id), "# superseded"]
+    for current in order:
+        if current != unit_id and current in superseding:
+            lines.extend(block(current))
+    lines.append("# current answer")
+    if unit_id in current_answers:
+        lines.append(f"same as looked up: {unit_id}")
+    else:
+        for current in current_answers:
+            lines.extend(block(current))
+    return lines
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=sorted(KINDS), help="what to write")
+    parser.add_argument("kind", choices=sorted([*KINDS, "show", "check", "migrate"]),
+                        help="what to write, or show, check or migrate")
+    parser.add_argument("unit_id", nargs="?", default=None, help="show only: the unit to look up")
     parser.add_argument("--observed", default=None,
                         help="failure only: when reality contradicted the premise "
                              "(default: today), which is not the filing time the id carries")
@@ -416,6 +599,24 @@ def main(argv: list[str] | None = None) -> int:
             f"(looked for units/ and relations/ under {', '.join(LEDGER_DIRS)}); "
             "pass --root"
         )
+    if args.kind != "show" and args.unit_id is not None:
+        raise SystemExit(f"{args.kind} takes no unit id")
+    if args.kind == "show":
+        if args.unit_id is None:
+            raise SystemExit("show needs the id of the unit to look up")
+        try:
+            lines = show(root, args.unit_id)
+        except Unreachable as error:
+            print(f"show: {error}", file=sys.stderr)
+            return 1
+        print("\n".join(lines))
+        return 0
+    if args.kind == "check":
+        return checker.main(["--root", str(root)])
+    if args.kind == "migrate":
+        for path in migrate(root):
+            print(path)
+        return 0
     subdir, letter, sibling = KINDS[args.kind]
     directory = Path(os.path.normpath(root / subdir))
     if args.kind == "failure":

@@ -154,19 +154,6 @@ def own_file_issues(repo: Path, entry, head: str, own: list[str]) -> tuple[list[
     return own, issues
 
 
-def json_replaced(repo: Path, head: str, path: str) -> bool:
-    """Whether `path`, a `.md` decision unit, is gone at `head` and held there
-    by the `.json` file of the same id, as `new_decision.py migrate` leaves it;
-    the migrating lane's own check judges the conversion."""
-    pure = Path(path)
-    if pure.suffix != ".md" or pure.parent.name != "units":
-        return False
-    def held(name: str) -> bool:
-        return not subprocess.run(("git", "-C", str(repo), "cat-file", "-e", f"{head}:{name}"),
-                                  capture_output=True).returncode
-    return not held(path) and held(pure.with_suffix(".json").as_posix())
-
-
 def admission_file_issues(repo: Path, entry, contract, head: str) -> tuple[list[str], list[str]]:
     """(files left out of (c) and (f), issues) for a branch lane: the row
     state record and decision unit its admission commit added are the
@@ -177,11 +164,36 @@ def admission_file_issues(repo: Path, entry, contract, head: str) -> tuple[list[
         return [], []
     files = [p for p in _todo_v3().admission_files(repo, admitted) if p != contract.spec]
     issues = []
-    for path in [p for p in files if not json_replaced(repo, head, p)]:
+    for path in files:
+        # A `.md` unit `migrate` turned into its `.json` file is unchanged
+        # (docs/specs/decisions-json.md item 3).
+        if migrated_unit(repo, admitted, head, path):
+            continue
         if _blob(repo, admitted, path) != _blob(repo, head, path):
             issues.append(f"{path}: the admission's file differs at {head[:12]} from what its admission "
                           f"commit {admitted[:12]} wrote")
     return files, issues
+
+
+def migrated_unit(repo: Path, admitted: str, head: str, path: str) -> bool:
+    """Whether `path`, a `.md` decision unit the admission commit added, is
+    held at `head` by the `.json` file of the same id that
+    `new_decision.py migrate` makes of it (docs/specs/decisions-json.md
+    item 3)."""
+    pure = Path(path)
+    if pure.suffix != ".md" or pure.parent.name != "units":
+        return False
+    def read(commit: str, name: str) -> str | None:
+        done = subprocess.run(("git", "-C", str(repo), "show", f"{commit}:{name}"),
+                              capture_output=True)
+        return done.stdout.decode("utf-8") if not done.returncode else None
+    then = read(admitted, path)
+    now = read(head, pure.with_suffix(".json").as_posix())
+    if then is None or now is None or _blob(repo, head, path):
+        return False
+    _records()
+    import new_decision
+    return now == new_decision.markdown_to_json_text(then, pure.stem)
 
 
 def _records():

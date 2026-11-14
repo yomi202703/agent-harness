@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261029-010701",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/investigate-one-role.md as the implementation authority; SHA-256 d7ba12aaf40b1cbfa7f0bee1200dd15fa68681561efe2958aad0598ec8d04164.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-10-29; actor=owner; model=claude-opus-5-5; basis=じゃあchatgptからの指摘を踏まえて作成したspecを採用しましょう; note=One investigator role runs every round, investigates, writes the Spec and asks the owner, so an owner answer that asks for more investigation is followed (f-ah-20261028-222449).; kind=spec"
+}

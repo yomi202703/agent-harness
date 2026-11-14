@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20260726-008",
+  "question": "When a window is re-walked, may a surface whose previous attempt completed be reused, given that the newest window is opened `date_complete` false while its month is still running and re-walked once the month has ended?",
+  "choice": "Only when the period the window covers has not changed. When the prior closed window record's `date_complete` differs from the value the current run was given, no surface may be reused and every surface is acquired again, with the reason printed in the run log. Duplicate sightings from the earlier partial-month walk are expected and are left to the merge panel, which folds two sightings of the same method into one mechanism; no deduplication was added.",
+  "rejected": [
+    "Keep reusing any surface whose last attempt completed ── a window walked on 26 July covering 1 to 26 July, re-walked on 1 August with `--date-complete`, would reuse all three surfaces, never search 27 to 31 July, and close `complete` with `date_complete: true`, so five unsearched days would feed the saturation counter as a fully walked month.",
+    "Void reuse only in the false-to-true direction ── any change of the covered period voids reuse, and special-casing one direction would leave the reverse silently accepted.",
+    "Add deduplication of sightings across the two walks ── the merge panel already exists to fold repeat observations of one method, and a second deduplication layer would decide sameness in code where the design puts that judgment on a unanimous panel."
+  ],
+  "unknown-then": "Whether the duplicate sightings a re-walk produces are in fact folded by the panel in practice, or whether they inflate the mechanism set; whether `date_complete` is the only axis along which a window's covered period can change, or whether a future window definition (a partial month, a re-scoped surface list) introduces another the reuse gate would not see.",
+  "retrigger": "When a stale window is re-walked and the mechanism count rises without new material; when `stale_windows` is wired into a driver that re-walks automatically; when the window unit stops being a whole calendar month.",
+  "provenance": "date=2026-07-26; actor=main loop (Claude) after a whole-branch grok-4.5 review raised it as Critical, then a grok-4.5 implementer; basis=skills/search-methods/scripts/run_window.py main and window.py stale_windows, and commit 725e605; kind=mixed"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261112-144903",
+  "question": "Which outcomes may a lane reconciliation record after a landing, now that REMAINDER and CONSOLIDATE have gone unused?",
+  "choice": "Only DONE and CONTINUE. `scripts/todo_v3.py reconcile` and `harness/farm/integrate.py --outcome` accept no other outcome, and `--target`, `--remainder-spec`, the derived Spec plumbing and the next-step relinking that only those two outcomes needed are removed. Row reasons already recorded as `REMAINDER: Partial landing; remainder ...` or `CONSOLIDATE: Consolidated into ...` stay readable: `replacements()` still follows their recorded survivor for `## Replaces`. Remaining independent work is written as a new Spec and admitted as its own row; duplicate rows are merged with `todo_v3.py merge` or dropped with `drop`.",
+  "rejected": [
+    "Keep both outcomes unused - the owner asked for them to be deleted, and as of 2026-11-12 no row has been dropped by REMAINDER and the last CONSOLIDATE was on 2026-10-21, so the code paths carried weight with no use",
+    "Also stop reading the old reasons - committed row records with those reasons must keep validating, and replacement traversal over them would break"
+  ],
+  "unknown-then": "Whether some future landing will need a controller-made derived Spec again; no current case does.",
+  "retrigger": "A landing whose remaining work cannot be expressed by CONTINUE or by admitting a new owner-adopted Spec, or a duplicate row pair that `merge` and `drop` cannot resolve.",
+  "confirmation": "`python3 scripts/todo_v3.py reconcile --help` lists only `{DONE,CONTINUE}` as outcome choices, and `git grep -n REMAINDER -- scripts/todo_v3.py harness/farm` matches only the historical reason parser in `replacements()`.",
+  "provenance": "date=2026-11-12; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-10 「関係ないけどREMAINDER・CONSOLIDATEも削除したい。todoに残しておいて」, approved for execution 2026-11-12, idea row t-ah-20261110-201800; kind=policy"
+}

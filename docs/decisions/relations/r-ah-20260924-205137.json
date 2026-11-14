@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260924-205137",
+  "subject": "d-ah-20260924-205129",
+  "type": "supersedes",
+  "object": "d-ah-20260829-002",
+  "provenance": "date=2026-09-24; actor=Claude (this session); model=claude-opus-5[1m]; basis=d-ah-20260829-002 set the convergence criterion for grill-plan's audit as \"a freshly started reviewer returns findings [] on its first pass over the current draft\"; measuring 17 loops showed that criterion is nearly unreachable once a plan is large, because one fold anywhere gives every already-silent seat new text, so it is replaced by the plan standing still. Everything else that record settled -- generations over throwaway rounds, the same reviewer kept in dialogue, the sidecar audit trail, diff-scoped re-dispatch -- stands unchanged; kind=skill-revision"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261015-193546",
+  "question": "How does the harness answer the TDF session's report that TODO rows drift silently from the real state of the work (partly landed, blocked, stopped by the owner, waiting on a merge, moved to another ledger), so that a session reports stale rows to the owner as untouched work?",
+  "choice": "Treat it as harness work on its own track, in parallel with other work. A separate worker writes the resolution specification as a design draft from the TDF report and the audit's six drift patterns; the draft is discussed with ChatGPT through chatgpt-app, shown to the owner, and the owner settles it before any implementation row is opened. The TDF session files the failure record in TDF, where the premise broke.",
+  "rejected": [
+    "fix the TDF rows only - the TDF audit already rewrote 9 of 11 rows; the same drift recurs in every repository whose controller does not write back state",
+    "write the specification in this session - the owner asked for a separate agent so the work runs in parallel (「これは並列で処理したいのでtodoに記録して, 解決のspecを別agentに書かせて」)",
+    "file the failure record in agent-harness - governance-failures.md files a record from inside the repository where the premise broke, which is TDF"
+  ],
+  "unknown-then": "Which of the candidate mechanisms (a state field written by herdr exit paths, a staleness check against newer units and branches, a unit-to-row linkage check, a mandatory re-check before answering what is left) can be decided by one command, and whether legacy-shape queues such as TDF's can carry them without adopting v2.",
+  "retrigger": "Another report of a TODO row whose text disagrees with units, lane reports or branches; or the specification is settled and implementation rows are opened.",
+  "confirmation": "`test -f _dev/plan/todo-drift-design.md`",
+  "provenance": "date=2026-10-15; actor=owner; model=claude-opus-5-5; basis=TDF session report and audit (TDF deleg/todoaudit-20261015192629 at 9a252b1), owner 2026-10-15 「OK」 and 「これは並列で処理したいのでtodoに記録して, 解決のspecを別agentに書かせて, /chatgpt-app で議論してshow」; kind=process"
+}

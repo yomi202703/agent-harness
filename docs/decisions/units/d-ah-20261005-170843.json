@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261005-170843",
+  "question": "How large may the agentlog-review report be, and what does it show first?",
+  "choice": "report.md is a summary rendered from agentlog.db with a hard ceiling of 512 KiB (REPORT_MAX_BYTES) that ends in a pointer to the database; it carries a fleet offered-versus-used table, per-session sections only for the top 10 sessions by signal (--report-limit), with the signal categories first and at most 10 rows per category; the full evidence stays in the database and findings.jsonl",
+  "rejected": [
+    "one section per session with every finding, as v1 did - 1.3 MB on the snapshot and 1.5 MB live; v1.1 is 282 KB and 855 lines on the snapshot, under the ceiling without truncation",
+    "no ceiling - corpus growth would bring the bloat straight back"
+  ],
+  "unknown-then": "which part is cut first when a corpus reaches the ceiling; the reviewer noted that the fleet table has no row cap and precedes the session sections, so the session sections would be cut first; the snapshot did not reach the ceiling",
+  "retrigger": "a run reaches the ceiling and the session sections are cut, or the owner finds the top 10 too few or too many",
+  "confirmation": "`grep -n \"REPORT_MAX_BYTES = 512 \\* 1024\" skills/agentlog-review/scripts/review.py`",
+  "provenance": "date=2026-10-05; actor=owner (asked for a structured db), orchestrator (brief), writer w-alr3 (choice), reviewer r-alr3 verdict ok; model=claude-opus-5-5; basis=owner-run live review of agentlog-review v1 and the frozen snapshot claude-projects-20261005, lane agentlog-review-3 commit b921facb merged; kind=design"
+}

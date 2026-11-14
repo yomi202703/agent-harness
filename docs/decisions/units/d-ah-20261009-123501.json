@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261009-123501",
+  "question": "How do the queue's existing open rows get the structured decision and depends_on that queue-wide scheduling needs?",
+  "choice": "Once, by migration: code proposes each open row's decision and prerequisites from the row text, and the owner approves a table of row, decision, prerequisites and the text each came from before anything is written. A dependency the text does not establish is marked unresolved, never guessed. A row whose subject no longer exists (for example t-ah-20261006-121211) is proposed for retirement through a won't-do unit, and retirement needs the owner's explicit approval in that table. Clauses M1 and M2 of _dev/plan/work-packet-design.md.",
+  "rejected": [
+    "the session fills the fields row by row as rows come up - selection would rank rows whose eligibility is unknown",
+    "infer missing dependencies from shared paths - a guessed edge blocks or unblocks work silently"
+  ],
+  "unknown-then": "How many open rows lack a recoverable decision.",
+  "retrigger": "An owner-approved table entry later found wrong; open rows added without decision or depends_on after the migration.",
+  "confirmation": "UNKNOWN - the migration has not run; the migration row's acceptance will name the check against docs/TODO.jsonl.",
+  "provenance": "date=2026-10-09; actor=owner+session; model=claude-opus-5-5; kind=design; basis=_dev/plan/work-packet-design.md section 4, survey at f69f14a7 (few open rows carry a structured decision, none carry depends_on); owner admitted with 「1→OK」"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261111-153313",
+  "question": "Who starts an investigation's bare check?",
+  "choice": "Only the owner, by typing `/barecheck NAME` in the main session; the new skill `skills/barecheck` runs `scripts/investigate.py idle --name NAME`. The investigate agent's brief no longer tells it to run `idle` after answering the owner, and tells it that it never starts a check. `/adopt` still adopts only the Spec the latest bare check read.",
+  "rejected": [
+    "The agent runs `idle` after every answered owner message - the owner's \"日本語で説明して\" started a check, because the trigger did not depend on what the owner meant.",
+    "`/adopt` runs the bare check and adopts on 0 findings - the owner judged it 「それもそれで微妙ですね」."
+  ],
+  "unknown-then": "UNKNOWN",
+  "retrigger": "The owner finds starting each check by hand a burden, or a Spec is adopted without a check the owner meant to run.",
+  "confirmation": "`grep -n \"idle\" scripts/investigate.py` shows no instruction to the agent to run it; `skills/barecheck/SKILL.md` exists and `python3 scripts/check.py` passes.",
+  "provenance": "date=2026-11-11; actor=owner; model=claude-opus-5-5; basis=owner: 「違います。日本語で説明してといったのに勝手に回った理由は何ですか？」, 「クソみたいな設計ですね.」, 「それもそれで微妙ですね。もう面倒なんでskillにしますか. barecheckskill」; kind=process"
+}

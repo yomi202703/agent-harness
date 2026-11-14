@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260730-013",
+  "subject": "d-ah-20260730-026",
+  "type": "supersedes",
+  "object": "d-ah-20260730-020",
+  "provenance": "date=2026-07-30; actor=Claude (LLM) in session d8154567; model=claude-opus-5[1m]; basis=replaces r-ah-20260730-012, whose subject `d-ah-20260730-025` was claimed by a concurrent session's unrelated decision in commit 71a0c8b after 81605f6 had written the arena placement decision there. 026 reverses only the placement clause of 020's choice field; everything else 020 decided stands. The edge is coarser than the change because 020 bundled several decisions into one choice field. r-ah-20260730-012 is left in place unedited because the ledger is append-only, and it is therefore a dead edge asserting that a search-methods spend decision supersedes the arena skill decision; whether to retract it is the owner's call; kind=mixed"
+}

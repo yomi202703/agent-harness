@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261009-144311",
+  "question": "d-ah-20261009-015116 (one admission review) and d-ah-20261009-015126 (a spec holds the owner's decisions only) are prose with confirmation UNKNOWN, and on the same day the session broke the first (f-ah-20261009-144252); should the way specs are written and reviewed be enforced by code?",
+  "choice": "Possibly; queue it. One TODO row asks for a short design, for owner admission, of what can be enforced mechanically about a spec's form and its admission review (for example the number of admission reviews per draft, and the sections a spec may carry), and what stays prose. Nothing is enforced until the owner admits that design.",
+  "rejected": [
+    "leaving both units as prose only - the session broke the one-review rule the day it was written",
+    "enforcing now without a design - which properties a command can decide is not yet known (d-ah-20261001-220350 asks that first)"
+  ],
+  "unknown-then": "Whether a command can tell a decision from a verification detail in a spec (d-ah-20261009-015126 says no command can).",
+  "retrigger": "Another spec receives more than one admission review, or another spec carries verification procedure.",
+  "confirmation": "`grep -c d-ah-20261009-144311 docs/TODO.jsonl`",
+  "provenance": "date=2026-10-09; actor=owner+session; model=claude-opus-5-5; kind=process; basis=f-ah-20261009-144252; owner: 「specを磨きすぎが結構散見されるな.」, 「specの書き方自体を強制した方が良い可能性が出てきたな.これもtodoに残しておこう.」"
+}

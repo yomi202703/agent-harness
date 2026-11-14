@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260910-001",
+  "subject": "d-ah-20260910-002",
+  "type": "supersedes",
+  "object": "d-ah-20260803-005",
+  "provenance": "date=2026-09-10; actor=Claude (planner, main loop) under owner direction; basis=supersession is limited to one sentence of d-ah-20260803-005's confirmation, \"Acceptance conditions 1-17 of the plan map to tasks T2-T9 and are green under those suite counts\": condition 17 is a field run against `x-webdesign-lab/report/index.html`, outside this repository, and its evidence is the Task 9 primary run the same confirmation names, not the suites. The unit's choice, rejected list, unknowns and retriggers stand; kind=ledger-correction"
+}

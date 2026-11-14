@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261020-040111",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/admit-dropped-paths.md as the implementation authority; SHA-256 6ce6b193bdcfec9ce262afdb63d64d70a32815594619722f5e4b63e20ee8718e.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-10-20; actor=owner; model=UNKNOWN; basis=ファイルを書く場所を間違えた→これは違反検知できるよね.; note=admit silently dropped owned paths that were written outside Scope.; kind=spec"
+}

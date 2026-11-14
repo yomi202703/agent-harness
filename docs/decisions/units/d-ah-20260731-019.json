@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20260731-019",
+  "question": "Should x-pulse keep discovering posts by walking fixed keyword domain arms (LLM / Claude Code / MCP / agent skill / Codex / AI agent), or switch acquisition to a curated handle dictionary?",
+  "choice": "Replace keyword arms with dictionary acquire. A grok worker loads handles from `~/research/x-pulse/roster/handles.txt` (or `accept.json`) and searches only `from:<handle>` over the time ladder. Payload carries `mode=dictionary`, `arms=[]`, and `dictionary.{path,handle_count}`. `fetch.py` accepts empty arms and records mode/dictionary on feed.json; `LEGACY_KEYWORD_ARMS` remains only so old fixtures still round-trip. Accept/reject and handle growth live under the roster RUNBOOK, outside pulse `state.json`, which stays `{watermark, posts}` only. Daily optional LaunchAgent `com.ivymee.x-pulse.daily` may run acquire+classify+Discord notify; judgment is not part of that daemon.",
+  "rejected": [
+    "Keep keyword arms as the primary acquire path ── owner ruled they underperform a curated account list for this feed and pull engagement farms.",
+    "Grow the dictionary mid-acquire (snowball inside the pulse run) ── rejected; expand/judge is a separate roster pass so pulse runs stay bounded and reproducible.",
+    "Put accept/reject into pulse `state.json` as preference learning ── rejected; anti-SNS cap stays structural.",
+    "Keyword arm that only proposes handles into the feed body ── rejected for v1; retrigger allows a thin propose-only arm later if dictionary misses high-signal voices for a full week."
+  ],
+  "unknown-then": "Whether hundreds of handles per day will routinely time out or truncate under grok X search; whether a thin keyword discovery arm that only proposes handles into the roster frontier (never into the feed body) is needed; whether floor=50 and JUMP_FACTOR=3 still fit dictionary traffic; whether Discord/OpenClaw daily delivery should absorb full judgment or stay classify-only.",
+  "retrigger": "When dictionary acquire times out or misses high-signal non-dictionary voices for a full week; when floor or JUMP is re-measured on live dictionary feeds; when roster expand/judge is automated enough that mid-run snowball becomes safe; when the daily LaunchAgent is asked to include judgment.",
+  "confirmation": "SKILL.md and `scripts/acquire_prompt.md` describe dictionary-only acquire; `fetch.py` accepts `arms=[]` and stamps `mode`/`dictionary` on feed; skill-local `_dev/decisions.md` already records the cutover; live roster exists under `~/research/x-pulse/roster/`; e2e pulse and Discord digest were run in the same session arc.",
+  "provenance": "date=2026-07-31; actor=owner + rika-chan maintenance session on skills/x-pulse; model=grok-4.5; basis=owner dictionary cutover, multi-seed snowball into accept/reject, SKILL/acquire/fetch edits, skill-local decisions entry 2026-07-31; kind=mixed"
+}

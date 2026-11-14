@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261113-191156",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/check-skill2.md as the implementation authority; SHA-256 e53c4e4a9a060c307234d25a3b22003c50de5df60e605c3a7cca388558cdc252.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-11-13; actor=owner; model=UNKNOWN; basis=/adopt check-skill2; note=check-skill2; kind=spec"
+}

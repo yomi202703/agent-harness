@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261005-130403",
+  "question": "A writer's report landed and the delegating agent read `git diff <base>..<branch>` itself as the last check before the owner merges (d-ah-20261003-091100). That brings hunks and test output into the one context herdr-ops exists to keep clean. How is a writer's change checked without the delegating agent reading it?",
+  "choice": "A second worker, a reader spawned with `--cwd <writer worktree>`, reviews it. `deliver.py --reviewer --base <commit> --branch <branch>` (with `--task-file` and `--report`, never with `--writer`) composes a read-only reviewer brief whose report is `verdict: ok|changes-needed|blocking`, a `checks:` line, a `diffstat:` line and at most 5 `- [blocking|minor] path:line finding` lines, at most 1500 bytes, no hunks and no test output. `review_summary.py --report` validates that shape and emits it as JSON; a malformed report is `review_malformed` and its body is not echoed. The delegating agent reads only that verdict, never the diff or the test output, and reports the branch, the verdict and the diffstat to the owner. Used 2026-10-05: lane herdr-review-1 (commit 7c78a1a4) was reviewed by a hand-composed reviewer brief of this shape, verdict ok, and integrated as 45604db2; lane farm-closebranch-1 was the first review through `deliver.py --reviewer` itself.",
+  "rejected": [
+    "the delegating agent reads the diff (d-ah-20261003-091100) - the owner asked that diffs and test results not be brought into its context",
+    "trusting the writer's own report without a second reader - the writer grades its own work",
+    "an unbounded reviewer report - a long review is the diff again, one hop removed"
+  ],
+  "unknown-then": "How often a reviewer's ok verdict misses a defect a full read would catch; no reviewer has yet been measured against a known-bad change.",
+  "retrigger": "An integrated change that a reviewer passed as ok turning out wrong; a reviewer report refused as `review_malformed` more than once.",
+  "confirmation": "`python3 -m unittest discover -s skills/herdr-ops/scripts/tests -t skills/herdr-ops/scripts -q`; live: spawn a reader in a writer worktree, deliver with --reviewer, and read review_summary.py's verdict",
+  "provenance": "date=2026-10-05; actor=claude-opus-5-5; model=claude-opus-5-5; basis=lane herdr-review-1 commit 7c78a1a4 merged as 45604db2, owner's \"私の手元に差分やテスト結果を持ち込まないというこの仕組みの方針に合わせてほしい.\"; kind=design"
+}

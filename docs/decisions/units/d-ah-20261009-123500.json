@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261009-123500",
+  "question": "Who chooses which queue row runs next, at what grain is work claimed, and how many lanes may run at once, now that agents could otherwise compete for rows?",
+  "choice": "One controller selects and assigns; agents never choose rows, and selection plus reservation is one serialized step. The row is the grain of selection and claim; the decision unit is the traceability bundle. A lane carries one row unless rows cannot be built, accepted or landed separately without breaking main. A row is eligible when open, naming an admitted decision, every depends_on row landed on main, and its owned_paths overlapping no unlanded lane; ranking is priority then id across the whole queue. Limits are configuration moved by evidence: 4 unlanded lanes in total and 2 concurrent acceptance runs to start, measured by landings per day, rework per landing, owner landing and decision latency, and load-caused failures. Follow-ups are proposed by workers and written only by the controller with origin and depends_on, scheduled automatically only when needed for an acceptance condition the owner already approved; duplicates merge and cycles are refused. The queue is written on main only, so grill-run stops writing it on its lane. No automatic reclaim; landing stays the owner's, one lane at a time, re-checked against current main. Clauses S1 to S12 of _dev/plan/work-packet-design.md.",
+  "rejected": [
+    "the decision unit as the scheduling grain - rows of one unit can be independent, and a unit-sized claim holds paths it is not yet touching",
+    "agents claiming rows themselves - the owner's concern was rows fought over; one serialized controller removes the race instead of arbitrating it",
+    "keep the 2-run cap of d-ah-20261007-150225 - it was set while agents could compete for one row; owner decisions are the slow step, so more lanes waiting for them cost little",
+    "a row eligible when its prerequisite finished on a lane - an unlanded prerequisite can still be rejected or reworked"
+  ],
+  "unknown-then": "The lane limit at which rework (rebase and re-test) starts to grow; how often a follow-up is truly needed for an approved condition versus new scope.",
+  "retrigger": "Rework per landing rising as the lane limit rises; a follow-up row the owner later says should have waited for them; two lanes landing in an order that breaks main.",
+  "confirmation": "UNKNOWN - the controller is not built; the controller row's acceptance will name the check, and until then the session applies these rules by hand.",
+  "provenance": "date=2026-10-09; actor=owner+session; model=claude-opus-5-5; kind=design; basis=_dev/plan/work-packet-design.md section 3, owner's questions of 2026-10-09 on row-based running, chained rows and contention, chatgpt-app second opinion (conversation 6ac7e4de), admission review; owner admitted with 「1→OK」"
+}

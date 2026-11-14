@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261019-224528",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/multiple-main-sessions.md as the implementation authority; SHA-256 133f634a7ffacd259cae46aa8fff4842cabeba02c316891166e187a10e3a32f4.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-10-19; actor=owner; model=UNKNOWN; basis=このめもを今度考えるとtodoに残しておいて; note=The owner wants to run several main sessions in agent-harness so knowledge accumulates there, and asked to think about it later.; kind=spec"
+}

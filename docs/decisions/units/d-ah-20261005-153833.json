@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261005-153833",
+  "question": "What does the first version of the owner's agent-log review skill do, and over which logs?",
+  "choice": "skills/agentlog-review v1 reads Claude Code session logs only (main sessions plus nested subagent and workflow files) and writes findings.jsonl and an English report.md per run, fleet-wide and per session, with no LLM calls and no improvement proposals; the Claude parser sits behind a Parser protocol so a Codex adapter can be added without touching the detectors.",
+  "rejected": [
+    "detection plus LLM-written improvement proposals in v1 - the owner chose detection and report first; proposals need the detections to be trusted before anything is built on them",
+    "adopting one of the benchmarked analyzers - the agentlog-bench comparison found each repeats at least one parser mistake (no subagent recursion, no requestId dedup, inventory name taken as use) that the owner's skill must not repeat",
+    "Codex logs in v1 - deferred by the owner; the protocol keeps the door open"
+  ],
+  "unknown-then": "whether the findings are useful to the owner in practice, as opposed to resolvable and parser-correct; no owner reading of a report had happened at decision time",
+  "retrigger": "the owner reads a report and finds it noisy or missing what matters, a Codex adapter is wanted, or Claude Code changes its transcript format",
+  "confirmation": "`python3 -m unittest discover -s skills/agentlog-review/scripts/tests -t skills/agentlog-review/scripts -q`",
+  "provenance": "date=2026-10-05; actor=owner (chose \"検出+報告まで (推奨)\"); model=claude-opus-5-5; basis=_dev/plan/agentlog-review-design.md, lane agentlog-review-1 merged at 1a60107d, ~/Projects/agentlog-bench/_dev/runs/comparison.md; kind=scope"
+}

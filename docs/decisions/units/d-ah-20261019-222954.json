@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261019-222954",
+  "question": "Are rows t-ah-20261015-213020 (apply the script-owned rule to every non-grill skill) and t-ah-20261017-022732 (new_todo.py add refuses a partial quotation) still wanted?",
+  "choice": "Both are dropped. 213020 on the owner's word; its skill list named the removed grok-ops and its inventory-then-rows phasing is the row shape d-ah-20261016-135447 retired. 022732 by the session: new_todo.py now refuses every write to the v3 queue, rows are added by todo_v3.py, and both test files its acceptance names are gone. Until a command can drop a single row, both stay open in docs/TODO.jsonl with this unit as the record.",
+  "rejected": [
+    "rebuild 213020 as one spec over the eight current skills - the owner: 「やめる.」",
+    "correct 022732 to target todo_v3.py - todo_v3 rows carry no quotation, so the rule has no object"
+  ],
+  "unknown-then": "none",
+  "retrigger": "The owner asks again for skills' checkable prose rules to move into code.",
+  "confirmation": "UNKNOWN - no command drops a single v3 row today, so the queue still shows both rows open until one exists.",
+  "provenance": "date=2026-10-19; actor=owner+session; model=claude-opus-5-5; basis=owner 2026-10-19 「やめる.」 for 213020; session for 022732 (scripts/new_todo.py:165-166 refuses v3 writes; tests/test_new_todo.py and tests/test_check_todo.py absent); kind=scope"
+}

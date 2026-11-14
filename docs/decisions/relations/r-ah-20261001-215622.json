@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20261001-215622",
+  "subject": "d-ah-20261001-215527",
+  "type": "enabled-by",
+  "object": "d-ah-20261001-210308",
+  "provenance": "date=2026-10-01; actor=ivymee; model=claude-opus-5[1m]; kind=decision; note=the masked exit status was harmless while no one ran the needles; that ruling put scripts/run_todo_done.py on the route, which is what turned a loose grammar into a row that reads satisfied while failing"
+}

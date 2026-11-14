@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261005-160837",
+  "question": "How should herdr-ops keep two ledgers in one run directory from sharing wait_any's run-scoped state, which surfaced as an unexplained \"wait state version/run identity mismatch\"?",
+  "choice": "one run identity per run directory, recorded in run-owner.json; spawn.py refuses a ledger whose run identity conflicts with the directory's before it creates a tab or worktree, and spawn, wait_any and deliver report run_identity_mismatch at exit 2 as a usage refusal; a directory already holding a legacy ledger is adopted from that ledger; the reviewer recipe puts its ledger in its own directory ($RUN/reviewer/ledger.json). Several workers may still share one ledger.",
+  "rejected": [
+    "one wait state per ledger file inside a shared directory - the events, journal and lock files are directory-scoped, and renaming all of them per ledger changes every existing run's layout for a case the recipe can avoid",
+    "keeping the generic error and documenting the rule only in prose - the failure was hit by following a mistaken recipe, and only a refusal at spawn time stops it before a worker exists"
+  ],
+  "unknown-then": "whether real runs hold non-ledger files that quote ledger JSON in their first 4096 bytes; the review of round 2 found such a file is still fully parsed and its parse error refuses spawn, and no run was surveyed for one",
+  "retrigger": "spawn refuses a run directory because of a report or brief rather than a ledger, or a legacy ledger whose identity keys lie past the first 4096 bytes is not adopted",
+  "confirmation": "`grep -n \"run_identity_mismatch\" skills/herdr-ops/scripts/spawn.py skills/herdr-ops/scripts/wait_any.py skills/herdr-ops/scripts/deliver.py`",
+  "provenance": "date=2026-10-05; actor=orchestrator (brief), writer w-wa2 and w-wa2b (choice), reviewer verdict ok; model=claude-opus-5-5; basis=f-ah-20261005-153841, f-ah-20261005-153842, lane herdr-waitany-2 merged as 57456173; kind=design"
+}

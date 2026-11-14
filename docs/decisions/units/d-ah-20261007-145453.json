@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261007-145453",
+  "question": "After a --show, a caller reads back what ChatGPT wrote in the viewer with `ask.py read` and no conversation id. The owner talks to ChatGPT in parallel, so the viewer may hold, or the read may take in, turns from conversations the caller never asked about (2026-10-07: `read --all` returned 8 turns where the shown conversation 6ac5dc3a held 4, the other 4 from an unrelated conversation). Which conversation does a read-back cover?",
+  "choice": "A read-back covers only the conversation the caller showed, identified by its conversation id. `read` with no id either refuses or defaults to the last id this caller showed; it never reads whatever the viewer happens to hold. reference/owner-view.md tells callers to read by id. Work goes on a TODO row.",
+  "rejected": [
+    "keep `read` with no id reading the viewer as it is - it mixes in conversations the owner runs in parallel, which the owner named as the point to improve",
+    "leave it to callers' discipline without a code change - this session's caller followed the reference as written and still read the wrong turns"
+  ],
+  "unknown-then": "Why the no-id read returned turns from another conversation (the owner switched the viewer, or the viewer's page held both); whether one caller id per session is enough when two sessions show conversations at once.",
+  "retrigger": "A read-back contains a turn that is not in the shown conversation; two sessions show conversations in the one viewer at once.",
+  "confirmation": "`python3 -m pytest -q skills/chatgpt-app/scripts/tests -k read_scoped_to_shown`",
+  "provenance": "date=2026-10-07; actor=owner+session; model=claude-opus-5-5; kind=tooling; basis=owner in session projects-de: 「普通にchatgptと並列して会話することよくあるからそれが別に入ってくる（求めていない会話ID）の話が入ってくるの改善ポイントですね」; `ask.py read --all` 8 turns vs `ask.py read --all 6ac5dc3a-5058-83e8-a420-8b9359a43995` 4 turns"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261005-104528",
+  "question": "The owner said 「これを完全にスクリプトに落とそうと思っている」 about rika-chan. What does the first scripted form own, and where does judgment enter?",
+  "choice": "Phase A of `_dev/plan/rika-chan-script-design.md`. `skills/rika-chan/scripts/rika.py` is a stdlib state machine with start, next, submit and report. It owns the order, the gates (no C0 without a blind-sweep verdict bound to the init snapshot, a bootstrap, or a skip), the C0 and close commits with Rika-Run and Rika-Phase trailers, a verification baseline at C0, verify after any delete or rename, run state outside every repo, and the DONE block. Judgment enters only through typed ports (concurrency, blind_sweep, the 3a/3b/3c cleanup passes, skill_shape, disposition), filled by the in-session agent now and by LLM functions in later phases. SKILL.md shrinks to driving the loop. parallel_probe exit 2 now blocks the run.",
+  "rejected": [
+    "Port the skill to Python with free-running agent calls - the agent would still own the workflow, which is what the owner wants gone",
+    "Start with LLM-backed judgment ports - no orchestrator invariant would exist to measure them against, and ChatGPT's review placed zero new judgment in the first milestone",
+    "Rewrite blind_sweep, leak_scan and parallel_probe inside the orchestrator - they are already scripts, and a second copy would drift"
+  ],
+  "unknown-then": "Whether `claude -p` lanes under read-only tool limits reach the quality of Claude Code subagent lanes; whether the eager C0 baseline is too slow on large suites (this repo's suite takes about 300s).",
+  "retrigger": "When a port moves to an LLM function (Phase C), or when the baseline cost makes owners skip runs.",
+  "confirmation": "`python3 -m pytest -q skills/rika-chan/scripts/tests`",
+  "provenance": "date=2026-10-05; actor=owner+claude; model=claude-opus-5-5; basis=owner 「OK」 to the Phase A proposal after a ChatGPT design consultation in session 2026-10-05; kind=architecture"
+}

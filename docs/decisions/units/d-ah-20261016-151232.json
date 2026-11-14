@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261016-151232",
+  "question": "Does exec-guard's farm-bare-merge rule keep refusing every command text containing a merge or rebase, on the owner's word 2026-10-16 「狭めるか.」?",
+  "choice": "The rule is narrowed. It refuses a merge or rebase only when it runs as a command (start of the command or after a separator, outside quotes and heredoc bodies) and its target directory (the hook's cwd, a preceding cd, or git -C) is a main checkout on main or master; a directory that cannot be read is refused. Taking main into a lane branch in a linked worktree, and the phrase inside text handed to a worker, pass. The other n=6 concealed-execution rules are unchanged. On 2026-10-16 the old rule refused an answer text to n=2 waiting workers.",
+  "rejected": [
+    "removing the rule - the owner chose narrowing; landing stays the owner's act and the rule is its one mechanical layer for Claude Bash calls"
+  ],
+  "unknown-then": "Whether the hook payload's own cwd should replace the hook process cwd as the base directory; that edit was refused by the auto-mode classifier and is not made.",
+  "retrigger": "The rule refuses a command that does not land on main, or a landing on main passes it.",
+  "confirmation": "`python3 -m pytest -q tests/test_exec_guard_farm.py`",
+  "provenance": "date=2026-10-16; actor=owner; model=claude-opus-5-5; basis=owner 2026-10-16 「狭めるか.」; kind=scope"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261105-124016",
+  "question": "Should one command carry out the owner's landing of a lane (record the LANDING answer and run integrate.sh with --owner-approved/--owner-input once the controller's receipts exist), instead of the session handing the owner a hand-composed sequence?",
+  "choice": "Yes. One command carries out the owner's landing of a lane; the session no longer composes the landing sequence by hand. Failures f-ah-20261026-033534, f-ah-20261026-125736, f-ah-20261026-044342 and f-ah-20261026-200529 motivated this.",
+  "rejected": [
+    "Keep the hand-composed two-command sequence - the session composed it wrongly in the four failures."
+  ],
+  "unknown-then": "How the command fits the PR landing of inv-pr-landing6 and whether the owner types it or answers in words that a tool turns into it.",
+  "retrigger": "Landing a lane again needs more than the one command, or the PR landing flow changes how landing is approved.",
+  "confirmation": "UNKNOWN: not implemented yet; the change to the controller, todo_v3 and integrate files waits until the open lanes owning them land.",
+  "provenance": "date=2026-11-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-05 「4はい」 answering whether one command should carry out landing; kind=policy"
+}

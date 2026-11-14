@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20260919-003",
+  "question": "`docs/TODO.md` carried a Deferred line asking to move `~/Projects/MSprimary`'s `.leak-denylist` and `.leak-denyexempt` into that repository's git common dir (d-ah-20260730-039). The files are still at that repository's root, so the work is undone. Does a line whose every action happens in another repository belong in this repository's queue?",
+  "choice": "No; the line leaves the queue and the assignment stays where it was made. d-ah-20260730-039 already records the mechanism (the common dir is the canonical location), the reason (the files are that client's plaintext PII in the owner's repository) and the actor (the owner moves them). The governance reference's \"what is not TODO\" keeps other-repo work off this file: nothing here can start it, and a Deferred trigger that names the owner acting elsewhere is a pointer, not a queue item. The undone state is readable from the files themselves (`ls ~/Projects/MSprimary/.leak-denylist ~/Projects/MSprimary/.leak-denyexempt` lists both at the root).",
+  "rejected": [
+    "Keep the line as a reminder until the owner moves the files ── a reminder with no startable work is the shape the governance reference names as not TODO, and the reminder already exists in d-ah-20260730-039.",
+    "Move the line to MSprimary's own queue from here ── this session does not write into that repository on a TODO trim; whether MSprimary keeps a queue is that repository's business."
+  ],
+  "unknown-then": "Whether MSprimary has a TODO of its own that should carry the move; whether leak-check's denylist lookup already reads the common dir on that repository (d-ah-20260730-039 says it does, and this session did not re-run it).",
+  "retrigger": "When leak-check on MSprimary reports the root-level files as a finding; when the owner opens MSprimary's history question (d-ah-20260806-011's `docs/TODO.md` line on the application number), since both touch that repository's plaintext.",
+  "confirmation": "`docs/TODO.md` carries no line naming `MSprimary`'s `.leak-denylist`; d-ah-20260730-039 is unedited (`git log --format=%h -1 -- docs/decisions/units/d-ah-20260730-039.md` predates this unit).",
+  "provenance": "date=2026-09-19; actor=Claude Fable 5.1 (this session), on the owner's instruction to trim the TODO queue (「削れるもの削っていってほしい」); model=claude-fable-5-1; basis=d-ah-20260730-039, `ls` of the two files on 2026-09-19, `harness/global/reference/doc-governance-detail.md` \"what is not TODO\"; kind=llm"
+}

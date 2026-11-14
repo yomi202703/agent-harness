@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261001-000858",
+  "question": "How should the always-loaded checker resolve pre-unit prose pointers without accepting bare dates?",
+  "choice": "Keep unit-id resolution unchanged and accept 続 followed by decimal digits or the literal decisions token followed by an ISO date only against a frozen ledger explicitly named in the decisions root README. Expose full bullets and stable rule names through --json while retaining existing human diagnostics. A missing named ledger is an evaluation error; ambiguous roots use the existing LEDGER_DIRS order with a diagnostic and an explicit override remains authoritative.",
+  "rejected": [
+    "Requiring unit ids for all historical bullets; the MSprimary freeze pointer explicitly preserves prose-entry pointers.",
+    "Accepting bare dates or legacy tokens without checking the frozen ledger; dated prose alone does not establish a decision pointer.",
+    "Migrating frozen prose into units; this phase only extends pointer resolution and leaves historical records untouched."
+  ],
+  "unknown-then": "Which additional README freeze-pointer layouts other repositories will require beyond concrete Markdown paths in a frozen-prose section.",
+  "retrigger": "A repository names its frozen ledger with a README layout the resolver cannot evaluate, or a valid legacy pointer is reported as missing.",
+  "confirmation": "Synthetic tempfile fixtures exercise each accepted form, missing legacy targets, bare dates, missing ledger exit status, full JSON bullets, and ordered root selection. The live owner-rulings validation checks non-vacuous no-pointer results without pinning a count.",
+  "provenance": "date=2026-10-01; actor=Codex under owner direction; basis=Phase 1 instruction and read-only MSprimary/report/decisions/README.md freeze-pointer authority; model=GPT-6"
+}

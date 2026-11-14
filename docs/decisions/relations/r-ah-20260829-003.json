@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260829-003",
+  "subject": "d-ah-20260829-002",
+  "type": "supersedes",
+  "object": "d-ah-20260829-001",
+  "provenance": "date=2026-08-29; actor=main loop (Claude); basis=supersession is scoped to the plan-stage convergence rule only: d-ah-20260829-001 fixed grill-plan's audit as one fresh seat per round with N=2 consecutive clean rounds, and left \"is N=2 right\" as its unknown-then; d-ah-20260829-002 answers that unknown by replacing rounds with reviewer generations closed by a single fresh reviewer's first-pass findings []. Everything else in d-ah-20260829-001 (the two tracks, the ledger mechanism, owner-only frame closure) stands; kind=design"
+}

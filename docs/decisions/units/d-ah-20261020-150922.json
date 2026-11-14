@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261020-150922",
+  "question": "When a chatgpt-app send or reply finds the composer of a managed instance already holding text it did not type, what does it do with that text?",
+  "choice": "It saves the held text whole to a private file beside the attempt record, records the path, character count and sha256 in the attempt, and only then replaces the composer's content with the prompt; the exact stored-prompt check and the document guard still run before the single click. If the text cannot be read or saved, nothing is replaced and the command refuses as before. Replaces the sentence in skills/chatgpt-app/SKILL.md \"Agents never erase text that they have not proven belongs to their attempt\" for this case; take-back of an attempt's own partial text is unchanged. Spec docs/specs/chatgpt-app-replace-held-draft.md.",
+  "rejected": [
+    "keep refusing (the current rule) - on 2026-10-20 a reply to an issued conversation (invocation b7921636e82ab4f30c661213b8f2deff) stopped with nothing sent and could not proceed without someone clearing the composer by hand",
+    "replace without saving - the held text may be a draft someone wrote, and replacing it unsaved loses it for good",
+    "start a new conversation instead - loses the conversation the reply was meant to continue"
+  ],
+  "unknown-then": "Where the held text came from (an earlier agent attempt, a draft synced from the owner's own app, or app draft persistence across restarts); whether the composer takes select-all-and-replace reliably.",
+  "retrigger": "A saved held draft turns out to be the owner's own writing; a replacement leaves a remnant of the held text in a sent prompt.",
+  "confirmation": "`python3 scripts/todo_v3.py acceptance --row ROW` for the row admitted with docs/specs/chatgpt-app-replace-held-draft.md",
+  "provenance": "date=2026-10-20; actor=owner+session; model=claude-opus-5-5; kind=tool-contract; basis=owner 2026-10-20 「削除するor範囲選択してその上にペーストする仕組みを作って」 after the exit-8 refusal of invocation b7921636e82ab4f30c661213b8f2deff in TDF session 83a5c094"
+}

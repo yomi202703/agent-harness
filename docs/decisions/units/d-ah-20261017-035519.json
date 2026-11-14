@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261017-035519",
+  "question": "chatgpt-app was reviewed for redundancy by ChatGPT through chatgpt-app, and its reply became one lane's spec (d-ah-20261017-032150). The owner asks the same for herdr-ops. Lane todo-v3-3 is rewriting skills/herdr-ops/scripts/** now. When and how?",
+  "choice": "After lane todo-v3-3 lands, a read-only worker inventories skills/herdr-ops/** on main; the session writes a self-contained spec prompt from it (d-ah-20261016-114850) asking ChatGPT, through chatgpt-app, for the redundancy of herdr-ops's code, documents and tests and how to remove it, with no permanent test added; the prompt and the verbatim reply are kept under _dev/plan/, and the reply is carried out as one lane on skills/herdr-ops/** through the herdr-ops round loop.",
+  "rejected": [
+    "inventorying now - todo-v3-3 changes herdr-ops dispatch, so the facts would be stale before the reply arrives"
+  ],
+  "unknown-then": "How much of herdr-ops the v3 hookups leave redundant with the v2 paths they keep.",
+  "retrigger": "todo-v3-3 does not land, or another lane takes skills/herdr-ops/** first.",
+  "confirmation": "`ls _dev/plan/herdr-ops-redesign-spec.md`",
+  "provenance": "date=2026-10-17; actor=owner; model=claude-opus-5-5; basis=owner 2026-10-17 「herdropsのchatgptによる冗長性チェックもほしいね.」; kind=scope"
+}

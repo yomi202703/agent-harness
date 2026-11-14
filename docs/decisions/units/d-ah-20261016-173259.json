@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261016-173259",
+  "question": "grok-ops runs grok as a worker through its own client, and scripts/skill_policy.py installs skills into ~/.grok as one of its native clients. Its only skill dependent was grill-run, retired by d-ah-20261016-171129. Is grok kept?",
+  "choice": "No. skills/grok-ops is deleted with its install links and registry entry, and grok is removed as a client from scripts/skill_policy.py, scripts/check_skill_policy.py and their tests; other live mentions of grok as a running worker are removed. Append-only records (decision units, relations, failures, done rows), closed lane contracts and historical comments keep their text.",
+  "rejected": [
+    "keeping grok-ops idle - nothing calls it once grill-run is gone, and its client and manual still have to be kept current"
+  ],
+  "unknown-then": "Whether a third model family is wanted later as a worker; it would come back as its own row.",
+  "retrigger": "The owner asks for grok, or another vendor's CLI, as a worker.",
+  "confirmation": "`test ! -e skills/grok-ops`",
+  "provenance": "date=2026-10-16; actor=owner; model=claude-opus-5-5; basis=owner 2026-10-16 「grokopsは完全排除してOK」; kind=scope"
+}

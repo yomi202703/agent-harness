@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261109-132456",
+  "question": "Should exec-guard keep its farm-bare-merge rule, which refuses a Claude Bash `git merge` or `git rebase` whose directory is a main checkout on main or master?",
+  "choice": "No. The rule and its helpers are removed from `harness/hooks/exec_guard.py`; the hook keeps only its concealed-execution rules. Bare integration into local main stays refused by the git reference-transaction hook (`scripts/repo_policy.py` with `harness/farm/hookcheck.py`), which every executor meets. Landing on main stays the owner's act (d-ah-20261108-070047).",
+  "rejected": [
+    "keep the rule - on 2026-11-09 it refused a read-only `git -c merge.renames=false merge-tree` (f-ah-20261109-131904) and a merge into a non-main sync branch because the command began with `cd` into the main checkout (f-ah-20261109-132201), and the git hook already refuses the act it targets"
+  ],
+  "unknown-then": "Whether a session now merges into local main and only the git hook stops it.",
+  "retrigger": "A merge into local main lands without integrate.sh.",
+  "confirmation": "`grep -c farm harness/hooks/exec_guard.py` prints 0",
+  "provenance": "date=2026-11-09; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-09 「この保護機能消すか.」 after the session explained exec-guard's farm-bare-merge refusals; kind=policy"
+}

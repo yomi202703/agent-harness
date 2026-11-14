@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261001-215356",
+  "question": "A reference document is pointed at from the always-loaded layer. Which form of path does the pointer use — repository-relative, which `skills/rika-chan/reference/runtime.md` asked for so one string would work on both generated surfaces, or home-relative?",
+  "choice": "Home-relative, `~/harness/agent-harness/harness/global/reference/<file>`, and `scripts/check_doc_pointers.py` refuses a relative one. The surface argument is real but answers a different question: the two surfaces differ in which file the pointer sits in, not in what the reader's working directory is, and a global instruction file is read with whatever directory the session happens to have. Measured 2026-10-01, the single pointer that existed resolved from neither of the two directories a session was actually in. The five live pointers in `skills/rika-chan/reference/` were corrected the same way, because rika-chan runs inside other repositories by design and every one of them resolved to nothing there.",
+  "rejected": [
+    "Keeping the repository-relative form and having each reader resolve it against the harness root — nothing tells a reader in another repository where that root is, and the form gives no sign that it needs resolving.",
+    "A bare file name with \"beside this file\" — the two generated surfaces put the pointer in different directories, which is the reason the repository-relative form was chosen in the first place.",
+    "Having the renderer rewrite pointers per surface — a generated file that differs from its source in the one place a reader has to follow is harder to check than one absolute path, and `scripts/render_harness.py` embeds the source verbatim on purpose."
+  ],
+  "unknown-then": "Whether an absolute path in an always-loaded file survives the machine changing. It does not, and nothing here protects against that: the form is checked for resolving on this machine, by `scripts/check_doc_pointers.py` running in the route.",
+  "retrigger": "When the harness repository moves, when a second machine reads these files, or when a pointer has to work for a reader who cannot see the harness tree at all.",
+  "confirmation": "`python3 scripts/check_doc_pointers.py` prints DOC-POINTERS-OK, and `grep -c 'harness/global/reference/' skills/rika-chan/reference/runtime.md` counts only the corrected form.",
+  "provenance": "date=2026-10-01; actor=ivymee; model=claude-opus-5[1m]; basis=measured on 2026-10-01 by testing the pointer from two working directories, n=2 directories, both failing; the convention it reverses was stated in skills/rika-chan/reference/runtime.md and in no decision record; kind=mechanism"
+}

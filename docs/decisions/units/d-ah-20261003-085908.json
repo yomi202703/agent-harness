@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261003-085908",
+  "question": "The farm (contracts, lanes.jsonl, open_lane.py, integrate.py) exists only in agent-harness. Is delegation with worktrees limited to this repository at first, or usable in any repository from the start?",
+  "choice": "Any git repository from the start. Where the repository holds harness/farm, a writing worker gets a farm lane through open_lane.py; elsewhere it gets a plain git worktree on a new branch cut from HEAD. A writing worker in a directory that is not inside a git work tree is refused. With no automatic merge, the farm's integrate gate is not needed for a repository to be usable.",
+  "rejected": [
+    "agent-harness only at first - proposed by the model so that auto-merge could rest on integrate.py; the owner wants it usable everywhere, and dropping automatic merge removed the reason",
+    "porting the farm into every repository - contracts and hooks in every repository is far heavier than a worktree"
+  ],
+  "unknown-then": "How a plain worktree gets the gitignored files a repository needs to run (data/, .env, a venv or node_modules), and what the worker sees when the main tree has uncommitted changes that HEAD does not hold.",
+  "retrigger": "When a worker fails in a worktree because a gitignored file or dependency was missing, or when a second repository grows its own farm.",
+  "confirmation": "UNKNOWN - the worktree path is not implemented; the check is the test that lands with it and shows a plain worktree cut in a repository without harness/farm.",
+  "provenance": "date=2026-10-03; actor=ivymee; model=claude-opus-5-5; basis=owner ruling in session 2026-10-03; kind=design"
+}

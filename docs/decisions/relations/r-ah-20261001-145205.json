@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20261001-145205",
+  "subject": "d-ah-20261001-145036",
+  "type": "supersedes",
+  "object": "d-ah-20261001-141212",
+  "provenance": "date=2026-10-01; actor=Claude Code session 9aa0c022 [exsource-jev]; model=claude-opus-5[1m]; basis=141212 named dist/core/find.js:8 and dist/core/rerank.js:12 as the only sites reading MAX_CANDIDATES and gave the synthetic probe as 300 options at 17504, 46 past the limit; 145036 re-measured four reading sites, the third being dist/commands/find.js:36 where the CLI raises on it, and separated the probe into claim_span 300 at 17504 and shipped_span 301 at 17475, 45 and 46 past -- the enumeration and the single figure are replaced, while 141212's ruling that the ceiling is Choice's 255, that nothing in the ask path enforces it, and that chinese-juejin keeps 175 and 176 against the committed transcripts all stand; kind=llm"
+}

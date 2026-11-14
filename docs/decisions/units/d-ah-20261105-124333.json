@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261105-124333",
+  "question": "Should the sessions' Bash tool run bash instead of zsh, or do sessions keep writing zsh-safe commands?",
+  "choice": "Switch to bash. Claude Code reads CLAUDE_CODE_SHELL for the shell its Bash tool runs (checked in the installed binary 2.1.318 on 2026-11-05); it is set to a newer bash (/opt/homebrew/bin/bash, 5.3; /bin/bash is 3.2) through the env of the rendered settings, with the path coming from the machine overlay. Failures f-ah-20261024-193839 and f-ah-20261031-150625 motivated this.",
+  "rejected": [
+    "Keep zsh and write zsh-safe commands - sessions kept writing bash idioms that zsh runs differently."
+  ],
+  "unknown-then": "Whether hooks or tools in the tree rely on zsh behaviour in the Bash tool, and how other machines without Homebrew bash are handled.",
+  "retrigger": "A session's Bash tool runs zsh again, or a command breaks because it now runs under bash.",
+  "confirmation": "UNKNOWN: not applied yet; the settings and machine overlay change lands through the owner's landing, then the owner reinstalls and restarts Claude Code.",
+  "provenance": "date=2026-11-05; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-05 「9切り替える」; kind=policy"
+}

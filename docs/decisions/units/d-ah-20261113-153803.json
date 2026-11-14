@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261113-153803",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/publication-accept.md as the implementation authority; SHA-256 908621ce97c5dc05656b8d448daa64d954e22cd2e561f9088d9e7fcb112b339b.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-11-13; actor=owner; model=UNKNOWN; basis=/adopt publication-accept yolo; note=Phase 0 confirmation of a repository whose history the remote already holds; kind=spec"
+}

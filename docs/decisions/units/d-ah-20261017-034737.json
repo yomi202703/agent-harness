@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261017-034737",
+  "question": "A lane's contract names the paths its workers may change. The session writes that contract by hand, and on 2026-10-16 it left skills/herdr-ops/** and harness/farm/** out of lane todo-v3-2's contract although docs/specs/todo-v3.md needed them, so the lane could not reach section 12 steps 3-9 and its reviews repeated the same item from round 8 to round 12. Who sets a lane's paths?",
+  "choice": "The row does, and a script holds it. open_lane.py refuses a contract whose owned_paths differ from the owned paths of the row it carries (in v3, the row's Spec), and a contract must name that row. When those paths collide with an open lane, the row waits; the session does not narrow it to start sooner. In v3 the contract comes from scripts/todo_v3.py's generator and open_lane.py accepts only that; it is built after lane todo-v3-3 lands, since that lane owns harness/farm/** and scripts/todo_v3.py.",
+  "rejected": [
+    "letting the session narrow a contract with a recorded reason - the reason would be the session's own words (d-ah-20261017-022706), and the 2026-10-16 narrowing had a reason",
+    "widening an open lane's contract when it turns out too narrow - an anchored contract cannot change after opening"
+  ],
+  "unknown-then": "Whether some rows name paths so wide that they collide with every other lane and stall the queue.",
+  "retrigger": "A row waits for days on a collision, or a lane needs a path its row does not name.",
+  "confirmation": "`grep -n \"owned_paths\" harness/farm/open_lane.py`",
+  "provenance": "date=2026-10-17; actor=owner; model=claude-opus-5-5; basis=owner 2026-10-17 「なんであなたがレーンを狭めているの？」 then 「OK.それもスクリプトで強制して」; kind=scope"
+}
