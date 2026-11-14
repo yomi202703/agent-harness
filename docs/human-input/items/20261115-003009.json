@@ -1,0 +1,19 @@
+{
+  "id": "a6c5024c9a5beb0ef7dd",
+  "type": "ESCALATION",
+  "recipient": "owner",
+  "rows": [
+    "t-ah-20261112-183545"
+  ],
+  "lane": "183545-1",
+  "decision": "needs-decision: [key=spec-deletion-split] lane 183545-1 の scripts/records.py carry はレコード PR のたびに「done/dropped の行の Spec を全部」git rm し、harness/farm/integrate.py record_commit は終わった行の Spec を消します。Scope はこれを求めていますが、「a. Spec を消す部分を、別の lane に分ける」(t-ah-20261114-043504) を選んだ後もこのままだと、この lane が land した後の最初のレコード PR で、9c072cfcd で戻した約150件の Spec が消えます。どうしますか? 1 (おすすめ) carry と record_commit の Spec 削除もこの lane から外して分けた lane に回し、global CLAUDE.md の docs/specs の行も「live rows のみ」と書かない形に直す。理由は Execution notes に書きます(Scope 本文は変えません)。 2 このまま残し、Spec は次のレコード PR で消えてよい。 3 その他(指示してください)。",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/183545-1/round-4.json"
+  },
+  "created_at": "2026-11-15T00:30:09.935414+09:00",
+  "origin_writer": true,
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude"
+}

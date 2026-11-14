@@ -1,0 +1,19 @@
+{
+  "id": "fe65076c77be4a5bba0f",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261112-183545"
+  ],
+  "lane": "183545-1",
+  "decision": "docs/specs/t-ah-20261013-124717.md: cannot read spec: [Errno 2] No such file or directory: '~/harness/investigate-code-audit/docs/specs/t-ah-20261013-124717.md'",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": "terminal",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/183545-1/round-1.json"
+  },
+  "created_at": "2026-11-14T04:04:09.936433+09:00",
+  "origin_writer": true,
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude"
+}
