@@ -29,7 +29,7 @@ eight of the nine rows named a target inside one of them: three ids in
 `design/anti-patterns.md`, two in `design/slop-test.md`, one in the skill's
 `references/copy.md`, and two file-level rows against `design/anti-patterns.md`. Those targets no longer exist in
 this repository, so the obligation they carried does not attach to anything here.
-The row above is the one that survives, and it is why this file moved to the root
+The Impeccable row above is the one that survives, and it is why this file moved to the root
 rather than being deleted with the skill: the attribution follows the material,
 not the package it used to live in.
 
