@@ -184,7 +184,7 @@ This Spec moves that work into a script. The main session and the owner remain o
 ### Settled with the owner
 
 - No follow-up row after a landing: under today's `round.py` a landing request exists only after exit 0, which has no open item, so d-ah-20261019-031527's follow-up never fires (owner word 「remove it」).
-- Exit-12 questions other than `outside-owned` keys go to the owner (owner word 「私が質問を受け入れる」).
+- Exit-12 questions other than `outside-owned` keys went to the owner (owner word 「私が質問を受け入れる」); docs/specs/discard-words.md item 9 replaces this, and every question now goes to the main session (item 9 above).
 - New escalations and landing requests reach the open session through a background `controller.py wait` (owner word 「OKm」).
 - No special handling for abandoned lanes: the owner does not abandon lanes. An interruption comes from a lost network or sleep, which a round reports as `died` and the driver retries (owner word 「私がlaneを止めることは絶対にないと思っていい」).
 - No end-to-end acceptance fixture: the controller goes into use at once, and the main session starts it on real rows (owner word 「別にいらなくね？だってすぐ実践導入するもの。それを君が使って起動すればいい。」).
