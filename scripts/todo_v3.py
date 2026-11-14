@@ -1608,8 +1608,8 @@ def record_checkout(root: Path):
     """The checkout an idea row or a merge is committed and landed from.
 
     In a repository configured by `.agent-harness.json` whose checkout `root`
-    has main or a detached HEAD, a new branch of its own is made from that
-    HEAD in a worktree of its own, so the row is committed there and landed
+    has main or a detached HEAD, a worktree of its own at that HEAD, where
+    `land_row` puts the committed row on a new branch of its own and lands it
     as from a session branch while `root`'s HEAD stays where it was
     (docs/specs/discard-words.md item 1). Anywhere else, `root` itself."""
     import repo_policy
@@ -1619,14 +1619,25 @@ def record_checkout(root: Path):
         yield root
         return
     head = git(root, "rev-parse", "HEAD").stdout.decode().strip()
-    name = f"records/idea-{datetime.now():%Y%m%d-%H%M%S}-{os.getpid()}"
     with tempfile.TemporaryDirectory(prefix="records-") as temporary:
         tree = Path(temporary) / "tree"
-        git(root, "worktree", "add", "--quiet", "-b", name, str(tree), head)
+        git(root, "worktree", "add", "--quiet", "--detach", str(tree), head)
         try:
             yield tree
         finally:
             git(root, "worktree", "remove", "--force", str(tree))
+
+
+def land_row(root: Path, tree: Path) -> dict:
+    """Land the row an `idea` or `merge` committed in `tree`, the checkout
+    `record_checkout(root)` gave. In a worktree of its own, the branch is
+    made only once a row is committed there, so a duplicate makes none."""
+    import land_records
+    if tree != root:
+        if git(tree, "rev-parse", "HEAD").stdout == git(root, "rev-parse", "HEAD").stdout:
+            return dict(landed=False, reason="nothing was committed; the idea row already exists")
+        git(tree, "switch", "--quiet", "-c", f"records/idea-{datetime.now():%Y%m%d-%H%M%S}-{os.getpid()}")
+    return land_records.land_quietly(tree)
 
 
 def completed_investigation(root: Path, name: str | None):
@@ -1997,12 +2008,11 @@ def main(argv=None):
             # An idea row, the session's record of a topic, lands without the
             # owner's merge (land_records.py); `investigate.py start` reads it
             # from main.
-            import land_records
             with record_checkout(root) as tree:
                 row = (idea(tree, args.summary, priority=args.p) if args.mode == "idea"
                        else merge(tree, args.row, args.summary, failures=args.failure))
                 print(json.dumps(row, ensure_ascii=False))
-                print(json.dumps(land_records.land_quietly(tree), ensure_ascii=False), file=sys.stderr)
+                print(json.dumps(land_row(root, tree), ensure_ascii=False), file=sys.stderr)
         elif args.mode == "failures":
             for failure in unmerged_failures(root):
                 print(json.dumps(failure, ensure_ascii=False))
