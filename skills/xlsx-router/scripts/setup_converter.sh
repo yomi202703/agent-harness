@@ -16,9 +16,9 @@
 #   --test  also runs the converter's own npm test after the build; a failing
 #           test is a failure like the other three steps.
 # stdout: nothing; npm's output and progress go to stderr.
-# Exit 0 when the converter is built into the skill, 1 when a step failed,
-# 2 on refusal. Failures print ERROR and NEXT lines on stderr.
-set -u
+# Exit 0 when the converter is built into the skill, 1 when an npm step failed
+# (ERROR and NEXT lines on stderr), 2 on refusal.
+set -eu
 case "$0" in */*) HERE=$(cd "${0%/*}" && pwd) ;; *) HERE=$(pwd) ;; esac
 CONVERTER=$(cd "$HERE/../converter" && pwd)
 
@@ -34,8 +34,7 @@ esac
 [ $# -eq 0 ] || refuse "unknown argument: $1" "$HERE/setup_converter.sh [--test] takes nothing else"
 command -v npm >/dev/null 2>&1 || refuse "npm not found on PATH" "install Node.js (brew install node, or brew bundle --file=harness/config/Brewfile)"
 
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/xlsx-router-converter.XXXXXX") \
-  || refuse "could not create a temporary directory" "check TMPDIR and free disk space"
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/xlsx-router-converter.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 BUILD="$WORK/converter"
 
@@ -47,19 +46,15 @@ step() {
   exit 1
 }
 
-mkdir "$BUILD" || refuse "could not create $BUILD" "check TMPDIR and free disk space"
-( cd "$CONVERTER" && tar -cf - --exclude ./node_modules --exclude ./dist . ) | ( cd "$BUILD" && tar -xf - ) \
-  || refuse "could not copy $CONVERTER to $BUILD" "check TMPDIR and free disk space"
+mkdir "$BUILD"
+( cd "$CONVERTER" && tar -cf - --exclude ./node_modules --exclude ./dist . ) | ( cd "$BUILD" && tar -xf - )
 
 step npm ci
 step npm run build
 [ -z "$TEST" ] || step npm test
 step npm prune --omit=dev
 
-rm -rf "$CONVERTER/dist" "$CONVERTER/node_modules" \
-  && mv "$BUILD/dist" "$CONVERTER/dist" \
-  && mv "$BUILD/node_modules" "$CONVERTER/node_modules" \
-  || { echo "ERROR: could not move the build into $CONVERTER" >&2
-       echo "NEXT: rerun $HERE/setup_converter.sh; xlsx_artifact.sh refuses until dist/cli.mjs is there" >&2
-       exit 1; }
+rm -rf "$CONVERTER/dist" "$CONVERTER/node_modules"
+mv "$BUILD/dist" "$CONVERTER/dist"
+mv "$BUILD/node_modules" "$CONVERTER/node_modules"
 echo "setup_converter: built $CONVERTER/dist/cli.mjs" >&2
