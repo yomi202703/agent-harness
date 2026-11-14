@@ -3,3 +3,12 @@
 #
 # always-on-host: Windows デスクトップ上に立てる Ubuntu ゲスト。利用者名は agent。
 /home/agent
+#
+# Upstream authors of @borgar/xlsx-convert: baked into the workbook.xml of test
+# fixtures under skills/xlsx-router/converter/tests, inherited from the upstream
+# library with the converter (docs/specs/fold-repos.md). Not this machine's home.
+/Users/borgar
+/Users/gthb
+/Users/job
+/Users/matt
+/Users/ses

@@ -1,11 +1,11 @@
 #!/bin/bash
 # Convert one workbook into the AI-readable artifact package.
 #
-# Thin wrapper over the xlsx-jsf CLI (~/harness/xlsx-jsf, or XLSX_JSF_HOME). It
-# exists so the skill has one stable entry point and so a stale build cannot be
-# used by accident: the bundle is rebuilt whenever a source file is newer than
-# it. dist/ is gitignored upstream, so a fresh clone has no bundle at all until
-# the first run here.
+# Thin wrapper over the converter CLI in skills/xlsx-router/converter/. It exists
+# so the skill has one stable entry point and so a stale build cannot be used by
+# accident: it refuses when the bundle is missing or older than a source file.
+# dist/ is untracked, so a fresh clone has no bundle until setup_converter.sh
+# builds it; this wrapper never builds.
 #
 # Usage: xlsx_artifact.sh <file.xlsx|file.xlsm> [--out <dir>] [--force]
 #   Without --out the package goes to data/<slug> under the working directory,
@@ -28,8 +28,9 @@ Usage: xlsx_artifact.sh <file.xlsx|file.xlsm> [--out <dir>] [--force]
 Convert one existing workbook; authoring/editing is not supported.
 Default destination: data/<sanitized workbook stem> in the working directory.
 Nonempty destinations require --force (caller obtains replacement authority).
-XLSX_JSF_HOME selects the converter checkout; Node.js and python3 are required.
-The bundle is rebuilt if missing/stale; npm must already be installed for builds.
+The converter is skills/xlsx-router/converter/ (XLSX_JSF_HOME is not read);
+Node.js and python3 are required. A missing or stale bundle is refused: run
+$HERE/setup_converter.sh to build it, and again after the converter changes.
 
 Package: manifest.md, HTML or JSONL per sheet, JSONL .meta.json companions,
 sidecar.json, media/, and validated report.json. All workbook sheets are checked.
@@ -94,17 +95,11 @@ if [ -d "$OUT" ] && [ -n "$(ls -A "$OUT" 2>/dev/null)" ] && [ -z "$FORCE" ]; the
 fi
 
 command -v node >/dev/null 2>&1 || refuse "node not found on PATH" "install Node.js (brew install node); the converter is a node bundle"
-REPO=${XLSX_JSF_HOME:-$HOME/harness/xlsx-jsf}
-BUNDLE="$REPO/dist/cli.mjs"
-[ -d "$REPO" ] || refuse "converter not found at $REPO" "clone xlsx-jsf there, or set XLSX_JSF_HOME to its checkout"
-
-# Rebuild when the bundle is missing or older than any source file.
-newest=$(find "$REPO/src" -name '*.ts' -newer "$BUNDLE" -print -quit 2>/dev/null)
-if [ ! -f "$BUNDLE" ] || [ -n "$newest" ]; then
-  echo "xlsx_artifact: building $REPO" >&2
-  ( cd "$REPO" && npm run --silent build >&2 ) \
-    || refuse "build failed in $REPO" "run npm install and npm run build there and read their output"
-fi
+CONVERTER=$(cd "$HERE/../converter" && pwd)
+BUNDLE="$CONVERTER/dist/cli.mjs"
+[ -f "$BUNDLE" ] || refuse "converter bundle not built: $BUNDLE" "run $HERE/setup_converter.sh"
+newest=$(find "$CONVERTER/src" -name '*.ts' -newer "$BUNDLE" -print -quit)
+[ -z "$newest" ] || refuse "converter bundle is older than $newest" "run $HERE/setup_converter.sh to rebuild it"
 
 # Invalidate only our generated reader records before an authorized replacement:
 # a failed conversion must not leave a previous successful report readable.
