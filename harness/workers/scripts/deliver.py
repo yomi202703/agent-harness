@@ -4,8 +4,9 @@
 --task-file composes the worker protocol, publication command and role brief.
 --writer requires an isolated assigned worktree; --reviewer adds the report
 format, with --fixing for a reviewer that fixes and commits within scope.
-For a Spec row the supplied Spec is the implementation instruction; legacy
-row/unit instructions remain supported. For parallel assignments wait_any.py handles batches, re-arm and acknowledgement.
+For a Spec row the supplied Spec is the implementation instruction. A
+reviewer brief carries the deadcode candidates the branch adds over its base.
+For parallel assignments wait_any.py handles batches, re-arm and acknowledgement.
 
 --resolve-key records the question revision, per-question sequence, stable
 answer id and exact text before sending. Recording failure sends nothing;
@@ -20,6 +21,7 @@ send-keys. Recovery reads sealed reports before replaying unfinished work.
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 import time
 import uuid
@@ -295,17 +297,6 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         parser.error("--owner-answer requires --resolve-key")
     if args.quotation_base and not args.task_file:
         parser.error("--quotation-base requires --task-file")
-    # Older callers pass only --report. Recover spawn identity from either
-    # the run directory or its per-attempt child, without requiring a new flag.
-    if args.task_file and args.report and not args.created_file:
-        directory = os.path.dirname(os.path.abspath(args.report))
-        for candidate in (os.path.join(directory, "ledger.json"),
-                          os.path.join(os.path.dirname(directory), "ledger.json")):
-            nearby = C.load_ledger(candidate)
-            if nearby and any(os.path.realpath(e.get("report", "")) == os.path.realpath(args.report)
-                              for e in nearby.get("created", [])):
-                args.created_file = candidate
-                break
     ledger = C.load_ledger(args.created_file) if args.created_file else None
     selected = None
     if ledger is not None and (not R.is_ledger(ledger)
@@ -331,10 +322,11 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
             args.report = selected.get("report")
     elif args.created_file:
         error("question_not_found", "ledger not found", exit_code=2)
-    elif args.task_file and args.report and os.path.lexists(args.report + ".identity.json"):
-        # Spawn bound this report to an attempt only its ledger names; a brief composed
-        # without it would carry an id publish_report.py refuses (G7).
-        error("report_identity_missing", "no ledger binds --report; pass --created-file", exit_code=2)
+    elif args.task_file:
+        # Spawn binds the report to an attempt only its ledger names; a brief composed
+        # without it would carry no id publish_report.py accepts (G7).
+        error("report_identity_missing", "--task-file needs --created-file, whose ledger binds the report",
+              exit_code=2)
     if args.reviewer and not all((args.base, args.branch, args.task_file, args.report)):
         parser.error("--reviewer requires --base, --branch, --task-file and --report")
     if not args.reviewer and (args.base is not None or args.branch is not None):
@@ -394,10 +386,18 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                         "Read these reports before choosing an approach; they record what earlier "
                         "attempts tried and reverted.\n" +
                         "\n".join(f"- {path}" for path in args.prior_report) + "\n\n" + task)
-            spec_task = bool(selected and selected.get("cwd") and selected.get("task_id")
+            spec_task = bool(selected.get("cwd") and selected.get("task_id")
                              and _spec.row(selected["cwd"], selected["task_id"]))
+            candidates = ()
+            if args.reviewer:
+                try:
+                    candidates = C.branch_candidates(selected["cwd"], args.base, args.branch,
+                                                     os.path.dirname(args.report))
+                except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as exc:
+                    error("deadcode_scan_failed", f"cannot scan the branch for deadcode candidates: {exc}",
+                          exit_code=2)
             text = (C.compose_reviewer_brief(args.report, task, args.base, args.branch, args.attempt_id, prior_findings,
-                                             args.fixing, spec_task=spec_task)
+                                             args.fixing, spec_task=spec_task, candidates=candidates)
                     if args.reviewer else C.compose_brief(args.report, task, args.writer, args.attempt_id,
                                                          spec_task=spec_task))
         directory = os.path.dirname(args.report)
@@ -481,13 +481,6 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     completed_replay()
     if selected and P.complete(selected):
         C.emit_result(VERB, {"prompts": 0, "confirmed_by": "worker_report", **delivery.resolution})
-    if args.answer_id and not value["answer"].startswith(C.OWNER_WORDS):
-        # Old records may predate quotation enforcement. A replay must not
-        # provide a route for sending unbounded caller prose.
-        try:
-            C.bounded_answer(value["answer"], selected)
-        except (OSError, ValueError, TypeError) as exc:
-            error("answer_not_quoted", str(exc), exit_code=2)
     # A deferred entry is launched here; a submitted one was, by an earlier
     # run, and is only observed again, never submitted twice (d-ah-20261009-190153).
     lifecycle = selected.get("spawn_state") if selected else None

@@ -7,9 +7,11 @@ AGENT_SUPERVISOR_STATE_DIR isolates all state, including the durable inbox.
 from __future__ import annotations
 
 import argparse
+import collections.abc
 import ctypes
 import asyncio
 from contextlib import contextmanager
+from datetime import datetime
 import fcntl
 import functools
 import hashlib
@@ -53,6 +55,9 @@ _CWD_LOCK = threading.Lock()
 
 # Worker statuses after which its report, status and ledger stay as they are.
 FINISHED_WORK = frozenset({'result', 'retired', 'died'})
+# The fields of a queue record a notice keeps (supervisor-stall item 7).
+NOTICE_FIELDS = frozenset({'id', 'type', 'recipient', 'rows', 'lane', 'session', 'runtime', 'provider',
+                           'origin_writer', 'status', 'decision', 'request'})
 # Faults about one work item's files; they go when the work does.
 WORK_FAULTS = frozenset({'status_file', 'report', 'status', 'process'})
 
@@ -88,6 +93,9 @@ def rpc(message, directory=None, timeout=4):
         connection.settimeout(timeout)
         with socket_directory(directory):
             connection.connect('control.sock')
+        # The Supervisor counts a request's wait from here: a request held
+        # behind its loop is not yet accepted or read (supervisor-stall item 1).
+        message = dict(message, sent_at=time.time())
         connection.sendall((json.dumps(message) + '\n').encode())
         with connection.makefile('rb') as stream:
             # A local reply from the user's own Supervisor; audit grows with the
@@ -328,6 +336,130 @@ def queue_read_lock(repository, writer):
             os.close(descriptor)
 
 
+class Changes:
+    """Whether the state changed since it was last stored."""
+    dirty = False
+
+
+def _same(old, new):
+    if isinstance(old, dict) and isinstance(new, dict) or isinstance(old, list) and isinstance(new, list):
+        return old == new
+    return type(old) is type(new) and old == new
+
+
+def tracked(value, changes):
+    """The value as state holds it: every dict and list in it notes a change."""
+    if isinstance(value, Tracked) and value._changes is changes:
+        return value
+    if isinstance(value, dict):
+        result = TrackedDict()
+        dict.update(result, ((k, tracked(v, changes)) for k, v in value.items()))
+    elif isinstance(value, list):
+        result = TrackedList(tracked(v, changes) for v in value)
+    else:
+        return value
+    result._changes = changes
+    return result
+
+
+class Tracked:
+    _changes = None
+
+    def _changed(self):
+        if self._changes is not None:
+            self._changes.dirty = True
+
+
+class TrackedDict(Tracked, dict):
+    """A state dict: a write that changes a value marks the state changed, so
+    a pass that changed nothing is neither serialized nor written (item 15)."""
+    def __setitem__(self, key, value):
+        if key in self and _same(dict.__getitem__(self, key), value):
+            return
+        dict.__setitem__(self, key, tracked(value, self._changes))
+        self._changed()
+
+    def __delitem__(self, key):
+        dict.__delitem__(self, key)
+        self._changed()
+
+    def update(self, *args, **kwargs):
+        for key, value in dict(*args, **kwargs).items():
+            self[key] = value
+
+    def setdefault(self, key, default=None):
+        if key not in self:
+            self[key] = default
+        return dict.__getitem__(self, key)
+
+    def pop(self, key, *default):
+        if key in self:
+            self._changed()
+        return dict.pop(self, key, *default)
+
+    def popitem(self):
+        self._changed()
+        return dict.popitem(self)
+
+    def clear(self):
+        if self:
+            self._changed()
+        dict.clear(self)
+
+    def __ior__(self, other):
+        self.update(other)
+        return self
+
+
+class TrackedList(Tracked, list):
+    def _wrap(self, value):
+        return tracked(value, self._changes)
+
+    def append(self, value):
+        list.append(self, self._wrap(value))
+        self._changed()
+
+    def extend(self, values):
+        list.extend(self, [self._wrap(v) for v in values])
+        self._changed()
+
+    def insert(self, index, value):
+        list.insert(self, index, self._wrap(value))
+        self._changed()
+
+    def __setitem__(self, index, value):
+        list.__setitem__(self, index, [self._wrap(v) for v in value] if isinstance(index, slice) else self._wrap(value))
+        self._changed()
+
+    def __delitem__(self, index):
+        list.__delitem__(self, index)
+        self._changed()
+
+    def __iadd__(self, values):
+        self.extend(values)
+        return self
+
+    def pop(self, *index):
+        self._changed()
+        return list.pop(self, *index)
+
+    def remove(self, value):
+        list.remove(self, value)
+        self._changed()
+
+    def clear(self):
+        list.clear(self)
+        self._changed()
+
+    def sort(self, *args, **kwargs):
+        list.sort(self, *args, **kwargs)
+        self._changed()
+
+    def reverse(self):
+        list.reverse(self)
+        self._changed()
+
+
 class Registry:
     """All mutable state has one SQLite transaction boundary and one writer."""
     def __init__(self, directory, readonly=False):
@@ -343,21 +475,28 @@ class Registry:
             self.db.execute('PRAGMA synchronous=FULL')
             self.db.execute('CREATE TABLE IF NOT EXISTS registry (id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)')
         row = self.db.execute('SELECT data FROM registry WHERE id=1').fetchone()
-        self.state = json.loads(row[0]) if row else {name: {} for name in
-            ('sessions', 'work', 'notices', 'deliveries', 'attempts', 'faults', 'migrations', 'launches', 'events', 'usage', 'parts')}
+        self.changes = Changes()
+        self.state = tracked(json.loads(row[0]) if row else {name: {} for name in
+            ('sessions', 'work', 'notices', 'deliveries', 'attempts', 'faults', 'migrations', 'launches', 'events', 'usage', 'parts')},
+            self.changes)
         self.state.setdefault('starts', [])
         self.stored = row[0] if row else None
+        self.stored_bytes = len(row[0]) if row else 0
         self.trim = None
 
     def save(self):
+        if not self.changes.dirty:
+            return  # Nothing changed: no serialization, rewrite or fsync (item 15).
         if self.trim:
             self.trim()
         data = json.dumps(self.state, sort_keys=True)
+        self.changes.dirty = False
         if data == self.stored:
-            return  # An idle poll changed nothing: no rewrite or fsync.
+            return
         with self.db:
             self.db.execute('INSERT OR REPLACE INTO registry VALUES(1, ?)', (data,))
         self.stored = data
+        self.stored_bytes = len(data)  # json.dumps escapes to ASCII: characters are bytes.
 
     def close(self):
         self.db.close()
@@ -379,7 +518,15 @@ class Supervisor:
         # One process table read off the event loop serves a whole pass, so
         # the pass costs one outside call however many sessions it observes.
         self.pass_table = None
+        # In memory only: the table reads begun, the one pass_table came from,
+        # and per controller the reads begun when it registered. A read begun
+        # before a registration cannot show that controller's end (item 13).
+        self.table_reads, self.pass_table_read, self.controller_reads = 0, None, {}
         self.install_queues = set()
+        # Per queue, in this process's memory only: the record files read
+        # since it started, and the requests their answers or withdrawals
+        # name. A record file is written once and never rewritten (item 6).
+        self.queue_seen, self.queue_closed = {}, {}
         self.settings = DEFAULTS | (settings or {})
         self.registry.trim = self.trim
         self.generation = uuid.uuid4().hex
@@ -396,7 +543,35 @@ class Supervisor:
             if attempt['phase'] in {'reserved', 'dispatching'} or (
                     attempt['phase'] == 'submitted' and attempt.get('result') is None):
                 attempt.update(result='outcome_unknown', phase='submitted')
+        self.drop_left_workers()
         self.registry.save()
+
+    def drop_left_workers(self):
+        """Once, on the first start that reads no ledger: drop the worker
+        records no session is attached to whose ledger is gone or lies under
+        pytest's temporary directories, with their faults; only each path and
+        whether it exists is checked (supervisor-stall item 11)."""
+        done = self.s.setdefault('cleanups', {})
+        if 'supervisor-stall' in done:
+            return
+        left = []
+        for identity, work in self.s['work'].items():
+            if work.get('kind') != 'worker' or work.get('session'):
+                continue
+            ledger = work.get('ledger')
+            if (not ledger or any(part.startswith('pytest-of-') for part in Path(ledger).parts)
+                    or not Path(ledger).exists()):
+                left.append(identity)
+        self.drop_work(left)
+        for work in self.s['work'].values():
+            if work.get('kind') == 'worker':
+                # What the ledger read used to keep about a worker (item 10).
+                for field in ('heartbeat', 'progress_at', 'meaning', 'meaning_parts', 'progress_observable',
+                              'extraction', 'stalled_suspect', 'infrastructure_hold', 'worker_verdict_source'):
+                    work.pop(field, None)
+        for key in [k for k, f in self.s['faults'].items() if f.get('kind') in {'ledger', 'worker-state'}]:
+            del self.s['faults'][key]
+        done['supervisor-stall'] = dict(at=self.clock(), dropped=len(left))
 
     def close(self):
         self.registry.close()
@@ -434,10 +609,14 @@ class Supervisor:
         key = json.dumps([target, kind])
         prior = self.s['faults'].get(key)
         if reason:
-            if not prior or not prior['active']:
-                self.s.setdefault('fault_history', []).append(dict(target=target, kind=kind, event='appeared', at=self.clock()))
+            if prior and prior['active']:
+                # A continuing fault changes only with its reason (item 14).
+                if prior.get('reason') != reason:
+                    prior.update(reason=reason, at=self.clock())
+                return
+            self.s.setdefault('fault_history', []).append(dict(target=target, kind=kind, event='appeared', at=self.clock()))
             self.s['faults'][key] = dict(target=target, kind=kind, reason=reason,
-                since=prior['since'] if prior and prior['active'] else self.clock(), at=self.clock(), active=True)
+                since=self.clock(), at=self.clock(), active=True)
         elif prior and prior['active']:
             prior.update(active=False, cleared_at=self.clock())
             self.s.setdefault('fault_history', []).append(dict(target=target, kind=kind, event='cleared', at=self.clock()))
@@ -536,6 +715,10 @@ class Supervisor:
     def close_session(self, key):
         session = self.s['sessions'][key]
         session.update(liveness='closed', response='unknown')
+        # A worker's record leaves with its session (supervisor-stall item 11);
+        # round.py registers a worker it restores after a reboot again.
+        self.drop_work([i for i, w in self.s['work'].items() if w.get('kind') == 'worker' and w.get('session') == key])
+        session.pop('worker', None)
         for delivery in self.s['deliveries'].values():
             if delivery['session'] == key and delivery.get('slot'):
                 delivery.update(slot=False, active=None, eligible=False, state='closed_origin', reset_at=None)
@@ -597,6 +780,8 @@ class Supervisor:
         if isinstance(record.get('lane'), dict):
             record['lane'] = record['lane'].get('name')
         record.setdefault('registered_at', self.clock())
+        if record.get('kind') == 'controller':
+            self.controller_reads[record['id']] = self.table_reads
         self.s['work'][record['id']] = prior | record
         if not prior and record.get('kind') == 'lane':  # A worker's origin session enrolls itself.
             self.enroll(record.get('repository'))
@@ -749,9 +934,16 @@ class Supervisor:
                     delivery['eligible'] = True
 
     def read_queue(self, repository, *, legacy_writer=False, install=False):
-        # Exactly the writer's lock, including when the migration set is fixed.
+        """Read the queue's record files this process has not read yet (item 6).
+
+        The first read after a start reads every file; later ones list the
+        record directories and read only names not read before, since a
+        request, answer or withdrawal file is written once and never
+        rewritten. Exactly the writer's lock, including when the migration
+        set is fixed."""
         sys.path.insert(0, str(ROOT / 'scripts'))
         import todo_v3 as V
+        R = V.records
         repository = str(Path(repository).resolve())
         options = self.s.setdefault('queues', {}).setdefault(repository, dict(legacy_writer=legacy_writer))
         # Whichever caller reads a queue first, an installed queue's set is the
@@ -763,21 +955,38 @@ class Supervisor:
                 self.fault(repository, 'queue', 'queue writer holds migration/read lock')
                 self.registry.save()
                 return
+            seen = self.queue_seen.get(repository, set())
             try:
-                # Items with the status their answer or withdrawal records give
-                # them, from the main checkout (local-main-pr-only item 2).
-                records = V.input_records(Path(repository))
-                if any(not isinstance(r, dict) or not r.get('id') for r in records):
+                # Items, answers and withdrawals of the main checkout
+                # (local-main-pr-only item 2).
+                home = R.main_checkout(Path(repository))
+                new = {directory: [(path.name, R.read(path)) for path in R.files(home, directory)
+                                   if (directory, path.name) not in seen]
+                       for directory in (R.INPUT_ITEMS, R.INPUT_ANSWERS, R.INPUT_WITHDRAWALS)}
+                if any(not record.get('id') for _, record in new[R.INPUT_ITEMS]):
                     raise ValueError('queue record has no id')
-            except (OSError, ValueError, V.V3Error) as error:
+            except (OSError, ValueError, R.RecordError, V.V3Error) as error:
                 self.fault(repository, 'queue', str(error))
                 self.registry.save()
                 return
+            seen = self.queue_seen.setdefault(repository, set())
+            closed = self.queue_closed.setdefault(repository, {})
+            for directory, status in ((R.INPUT_ANSWERS, 'answered'), (R.INPUT_WITHDRAWALS, 'withdrawn')):
+                for name, record in new[directory]:
+                    seen.add((directory, name))
+                    closed.setdefault(record.get('input'), status)
+            records = []
+            for name, record in new[R.INPUT_ITEMS]:
+                seen.add((R.INPUT_ITEMS, name))
+                # A notice keeps only what the Supervisor uses (item 7).
+                kept = {k: v for k, v in record.items() if k in NOTICE_FIELDS}
+                kept['status'] = closed.get(record['id']) or record.get('status', 'pending')
+                records.append(kept)
             if repository not in self.s['migrations']:
                 # Every v3 queue has the one writer, todo_v3.py, whose old admit
                 # read only CLAUDE_CODE_SESSION_ID (item 6).
                 try:
-                    legacy_writer = legacy_writer or (Path(repository) / V.records.ROWS).is_dir()
+                    legacy_writer = legacy_writer or (Path(repository) / R.ROWS).is_dir()
                 except (OSError, UnicodeError, ValueError, V.V3Error):
                     pass
                 # A queue first watched after install: the new writer always
@@ -791,18 +1000,14 @@ class Supervisor:
                     and not (r.get('runtime') or r.get('provider'))]
                 self.s['migrations'][repository] = dict(ids=ids, legacy_writer=legacy_writer, at=self.clock())
             migration = self.s['migrations'][repository]
-            try:
-                # The queue writer's own stale rule, overlapping requests included.
-                stale = {i['id']: i['reason'] for i in V.stale_inputs(Path(repository))}
-            except (V.V3Error, OSError, ValueError, KeyError, TypeError):
-                stale = {}
-            try:
-                rows = {r['id']: r for r in V.record_rows(Path(repository))}
-            except (OSError, ValueError, KeyError, V.V3Error):
-                rows = {}
             for record in records:
                 key = repository + '#' + record['id']
                 old = self.s['notices'].get(key)
+                if record['status'] in {'answered', 'withdrawn'}:
+                    # Answered or withdrawn before this read: no notice (item 6),
+                    # and a stored one is resolved and leaves (item 16).
+                    self.forget_notice(key)
+                    continue
                 origin = origin_of(record)
                 legacy = record['id'] in migration['ids']
                 reason = None
@@ -815,27 +1020,44 @@ class Supervisor:
                 broadcast = legacy and not record.get('session')
                 notice = dict(key=key, repository=repository, record=record, origin=origin,
                     legacy=broadcast, origin_reason=reason, detected=old['detected'] if old else self.clock(),
-                    resolved=record.get('status') in {'answered', 'withdrawn'}, stale_reason=None)
+                    resolved=False)
                 if old and old.get('origin') != origin:
                     self.fault(key, 'origin', 'queue attempted to change fixed origin')
                     # The fixed origin, not the rewritten record, is the destination (item 2).
                     origin = notice['origin'] = old['origin']
                     notice['legacy'] = broadcast = old.get('legacy', False)
-                if record.get('rows') and all(rows.get(r, {}).get('status') in {'done', 'dropped'} for r in record['rows']):
-                    notice['stale_reason'] = 'all rows done or dropped; request remains unresolved'
-                elif record['id'] in stale:
-                    notice['stale_reason'] = stale[record['id']]
                 self.s['notices'][key] = notice
                 if not origin and not broadcast:
                     self.fault(key, 'origin', 'new record has no valid runtime-qualified origin')
-                if origin and record.get('type') in {'LANDING', 'ESCALATION', 'IRREVERSIBLE', 'RECURRENCE'}:
+                if origin and record.get('type') in {'LANDING', 'ESCALATION'}:
                     self.delivery(notice, origin)
-                if notice['resolved']:
-                    for delivery in self.s['deliveries'].values():
-                        if delivery['notice'] == key:
-                            delivery.update(slot=False, state='resolved', eligible=False, reset_at=None)
+            # A new answer or withdrawal resolves the notice it names (item 16).
+            for directory in (R.INPUT_ANSWERS, R.INPUT_WITHDRAWALS):
+                for _, record in new[directory]:
+                    self.forget_notice(repository + '#' + str(record.get('input')))
             self.fault(repository, 'queue')
             self.registry.save()
+
+    def forget_notice(self, key):
+        """A resolved notice leaves the registry with its deliveries and their
+        attempts (supervisor-stall item 16)."""
+        if self.s['notices'].pop(key, None) is None:
+            return
+        for delivery in [k for k, d in self.s['deliveries'].items() if d['notice'] == key]:
+            del self.s['deliveries'][delivery]
+        for attempt in [k for k, a in self.s['attempts'].items() if a['notice'] == key]:
+            del self.s['attempts'][attempt]
+
+    def forget_closed_sessions(self):
+        """A closed session leaves once no unresolved notice is addressed to it
+        and no lane names it as its origin (supervisor-stall item 17)."""
+        waited = ({d['session'] for d in self.s['deliveries'].values()}
+                  | {n.get('origin') for n in self.s['notices'].values()}
+                  | {w.get('origin') for w in self.s['work'].values() if w.get('kind') == 'lane'})
+        for key in [k for k, s in self.s['sessions'].items() if s.get('liveness') == 'closed' and k not in waited]:
+            del self.s['sessions'][key]
+            for fault in [f for f, v in self.s['faults'].items() if v.get('target') == key]:
+                del self.s['faults'][fault]
 
     def delivery(self, notice, destination):
         key = json.dumps([notice['key'], destination])
@@ -924,7 +1146,9 @@ class Supervisor:
             delivery.update(state='usage_limit', reset_at=reset, active=None, eligible=True, slot=True)
 
     def dispatching(self, attempt_id):
-        attempt = self.s['attempts'][attempt_id]
+        attempt = self.s['attempts'].get(attempt_id)
+        if attempt is None:
+            return False  # Its notice was resolved and left with its attempts.
         if attempt['phase'] != 'reserved':
             return False
         session = self.s['sessions'][attempt['session']]
@@ -953,7 +1177,9 @@ class Supervisor:
         return True
 
     def result(self, attempt_id, result):
-        attempt = self.s['attempts'][attempt_id]
+        attempt = self.s['attempts'].get(attempt_id)
+        if attempt is None:
+            return  # Its notice was resolved and left with its attempts.
         attempt.update(result=result.get('result', 'outcome_unknown'), answer_at=self.clock(), part_result=result)
         delivery = self.s['deliveries'][attempt['delivery']]
         session = self.s['sessions'][attempt['session']]
@@ -1034,7 +1260,9 @@ class Supervisor:
         return bool(phase)
 
     def settle_without_read(self, attempt_id):
-        attempt = self.s['attempts'][attempt_id]
+        attempt = self.s['attempts'].get(attempt_id)
+        if attempt is None:
+            return True  # Its notice was resolved and left with its attempts.
         if self.settle_phase(attempt_id):
             return True
         if self.s['deliveries'][attempt['delivery']].get('active') != attempt['id']:
@@ -1048,10 +1276,10 @@ class Supervisor:
         return False
 
     def finish_without_show(self, attempt_id, read):
-        attempt = self.s['attempts'][attempt_id]
-        delivery = self.s['deliveries'][attempt['delivery']]
         if self.settle_without_read(attempt_id):
             return
+        attempt = self.s['attempts'][attempt_id]
+        delivery = self.s['deliveries'][attempt['delivery']]
         reset = self.usage(self.s['sessions'][attempt['session']]['runtime'], read)
         if reset is not None:
             self.at_limit(attempt, reset)
@@ -1146,8 +1374,7 @@ class Supervisor:
                 continue
             ident = f"lane-stopped:{lane['lane']}:{uuid.uuid4().hex[:8]}"
             notice = dict(key=repository + '#' + ident, repository=repository, origin=origin, legacy=False,
-                          origin_reason=None, detected=self.clock(), resolved=False, stale_reason=None,
-                          supervisor_made=True,
+                          origin_reason=None, detected=self.clock(), resolved=False, supervisor_made=True,
                           record=dict(id=ident, type=LANE_STOPPED, recipient='session', lane=lane['lane'],
                                       rows=[], decision=f"Lane {lane['lane']} has stopped."))
             self.s['notices'][notice['key']] = notice
@@ -1157,13 +1384,9 @@ class Supervisor:
 
     def resolve_stop(self, watch):
         key = (watch or {}).get('reported')
-        notice = self.s['notices'].get(key) if key else None
-        if not notice:
-            return
-        notice['resolved'] = True
-        for delivery in self.s['deliveries'].values():
-            if delivery['notice'] == key:
-                delivery.update(slot=False, state='resolved', eligible=False, reset_at=None, active=None)
+        if key:
+            # Resolved, the stopped-lane notice leaves too (supervisor-stall item 16).
+            self.forget_notice(key)
 
     def show(self, key, pid):
         notice = self.s['notices'].get(key)
@@ -1206,7 +1429,6 @@ class Supervisor:
         return (f'key: {notice["key"]}\ntype: {r.get("type")}\nrows: {r.get("rows", [])}\n'
                 f'recipient: {r.get("recipient", "owner")}\norigin: {notice.get("origin")}\n'
                 f'request: {r.get("decision", r.get("request", ""))}\n'
-                + (f'stale: {notice["stale_reason"]}\n' if notice.get('stale_reason') else '')
                 + handoff(notice, destination))
 
     def whoami(self, pid):
@@ -1346,7 +1568,7 @@ class Supervisor:
             self.read_queue(repository)
             for notice in self.s['notices'].values():
                 if (notice['repository'] == repository and notice['legacy'] and notice['record'].get('status') == 'pending'
-                        and notice['record'].get('type') in {'LANDING', 'ESCALATION', 'IRREVERSIBLE', 'RECURRENCE'}):
+                        and notice['record'].get('type') in {'LANDING', 'ESCALATION'}):
                     self.delivery(notice, s['key'])
             # identify just matched the caller to this binding's live runtime pid
             # and start time, so the instance is open even while herdr is
@@ -1439,6 +1661,8 @@ class FileNotifications:
     def __init__(self, callback):
         self.callback, self.closed = callback, False
         self.paths, self.descriptors = set(), {}
+        # The watched paths that fired since take_fired last ran.
+        self.fired = set()
         self.lock = threading.Lock()
         self.kqueue = select.kqueue() if hasattr(select, 'kqueue') else None
         self.thread = threading.Thread(target=self.run, daemon=True)
@@ -1482,7 +1706,9 @@ class FileNotifications:
                     # Drop it so the next arm opens the replacement.
                     replaced = {event.ident for event in events
                         if event.fflags & (select.KQ_NOTE_RENAME | select.KQ_NOTE_DELETE)}
+                    idents = {event.ident for event in events}
                     with self.lock:
+                        self.fired |= {path for path, fd in self.descriptors.items() if fd in idents}
                         for path, fd in list(self.descriptors.items()):
                             if fd in replaced:
                                 self.descriptors.pop(path)
@@ -1491,6 +1717,11 @@ class FileNotifications:
             except (OSError, ValueError):
                 break
 
+    def take_fired(self):
+        with self.lock:
+            fired, self.fired = self.fired, set()
+        return fired
+
     def close(self):
         self.closed = True
         self.thread.join(timeout=1)
@@ -1498,6 +1729,129 @@ class FileNotifications:
             self.kqueue.close()
         for fd in self.descriptors.values():
             os.close(fd)
+
+
+# What held up a reply (docs/specs/supervisor-stall.md items 2 to 5): a reply
+# written more than this long after its request was sent, and a run of one
+# task that holds the event loop longer, is recorded.
+STALL_SECONDS = 1.0
+STALL_RECORDS = 500
+
+
+def local_time(epoch):
+    return datetime.fromtimestamp(epoch).astimezone().isoformat(timespec='milliseconds')
+
+
+class Stalls:
+    """`stalls.jsonl` in the state directory: the newest STALL_RECORDS records
+    of slow replies and long holds of the loop, outside the registry. Only
+    names, times, durations, paths, flags and sizes are kept (item 5)."""
+    def __init__(self, directory, state_bytes=lambda: None, pending=lambda: []):
+        self.path = Path(directory) / 'stalls.jsonl'
+        self.state_bytes, self.pending = state_bytes, pending
+        self.active = None  # The Timed task the loop is running now.
+        try:
+            self.count = len(self.path.read_bytes().splitlines())
+        except OSError:
+            self.count = 0
+
+    def append(self, record):
+        try:
+            descriptor = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+            with os.fdopen(descriptor, 'a', encoding='utf-8') as stream:
+                stream.write(json.dumps(record) + '\n')
+            self.count += 1
+            if self.count > STALL_RECORDS:
+                kept = self.path.read_text(encoding='utf-8').splitlines(keepends=True)[-STALL_RECORDS:]
+                temporary = self.path.with_suffix('.tmp')
+                temporary.write_text(''.join(kept), encoding='utf-8')
+                os.chmod(temporary, 0o600)
+                os.replace(temporary, self.path)
+                self.count = len(kept)
+        except OSError:
+            pass  # A record that cannot be kept never stops the Supervisor.
+
+    @contextmanager
+    def part(self, name):
+        """One Supervisor function the running task calls; only its time
+        inside each hold counts toward that hold (item 4)."""
+        task = self.active
+        if task is None or task.part is not None:
+            yield
+            return
+        task.part, task.part_since = name, time.perf_counter()
+        try:
+            yield
+        finally:
+            task.hold['parts'].append(dict(part=name, seconds=round(time.perf_counter() - task.part_since, 3)))
+            task.part = None
+
+    def describe(self, entry):
+        causes = entry['causes'] if entry['causes'] is not None else list(self.pending())
+        return dict(causes=causes, chose=list(entry['chose']))
+
+    def held(self, task, at, seconds):
+        woke = task.hold['woke'] if task.task == 'run' else []
+        notified = [e for e in woke if any(c.get('cause') == 'notification' for c in e['causes'] or self.pending())]
+        self.append(dict(kind='hold', at=local_time(at), seconds=round(seconds, 3), task=task.task,
+                         parts=task.hold['parts'], op=task.op if task.task == 'connection' else None,
+                         woke=[self.describe(e) for e in woke],
+                         paths=sorted({p for e in notified for p in e['paths']}), state_bytes=self.state_bytes()))
+
+    def replied(self, op, sent_at, accepted, read_at, handled, written, caller_left):
+        start = sent_at if isinstance(sent_at, (int, float)) and not isinstance(sent_at, bool) else accepted
+        if written - start <= STALL_SECONDS and not caller_left:
+            return
+        self.append(dict(kind='reply', at=local_time(start), seconds=round(written - start, 3), op=op,
+                         read=round(read_at - start, 3) if read_at is not None else None,
+                         handled=round(handled, 3), caller_left=caller_left))
+
+
+class Timed(collections.abc.Coroutine):
+    """A task's coroutine, timed from each resumption by the loop to the moment
+    it actually suspends or ends: one hold of the loop (item 3). An `await`
+    that returns without suspending stays inside the hold."""
+    def __init__(self, stalls, task, coroutine):
+        self.stalls, self.task, self.coroutine = stalls, task, coroutine
+        self.part, self.part_since, self.op = None, 0., None
+        self.current = None  # The main pass this run task is in.
+        self.hold = dict(parts=[], woke=[])
+
+    def step(self, function, *args):
+        outer, self.stalls.active = self.stalls.active, self
+        began, at = time.perf_counter(), time.time()
+        self.hold = dict(parts=[], woke=[self.current] if self.current is not None else [])
+        if self.part:
+            self.part_since = began
+        try:
+            return function(*args)
+        finally:
+            ended = time.perf_counter()
+            if self.part:
+                self.hold['parts'].append(dict(part=self.part, seconds=round(ended - self.part_since, 3)))
+            self.stalls.active = outer
+            if ended - began > STALL_SECONDS:
+                self.stalls.held(self, at, ended - began)
+
+    def send(self, value):
+        return self.step(self.coroutine.send, value)
+
+    def throw(self, kind, value=None, traceback=None):
+        if value is None and traceback is None:
+            return self.step(self.coroutine.throw, kind)
+        return self.step(self.coroutine.throw, kind, value, traceback)
+
+    def close(self):
+        return self.coroutine.close()
+
+    def __await__(self):
+        return self
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return self.send(None)
 
 
 class Resident:
@@ -1516,17 +1870,58 @@ class Resident:
         self.last_files = self.last_herdr = self.last_monitor = 0
         self.monitor_task = None
         self.recovery_generation = uuid.uuid4().hex
+        # The panes the status subscription names; None asks for a new one (item 19).
+        self.subscribed = None
+        # Queues to list at the next file read, and the queue each watched
+        # record directory belongs to (item 6).
+        self.queue_due, self.queue_of = set(), {}
+        # What set `changed` since the main pass last read it (item 4).
+        self.pending, self.fired_paths = [], set()
+        self.stalls = Stalls(supervisor.directory, state_bytes=lambda: supervisor.registry.stored_bytes,
+                             pending=lambda: self.pending)
+
+    def mark(self, cause, op=None):
+        """Set `changed`, keeping what set it for the pass that reads it."""
+        entry = dict(cause=cause, op=op) if op else dict(cause=cause)
+        if entry not in self.pending:
+            self.pending.append(entry)
+        self.changed.set()
+
+    def notified(self):
+        """A file notification: the queues whose record directories fired are
+        listed at the next file read (item 6)."""
+        fired = self.files.take_fired() if self.files else set()
+        self.fired_paths |= fired
+        self.queue_due.update(self.queue_of[path] for path in fired if path in self.queue_of)
+        self.mark('notification')
+
+    def spawn(self, task, coroutine):
+        return asyncio.create_task(Timed(self.stalls, task, coroutine))
+
+    def begin_pass(self, *chose):
+        """A main pass, from watch_files() to its wait; every hold of the run
+        task within it carries what it woke for (item 4)."""
+        entry = dict(causes=None, chose=list(chose), paths=[])
+        task = self.stalls.active
+        if task is not None and task.task == 'run':
+            task.current = entry
+            task.hold['woke'].append(entry)
+        return entry
 
     async def hold_table(self):
         """Read the process table in a thread for the await-free pass that follows;
         release_table ends it. A failed read leaves each call to read its own."""
+        e = self.engine
+        e.table_reads += 1
+        read = e.table_reads
         try:
-            self.engine.pass_table = await asyncio.to_thread(self.engine.processes)
+            e.pass_table = await asyncio.to_thread(e.processes)
+            e.pass_table_read = read
         except (OSError, ValueError, subprocess.SubprocessError):
-            self.engine.pass_table = None
+            e.pass_table = e.pass_table_read = None
 
     def release_table(self):
-        self.engine.pass_table = None
+        self.engine.pass_table = self.engine.pass_table_read = None
 
     def queue_paths(self):
         # A new item, answer or withdrawal is a new file in one of these; a
@@ -1534,70 +1929,32 @@ class Resident:
         # (docs/specs/controller-no-main.md item 3).
         sys.path.insert(0, str(ROOT / 'scripts'))
         import records as R
-        return [Path(p) / place / directory for p in self.engine.s.get('queues', {})
-                for place in ('.', R.STORE)
-                for directory in (R.INPUT_ITEMS, R.INPUT_ANSWERS, R.INPUT_WITHDRAWALS)]
+        paths = [(p, Path(p) / place / directory) for p in self.engine.s.get('queues', {})
+                 for place in ('.', R.STORE)
+                 for directory in (R.INPUT_ITEMS, R.INPUT_ANSWERS, R.INPUT_WITHDRAWALS)]
+        self.queue_of = {str(q): repository for repository, path in paths for q in (path, path.parent)}
+        return [path for _, path in paths]
 
-    def read_files(self):
+    def read_files(self, interval=False):
+        """A queue is listed when a notification from its record directories
+        or a recovery asked for it, when it was not read since the start, and
+        at the file-read interval while its read keeps failing (item 6). No
+        run root, ledger or worker file is read (items 9 and 10)."""
         e = self.engine
+        due, self.queue_due = self.queue_due, set()
         for repository, options in list(e.s.get('queues', {}).items()):
-            e.read_queue(repository, **options)
-        # Rebuild workers from every registered ledger, including ledgers found under known run roots.
-        roots = self.config.get('run_roots', [os.environ.get('HERDR_OPS_RUNS_ROOT',
-                    str(Path.home() / '.local/state/herdr-ops/runs')), str(ROOT / '_dev/farm/rounds')])
-        paths = set(self.config.get('ledgers', []))
-        for root in roots:
-            # A ledger sits at <run>/ (herdr-ops runs root) or <lane>/round-N/
-            # (farm rounds). A deeper walk reaches copied repositories, whose
-            # fixtures are not ledgers, and held the loop for tens of seconds.
-            path = Path(root)
-            if path.exists():
-                paths.update(str(p) for depth in ('*', '*/*') for name in ('created.json', 'created.jsonl', 'ledger.json')
-                             for p in path.glob(f'{depth}/{name}'))
-        for work in list(e.s['work'].values()):
-            if work.get('ledger'):
-                paths.add(work['ledger'])
-        for path in paths:
-            try:
-                ledger = json.loads(Path(path).read_text())
-                wait_path = Path(path).parent / 'wait-state.json'
-                try:
-                    wait_state = json.loads(wait_path.read_text()) if wait_path.exists() else {}
-                except (OSError, ValueError) as error:
-                    e.fault(str(wait_path), 'worker-state', str(error))
-                    wait_state = {}
-                for entry in ledger['created']:
-                    identity = entry.get('attempt_id') or entry['worker_id']
-                    prior = e.s['work'].get(identity, {})
-                    record = dict(prior, **entry)
-                    record.update(id=identity, kind='worker', runtime=entry.get('kind'),
-                        row=entry.get('task_id'), ledger=path, repository=entry.get('repository', entry.get('cwd')),
-                        origin=entry.get('origin'), started_by=entry.get('started_by'))
-                    verdict = wait_state.get('workers', {}).get(identity, {})
-                    if verdict.get('terminal', verdict.get('pane_status')) in FINISHED_WORK:
-                        # Its ledger and run directory keep the result; the
-                        # registry holds only work that can still change.
-                        e.s['work'].pop(identity, None)
-                        continue
-                    if verdict:
-                        record.update(stalled_suspect=bool(verdict.get('stall_sent')),
-                            infrastructure_hold=bool(verdict.get('infra_held') or verdict.get('reboot_held')),
-                            status=verdict.get('terminal', verdict.get('pane_status', 'unknown')),
-                            worker_verdict_source=str(wait_path))
-                    e.register_work(record, attach=False)
-                e.fault(path, 'ledger')
-            except (OSError, ValueError, KeyError, TypeError) as error:
-                e.fault(path, 'ledger', str(error))
+            faulted = (e.s['faults'].get(json.dumps([repository, 'queue'])) or {}).get('active')
+            if repository in due or (repository not in e.queue_seen and not faulted) or (interval and faulted):
+                e.read_queue(repository, **options)
         for identity in [k for k, w in e.s['work'].items() if w.get('status') in FINISHED_WORK]:
             del e.s['work'][identity]
-        ledgers = paths | {w['ledger'] for w in e.s['work'].values() if w.get('ledger')}
         for key, fault in list(e.s['faults'].items()):
-            if ((fault['kind'] in WORK_FAULTS and fault['target'] not in e.s['work'])
-                    or (fault['kind'] == 'ledger' and fault['target'] not in ledgers)):
+            if fault['kind'] in WORK_FAULTS and fault['target'] not in e.s['work']:
                 del e.s['faults'][key]
         e.attach_workers()
-        for work in e.s['work'].values():
-            self.read_work(work)
+        for work in list(e.s['work'].values()):
+            if work.get('kind') != 'worker':
+                self.read_work(work)
         if e.pass_table is not None:
             # Process facts from one table read only (item 4).
             e.watch_lanes()
@@ -1636,6 +1993,7 @@ class Resident:
                     e.fault(str(path), 'inbox')
                 except (OSError, ValueError, KeyError, TypeError) as error:
                     e.fault(str(path), 'inbox', str(error))
+        e.forget_closed_sessions()
         e.registry.save()
 
     def read_work(self, work):
@@ -1662,6 +2020,9 @@ class Resident:
             try:
                 status = json.loads(Path(work['status_path']).read_text())
                 work['status'] = status.get('state', status.get('status', 'unknown'))
+                if work.get('kind') == 'lane' and work['status'] == 'closed':
+                    e.drop_work([work['id']])  # The lane has ended (supervisor-stall item 18).
+                    return
                 if work.get('kind') == 'lane':
                     # The item a waiting lane's state names (item 4).
                     work['input'] = status.get('input')
@@ -1669,6 +2030,12 @@ class Resident:
                 work['heartbeat'] = status.get('heartbeat', work.get('heartbeat'))
                 meanings['status'] = hashlib.sha256(json.dumps({k: v for k, v in status.items() if k not in {'heartbeat', 'updated_at', 'pid'}}, sort_keys=True).encode()).hexdigest()
                 e.fault(work['id'], 'status')
+            except FileNotFoundError as error:
+                if work.get('kind') == 'lane':
+                    e.drop_work([work['id']])  # Its state file was removed: ended (item 18).
+                    return
+                e.fault(work['id'], 'status', str(error))
+                work['status_readable'] = False
             except (OSError, ValueError) as error:
                 e.fault(work['id'], 'status', str(error))
                 work['status_readable'] = False
@@ -1690,16 +2057,24 @@ class Resident:
                 if process and process.get('start') == work['start']:
                     work['process'] = 'running'
                     e.fault(work['id'], 'process')
+                elif work.get('kind') == 'controller':
+                    # A controller's end is not a fault: its record leaves
+                    # (supervisor-stall item 13); a lane stays judged from the
+                    # running processes. A table read begun before it registered
+                    # does not show it and proves no end.
+                    if (e.pass_table is None or e.pass_table_read is None
+                            or e.pass_table_read > e.controller_reads.get(work['id'], 0)):
+                        e.controller_reads.pop(work['id'], None)
+                        e.drop_work([work['id']])
+                    return
                 elif work.get('process') != 'vanished':
                     work.update(process='vanished', process_vanished_at=e.clock())
                     if not work.get('status_path'):
                         work['status'] = 'unknown'
                     e.fault(work['id'], 'process', 'registered process vanished')
-        if work.get('kind') != 'worker':
-            stall = (bool(meanings) and work.get('status') == 'running' and
-                     e.clock() - work.get('progress_at', e.clock()) >= e.settings['stall_seconds'])
-            work['stalled_suspect'] = stall
-        # Worker stalled_suspect/infrastructure_hold are retained from wait_any's ledger.
+        stall = (bool(meanings) and work.get('status') == 'running' and
+                 e.clock() - work.get('progress_at', e.clock()) >= e.settings['stall_seconds'])
+        work['stalled_suspect'] = stall
 
     async def snapshot(self):
         if self.config.get('herdr_argv'):
@@ -1767,33 +2142,42 @@ class Resident:
         return await asyncio.to_thread(module.wake, target)
 
     async def dispatch(self, attempt):
-        e = self.engine
+        e, part = self.engine, self.stalls.part
         try:
-            read = await self.usage(e.s['sessions'][attempt['session']]['runtime'])
-            reset = e.usage(e.s['sessions'][attempt['session']]['runtime'], read)
+            runtime = e.s['sessions'][attempt['session']]['runtime']
+            read = await self.usage(runtime)
+            if attempt['id'] not in e.s['attempts']:
+                return  # Its notice was resolved meanwhile and left (item 16).
+            with part('usage'):
+                reset = e.usage(runtime, read)
             if reset is not None:
-                e.at_limit(e.s['attempts'][attempt['id']], reset)
-                e.registry.save()
+                with part('at_limit'):
+                    e.at_limit(e.s['attempts'][attempt['id']], reset)
+                    e.registry.save()
                 return
-            if not e.dispatching(attempt['id']):
-                return
+            with part('dispatching'):
+                if not e.dispatching(attempt['id']):
+                    return
             result = await self.wake(attempt)
             if not isinstance(result, dict) or result.get('result') not in {'nothing_sent', 'submitted', 'outcome_unknown'}:
                 result = dict(result='outcome_unknown', reason='unexpected wake part format')
-            e.result(attempt['id'], result)
+            with part('result'):
+                e.result(attempt['id'], result)
         except Exception as error:
             # Any failure of an outside part may follow an entered text, so it
             # is outcome_unknown and never leaves the slot dispatching (item 11).
-            e.result(attempt['id'], dict(result='outcome_unknown', reason=f'{type(error).__name__}: {error}'))
+            with part('result'):
+                e.result(attempt['id'], dict(result='outcome_unknown', reason=f'{type(error).__name__}: {error}'))
         finally:
             self.tasks.pop(attempt['session'], None)
-            self.changed.set()
+            self.mark('dispatch')
 
     async def reset_delivery(self, delivery):
-        e = self.engine
+        e, part = self.engine, self.stalls.part
         try:
-            if (delivery['confirmed'] or e.s['notices'][delivery['notice']]['resolved']
-                    or delivery['state'] == 'closed_origin'):
+            if delivery['key'] not in e.s['deliveries']:
+                return  # Its notice was resolved and left with it (item 16).
+            if delivery['confirmed'] or delivery['state'] == 'closed_origin':
                 # A reset time is only a trigger to try again (item 10); a
                 # settled notice has nothing left to try, and a closed
                 # origin's notice is only listed.
@@ -1801,7 +2185,11 @@ class Resident:
                 e.registry.save()
                 return
             runtime = e.s['sessions'][delivery['session']]['runtime']
-            reset = e.usage(runtime, await self.usage(runtime))
+            read = await self.usage(runtime)
+            if delivery['key'] not in e.s['deliveries']:
+                return
+            with part('usage'):
+                reset = e.usage(runtime, read)
             if reset is not None:
                 delivery.update(reset_at=reset)
             else:
@@ -1809,20 +2197,24 @@ class Resident:
             e.registry.save()
         finally:
             self.resetting.discard(delivery['key'])
-            self.changed.set()
+            self.mark('reset_delivery')
 
     async def finish(self, attempt):
+        part = self.stalls.part
         try:
-            if self.engine.settle_without_read(attempt['id']):
-                return
+            with part('settle_without_read'):
+                if self.engine.settle_without_read(attempt['id']):
+                    return
             read = await self.usage(self.engine.s['sessions'][attempt['session']]['runtime'])
-            self.engine.finish_without_show(attempt['id'], read)
+            with part('finish_without_show'):
+                self.engine.finish_without_show(attempt['id'], read)
         finally:
             self.followups.discard(attempt['id'])
-            self.changed.set()
+            self.mark('finish')
 
     async def fetch(self, recovery=False):
         e = self.engine
+        read = None
         try:
             observations = await self.snapshot()
             if not isinstance(observations, list):
@@ -1891,6 +2283,7 @@ class Resident:
                     e.trigger(key, 'recovery:' + self.recovery_generation)
             e.fault('herdr', 'watch')
             e.watching = True
+            read = observations
         except (OSError, ValueError, subprocess.SubprocessError, asyncio.TimeoutError) as error:
             for session in e.s['sessions'].values():
                 session.update(liveness='unknown', response='unknown')
@@ -1898,18 +2291,47 @@ class Resident:
             e.watching = False
         finally:
             self.release_table()
+        e.forget_closed_sessions()
         e.registry.save()
+        if read is not None:
+            await self.follow_panes(read)
 
-    async def subscribe(self):
+    async def follow_panes(self, observations):
+        """Subscribe to the status of each pane the herdr read reported that an
+        open registered session is bound to, again only when that set changed
+        (supervisor-stall item 19): herdr refuses a request naming no pane, and
+        a whole request when one named pane does not exist."""
+        e = self.engine
+        reported = {f.get('pane') for f in observations if isinstance(f, dict) and f.get('pane')}
+        panes = {s['pane'] for s in e.s['sessions'].values()
+                 if s.get('liveness') == 'open' and s.get('pane') in reported}
+        running = self.subscription_task is not None and not self.subscription_task.done()
+        if panes == self.subscribed and (running or not panes):
+            return
+        if self.subscription_task:
+            self.subscription_task.cancel()
+            await asyncio.gather(self.subscription_task, return_exceptions=True)
+            self.subscription_task = None
+        self.subscribed = panes
+        if panes:
+            self.subscription_task = self.spawn('subscribe', self.subscribe(panes))
+        else:
+            e.fault('herdr', 'subscription')  # No pane to follow is no fault.
+            e.registry.save()
+
+    async def subscribe(self, panes):
         path = os.environ.get('HERDR_SOCKET_PATH')
         if not path:
             self.engine.fault('herdr', 'subscription', 'HERDR_SOCKET_PATH not configured')
+            self.subscribed = None
             return
+        ended = True
         try:
             reader, writer = await asyncio.open_unix_connection(path)
             self.subscription = writer
             writer.write((json.dumps(dict(id='supervisor-status', method='events.subscribe',
-                params={'subscriptions': [{'type': 'pane.agent_status_changed'}]})) + '\n').encode())
+                params={'subscriptions': [{'type': 'pane.agent_status_changed', 'pane_id': pane}
+                                          for pane in sorted(panes)]})) + '\n').encode())
             await writer.drain()
             while not self.stopping.is_set():
                 line = await reader.readline()
@@ -1918,21 +2340,29 @@ class Resident:
                 message = json.loads(line)
                 if message.get('error'):
                     raise ValueError(str(message['error']))
+                self.engine.fault('herdr', 'subscription')  # herdr accepted it.
                 await self.hold_table()
                 try:
-                    self.status_event(message)
+                    with self.stalls.part('status_event'):
+                        self.status_event(message)
                 finally:
                     self.release_table()
-                # A status event also triggers a fresh structured read.
+                # A status event, and the reply that accepts the subscription,
+                # also trigger a fresh structured read.
                 self.last_herdr = 0
-                self.changed.set()
+                self.mark('herdr_subscription')
+        except asyncio.CancelledError:
+            ended = False  # Replaced by a subscription naming other panes.
+            raise
         except (OSError, ValueError) as error:
             self.engine.fault('herdr', 'subscription', str(error))
         finally:
             if self.subscription:
                 self.subscription.close()
                 self.subscription = None
-            self.engine.watching = False
+            if ended:
+                self.engine.watching = False
+                self.subscribed = None  # The next herdr read subscribes again.
 
     def status_event(self, message):
         """A pushed status is an observation of the binding its pane was last
@@ -1952,7 +2382,10 @@ class Resident:
         e = self.engine
         self.recovery_generation = uuid.uuid4().hex
         e.s.setdefault('recoveries', []).append(dict(generation=self.recovery_generation, at=e.clock()))
-        # Resolve queue answers first, then subscribe before the fresh herdr read.
+        # Every watched queue is listed again (item 6). Resolve queue answers
+        # first, then read herdr afresh and subscribe to the panes that read
+        # reported (item 19).
+        self.queue_due.update(e.s.get('queues', {}))
         await self.hold_table()
         try:
             self.read_files()
@@ -1961,8 +2394,8 @@ class Resident:
         if self.subscription_task:
             self.subscription_task.cancel()
             await asyncio.gather(self.subscription_task, return_exceptions=True)
-        self.subscription_task = asyncio.create_task(self.subscribe())
-        await asyncio.sleep(0)
+            self.subscription_task = None
+        self.subscribed = None
         await self.fetch(recovery=True)
         for d in e.s['deliveries'].values():
             active = e.s['attempts'].get(d.get('active'), {})
@@ -1971,28 +2404,46 @@ class Resident:
         e.registry.save()
 
     async def connection(self, reader, writer):
+        accepted, read_at, handled, message = time.time(), None, 0., {}
         try:
             pid = peer_pid(writer.get_extra_info('socket'))
             raw = await asyncio.wait_for(reader.readline(), 4)
+            read_at = time.time()
             message = json.loads(raw)
-            # The caller waits for this reply, so its chain is in the table.
-            await self.hold_table()
+            if self.stalls.active is not None:
+                self.stalls.active.op = message.get('op')
+            began = time.perf_counter()
             try:
-                result = self.engine.handle(message, pid)
+                # The caller waits for this reply, so its chain is in the table.
+                await self.hold_table()
+                try:
+                    with self.stalls.part('handle'):
+                        result = self.engine.handle(message, pid)
+                finally:
+                    self.release_table()
             finally:
-                self.release_table()
+                handled = time.perf_counter() - began
             response = dict(ok=True, **result)
             if message.get('op') not in {'audit', 'identity', 'whoami', 'controller_identity'}:
-                self.changed.set()
+                self.mark('request', message.get('op'))
         except (OSError, ValueError, KeyError, TypeError, asyncio.TimeoutError,
                 subprocess.SubprocessError) as error:
             response = dict(ok=False, reason=str(error))
-        writer.write((json.dumps(response) + '\n').encode())
+        caller_left = False
         try:
+            writer.write((json.dumps(response) + '\n').encode())
             await writer.drain()
+        except (ConnectionResetError, BrokenPipeError):
+            caller_left = True  # Recorded below, not a traceback (item 2).
         finally:
             writer.close()
-            await writer.wait_closed()
+            try:
+                await writer.wait_closed()
+            except (ConnectionResetError, BrokenPipeError):
+                caller_left = True
+        message = message if isinstance(message, dict) else {}
+        self.stalls.replied(message.get('op'), message.get('sent_at'), accepted, read_at, handled,
+                            time.time(), caller_left)
 
     def infrastructure(self):
         path = Path(os.environ.get('AGENT_HARNESS_INFRA_STATE_DIR',
@@ -2033,8 +2484,9 @@ class Resident:
         except (OSError, ValueError) as error:
             e.fault('monitor', 'schedule', str(error))
         e.s['monitor_ran_at'] = e.clock()
-        e.registry.save()
-        self.changed.set()
+        with self.stalls.part('save'):
+            e.registry.save()
+        self.mark('monitor')
 
     def schedule_monitor(self, now):
         argv = self.scheduled('monitor_argv', [sys.executable, str(ROOT / 'harness/infrastructure/monitor.py'), 'once'])
@@ -2042,7 +2494,7 @@ class Resident:
             return
         if now - self.last_monitor >= self.engine.settings['monitor_seconds']:
             self.last_monitor = now
-            self.monitor_task = asyncio.create_task(self.run_monitor(argv))
+            self.monitor_task = self.spawn('run_monitor', self.run_monitor(argv))
 
     async def retire_launch_agents(self):
         """Boot out the launchd jobs the Supervisor replaced and remove their
@@ -2066,16 +2518,20 @@ class Resident:
 
     def watch_files(self):
         e = self.engine
-        # A finished worker's files never change again; watching every past
-        # round held thousands of descriptors and slowed every answer.
+        # No worker file is watched (supervisor-stall item 10); a lane's or
+        # registered background work's files are, as before.
         paths = self.queue_paths() + [Path(w[f]) for w in e.s['work'].values()
-                    if w.get('status') not in FINISHED_WORK
-                    for f in ('report', 'status_file', 'status_path', 'ledger') if w.get(f)]
+                    if w.get('kind') != 'worker' and w.get('status') not in FINISHED_WORK
+                    for f in ('report', 'status_file', 'status_path') if w.get(f)]
         paths += [e.directory / 'inbox' / 'event.json']
         self.files.watch(paths if self.config.get('file_notifications', True) else [])
 
     async def run(self):
-        e = self.engine
+        """The main pass task, timed hold by hold (supervisor-stall item 3)."""
+        await Timed(self.stalls, 'run', self.passes())
+
+    async def passes(self):
+        e, part = self.engine, self.stalls.part
         queues = self.config.get('queues', [str(ROOT)])
         for repository in queues:
             e.s.setdefault('queues', {}).setdefault(str(Path(repository).resolve()), dict(legacy_writer=repository == str(ROOT)))
@@ -2086,55 +2542,82 @@ class Resident:
             os.chmod('control.sock', 0o600)
         sock.listen(128)
         sock.setblocking(False)
-        server = await asyncio.start_unix_server(self.connection, sock=sock)
+        server = await asyncio.start_unix_server(
+            lambda reader, writer: Timed(self.stalls, 'connection', self.connection(reader, writer)), sock=sock)
         loop = asyncio.get_running_loop()
-        self.files = FileNotifications(lambda: loop.call_soon_threadsafe(self.changed.set))
+        self.files = FileNotifications(lambda: loop.call_soon_threadsafe(self.notified))
         try:
-            self.watch_files()
-            await self.reconcile()
-            await self.retire_launch_agents()
-            while not self.stopping.is_set():
-                # Armed before this pass reads, so no write falls between them.
+            self.begin_pass('start')
+            with part('watch_files'):
                 self.watch_files()
+            with part('reconcile'):
+                await self.reconcile()
+            with part('retire_launch_agents'):
+                await self.retire_launch_agents()
+            while not self.stopping.is_set():
+                entry = self.begin_pass()
+                # Armed before this pass reads, so no write falls between them.
+                with part('watch_files'):
+                    self.watch_files()
                 now = e.clock()
                 gap = now - e.last_tick > max(2, e.settings['herdr_seconds'] * 3)
                 # Sleep and network return come from monitor.py state (item 12).
                 # A gap alone is unwatched time: herdr is read afresh before the
                 # count resumes, and no recovery generation is started (item 10).
-                if self.infrastructure():
-                    await self.reconcile()
+                with part('infrastructure'):
+                    returned = self.infrastructure()
+                if returned:
+                    entry['chose'].append('sleep_or_network_return')
+                    with part('reconcile'):
+                        await self.reconcile()
                 elif gap:
-                    await self.fetch()
+                    entry['chose'].append('gap')
+                    with part('fetch'):
+                        await self.fetch()
                     self.last_herdr = now
                 # Taken before this pass reads anything: a notification that
                 # arrives during the pass stays set and starts the next one.
                 changed = self.changed.is_set()
                 self.changed.clear()
-                if changed or now - self.last_files >= e.settings['reconcile_seconds']:
-                    await self.hold_table()
-                    try:
-                        self.read_files()
-                    finally:
-                        self.release_table()
-                    self.last_files = now
+                entry['causes'] = self.pending if changed else [dict(cause='timeout')]
+                entry['paths'] = sorted(self.fired_paths)
+                self.pending, self.fired_paths = [], set()
+                interval = now - self.last_files >= e.settings['reconcile_seconds']
+                if changed or interval:
+                    if not changed:
+                        entry['chose'].append('file_interval')
+                    with part('read_files'):
+                        await self.hold_table()
+                        try:
+                            self.read_files(interval=interval)
+                        finally:
+                            self.release_table()
+                    if interval:
+                        self.last_files = now
                 if now - self.last_herdr >= e.settings['herdr_seconds']:
-                    await self.fetch()
+                    if self.last_herdr:  # Not forced by a subscription line.
+                        entry['chose'].append('herdr_interval')
+                    with part('fetch'):
+                        await self.fetch()
                     self.last_herdr = now
-                e.tick(e.watching and not gap)
-                self.schedule_monitor(now)
-                for attempt in list(e.s['attempts'].values()):
-                    if attempt['phase'] in {'ended', 'timed_out'} and attempt['id'] not in self.followups:
-                        self.followups.add(attempt['id'])
-                        asyncio.create_task(self.finish(attempt))
-                for delivery in list(e.s['deliveries'].values()):
-                    if delivery.get('reset_at') and now >= delivery['reset_at'] and delivery['key'] not in self.resetting:
-                        self.resetting.add(delivery['key'])
-                        asyncio.create_task(self.reset_delivery(delivery))
-                for key in list(e.s['sessions']):
-                    if key not in self.tasks and not any(d['key'] in self.resetting for d in e.s['deliveries'].values() if d['session'] == key):
-                        attempt = e.reserve(key)
-                        if attempt:
-                            self.tasks[key] = asyncio.create_task(self.dispatch(attempt))
+                with part('tick'):
+                    e.tick(e.watching and not gap)
+                with part('schedule_monitor'):
+                    self.schedule_monitor(now)
+                with part('reserve'):
+                    for attempt in list(e.s['attempts'].values()):
+                        if attempt['phase'] in {'ended', 'timed_out'} and attempt['id'] not in self.followups:
+                            self.followups.add(attempt['id'])
+                            self.spawn('finish', self.finish(attempt))
+                    for delivery in list(e.s['deliveries'].values()):
+                        if delivery.get('reset_at') and now >= delivery['reset_at'] and delivery['key'] not in self.resetting:
+                            self.resetting.add(delivery['key'])
+                            self.spawn('reset_delivery', self.reset_delivery(delivery))
+                    for key in list(e.s['sessions']):
+                        if key not in self.tasks and not any(d['key'] in self.resetting for d in e.s['deliveries'].values() if d['session'] == key):
+                            attempt = e.reserve(key)
+                            if attempt:
+                                self.tasks[key] = self.spawn('dispatch', self.dispatch(attempt))
                 try:
                     await asyncio.wait_for(self.changed.wait(), min(.5, e.settings['herdr_seconds']))
                 except asyncio.TimeoutError:

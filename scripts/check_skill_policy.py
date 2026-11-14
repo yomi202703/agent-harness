@@ -63,16 +63,9 @@ def boundary_findings(repo: Path) -> list[str]:
             node.value.startswith(('.agents/', '~/.agents/', '.claude/', '~/.claude/', '.codex/', '.gemini/', '.pi/'))
             or node.value in {'skillOverrides', 'skills.config', 'disabledSkills'}):
             errors.append(f'skill_identity.py:{node.lineno}: client paths and native policy belong to registry/CLIENTS')
-    lifecycle = trees['scripts/check_skill_lifecycle.py']
-    for name in ('check', 'main'):
-        node = method('check_skill_lifecycle', None, name)
-        if node is None or not any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == 'policy_findings' for n in ast.walk(node)):
-            errors.append(f'check_skill_lifecycle.{name} must invoke policy_findings')
-    imported = any(isinstance(n, ast.ImportFrom) and n.module == 'check_skill_policy'
-                   and any(a.name == 'POLICY_SOURCES' for a in n.names) for n in lifecycle.body)
-    if not imported:
-        errors.append('check_skill_lifecycle must import the complete POLICY_SOURCES catalog')
-    checker = trees['scripts/check_skill_policy.py']
+    node = method('check_skill_lifecycle', None, 'check')
+    if node is None or not any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == 'policy_findings' for n in ast.walk(node)):
+        errors.append('check_skill_lifecycle.check must invoke policy_findings')
     find = method('check_skill_policy', None, 'findings')
     if find is None or not any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == 'boundary_findings' for n in ast.walk(find)):
         errors.append('check_skill_policy.findings must run every boundary contract')

@@ -5,9 +5,8 @@ The hash cannot live in the contract, because then it is compared against
 itself: narrow forbidden_paths, recompute, pass. It lives in the lane's open record,
 one file under `docs/lanes/opened/` (scripts/records.py), which open_lane.py
 writes in the main checkout and commits on the lane branch, so the lane's PR
-carries it (docs/specs/local-main-pr-only.md item 4). In a repository
-configured by `.agent-harness.json` the main checkout keeps it under
-`_dev/farm/records/`, which git ignores (docs/specs/controller-no-main.md). This
+carries it (docs/specs/local-main-pr-only.md item 4). The main checkout
+keeps it under `_dev/farm/records/`, which git ignores (docs/specs/controller-no-main.md). This
 detects a rewrite; it does not prevent one.
 
 A lane name is registered once: a second open record for the same name would
@@ -28,11 +27,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import records  # noqa: E402
-
-# Relative to the repository the farm acts on (`--repo`), never to the farm's
-# own code: the code is installed once and every repository holds its own data
-# (d-ah-20261015-132529).
-REGISTRY = Path(records.LANES_OPENED)
 
 FIELDS = ("lane", "worktree", "contract", "contract_sha256", "base_commit", "opened_at")
 # Absent on every row written before 2026-10-01, and absent on an open lane, so
@@ -122,10 +116,6 @@ def read(path: Path) -> list[LaneEntry]:
         values.update({f: str(row[f]) for f in OPTIONAL_FIELDS if f in row})
         out.append(LaneEntry(**values))
     return out
-
-
-def open_lanes(path: Path) -> list[LaneEntry]:
-    return [entry for entry in read(path) if entry.is_open]
 
 
 def find(path: Path, lane: str) -> LaneEntry:

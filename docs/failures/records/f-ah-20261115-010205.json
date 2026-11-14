@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261115-010205",
+  "premise": "Answering an exhausted-row escalation with `controller.py answer --text` delivers the text to the lane's next writer, so the main session's instruction to restore the admission unit d-ah-20261114-030144.md (answer a1d2e8c78ae10f9886c7, 2026-11-14) would be carried out in lane 202643-1.",
+  "source": "The main session's answer to the owner's 「1」 on lane 202643-1, 2026-11-14.",
+  "broke": "The controller resumed the exhausted lane as continued round directory 202643-1-c2 with roles ['reviewer'] only; the round's task.txt does not contain the answer, the lane head a6f9f2f28 still holds d-ah-20261114-030144.json and no .md, and the round stopped exhausted again on 2026-11-15 with the same landing check (c) error.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-15; actor=main-session-cc39361b; model=claude-opus-5-5; observed=2026-11-15; git=1172f84ef@wt-records-tmo; run=lane 202643-1-c2 round 1"
+}

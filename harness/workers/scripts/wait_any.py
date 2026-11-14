@@ -10,7 +10,6 @@ import argparse
 import copy
 from datetime import datetime
 import os
-from pathlib import Path
 import re
 import time
 
@@ -58,12 +57,7 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
         worker = state["workers"].setdefault(aid, {"episode": 0})
         if worker.get("terminal") or ledger.get("cleaned_at"):
             continue
-        report = entry.get("report")
-        if not report:
-            if not worker.get("missing_report"):
-                add(entry, "missing-report", "worker_error", {"message": "legacy entry has no report path", **F.fields(F.normalize(condition="worker_error"))})
-                worker["missing_report"] = True
-            continue
+        report = entry["report"]
         status_file = entry.get("status_file") or C.status_path(report)
         lines = status_lines(status_file, worker)
 

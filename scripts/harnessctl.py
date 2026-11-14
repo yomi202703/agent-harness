@@ -1283,25 +1283,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     guard = None
     try:
-        if args.command == "sync":
-            if args.action == "pull":
-                if not (args.machine or os.environ.get("AGENT_HARNESS_MACHINE")):
-                    raise SkillError(
-                        "sync pull requires --machine or AGENT_HARNESS_MACHINE"
-                    )
-            messages = git_sync(args.repo, args.action, args.dry_run)
-            if args.action == "pull":
-                manager = HarnessManager(
-                    args.repo,
-                    args.home,
-                    args.state_root,
-                    args.machine,
-                )
-                if args.dry_run:
-                    messages.extend(reconcile_after_pull(manager, True))
-                else:
-                    with mutation_lock(manager.state_root):
-                        messages.extend(reconcile_after_pull(manager, False))
+        if args.command == "sync" and args.action == "pull" and not (
+                args.machine or os.environ.get("AGENT_HARNESS_MACHINE")):
+            raise SkillError("sync pull requires --machine or AGENT_HARNESS_MACHINE")
+        messages = git_sync(args.repo, args.action, args.dry_run) if args.command == "sync" else []
+        if args.command == "sync" and args.action != "pull":
             print("\n".join(messages))
             return 0
         manager = HarnessManager(
@@ -1310,38 +1296,31 @@ def main(argv: list[str] | None = None) -> int:
             args.state_root,
             args.machine,
         )
-        if args.command in {"install", "skill", "register", "adopt-state"} and not getattr(
-            args, "dry_run", False
-        ):
-            guard = mutation_lock(manager.state_root)
-            guard.__enter__()
-            if args.command in {"install", "skill", "register", "adopt-state"}:
+        if args.command == "sync":
+            if args.dry_run:
+                messages.extend(reconcile_after_pull(manager, True))
+            else:
+                with mutation_lock(manager.state_root):
+                    messages.extend(reconcile_after_pull(manager, False))
+            print("\n".join(messages))
+            return 0
+        mutations = {
+            "install": lambda: manager.install(
+                replace=args.replace, retire_legacy=args.retire_legacy, dry_run=args.dry_run),
+            "skill": lambda: manager.set_skill_enabled(
+                args.name, args.state == "on", dry_run=args.dry_run),
+            "register": lambda: manager.register_skill(args.name, args.requires, dry_run=args.dry_run),
+            "adopt-state": lambda: manager.adopt_skill_state(
+                args.names, from_target=args.from_target, dry_run=args.dry_run),
+        }
+        if args.command in mutations:
+            if not args.dry_run:
+                guard = mutation_lock(manager.state_root)
+                guard.__enter__()
                 recovered = manager.recover_incomplete_groups()
                 if recovered:
                     print("\n".join(recovered))
-        if args.command == "install":
-            txid, messages = manager.install(
-                replace=args.replace,
-                retire_legacy=args.retire_legacy,
-                dry_run=args.dry_run,
-            )
-            print("\n".join(messages))
-            if txid:
-                print(f"transaction={txid}")
-        elif args.command == "skill":
-            txid, messages = manager.set_skill_enabled(
-                args.name, args.state == "on", dry_run=args.dry_run
-            )
-            print("\n".join(messages))
-            if txid:
-                print(f"transaction={txid}")
-        elif args.command == "register":
-            txid, messages = manager.register_skill(args.name, args.requires, dry_run=args.dry_run)
-            print("\n".join(messages))
-            if txid:
-                print(f"transaction={txid}")
-        elif args.command == "adopt-state":
-            txid, messages = manager.adopt_skill_state(args.names, from_target=args.from_target, dry_run=args.dry_run)
+            txid, messages = mutations[args.command]()
             print("\n".join(messages))
             if txid:
                 print(f"transaction={txid}")

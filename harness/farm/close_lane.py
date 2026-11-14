@@ -38,8 +38,7 @@ which is what nobody does when they are reading the registry (d-ah-20261001-2259
 
 What this refuses, and why each refusal is the point rather than caution:
 
-- In a repository configured by `.agent-harness.json`, a plain close,
-  --abandon or --keep-branch of a lane whose row is neither done nor dropped
+- A plain close, --abandon or --keep-branch of a lane whose row is neither done nor dropped
   in the main checkout. Such a row's work ends by its drop, which closes the
   lane itself; a lane closed by hand left its row open for a new lane
   (docs/specs/row-end.md item 1).
@@ -163,16 +162,14 @@ def recovery_command(repo: Path, registry: Path, lane: str,
 def unfinished_row(repo: Path, entry) -> str:
     """Why a hand close of this lane is refused, or "" (docs/specs/row-end.md item 1).
 
-    In a repository configured by `.agent-harness.json`, a lane whose row is
-    neither done nor dropped in the main checkout is closed only by the end of
-    its row's work: the drop, which closes the row's open lane itself. A
-    repository without the setting lands locally and closes its landed lane
-    with a plain close, unchanged.
+    A lane whose row is neither done nor dropped in the main checkout is
+    closed only by the end of its row's work: the drop, which closes the
+    row's open lane itself.
     """
     import records
     import todo_v3
     main = records.main_checkout(repo)
-    if not entry.row_id or not (main / records.POLICY_FILE).is_file():
+    if not entry.row_id:
         return ""
     states = records.row_states(main).get(entry.row_id)
     status = states[-1][1].get("status") if states else None
@@ -857,14 +854,6 @@ def main(argv: list[str] | None = None) -> int:
         if args.keep_branch:
             extra["kept_branch"] = True
         record = registry_mod.close(registry, args.lane, when, **extra)
-        # A repository that lands locally keeps its direct commits on main.
-        import todo_v3
-        try:
-            todo_v3.commit_local(registry, [record.relative_to(registry).as_posix()],
-                                 f"farm: close {args.lane}")
-        except todo_v3.V3Error as exc:
-            print(f"close-lane: close record {record.name} written but not committed: {exc}",
-                  file=sys.stderr)
     runs_problem = close_herdr_runs(repo, args.lane, cleanup_script)
     # A run kept for a working worker may still be writing its transcript;
     # keep the project with it and name the retry (d-ah-20261015-144840).

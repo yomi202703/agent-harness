@@ -42,7 +42,7 @@ REASONS = {
 
 
 def format_outcome(code, *, phase=None, click="no", issued_id=None,
-                   known_conversation_id=None, proof=None, owner_action_required=False,
+                   known_conversation_id=None,
                    composer="clean", reason=None, port=None, path=None,
                    saved_composer_path=None,
                    retry_after=None,

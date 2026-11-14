@@ -7,10 +7,8 @@ import importlib.util
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
-import time
 from types import SimpleNamespace
 
 import pytest
@@ -92,18 +90,6 @@ def failure():
 def event(identity='f-ah-20261028-100000'):
     return dict(repo='fixture', id=identity, state='reviewed', at='now', sha256='abc',
                 scanner='fixture', denylist='fixture', became='open')
-
-
-@pytest.fixture
-def installation(tmp_path):
-    dest = tmp_path / 'installation'
-    shutil.copytree(ROOT / 'scripts', dest / 'scripts')
-    # Existing decision checker imports the metrics checker lazily.
-    shutil.copytree(ROOT / 'harness/metrics', dest / 'harness/metrics')
-    for event in ('pre-commit', 'pre-push'):
-        write(dest, 'harness/leak-check/hooks/' + event, '#!/bin/sh\nexit 0\n')
-    write(dest, 'harness/leak-check/leak_scan.sh', '#!/bin/sh\nexit 0\n')
-    return dest
 
 
 def test_todo_tool_refuses_an_invalid_config_as_its_own_error(repo):
@@ -221,8 +207,7 @@ def pr_env(repo, tmp_path, monkeypatch):
     fake.chmod(0o755)
     monkeypatch.setenv('PATH', str(fake.parent) + os.pathsep + os.environ['PATH'])
     monkeypatch.setenv('FAKE_GH_STATE', str(state_path))
-    # The real registry/acceptance functions have their own scratch-repo tests;
-    # keep the PR tests focused on remote state and real object comparisons.
+    # Keep the PR tests focused on remote state and real object comparisons.
     contract = SimpleNamespace(row_id='t-ah-20261028-100000', spec='docs/specs/demo.md', acceptance=[])
     entry = SimpleNamespace(contract='contracts/demo.toml')
     actual_load = I._load
@@ -237,12 +222,6 @@ def pr_env(repo, tmp_path, monkeypatch):
         return actual_load(name)
     monkeypatch.setattr(I, '_load', load)
     monkeypatch.setattr(I, 'gather_issues', lambda root, lane, main=None: ([], head))
-    tested = []
-    def accept(root, commit, acceptance):
-        tested.append(dict(commit=commit, base=git(root, 'rev-parse', commit+'^1'),
-                           remote=git(bare, 'rev-parse', 'refs/heads/main')))
-        return [], []
-    monkeypatch.setattr(I, 'run_acceptance', accept)
     monkeypatch.setattr(P, 'publication_scan', lambda *a: [])
     closed = []
     # The lane's removal after the fast-forward (close_lane.py --after-merge).
@@ -252,7 +231,7 @@ def pr_env(repo, tmp_path, monkeypatch):
         lane='demo', number=42, head=head, stage='ready'))
     args = SimpleNamespace(owner_input='one', pr=42, outcome=None, note=None)
     return SimpleNamespace(I=I, repo=repo, bare=bare, path=state_path, args=args, head=head,
-                           tested=tested, closed=closed)
+                           closed=closed)
 
 
 def update_state(env, **updates):

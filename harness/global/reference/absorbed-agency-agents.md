@@ -43,11 +43,11 @@ set inside the renderer. The same shape guards the division list. A manifest
 declared as the single source of truth and never cross-checked drifts silently,
 which is exactly what a copied literal does.
 
-Why it applies here: `harnessctl` already renders to three surfaces
-(`~/.claude/skills`, `~/.agents/skills`, `~/.codex/skills`) and `registry.toml`
-carries install targets only. The `format` byte-identity contract and the
-three-value `installKind` are the axes to reach for before inventing new ones
-when a fourth surface lands.
+Why it applies here: `harnessctl` installs skills to the two targets
+`registry.toml` declares (`~/.claude/skills`, `~/.agents/skills`), and
+`registry.toml` carries install targets only. The `format` byte-identity
+contract and the three-value `installKind` are the axes to reach for before
+inventing new ones when a third target lands.
 
 ## 2. Roster-bloat routing
 

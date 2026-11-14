@@ -59,9 +59,9 @@ GIT_READ = {"HEAD", "config", "hooks", "info", "shallow", "modules", "commondir"
 REUSE_WINDOW_S = 86400
 # An assignment enabling the real-app e2e in any language (`X=1`, perl's
 # `$ENV{X}=1`, `environ["X"]="1"`), a named e2e/live test file, or the route
-# check whose leak-wiring step reads the machine-wide git hooks.
+# check `scripts/check.py`.
 LIVE_PATTERN = (r"CHATGPT_APP_E2E[}'\"\]]*\s*=\s*['\"]?(?!0(?![\w.]))[^\s;'\"]"
-                r"|test_\w*e2e\w*\.py|smoke_live\.py|(?<![\w.-])check(?:_leak_wiring)?\.py$")
+                r"|test_\w*e2e\w*\.py|smoke_live\.py|(?<![\w.-])check\.py$")
 
 
 def git(cwd: Path, *args: str) -> bytes:

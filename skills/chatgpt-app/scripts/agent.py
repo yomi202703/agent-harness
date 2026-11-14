@@ -46,7 +46,7 @@ before deciding on a separate submission. Each launch is a separate operation.
 The detached supervisor never retries its child. Private stdout/stderr and an
 atomic invocation record survive caller-shell loss; supervisor death leaves
 the last recorded state and logs. Inspection returns exit_code when finished,
-issued_id, attempts and owner_action_required (compatibility field, false).
+issued_id and attempts.
 Attempt receipts include observed effort and saved_composer_path, length and
 sha256 when an earlier draft was saved; inspection does not print draft text.
 An issued id may be printed before the answer settles. Preserve it on failure.
@@ -124,7 +124,7 @@ def verify(argv):
               "authorization and its line in scripts/tests/EVIDENCE.jsonl", file=sys.stderr)
         return 2
     if not any(tests.glob("test_*.py")):
-        print(f"verify: passed for area {args.area}; no retained guards (d-ah-20261108-061439)")
+        print(f"verify: passed for area {args.area}; no retained guards (d-ah-20261108-061439; rerun per d-ah-20261114-035220)")
         return 0
     print("verify: retained guards", flush=True)
     try:
@@ -169,7 +169,6 @@ def inspect(identity):
     # Keep complete attempt receipts, including saved_composer_path, length
     # and sha256; inspection never opens the private draft copy itself.
     result["attempts"] = rows
-    result["owner_action_required"] = False
     if result.get("exit_code"):
         context = rows[-1] if rows else {"reason": result.get("reason")}
         result["next"] = format_outcome(result["exit_code"], **context)

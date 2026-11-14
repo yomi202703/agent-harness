@@ -1,0 +1,18 @@
+{
+  "id": "t-ah-20261114-043011",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261115-005104",
+  "owner_words": "2026-11-14: controller の直し：Supervisor が時間切れについてだが、そもそも時間切れって必要なの？もちろんある程度のは必要だろうが\n\n2026-11-14: これはまあでもstall mergeあとに測定しないとわからないなideaに残しておこうか",
+  "owner_date": "2026-11-14",
+  "merged_from": [
+    "t-ah-20261114-032355"
+  ],
+  "failures": [
+    "f-ah-20261114-001843",
+    "f-ah-20261114-012229",
+    "f-ah-20261110-171547"
+  ]
+}

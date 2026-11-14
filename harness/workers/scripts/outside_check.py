@@ -161,7 +161,7 @@ def rows_at(worktree, commit, identity):
     return [latest] if latest else []
 
 
-def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
+def material_sections(worktree, base, commit, row, reads=False, extra=()):
     """Collect initial context; keep document boundaries for whole-file packing.
 
     A checker that reads the tree itself (`reads`) gets the row, authority,
@@ -169,11 +169,9 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
     `extra` sections close the shared header and count in every fit check.
     """
     matches = rows_at(worktree, commit, row)
-    # An idea row has spec null; its authority is then the decision unit.
-    authority_path = (matches[0]["spec"] if len(matches) == 1 and matches[0].get("spec")
-                      else unit_path(worktree, commit, unit))
-    decision = show(worktree, commit, authority_path)
-    if len(matches) != 1 or decision is None:
+    authority_path = matches[0]["spec"] if len(matches) == 1 else None
+    decision = show(worktree, commit, authority_path) if authority_path else None
+    if decision is None:
         raise Incomplete("the row or its implementation authority is not readable at the judged commit")
     context = OPUS_DIFF_CONTEXT if reads else 20
     # -z keeps non-ASCII paths unquoted whatever core.quotePath says.
@@ -283,17 +281,9 @@ def material_sections(worktree, base, commit, row, unit, reads=False, extra=()):
             else:
                 break
         parts += sections + tail
-        # Include the decision when a legacy authority or explicit unit names it,
-        # and documents explicitly referenced by that authority. Full source files
-        # and callers are collected only when the checker asks for them.
+        # Include documents explicitly referenced by the authority. Full source
+        # files and callers are collected only when the checker asks for them.
         documents = {}
-        unit_file = unit_path(worktree, commit, unit) if unit else None
-        if unit_file and unit_file != authority_path:
-            # A Spec row ignores --unit; an unreadable unit is simply not sent
-            # (a v2 row's unit is its authority, checked above).
-            body = show(worktree, commit, unit_file)
-            if body is not None:
-                documents[unit_file] = body
         # A Spec may name its decisions by id rather than Markdown path. Load
         # those first so their amended documents are part of the first message.
         authority_text = "" if authority_path in omitted else decision
@@ -355,16 +345,10 @@ def judgment_sections(path):
     return (R.judgments_text(judgments).rstrip("\n"),) if judgments else ()
 
 
-def material(worktree, base, commit, row, unit):
-    """The collected material, as one text, and its summary."""
-    header, files, summary = material_sections(worktree, base, commit, row, unit)
-    return "\n\n".join([header, *files]), summary
-
-
 def prompt(text):
     return ("You are an outside check of one commit on a lane. Use the material in this conversation and only "
             "read; you cannot change anything. Perform both spec verification and bug finding against "
-            "the row and authority (the Spec for v3, including Scope, Non-goals and acceptance even for "
+            "the row and authority (the Spec, including Scope, Non-goals and acceptance even for "
             "edits under docs/specs/**). Check all four directions: "
             "spec to code: the required behaviour is implemented; "
             "code to spec: no behaviour was added that the Spec or an existing contract does not lead to; "
@@ -373,7 +357,7 @@ def prompt(text):
             "the Spec does not ask for, where one general rule would do. "
             "Do not report a missing handler for a rare case the Spec does not name. "
             "Do not reject internal implementation code merely because the Spec does not name it. "
-            "Each finding must cite the relevant Spec passage (or legacy authority) and code path/line, "
+            "Each finding must cite the relevant Spec passage and code path/line, "
             "explaining the defect; include those citations in the finding sentence. "
             + "There is no repository access and no shell. Native live web search and web fetch "
             "are available.\n"
@@ -775,7 +759,6 @@ def main(argv=None):
                               formatter_class=argparse.RawDescriptionHelpFormatter)
     for flag in ("worktree", "base", "commit", "row", "out-dir"):
         parser.add_argument("--" + flag, required=True)
-    parser.add_argument("--unit", default="", help="legacy/v2 only")
     parser.add_argument("--round", type=int, required=True, help="the loop round; it fixes the client")
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
     parser.add_argument("--judgments", default="", help="the controller's per-lane lane-review record")
@@ -790,7 +773,7 @@ def main(argv=None):
     result = {"client": client, "commit": args.commit, "complete": False}
     extra = {"failure_event": F.TRANSIENT_FAILURE, "client": client, "commit": args.commit}
     try:
-        header, files, summary = material_sections(args.worktree, args.base, args.commit, args.row, args.unit,
+        header, files, summary = material_sections(args.worktree, args.base, args.commit, args.row,
                                                    reads=client == "opus", extra=judgment_sections(args.judgments))
         bare = summary.pop("bare", None)
         text = "\n\n".join([header, *files])

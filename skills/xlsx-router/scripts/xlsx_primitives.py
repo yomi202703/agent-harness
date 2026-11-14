@@ -9,32 +9,6 @@ import re
 from typing import Dict, List, Optional, Tuple
 
 
-# ---------- cell-level ----------
-
-def cell_type(v) -> str:
-    """Compact type code: e=empty, b=bool, n=num, d=date, s=string, o=other."""
-    if v is None or (isinstance(v, str) and not v.strip()):
-        return "e"
-    if isinstance(v, bool):
-        return "b"
-    if isinstance(v, (int, float)):
-        return "n"
-    if hasattr(v, "year") and hasattr(v, "month"):
-        return "d"
-    if isinstance(v, str):
-        return "s"
-    return "o"
-
-
-def cell_len(v) -> int:
-    """Effective length of a cell's value (0 for empty-like)."""
-    if v is None:
-        return 0
-    if isinstance(v, str):
-        return len(v) if v.strip() else 0
-    return len(str(v))
-
-
 # ---------- merges / forward-fill ----------
 
 def build_merge_lookup(ws) -> Dict[Tuple[int, int], object]:
@@ -57,16 +31,6 @@ def effective_value(ws, r: int, c: int, lookup: Dict[Tuple[int, int], object]):
     if v is None:
         return lookup.get((r, c))
     return v
-
-
-def row_values_ff(ws, r: int, lookup: Dict[Tuple[int, int], object]) -> list:
-    """Row values with merge-anchor forward-fill applied.
-
-    Per-row helper. For bulk scans use ``iter_rows_ff`` — it is ~100× faster
-    on large sheets because openpyxl's ``ws.cell()`` access is dramatically
-    slower than ``iter_rows(values_only=True)``.
-    """
-    return [effective_value(ws, r, c, lookup) for c in range(1, ws.max_column + 1)]
 
 
 def iter_rows_ff(ws, start: int, end: int, lookup: Dict[Tuple[int, int], object]):
@@ -96,16 +60,6 @@ def iter_rows_ff(ws, start: int, end: int, lookup: Dict[Tuple[int, int], object]
                     if v is not None:
                         row[c_idx] = v
         yield row
-
-
-def row_effective_width(ws, r: int, lookup: Dict[Tuple[int, int], object]) -> int:
-    """Number of non-empty cells in a row, counting forward-filled merge anchors."""
-    cnt = 0
-    for c in range(1, ws.max_column + 1):
-        v = effective_value(ws, r, c, lookup)
-        if v is not None and (not isinstance(v, str) or v.strip()):
-            cnt += 1
-    return cnt
 
 
 # ---------- headers ----------

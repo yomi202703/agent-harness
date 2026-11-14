@@ -15,7 +15,6 @@ from pathlib import Path
 
 from project import Project, ProjectError
 
-CONCEPT = "Concept"
 VIEW_KINDS = ("systemLandscapeViews", "systemContextViews", "containerViews", "componentViews", "deploymentViews",
               "dynamicViews", "customViews", "filteredViews", "imageViews")
 CHILDREN = ("softwareSystems", "containers", "components", "children", "infrastructureNodes",

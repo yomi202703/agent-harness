@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261112-183545",
+  "spec": "docs/specs/code-audit.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 10e94ab2383364ecd2c16471dbc78095a69c4f3c t-ah-20261112-183545 DONE: Landed lane 183545-1 at judged head 10e94ab2383364ecd2c16471dbc78095a69c4f3c (lane 183545-1)",
+  "owner_words": "あと、現在ある全てのコードを調査し、どのコードが冗長であったり捨ててよかったり未使用であったりするとかを検査したい。検査し、そこから抽象的に考えどうやったらそういうコードが増えないか、設計を新しくしても残らないかを詰めていきたい。これはtodoに残してinvestigate今しましょうあ",
+  "owner_date": "2026-11-12",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "note": "Reconciliation 10e94ab2383364ecd2c16471dbc78095a69c4f3c t-ah-20261112-183545 DONE: Landed lane 183545-1 at judged head 10e94ab2383364ecd2c16471dbc78095a69c4f3c (lane 183545-1)"
+}

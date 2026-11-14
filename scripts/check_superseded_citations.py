@@ -28,6 +28,8 @@ What is out of scope, and why each one is history rather than an oversight:
   The three entries below were added by d-ah-20261026-020535.
   - `docs/failures/` -- failure records are append-only like the ledger, and
     each one states a premise as it stood when it broke.
+  - `tests/DELETED.jsonl`, the record of removed tests: each line names the
+    decision its removal was made under.
   - The record files under `docs/human-input/` and `docs/lanes/`, and every
     state record under `docs/rows/` but the current one of a row whose status
     is not terminal: each is written once and never rewritten
@@ -87,8 +89,11 @@ EXCLUDED_PREFIXES = (
     "docs/human-input/",
     "docs/lanes/",
 )
-# The shared files the records replaced, while a tree still holds them.
-EXCLUDED_FILES: tuple[str, ...] = ("docs/TODO.jsonl", "docs/TODO.done.jsonl", "docs/human-input.jsonl")
+# The shared files the records replaced, while a tree still holds them, and
+# the record of removed tests: each line states the decision a removal was
+# made under, as a decision unit does.
+EXCLUDED_FILES: tuple[str, ...] = ("docs/TODO.jsonl", "docs/TODO.done.jsonl", "docs/human-input.jsonl",
+                                   "tests/DELETED.jsonl")
 
 
 @dataclass(frozen=True)
@@ -216,9 +221,8 @@ def check_tree(root: Path, relations_dir: Path) -> Result:
             f"no supersedes relation found in {relations_dir}; a check that "
             "can report nothing cannot report a pass",))
     violations: list[str] = []
-    closed_contracts = closed_lane_contracts(root)
     closed_specs, row_history = terminal_rows(root)
-    history = closed_contracts | closed_specs | row_history
+    history = closed_lane_contracts(root) | closed_specs | row_history
     pinned = pinned_digests(relations_dir.parent / "units")
     for relative in tracked_files(root):
         if not in_scope(relative) or relative in history:

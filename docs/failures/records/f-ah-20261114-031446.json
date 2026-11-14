@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261114-031446",
+  "premise": "The main session's report to the owner on 2026-11-14 that TDF escalation 5b7cb1edaa30ec86ac49 was still pending and awaited the owner's answer.",
+  "source": "The main session's reply listing open threads, written from its own earlier notes without reading the TDF records store.",
+  "broke": "The TDF records store holds answer docs/human-input/answers/20261114-022800.json for 5b7cb1edaa30ec86ac49 (\"1, stop this attempt\", closed 2026-11-14T02:28). Lane 211145-3 did not close after it: its controller state is `waiting` on a new session escalation 26321ec8b512c8539f89 (\"tab create failed: workspace wK not found\").",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-14; actor=main-session-cc39361b; model=claude-opus-5-5; observed=2026-11-14; git=85098ca1b@wt-records-f021; run=TDF _dev/farm/records/docs/human-input/answers/20261114-022800.json"
+}

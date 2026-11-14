@@ -176,7 +176,6 @@ DONE_FORBIDDEN_REASONS = (
     (">", "redirects output, so the check writes outside itself"),
     ("<", "redirects input, so the check reads what it was not handed"),
 )
-DONE_FORBIDDEN = tuple(token for token, _reason in DONE_FORBIDDEN_REASONS)
 
 
 @dataclass(frozen=True)
@@ -663,12 +662,6 @@ def touched_rows(head: str | None, staged: str | None) -> set[str]:
     before = _rows_by_id(head or "")
     return {row_id for row_id, row in _rows_by_id(staged).items()
             if before.get(row_id) != row}
-
-
-def lane_unmet(directory: Path | str, name: str) -> str | None:
-    """None when lane `name` is met for the repository holding directory,
-    else why it is not: the lane rule for a script that judges one entry."""
-    return Lanes(Path(directory)).unmet(name)
 
 
 class Lanes:

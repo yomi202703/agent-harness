@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261112-192444",
+  "premise": "`provider.free-limit` (\"Free usage limit reached. ...\") is the free tier's answer to a call whose file tools were denied, not a spent-allowance message, so a call with the file tools allowed is not refused with it.",
+  "source": "skills/opencode-ops/reference/opencode-manual.md section 7 (Failures)",
+  "broke": "On 2026-11-12, `client.run()` calls on opencode/glm-5.3-flash-free and opencode/deepseek-v4.1-flash-free, 12 in parallel, each a read-only audit of one file of an agent-harness snapshot with read, glob, grep and edit allowed, answered for the first 14 files (about 5 minutes each), and then 211 calls with the same rules exited 1 with the error event \"Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.\"",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-12; actor=ivymee; model=claude-opus-5-5; kind=measured; observed=2026-11-12; git=0c6a16b12@investigate-code-audit; run=code-audit map 2026-11-12"
+}

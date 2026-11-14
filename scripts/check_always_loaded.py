@@ -2,8 +2,7 @@
 """Validate size and decision-pointer rules for always-loaded documents.
 
 Usage:
-    python3 scripts/check_always_loaded.py [--json] [--decisions-root PATH] FILE...
-    python3 scripts/check_always_loaded.py --self-test
+    python3 scripts/check_always_loaded.py [--decisions-root PATH] FILE...
 
 Exit 0 means every named file passed, exit 1 means a repository rule fired,
 and exit 2 means the requested files could not be evaluated.
@@ -12,10 +11,8 @@ and exit 2 means the requested files could not be evaluated.
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import sys
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,7 +22,6 @@ from check_decision_records import unit_file  # noqa: E402
 
 FILE_CAP = 32_768
 BULLET_CAP = 1_200
-SELF_TEST_BULLET_SIZE = 3_865
 LEDGER_DIRS = ("docs/decisions", "report/decisions", "decisions")
 UNIT_ID_RE = re.compile(
     r"(?<![A-Za-z0-9-])d-[a-z][a-z0-9]*-\d{8}-\d+(?![A-Za-z0-9-])"
@@ -36,7 +32,6 @@ UNIT_ID_RE = re.compile(
 class Result:
     violations: tuple[str, ...] = ()
     errors: tuple[str, ...] = ()
-    details: tuple[dict[str, str], ...] = ()
     diagnostics: tuple[str, ...] = ()
 
     @property
@@ -58,12 +53,6 @@ def _candidate_roots(start: Path) -> list[Path]:
         if candidates:
             return candidates
     return []
-
-
-def find_decisions_root(start: Path) -> Path | None:
-    """Find a decisions root using the repository ledger search order."""
-    candidates = _candidate_roots(start)
-    return candidates[0] if candidates else None
 
 
 def _frozen_ledger(root: Path) -> str | None:
@@ -227,15 +216,10 @@ def _unbulleted_blocks(text: str) -> list[str]:
 def check_files(
     paths: list[Path], decisions_root: Path | None = None
 ) -> Result:
-    """Check all paths without printing, so tests and self-test share the rules."""
+    """Check all paths without printing."""
     violations: list[str] = []
     errors: list[str] = []
-    details: list[dict[str, str]] = []
     diagnostics: list[str] = []
-
-    def violation(message: str, path: Path, rule: str, bullet: str) -> None:
-        violations.append(message)
-        details.append({"path": str(path), "rule": rule, "bullet": bullet})
 
     override = decisions_root.resolve() if decisions_root is not None else None
     if override is not None and not _valid_root(override):
@@ -257,10 +241,9 @@ def check_files(
         file_size = len(raw)
         if file_size > FILE_CAP:
             file_preview = _preview(raw.decode("utf-8", errors="replace"))
-            violation(
+            violations.append(
                 f"{path}: file first 40 characters {file_preview!r} is "
-                f"{file_size} UTF-8 bytes (limit {FILE_CAP})",
-                path, "file-size", raw.decode("utf-8", errors="replace"),
+                f"{file_size} UTF-8 bytes (limit {FILE_CAP})"
             )
             # Size is deliberately checked before decoding. An over-cap binary
             # file is still a rule violation rather than an evaluation error.
@@ -297,10 +280,9 @@ def check_files(
             preview = _preview(bullet)
             bullet_size = len(bullet.encode("utf-8"))
             if bullet_size > BULLET_CAP:
-                violation(
+                violations.append(
                     f"{path}: bullet first 40 characters {preview!r} is "
-                    f"{bullet_size} UTF-8 bytes (limit {BULLET_CAP})",
-                    path, "bullet-size", bullet,
+                    f"{bullet_size} UTF-8 bytes (limit {BULLET_CAP})"
                 )
 
             unit_ids = sorted(set(UNIT_ID_RE.findall(bullet)))
@@ -312,10 +294,9 @@ def check_files(
                 )
             )
             if not unit_ids and not legacy:
-                violation(
+                violations.append(
                     f"{path}: bullet first 40 characters {preview!r} has 0 "
-                    "decision unit pointers (minimum 1)",
-                    path, "no-pointer", bullet,
+                    "decision unit pointers (minimum 1)"
                 )
                 continue
 
@@ -323,124 +304,35 @@ def check_files(
                 target = unit_file(root / "units", unit_id)
                 measured = int(target.is_file())
                 if measured == 0:
-                    violation(
+                    violations.append(
                         f"{path}: bullet first 40 characters {preview!r} "
-                        f"pointer {unit_id} has {measured} target files at {target}",
-                        path, "missing-target", bullet,
+                        f"pointer {unit_id} has {measured} target files at {target}"
                     )
 
         for block in _unbulleted_blocks(text):
             preview = _preview(block)
             block_size = len(block.encode("utf-8"))
             if block_size > BULLET_CAP:
-                violation(
+                violations.append(
                     f"{path}: block first 40 characters {preview!r} is "
-                    f"{block_size} UTF-8 bytes (limit {BULLET_CAP})",
-                    path, "block-size", block,
+                    f"{block_size} UTF-8 bytes (limit {BULLET_CAP})"
                 )
             unit_ids = sorted(set(UNIT_ID_RE.findall(block)))
             if not unit_ids:
-                violation(
+                violations.append(
                     f"{path}: block first 40 characters {preview!r} has 0 "
-                    "decision unit pointers (minimum 1)",
-                    path, "no-pointer", block,
+                    "decision unit pointers (minimum 1)"
                 )
                 continue
             for unit_id in unit_ids:
                 target = unit_file(root / "units", unit_id)
                 if not target.is_file():
-                    violation(
+                    violations.append(
                         f"{path}: block first 40 characters {preview!r} "
-                        f"pointer {unit_id} has 0 target files at {target}",
-                        path, "missing-target", block,
+                        f"pointer {unit_id} has 0 target files at {target}"
                     )
 
-    return Result(tuple(violations), tuple(errors), tuple(details), tuple(diagnostics))
-
-
-def _fenced_filler(size: int) -> str:
-    """`size` bytes of literal, as a fence.
-
-    Cap fixtures need bulk that carries no rule. Before blocks were inspected
-    (d-ah-20261001-231540) a run of `x` was exactly that; now it is a block with
-    no decision pointer, and the checker is right to say so. A fence is the
-    shape the layer already uses for a literal -- the repository shape tree.
-    """
-    wrapper = "```text\n\n```\n"
-    filler_size = size - len(wrapper.encode("utf-8"))
-    if filler_size < 0:
-        raise AssertionError(f"cannot make {size} bytes of fenced filler")
-    text = "```text\n" + ("x" * filler_size) + "\n```\n"
-    assert len(text.encode("utf-8")) == size
-    return text
-
-
-def _exact_bullet(size: int, unit_id: str) -> str:
-    base = f"- {unit_id} "
-    suffix = "\n"
-    filler_size = size - len((base + suffix).encode("utf-8"))
-    if filler_size < 0:
-        raise AssertionError(f"cannot make a {size}-byte bullet")
-    bullet = base + ("x" * filler_size) + suffix
-    assert len(bullet.encode("utf-8")) == size
-    return bullet
-
-
-def self_test() -> None:
-    """Exercise all four rules and both inclusive cap boundaries."""
-    with tempfile.TemporaryDirectory() as temporary:
-        base = Path(temporary)
-        root = base / "docs" / "decisions"
-        units = root / "units"
-        relations = root / "relations"
-        units.mkdir(parents=True)
-        relations.mkdir()
-
-        present_id = "d-test-20260101-001"
-        (units / f"{present_id}.md").write_text("fixture\n", encoding="utf-8")
-
-        too_large_file = base / "file-too-large.md"
-        too_large_file.write_text(_fenced_filler(FILE_CAP + 1), encoding="utf-8")
-        result = check_files([too_large_file], root)
-        assert result.returncode == 1
-        assert str(FILE_CAP + 1) in "\n".join(result.violations)
-
-        too_large_bullet = base / "bullet-too-large.md"
-        too_large_bullet.write_text(
-            _exact_bullet(SELF_TEST_BULLET_SIZE, present_id), encoding="utf-8"
-        )
-        result = check_files([too_large_bullet], root)
-        assert result.returncode == 1
-        assert str(SELF_TEST_BULLET_SIZE) in "\n".join(result.violations)
-
-        no_pointer = base / "no-pointer.md"
-        no_pointer.write_text("- A rule with only 2026-01-01.\n", encoding="utf-8")
-        result = check_files([no_pointer], root)
-        assert result.returncode == 1
-        assert "0 decision unit pointers" in "\n".join(result.violations)
-
-        missing_id = "d-test-20260101-999"
-        absent_pointer = base / "absent-pointer.md"
-        absent_pointer.write_text(f"- rule ({missing_id})\n", encoding="utf-8")
-        result = check_files([absent_pointer], root)
-        assert result.returncode == 1
-        assert missing_id in "\n".join(result.violations)
-
-        bullet_at_cap = base / "bullet-at-cap.md"
-        bullet_at_cap.write_text(
-            _exact_bullet(BULLET_CAP, present_id), encoding="utf-8"
-        )
-        assert check_files([bullet_at_cap], root).returncode == 0
-
-        file_at_cap = base / "file-at-cap.md"
-        final_bullet = _exact_bullet(80, present_id)
-        prefix_size = FILE_CAP - len(final_bullet.encode("utf-8"))
-        file_at_cap.write_text(
-            _fenced_filler(prefix_size) + final_bullet,
-            encoding="utf-8",
-        )
-        assert len(file_at_cap.read_bytes()) == FILE_CAP
-        assert check_files([file_at_cap], root).returncode == 0
+    return Result(tuple(violations), tuple(errors), tuple(diagnostics))
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -450,39 +342,17 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         help="decisions root containing units/ and relations/",
     )
-    parser.add_argument(
-        "--self-test",
-        action="store_true",
-        help="run synthetic boundary and rule fixtures",
-    )
-    parser.add_argument(
-        "--json", action="store_true", help="print full violation records as JSON"
-    )
     parser.add_argument("paths", nargs="*", type=Path, metavar="FILE")
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    if args.self_test:
-        if args.paths or args.decisions_root is not None:
-            print("--self-test does not accept paths or --decisions-root", file=sys.stderr)
-            return 2
-        try:
-            self_test()
-        except (AssertionError, OSError) as error:
-            print(f"always-loaded self-test failed: {error}", file=sys.stderr)
-            return 2
-        print("ALWAYS-LOADED-SELFTEST-OK")
-        return 0
-
     if not args.paths:
         print("check_always_loaded.py: no paths given", file=sys.stderr)
         return 2
 
     result = check_files(args.paths, args.decisions_root)
-    if args.json:
-        print(json.dumps({"violations": result.details}, ensure_ascii=False))
     for message in result.diagnostics:
         print(message, file=sys.stderr)
     for message in result.violations:

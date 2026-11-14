@@ -1647,8 +1647,8 @@ def on_home(port):
                     for k, v in DESKTOP_SETTINGS.items()))
 
 
-def managed_ports(alive_only=True):
-    return [p for p in MANAGED_PORTS if port_alive(p) or not alive_only]
+def managed_ports():
+    return [p for p in MANAGED_PORTS if port_alive(p)]
 
 
 def worker_ports(inspection=False):
@@ -1781,10 +1781,6 @@ def up_managed(port):
 # growth or reap touches that port meanwhile.
 SIGNIN = "signin"
 SIGNIN_WAIT_S = 900
-
-
-def signin_command(port):
-    return f"python3 {os.path.abspath(__file__)} signin --port {port}"
 
 
 def signing_in(port):
@@ -2752,20 +2748,6 @@ def conversation_id(ws):
     return None
 
 
-def saved_conversation_id(ws, wait_s=10):
-    """Give the UI a few seconds to expose a server id.
-
-    This remains a UI observation, not proof of registration or persistence.
-    It is not the discovery path for a new send.
-    """
-    for _ in range(max(int(wait_s * 2), 1)):
-        conv = conversation_id(ws)
-        if conv:
-            return conv
-        pause(0.5)
-    return None
-
-
 def open_conversation(ws, conv, wait_s=NAVIGATION_WAIT_S, refresh=False):
     """Open conversation `conv` in this window. True once its turns render.
 
@@ -3447,6 +3429,10 @@ def attempt_file(identity):
     return ISSUED_PATH + ".attempts/" + identity + ".json"
 
 
+ATTEMPT_OUTCOMES = ("reserved", "safe_before_click", "click_unknown", "issued", "issued_unsettled",
+                    "contradicted", "settled", "composer_hold", "composer_dirty")
+
+
 def attempts():
     """Read under issued_lock; corrupt state refuses mutation, never resets it."""
     directory = ISSUED_PATH + ".attempts"
@@ -3467,11 +3453,12 @@ def attempts():
                     or type(row.get("prompt_length")) is not int
                     or row["prompt_length"] < 0
                     or row.get("click") not in ("no", "maybe", "yes")
-                    or row.get("outcome") not in ("reserved", "safe_before_click", "click_unknown",
-                        "issued", "issued_unsettled", "contradicted", "settled", "composer_hold",
-                        "owner_resolved", "owner_hold", "composer_dirty")):
+                    or not isinstance(row.get("outcome"), str)):
                 raise ValueError("unreadable attempt record")
-            rows.append(row)
+            # A record of an outcome no longer written is left unread: this
+            # state keeps no compatibility (docs/specs/code-audit.md).
+            if row["outcome"] in ATTEMPT_OUTCOMES:
+                rows.append(row)
     return rows
 
 
@@ -3557,7 +3544,6 @@ def finish_attempt(clock, rc):
                    known_conversation_id=clock.conversation_id, composer=composer,
                    phase=clock.stage or clock.last_stage,
                    proof="contradicted" if rc == 9 else "settled" if state == "settled" else "incomplete",
-                   owner_action_required=False,
                    reason=getattr(clock, "composer_refusal", None))
 
 
@@ -5059,8 +5045,7 @@ def read_composer(ws, token):
     return got["text"], None
 
 
-def insert_prompt(ws, prompt, token, retry=False,
-                  refusals=SEND_STEP_REFUSALS, clock=None):
+def insert_prompt(ws, prompt, token, refusals=SEND_STEP_REFUSALS, clock=None):
     """Save held managed-composer text, then paste over its full selection.
 
     The read is guarded but never cleans up: an unreadable or unsaved draft
@@ -5074,7 +5059,6 @@ def insert_prompt(ws, prompt, token, retry=False,
     so the app's plain-text paste handler does not create an attachment.
     Between pieces the document and live selection are checked again. Exact
     readback of the whole prompt is required, as is the later pre-click check.
-    A retry only accepts this attempt's exact prompt; it saves nothing else.
     """
     def untouched(why, reason=None):
         clock.preserve_composer = True
@@ -5094,18 +5078,14 @@ def insert_prompt(ws, prompt, token, retry=False,
         if earlier is None:
             return untouched("earlier composer text could not be read; nothing replaced",
                              "composer_read")
-        if retry and earlier not in ("", prompt):
-            return untouched(refusals["not empty"])
     body = r"""
-      const HELD = %s && text() === PROMPT;
       const EARLIER = %s;
-      const expected = () => text() === EARLIER || (HELD && text() === PROMPT);
+      const expected = () => text() === EARLIER;
       const keep = why => { drop(); return out({ok: false, why, untouched: true}); };
       e.focus();
       const late = proof();
       if (late) return keep(late);
       if (!expected()) return keep('not empty');
-      if (HELD) return out({ok: true});
       const placed = select() || (text() === EARLIER ? null : 'not empty')
         || held(EARLIER !== '');
       if (placed) return keep(placed);
@@ -5123,9 +5103,9 @@ def insert_prompt(ws, prompt, token, retry=False,
       }
       const now = proof() || (text() === PROMPT ? null : 'not taken');
       if (now) { drop(); return out({ok: false, why: now}); }
-      return out({ok: true});""" % ("true" if retry else "false", json.dumps(earlier), PASTE_CHUNK)
+      return out({ok: true});""" % (json.dumps(earlier), PASTE_CHUNK)
     if clock is not None:
-        if earlier and not (retry and earlier == prompt):
+        if earlier:
             # The saved draft travels in the insert step's message too.
             if step_message_size(_js_send_step(token, "send_guard_insert", prompt, body)) \
                     > CDP_MESSAGE_MAX:
@@ -6227,7 +6207,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
         report_error(f"{refusal}; {'nothing sent' if taken else REPLY_LEFT}",
               file=sys.stderr)
         if not taken:
-            set_outcome(reason="composer", composer="uncertain", owner_action_required=False)
+            set_outcome(reason="composer", composer="uncertain")
         return 8
     # Refresh the document guard immediately before the single possible click.
     old_token = token
@@ -6239,7 +6219,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
         report_error(f"{refusal}; {'nothing sent' if taken else REPLY_LEFT}",
               file=sys.stderr)
         if not taken:
-            set_outcome(reason="composer", composer="uncertain", owner_action_required=False)
+            set_outcome(reason="composer", composer="uncertain")
         return 8
     if not verify_effort(ws, effort, clock):
         cleanup_reply(ws, conv, token, prompt, last_user_id, clock)
@@ -6260,7 +6240,7 @@ def run_reply(ws, target, conv, prompt, timeout, meta_path, effort, clock):
         report_error(f"{refusal}; {'nothing sent' if taken else REPLY_LEFT}",
               file=sys.stderr)
         if not taken:
-            set_outcome(reason="composer", composer="uncertain", owner_action_required=False)
+            set_outcome(reason="composer", composer="uncertain")
             return 8
         return _refused_click(clock)
     if ui_late(ws):
