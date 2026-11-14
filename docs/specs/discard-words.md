@@ -178,21 +178,3 @@ Finished:
   `harness/farm/close_lane.py` reading project transcripts to clean up,
   `harness/hooks/obs_budget.py` counting context tokens, and
   `skills/barecheck/scripts/bare.py` removing its own session's transcript.
-
-## Execution notes
-
-- `admit --hold`, a `resolve-input` command and `todo_v3.py input` with its
-  LANDING, IRREVERSIBLE and RECURRENCE requests (items 6, 8 and 9) were
-  already removed by code-audit (bfd94665b) when this lane opened; on the
-  owner's answer 1 they are not re-added. A new row is admitted only as
-  `admit --investigation NAME --adopt-args TEXT`, which the `new_todo.py`
-  refusal names; `resolve_input` takes the answer as `answer`; no tool
-  writes recipient `owner`.
-- `idea` and `merge` from a checkout whose HEAD is main or detached in a
-  configured repository make the branch `records/idea-<time>-<pid>` in a
-  temporary worktree, commit and land there, then remove the worktree; the
-  local branch is kept.
-- deliver.py's `--quotation-base` pinning and `_common`'s quotation readers
-  served only the answer quotation check and are removed with it.
-- A replacement question answered `drop` drops the old row with the reason
-  `Replacement by NEW ended unfinished; question ITEM answered: drop`.
