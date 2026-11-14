@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Start one live investigate agent in its own herdr tab, and run its bare check.
 
-`start` runs in the main session after the owner's `/investigate NAME`: it
-creates the branch `investigate/NAME` from the configured remote's main,
+`start` runs in the main session after the owner's `/investigate NAME`, whose
+arguments as typed the session passes with `--args`: it creates the branch `investigate/NAME` from the configured remote's main,
 fetched now, in the worktree `investigate-NAME` beside the main checkout,
 prepares `docs/specs/NAME.md` there, writes `_dev/explore/NAME/status.json`
 and `brief.md` in the main checkout, and starts the investigate agent the
@@ -10,12 +10,11 @@ harness/workers way (`spawn.py` with that worktree as its working directory, the
 the first `deliver.py`) (docs/specs/branch-lanes.md item 1). The owner then
 talks to that agent in its tab; the agent edits the Spec in its worktree. The
 owner's `/barecheck NAME`, typed in the main session or in the agent's tab,
-runs `idle` (skills/barecheck); `idle` refuses unless the transcript it is
-given holds a human `/barecheck NAME` no earlier `idle` used, so no check
-starts on a message the owner did not mean as one. The owner's
-`/investigate NAME yolo` starts a yolo investigation instead, whose
-understanding holds a `## Goal` section and whose agent runs `idle` itself,
-with no transcript, until a bare check finds nothing (docs/specs/yolomode.md).
+runs `idle` (skills/barecheck); that only the owner starts a bare check is
+stated by the skill, not checked here. The owner's `/investigate NAME yolo`
+starts a yolo investigation instead, whose understanding holds a `## Goal`
+section and whose agent runs `idle` itself until a bare check finds nothing
+(docs/specs/yolomode.md).
 `idle` starts `bare` in the background,
 which checks the current Spec against the investigation branch's tree in fresh
 clones, records the latest result in
@@ -27,7 +26,8 @@ against that history (docs/specs/review-recheck.md). The check itself, its
 text, answer form and `claude` calls, is skills/barecheck/scripts/bare.py
 (docs/specs/check-skill2.md).
 
-`adopt` runs in the main session after the owner's `/adopt NAME`: it merges
+`adopt` runs in the main session after the owner's `/adopt NAME`, whose
+arguments as typed the session passes with `--args`: it merges
 the configured remote's main, fetched now, into `investigate/NAME`, admits the
 investigation's Spec there with `todo_v3.py admit`, so the admission is
 committed on that branch, closes the agent's tab and starts the controller
@@ -82,8 +82,8 @@ section.
 When the work must be done by an existing row's lane as its next step, the Spec
 has `## Next step of` naming that row.
 When the owner says the work replaces an existing row, the Spec has
-`## Replaces` naming that row, and the words after the id are the owner's words
-copied verbatim.
+`## Replaces` naming that row, and the text after the id is your nonempty
+reason for the replacement.
 When an owner decision changes, the Spec states the current decision only.
 A Spec that replaces existing code, text or behaviour states in its Scope that
 the old version is removed, naming it, and names every `.md` file outside
@@ -147,94 +147,6 @@ def run_path(root, name):
     return path
 
 
-def newest_first(transcript, chunk=1 << 20):
-    """The transcript's lines from the last one back. JSON Lines records end at
-    "\n" only; a record may hold U+2028 (f-ah-20261025-181815)."""
-    with open(transcript, "rb") as stream:
-        position, rest = stream.seek(0, 2), b""
-        while position > 0:
-            step = min(chunk, position)
-            position -= step
-            stream.seek(position)
-            lines = (stream.read(step) + rest).split(b"\n")
-            rest = lines[0]
-            for line in reversed(lines[1:]):
-                yield line.decode("utf-8")
-        yield rest.decode("utf-8")
-
-
-def check_owner_words(transcript, words, command="investigate", until=None):
-    """The human /COMMAND arguments in the transcript, in order; refuses
-    any value of words that is not one of them. The read runs from the end
-    and stops once every value of words is found, or else once until(found)
-    holds, by default at the latest command, so only the newest part of a long
-    transcript is read."""
-    found, bare_command, plain_mention = [], False, False
-    tag, slash = f"<command-name>/{command}</command-name>", f"/{command}"
-    if until is None:
-        until = (lambda found: all(word in found for word in words)) if words else bool
-    for line in newest_first(transcript):
-        if found and until(found):
-            break
-        if not line.strip():
-            continue
-        entry = json.loads(line)
-        if not isinstance(entry, dict):
-            continue
-        origin, message = entry.get("origin"), entry.get("message")
-        if (entry.get("type") != "user" or entry.get("isCompactSummary")
-                or not isinstance(origin, dict) or origin.get("kind") != "human"
-                or not isinstance(message, dict) or not isinstance(message.get("content"), str)):
-            continue
-        # Match one command's arguments, not a later command's tags.
-        matches = re.finditer(re.escape(tag) +
-                              r"(?:(?!<command-name>).)*?<command-args>(.*?)</command-args>",
-                              message["content"], re.S)
-        found[:0] = [match[1] for match in matches]
-        # Only to explain a refusal; neither case admits anything.
-        content = message["content"]
-        if tag in content:
-            bare_command = bare_command or "<command-args>" not in content
-        elif slash in content:
-            plain_mention = True
-    if any(word not in found for word in words) or not found:
-        if found:
-            seen = "arguments recorded: " + "; ".join(repr(word) for word in sorted(set(found)))
-        elif bare_command:
-            seen = f"the human {slash} command here has no arguments"
-        elif plain_mention:
-            seen = (f"a human message mentions {slash} but was not recorded as a command;"
-                    f" {slash} must start the message, with no leading space")
-        else:
-            seen = f"no human {slash} command in this transcript"
-        raise Refused(f"each owner-words value must be a human {slash} command's verbatim arguments"
-                      f" ({seen}); the owner types: {slash} WORDS")
-    return found
-
-
-def latest_command(transcript, command, name):
-    """The uuid of the newest human `/COMMAND NAME` in the transcript; Refused
-    when there is none. Only the owner's typing makes such an entry."""
-    tag = f"<command-name>/{command}</command-name>"
-    for line in newest_first(transcript):
-        if not line.strip():
-            continue
-        entry = json.loads(line)
-        if not isinstance(entry, dict):
-            continue
-        origin, message = entry.get("origin"), entry.get("message")
-        if (entry.get("type") != "user" or entry.get("isCompactSummary")
-                or not isinstance(origin, dict) or origin.get("kind") != "human"
-                or not isinstance(message, dict) or not isinstance(message.get("content"), str)):
-            continue
-        content = message["content"]
-        args = re.search(re.escape(tag) + r"(?:(?!<command-name>).)*?<command-args>(.*?)</command-args>",
-                         content, re.S)
-        if args and args[1].split()[:1] == [name] and entry.get("uuid"):
-            return entry["uuid"]
-    raise Refused(f"no human /{command} {name} in {transcript}; only the owner starts a bare check")
-
-
 def write_json(path, value):
     temporary = path.with_suffix(path.suffix + ".tmp")
     temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -242,9 +154,8 @@ def write_json(path, value):
 
 
 def visible_files(root, tree=None):
-    """Specs not yet committed in `tree` (the investigation's worktree), and
-    each earlier investigation's owner words from the main checkout `root`,
-    which the snapshot must show although HEAD lacks them."""
+    """Specs not yet committed in `tree` (the investigation's worktree), which
+    the snapshot must show although HEAD lacks them."""
     files = {}
     tree = tree or root
     listed = subprocess.check_output(["git", "ls-files", "-z", "--others", "--modified",
@@ -253,13 +164,6 @@ def visible_files(root, tree=None):
         file = tree / name
         if file.is_file() and not file.is_symlink():
             files[name] = file.read_bytes()
-    explore = root / "_dev/explore"
-    for directory in sorted(explore.iterdir()) if explore.is_dir() else ():
-        if directory.is_symlink():
-            continue
-        owner_words = directory / "owner-words.md"
-        if owner_words.is_file():
-            files[f"_dev/owner-words/{directory.name}.md"] = owner_words.read_bytes()
     return files
 
 
@@ -481,10 +385,10 @@ def bind_session(ledger_path, attempt_id, rebind=True):
 def start(args, root):
     if os.environ.get("HERDR_ENV") != "1":
         raise Refused("start must run inside a herdr pane (HERDR_ENV=1), as the harness/workers scripts do")
-    # NAME is the first word of the owner's own latest /investigate arguments
-    # (d-ah-20261020-133142), and `yolo` after it makes the investigation yolo
-    # (docs/specs/yolomode.md item 1).
-    words = check_owner_words(args.transcript, [])[-1].split()
+    # NAME is the first word of the owner's /investigate arguments as the
+    # session passes them, and `yolo` after it makes the investigation yolo
+    # (docs/specs/yolomode.md item 1, docs/specs/discard-words.md item 4).
+    words = args.args.split()
     name = herdr_name(component(words[0] if words else ""))
     yolo = words[1:2] == ["yolo"]
     directory = run_path(root, name)
@@ -549,15 +453,15 @@ def start(args, root):
     return {"directory": str(directory), "name": name, "branch": branch, "worktree": str(worktree), **herdr}
 
 
-def bare_check(directory, root, spec, commit, content, owner_words="", history=(), failures=()):
+def bare_check(directory, root, spec, commit, content, asked="", history=(), failures=()):
     """The bare check of the given Spec content by skills/barecheck/scripts/bare.py;
     (record, findings). Every earlier run's findings in `history` are handed
     to it to reconsider against (docs/specs/review-recheck.md)."""
     target = (f"The Spec at {spec}, which states a change to this repository. Its line numbers are"
               " those of that file in this tree.")
-    # The Spec holds no conversation, so the over-built judgment reads the
-    # owner's words from the idea row the investigation started from.
-    authority = "The owner's words this work started from, verbatim:\n" + (owner_words or "(none recorded)") + "\n"
+    # The Spec holds no conversation, so the over-built judgment reads what
+    # this work was asked to do from the idea row the investigation started from.
+    authority = "What this work was asked to do:\n" + (asked or "(none recorded)") + "\n"
     if failures:
         # The failures the idea row gathered (docs/specs/failure-merge.md).
         authority += "\nThe failure records this work started from:\n" + failures_text(failures)
@@ -605,18 +509,6 @@ def idle(args, root):
     bare check of the current Spec in the background."""
     directory = run_path(root, args.name)
     status = read_json(directory / "status.json")
-    if not status.get("yolo"):
-        # Each owner's /barecheck starts at most one check: an agent cannot type a
-        # human command, and one it finds already used starts nothing.
-        if args.transcript is None:
-            raise Refused(f"idle of investigation {args.name} requires --transcript holding the"
-                          f" owner's /barecheck {args.name}")
-        command = latest_command(args.transcript, "barecheck", args.name)
-        if command in status.get("barecheck_commands", []):
-            raise Refused(f"the newest /barecheck {args.name} in {args.transcript} was already run;"
-                          f" only the owner's next /barecheck {args.name} starts a check")
-        status["barecheck_commands"] = [*status.get("barecheck_commands", []), command]
-        write_json(directory / "status.json", status)
     checked = status.get("bare") or {}
     content = current_spec(worktree_of(status), args.name)
     if (checked.get("state") == "completed"
@@ -708,7 +600,10 @@ def bare(args, root):
     # Every completed run's delivered findings; the second turn reconsiders against them.
     history_path = directory / "bare-history.json"
     history = read_json(history_path) if history_path.exists() else []
-    record, findings = bare_check(directory, tree, spec, commit, content, idea.get("owner_words", ""),
+    # What this work was asked to do: the idea row's summary, or, for a row
+    # recorded before docs/specs/discard-words.md, its owner_words.
+    asked = idea.get("summary", idea.get("owner_words", ""))
+    record, findings = bare_check(directory, tree, spec, commit, content, asked,
                                   history, row_failures(root, idea))
     record["spec_sha256"] = hashlib.sha256(content).hexdigest()
     if record["state"] == "completed":
@@ -774,12 +669,13 @@ def start_lane_pass(root, row, worktree):
 
 
 def adopt(args, root):
-    """Admit the investigation the owner's latest /adopt names on its own
+    """Admit the investigation the owner's /adopt arguments name on its own
     branch, close its agent's tab, then start the pass that opens the row's
     lane from that branch."""
     if os.environ.get("HERDR_ENV") != "1":
         raise Refused("adopt must run inside a herdr pane (HERDR_ENV=1), as the harness/workers scripts do")
-    name = component(check_owner_words(args.transcript, [], command="adopt")[-1].split()[0])
+    words = args.args.split()
+    name = component(words[0] if words else "")
     # Asked before anything is done, so no admitted row is left that no pass
     # opens (docs/specs/farm-any-repo.md item 4).
     controller = farm_controller()
@@ -803,7 +699,7 @@ def adopt(args, root):
         raise Refused(f"{status['idea_row']} depends on rows not done on main: {', '.join(unfinished)};"
                       f" /adopt {name} again once they are done")
     result = subprocess.run([sys.executable, str(ROOT / "scripts/todo_v3.py"), "admit", "--root", str(worktree),
-                             "--investigation", name, "--transcript", str(args.transcript), "--no-trigger",
+                             "--investigation", name, "--adopt-args", args.args, "--no-trigger",
                              "--row", status["idea_row"]],
                             cwd=worktree, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     if result.returncode:
@@ -822,10 +718,12 @@ def main(argv=None):
     subs = parser.add_subparsers(dest="mode", required=True)
     p = subs.add_parser("start", add_help=False)
     p.add_argument("--understanding", type=Path, required=True)
-    p.add_argument("--transcript", type=Path, required=True)
+    # The arguments of the owner's /investigate, as typed.
+    p.add_argument("--args", metavar="TEXT", required=True)
     p.add_argument("--idea-row", metavar="ID", required=True)
     p = subs.add_parser("adopt", add_help=False)
-    p.add_argument("--transcript", type=Path, required=True)
+    # The arguments of the owner's /adopt, as typed.
+    p.add_argument("--args", metavar="TEXT", required=True)
     p = subs.add_parser("tell", add_help=False)
     p.add_argument("--name", required=True)
     p.add_argument("--text", required=True)
@@ -834,9 +732,6 @@ def main(argv=None):
     for mode in ("idle", "bare"):
         p = subs.add_parser(mode, add_help=False)
         p.add_argument("--name", required=True)
-        if mode == "idle":
-            # Required unless the investigation is yolo (docs/specs/yolomode.md item 3).
-            p.add_argument("--transcript", type=Path)
     args = parser.parse_args(argv)
     try:
         # The investigation's records live in the main checkout, which `idle`

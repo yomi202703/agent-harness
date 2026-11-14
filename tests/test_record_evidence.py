@@ -59,7 +59,7 @@ def run(recorder, root, red, *extra):
 
 def test_line_is_appended_and_accepted_by_the_check(recorder, repo):
     root, red = repo
-    assert run(recorder, root, red, "--owner-words", WORDS, "--source", "src/calc.py") == 0
+    assert run(recorder, root, red, "--contract", WORDS, "--source", "src/calc.py") == 0
     line = json.loads((root / "tests/EVIDENCE.jsonl").read_text().splitlines()[1])
     assert line["contract"] == WORDS
     assert line["red"]["rev"].startswith(red)
@@ -72,14 +72,14 @@ def test_line_is_appended_and_accepted_by_the_check(recorder, repo):
 def test_no_owner_words_writes_nothing(recorder, repo):
     root, red = repo
     before = (root / "tests/EVIDENCE.jsonl").read_text()
-    assert run(recorder, root, red, "--owner-words", "  ") == 1
+    assert run(recorder, root, red, "--contract", "  ") == 1
     assert (root / "tests/EVIDENCE.jsonl").read_text() == before
 
 
 def test_red_run_that_passes_writes_nothing(recorder, repo, capsys):
     root, _ = repo
     before = (root / "tests/EVIDENCE.jsonl").read_text()
-    assert run(recorder, root, "HEAD", "--owner-words", WORDS) == 1
+    assert run(recorder, root, "HEAD", "--contract", WORDS) == 1
     assert "RED run passed" in capsys.readouterr().err
     assert (root / "tests/EVIDENCE.jsonl").read_text() == before
 
@@ -88,15 +88,15 @@ def test_green_run_that_fails_writes_nothing(recorder, repo, capsys):
     root, red = repo
     (root / "src/calc.py").write_text("def add(a, b):\n    return a * b + 1\n")
     before = (root / "tests/EVIDENCE.jsonl").read_text()
-    assert run(recorder, root, red, "--owner-words", WORDS) == 1
+    assert run(recorder, root, red, "--contract", WORDS) == 1
     assert "GREEN run did not pass" in capsys.readouterr().err
     assert (root / "tests/EVIDENCE.jsonl").read_text() == before
 
 
 def test_guard_with_a_line_is_refused(recorder, repo, capsys):
     root, red = repo
-    assert run(recorder, root, red, "--owner-words", WORDS) == 0
+    assert run(recorder, root, red, "--contract", WORDS) == 0
     before = (root / "tests/EVIDENCE.jsonl").read_text()
-    assert run(recorder, root, red, "--owner-words", WORDS) == 1
+    assert run(recorder, root, red, "--contract", WORDS) == 1
     assert "already has a line" in capsys.readouterr().err
     assert (root / "tests/EVIDENCE.jsonl").read_text() == before

@@ -412,7 +412,8 @@ def add(queue: Path, row: object, now: datetime,
         raise SystemExit("the row on stdin must be a JSON object")
     import todo_v3
     if "spec" in row or (queue.exists() and todo_v3.v3_queue(queue)):
-        raise SystemExit("v3 root admission uses todo_v3.py admit --spec PATH --owner-words TEXT --why TEXT; "
+        raise SystemExit("v3 root admission uses todo_v3.py admit --investigation NAME --adopt-args TEXT "
+                         "or todo_v3.py admit --spec SPEC --why REASON --hold; "
                          "derived rows are created only by post-landing reconciliation")
     if "id" in row:
         raise SystemExit(

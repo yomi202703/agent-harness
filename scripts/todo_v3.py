@@ -37,16 +37,17 @@ import records  # noqa: E402
 INSTALL_ROOT = Path(__file__).resolve().parents[1]
 ARCHIVE = "docs/archive/TODO.v2.jsonl"
 FIELDS = {"id", "spec", "status", "p", "depends_on", "reason"}
-OPTIONAL_FIELDS = {"runtime", "session", "hold", "owner_words", "owner_date", "next_step_of", "landed", "yolo",
-                   "merged_from", "failures", "replaces"}
+OPTIONAL_FIELDS = {"runtime", "session", "hold", "summary", "summary_date", "owner_words", "owner_date",
+                   "next_step_of", "landed", "yolo", "merged_from", "failures", "replaces"}
 # A yolo row's lane PR is merged by the farm once it is ready, without the
-# owner's merge; only the owner's own `/adopt NAME yolo` sets it. Owner,
+# owner's merge; `yolo` after NAME in the `/adopt` arguments sets it. Owner,
 # 2026-11-11: 「それぞれのtodo自体にyoloかどうかの項目を追加し、yoloのものは承認不要」.
 YOLO_WORD = "yolo"
 # Fields of a state record that are not the row's: a reconciliation's note.
 RECORD_ONLY = {"note"}
-# `idea` is a row with no Spec yet: the owner's verbatim words and their date,
-# never handed to a lane. Owner, 2026-11-07: 「todoってstatusがまだ構想段階なら
+# `idea` is a row with no Spec yet: the session's summary of a topic and its
+# date (a row recorded before docs/specs/discard-words.md holds `owner_words`
+# and `owner_date` instead), never handed to a lane. Owner, 2026-11-07: 「todoってstatusがまだ構想段階なら
 # specなしでも受け入れるんじゃないの？……statusを追加するべきだと思う。」
 IDEA = "idea"
 STATUSES = {"open", "waiting_owner", "blocked", "done", "dropped", IDEA}
@@ -67,6 +68,9 @@ NO_UNASKED_BEHAVIOUR = ("Add no behaviour that the Spec or an existing contract 
                         "no unrequested exception handling, retries, fallbacks, automatic recovery "
                         "or input limits. Do not hide a failure.")
 ID_RE = re.compile(r"t-ah-(\d{8}-\d{6})\Z")
+# An idea row's text and its date: `summary` from docs/specs/discard-words.md
+# on, `owner_words` on a row recorded before it.
+IDEA_PAIRS = (("summary", "summary_date"), ("owner_words", "owner_date"))
 
 
 class V3Error(ValueError):
@@ -240,13 +244,14 @@ def replaces(text: str) -> tuple[str, str] | None:
         raise V3Error("## Replaces needs exactly one row id in backticks on its first line")
     words = words.strip("\r\n")
     if not words.strip():
-        raise V3Error("## Replaces needs nonempty owner words after the row id")
+        raise V3Error("## Replaces needs a nonempty reason for the replacement after the row id")
     return first[1:-1], words
 
 
 def replaces_field(replacement: tuple[str, str] | None) -> dict | None:
     """The `replaces` field `admit` writes into a row's state record from its
-    Spec's `## Replaces`: the replaced row's id and the owner's words. It is
+    Spec's `## Replaces`: the replaced row's id and the reason for the
+    replacement, held as `words`. It is
     read from there, so it outlives the Spec leaving the tree."""
     return None if replacement is None else dict(row=replacement[0], words=replacement[1])
 
@@ -364,11 +369,11 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
             raise V3Error(f"{identity}: yolo is true or absent")
         if not isinstance(row["status"], str) or row["status"] not in STATUSES:
             raise V3Error(f"{identity}: invalid status")
-        if "owner_words" in row and (not isinstance(row["owner_words"], str)
-                                     or not row["owner_words"].strip()):
-            raise V3Error(f"{identity}: owner_words must be a nonempty string")
-        if "owner_date" in row and not valid_day(row["owner_date"]):
-            raise V3Error(f"{identity}: owner_date must be a YYYY-MM-DD date")
+        for text, day in IDEA_PAIRS:
+            if text in row and (not isinstance(row[text], str) or not row[text].strip()):
+                raise V3Error(f"{identity}: {text} must be a nonempty string")
+            if day in row and not valid_day(row[day]):
+                raise V3Error(f"{identity}: {day} must be a YYYY-MM-DD date")
         if "landed" in row and (row["status"] != "done" or row["spec"] is not None
                                 or not isinstance(row["landed"], str) or not row["landed"].strip()):
             raise V3Error(f"{identity}: landed names the PR that finished a spec-less idea row")
@@ -378,8 +383,9 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
                 raise V3Error(f"{identity}: only an idea row, a dropped one or a landed one has no Spec")
             if row["spec"] is not None:
                 raise V3Error(f"{identity}: an idea row has no Spec; adoption makes it open")
-            if "owner_words" not in row or "owner_date" not in row:
-                raise V3Error(f"{identity}: an idea row carries owner_words and owner_date")
+            if not any(text in row and day in row for text, day in IDEA_PAIRS):
+                raise V3Error(f"{identity}: an idea row carries summary and summary_date "
+                              "(or, recorded before them, owner_words and owner_date)")
             if row.get("hold"):
                 raise V3Error(f"{identity}: an idea row is never ready, so it takes no hold")
         if type(row["p"]) is not int or row["p"] not in (1, 2, 3):
@@ -435,7 +441,7 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
             if (not isinstance(field, dict) or set(field) != {"row", "words"}
                     or not isinstance(field["row"], str) or not isinstance(field["words"], str)
                     or not field["words"].strip() or row["spec"] is None):
-                raise V3Error(f"{row['id']}: replaces holds the replaced row and the owner's words")
+                raise V3Error(f"{row['id']}: replaces holds the replaced row and the reason for the replacement")
             check_replaces((field["row"], field["words"]), rows, row["id"])
     visiting, visited = set(), set()
 
@@ -1414,27 +1420,27 @@ def trigger_controller(root: Path):
     controller.trigger(root)
 
 
-def resolve_input(root: Path, identity: str, owner_words: str):
-    """Record the owner's answer as a new answer file naming the item.
+def resolve_input(root: Path, identity: str, answer: str):
+    """Record an answer as a new answer file naming the item.
 
     The item's file is not changed; the item is answered because the answer
     file exists. Nothing is committed: the file is written in the main
     checkout and reaches main in the PR that carries it.
     """
-    if not owner_words.strip():
-        raise V3Error("record the owner's actual answer, not a delegated technical choice")
+    if not answer.strip():
+        raise V3Error("an answer must be nonempty")
     with queue_lock(root):
         records_ = input_records(root)
         item = next((r for r in records_ if r.get("id") == identity), None)
         if item is None:
             raise V3Error(f"no human input {identity}")
         if item.get("status") == "answered":
-            if item.get("answer") != owner_words:
+            if item.get("answer") != answer:
                 raise V3Error("answered input is retained; a changed request is a new item")
             return item
         write_input(root, records.INPUT_ANSWERS, dict(
-            input=identity, answer=owner_words, closed_at=datetime.now().astimezone().isoformat()))
-        item.update(status="answered", answer=owner_words)
+            input=identity, answer=answer, closed_at=datetime.now().astimezone().isoformat()))
+        item.update(status="answered", answer=answer)
         # Recording an answer is not a merge or permission to mark done. The
         # controller carries out the approved operation and reconciles it.
         return item
@@ -1475,11 +1481,12 @@ def drop_command(main: Path, row: str) -> str:
     """The drop that ends a row's work in the repository whose main checkout
     is `main`, run by this agent-harness checkout (docs/specs/row-end.md item 2)."""
     return shlex.join(["python3", str(INSTALL_ROOT / "scripts" / "todo_v3.py"), "drop",
-                       "--root", str(main), "--row", row]) + " --owner-words WORDS"
+                       "--root", str(main), "--row", row]) + " --reason TEXT"
 
 
-def drop(root: Path, identity: str, owner_words: str):
-    """Drop one unfinished row on the owner's word by one new state record.
+def drop(root: Path, identity: str, reason: str):
+    """Drop one unfinished row by one new state record holding the session's
+    reason.
 
     In a repository configured by `.agent-harness.json` the record is written
     only in the main checkout, where the controller reads it and the row's
@@ -1491,88 +1498,40 @@ def drop(root: Path, identity: str, owner_words: str):
         raise V3Error(f"{root} is not the main checkout {main}; a drop is written there, "
                       f"where the controller and the removal of the row's material see it: "
                       f"{drop_command(main, identity)}")
-    if not owner_words.strip():
-        raise V3Error("dropping a row requires the owner's words")
+    if not reason.strip():
+        raise V3Error("dropping a row requires a reason")
     with locked_rows(root) as (rows, _, before):
         row = unfinished_row(rows, identity)
-        row.update(status="dropped", reason=f"Owner approved dropping this row: {owner_words}")
+        row.update(status="dropped", reason=reason)
         publish(root, before, rows)
         return row
 
 
-def human_messages(transcript) -> list[tuple[str, str]]:
-    """(text, local YYYY-MM-DD) of each human-typed user message, in order.
-
-    The same records investigate.check_owner_words reads /adopt from: a user
-    entry of human origin that is not a compact summary. Tool results, the
-    compact summary and agent-written turns never count.
-    """
-    found = []
-    # JSON Lines records end at "\n" only; a record may hold U+2028 (f-ah-20261025-181815).
-    for line in Path(transcript).read_text(encoding="utf-8").split("\n"):
-        if not line.strip():
-            continue
-        try:
-            entry = json.loads(line)
-        except ValueError as error:
-            raise V3Error(f"{transcript}: unreadable transcript record: {error}") from error
-        if not isinstance(entry, dict):
-            continue
-        origin, message = entry.get("origin"), entry.get("message")
-        if (entry.get("type") != "user" or entry.get("isCompactSummary")
-                or not isinstance(origin, dict) or origin.get("kind") != "human"
-                or not isinstance(message, dict)):
-            continue
-        content = message.get("content")
-        if isinstance(content, list):
-            content = "\n".join(part.get("text", "") for part in content
-                                if isinstance(part, dict) and part.get("type") == "text")
-        if not isinstance(content, str) or not content.strip():
-            continue
-        try:
-            stamp = datetime.fromisoformat(str(entry.get("timestamp")).replace("Z", "+00:00"))
-        except ValueError:
-            raise V3Error(f"{transcript}: a human message carries no readable timestamp") from None
-        day = (stamp.astimezone() if stamp.tzinfo else stamp).strftime("%Y-%m-%d")
-        found.append((content, day))
-    return found
+def idea_text(row: dict) -> tuple[str, str]:
+    """An idea row's (date, text): its summary, or, recorded before
+    docs/specs/discard-words.md, its owner words."""
+    return ((row["summary_date"], row["summary"]) if "summary" in row
+            else (row["owner_date"], row["owner_words"]))
 
 
-def idea_words(transcript, words: str | None) -> tuple[str, str]:
-    """The owner's words and their date, only as a human message holds them.
-
-    WORDS must stand verbatim inside one human message, which dates them;
-    without WORDS the latest human message is taken whole."""
-    messages = human_messages(transcript)
-    if not messages:
-        raise V3Error("no human message in this transcript; an idea row takes only the owner's typed words")
-    if words is None:
-        return messages[-1]
-    if not words.strip():
-        raise V3Error("an idea row requires the owner's words")
-    held = [day for text, day in messages if words in text]
-    if not held:
-        raise V3Error("--owner-words must be the owner's verbatim words from one human message "
-                      "in this transcript; none holds them")
-    return words, held[-1]
-
-
-def idea(root: Path, transcript, *, words: str | None = None, priority: int = 2):
-    """Record an idea row from the owner's own typed words; no Spec, never ready.
+def idea(root: Path, summary: str, *, priority: int = 2):
+    """Record an idea row holding the session's summary of a topic; no Spec,
+    never ready. Its admission follows the owner's `/adopt`.
 
     Like an admission, it is committed on the branch the checkout names (the
-    session's own branch), never on main."""
-    owner_words, day = idea_words(transcript, words)
+    session's own branch, or the one `record_checkout` makes)."""
+    if not summary.strip():
+        raise V3Error("an idea row requires a nonempty --summary")
     with locked_rows(root) as (rows, _, before):
-        same = next((r for r in rows if r["status"] == IDEA and r.get("owner_words") == owner_words), None)
+        same = next((r for r in rows if r["status"] == IDEA and idea_text(r)[1] == summary), None)
         if same is not None:
             return same
         identity = allocate_id(rows, root=root)
         row = dict(id=identity, spec=None, status=IDEA, p=priority, depends_on=[], reason="",
-                   owner_words=owner_words, owner_date=day)
+                   summary=summary, summary_date=datetime.now().strftime("%Y-%m-%d"))
         written = publish(root, before, [*rows, row])
         try:
-            commit_paths(root, written, f"Record idea row {identity} in the owner's words")
+            commit_paths(root, written, f"Record idea row {identity}")
         except BaseException:
             for name in written:
                 (root / name).unlink(missing_ok=True)
@@ -1580,28 +1539,26 @@ def idea(root: Path, transcript, *, words: str | None = None, priority: int = 2)
         return row
 
 
-def merge(root: Path, identities: list[str], transcript=None, *, words: str | None = None,
-          failures: list[str] = ()):
-    """Gather idea rows, optionally failure records on main and the owner's
-    further words, into one new idea row; each merged row becomes dropped
+def merge(root: Path, identities: list[str], summary: str | None = None, *, failures: list[str] = ()):
+    """Gather idea rows, optionally failure records on main and the session's
+    further summary, into one new idea row; each merged row becomes dropped
     (docs/specs/idea-merge.md, docs/specs/failure-merge.md).
 
-    No owner_words text is parsed: each merged row gives one piece, the new
-    words one more, each placed by one date; a failure gives no piece."""
+    No row's text is parsed: each merged row gives one piece, the new
+    summary one more, each placed by one date; a failure gives no piece."""
     order = list(dict.fromkeys(identities))
     given = list(dict.fromkeys(failures))
     if not order:
         raise V3Error("merge needs at least one --row; failures are gathered into idea rows")
-    if words is not None and transcript is None:
-        raise V3Error("--owner-words needs --transcript")
-    if len(order) == 1 and transcript is None and not given:
-        raise V3Error("merging one row needs new words through --transcript or a --failure")
+    if summary is not None and not summary.strip():
+        raise V3Error("--summary must be nonempty")
+    if len(order) == 1 and summary is None and not given:
+        raise V3Error("merging one row needs --summary or a --failure")
     if given:
         on_main = {r["id"] for r in main_failures(root)}
         absent = [f for f in given if f not in on_main]
         if absent:
             raise V3Error(f"{', '.join(absent)}: not a failure record committed on main")
-    added = idea_words(transcript, words) if transcript is not None else None
     with locked_rows(root) as (rows, _, before):
         by_id = {r["id"]: r for r in rows}
         for identity in order:
@@ -1610,18 +1567,21 @@ def merge(root: Path, identities: list[str], transcript=None, *, words: str | No
             if by_id[identity]["status"] != IDEA:
                 raise V3Error(f"{identity} is not an idea row; a row holding a Spec is not merged")
         merged = [by_id[i] for i in order]
-        pieces = [(r["owner_date"], r["owner_words"] if "merged_from" in r
-                   else f"{r['owner_date']}: {r['owner_words']}") for r in merged]
-        if added is not None:
-            pieces.append((added[1], f"{added[1]}: {added[0]}"))
-        # sorted() is stable: equal dates keep --row order, new words last.
+        pieces = []
+        for r in merged:
+            day, text = idea_text(r)
+            pieces.append((day, text if "merged_from" in r else f"{day}: {text}"))
+        if summary is not None:
+            today = datetime.now().strftime("%Y-%m-%d")
+            pieces.append((today, f"{today}: {summary}"))
+        # sorted() is stable: equal dates keep --row order, the new summary last.
         pieces = sorted(pieces, key=lambda piece: piece[0])
         identity = allocate_id(rows, root=root)
         row = dict(id=identity, spec=None, status=IDEA, p=min(r["p"] for r in merged),
                    depends_on=list(dict.fromkeys(d for r in merged for d in r["depends_on"]
                                                  if d not in order)),
-                   reason="", owner_words="\n\n".join(text for _, text in pieces),
-                   owner_date=pieces[0][0], merged_from=order)
+                   reason="", summary="\n\n".join(text for _, text in pieces),
+                   summary_date=pieces[0][0], merged_from=order)
         named = list(dict.fromkeys([*given, *(f for r in merged for f in r.get("failures", []))]))
         if named:
             row["failures"] = named
@@ -1643,6 +1603,32 @@ def merge(root: Path, identities: list[str], transcript=None, *, words: str | No
         return row
 
 
+@contextmanager
+def record_checkout(root: Path):
+    """The checkout an idea row or a merge is committed and landed from.
+
+    In a repository configured by `.agent-harness.json` whose checkout `root`
+    has main or a detached HEAD, a new branch of its own is made from that
+    HEAD in a worktree of its own, so the row is committed there and landed
+    as from a session branch while `root`'s HEAD stays where it was
+    (docs/specs/discard-words.md item 1). Anywhere else, `root` itself."""
+    import repo_policy
+    branch = git(root, "symbolic-ref", "-q", "HEAD", check=False).stdout.decode().strip()
+    if (not (records.main_checkout(root) / records.POLICY_FILE).is_file()
+            or branch and branch != repo_policy.main_ref(root)):
+        yield root
+        return
+    head = git(root, "rev-parse", "HEAD").stdout.decode().strip()
+    name = f"records/idea-{datetime.now():%Y%m%d-%H%M%S}-{os.getpid()}"
+    with tempfile.TemporaryDirectory(prefix="records-") as temporary:
+        tree = Path(temporary) / "tree"
+        git(root, "worktree", "add", "--quiet", "-b", name, str(tree), head)
+        try:
+            yield tree
+        finally:
+            git(root, "worktree", "remove", "--force", str(tree))
+
+
 def completed_investigation(root: Path, name: str | None):
     from investigate import run_path
     if not name:
@@ -1659,20 +1645,6 @@ def completed_investigation(root: Path, name: str | None):
         raise V3Error(f"investigation {name!r} has a malformed bare check")
     if bare.get("state") == "failed":
         raise V3Error(f"investigation {name!r} has a failed bare check")
-
-
-def adoption_words(transcript, name: str) -> str:
-    """The owner's latest human `/adopt NAME ...` command, as typed."""
-    from investigate import check_owner_words
-    try:
-        found = check_owner_words(transcript, [], command="adopt",
-                                  until=lambda found: any(w.split()[:1] == [name] for w in found))
-    except ValueError as error:  # a refusal or an unreadable record
-        raise V3Error(str(error)) from error
-    named = [words for words in found if words.split()[:1] == [name]]
-    if not named:
-        raise V3Error(f"no human /adopt command names {name!r}; the owner types: /adopt {name}")
-    return f"/adopt {named[-1]}"
 
 
 def investigated_spec(root: Path, name: str) -> str:
@@ -1704,9 +1676,12 @@ def relativize_own_home(text: str, root: Path) -> str:
     return module.relativize_text(text, top=top.stdout.decode().strip() if not top.returncode else str(root))
 
 
-def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
+def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
           after=(), investigation=None, idea_row=None, yolo=False):
     """Register an owner-adopted spec; no review or Design prerequisite.
+
+    `basis` is what the admission decision rests on: `/adopt TEXT`, the
+    arguments of the owner's `/adopt` as the session passed them.
 
     With idea_row, the adopted Spec goes to that idea row, which becomes open
     in place, so adopting an idea makes no second row (section 3.7)."""
@@ -1841,7 +1816,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                     raise
             return existing
         # Readmission writes no origin; a new row needs
-        # the owner's adoption and its admitting session. The resident checks
+        # the `/adopt` arguments and its admitting session. The resident checks
         # the live peer's ancestry; inherited session variables cannot
         # attribute a new row to another conversation.
         try:
@@ -1850,8 +1825,8 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
         except (OSError, ValueError) as error:
             raise V3Error(f"cannot establish admitting session: {error}") from error
         completed_investigation(root, investigation)
-        if not owner_words.strip():
-            raise V3Error("a new row requires the owner's adoption words")
+        if not basis.strip():
+            raise V3Error("a new row requires --investigation NAME with --adopt-args TEXT")
         idea = None
         if idea_row is not None:
             idea = next((r for r in rows if r["id"] == idea_row), None)
@@ -1901,7 +1876,7 @@ def admit(root: Path, path: str, *, owner_words: str, why: str, model="UNKNOWN",
                 f"- retrigger: The owner changes the adopted purpose or requirements.\n"
                 f"- confirmation: `python3 scripts/todo_v3.py validate`\n"
                 f"- provenance: date={datetime.now():%Y-%m-%d}; actor=owner; model={clean(model)}; "
-                f"basis={clean(owner_words)}; note={clean(why)}; kind=spec\n")
+                f"basis={clean(basis)}; note={clean(why)}; kind=spec\n")
         # The ledger's own namespace, as new_decision reads it, never a fixed one.
         prefix = new_decision.infer_prefix(directory, "d")
         if prefix is None:
@@ -1944,15 +1919,15 @@ def main(argv=None):
         if name in {"contract", "brief", "reconcile", "acceptance", "drop"}:
             sub.add_argument("--row", required=True)
         if name == "drop":
-            sub.add_argument("--owner-words", required=True)
+            sub.add_argument("--reason", required=True)
         if name == "contract":
             sub.add_argument("--lane", required=True)
         if name == "admit":
             sub.add_argument("--spec")
             sub.add_argument("--investigation", metavar="NAME")
-            # Required for a new row; readmission needs none.
-            sub.add_argument("--owner-words", default="")
-            sub.add_argument("--transcript", type=Path)
+            # The arguments of the owner's `/adopt`, as typed; required for a
+            # new row, readmission needs none.
+            sub.add_argument("--adopt-args", metavar="TEXT")
             sub.add_argument("--why", default="")
             sub.add_argument("--model", default="UNKNOWN")
             sub.add_argument("--after", action="append", default=[], metavar="ROW")
@@ -1961,14 +1936,12 @@ def main(argv=None):
             # (docs/specs/branch-lanes.md item 3).
             sub.add_argument("--no-trigger", action="store_true")
         if name == "idea":
-            sub.add_argument("--transcript", type=Path, required=True)
-            sub.add_argument("--owner-words")
+            sub.add_argument("--summary", required=True, metavar="TEXT")
             sub.add_argument("--p", type=int, choices=(1, 2, 3), default=2)
         if name == "merge":
             sub.add_argument("--row", action="append", required=True, metavar="ID")
             sub.add_argument("--failure", action="append", default=[], metavar="ID")
-            sub.add_argument("--transcript", type=Path)
-            sub.add_argument("--owner-words")
+            sub.add_argument("--summary", metavar="TEXT")
         if name == "reconcile":
             sub.add_argument("--outcome", choices=("DONE", "CONTINUE"), required=True)
             sub.add_argument("--commit", required=True)
@@ -2006,37 +1979,35 @@ def main(argv=None):
             spec = args.spec or investigated_spec(root, args.investigation)
             if args.investigation and args.spec and args.spec != investigated_spec(root, args.investigation):
                 raise V3Error(f"--spec {args.spec} is not investigation {args.investigation}'s Spec")
-            owner_words = args.owner_words
-            if args.transcript:
-                if owner_words or not args.investigation:
-                    raise V3Error("--transcript takes the place of --owner-words and needs --investigation")
-                owner_words = adoption_words(args.transcript, args.investigation)
+            basis, yolo = "", False
+            if args.adopt_args is not None:
+                words = args.adopt_args.split()
+                if not args.investigation or words[:1] != [args.investigation]:
+                    raise V3Error("--adopt-args needs --investigation NAME and starts with NAME")
+                basis = f"/adopt {args.adopt_args}"
+                # `yolo` after NAME in the `/adopt` arguments makes a yolo row.
+                yolo = YOLO_WORD in words[1:]
             why = args.why or spec_title(root, spec)
-            # Only the owner's typed `/adopt NAME yolo` makes a yolo row.
-            yolo = bool(args.transcript) and YOLO_WORD in owner_words.split()[2:]
-            print(json.dumps(admit(root, spec, owner_words=owner_words, why=why, model=args.model,
+            print(json.dumps(admit(root, spec, basis=basis, why=why, model=args.model,
                                    after=args.after, investigation=args.investigation,
                                    yolo=yolo, idea_row=args.idea_row)))
             if not args.no_trigger:
                 trigger_controller(root)
-        elif args.mode == "idea":
-            print(json.dumps(idea(root, args.transcript, words=args.owner_words, priority=args.p),
-                             ensure_ascii=False))
-            # The row holds the owner's own words, so it lands without the
-            # owner's merge; `investigate.py start` reads it from main.
+        elif args.mode in ("idea", "merge"):
+            # An idea row, the session's record of a topic, lands without the
+            # owner's merge (land_records.py); `investigate.py start` reads it
+            # from main.
             import land_records
-            print(json.dumps(land_records.land_quietly(root), ensure_ascii=False), file=sys.stderr)
-        elif args.mode == "merge":
-            print(json.dumps(merge(root, args.row, args.transcript, words=args.owner_words,
-                                   failures=args.failure), ensure_ascii=False))
-            # Like `idea`, the row holds only the owner's own words.
-            import land_records
-            print(json.dumps(land_records.land_quietly(root), ensure_ascii=False), file=sys.stderr)
+            with record_checkout(root) as tree:
+                row = (idea(tree, args.summary, priority=args.p) if args.mode == "idea"
+                       else merge(tree, args.row, args.summary, failures=args.failure))
+                print(json.dumps(row, ensure_ascii=False))
+                print(json.dumps(land_records.land_quietly(tree), ensure_ascii=False), file=sys.stderr)
         elif args.mode == "failures":
             for failure in unmerged_failures(root):
                 print(json.dumps(failure, ensure_ascii=False))
         elif args.mode == "drop":
-            print(json.dumps(drop(root, args.row, args.owner_words), ensure_ascii=False))
+            print(json.dumps(drop(root, args.row, args.reason), ensure_ascii=False))
         elif args.mode == "reconcile":
             print(json.dumps(reconcile(root, args.row, args.outcome, args.commit, note=args.note)))
         elif args.mode == "inputs":

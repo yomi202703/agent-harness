@@ -223,7 +223,7 @@ def test_admit_and_request_writers_keep_runtime_qualified_origin(tmp_path, monke
     monkeypatch.setenv('AGENT_SUPERVISOR_STATE_DIR', str(directory))
     monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 'inherited-and-wrong')
     with daemon(directory, config, tmp_path):
-        row = V.admit(session, 'docs/specs/supervisor-fixture.md', owner_words='fixture adoption', why='fixture',
+        row = V.admit(session, 'docs/specs/supervisor-fixture.md', basis='/adopt supervisor-fixture', why='fixture',
                       investigation='supervisor-fixture')
         assert row['runtime'] == 'codex' and row['session'] == 'fixture'
         # Main holds the row once the session's records PR merges.
@@ -237,11 +237,11 @@ def test_admit_and_request_writers_keep_runtime_qualified_origin(tmp_path, monke
     other.write_text(spec.read_text().replace('# Supervisor fixture', '# Supervisor fixture new'))
     before = sorted((session / V.records.ROWS).iterdir())
     with pytest.raises(V.V3Error, match='cannot establish admitting session'):
-        V.admit(session, 'docs/specs/supervisor-fixture-new.md', owner_words='fixture', why='fixture',
+        V.admit(session, 'docs/specs/supervisor-fixture-new.md', basis='/adopt supervisor-fixture', why='fixture',
                 investigation='supervisor-fixture')
     assert sorted((session / V.records.ROWS).iterdir()) == before
     # A readmission writes no origin, so it needs no Supervisor.
-    assert V.admit(session, 'docs/specs/supervisor-fixture.md', owner_words='', why='fixture')['id'] == row['id']
+    assert V.admit(session, 'docs/specs/supervisor-fixture.md', basis='', why='fixture')['id'] == row['id']
 
 
 def test_controller_registers_lane_before_driver_and_refuses_when_unavailable(tmp_path, monkeypatch):
