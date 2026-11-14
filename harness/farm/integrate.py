@@ -188,6 +188,19 @@ def own_file_issues(repo: Path, entry, head: str, own: list[str]) -> tuple[list[
     return own, issues
 
 
+def json_replaced(repo: Path, head: str, path: str) -> bool:
+    """Whether `path`, a `.md` decision unit, is gone at `head` and held there
+    by the `.json` file of the same id, as `new_decision.py migrate` leaves it;
+    the migrating lane's own check judges the conversion."""
+    pure = Path(path)
+    if pure.suffix != ".md" or pure.parent.name != "units":
+        return False
+    def held(name: str) -> bool:
+        return not subprocess.run(("git", "-C", str(repo), "cat-file", "-e", f"{head}:{name}"),
+                                  capture_output=True).returncode
+    return not held(path) and held(pure.with_suffix(".json").as_posix())
+
+
 def admission_file_issues(repo: Path, entry, contract, head: str) -> tuple[list[str], list[str]]:
     """(files left out of (c) and (f), issues) for a branch lane: the row
     state record and decision unit its admission commit added are the
@@ -200,7 +213,7 @@ def admission_file_issues(repo: Path, entry, contract, head: str) -> tuple[list[
     import todo_v3
     files = [p for p in todo_v3.admission_files(repo, admitted) if p != contract.spec]
     issues = []
-    for path in files:
+    for path in [p for p in files if not json_replaced(repo, head, p)]:
         then = subprocess.run(("git", "-C", str(repo), "rev-parse", "--verify", "-q", f"{admitted}:{path}"),
                               capture_output=True, text=True).stdout.strip()
         now = subprocess.run(("git", "-C", str(repo), "rev-parse", "--verify", "-q", f"{head}:{path}"),
