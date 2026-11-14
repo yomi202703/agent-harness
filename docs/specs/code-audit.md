@@ -442,7 +442,11 @@ fail on.
   excluding the Spec a terminal row names (f2a021d34), or `scripts/check.py`
   is red. `records.carry` and `integrate.record_commit` delete the Spec of a
   row that ends.
-- `## Replaces` moved into the row's state field `replaces: {row, words}`.
+- `## Replaces` moved into the row's state field `replaces: {row, words}`;
+  a readmission rewrites the field from the readmitted Spec (564773982).
+- The Scope's `skills/herdr-ops/scripts/` and `skills/leak-check/` paths
+  were applied at `harness/workers/scripts/` and `harness/leak-check/`, where
+  that code has lived since 2026-11-12.
 - `tests/DELETED.jsonl` is excluded from `check_superseded_citations.py` as a
   record, because its lines name deleted tests and the Specs they came from.
 - `skills/chatgpt-app/scripts/ask.py` skips an attempt record whose outcome
