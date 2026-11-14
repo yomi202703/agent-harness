@@ -129,7 +129,7 @@ describe('dateIso timezone independence', () => {
     const results = zones.map(tz => {
       const r = spawnSync(
         process.execPath,
-        [ '--experimental-transform-types', '--input-type=module', '-e', script ],
+        [ '--input-type=module', '-e', script ],
         {
           cwd: resolve('.'),
           env: { ...process.env, TZ: tz },

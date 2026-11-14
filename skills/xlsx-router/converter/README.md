@@ -16,7 +16,7 @@ command that writes a package a coding agent can answer from without opening the
 original workbook.
 
     $ node dist/cli.mjs artifact <file.xlsx> --out <dir>
-    $ node --experimental-transform-types src/cli.ts artifact <file.xlsx> --out <dir>
+    $ node src/cli.ts artifact <file.xlsx> --out <dir>
 
 Both produce byte-identical output, checked file by file over 28 real workbooks.
 The first starts about three times faster and is what the calling skill uses,

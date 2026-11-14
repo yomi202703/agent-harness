@@ -45,7 +45,7 @@ function runCli (
   return new Promise(resolvePromise => {
     const child = spawn(
       process.execPath,
-      [ '--experimental-transform-types', 'src/cli.ts', ...args ],
+      [ 'src/cli.ts', ...args ],
       {
         cwd: resolve('.'),
         env: { ...process.env, ...env },
