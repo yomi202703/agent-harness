@@ -93,8 +93,7 @@ registers native clients in `CLIENTS`; its adapters supply one projection for
 both installation and audit. Retirement and source moves retain previous
 ownership until a post-write audit confirms cleanup. The managed ledger then
 records current sources and discovery identities, including OFF skills, and retains historical ownership for projects first visited after retirement. `scripts/check_skill_policy.py`
-checks catalog completeness and known identity-boundary bypasses; the shared
-lifecycle matrix in `tests/test_skill_policy_adapters.py` checks every adapter.
+checks catalog completeness and known identity-boundary bypasses.
 Each declared boundary file has concrete route/ownership checks and a negative regression fixture. It does not claim to detect arbitrary semantic duplication.
 
 Claude's global hooks enroll projects at SessionStart, including previously
@@ -168,7 +167,7 @@ the public `harnessctl.py adopt-state NAME --from-target claude` command to pres
 
 `scripts/check.py` includes source validation, including untracked skill
 sources. Run `scripts/check_skill_lifecycle.py --live` for installation and
-switch checks, or use `--staged` to audit staged registry and skill changes.
+switch checks.
 These commands run ordinary scripts and require no skill invocation or model
 call. Existing sessions may need a reload or restart before their skill
 catalogs reflect installation changes.

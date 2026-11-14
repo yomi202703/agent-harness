@@ -7,9 +7,6 @@ import contextlib
 import io
 import importlib
 import json
-import os
-import re
-import shlex
 from pathlib import Path
 import subprocess
 import sys
@@ -23,7 +20,6 @@ import _common as C
 import _run_state as R
 import _reports as P
 import _worker_failure as F
-import _start as S
 import spawn
 import deliver
 import wait_any as A
@@ -31,10 +27,6 @@ import cleanup
 import wait_report as A_REPORT
 import review_summary as V
 import outside_check as O
-import _worktree as W
-import smoke_live
-import scratch
-import pending
 ROUND = importlib.import_module('round')
 
 
@@ -299,7 +291,8 @@ def controller_question(tmp_path, monkeypatch, recipient='session'):
     state, events = A.scan(saved, R.initial_state(entry['run_id']), 0, observe_panes=False)
     R.commit(directory, state, events)
     question = next(iter(state['open_questions'].values()))
-    record = dict(round=1, stage='wait_writer', stop_state='needs_decision', exit_code=12,
+    record = dict(round=1, loop_round=1, roles=['writer', 'reviewer'], stage='wait_writer',
+                  stop_state='needs_decision', exit_code=12,
                   question=question, error=dict(code='needs_decision', message=line),
                   paths=dict(directory=str(directory), ledger=str(ledger)), writer=entry, reviewer={})
     path = tmp_path / 'round-1.json'
@@ -375,13 +368,9 @@ def test_controller_answers_resume_the_same_round_and_reach_the_worker(monkeypat
 
 def test_round_closes_the_reviewer_tab_before_the_outside_check(monkeypatch, tmp_path):
     """f-ah-20261023-023714: a finished reviewer's tab stayed open through a 6.5-hour outside check."""
-    docs = tmp_path / 'docs'
-    (docs / 'decisions/units').mkdir(parents=True)
-    (docs / 'rows').mkdir(exist_ok=True)
-    (docs / 'rows/20200101-000000.json').write_text(json.dumps(dict(id='row', decision='unit', status='open')))
-    (docs / 'decisions/units/unit.md').write_text('Approved assignment')
-    args = SimpleNamespace(worktree=str(tmp_path), row='row', unit='unit', round_dir=str(tmp_path))
-    record = dict(round=1, roles=['reviewer'], stage='review_summary', writer={},
+    monkeypatch.setattr(ROUND, 'task_text', lambda *a: 'Approved assignment')
+    args = SimpleNamespace(worktree=str(tmp_path), row='row', round_dir=str(tmp_path))
+    record = dict(round=1, loop_round=1, roles=['reviewer'], stage='review_summary', writer={},
                   reviewer={'report': 'report', 'attempt_id': 'reviewer-attempt'},
                   paths=dict(directory=str(tmp_path), ledger=str(tmp_path / 'ledger.json'),
                              task=str(tmp_path / 'task.txt')))
@@ -417,15 +406,11 @@ def test_rounds_on_different_lanes_get_distinct_worker_names(monkeypatch, tmp_pa
             raise Spawned
         return {}
     monkeypatch.setattr(ROUND, 'call', child)
-    docs = tmp_path / 'docs'
-    (docs / 'decisions/units').mkdir(parents=True)
-    (docs / 'rows').mkdir(exist_ok=True)
-    (docs / 'rows/20200101-000000.json').write_text(json.dumps(dict(id='row', decision='unit', status='open')))
-    (docs / 'decisions/units/unit.md').write_text('Approved assignment')
+    monkeypatch.setattr(ROUND, 'task_text', lambda *a: 'Approved assignment')
     for lane in ('docs-clear-1', 'docs-clear-ivy', 'docs-clear-1'):
-        args = SimpleNamespace(worktree=str(tmp_path), row='row', unit='unit', round_dir=str(tmp_path),
+        args = SimpleNamespace(worktree=str(tmp_path), row='row', round_dir=str(tmp_path),
                                lane=lane, timeout_ms=1000)
-        record = dict(round=1, roles=['writer'], stage='allocated', writer={'kind': 'codex'}, reviewer={},
+        record = dict(round=1, loop_round=1, roles=['writer'], stage='allocated', writer={'kind': 'codex'}, reviewer={},
                       paths=dict(directory=str(tmp_path), ledger=str(tmp_path / 'ledger.json'),
                                  task=str(tmp_path / 'task.txt')))
         with pytest.raises(Spawned):
@@ -457,7 +442,7 @@ def test_outside_material_names_bulk_added_records_without_their_text(tmp_path):
     git('commit', '-qm', 'migrate')
     commit = git('rev-parse', 'HEAD')
     for reads in (False, True):
-        header, files, summary = O.material_sections(repo, base, commit, 'row', None, reads=reads)
+        header, files, summary = O.material_sections(repo, base, commit, 'row', reads=reads)
         text = header + '\n'.join(files)
         assert 'body-0' not in text and 'docs/records/007.json' not in text
         assert f'docs/records/: {O.BULK_ADDED_FILES + 1} files, docs/records/000.json to docs/records/020.json' in text

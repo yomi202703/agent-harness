@@ -268,11 +268,6 @@ def _inline_note(entries) -> str:
     return '<span class="anno">' + "".join(segs) + "</span>"
 
 
-def _drawing_annotations(path: Path, sheet: str) -> dict:
-    """Convenience: extract + filter shape annotations for a single sheet (standalone use)."""
-    return _anno_from_shapes(_extract_sheets(path).get(sheet, {}).get("shapes"))
-
-
 def sheet_to_html(ws, annotations: Optional[dict] = None, bounds=None) -> str:
     annotations = annotations or {}
     palette = _theme_palette(ws.parent) if getattr(ws, "parent", None) is not None else []

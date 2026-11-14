@@ -29,31 +29,14 @@ def controller_root(worktree):
     raise ValueError("main must have a worktree for the controller's Human Input Queue")
 
 
-def shared_path(path):
-    """Spell a home path under `~`: records are committed and leak-check refuses home paths."""
-    text, home = str(path), str(Path.home())
-    return "~" + text[len(home):] if text == home or text.startswith(home + "/") else text
-
-
-def landing_input(worktree, identity, lane, commit, evidence, record=None):
+def landing_input(worktree, lane, commit, record):
     """Open or update the lane's PR, which is its landing report.
 
     Writes no LANDING item, no waiting_owner state record and no commit on
     main (local-main-pr-only item 3); the only records the publish writes
     are those of the lane's record commit, on the PR. Returns the PR's
-    journal entry, or None when the lane no longer combines with main. A
-    repository with no `.agent-harness.json` lands locally: it gets the
-    owner's LANDING request instead.
+    journal entry, or None when the lane no longer combines with main.
     """
-    root = controller_root(worktree)
-    import repo_policy
-    if not repo_policy.settings(root):
-        # Without a configured remote main the owner lands locally, approving a LANDING request.
-        return V3.register_input(root, [identity], "LANDING", f"Land lane {lane} at {commit}",
-                                 "Approve landing after reviewing the acceptance and scope evidence.",
-                                 [commit, *map(shared_path, evidence)])
-    if record is None:
-        raise ValueError('PR readiness requires the completed reviewer/acceptance record')
     import importlib.util
     source = SCRIPTS.parent / 'harness/farm/integrate.py'
     spec = importlib.util.spec_from_file_location('pr_ready_integrate', source)
@@ -63,4 +46,4 @@ def landing_input(worktree, identity, lane, commit, evidence, record=None):
     result = V3.git(Path(worktree), 'rev-parse', 'HEAD').stdout.decode().strip()
     if result != commit:
         raise ValueError('reviewed head moved before PR readiness')
-    return integrate.publish_ready(root, lane, record)
+    return integrate.publish_ready(controller_root(worktree), lane, record)

@@ -208,18 +208,3 @@ def test_staged_repair_of_a_committed_reused_id_or_malformed_line_is_allowed(rep
     git(repo, "add", "-A")
     p = validate(repo)
     assert p.returncode == 0, p.stdout + p.stderr
-
-
-def test_failure_lock_falls_back_to_msvcrt_without_fcntl(tmp_path, monkeypatch):
-    # Native Windows has no fcntl; both writers must still take the lock.
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    calls = []
-    fake = type(sys)("msvcrt")
-    fake.LK_LOCK, fake.LK_UNLCK = 1, 0
-    fake.locking = lambda descriptor, mode, size: calls.append((mode, size))
-    monkeypatch.setitem(sys.modules, "fcntl", None)
-    monkeypatch.setitem(sys.modules, "msvcrt", fake)
-    with form.failure_lock(tmp_path):
-        assert calls == [(1, 1)]
-    assert calls == [(1, 1), (0, 1)]
-    assert (tmp_path / ".git" / "failures-json.lock").exists()

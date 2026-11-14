@@ -25,6 +25,7 @@ empty directory fails because it validates no records.
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
 import re
@@ -38,7 +39,6 @@ FIELDS = ("id", "premise", "source", "broke", "decision", "provenance")
 FORBIDDEN_FIELDS = frozenset({"cause", "fix", "severity", "owner", "lesson"})
 NEVER_UNKNOWN = ("id", "premise", "broke")
 PROVENANCE_KEYS = ("date=", "actor=", "model=", "observed=", "git=")
-PROVENANCE_OPTIONAL = ("run=", "kind=", "basis=", "note=")
 
 ID_RE = re.compile(r"^f-[a-z][a-z0-9]*-\d{8}-\d{3,}$")
 UNIT_ID_RE = re.compile(r"^d-[a-z][a-z0-9]*-\d{8}-\d{3,}$")
@@ -201,31 +201,12 @@ def failure_lock(directory: Path):
     """Both writers lock the same file, including across linked worktrees."""
     common = _git(directory, "rev-parse", "--git-common-dir")
     base = (directory / common.stdout.strip()).resolve() if common and common.returncode == 0 else directory
-    try:
-        import fcntl
-    except ImportError:  # native Windows
-        fcntl = None
     with (base / "failures-json.lock").open("a+") as stream:
-        if fcntl is not None:
-            fcntl.flock(stream, fcntl.LOCK_EX)
-        else:
-            import msvcrt
-            stream.seek(0)
-            while True:
-                try:
-                    msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
-                    break
-                except OSError:  # LK_LOCK gives up after ten seconds
-                    continue
+        fcntl.flock(stream, fcntl.LOCK_EX)
         try:
             yield
         finally:
-            if fcntl is not None:
-                fcntl.flock(stream, fcntl.LOCK_UN)
-            else:
-                stream.seek(0)
-                msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
-
+            fcntl.flock(stream, fcntl.LOCK_UN)
 
 def parse_json(text: str, path: Path) -> tuple[list[dict], list[Issue]]:
     records, issues, seen = [], [], set()

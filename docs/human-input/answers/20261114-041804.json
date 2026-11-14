@@ -1,0 +1,5 @@
+{
+  "input": "d0874e3bf807cbf200a7",
+  "answer": "The main session restored the Specs removed in bfd94665b with commit 9c072cfcd on this lane (owner's choice: 「a. Spec を消す部分を、別の lane に分ける。」). Spec removal is out of this lane; keep the rest of the code audit, and leave the readers that require a row's Spec as they are on main.",
+  "closed_at": "2026-11-14T04:18:04.415449+09:00"
+}

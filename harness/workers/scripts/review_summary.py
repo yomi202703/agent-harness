@@ -20,7 +20,6 @@ import argparse
 import json
 from pathlib import Path
 import re
-from typing import NoReturn
 
 import _common as C
 
@@ -30,49 +29,12 @@ CLOSURE = re.compile(r"(?:- )?closed: ([1-9][0-9]*:[1-9][0-9]*) (fixed|already r
 WRONG_TEST = re.compile(r"test (_dev/explore/\S+) passed: (\S.*)")
 
 
-EXPECT = {
-    1: "expected `verdict: ok`, `verdict: changes-needed` or `verdict: blocking`",
-    2: "expected `checks: ` then one or more `<name>=pass|fail` tokens, one space apart, nothing else; or `checks: none named`",
-    3: "expected `diffstat: <files> files, +<added> -<deleted>`",
-    "finding": "expected `- [<blocking or minor>] <path>:<line> <sentence>`, square brackets literal",
-}
-
-
 class Malformed(ValueError):
     """A refusal that names the line and the expected shape, never the line's text."""
 
     def __init__(self, message: str, line: int | None = None):
         super().__init__(message)
         self.line = line
-
-
-def _refuse(line: int, what: str, expect, why: str = "") -> NoReturn:
-    raise Malformed(f"line {line}: {what}" + (f" ({why})" if why else "") + f"; {EXPECT[expect]}", line)
-
-
-def _checks_reason(line: str) -> str:
-    if not line.startswith("checks: "):
-        return "line does not start with `checks: `"
-    for index, token in enumerate(line[len("checks: "):].split(" "), 1):
-        if not re.fullmatch(r"[^\s=]+=(?:pass|fail)", token):
-            return f"token {index} is not <name>=pass or <name>=fail; put counts and reasons in a finding"
-    return ""
-
-
-def _finding_reason(line: str) -> str:
-    if not line.startswith("- "):
-        return "line does not start with `- `"
-    rest = line[2:]
-    severity = re.match(r"\[(blocking|minor)\] ", rest)
-    if not severity:
-        return "severity is not `[blocking]` or `[minor]` in square brackets followed by a space"
-    rest = rest[severity.end():]
-    location = re.match(r"\S+:[1-9][0-9]*(?= \S)", rest)
-    if not location:
-        if re.match(r"\S+:[1-9][0-9]*$", rest):
-            return "sentence missing after the location"
-        return "location is not <path>:<line> with line >= 1; a commit-message finding cites <sha>:1"
-    return ""
 
 
 def load_prior(path):

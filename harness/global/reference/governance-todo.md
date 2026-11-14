@@ -15,8 +15,8 @@ rewriting `p` (d-ah-20261007-021526, superseded by d-ah-20261013-122756, d-ah-20
 
 `scripts/check_todo.py PATH` validates data without executing its command. Its
 `TODO-SHAPE legacy`, `TODO-SHAPE v2` or `TODO-SHAPE v3` line identifies
-the file's format. The global commit dispatcher checks only decision records;
-run the TODO validator directly to inspect a queue.
+the file's format. No commit hook checks a queue; run the TODO validator
+directly to inspect one.
 
 ## legacy queues and adoption
 
@@ -60,8 +60,7 @@ For a legacy queue, every audit command still runs from the installation's
 repository root, as before adoption, including audits of other repositories.
 Only v2 commands use the queue's repository root when its file is under
 `docs/`; a v2 file elsewhere uses the installation root.
-The later `run.py` owns these operations during a run. A worker reports; only
-the reviewer declares completion (d-ah-20261007-021526, superseded by d-ah-20261013-122756, d-ah-20261016-171129, d-ah-20261019-003909).
+A worker reports; only the reviewer declares completion (d-ah-20261007-021526, superseded by d-ah-20261013-122756, d-ah-20261016-171129, d-ah-20261019-003909).
 
 When run against staged changes, the shared validator freezes existing `id`,
 `decision`, `body`, `p`, `owned_paths`, `acceptance` and provenance `origin`,

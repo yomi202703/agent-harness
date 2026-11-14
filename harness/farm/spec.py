@@ -1,7 +1,6 @@
 """Farm bindings for Spec rows; all v3 data operations stay in todo_v3."""
 from pathlib import Path
 import re
-import subprocess
 import sys
 import tomllib
 
@@ -72,28 +71,22 @@ def check_lane(repo, lane, contract, entry):
         V3.validate_lane(tree, lane, *V3.load(tree))
 
 
-def preflight(repo, contract, entry, head, args, judged=None):
-    """Check the controller outcome before anything is pushed or merged.
+def preflight(repo, contract, entry, head, args):
+    """Check the controller outcome before anything is pushed.
 
-    With `judged`, run in the farm's temporary detached checkout of the judged
-    head that builds the lane's record commit (local-main-pr-only item 4):
-    that checkout's HEAD must be the judged head. Without it (a repository
-    with no `.agent-harness.json`, which lands locally) HEAD must be main.
+    Run in the farm's temporary detached checkout of the judged head that
+    builds the lane's record commit (local-main-pr-only item 4): that
+    checkout's HEAD must be the judged head `head`.
     """
     bound = binding(repo, contract, entry)
     if bound is None:
         return None
     row, _ = bound
-    if judged is not None:
-        current = V3.git(Path(repo), "rev-parse", "--verify", "HEAD").stdout.decode().strip()
-        if current != judged:
-            raise ValueError("the lane's records are built in a checkout whose HEAD is the judged head")
-    else:
-        branch = V3.git(Path(repo), "symbolic-ref", "--short", "HEAD").stdout.decode().strip()
-        if f"refs/heads/{branch}" != V3.main_ref(Path(repo)):
-            raise ValueError("v3 landing and reconciliation must run on main")
-    # The owner's merge of the PR on the configured service, or the owner's own local landing
-    # run, is the landing approval; no answered LANDING request is required.
+    current = V3.git(Path(repo), "rev-parse", "--verify", "HEAD").stdout.decode().strip()
+    if current != head:
+        raise ValueError("the lane's records are built in a checkout whose HEAD is the judged head")
+    # The owner's merge of the PR on the configured service is the landing
+    # approval; no answered LANDING request is required.
     if not args.outcome or not args.note or not args.note.strip():
         raise ValueError("v3 landing needs a controller --outcome and --note to reconcile")
     if args.outcome == "DONE":
@@ -109,15 +102,12 @@ def preflight(repo, contract, entry, head, args, judged=None):
     return row
 
 
-def finish(repo, contract, entry, commit, args, *, lane=None):
-    """Write the controller outcome as records in this checkout.
-
-    In the farm's temporary checkout of the judged head (`lane` given) it
-    commits nothing: the records and Spec edits it makes there become the
-    lane's record commit (local-main-pr-only item 4), and `commit` is the
-    judged head the reconciliation names. In a repository that lands locally
-    (no `lane`) it commits them on main, as that repository's landing does.
-    Reconciliation is idempotent: its retry check is the row's state record.
+def finish(repo, contract, entry, commit, args, *, lane):
+    """Write the controller outcome as state records in the farm's temporary
+    checkout of the judged head; it commits nothing: they become the lane's
+    record commit (local-main-pr-only item 4), and `commit` is the judged
+    head the reconciliation names. Reconciliation is idempotent: its retry
+    check is the row's state record.
     """
     bound = binding(repo, contract, entry)
     if bound is None:
@@ -127,18 +117,4 @@ def finish(repo, contract, entry, commit, args, *, lane=None):
     V3.reconcile(root, row["id"], args.outcome, commit, note=args.note, lane=lane)
     # The row is reconciled, even if the outcome keeps it open, so no older
     # LANDING request stays live; the withdrawal is a record of this tree.
-    V3.close_landing_inputs(root, row["id"], commit, here=lane is not None)
-    if lane is not None:
-        return
-    paths = [V3.records.ROWS, V3.records.INPUT_WITHDRAWALS, row["spec"]]
-    paths = [p for p in paths if (root / p).exists()]
-    result = subprocess.run(["git", "-C", str(repo), "add", "--", *paths], capture_output=True, text=True)
-    if result.returncode:
-        raise ValueError(result.stderr.strip())
-    staged = V3.git(root, "diff", "--cached", "--quiet", "--", *paths, check=False)
-    if staged.returncode:
-        result = subprocess.run(["git", "-C", str(repo), "commit", "-m",
-                                 f"Reconcile {row['id']} after landing: {args.outcome}", "--", *paths],
-                                capture_output=True, text=True)
-        if result.returncode:
-            raise ValueError(result.stderr.strip() or result.stdout.strip())
+    V3.close_landing_inputs(root, row["id"], commit)

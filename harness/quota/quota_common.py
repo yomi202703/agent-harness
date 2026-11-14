@@ -59,15 +59,6 @@ def write_claude_cache(model, rate_limits):
         pass
 
 
-def read_claude_cache():
-    """The payload written by write_claude_cache, or None if it cannot be read."""
-    try:
-        with open(CLAUDE_RL_CACHE, encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return None
-
-
 class CodexUnavailable(Exception):
     """No Codex rate_limits could be read. `reason` is one of the tags below.
 

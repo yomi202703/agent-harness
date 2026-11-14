@@ -63,11 +63,32 @@ import records  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 HERDR_OPS = ROOT / "harness/workers/scripts"
-PROHIBITIONS = """Write and refine the Spec only by editing the prepared file {spec}, following
-the Spec-writing rules at {rules}.
+PROHIBITIONS = """Write and refine the Spec only by editing the prepared file {spec}.
 Put in the Spec only what the owner's words, a source you read or existing behaviour leads to.
-Write no test case in the Spec: no Acceptance section, test runner, test file or
-test name. A lane is judged by the repository's common check."""
+Write into it no behaviour that these do not lead to: no unrequested exception
+handling, retries, fallbacks, automatic recovery or input limits, and no
+failure hidden (d-ah-20261018-042132).
+Write no test case for the work in the Spec: no Acceptance section, and no test
+runner, test file or test name the work adds or is judged by. A test the work
+removes is named as a removal. A lane is judged by the repository's common check."""
+# The rules for writing a Spec that no script enforces; `scripts/todo_v3.py`
+# enforces the required `## Scope` and the form of `## Next step of` and
+# `## Replaces`.
+SPEC_RULES = """Scope states the finished behaviour and names the relevant files, not
+steps; their order is the implementing agent's plan unless the order is itself
+a contract of the finished work.
+The Spec has no Phase, Forbidden changes, Verification, Authority or ownership
+section.
+When the work must be done by an existing row's lane as its next step, the Spec
+has `## Next step of` naming that row.
+When the owner says the work replaces an existing row, the Spec has
+`## Replaces` naming that row, and the words after the id are the owner's words
+copied verbatim.
+When an owner decision changes, the Spec states the current decision only.
+A Spec that replaces existing code, text or behaviour states in its Scope that
+the old version is removed, naming it, and names every `.md` file outside
+`docs/decisions/` and `_dev/` that describes the old version, to be rewritten
+or removed in the same work."""
 ROLE = """You are the investigate agent of investigation {name}. You talk with the
 owner, who talks to you in this tab, and write and keep refining {spec} in
 this conversation. The Spec states only the finished behaviour, never the
@@ -337,14 +358,14 @@ def goal(understanding):
 
 
 def brief_text(name, spec, understanding, failures=(), yolo=False):
-    prohibitions = (PROHIBITIONS.replace("{spec}", spec)
-                    .replace("{rules}", str(ROOT / "docs/specs/spec-writing.md")))
+    prohibitions = PROHIBITIONS.replace("{spec}", spec)
     checks = YOLO_CHECKS.replace("{script}", str(Path(__file__).resolve())) if yolo else OWNER_CHECKS
     role = ROLE.replace("{checks}", checks).replace("{name}", name).replace("{spec}", spec)
     started = ("\n\n# The failure records this work started from\n" + failures_text(failures).rstrip("\n")
                if failures else "")
     return ("# The main session's understanding\n\n" + understanding.rstrip("\n") + started
-            + "\n\n# Your role\n\n" + role + "\n\n# Fixed prohibitions\n\n" + prohibitions + "\n")
+            + "\n\n# Your role\n\n" + role + "\n\n# Writing the Spec\n\n" + SPEC_RULES
+            + "\n\n# Fixed prohibitions\n\n" + prohibitions + "\n")
 
 
 def git(cwd, *args):
@@ -357,19 +378,12 @@ def git(cwd, *args):
 
 
 def fetched_main(root):
-    """The configured remote's main, fetched now: (remote-tracking ref, commit).
-
-    Without `.agent-harness.json` the local main is main, as the controller
-    reads it (docs/specs/main-sync.md item 6): TDF's Bitbucket holds only an
-    export of it."""
+    """The configured remote's main, fetched now: (remote-tracking ref, commit)."""
     import repo_policy
     try:
-        config = repo_policy.settings(root)
+        config = repo_policy.settings(root, required=True)
     except repo_policy.PolicyError as exc:
         raise Refused(str(exc)) from exc
-    if not config:
-        local = repo_policy.main_ref(root)
-        return local, git(root, "rev-parse", "--verify", local + "^{commit}")
     remote, branch = config["remote"], config["main_branch"]
     tracking = f"refs/remotes/{remote}/{branch}"
     git(root, "fetch", "--quiet", "--no-tags", remote, f"+refs/heads/{branch}:{tracking}")
@@ -490,11 +504,18 @@ def start(args, root):
     # fetched now, beside the main checkout as the farm's lanes are
     # (docs/specs/branch-lanes.md item 1).
     tracking, _ = fetched_main(root)
+    # A Spec path is used once: a row's state record still names a Spec that
+    # has left the tree, so NAME is refused as an existing investigation is.
+    spec = f"docs/specs/{name}.md"
+    used = next((row["id"] for row in rows if row.get("spec") == spec), None)
+    if used and subprocess.run(["git", "cat-file", "-e", f"{tracking}:{spec}"], cwd=root,
+                               capture_output=True).returncode:
+        raise Refused(f"{spec} was the Spec of {used} and has left the tree; give another NAME")
     branch, worktree = f"investigate/{name}", root.parent / f"investigate-{name}"
     git(root, "worktree", "add", "--quiet", "--no-track", "-b", branch, str(worktree), tracking)
     # An existing Spec is refined under its own name (d-ah-20261105-124214).
     current_spec(worktree, name)
-    spec, path = f"docs/specs/{name}.md", spec_path(worktree, name)
+    path = spec_path(worktree, name)
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"")
@@ -683,7 +704,7 @@ def bare(args, root):
     files[spec] = content
     commit = snapshot_commit(tree, args.name, files, directory)
     rows = records.current_rows(root)
-    idea = next((row for row in rows if row.get("id") == status.get("idea_row")), {})
+    idea = next(row for row in rows if row["id"] == status["idea_row"])
     # Every completed run's delivered findings; the second turn reconsiders against them.
     history_path = directory / "bare-history.json"
     history = read_json(history_path) if history_path.exists() else []
@@ -731,9 +752,8 @@ def report(args, root):
 
 def unfinished_dependencies(tree, idea_row):
     """The idea row's dependencies not done in `tree`'s state records."""
-    rows = {row.get("id"): row for row in records.current_rows(tree)}
-    idea = rows.get(idea_row) or {}
-    return [d for d in idea.get("depends_on") or [] if (rows.get(d) or {}).get("status") != "done"]
+    rows = {row["id"]: row for row in records.current_rows(tree)}
+    return [d for d in rows[idea_row]["depends_on"] if rows[d]["status"] != "done"]
 
 
 def farm_controller():
@@ -778,15 +798,13 @@ def adopt(args, root):
     # admission is committed on it (docs/specs/branch-lanes.md item 3).
     tracking, _ = fetched_main(root)
     git(worktree, "merge", "--quiet", "--no-edit", tracking)
-    if status.get("idea_row"):
-        unfinished = unfinished_dependencies(worktree, status["idea_row"])
-        if unfinished:
-            raise Refused(f"{status['idea_row']} depends on rows not done on main: {', '.join(unfinished)};"
-                          f" /adopt {name} again once they are done")
-    idea_row = ["--row", status["idea_row"]] if status.get("idea_row") else []
+    unfinished = unfinished_dependencies(worktree, status["idea_row"])
+    if unfinished:
+        raise Refused(f"{status['idea_row']} depends on rows not done on main: {', '.join(unfinished)};"
+                      f" /adopt {name} again once they are done")
     result = subprocess.run([sys.executable, str(ROOT / "scripts/todo_v3.py"), "admit", "--root", str(worktree),
                              "--investigation", name, "--transcript", str(args.transcript), "--no-trigger",
-                             *idea_row],
+                             "--row", status["idea_row"]],
                             cwd=worktree, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     if result.returncode:
         raise Refused(f"todo_v3.py admit exited {result.returncode}: "

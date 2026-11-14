@@ -125,27 +125,7 @@ def snapshot(report):
     return hashlib.sha256(body).hexdigest()
 
 
-def legacy(entry):
-    """A ledger entry written before G7: spawn recorded no dispatch and no identity request.
-
-    Its worker writes the report directly, so the published body is the report
-    file itself; the seal still waits for the orchestrator's observation of the
-    bound agent, and binds the attempt and report path instead of an identity.
-    """
-    return (isinstance(entry, dict) and isinstance(entry.get("report"), str) and bool(entry["report"])
-            and not entry.get("dispatch_id") and not os.path.lexists(entry["report"] + ".identity.json"))
-
-
-def receipt(entry):
-    if legacy(entry):
-        return {"legacy": True, "attempt_id": entry.get("attempt_id") or entry.get("name"),
-                "report": entry["report"]}
-    return identity(entry)
-
-
 def prepared(entry):
-    if legacy(entry):
-        return bool(snapshot(entry["report"]))
     try:
         expected = identity(entry)
         request = R.read_json(entry["report"] + ".identity.json")
@@ -227,7 +207,7 @@ def complete(entry, observed=None):
     """Never infer finality from a file, worker prose, or an unbound pane."""
     if not prepared(entry):
         return False
-    expected = {**receipt(entry), "sha256": snapshot(entry["report"]), "final": True}
+    expected = {**identity(entry), "sha256": snapshot(entry["report"]), "final": True}
     path = entry["report"] + ".final.json"
     try:
         if R.read_json(path) == expected:

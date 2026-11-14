@@ -36,15 +36,10 @@ class MainFetchFailed(RuntimeError):
 
 
 def fetched_main(root: Path) -> str:
-    """The main commit a send-back saves: the configured remote's, fetched now.
-
-    Without `.agent-harness.json` there is no remote main, and the local main
-    stays the target (docs/specs/main-sync.md item 6).
-    """
+    """The main commit a send-back saves: the configured remote's, fetched now
+    (docs/specs/main-sync.md item 6)."""
     import repo_policy
-    config = repo_policy.settings(root)
-    if not config:
-        return V.git(root, "rev-parse", V.main_ref(root)).stdout.decode().strip()
+    config = repo_policy.settings(root, required=True)
     remote, branch = config["remote"], config["main_branch"]
     tracking = f"refs/remotes/{remote}/{branch}"
     fetched = V.git(root, "fetch", "--no-tags", remote, f"+refs/heads/{branch}:{tracking}", check=False)
@@ -588,22 +583,10 @@ class Controller:
         with lock(self.directory / f"{lane}.lock") as free:
             return free
 
-    def escalate_once(self, condition, decision, evidence):
-        """A failure-worker refusal the owner has seen, answered or not, is not
-        asked again on every later pass while it recurs unchanged."""
-        if any(i.get("type") == "ESCALATION" and i.get("evidence") == shared(evidence)
-               for i in V.input_records(self.root)):
-            return False
-        self.escalate("", "", condition, decision, evidence)
-        return True
-
     def follow_main(self):
         """Fast-forward local main to the configured remote's main when it has advanced, and
         remove the lanes that brought their close records (item 6)."""
         import repo_policy
-        config = repo_policy.settings(self.root)
-        if not config:
-            return
         import importlib.util
         source = Path(__file__).resolve().parent / "integrate.py"
         spec = importlib.util.spec_from_file_location("controller_integrate", source)
@@ -611,7 +594,7 @@ class Controller:
         sys.modules[spec.name] = integrate
         spec.loader.exec_module(integrate)
         try:
-            problems = integrate.follow_remote(self.root, config)
+            problems = integrate.follow_remote(self.root, repo_policy.settings(self.root, required=True))
         except (SystemExit, ValueError, OSError, subprocess.SubprocessError) as exc:
             problems = [str(exc)]
         for line in problems:
@@ -693,13 +676,12 @@ class Controller:
         material.retry(self.root)
 
     def replacement_questions(self):
-        rows, specs = V.load(self.root)
+        rows, _ = V.load(self.root)
         dropped = set()  # Rows this loop dropped; the snapshot still shows them open.
-        for replacement in V.replacements(rows, specs):
-            old, current = replacement["target"], replacement["current"]
+        for replacement in V.replacements(rows):
+            old, current = replacement["target"], replacement["source"]
             if (old["id"] in dropped or old["status"] not in {"open", "waiting_owner", "blocked"}
-                    or current["id"] == old["id"] or current["status"] != "dropped"
-                    or not session_matches(old)):
+                    or current["status"] != "dropped" or not session_matches(old)):
                 continue
             items = V.replacement_inputs(V.input_records(self.root), replacement)
             action = V.replacement_answer(items)
@@ -712,11 +694,9 @@ class Controller:
             evidence = dict(replacement_pair=replacement["pair"], replacement_attempt=len(items) + 1,
                             replacing_row=current["id"], spec=current["spec"],
                             dropped_reason=current["reason"], owner_words=replacement["words"])
-            if current is not replacement["source"]:
-                evidence["original_replacing_row"] = replacement["source"]["id"]
             if items:
                 evidence.update(first_item=items[0]["id"], first_answer=items[0].get("answer", ""))
-            self.escalate(old["id"], "", ["replacement-ended", replacement["source"]["id"], len(items) + 1],
+            self.escalate(old["id"], "", ["replacement-ended", current["id"], len(items) + 1],
                           "Replacement ended unfinished. Answer drop to drop this row too, "
                           "or 戻す to return it to normal.", evidence, recipient="owner")
 
@@ -859,25 +839,26 @@ class Controller:
                       lane, detail)
 
     def landing(self, lane, state, record, entry):
+        """Judge a finished round's head for landing; returns the flags of the
+        next round when the lane is sent back to rejoin main, else None."""
         # The round ran the row's acceptance at this head; it is not run again.
         result = self.call(["bash", TOOLS / "harness/farm/integrate.sh", lane,
                             "--repo", self.root, "--check-only"])
         if result.returncode == INTEGRATE_FETCH_FAILED:
             self.fetch_stopped(lane, f"{result.stdout} {result.stderr}")
-            return
-        passed = result.returncode in (0, 3)
-        combine_failed = result.returncode == 5
-        if passed:
+            return None
+        if result.returncode == 0:
             state.update(state="landing", head=record["judged_commit"])
             self.save(lane, state)
-            return
+            return None
         failure = f"Controller landing preparation failed (exit {result.returncode}): {result.stdout} {result.stderr}"
-        if combine_failed:
-            self.rejoin(lane, state, failure)
-            return
+        if result.returncode == 5:
+            # Sent back to rejoin main unless main could not be fetched.
+            return state["flags"] if self.rejoin(lane, state, failure) else None
         self.withdraw_landing(state, failure)
         self.waiting(lane, state, result.returncode, None, None,
                      dict(code="landing-preparation", message=shared(failure)))
+        return None
 
     def withdraw_landing(self, state, failure):
         items = [i for i in V.input_records(self.root) if i.get("type") == "LANDING"
@@ -902,13 +883,7 @@ class Controller:
         return True
 
     def finished(self, lane):
-        """Finish a landing lane whose PR the owner merged on the configured service; True once closed.
-
-        Without a configured remote main, landing is the owner's own integrate.sh run.
-        """
-        import repo_policy
-        if not repo_policy.settings(self.root):
-            return False
+        """Finish a landing lane whose PR the owner merged on the configured service; True once closed."""
         result = self.call(["bash", TOOLS / "harness/farm/integrate.sh", lane, "--repo", self.root])
         return result.returncode == 0
 
@@ -1069,9 +1044,8 @@ class Controller:
                                  Path(state["round_dir"]) / f"round-{last['round']}.json", {})
                     return
             if not recovered and not advance_terminal and not flags and last and last.get("exit_code") == 0:
-                self.landing(lane, state, last, entry)
-                if state["state"] == "running" and "--rejoin-main" in state.get("flags", []):
-                    flags = state["flags"]  # sent back to rejoin main
+                flags = self.landing(lane, state, last, entry)
+                if flags:
                     continue
                 return
             recovery = "--retry" in flags or "--resume" in flags
@@ -1130,7 +1104,6 @@ class Controller:
             state.pop("resume_kind", None)
             advance_terminal = False
             state.pop("inflight", None)
-            refusal = stdout.get("error", stdout)
             if record is None:
                 self.waiting(lane, state, result.returncode, None, path, stdout)
                 if last and last.get("stop_state") == "terminal":
@@ -1170,9 +1143,8 @@ class Controller:
                 self.continue_lane(lane, state, number)
                 continue
             if code == 0:
-                self.landing(lane, state, record, entry)
-                if state["state"] == "running" and "--rejoin-main" in state.get("flags", []):
-                    flags = state["flags"]  # sent back to rejoin main
+                flags = self.landing(lane, state, record, entry)
+                if flags:
                     continue
                 return
             self.waiting(lane, state, code, record, path, stdout)
