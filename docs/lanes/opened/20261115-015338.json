@@ -1,0 +1,11 @@
+{
+  "lane": "023659-1",
+  "worktree": "~/harness/investigate-fold-repos",
+  "contract": "contracts/023659-1.toml",
+  "contract_sha256": "afab56f942531ffda9ef44ab1c20c0bfd13d290b090ba83f46c0a608a928c59d",
+  "base_commit": "190313566edad5b125249ff2c3e63f69e53c7955",
+  "opened_at": "2026-11-14T16:53:38Z",
+  "row_id": "t-ah-20261114-023659",
+  "spec": "docs/specs/fold-repos.md",
+  "admitted": "45c54514d5f914d43b19ac1d28a4e59e27fa2c40"
+}
