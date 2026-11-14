@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261115-022604",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "これ、specの終わった後にやることがmainにまで反映されていないのはちょっと欠陥だね。ただこれを解決するのって難しいんだよなぁ。..たとえばもうinvestigateの中でtodoに登録する、とかが案になるだろうが.",
+  "owner_date": "2026-11-15"
+}
