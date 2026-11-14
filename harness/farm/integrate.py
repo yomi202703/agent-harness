@@ -24,12 +24,10 @@ carries has nothing left to land, and --check-only says so and exits 0.
 Landing is the owner's merge of the lane's PR. The row's reconciliation and
 the lane's close record are already in that PR: `publish_ready` builds them,
 at each push, into a record commit whose only parent is the judged head
-(docs/specs/local-main-pr-only.md item 4); that commit also deletes the Spec
-of each row whose done or dropped state record it carries
-(docs/specs/code-audit.md). Run without --check-only, this script then
-finishes the lane: it fast-forwards local main to the remote's main and
-removes the lane's worktree and branch, committing nothing (item 6); when
-local main cannot fast-forward it stops (exit 6) and changes nothing. Given
+(docs/specs/local-main-pr-only.md item 4). Run without --check-only, this
+script then finishes the lane: it fast-forwards local main to the remote's
+main and removes the lane's worktree and branch, committing nothing (item 6);
+when local main cannot fast-forward it stops (exit 6) and changes nothing. Given
 --outcome or --note, it instead rebuilds and pushes the record commit with
 that outcome.
 
@@ -997,24 +995,6 @@ def lane_input_files(home, lane):
     return found
 
 
-def ended_specs(tree, overlaid):
-    """The Spec paths, present in `tree`, of the rows whose done or dropped
-    state record this record commit adds: the landed row, the next steps its
-    DONE finishes and the rows its reconciliation drops. A state record put
-    there from the remote's main (`overlaid`) is not this commit's."""
-    rows = _records().ROWS
-    found = []
-    for line in git(tree, "status", "--porcelain", "-z", "--untracked-files=all", "--", rows).split("\0"):
-        path = line[3:]
-        if not line.startswith("?? ") or path in overlaid:
-            continue
-        state = json.loads((tree / path).read_text(encoding="utf-8"))
-        spec = state.get("spec")
-        if state.get("status") in ("done", "dropped") and spec and (tree / spec).is_file() and spec not in found:
-            found.append(spec)
-    return found
-
-
 def record_commit(repo, lane, entry, contract, head, remote, outcome):
     """Build the lane's record commit, whose only parent is the judged head
     (local-main-pr-only item 4); returns its id.
@@ -1024,8 +1004,7 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
     changes. The records and Specs the remote's main added or modified, where the
     judged head left them as they were at its base, are put there for
     `preflight` to judge the outcome against, and left out of the commit
-    unless `finish` writes them there. The commit deletes the Spec of every
-    row whose done or dropped state record it carries (`ended_specs`).
+    unless `finish` edits them there.
     The repository's common check runs at the record commit, with those
     records and Specs of the remote's main beside it as the merge has them; when it fails,
     a ValueError names it and nothing is pushed.
@@ -1058,22 +1037,19 @@ def record_commit(repo, lane, entry, contract, head, remote, outcome):
         if spec.binding(tree, contract, entry) is not None:
             spec.preflight(tree, contract, entry, head, outcome)
             spec.finish(tree, contract, entry, head, outcome, lane=lane)
-        removed = ended_specs(tree, set(overlay))
-        for path in removed:
-            (tree / path).unlink()
         registry.close(tree, lane, _now())
         # A path `finish` edited keeps its edit: that edit is the record
         # commit's tree (item 4); one it left as the remote's main has it goes back.
         kept_out = {}
         for path, (original, shown) in overlay.items():
-            if path in removed or (tree / path).exists() and (tree / path).read_bytes() != shown:
+            if (tree / path).exists() and (tree / path).read_bytes() != shown:
                 continue
             kept_out[path] = shown
             if original is None:
                 (tree / path).unlink(missing_ok=True)
             else:
                 (tree / path).write_bytes(original)
-        # Only records and Spec removals: acceptance run there leaves other files.
+        # Only records and Spec edits: acceptance run there leaves other files.
         git(tree, "add", "-A", "--", *[d for d in records.ALL_DIRS if (tree / d).exists()], "docs/specs")
         written = git(tree, "write-tree").strip()
         commit = git(repo, "commit-tree", written, "-p", head,

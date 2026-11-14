@@ -25,10 +25,7 @@ given the main checkout take the committed file when it exists and otherwise
 the stored one (docs/specs/controller-no-main.md items 3 and 4). `carry`
 copies to a session's worktree the stored files its records PR carries:
 those GitHub's main does not hold, except the input records of no lane and
-the records of a lane still open (item 6). It also deletes there, with
-`git rm`, the Spec of every row that is done or dropped by a record the PR
-carries or by one on the fetched main, so `docs/specs/` keeps only the Specs
-of live rows; a removed Spec is read in Git (`git show REV:PATH`).
+the records of a lane still open (item 6).
 
 turns the old shared files (`docs/TODO.jsonl`, `docs/TODO.done.jsonl`,
 `docs/human-input.jsonl`, `contracts/lanes.jsonl` and `failures.jsonl`) into
@@ -391,39 +388,8 @@ def carry_plan(main: Path, held: set[str]) -> list[str]:
     return out
 
 
-def _rows_at(root: Path, revision: str, paths: list[str]) -> list[tuple[str, dict]]:
-    """(id, record) of the row state records `paths` at `revision`."""
-    names = [p for p in paths if p.startswith(ROWS + "/") and p.endswith(".json")]
-    batch = subprocess.run(["git", "-C", str(root), "cat-file", "--batch"], capture_output=True,
-                           input="".join(f"{revision}:{name}\n" for name in names).encode())
-    if batch.returncode:
-        raise RecordError(batch.stderr.decode(errors="replace").strip())
-    out, data = [], batch.stdout
-    for name in names:
-        header, _, data = data.partition(b"\n")
-        size = int(header.split()[2])
-        out.append((Path(name).stem, json.loads(data[:size])))
-        data = data[size + 1:]
-    return out
-
-
-def ended_specs(worktree: Path, revision: str, held: set[str]) -> list[str]:
-    """The Specs in `worktree` whose row is done or dropped by its latest
-    state record, in the tree or on `revision`."""
-    latest: dict[str, tuple[str, dict]] = {}
-    for identity, record in [*_rows_at(worktree, revision, sorted(held)), *listing(worktree, ROWS)]:
-        row = record.get("id")
-        if row not in latest or latest[row][0] < identity:
-            latest[row] = (identity, record)
-    return sorted({record["spec"] for _, record in latest.values()
-                   if record.get("status") in ("done", "dropped") and isinstance(record.get("spec"), str)
-                   and (Path(worktree) / record["spec"]).is_file()})
-
-
 def carry(worktree: Path) -> list[str]:
-    """Copy the records the session's records PR carries into `worktree`,
-    and delete there every Spec whose row is done or dropped: by a record
-    the PR carries or by one on the fetched main. Returns the paths changed."""
+    """Copy the records the session's records PR carries into `worktree`."""
     import repo_policy
     main = main_checkout(Path(worktree))
     config = repo_policy.settings(main, required=True)
@@ -442,12 +408,7 @@ def carry(worktree: Path) -> list[str]:
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes((main / STORE / rel).read_bytes())
         copied.append(rel)
-    ended = ended_specs(Path(worktree), remote, held)
-    if ended:
-        removed = _git(Path(worktree), "rm", "-q", "--", *ended)
-        if removed.returncode:
-            raise RecordError(removed.stderr.strip())
-    return copied + ended
+    return copied
 
 
 # --- migration ------------------------------------------------------------------

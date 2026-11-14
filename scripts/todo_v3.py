@@ -403,7 +403,7 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
             raise V3Error(f"multiple rows point to {path}")
         paths.add(path)
         # Only the Specs in the working tree are read: a done or dropped
-        # row's Spec leaves the tree with its ending record.
+        # row's Spec may have left the tree.
         if row["status"] in TERMINAL and path not in (texts or {}) and not (root / path).is_file():
             continue
         specs[path] = read_spec(root, path, texts)

@@ -24,7 +24,7 @@
 │   │   ├── units/                    one file per decision
 │   │   └── relations/                supersedes, constrained-by, enabled-by
 │   ├── failures/                     what went wrong; agent-harness uses failures.jsonl
-│   ├── specs/                        Specs of live rows; a Spec is written only through an investigation
+│   ├── specs/                        Specs; a Spec is written only through an investigation
 │   └── sources.md                    origin index of outside material
 ├── _dev/                             drafts; never gitignored wholesale
 │   ├── archive/                      frozen drafts

@@ -440,8 +440,10 @@ fail on.
   the owner restored them in 9c072cfcd and split their removal into a
   separate lane. With them back, `check_superseded_citations.py` keeps
   excluding the Spec a terminal row names (f2a021d34), or `scripts/check.py`
-  is red. `records.carry` and `integrate.record_commit` delete the Spec of a
-  row that ends.
+  is red. On the owner's answer (option 1, round 4), `records.carry` and
+  `integrate.record_commit` delete no Spec either: every Spec deletion goes
+  to that lane (t-ah-20261114-043504), and global `CLAUDE.md` no longer says
+  `docs/specs/` holds only live rows' Specs.
 - `## Replaces` moved into the row's state field `replaces: {row, words}`;
   a readmission rewrites the field from the readmitted Spec (564773982).
 - The Scope's `skills/herdr-ops/scripts/` and `skills/leak-check/` paths
