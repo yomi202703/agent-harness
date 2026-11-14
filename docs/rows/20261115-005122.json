@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261113-183215",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261115-005121",
+  "owner_words": "webhookがそろそろ必要そうだな。todoに残しておいてください.",
+  "owner_date": "2026-11-13"
+}
