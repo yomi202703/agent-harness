@@ -15,7 +15,7 @@ followed by the target and authority, sent to a session started with
 `--session-id`. With earlier findings, that session is resumed once with the
 "Reconsidering" part followed by those findings, verbatim and grouped by
 check; the second answer is the check's answer. Each call gets the whole
-timeout. Every call runs on Opus at xhigh effort with settings, MCP servers,
+timeout. Every call runs on Opus at high effort with settings, MCP servers,
 instruction discovery and slash commands off, and only Read, Glob, WebSearch
 and WebFetch. The session's transcript under ~/.claude/projects is removed
 when the check ends.
@@ -109,7 +109,7 @@ def argv(claude, session):
     # (https://code.claude.com/docs/en/cli-reference).
     return [claude, "-p", "--safe-mode", "--output-format", "json",
             "--json-schema", json.dumps(ANSWER_SCHEMA, separators=(",", ":")),
-            "--model", "opus", "--effort", "xhigh", "--tools", ",".join(TOOLS), "--allowedTools", *TOOLS,
+            "--model", "opus", "--effort", "high", "--tools", ",".join(TOOLS), "--allowedTools", *TOOLS,
             "--permission-mode", "dontAsk", "--setting-sources", "", "--strict-mcp-config",
             "--disable-slash-commands", *session]
 
