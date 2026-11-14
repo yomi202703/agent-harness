@@ -79,6 +79,12 @@ def repo(tmp_path, monkeypatch):
     git(path, "config", "user.email", "fixture@invalid")
     git(path, "config", "core.hooksPath", str(tmp_path / "no-hooks"))
     git(path, "config", "commit.gpgsign", "false")
+    # The checks read main as the configured remote's main
+    # (check_decision_records.main_base); here it follows the local main.
+    (path / ".agent-harness.json").write_text(json.dumps(
+        {"service": "github", "repository": "fixture/repo", "remote": "origin",
+         "main_branch": "main", "landing_mode": "pr"}) + "\n")
+    git(path, "symbolic-ref", "refs/remotes/origin/main", "refs/heads/main")
     return path
 
 
