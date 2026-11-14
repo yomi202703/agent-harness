@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261114-043922",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261115-004533",
+  "owner_words": "まあ動いているやつのstatusが変わらないことが一番大きい影響そうだな",
+  "owner_date": "2026-11-14"
+}
