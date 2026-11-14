@@ -323,18 +323,15 @@ def quote_problem(path: Path, row: dict) -> str | None:
     units = path.parent / UNITS_DIR
     unit = decision_records.unit_file(units, decision)
     unit_name = unit.relative_to(root).as_posix()
-    # A row recorded before its ledger held `.json` records quotes the unit
-    # by its `.md` path; the unit is the same one (decisions-json item 1).
-    unit_names = {unit_name, unit.with_suffix(".md").relative_to(root).as_posix()}
     unit_text = decision_records.unit_text(units, decision)
-    if name not in unit_names:
+    if name != unit_name:
         if unit_text is None:
             return f"key 'quote' file {name!r} is not {unit_name}, and that unit cannot be read"
         mention = re.compile(MENTION_BEFORE + re.escape(name) + MENTION_AFTER)
         if mention.search(unit_text) is None:
             return (f"key 'quote' file {name!r} is neither the row's unit {unit_name} "
                     "nor a path written in that unit's text")
-    if name in unit_names:
+    if name == unit_name:
         if unit_text is None:
             return f"key 'quote' file {name!r} does not exist"
         text = unit_text

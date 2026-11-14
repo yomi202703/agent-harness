@@ -64,9 +64,6 @@ import records  # noqa: E402
 RELATIONS = Path("docs/decisions/relations")
 TERMINAL = {"done", "dropped"}
 
-SUBJECT_RE = re.compile(r"^- subject:\s*(\S+)\s*$", re.M)
-OBJECT_RE = re.compile(r"^- object:\s*(\S+)\s*$", re.M)
-TYPE_RE = re.compile(r"^- type:\s*(\S+)\s*$", re.M)
 # d-ah-20260730-018 and d-ah-20261001-231348 are both live id shapes: the suffix
 # is a counter on the early records and a clock time on the later ones. The
 # second example used to be a unit this file had no other business citing, and
@@ -111,11 +108,9 @@ class Result:
 
 
 def supersessions(relations_dir: Path) -> dict[str, list[str]]:
-    """superseded id -> the ids that superseded it, in file order. A ledger
-    holding `.json` relations is read in that form (decisions-json item 1)."""
+    """superseded id -> the ids that superseded it, in file order."""
     out: dict[str, list[str]] = {}
-    paths = sorted(relations_dir.glob("r-*.json"))
-    for path in paths:
+    for path in sorted(relations_dir.glob("r-*.json")):
         try:
             record = json.loads(path.read_text(encoding="utf-8"))
         except ValueError:
@@ -124,16 +119,6 @@ def supersessions(relations_dir: Path) -> dict[str, list[str]]:
             subject, obj = record.get("subject"), record.get("object")
             if isinstance(subject, str) and isinstance(obj, str) and subject and obj:
                 out.setdefault(obj, []).append(subject)
-    if paths:
-        return out
-    for path in sorted(relations_dir.glob("r-*.md")):
-        text = path.read_text(encoding="utf-8")
-        kind = TYPE_RE.search(text)
-        if not kind or kind.group(1) != "supersedes":
-            continue
-        subject, obj = SUBJECT_RE.search(text), OBJECT_RE.search(text)
-        if subject and obj:
-            out.setdefault(obj.group(1), []).append(subject.group(1))
     return out
 
 
@@ -207,8 +192,7 @@ def terminal_rows(root: Path) -> tuple[set[str], set[str]]:
 
 def pinned_digests(units_dir: Path) -> set[str]:
     """Every SHA-256 a decision unit records, such as an admitted Spec's."""
-    paths = sorted(units_dir.glob("*.json")) or sorted(units_dir.glob("*.md"))
-    return {digest for path in paths
+    return {digest for path in units_dir.glob("*.json")
             for digest in DIGEST_RE.findall(path.read_text(encoding="utf-8"))}
 
 
