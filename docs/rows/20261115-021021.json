@@ -1,0 +1,17 @@
+{
+  "id": "t-ah-20261112-202643",
+  "spec": "docs/specs/decisions-json.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 15f7793e192089b43d3f008f5fd899055d71aef6 t-ah-20261112-202643 DONE: Landed lane 202643-1 at judged head 15f7793e192089b43d3f008f5fd899055d71aef6 (lane 202643-1)",
+  "owner_words": "2026-11-10: decisions-jsonはideaに戻しておいて.\n\n2026-11-12: 戻しましょう\n\n2026-11-12: 戻しましょう",
+  "owner_date": "2026-11-10",
+  "merged_from": [
+    "t-ah-20261112-202503",
+    "t-ah-20261112-202618"
+  ],
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "note": "Reconciliation 15f7793e192089b43d3f008f5fd899055d71aef6 t-ah-20261112-202643 DONE: Landed lane 202643-1 at judged head 15f7793e192089b43d3f008f5fd899055d71aef6 (lane 202643-1)"
+}

@@ -1,0 +1,5 @@
+{
+  "input": "a1d2e8c78ae10f9886c7",
+  "answer": "The owner chose (verbatim reply 「1」 to: keep the admission decision unit as .md and leave it out of the JSON migration). Restore docs/decisions/units/d-ah-20261114-030144.md exactly as its admission commit 09bc1a7bd5df wrote it and remove its .json; make the migration and check_decision_records.py leave an admission unit's .md as it is, so the landing check (c) passes. A plain restore alone fails this lane's own check ('a markdown record in a ledger that holds .json records').",
+  "closed_at": "2026-11-15T00:28:56.607120+09:00"
+}
