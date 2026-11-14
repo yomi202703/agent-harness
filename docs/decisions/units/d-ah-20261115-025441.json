@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261115-025441",
+  "question": "How do the arguments of the owner's `/investigate NAME`, `/adopt NAME` and `/barecheck NAME` reach the tools, now that no tool reads a Claude Code session transcript to establish that a text came from the owner?",
+  "choice": "The session passes them as typed: `scripts/investigate.py start --args TEXT` and `adopt --args TEXT` take the owner's `/investigate` and `/adopt` arguments, NAME being TEXT's first word and `yolo` after it making the investigation or the row yolo; `todo_v3.py admit --investigation NAME --adopt-args TEXT` records `/adopt TEXT` as the admission's basis; `investigate.py idle --name NAME` takes no transcript. Nothing in `scripts/todo_v3.py` or `scripts/investigate.py` reads a transcript. That only the owner starts an investigation, an adoption or a bare check is stated by the skills, not checked by code; that `admit` refuses a new Spec without a completed investigation still stands.",
+  "rejected": [
+    "Keep reading the transcript for the owner's typed command - it is the transcript reading this work removes; a long transcript made the read take about a minute (f-ah-20261107-220304) and an idea row could take only words found in it (f-ah-20261114-033639)."
+  ],
+  "unknown-then": "UNKNOWN: whether a session will start an investigation, an adoption or a bare check the owner did not ask for once no code checks the transcript.",
+  "retrigger": "A session starts an investigation, adoption or bare check the owner did not type, or the owner asks that one of them be checked by code again.",
+  "confirmation": "`grep -n \"transcript\" scripts/todo_v3.py scripts/investigate.py` finds nothing.",
+  "provenance": "date=2026-11-15; actor=owner (adopted docs/specs/discard-words.md as t-ah-20261114-042908), recorded by the lane worker; model=claude-opus-5-5; basis=docs/specs/discard-words.md Scope items 4, 6 and 12; kind=policy"
+}
