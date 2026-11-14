@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261114-035217",
+  "question": "May a new row's Spec wait in the TODO queue without an investigation, admitted with `todo_v3.py admit --hold`?",
+  "choice": "No. A Spec is written only through an investigation (`scripts/investigate.py start`), whose agent receives the writing rules in its brief, and `admit` admits a new row only with a completed investigation. `--hold` is removed; a committed row whose state record holds `hold` stays readable. This ends the owner's 2026-10-29 choice, recorded only in docs/specs/todo-v3.md, that a held Spec without an investigation may wait in the queue.",
+  "rejected": [
+    "Keep `--hold` - no caller passes it, and a Spec outside an investigation is written with no brief carrying the writing rules."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was stated with the adoption.",
+  "retrigger": "The owner again wants a Spec queued without an investigation.",
+  "confirmation": "`python3 scripts/todo_v3.py admit --hold --root .` exits 2 (unrecognized argument)",
+  "provenance": "date=2026-11-14; actor=owner; model=claude-opus-5-5; basis=docs/specs/code-audit.md adopted as t-ah-20261112-183545 (d-ah-20261114-033735); kind=policy"
+}
