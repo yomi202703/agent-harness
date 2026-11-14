@@ -80,6 +80,7 @@ def remember_session(ledger_path, entry, agent):
     if not session or entry.get("agent_session") or not matches_agent(entry, agent):
         return
     import _common as C
+    recorded = None
     with R.lock(R.run_dir(ledger_path) / "ledger.lock"):
         ledger = C.load_ledger(ledger_path)
         matches = [e for e in ledger["created"] if e.get("attempt_id") == entry.get("attempt_id")]
@@ -87,6 +88,12 @@ def remember_session(ledger_path, entry, agent):
             matches[0]["agent_session"] = session
             C.write_ledger(ledger_path, ledger)
             entry["agent_session"] = session
+            recorded = matches[0]
+    if recorded is not None:
+        # The Supervisor reads no ledger: it matches the worker's session by
+        # this id, and wakes a Codex worker on the thread deliver.py wrote
+        # before (docs/specs/supervisor-stall.md item 9).
+        C.register_worker(ledger_path, recorded)
 
 
 def identity(entry):

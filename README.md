@@ -208,8 +208,13 @@ the registration, waiter and backup hooks also use. Bootstrap that file in
 install itself. Runtime hooks are installed by the existing harness installer.
 The daemon's optional `serve --config FILE` JSON accepts `settings`
 (`reconcile_seconds`, `herdr_seconds`, `wake_seconds`, `stall_seconds`,
-`monitor_seconds`), `queues`, and `run_roots`. The `herdr_argv`, `usage_argv`, and `wake_argv` overrides accept
+`monitor_seconds`) and `queues`. The `herdr_argv`, `usage_argv`, and `wake_argv` overrides accept
 argv arrays for isolated local stand-ins. No shell evaluates their arguments.
+The Supervisor keeps what held up a reply in `stalls.jsonl` in the state directory
+it serves, outside the registry: one JSON line per reply written more than 1 s after
+its request's `sent_at` or after its caller left (`kind: reply`), and per run of one
+task that held the event loop for more than 1 s (`kind: hold`), the newest 500 only
+(docs/specs/supervisor-stall.md item 4 lists the fields). No command shows it.
 
 The Supervisor owns the timed work (docs/specs/supervisor-owns.md). Started
 without `--config`, as the launchd agent starts it, it runs
