@@ -177,7 +177,7 @@ def unfinished_row(repo: Path, entry) -> str:
         return ""
     return (f"its row {entry.row_id} is {status or 'without a state record'} in {main}, "
             f"and a lane of an unfinished row is not closed by hand. End the row's work "
-            f"on the owner's words instead; the drop closes this lane itself: "
+            f"with a reason instead; the drop closes this lane itself: "
             f"{todo_v3.drop_command(main, entry.row_id)}")
 
 

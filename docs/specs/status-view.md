@@ -95,7 +95,9 @@ stale counts per reason.
    - **Waiting for the owner (私待ち):**
      - pending LANDING requests (「main に入れる確認」);
      - pending requests with `recipient` `owner`, ESCALATION included
-       (「私宛ての質問」);
+       (「私宛ての質問」), which only an item recorded before
+       `docs/specs/discard-words.md` holds: every new item has `recipient`
+       `session` and is shown under main;
      - investigations whose latest round is `completed` with
        `owner_questions` above 0 and no later round started
        (「答えていない調査の質問」);

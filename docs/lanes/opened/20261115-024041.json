@@ -1,0 +1,11 @@
+{
+  "lane": "042908-1",
+  "worktree": "~/harness/investigate-discard-words",
+  "contract": "contracts/042908-1.toml",
+  "contract_sha256": "75c36864db7d974c33366ca3f625554c41e53353f501e0cbc01f01e586734ecd",
+  "base_commit": "5420c534ba0c99b8f3d921e0e1bce827aab5e9fb",
+  "opened_at": "2026-11-14T17:40:41Z",
+  "row_id": "t-ah-20261114-042908",
+  "spec": "docs/specs/discard-words.md",
+  "admitted": "53d18babb4a06735884d000b12388dcf40904002"
+}

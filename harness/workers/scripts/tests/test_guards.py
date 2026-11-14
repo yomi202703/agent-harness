@@ -362,8 +362,8 @@ def test_controller_answers_resume_the_same_round_and_reach_the_worker(monkeypat
     monkeypatch.setattr(driver, 'landing', landing)
     driver.drive_loop('guard-1', state)
     assert len(calls) == 2 and landed
-    expected = words if recipient == 'session' else C.OWNER_WORDS + words
-    assert len(prompts) == 1 and 'Exact answer text follows:\n' + expected in prompts[0]
+    # An answer is delivered as written, whoever the item was for.
+    assert len(prompts) == 1 and 'Exact answer text follows:\n' + words in prompts[0]
 
 
 def test_round_closes_the_reviewer_tab_before_the_outside_check(monkeypatch, tmp_path):

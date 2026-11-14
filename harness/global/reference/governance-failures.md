@@ -54,9 +54,9 @@ The ones they want investigated together are gathered into one idea row with the
 
 ```bash
 python3 ~/harness/agent-harness/scripts/todo_v3.py merge --root <repo> \
-    --row <idea row> [--row ...] --failure <id> [--failure ...] [--transcript PATH [--owner-words WORDS]]
+    --row <idea row> [--row ...] --failure <id> [--failure ...] [--summary TEXT]
 ```
 
-A merge takes at least one `--row`: failures are always gathered into idea rows, never into a row of their own. One `--row` with one or more `--failure` needs no new words. The new idea row's `failures` names the given ids in order, followed by those of the merged rows; its `owner_words` holds only the owner's words. An id not committed on main is refused before any write. A failure may be named by more than one row; a failure of a row dropped other than by `merge` is listed again.
+A merge takes at least one `--row`: failures are always gathered into idea rows, never into a row of their own. One `--row` with one or more `--failure` needs no `--summary`. The new idea row's `failures` names the given ids in order, followed by those of the merged rows; its `summary` holds only the merged rows' texts and the new summary, never a failure. An id not committed on main is refused before any write. A failure may be named by more than one row; a failure of a row dropped other than by `merge` is listed again.
 
 The idea row is then started and adopted like any idea row. `scripts/investigate.py` hands the investigate agent's start brief and the bare check each named failure's id, `premise` and `broke`, as the failure records the work started from.

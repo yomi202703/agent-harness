@@ -47,7 +47,7 @@ This Spec moves that work into a script. The main session and the owner remain o
    - `run`
    - `drive L`
    - `plan`
-   - `answer --id ID --text W` (or `--owner-words W`)
+   - `answer --id ID --text W`
    - `wait`
 
    Paths are resolved from the main worktree (`git rev-parse --git-common-dir`, then its parent). Controller files live in `_dev/farm/controller/`, which is untracked. Logs go to `_dev/farm/controller/log/<command>-<UTC timestamp>-<pid>.log`.
@@ -136,14 +136,14 @@ This Spec moves that work into a script. The main session and the owner remain o
 
 7. **Escalations.** Each escalation is one item appended to main's `docs/human-input.jsonl` under `todo_v3.queue_lock` and committed by path in the same lock. Its fields are:
    - `type: "ESCALATION"`;
-   - `recipient`: `"owner"` or `"session"`;
-   - `session`: the row's admitting `CLAUDE_CODE_SESSION_ID`, when the row carries it, for either recipient;
+   - `recipient`: `"session"`: every new item is the main session's, which decides itself whether to ask the owner (an item recorded before docs/specs/discard-words.md keeps the recipient it was written with);
+   - `session`: the row's admitting `CLAUDE_CODE_SESSION_ID`, when the row carries it;
    - `status: "pending"`;
    - `rows` and `lane`, either of which may be empty for an environment failure;
    - `decision`: the exact question or the stop reason;
    - `evidence`: the exit code, `stop_state`, the record path when a record exists, or the refusal JSON. For a start-check stop it holds the Spec path, the missing path or placeholder, and the Acceptance text.
 
-   The item's id is a hash of the rows, the lane, the condition (question key and text, missing path, or refusal code) and the Spec blob. The same unresolved condition is never appended twice; a changed condition gets a new item. `todo_v3.py inputs` lists ESCALATION items for both recipients.
+   The item's id is a hash of the rows, the lane, the condition (question key and text, missing path, or refusal code) and the Spec blob. The same unresolved condition is never appended twice; a changed condition gets a new item. `todo_v3.py inputs` lists ESCALATION items whatever their recipient.
 
    Notice: `controller.py wait` records the ids of the pending ESCALATION and LANDING items in main's `docs/human-input.jsonl` whose `session` matches the caller's `CLAUDE_CODE_SESSION_ID`, or which carry none, then checks the file every 30 seconds. When a matching pending item appears whose id was not recorded, it prints those items as JSONL and exits 0. The main session keeps one `controller.py wait` running as a background task and starts it again after each exit, so a new item reaches it without a prompt. This works only while the session is open. Otherwise t-ah-20261019-020725's hook shows pending items at the next prompt.
 
@@ -153,10 +153,10 @@ This Spec moves that work into a script. The main session and the owner remain o
 
    The escalation names the token and the Acceptance text. Paths built by a variable or created by an earlier command in the Acceptance are not detected; they surface as a failing first round.
 
-9. **Exit-12 routing.** A question whose `[key=…]` starts with `outside-owned` (kind A, a file outside Owned paths) goes to the session. Every other question goes to the owner, a missing key included (owner word 「私が質問を受け入れる」). The worker brief `todo_v3.py` composes for `round.py` tells a worker to key a request for a file outside Owned paths `[key=outside-owned-<slug>]`.
+9. **Exit-12 routing.** Every question, whatever its `[key=…]`, goes to the main session, which decides itself whether to ask the owner (docs/specs/discard-words.md item 9).
 
-10. **Answers and resume.** `controller.py answer --id ID --text W` records W on an ESCALATION item with `resolve-input` semantics, then calls `run`. On a session item, W given with `--text` must be a verbatim quotation from a file tracked at the lane base; W given with `--owner-words` is the owner's own words on a decision the owner made, copied verbatim, and is not held to a quotation. It refuses LANDING items and refuses an item assigned to another session before writing an answer or changing queue or lane state. Items without `session` remain answerable by any caller. On the next pass, the lane's driver resumes:
-    - **Exit 12:** W is delivered with `deliver.py --resolve-key <question_key>`, adding `--owner-answer` when the item's recipient is the owner or W was given with `--owner-words`. Then the round runs with `--resume`. `deliver.py` refuses any other text, so an answer cannot widen the lane: the controller never edits a contract. A file outside Owned paths that a worker then edits is refused by `integrate.sh`'s path gate.
+10. **Answers and resume.** `controller.py answer --id ID --text W` records W on an ESCALATION item with `resolve-input` semantics, then calls `run`. W is the main session's text, whether or not it asked the owner first, and is held to no quotation. It refuses LANDING items and refuses an item assigned to another session before writing an answer or changing queue or lane state. Items without `session` remain answerable by any caller. On the next pass, the lane's driver resumes:
+    - **Exit 12:** W is delivered as written with `deliver.py --resolve-key <question_key>`. Then the round runs with `--resume`. The controller never edits a contract, so an answer does not widen the lane. A file outside Owned paths that a worker then edits is refused by `integrate.sh`'s path gate.
     - **Exit 14:** W must name an approach-brief file, and the next round runs with `--approach-brief W`.
     - **A later `exhausted`:** any answer continues the lane in the next free `L-cN` directory, keeping its branch, worktree and commits, and adds the rounds spent there to `offset`.
     - **Recorded terminal stop:** once the session has fixed the cause, the next round runs in the same round directory with no recovery flag. `round.py` first closes the stopped round's tabs, keeping their screens. A refusal before that next round is recorded, such as a failed tab cleanup, resumes the same way on its answer.
@@ -184,7 +184,7 @@ This Spec moves that work into a script. The main session and the owner remain o
 ### Settled with the owner
 
 - No follow-up row after a landing: under today's `round.py` a landing request exists only after exit 0, which has no open item, so d-ah-20261019-031527's follow-up never fires (owner word 「remove it」).
-- Exit-12 questions other than `outside-owned` keys go to the owner (owner word 「私が質問を受け入れる」).
+- Exit-12 questions other than `outside-owned` keys went to the owner (owner word 「私が質問を受け入れる」); docs/specs/discard-words.md item 9 replaces this, and every question now goes to the main session (item 9 above).
 - New escalations and landing requests reach the open session through a background `controller.py wait` (owner word 「OKm」).
 - No special handling for abandoned lanes: the owner does not abandon lanes. An interruption comes from a lost network or sleep, which a round reports as `died` and the driver retries (owner word 「私がlaneを止めることは絶対にないと思っていい」).
 - No end-to-end acceptance fixture: the controller goes into use at once, and the main session starts it on real rows (owner word 「別にいらなくね？だってすぐ実践導入するもの。それを君が使って起動すればいい。」).

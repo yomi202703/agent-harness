@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Land a session branch that carries only records, without the owner's merge.
 
-An idea row holds the owner's own typed words and an admission follows the
-owner's own `/adopt NAME`: the owner's act is already the approval, so the PR
-that carries them is opened and merged by the session on the configured
-service (GitHub or Bitbucket), and local main is fast-forwarded to the
-configured remote's main (d-ah-20261111-124815). A branch whose diff against
+An idea row is the session's record of a topic, and an admission follows the
+owner's `/adopt NAME`: having the owner merge each such PR is a burden the
+owner rejected (d-ah-20261115-025426), so the PR that
+carries them is opened and merged by the session on the configured service
+(GitHub or Bitbucket), and local main is fast-forwarded to the configured
+remote's main. `todo_v3.py idea` and `merge`, run in a checkout whose HEAD is
+main or detached, commit the row on a new branch of their own and land it
+from there. A branch whose diff against
 that main touches any path outside the record directories is left for the
 owner's merge, as every other PR is.
 
@@ -50,7 +53,8 @@ def git(root: Path, *args: str) -> str:
 def records_body(subjects: str) -> str:
     """A records PR's body under the three headings every PR carries (pr-format)."""
     return (f"## What\n\nRecords only ({', '.join(RECORD_PREFIXES)}), landed by `scripts/land_records.py` "
-            f"without the owner's merge: idea rows and admissions are the owner's own act.\n\n"
+            f"without the owner's merge: an idea row is the session's record of a topic, "
+            f"and an admission follows the owner's `/adopt`.\n\n"
             f"{subjects}\n\n"
             "## Check\n\nThe pre-push hook ran the leak scan on what was pushed.\n\n"
             "## Left out\n\nNothing is left out.\n")

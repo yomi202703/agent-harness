@@ -116,14 +116,17 @@ their own rows (「5別にしていい」).
    escalate to the owner (「もし人間エスカレーションと決定した場合はそこで中断していいだろう」),
    it answers the review item with `controller.py answer --id ID --owner-question W`,
    W being the question for the owner. The controller records that answer and
-   appends an owner ESCALATION item carrying W. Before it starts each round,
-   the lane's driver looks for a pending owner ESCALATION made this way for
-   the lane; finding one, it sets the lane `waiting` on that item and starts
-   no further round. Once the owner has answered it, the item is no longer
+   appends an ESCALATION item carrying W, with recipient `session` like every
+   new item. Before it starts each round, the lane's driver looks for a
+   pending ESCALATION made this way for the lane; finding one, it sets the
+   lane `waiting` on that item and starts no further round. The main session
+   asks the owner and, once it has the owner's answer, answers the item with
+   `controller.py answer --id ID --text W`; the item is then no longer
    pending, so the driver does not stop on it again.
-   A round already in flight finishes first; no worker is killed. On the
-   owner's answer the lane resumes like any other answered escalation, and
-   the owner's answer joins the lane's judgments under item 4.
+   A round already in flight finishes first; no worker is killed. On that
+   answer the lane resumes like any other answered escalation, and the answer
+   joins the lane's judgments under item 4, which record no owner/session
+   distinction.
 
 ## Owned paths
 

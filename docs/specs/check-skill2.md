@@ -97,9 +97,10 @@ domains.
    reads the tree itself, as today.
 
 4. **Each caller hands what it already holds, and alone decides what follows.**
-   - The investigation hands the Spec as the target, and the owner's words and
-     failure records of the idea row as the authority, as `bare_check` builds
-     them today, and the investigation branch's tree as the tree to check; it
+   - The investigation hands the Spec as the target, and the idea row's
+     `summary`, as what this work was asked to do (`owner_words` on a row
+     recorded before docs/specs/discard-words.md), and the failure records it
+     gathered as the authority, as `bare_check` builds them, and the investigation branch's tree as the tree to check; it
      delivers the findings to the investigate agent's tab, as today.
    - The outside check hands the judged commit's change as the target, and as
      the authority the row, its Spec and the lane review judgments that

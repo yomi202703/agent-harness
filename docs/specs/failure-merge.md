@@ -11,7 +11,7 @@ row is then started and adopted like any idea row. Same-failure links and the
 candidate groups built from them are removed.
 
 - `python3 scripts/todo_v3.py merge --row ID [--row ID ...] [--failure ID ...]
-  [--transcript PATH [--owner-words WORDS]]` also takes failure records
+  [--summary TEXT]` also takes failure records
   through `--failure`, by id. Like every `todo_v3.py` command it works on the
   repository named by `--root`: a failure is a record of that repository, in
   the place and form `scripts/check_failure_records.py` reads there (its
@@ -23,20 +23,21 @@ candidate groups built from them are removed.
   through the session's own PR, as now, and is merged after. A merge
   takes at least one `--row`: failures are always gathered into idea rows,
   never into a row of their own. One `--row` with one or more `--failure`
-  needs no new words; one `--row` alone still needs them.
+  needs no `--summary`; one `--row` alone still needs it.
 - The new idea row gains a field `failures`: the failure ids given, in the
   order given, followed by the ids in the merged rows' `failures`, a repeated
   id counting once at its first place. When that list is empty, the row has
   no `failures` field, as an idea-row merge writes today. `merged_from` lists the merged rows as
   now.
-- `owner_words`, `owner_date` and `p` are made from the merged rows and the
-  new words exactly as `merge` makes them now; a failure gives no piece, so
-  `owner_words` holds only the owner's words.
+- `summary`, `summary_date` and `p` are made from the merged rows and the
+  new summary exactly as `merge` makes them now; a failure gives no piece, so
+  `summary` holds only the rows' text and the new summary.
 - `todo_v3.py validate` accepts `failures` as an optional field: a nonempty
-  list of ids of failures in that sense. The idea-row rule (`owner_words` a
-  nonempty string, `owner_date` a date) is unchanged.
+  list of ids of failures in that sense. The idea-row rule (`summary` a
+  nonempty string and `summary_date` a date, or, recorded before them,
+  `owner_words` and `owner_date`) is unchanged.
 - `scripts/investigate.py` gives the bare check, besides the idea row's
-  `owner_words` as the owner's words, each failure the row's
+  `summary` as what the work was asked to do, each failure the row's
   `failures` names, with its id, `premise` and `broke`, as the failure records
   the work started from. The investigate agent's start brief
   (`brief_text`) holds the same failures, each with its id, `premise` and

@@ -53,7 +53,7 @@ Finished:
    This refusal and that of item 1 name the drop command in full, as it
    runs for any configured repository, whose tree need not hold
    `scripts/todo_v3.py`: `python3 HOME/scripts/todo_v3.py drop --root MAIN
-   --row ROW --owner-words WORDS`, with HOME the agent-harness checkout the
+   --row ROW --reason TEXT`, with HOME the agent-harness checkout the
    refusing tool runs from and MAIN that repository's main checkout. Run
    with the main checkout as its root, `drop` is unchanged: its state
    record is in the main checkout at once, `ready_rows` no longer offers

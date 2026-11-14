@@ -289,7 +289,7 @@ def task_text(args, previous, record):
     # files of the same name further down are not answers.
     answers = [R.read_json(path) for path in Path(args.round_dir).expanduser().resolve().glob("round-*/answer-*.json")]
     answers.sort(key=lambda a: (a["question_key"], a["sequence"]))
-    # deliver.py --resolve-key bounded each answer before recording it.
+    # Recorded answers go into the brief as written, without a quotation check.
     record["answers"] = [answer for answer in answers if answer.get("question_kind") == "needs_decision"]
     if record["answers"]:
         text += "\nRecorded answers to needs_decision:\n" + "\n\n".join(R.answer_prompt(a) for a in record["answers"]) + "\n"
@@ -835,8 +835,7 @@ def run(args, previous, record, save, resume=False):
                 options += ["--prior-findings", registry]
             try:
                 call("deliver.py", "--target", entry["pane_id"], "--created-file", ledger,
-                     "--attempt-id", entry["attempt_id"], "--task-file", task,
-                     "--quotation-base", args.base, *options)
+                     "--attempt-id", entry["attempt_id"], "--task-file", task, *options)
             except Refusal as exc:
                 # Acceptance is independent of confirmation. A counted retry
                 # can wait on this attempt without delivering its brief again.

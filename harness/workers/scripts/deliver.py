@@ -12,8 +12,8 @@ For parallel assignments wait_any.py handles batches, re-arm and acknowledgement
 answer id and exact text before sending. Recording failure sends nothing;
 repeating accepted text reuses its id. --answer-id replays that record without
 changing it. Receipts are evidence, not authority to reopen an answer. Recorded
-answers reach replacement briefs. Quotation validation uses tracked files at
-the attempt's pinned base; --owner-answer attributes the owner's exact words.
+answers reach replacement briefs. An answer is the caller's nonempty text,
+recorded and delivered as written.
 The caller decides authority, never by approving permission with key presses.
 Codex delivery uses its thread; other agents receive agent prompt, never
 send-keys. Recovery reads sealed reports before replaying unfinished work.
@@ -35,7 +35,6 @@ import review_summary as V  # noqa: E402
 import _reports as P
 import _start as S  # noqa: E402
 import _spec
-import _worktree as W
 
 VERB = "deliver"
 DEFAULT_TIMEOUT_MS = 15000
@@ -269,7 +268,6 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     parser.add_argument("--created-file")
     parser.add_argument("--attempt-id")
     parser.add_argument("--resolve-key")
-    parser.add_argument("--owner-answer", action="store_true")
     role = parser.add_mutually_exclusive_group()
     role.add_argument("--writer", action="store_true")
     role.add_argument("--reviewer", action="store_true")
@@ -277,7 +275,6 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     parser.add_argument("--prior-findings")
     parser.add_argument("--fixing", action="store_true")
     parser.add_argument("--base")
-    parser.add_argument("--quotation-base")
     parser.add_argument("--branch")
     parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
     parser.add_argument("--prompt-timeout-ms", type=int, default=DEFAULT_PROMPT_TIMEOUT_MS)
@@ -293,10 +290,6 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
         parser.error("--resolve-key and --answer-id are mutually exclusive")
     if args.resolve_key and args.task_file:
         parser.error("--resolve-key takes --text or --text-file, not --task-file")
-    if args.owner_answer and not args.resolve_key:
-        parser.error("--owner-answer requires --resolve-key")
-    if args.quotation_base and not args.task_file:
-        parser.error("--quotation-base requires --task-file")
     ledger = C.load_ledger(args.created_file) if args.created_file else None
     selected = None
     if ledger is not None and (not R.is_ledger(ledger)
@@ -344,36 +337,6 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
     if os.environ.get("HERDR_ENV") != "1":
         error("not_in_herdr", "HERDR_ENV is not 1")
 
-    if args.quotation_base:
-        if not selected or not selected.get("cwd"):
-            error("quotation_base_unpinned", "pinning quotation sources requires a ledger-bound worktree", exit_code=2)
-        try:
-            base = W.git(selected["cwd"], "rev-parse", "--verify", "--end-of-options",
-                         args.quotation_base + "^{commit}").stdout.strip()
-            lane = W.farm_lane(selected["cwd"])
-            if lane:
-                expected = lane["base_commit"]
-            else:
-                expected = (selected.get("writer") or {}).get("base_commit")
-            if not expected:
-                raise ValueError("the worktree's base commit is not recorded")
-            expected = W.git(selected["cwd"], "rev-parse", "--verify", "--end-of-options",
-                             expected + "^{commit}").stdout.strip()
-            if base != expected:
-                raise ValueError("quotation base must equal the worktree's recorded base commit")
-            if W.git(selected["cwd"], "merge-base", "--is-ancestor", base, "HEAD", check=False).returncode:
-                raise ValueError("quotation base must be an ancestor of the worktree HEAD")
-            with R.lock(R.run_dir(args.created_file) / "ledger.lock"):
-                saved = C.load_ledger(args.created_file)
-                current = next(e for e in saved["created"] if R.attempt(e) == args.attempt_id)
-                if current.get("quotation_base", base) != base:
-                    raise ValueError("the attempt's pinned quotation base cannot be changed")
-                current["quotation_base"] = base
-                C.write_ledger(args.created_file, saved)
-            selected["quotation_base"] = base
-        except (W.WorktreeError, OSError, ValueError) as exc:
-            error("quotation_base_unpinned", str(exc), exit_code=2)
-
     if args.task_file is not None and (not args.report or not os.path.isabs(args.report)):
         error("report_not_absolute", "--task-file requires --report ABS_PATH", exit_code=2)
     if args.task_file is None and (args.report is not None or args.writer or args.reviewer):
@@ -412,11 +375,8 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
 
     if args.resolve_key or args.answer_id:
         directory = R.run_dir(args.created_file)
-        if args.resolve_key:
-            try:
-                text = C.bounded_answer(text, selected, args.owner_answer)
-            except (OSError, ValueError, TypeError) as exc:
-                error("answer_not_quoted", str(exc), exit_code=2)
+        if args.resolve_key and not text.strip():
+            error("answer_empty", "an answer must be non-empty", exit_code=2)
         try:
             with R.lock(directory / "state.lock"):
                 state, _ = R.load(directory, ledger["run_id"])
@@ -444,12 +404,10 @@ def deliver(argv: list[str] | None = None, delivery=None) -> None:
                         if not matches:
                             error("question_not_found", "key must identify a question for this target", exit_code=2)
                         value = max(matches, key=lambda a: a["sequence"])
-                        if value["answer"] != text and not args.owner_answer:
-                            error("answer_conflict", "recorded answer text cannot be changed on replay", exit_code=2)
                         if value["answer"] != text:
-                            # The owner's own words supersede a wrong recorded answer:
-                            # a new record with the next sequence, never an edit of the
-                            # old one, so replays carry the owner's (f-ah-20261025-182101).
+                            # A different answer supersedes the recorded one: a
+                            # new record with the next sequence, never an edit of
+                            # the old one, so replays carry it (f-ah-20261025-182101).
                             replaying = False
                             value = R.record_answer(directory, ledger["run_id"], {
                                 "question_key": value["question_key"], "event_id": value["question_event"],

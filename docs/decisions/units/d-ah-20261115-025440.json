@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261115-025440",
+  "question": "Answers to a worker's question reach the worker through `harness/farm/controller.py answer`. Is such an answer held to a verbatim quotation of a tracked file, or marked as the owner's own words, and for whom is a new human-input item written?",
+  "choice": "An answer to a worker's question is the main session's text, delivered as written whether or not the main session asked the owner first: `controller.py answer --id ID --text W` answers every item, a replacement question included; W is checked against no tracked file, carries no `Owner's own words:` prefix and leaves no `.owner` marker, and `harness/workers/scripts/deliver.py` takes no `--owner-answer`. Every new item in `docs/human-input/` carries recipient `session`; the main session reads it and itself decides whether to ask the owner, and `answer --owner-question W` still holds a lane while it asks. Who decides landing, irreversible acts and recurrence is unchanged. `new_todo.py add`'s row quotation is unchanged.",
+  "rejected": [
+    "Keep the quotation bound and the owner marker on answers - they rest on telling the owner's words from the session's, which no tool now establishes; an unmarked text marked as the owner's would claim an authority nothing checked."
+  ],
+  "unknown-then": "UNKNOWN: whether workers will now act on answers that overreach their Spec, the failure the quotation bound of d-ah-20261017-022706 was written against.",
+  "retrigger": "A worker implements beyond its Spec on an answer the main session gave, or the owner asks again that an answer carry the owner's words marked as such.",
+  "confirmation": "`grep -rn \"owner-answer\\|OWNER_WORDS\\|bounded_answer\" harness/workers/scripts harness/farm/controller.py` finds nothing.",
+  "provenance": "date=2026-11-15; actor=owner (adopted docs/specs/discard-words.md as t-ah-20261114-042908), recorded by the lane worker; model=claude-opus-5-5; basis=docs/specs/discard-words.md Scope item 9; kind=policy"
+}
