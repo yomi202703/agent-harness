@@ -208,3 +208,20 @@ def test_unit_nesting_a_relation_is_refused_in_the_json_form(repo):
                             **{"unknown-then": "supersedes: d-ah-20261101-000001"}))
     refused = tool(repo, "check")
     assert refused.returncode == 1 and "nested relation" in refused.stderr
+
+
+def test_migrate_keeps_a_field_line_that_starts_with_a_relation_name(repo):
+    # The markdown rule never judged the field line's own text, so a unit
+    # whose value starts with `supersedes:` migrates and passes check after.
+    (repo / "docs/decisions/units/d-ah-20261101-000001.md").write_text(UNIT)
+    (repo / "docs/decisions/units/d-ah-20261101-000002.md").write_text(
+        UNIT.replace("d-ah-20261101-000001", "d-ah-20261101-000002").replace(
+            "- unknown-then: UNKNOWN: nothing was unknown.",
+            "- unknown-then: supersedes: d-ah-20261101-000001 was assumed"))
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "markdown ledger")
+    assert tool(repo, "check").returncode == 0
+    done = tool(repo, "migrate")
+    assert done.returncode == 0, done.stderr
+    git(repo, "add", "-A")
+    assert tool(repo, "check").returncode == 0

@@ -622,10 +622,10 @@ def load_json_record(path: Path) -> tuple[ParsedRecord | None, list[Issue]]:
             issues.append(Issue(path, f"field '{name}' must be a string"))
             value = json.dumps(value, ensure_ascii=False)
         fields[name] = value.strip()
-        # Every line, the first included: the `.json` form no longer says
-        # whether a value's first line was the field line or a nested bullet,
-        # and a nested `- supersedes: ...` is the relation the unit may not hold.
-        body_lines.extend((None, line) for line in value.splitlines())
+        # Every line but the first, as the markdown form's body lines hold
+        # every line but the field line's own text; validate_tree judges the
+        # first line of a unit not migrated.
+        body_lines.extend((None, line) for line in value.splitlines()[1:])
     return ParsedRecord(path, fields, {}, list(data), body_lines, raw=data), issues
 
 
@@ -1021,6 +1021,16 @@ def validate_tree(
             )
         ]
 
+    # A migrated record is judged as one already on main
+    # (docs/specs/decisions-json.md item 2). Read lazily: it walks history.
+    migrated: set[str] | None = None
+
+    def is_migrated(path: Path) -> bool:
+        nonlocal migrated
+        if migrated is None:
+            migrated = migrated_ids(*(git_dirs or (units_dir, relations_dir)))
+        return path.stem in migrated
+
     for path in unit_files:
         record, parse_issues = load(path)
         issues.extend(parse_issues)
@@ -1032,7 +1042,15 @@ def validate_tree(
         issues.extend(_check_confirmation_content(record))
         issues.extend(_check_rejected_shape(record))
         issues.extend(_check_id_shape(record, UNIT_ID_RE, "d-<namespace>-"))
-        issues.extend(_check_nested_relation(record))
+        nested = _check_nested_relation(record)
+        if json_form and not nested:
+            # A value's first line may have been a nested bullet; a migrated
+            # unit passed the markdown rule, where it was the field line.
+            first = [(None, value.splitlines()[0]) for value in record.fields.values() if value]
+            nested = _check_nested_relation(ParsedRecord(path, {}, {}, [], first))
+            if nested and is_migrated(path):
+                nested = []
+        issues.extend(nested)
 
     for path in relation_files:
         record, parse_issues = load(path)
@@ -1143,16 +1161,6 @@ def validate_tree(
         issues.append(Issue(cycle[0].path, "cycle of 'supersedes' relations: "
                             + " -> ".join(ids) + " (relations "
                             + ", ".join(r.fields.get("id", "?") for r in cycle) + ")"))
-
-    # A migrated record is judged as one already on main
-    # (docs/specs/decisions-json.md item 2). Read lazily: it walks history.
-    migrated: set[str] | None = None
-
-    def is_migrated(path: Path) -> bool:
-        nonlocal migrated
-        if migrated is None:
-            migrated = migrated_ids(*(git_dirs or (units_dir, relations_dir)))
-        return path.stem in migrated
 
     # A record not yet on main may not cite a tool-prepared or drafts place
     # (docs/specs/work-placement.md item 1); a record on main never fails.
