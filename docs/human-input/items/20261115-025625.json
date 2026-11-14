@@ -1,0 +1,19 @@
+{
+  "id": "481c88b4b8c29bb0b80b",
+  "type": "ESCALATION",
+  "recipient": "owner",
+  "rows": [
+    "t-ah-20261114-042908"
+  ],
+  "lane": "042908-1",
+  "decision": "needs-decision: [key=removed-clis] docs/specs/discard-words.md items 6, 8 and 9 describe `todo_v3.py admit --spec SPEC --why REASON --hold`, a `todo_v3.py resolve-input --id ID --answer TEXT` command and `todo_v3.py input` LANDING/IRREVERSIBLE/RECURRENCE requests \"as today\", but code-audit (bfd94665b, docs/specs/code-audit.md) already removed admit's --hold, the resolve-input and input CLIs and the IRREVERSIBLE/RECURRENCE types; only the resolve_input() function remains (now taking `answer`). Options: (1, recommended) do not re-add them; I drop the `--hold` form from the new_todo.py refusal message, which now names it, and note the gap in Execution notes; (2) re-add `admit --hold` (basis = REASON, no investigation) and a `resolve-input --id ID --answer TEXT` CLI as the Spec words them; (3) other. Everything else in the Spec is implemented and committed (9dff72060, d710ef194, 3cf219635).",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/042908-1/round-1.json"
+  },
+  "created_at": "2026-11-15T02:56:25.318285+09:00",
+  "origin_writer": true,
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude"
+}

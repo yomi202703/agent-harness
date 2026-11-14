@@ -1,0 +1,23 @@
+{
+  "id": "t-ah-20261114-042908",
+  "spec": "docs/specs/discard-words.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 1acaa4a19fad32b5687e61de3b43ad838cd68c4b t-ah-20261114-042908 DONE: Landed lane 042908-1 at judged head 1acaa4a19fad32b5687e61de3b43ad838cd68c4b (lane 042908-1)",
+  "owner_words": "2026-11-14: なるほど。やっぱuserwordsなくすべきですね。あって損することしかないわ。",
+  "owner_date": "2026-11-14",
+  "merged_from": [
+    "t-ah-20261114-034058"
+  ],
+  "failures": [
+    "f-ah-20261114-033639",
+    "f-ah-20261114-034401",
+    "f-ah-20261113-152053",
+    "f-ah-20261111-015020"
+  ],
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "yolo": true,
+  "note": "Reconciliation 1acaa4a19fad32b5687e61de3b43ad838cd68c4b t-ah-20261114-042908 DONE: Landed lane 042908-1 at judged head 1acaa4a19fad32b5687e61de3b43ad838cd68c4b (lane 042908-1)"
+}
