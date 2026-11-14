@@ -80,14 +80,13 @@ The owner's answers to the first questions:
    what they want. The owner then types `/investigate NAME`, which marks
    the start of the investigation and carries no other words. The main
    session then runs `python3 /path/to/agent-harness/scripts/investigate.py
-   start --understanding FILE --transcript PATH` from the investigated
-   repository.
-   - NAME is the arguments of the latest human `/investigate` command in
-     the transcript, found with `check_owner_words`, unchanged, and with
-     surrounding whitespace removed. `start` keeps `brief`'s refusals,
-     made before anything is written: `check_owner_words` finds no such
-     command, `_dev/explore/NAME/` already exists, or `docs/specs/NAME.md`
-     is not a regular file (`current_spec`). NAME must also be a name
+   start --understanding FILE --args TEXT` from the investigated
+   repository, TEXT being the arguments of the owner's `/investigate` as
+   typed, which the session passes; no tool reads a transcript to check
+   that the owner typed them (docs/specs/discard-words.md item 4).
+   - NAME is TEXT's first word. `start` keeps `brief`'s refusals, made
+     before anything is written: `_dev/explore/NAME/` already exists, or
+     `docs/specs/NAME.md` is not a regular file (`current_spec`). NAME must also be a name
      herdr-ops `spawn.py` accepts (`NAME_RE`), since the agent's herdr name
      is NAME.
    - `FILE` holds the main session's understanding of what the owner wants,
@@ -104,9 +103,9 @@ The owner's answers to the first questions:
    - It writes `_dev/explore/NAME/status.json` with `state` `running` and
      `spec` `docs/specs/NAME.md`. It writes no `owner-words.md`: what the
      owner says to the agent is kept only in the agent's conversation and
-     in what the agent quotes in the Spec. `visible_files` is unchanged and
-     still shows the `owner-words.md` of earlier investigations that have
-     one.
+     in what the agent quotes in the Spec. `visible_files` shows no
+     `owner-words.md` of earlier investigations; those files stay where
+     they are (docs/specs/discard-words.md item 11).
    - It then starts the agent the herdr-ops way, with absolute paths in the
      investigated repository: the ledger `_dev/explore/NAME/herdr/ledger.json`
      and the report `_dev/explore/NAME/report.md`. First `spawn.py --name
@@ -253,9 +252,9 @@ per-round fresh instances of `docs/specs/investigate-one-role.md`, the
 automatic rounds and the round-scoped bare check of
 `docs/specs/spec-bare-check.md` (its `BARE_BRIEF`, `BARE_SCHEMA`, kinds and
 `BARE_ATTEMPTS` retry stay), and the main session's relaying of questions.
-It keeps d-ah-20261020-133142's transcript check, now only to take NAME
-from the owner's own `/investigate NAME`, and d-ah-20261021-161654 (the
-investigation agent writes the Spec). The `/investigate` words are no
+It keeps d-ah-20261021-161654 (the investigation agent writes the Spec);
+NAME comes from the owner's `/investigate NAME` arguments as the session
+passes them, not from a transcript (docs/specs/discard-words.md item 12). The `/investigate` words are no
 longer passed or saved.
 
 ## Owned paths

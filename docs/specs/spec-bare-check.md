@@ -137,9 +137,9 @@ not block it.
    `--allowedTools Read Glob WebSearch WebFetch` (round 2 answer 3) and
    `--json-schema` with `BARE_SCHEMA`. It has no Edit, Write, Grep or shell
    tool. The clone is removed when the bare check ends. Its clone is the
-   round's snapshot, so from round 2 on it also holds
-   `_dev/owner-words/NAME.md`, as the investigator's clone does; that file
-   stays in its clone (round 3 answer 4).
+   round's snapshot; it holds no `_dev/owner-words/NAME.md`, since
+   `visible_files` no longer copies `owner-words.md` into a snapshot
+   (docs/specs/discard-words.md item 11).
 3. **Its answer.** `BARE_SCHEMA` is `{"findings": [FINDING, ...]}` with no
    other key; an empty `findings` list means it found nothing. Each FINDING
    is `{"kind", "finding", "spec", "sources"}` and nothing else: `kind` is

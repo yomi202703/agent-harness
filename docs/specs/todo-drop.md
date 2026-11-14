@@ -4,8 +4,8 @@ The owner said: 「やめてOK」, approving dropping row t-ah-20261017-022732 a
 
 - `scripts/todo_v3.py` has no way to mark one row `dropped` except `reconcile` after a landing. A hand edit of `docs/TODO.jsonl` is refused by the pre-commit queue guard, as intended.
 - Finished:
-  - `python3 scripts/todo_v3.py drop --row ROW --owner-words WORDS` sets that row's status to `dropped` and its reason to a text containing WORDS verbatim, publishes the queue through the same scripted write `admit` uses, and commits it.
-  - It refuses a row that is already `done` or `dropped`, and an empty WORDS.
+  - `python3 scripts/todo_v3.py drop --row ROW --reason TEXT` sets that row's status to `dropped` and its reason to TEXT, the session's reason, as given, publishes the queue through the same scripted write `admit` uses, and commits it.
+  - It refuses a row that is already `done` or `dropped`, and an empty TEXT.
   - It accepts `--root` like the other commands.
   - `docs/specs/todo-v3.md` names the command.
 

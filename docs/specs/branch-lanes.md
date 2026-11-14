@@ -24,9 +24,8 @@ open records and the implementation. An adoption no longer lands a records PR.
 2. `idle` and `bare` read the Spec from the investigation's worktree, and the
    bare check snapshots that worktree's tree and uncommitted Specs, so the
    check reads the Spec against the investigation branch's tree at the time of
-   the check. Each earlier
-   investigation's `owner-words.md` the snapshot adds is read from the main
-   checkout's `_dev/explore/`, as now. Both find
+   the check. The snapshot adds no earlier investigation's `owner-words.md`
+   (docs/specs/discard-words.md item 11). Both find
    `_dev/explore/NAME/` in the main checkout when run from the investigation's
    worktree. `harness/hooks/spec_guard.py` is unchanged: it guards only the
    main checkout, and the agent writes the Spec in its own worktree.

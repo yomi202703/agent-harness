@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Land a session branch that carries only records, without the owner's merge.
 
-An idea row is the session's record of a topic, whose admission follows the
-owner's `/adopt NAME`, and an admission follows that `/adopt`: having the owner
-merge each such PR is the burden d-ah-20261111-124815 rejected, so the PR that
+An idea row is the session's record of a topic, and an admission follows the
+owner's `/adopt NAME`: having the owner merge each such PR is a burden the
+owner rejected (d-ah-20261115-025426), so the PR that
 carries them is opened and merged by the session on the configured service
 (GitHub or Bitbucket), and local main is fast-forwarded to the configured
 remote's main. `todo_v3.py idea` and `merge`, run in a checkout whose HEAD is

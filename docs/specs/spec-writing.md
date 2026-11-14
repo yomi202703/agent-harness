@@ -26,15 +26,15 @@ existing specs containing either optional section remain valid.
 
 When the work must be done by an existing row's lane as its next step, the
 Spec's writer adds `## Next step of` at hand-off, with exactly that row's id
-in backticks. Keep the later work in its own Spec with its own owner words. `admit` records the dependency with the row; linking an
-already admitted row by readmission needs no new owner words. An unknown,
+in backticks. Keep the later work in its own Spec with its own adoption. `admit` records the dependency with the row; linking an
+already admitted row by readmission needs no new `/adopt` arguments. An unknown,
 done or dropped earlier row is refused. A running lane is not extended;
 a late next step is carried by its following CONTINUE lane, as described in
 `docs/specs/todo-v3.md` section 3.8.
 
 When the owner says this work replaces an existing row, add `## Replaces`.
 Its first nonblank line is exactly that row's id in backticks; the following
-text is the owner's nonempty words, copied verbatim.
+text is the session's nonempty reason for the replacement.
 `scripts/todo_v3.py validate` checks syntax, existence and self-replacement;
 `admit` also refuses a terminal target or one with an open lane or carried by one. Terminal targets
 remain valid after reconciliation. The section does not create a dependency.

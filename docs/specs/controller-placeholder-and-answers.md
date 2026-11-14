@@ -10,7 +10,7 @@ The item "Admit cannot write the placeholder with the right id" moved to row t-a
    - Finished: any Acceptance that runs `todo_v3.py acceptance-missing`, whatever its `--row` value, is escalated as `acceptance-missing` and never started.
 2. **A session answer that is not a quotation fails late.**
    - `controller.py answer` records the answer and commits it. Only afterwards does `deliver.py --resolve-key` refuse it with `answer_not_quoted`, which raises a second escalation. This happened on lanes 132553-1 and 182517-1.
-   - Finished: for an exit-12 item whose recipient is the session, `controller.py answer` checks the text with the same quotation rule against the lane's base commit before recording anything, and refuses with that rule's message.
+   - Finished: no answer is held to a quotation (docs/specs/discard-words.md item 9): `controller.py answer` records the main session's text and `deliver.py --resolve-key` delivers it as written, so neither refuses it late.
 3. **A recorded answer does not resume the round.**
    - On lane 132553-1, the escalation was recorded from round.py's `needs_decision` error envelope, and the lane state file kept `resume_kind: null`, so no pass resumed it.
    - A hand `round.py --resume` also stopped with `needs_decision`: the saved answer's `question_event` was `…:status:1:713` and the round's question `event_id` was `…:status:1:0`.
