@@ -1,0 +1,11 @@
+{
+  "lane": "183545-1",
+  "worktree": "~/harness/investigate-code-audit",
+  "contract": "contracts/183545-1.toml",
+  "contract_sha256": "156600fa597c62f2d66afc20313b075ae12d28eb8c5c271a3f01aa90b50adcfe",
+  "base_commit": "07e3ab339b6e8fa3c4a5cfb5f7e9b6facafece20",
+  "opened_at": "2026-11-13T18:38:06Z",
+  "row_id": "t-ah-20261112-183545",
+  "spec": "docs/specs/code-audit.md",
+  "admitted": "67998395b251e4816382b87d275996adef697eb2"
+}

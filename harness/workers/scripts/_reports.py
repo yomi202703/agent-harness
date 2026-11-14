@@ -80,6 +80,7 @@ def remember_session(ledger_path, entry, agent):
     if not session or entry.get("agent_session") or not matches_agent(entry, agent):
         return
     import _common as C
+    recorded = None
     with R.lock(R.run_dir(ledger_path) / "ledger.lock"):
         ledger = C.load_ledger(ledger_path)
         matches = [e for e in ledger["created"] if e.get("attempt_id") == entry.get("attempt_id")]
@@ -87,6 +88,12 @@ def remember_session(ledger_path, entry, agent):
             matches[0]["agent_session"] = session
             C.write_ledger(ledger_path, ledger)
             entry["agent_session"] = session
+            recorded = matches[0]
+    if recorded is not None:
+        # The Supervisor reads no ledger: it matches the worker's session by
+        # this id, and wakes a Codex worker on the thread deliver.py wrote
+        # before (docs/specs/supervisor-stall.md item 9).
+        C.register_worker(ledger_path, recorded)
 
 
 def identity(entry):
@@ -118,27 +125,7 @@ def snapshot(report):
     return hashlib.sha256(body).hexdigest()
 
 
-def legacy(entry):
-    """A ledger entry written before G7: spawn recorded no dispatch and no identity request.
-
-    Its worker writes the report directly, so the published body is the report
-    file itself; the seal still waits for the orchestrator's observation of the
-    bound agent, and binds the attempt and report path instead of an identity.
-    """
-    return (isinstance(entry, dict) and isinstance(entry.get("report"), str) and bool(entry["report"])
-            and not entry.get("dispatch_id") and not os.path.lexists(entry["report"] + ".identity.json"))
-
-
-def receipt(entry):
-    if legacy(entry):
-        return {"legacy": True, "attempt_id": entry.get("attempt_id") or entry.get("name"),
-                "report": entry["report"]}
-    return identity(entry)
-
-
 def prepared(entry):
-    if legacy(entry):
-        return bool(snapshot(entry["report"]))
     try:
         expected = identity(entry)
         request = R.read_json(entry["report"] + ".identity.json")
@@ -220,7 +207,7 @@ def complete(entry, observed=None):
     """Never infer finality from a file, worker prose, or an unbound pane."""
     if not prepared(entry):
         return False
-    expected = {**receipt(entry), "sha256": snapshot(entry["report"]), "final": True}
+    expected = {**identity(entry), "sha256": snapshot(entry["report"]), "final": True}
     path = entry["report"] + ".final.json"
     try:
         if R.read_json(path) == expected:

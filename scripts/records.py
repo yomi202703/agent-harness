@@ -332,10 +332,6 @@ def lanes(root: Path) -> list[dict]:
     return out
 
 
-def lane_closed(root: Path, lane: str) -> bool:
-    return any(r.get("lane") == lane for _, r in listing(root, LANES_CLOSED))
-
-
 def lane_open_record(root: Path, lane: str) -> Path | None:
     """The newest open record of a lane, or None."""
     found = None
@@ -392,10 +388,10 @@ def carry_plan(main: Path, held: set[str]) -> list[str]:
     return out
 
 
-def carry(root: Path, worktree: Path) -> list[str]:
+def carry(worktree: Path) -> list[str]:
     """Copy the records the session's records PR carries into `worktree`."""
     import repo_policy
-    main = main_checkout(Path(root))
+    main = main_checkout(Path(worktree))
     config = repo_policy.settings(main, required=True)
     remote = f"refs/remotes/{config['remote']}/{config['main_branch']}"
     fetched = _git(main, "fetch", "-q", "--no-tags", config["remote"],
@@ -507,7 +503,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.mode == "carry":
         try:
-            copied = carry(args.worktree.resolve(), args.worktree.resolve())
+            copied = carry(args.worktree.resolve())
         except (RecordError, OSError, ValueError) as error:
             print(f"records: {error}", file=sys.stderr)
             return 1

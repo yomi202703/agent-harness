@@ -89,7 +89,7 @@ TRANSIENT_CODES = {"timeout", "socket_error", "server_down", "herdr_missing", "u
 
 
 def normalize(call=None, *, condition=None, bound=True):
-    """One adapter for CLI results, statuses, legacy events and controller loss."""
+    """One adapter for CLI results, statuses, waiter events and controller loss."""
     if condition is not None:
         if condition in EVENTS:
             return condition
@@ -145,9 +145,6 @@ def fields(event):
 def child_event(error, returncode=1, script=None):
     if error.get("failure_event") in EVENTS:
         return error["failure_event"]
-    # Compatibility for pre-normalization subprocesses and saved records.
-    if "recoverable" in error:
-        return TRANSIENT_FAILURE if error["recoverable"] else TERMINAL_REFUSAL
     code = error.get("code")
     if not code or code == "child_failed":
         return TRANSIENT_FAILURE  # a controller/process disappeared without an envelope

@@ -60,7 +60,6 @@ NS = {
 
 DRAWING_REL_TYPE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing"
 VML_REL_TYPE     = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/vmlDrawing"
-IMAGE_REL_TYPE   = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"
 
 
 # ---------- helpers ----------

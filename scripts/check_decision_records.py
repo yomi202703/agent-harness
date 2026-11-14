@@ -214,23 +214,12 @@ def _git_out(cwd: Path, *args: str) -> str | None:
 
 
 def main_base(top: Path) -> str | None:
-    """The configured remote's main as fetched, or the local main where no
-    remote is configured; None when neither resolves."""
-    candidates = []
-    try:
-        sys.path.insert(0, str(Path(__file__).resolve().parent))
-        import repo_policy
-        config = repo_policy.settings(top)
-    except Exception:
-        config = None
-    if config:
-        candidates.append(f"refs/remotes/{config['remote']}/{config['main_branch']}")
-    else:
-        candidates.append("refs/heads/main")
-    for ref in candidates:
-        if _git_out(top, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"):
-            return ref
-    return None
+    """The configured remote's main as fetched; None when it does not resolve."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import repo_policy
+    config = repo_policy.settings(top, required=True)
+    ref = f"refs/remotes/{config['remote']}/{config['main_branch']}"
+    return ref if _git_out(top, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}") else None
 
 
 def new_record_files(units_dir: Path, relations_dir: Path) -> list[Path] | None:
@@ -869,7 +858,7 @@ def validate_tree(
         issues.extend(_check_cited_places(fresh))
 
     # Index-reading gates. Both look at what is staged rather than at the
-    # tree, and both are off under --no-staged-only.
+    # tree, and both are off with staged_only=False.
     if staged_only:
         staged_names = _staged_unit_names()
         for path in unit_files:
@@ -916,19 +905,6 @@ def main(argv: list[str] | None = None) -> int:
         help="decisions root containing units/ and relations/ "
         "(ignored when --units/--relations are set)",
     )
-    parser.add_argument(
-        "--staged-only",
-        action="store_true",
-        default=True,
-        help="apply the numeric-claim gate only to staged unit files "
-        "(default: on; never retro-sweeps the existing tree)",
-    )
-    parser.add_argument(
-        "--no-staged-only",
-        action="store_false",
-        dest="staged_only",
-        help="skip the numeric-claim gate (form checks still run)",
-    )
     args = parser.parse_args(argv)
 
     if args.units is not None or args.relations is not None:
@@ -942,7 +918,7 @@ def main(argv: list[str] | None = None) -> int:
         units, relations = default_dirs(args.root)
 
     failed = False
-    for issue in validate_tree(units, relations, staged_only=args.staged_only):
+    for issue in validate_tree(units, relations):
         print(issue.format(), file=sys.stderr)
         failed = True
     return 1 if failed else 0

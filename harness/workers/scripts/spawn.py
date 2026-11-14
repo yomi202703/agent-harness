@@ -55,7 +55,7 @@ import scratch  # noqa: E402
 import pin_check  # noqa: E402
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from harness.supervisor.supervisor import row_origin, submit, rpc
+from harness.supervisor.supervisor import row_origin, rpc
 
 VERB = "spawn"
 NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
@@ -393,8 +393,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
             entry["shell_pid"] = process["shell_pid"]
             C.write_ledger(args.created_file, ledger)
 
-        submit(dict(op='work', record=dict(entry, id=attempt_id, kind='worker', runtime=args.kind,
-            row=entry['task_id'], ledger=os.path.abspath(args.created_file), repository=cwd)))
+        C.register_worker(args.created_file, entry)
 
         if environment and not export_environment(pane_id, environment):
             C.emit_error(VERB, "env_unconfirmed", "worker environment export was not confirmed; agent was not started",

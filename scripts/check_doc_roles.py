@@ -24,7 +24,6 @@ import governance_docs
 # to all of them; rules 2 to 4 are about the index's own shape and apply to it
 # alone.
 GOVERNANCE_DOCS = governance_docs.GOVERNANCE_DOCS
-INDEX_DOC = governance_docs.ALWAYS_LOADED
 
 # Four rows since 2026-10-05, when `docs/failures/` joined as the fourth role
 # (d-ah-20261005-013713); three before that (d-ah-20260807-003).

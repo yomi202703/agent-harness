@@ -224,12 +224,6 @@ WRITER_PROTOCOL = (
 )
 
 
-def protocol_attempt(report: str, attempt_id: str | None = None) -> str:
-    # Standalone legacy callers have no ledger handshake; keep a deterministic
-    # report-bound identity. Ledger delivery supplies spawn's actual attempt id.
-    return attempt_id or "legacy-report-" + uuid.uuid5(uuid.NAMESPACE_URL, os.path.realpath(report)).hex[:16]
-
-
 def protocol(report: str) -> str:
     # Scratch under the run directory is what scratch.py removes (d-ah-20261013-205244).
     return PROTOCOL_TEMPLATE.format(report=report, scratch=os.path.join(os.path.dirname(report), "scratch"))
@@ -251,7 +245,12 @@ REVIEW_RULE = (
     "is a valid outcome. "
     "Separate undecided specifications as questions. Check every change against "
     "the row's quotation and report unasked changes or citations too vague to establish their basis. "
-    "After the code is green, review duplication, needless branches and abstraction in code and guards.\n"
+    "Ask also whether the change adds waste: an old version or a .md description the change replaced "
+    "but left, a reader of an older record format, a parameter, flag or environment variable no caller "
+    "passes, code nothing reaches, a defence of a case no record shows happening, a check or test that "
+    "checks nothing, or work written twice. The concrete-defect rule above applies to defects; waste is "
+    "a finding of its own kind, shown by the tree (what reaches the code, what passes the parameter, "
+    "which record shows the case, what the duplicate repeats) rather than by a trigger or a failing test.\n"
 )
 SPEC_SCOPE_RULE = (
     "Work only on the supplied Spec and its Execution notes. The controller writes TODO and decisions. "
@@ -269,20 +268,15 @@ SPEC_REVIEW_RULE = REVIEW_RULE.replace(
 
 def publication(report, attempt_id):
     import shlex
-    if not os.path.lexists(report + ".identity.json"):
-        # A pre-G7 entry (_reports.legacy) has no identity request for publish_report.py to bind,
-        # and a .tmp left in place blocks _reports.snapshot; its report file is the published body.
-        return f"After writing the report .tmp, rename it onto {report}. Then end your response.\n"
     command = [sys.executable, os.path.join(os.path.dirname(__file__), "publish_report.py"),
-               "--report", report, "--attempt-id", protocol_attempt(report, attempt_id)]
+               "--report", report, "--attempt-id", attempt_id]
     return ("After writing the report .tmp, publish it with: "
             + " ".join(shlex.quote(word) for word in command)
             + ". This records identity outside the freeform body. Then end your response.\n")
 
 
-def compose_brief(report: str, task: str, writer: bool = False, attempt_id: str | None = None,
-                  spec_task: bool = False) -> str:
-    return f"Worker attempt: {protocol_attempt(report, attempt_id)}.\n" + protocol(report) + "\n" + publication(report, attempt_id) + (SPEC_SCOPE_RULE if spec_task else SCOPE_RULE) + "\n\n" + (
+def compose_brief(report: str, task: str, writer: bool, attempt_id: str, spec_task: bool = False) -> str:
+    return f"Worker attempt: {attempt_id}.\n" + protocol(report) + "\n" + publication(report, attempt_id) + (SPEC_SCOPE_RULE if spec_task else SCOPE_RULE) + "\n\n" + (
         WRITER_PROTOCOL + "\n\n" if writer else ""
     ) + task
 
@@ -321,6 +315,8 @@ FIXING_REVIEWER = (
     "with valid RED before the fix and GREEN after, its line in EVIDENCE.jsonl in the skill's tests, "
     "and only outside the contract's forbidden paths; commit that tracked guard on the lane branch. "
     "Any other kept test goes with the worktree when the lane closes and the worktree is removed. "
+    "Waste the rule below names is neither a spec mismatch nor a bug: remove it within the row's "
+    "requirements without a reproducing test, as you fix any other finding. "
     "Close handed items as fixed, already resolved, wrong or out of scope using the shapes below. "
     "Report as a finding only what you left "
     "unfixed, with the reason in its sentence: a fix outside the row's requirements or acceptance, "
@@ -329,9 +325,50 @@ FIXING_REVIEWER = (
 )
 
 
-def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attempt_id: str | None = None,
-                           prior_findings=None, fixing: bool = False, spec_task: bool = False) -> str:
-    return f"Worker attempt: {protocol_attempt(report, attempt_id)}.\n" + protocol(report) + "\n" + publication(report, attempt_id) + (SPEC_SCOPE_RULE if spec_task else SCOPE_RULE) + "\n\n" + (
+DEADCODE = Path(__file__).resolve().parents[3] / "skills/deadcode/scripts/deadcode.py"
+
+
+def branch_candidates(worktree: str, base: str, branch: str, scratch: str) -> list[dict]:
+    """The deadcode candidates a scan reports on `branch` and not on `base`.
+
+    Both commits are scanned in detached worktrees under `scratch`; a branch
+    candidate that deadcode.py's rescan_matches pairs with a base candidate
+    (same path, symbol and unit, the line allowed to shift) is left out.
+    """
+    import importlib.util
+    import tempfile
+    spec = importlib.util.spec_from_file_location("herdr_deadcode", DEADCODE)
+    deadcode = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(deadcode)
+    found = {}
+    os.makedirs(scratch, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="deadcode-", dir=scratch) as directory:
+        for name, revision in (("base", base), ("branch", branch)):
+            tree = Path(directory) / name
+            subprocess.run(["git", "-C", worktree, "worktree", "add", "--detach", "--quiet", str(tree), revision],
+                           check=True, capture_output=True)
+            try:
+                found[name] = deadcode.scan(tree.resolve())["findings"]
+            finally:
+                subprocess.run(["git", "-C", worktree, "worktree", "remove", "--force", str(tree)],
+                               capture_output=True)
+    paired = set(deadcode.rescan_matches(found["base"], found["branch"]).values())
+    return [f for f in found["branch"] if f["id"] not in paired]
+
+
+def candidates_text(candidates) -> str:
+    lines = [f"- {f['path']}:{f['line'] or '-'} {f['symbol'] or '-'} ({f['unit']}; {','.join(f['detectors'])}; "
+             f"{f['confidence']['level']}): {f['evidence'].splitlines()[0] if f['evidence'] else ''}"
+             for f in candidates]
+    return ("Deadcode candidates the branch adds over its base (skills/deadcode/scripts/deadcode.py scan of "
+            "both commits); judge whether each is real or a false positive:\n"
+            + ("\n".join(lines) if lines else "none") + "\n")
+
+
+def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attempt_id: str,
+                           prior_findings=None, fixing: bool = False, spec_task: bool = False,
+                           candidates=()) -> str:
+    return f"Worker attempt: {attempt_id}.\n" + protocol(report) + "\n" + publication(report, attempt_id) + (SPEC_SCOPE_RULE if spec_task else SCOPE_RULE) + "\n\n" + (
         FIXING_REVIEWER.format(base=base, branch=branch) if fixing else
         "You are a reader: run in the writer's worktree; do not edit, commit, stage, "
         "checkout, reset, merge, push or rebase; do not touch herdr. "
@@ -360,7 +397,7 @@ def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attem
         "where <path> starts with `_dev/explore/`. "
         "Closure lines are separate from findings and count toward the 1500-byte bound.\n"
         if fixing else ""
-    ) + task + ("\n\nEarlier findings (id and text):\n" +
+    ) + candidates_text(candidates) + "\n" + task + ("\n\nEarlier findings (id and text):\n" +
         json.dumps(list(prior_findings), ensure_ascii=False) + "\n"
         if prior_findings is not None else "")
 
@@ -673,6 +710,23 @@ def _write_ledger(path: str, ledger: dict) -> None:
 def write_ledger(path: str, ledger: dict) -> None:
     with stage("ledger_write"):
         _write_ledger(path, ledger)
+
+
+def register_worker(ledger_path: str, entry: dict) -> None:
+    """Send the Supervisor a worker's whole ledger entry (op: work).
+
+    The Supervisor reads no ledger: spawn.py sends the entry when it starts the
+    worker, and a tool that later writes a fact the Supervisor uses (its herdr
+    session id, or the pane a reboot restored it in) sends the entry again
+    (docs/specs/supervisor-stall.md item 9). Fail-open: an unavailable
+    Supervisor keeps it in its durable inbox."""
+    root = str(Path(__file__).resolve().parents[3])
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    from harness.supervisor.supervisor import submit
+    submit(dict(op='work', record=dict(entry, id=entry.get('attempt_id') or entry['worker_id'], kind='worker',
+        runtime=entry.get('kind'), row=entry.get('task_id'), ledger=os.path.abspath(ledger_path),
+        repository=entry.get('repository', entry.get('cwd')))))
 
 
 # ---------------------------------------------------------------- worker status file

@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261113-164152",
+  "spec": "docs/specs/supervisor-stall.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation cfd3f1efb48ec52b78948d9bf35736b38de82e0d t-ah-20261113-164152 DONE: Landed lane 164152-1 at judged head cfd3f1efb48ec52b78948d9bf35736b38de82e0d (lane 164152-1)",
+  "owner_words": "原因調査のinvestigateを立てましょうか。",
+  "owner_date": "2026-11-13",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "note": "Reconciliation cfd3f1efb48ec52b78948d9bf35736b38de82e0d t-ah-20261113-164152 DONE: Landed lane 164152-1 at judged head cfd3f1efb48ec52b78948d9bf35736b38de82e0d (lane 164152-1)"
+}

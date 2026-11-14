@@ -1,0 +1,26 @@
+{
+  "id": "d0874e3bf807cbf200a7",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261112-183545"
+  ],
+  "lane": "183545-1",
+  "decision": "docs/specs/t-ah-20261013-124717.md: cannot read spec: [Errno 2] No such file or directory: '~/harness/investigate-code-audit/docs/specs/t-ah-20261013-124717.md'",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": null,
+    "refusal": {
+      "id": "herdr-ops:round",
+      "error": {
+        "code": "round_error",
+        "message": "docs/specs/t-ah-20261013-124717.md: cannot read spec: [Errno 2] No such file or directory: '~/harness/investigate-code-audit/docs/specs/t-ah-20261013-124717.md'",
+        "stop_state": "terminal"
+      }
+    }
+  },
+  "created_at": "2026-11-14T04:17:09.629512+09:00",
+  "origin_writer": true,
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude"
+}

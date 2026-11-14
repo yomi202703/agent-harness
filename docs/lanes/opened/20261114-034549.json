@@ -1,0 +1,11 @@
+{
+  "lane": "164152-1",
+  "worktree": "~/harness/investigate-supervisor-stall",
+  "contract": "contracts/164152-1.toml",
+  "contract_sha256": "28207f7c84273a2d199ae93f93365de18664bfb1dd28e10d44d9e862a1caacc4",
+  "base_commit": "6b9fcbab0cb741bbeda7f5f73275ad502143e3d0",
+  "opened_at": "2026-11-13T18:45:49Z",
+  "row_id": "t-ah-20261113-164152",
+  "spec": "docs/specs/supervisor-stall.md",
+  "admitted": "0ea124f5f5c9f4fa5b6db95f801e4884503937ee"
+}

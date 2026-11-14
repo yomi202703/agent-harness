@@ -182,11 +182,8 @@ def settings(root, required=False):
 
 
 def main_ref(root):
-    """The configured main branch's ref; `main` where no setting exists."""
-    if git(root, 'rev-parse', '--git-dir', check=False).returncode:
-        return 'refs/heads/main'  # not a checkout: no ref resolves anyway
-    config = settings(root)
-    return 'refs/heads/' + (config['main_branch'] if config else 'main')
+    """The configured main branch's ref."""
+    return 'refs/heads/' + settings(root, required=True)['main_branch']
 
 
 def common_dir(root):
@@ -239,7 +236,7 @@ def push_updates(root, config, text, remote, url=None):
         parts = line.split()
         if len(parts) != 4:
             raise PolicyError('invalid pre-push input')
-        local_ref, new, target, old = parts
+        _, new, target, old = parts
         if (target != 'refs/heads/' + config['main_branch']
                 or not configured_remote(root, config, remote, url)):
             continue
@@ -304,9 +301,8 @@ def publication_scan(root, refs):
         raise PolicyError('publication scan needs refs and an installed leak scanner')
     commits = value(root, 'rev-list', *refs).splitlines()
     # History the configured remote already holds is not published again.
-    config = settings(root)
-    held = [f"--remotes={config['remote']}"] if config else []
-    unpublished = [*refs, '--not', *held] if held else list(refs)
+    held = [f"--remotes={settings(root, required=True)['remote']}"]
+    unpublished = [*refs, '--not', *held]
     with tempfile.TemporaryDirectory(prefix='publication-scan-') as temporary:
         temp = Path(temporary)
         pairs = set()
@@ -328,7 +324,7 @@ def publication_scan(root, refs):
             return set(git(root, 'log', '--format=%an <%ae>%n%cn <%ce>', *revs).stdout.decode(
                 errors='surrogateescape').splitlines())
         # Its baseid filter also drops identities the remote already holds.
-        identities = sorted(people(*unpublished) - {f'{name} <{email}>'} - (people(*held) if held else set()))
+        identities = sorted(people(*unpublished) - {f'{name} <{email}>'} - people(*held))
         messages.write_bytes(git(root, 'log', '--format=%H%n%B', *unpublished).stdout
                              + ''.join(f'{i}\n' for i in identities).encode(errors='surrogateescape'))
         private_home = private_home_hits(root, pairs, messages.read_bytes())

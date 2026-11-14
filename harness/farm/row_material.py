@@ -5,7 +5,7 @@ A piece of work is one TODO row. Its material is everything a record ties to
 it: each lane whose open record names the row (`row_id`) with that lane's
 worktree, branch, Claude Code project directory and temporary tree, round
 directories, controller state, lock, review record and answer files,
-candidate receipt, PR journal, lane-run index and the herdr-ops runs it lists,
+PR journal, lane-run index and the herdr-ops runs it lists,
 remote branch and open PR, and the Supervisor's work records for them; and the
 investigation whose `status.json` names the row as `idea_row`, with its
 branch `investigate/NAME` and worktree with that worktree's Claude Code
@@ -60,7 +60,6 @@ import records  # noqa: E402
 
 RUNTIME = Path("_dev/farm/controller")
 ROUNDS = Path("_dev/farm/rounds")
-CANDIDATES = Path("_dev/farm/candidates")
 EXPLORE = Path("_dev/explore")
 LEFTOVER = RUNTIME / "leftover"
 LANE_INDEX = Path("herdr-ops") / "lane-runs"
@@ -85,16 +84,8 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
 
 
 def _settings(repo: Path):
-    try:
-        import repo_policy
-        return repo_policy.settings(repo)
-    except Exception:
-        return None
-
-
-def _main_branch(repo: Path) -> str:
-    config = _settings(repo)
-    return config["main_branch"] if config else "main"
+    import repo_policy
+    return repo_policy.settings(repo, required=True)
 
 
 # --------------------------------------------------------------- which rows
@@ -383,7 +374,7 @@ class Removal:
                   *((str(p), p.exists()) for p in close_lane.claude_project_dirs(config / "projects", real)),
                   (str(close_lane.claude_temp_dir(real)), close_lane.claude_temp_dir(real).exists())]
         argv = [sys.executable, str(HERE / "close_lane.py"), lane, "--repo", str(self.main),
-                "--row-ended", "--target", _main_branch(self.main)]
+                "--row-ended", "--target", _settings(self.main)["main_branch"]]
         done = subprocess.run(argv, capture_output=True, text=True, stdin=subprocess.DEVNULL)
         if done.returncode:
             self.keep(worktree, f"lane {lane} not closed: "
@@ -431,8 +422,7 @@ class Removal:
             self.remove_path(directory)
         runtime = self.main / RUNTIME
         for path in (runtime / f"{lane}.json", runtime / f"{lane}.lock",
-                     runtime / "reviews" / f"{lane}.json", runtime / "reviews" / f"{lane}.lock",
-                     self.main / CANDIDATES / f"{lane}.json"):
+                     runtime / "reviews" / f"{lane}.json", runtime / "reviews" / f"{lane}.lock"):
             self.remove_path(path)
         try:
             items = [i for i in records.input_items(self.main) if i.get("lane") == lane]
@@ -454,8 +444,6 @@ class Removal:
 
     def remote(self, lane: str):
         config = _settings(self.main)
-        if not config:
-            return
         branch = f"lane/{lane}"
         listed = _git(self.main, "ls-remote", "--exit-code", config["remote"], f"refs/heads/{branch}")
         if listed.returncode == 2 or (not listed.returncode and not listed.stdout.strip()):

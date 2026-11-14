@@ -3,7 +3,6 @@ from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
-import signal
 import subprocess
 import sys
 import time
@@ -58,7 +57,7 @@ else:
 ''')
     argv = lambda mode: [sys.executable, str(fake), mode, str(facts), str(calls)]
     config = tmp_path / 'config.json'
-    config.write_text(json.dumps(dict(queues=[str(repo)], run_roots=[],
+    config.write_text(json.dumps(dict(queues=[str(repo)],
         settings=dict(reconcile_seconds=.3, herdr_seconds=.2),
         herdr_argv=argv('snapshot'), usage_argv={'codex': argv('usage')},
         wake_argv={'codex': argv('wake'), 'unsupported': argv('wake')})))
@@ -102,16 +101,21 @@ def test_resident_detects_file_changes_dispatches_and_recovers_unknown_attempt(t
     settings = json.loads(config.read_text())
     settings['file_notifications'] = False  # Deliberately drop every file notification.
     config.write_text(json.dumps(settings))
+    # A request written before the start is read at the start (supervisor-stall item 6).
+    key = request(repo, 'A')
     with daemon(directory, config, tmp_path) as process:
         worker(directory)
-        key = request(repo, 'A')
         eventually(lambda: calls.exists() and calls.read_text())
         state = S.rpc(dict(op='audit'), directory)['state']
         assert key in state['notices'] and process.poll() is None
         assert S.audit(directory)['answering'], 'audit of a running Supervisor answers live'
         assert any(a['notice'] == key for a in state['attempts'].values())
-        # A file change whose notification is dropped is found by reconciliation.
+        # A file change whose notification is dropped is not found by the
+        # file-read interval, but by the next backup from its repository.
         key_b = request(repo, 'B')
+        time.sleep(1)  # Over three file-read intervals.
+        assert key_b not in S.rpc(dict(op='audit'), directory)['state']['notices']
+        S.rpc(dict(op='backup', repository=str(repo), event_id='owner-prompt'), directory)
         eventually(lambda: key_b in S.rpc(dict(op='audit'), directory)['state']['notices'])
         start = state['starts'][-1]['generation']
         before = {i: a.get('result') for i, a in S.rpc(dict(op='audit'), directory)['state']['attempts'].items()}
@@ -211,25 +215,21 @@ def test_admit_and_request_writers_keep_runtime_qualified_origin(tmp_path, monke
     spec.write_text('# Supervisor fixture\n\n## Scope\n\nObserve `scripts/todo_v3.py`.\n\n'
                     '## Owned paths\n\n- `scripts/todo_v3.py`\n\n'
                     '## Acceptance\n\n`python3 scripts/todo_v3.py validate`\n')
+    # A new row is admitted only from a completed investigation, which runs
+    # in the main checkout.
+    investigation = root / '_dev/explore/supervisor-fixture'
+    investigation.mkdir(parents=True)
+    (investigation / 'status.json').write_text('{"state": "completed"}')
     monkeypatch.setenv('AGENT_SUPERVISOR_STATE_DIR', str(directory))
     monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 'inherited-and-wrong')
     with daemon(directory, config, tmp_path):
-        row = V.admit(session, 'docs/specs/supervisor-fixture.md', owner_words='fixture adoption', why='fixture', hold=True)
+        row = V.admit(session, 'docs/specs/supervisor-fixture.md', owner_words='fixture adoption', why='fixture',
+                      investigation='supervisor-fixture')
         assert row['runtime'] == 'codex' and row['session'] == 'fixture'
         # Main holds the row once the session's records PR merges.
         subprocess.run(['git', '-C', str(root), 'merge', '-q', '--ff-only', 'fixture-session'], check=True)
-        # round.py's LANDING start function, not register_input called by hand.
-        sys.path.insert(0, str(ROOT / 'harness/workers/scripts'))
-        import _spec
-        import repo_policy
-        # PR publishing is outside this check; the plain LANDING path is kept.
-        monkeypatch.setattr(repo_policy, 'settings', lambda *a, **k: None)
-        head = V.git(root, 'rev-parse', 'HEAD').stdout.decode().strip()
-        _spec.landing_input(root, row['id'], 'fixture-lane', head, [])
-        landing = next(r for r in V.input_records(root) if r['type'] == 'LANDING' and row['id'] in r.get('rows', ()))
-        assert landing['runtime'] == row['runtime'] and landing['session'] == row['session']
         from harness.farm.controller import Controller
-        escalation = Controller(root).escalate(row['id'], 'fixture-lane', ['fixture'], 'Inspect fixture', {})
+        Controller(root).escalate(row['id'], 'fixture-lane', ['fixture'], 'Inspect fixture', {})
         records = V.input_records(root)
         assert any(r['type'] == 'ESCALATION' and r.get('runtime') == 'codex' and r.get('session') == 'fixture' for r in records)
     # A new row without an established session is refused and nothing is written.
@@ -237,7 +237,8 @@ def test_admit_and_request_writers_keep_runtime_qualified_origin(tmp_path, monke
     other.write_text(spec.read_text().replace('# Supervisor fixture', '# Supervisor fixture new'))
     before = sorted((session / V.records.ROWS).iterdir())
     with pytest.raises(V.V3Error, match='cannot establish admitting session'):
-        V.admit(session, 'docs/specs/supervisor-fixture-new.md', owner_words='fixture', why='fixture', hold=True)
+        V.admit(session, 'docs/specs/supervisor-fixture-new.md', owner_words='fixture', why='fixture',
+                investigation='supervisor-fixture')
     assert sorted((session / V.records.ROWS).iterdir()) == before
     # A readmission writes no origin, so it needs no Supervisor.
     assert V.admit(session, 'docs/specs/supervisor-fixture.md', owner_words='', why='fixture')['id'] == row['id']
@@ -259,6 +260,9 @@ def test_controller_registers_lane_before_driver_and_refuses_when_unavailable(tm
         starts.append(args)
     monkeypatch.setattr(C, 'detach', fake_driver)  # Only the outside driver start is replaced.
     controller = C.Controller(root)
+    # As every caller of starting() does, the lane's state file is saved
+    # first: a lane whose state file is missing has ended (supervisor-stall item 18).
+    controller.save('fixture-lane', dict(row='fixture-row', state='starting'))
     with daemon(directory, config, tmp_path):
         controller.starting('fixture-lane', dict(row='fixture-row', state='starting'))
     assert len(starts) == 1

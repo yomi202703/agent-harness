@@ -30,18 +30,13 @@ Required: --lane --worktree --branch --base --row --round-dir.
 V3 dispatch uses the Spec brief and acceptance adapter, validates the bound
 lane, and after a clean completed review opens or updates the lane's PR,
 which is its landing report; it writes no LANDING item and commits nothing on
-main (local-main-pr-only item 3). A repository with no .agent-harness.json
-still queues a LANDING request.
---unit and the row admission gate apply only to legacy/v2 rows.
+main (local-main-pr-only item 3).
 --writer-kind defaults to codex; the reviewer is always the other family.
 Round numbers are allocated under a lock from contiguous round-<N>.json records.
-The open row in the worktree's state records (docs/rows/) supplies both workers' assignment.
-Spec rows name the Spec as the sole implementation instruction. Legacy/v2
-briefs name the queue and units. Both include unclosed earlier findings and
-recorded needs_decision answers, and --judgments's lane review judgments,
-which also reach the outside checks. A legacy row carrying `quote` puts its file and
-text in both briefs, with the reviewer's duty to raise every change whose
-basis is not in it and every citation too vague to decide that. Caller-written task files are not accepted.
+The open row in the worktree's state records (docs/rows/) supplies both workers' assignment:
+its Spec is the sole implementation instruction. The briefs include unclosed
+earlier findings and recorded needs_decision answers, and --judgments's lane
+review judgments, which also reach the outside checks. Caller-written task files are not accepted.
 Findings retain review_summary's text in `finding`; `prior` lists R:I references
 (1-based indices) at the exact same path and line. Ids are <loop round>:<index>
 over the open items. Nothing marks a finding as a repeat of an earlier one;
@@ -99,7 +94,7 @@ EXITS = {"ok": 0, "changes-needed": 10, "blocking": 11}
 STOP_STATES = set(F.STOP_STATES)
 ACCEPTANCE_TIMEOUT_MS = 10 * 60 * 1000
 OUTSIDE_TIMEOUT_MS = 30 * 60 * 1000
-LEGACY_ROLES = ["writer", "reviewer"]
+WRITER_ROLES = ["writer", "reviewer"]
 # Stages after the workers; resuming at one spawns nobody.
 AFTER_WORKERS = ("review_summary", "outside_check", "acceptance_run", "cleanup")
 
@@ -167,11 +162,11 @@ def location(finding):
 
 
 def loop_round(record):
-    return record.get("loop_round", record["round"])
+    return record["loop_round"]
 
 
 def roles(record):
-    return record.get("roles", LEGACY_ROLES)
+    return record["roles"]
 
 
 def items_of(record):
@@ -222,19 +217,12 @@ def queue_rows(worktree):
         refuse("round_row", str(error))
 
 
-def row_of(args):
-    return next(row for row in queue_rows(args.worktree) if row.get("id") == args.row)
-
-
-def main_status(worktree, identity, status, stopped=()):
+def main_status(worktree, identity, status):
     """The row's status in the main checkout, which owns the queue (a branch
     lane's own branch until it lands); the lane copy otherwise.
 
-    The main checkout's state records, committed or not, hold a release,
-    `after` or drop at once (local-main-pr-only items 5 and 6). An answered
-    LANDING cannot be withdrawn, so one requested by a round of this
-    directory that then stopped terminal (in `stopped`) no longer holds the
-    row out of open when no other owner input is pending.
+    The main checkout's state records, committed or not, hold a drop at once
+    (local-main-pr-only items 5 and 6).
     """
     home = S.V3.records.main_checkout(Path(worktree))
     if not (home / S.V3.records.ROWS).is_dir():
@@ -242,72 +230,22 @@ def main_status(worktree, identity, status, stopped=()):
     # A branch lane's row is its branch's until the lane lands
     # (docs/specs/branch-lanes.md item 5).
     rows = S.V3.record_rows(S.V3.row_tree(home, identity))
-    status = next((row.get("status") for row in rows if row.get("id") == identity), status)
-    if status == "waiting_owner":
-        inputs = [i for i in S.V3.input_records(home) if identity in i.get("rows", [])
-                  and i.get("type") in ("LANDING", "IRREVERSIBLE", "RECURRENCE")]
-        if (not any(i.get("status") == "pending" for i in inputs)
-                and any(i.get("type") == "LANDING" and i.get("status") == "answered"
-                        and i.get("id") in stopped for i in inputs)):
-            return "open"
-    return status
-
-
-def landing_stops(round_dir):
-    """LANDING ids requested by rounds in round_dir that then stopped terminal."""
-    ids = set()
-    for path in Path(round_dir).expanduser().glob("round-*.json") if round_dir else []:
-        try:
-            record = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if isinstance(record, dict) and record.get("stop_state") == "terminal":
-            ids.add((record.get("human_input") or {}).get("id"))
-    ids.discard(None)
-    return ids
+    return next((row.get("status") for row in rows if row.get("id") == identity), status)
 
 
 def assignment(args):
-    queue = Path(args.worktree) / "docs/rows"
     rows = queue_rows(args.worktree)
     matches = [row for row in rows if row.get("id") == args.row]
     if len(matches) != 1:
         refuse("round_row", "row id must identify exactly one TODO row")
-    row = matches[0]
-    if main_status(args.worktree, args.row, row.get("status"), landing_stops(getattr(args, "round_dir", None))) != "open":
+    if main_status(args.worktree, args.row, matches[0].get("status")) != "open":
         refuse("round_row", "row status must be open")
-    if "spec" in row:
-        S.V3.validate_lane(Path(args.worktree), args.lane, *S.V3.load(Path(args.worktree)))
-        return S.V3.worker_brief(Path(args.worktree), args.row)
-    if row.get("decision") != args.unit:
-        refuse("round_row", "row does not name the supplied unit")
-    if not (queue.parent / "decisions/units" / f"{args.unit}.md").is_file():
-        refuse("round_unit", "row decision unit does not exist")
-    return (f"Work TODO row {args.row}. Read it in {queue}.\n"
-            f"Decision units live in {queue.parent / 'decisions/units'}; this row names {args.unit}.\n"
-            "Build what the row and its unit state. If they do not say what to build, report needs_decision.\n"
-            "Do not edit the TODO queue; report work for the reviewer to assess.\n")
+    S.V3.validate_lane(Path(args.worktree), args.lane, *S.V3.load(Path(args.worktree)))
+    return S.V3.worker_brief(Path(args.worktree), args.row)
 
 
-REVIEW_QUOTATION = ("Reviewer: find every change whose basis is not in the row's quotation "
-                    "and every citation too vague to decide that, and raise each as a finding.\n")
-
-
-def quotation(args):
-    """The row's quotation and the reviewer's duty toward it, or "" when the
-    row carries none. Read apart from assignment, which a caller may replace."""
-    for row in queue_rows(args.worktree):
-        if row.get("id") == args.row:
-            if "spec" in row:
-                return ("\nReviewer: judge changes against the Spec's Scope and Non-goals, including "
-                        "edits to the Spec itself. "
-                        "Workers may update Execution notes, not adopt new requirements.\n")
-            quote = row.get("quote")
-            if not isinstance(quote, dict):
-                return ""
-            return (f"\nThis row builds the passage it quotes, verbatim, from {quote.get('file')}:\n"
-                    + json.dumps(quote, ensure_ascii=False) + "\n" + REVIEW_QUOTATION)
-    return ""
+QUOTATION = ("\nReviewer: judge changes against the Spec's Scope and Non-goals, including "
+             "edits to the Spec itself. Workers may update Execution notes, not adopt new requirements.\n")
 
 
 def handed_items(previous, record):
@@ -326,7 +264,7 @@ def handed_items(previous, record):
 
 
 def task_text(args, previous, record):
-    text = assignment(args) + quotation(args)
+    text = assignment(args) + QUOTATION
     rejoin = latest_rejoin(previous, record)
     if rejoin and not joined_main(args.worktree, rejoin["main"], head_of(args.worktree)):
         text += ("\nRejoin main in this lane worktree: merge commit " + rejoin["main"]
@@ -351,14 +289,8 @@ def task_text(args, previous, record):
     # files of the same name further down are not answers.
     answers = [R.read_json(path) for path in Path(args.round_dir).expanduser().resolve().glob("round-*/answer-*.json")]
     answers.sort(key=lambda a: (a["question_key"], a["sequence"]))
+    # deliver.py --resolve-key bounded each answer before recording it.
     record["answers"] = [answer for answer in answers if answer.get("question_kind") == "needs_decision"]
-    for answer in record["answers"]:
-        if not answer["answer"].startswith(C.OWNER_WORDS):
-            try:
-                C.bounded_answer(answer["answer"], {"cwd": args.worktree, "task_id": args.row,
-                                                     "quotation_base": args.base})
-            except (OSError, ValueError, TypeError) as exc:
-                refuse("answer_not_quoted", str(exc))
     if record["answers"]:
         text += "\nRecorded answers to needs_decision:\n" + "\n\n".join(R.answer_prompt(a) for a in record["answers"]) + "\n"
     # The other addition: the lane review's judgments, from the controller's
@@ -576,7 +508,7 @@ def recover_reboot(record, save):
         reboot_hold(record, save, "restored session inventory is unavailable; no work resent")
     with R.lock(R.run_dir(path) / "ledger.lock"):
         saved = C.load_ledger(path)
-        restored_workspaces = []
+        restored_workspaces, restored = [], []
         for entry in saved["created"]:
             if not P.predates_reboot(entry) and not entry.get("restored_session"):
                 continue
@@ -598,6 +530,7 @@ def recover_reboot(record, save):
                              spawn_state="running", started=True)
                 entry["workspace_id"] = agent.get("workspace_id")
                 restored_workspaces.append(agent.get("workspace_id"))
+                restored.append(entry)
                 entry.pop("reboot_detached", None)
             elif P.complete(entry):
                 # A sealed result needs no restored process. Its old pane may
@@ -607,6 +540,10 @@ def recover_reboot(record, save):
             saved["workspace"] = (restored_workspaces[0] if restored_workspaces[0]
                                   and len(set(restored_workspaces)) == 1 else None)
         C.write_ledger(path, saved)
+    for entry in restored:
+        # Its record left the Supervisor when its old session was found
+        # closed; the restored pane registers it again (supervisor-stall item 9).
+        C.register_worker(path, entry)
     for role in roles(record):
         current = record[role]
         entries = [e for e in saved["created"] if e.get("attempt_id") == current.get("attempt_id")]
@@ -841,16 +778,6 @@ def run(args, previous, record, save, resume=False):
     task = Path(record["paths"]["task"])
     registry = directory / "prior-findings.json"
     task.write_text(task_text(args, previous, record), encoding="utf-8")
-    # Legacy exit-12 records did not carry the registry or sequence checkpoint.
-    R.atomic_json(registry, prior_findings(previous))
-    if resume and "wait_seq" not in record and ledger.exists():
-        saved = C.load_ledger(str(ledger))
-        with R.lock(R.run_dir(ledger) / "state.lock"):
-            state, events = R.snapshot(R.run_dir(ledger), saved["run_id"])
-        record["wait_seq"] = state["last_seq"]
-        record["writer"].setdefault("last_seq", max((event["seq"] for event in events
-            if event["attempt_id"] == record["writer"].get("attempt_id") and event["kind"] == "result"), default=0))
-    record["paths"]["prior_findings"] = str(registry)
     first_role = (worker_role(record["stage"]) or ("reviewer" if record["stage"] == "pane_close"
                   else record["stage"])) if resume else roles(record)[0]
     if record["stage"] == "allocated":
@@ -925,8 +852,6 @@ def run(args, previous, record, save, resume=False):
         cutoff = record.get("wait_seq", record["writer"].get("last_seq", 0))
         record[role]["last_seq"] = wait(record[role], ledger, cutoff, checkpoint)
         save()
-    if record["stage"] == "cleanup" and "open_items" not in record:
-        record["stage"] = "review_summary"  # a record from before the outside check was judged
     if record["stage"] not in ("outside_check", "acceptance_run", "cleanup"):
         record["stage"] = "review_summary"
         save()
@@ -953,10 +878,9 @@ def run(args, previous, record, save, resume=False):
     record["verdict"] = round_verdict(record)
     if S.row(args.worktree, args.row) and record["verdict"] == "ok":
         try:
-            record["human_input"] = S.landing_input(args.worktree, args.row, args.lane,
-                record["judged_commit"], [record["paths"]["record"], record["acceptance"]["output"]], record=record)
+            record["human_input"] = S.landing_input(args.worktree, args.lane, record["judged_commit"], record)
         except (OSError, ValueError) as exc:
-            # The review is already judged; registering the request is
+            # The review is already judged; opening or updating the PR is
             # idempotent, so a --retry resumes here rather than ending the row.
             refuse("landing_input", str(exc),
                    F.TRANSIENT_FAILURE)
@@ -1007,9 +931,6 @@ def outside_check(args, record, save):
     record["clean_before_check"] = worktree_clean(args.worktree)
     save()
     checks = [c for c in record.get("outside_checks", []) if c.get("complete") and c.get("commit") == commit]
-    previous = record.get("outside") or {}
-    if not checks and previous.get("complete") and previous.get("commit") == commit:
-        checks = [previous]  # judged before the confirming check existed
     if not checks:
         checks.append(one_outside_check(args, record, commit, loop_round(record)))
         record["outside_checks"] = checks
@@ -1048,7 +969,7 @@ def one_outside_check(args, record, commit, client_round):
     try:
         result = call("outside_check.py", "--worktree", args.worktree, "--base",
                       judged_base(args.worktree, args.base),
-                      "--commit", commit, "--row", args.row, "--unit", args.unit or "",
+                      "--commit", commit, "--row", args.row,
                       "--round", client_round, "--out-dir", out_dir,
                       "--timeout-ms", args.outside_timeout_ms, "--earlier", earlier,
                       *(["--judgments", args.judgments] if getattr(args, "judgments", "") else []))
@@ -1139,17 +1060,14 @@ def latest_rejoin(previous, record):
 
 
 def acceptance(args, record, save):
-    row = row_of(args)
     # The agent-harness checkout's adapter, run in the lane's worktree, which it
     # reads the row, the Spec and `.agent-harness-check` from
     # (docs/specs/farm-any-repo.md items 1, 5).
-    command = (shlex.join([sys.executable, str(SCRIPTS.parents[2] / "scripts/todo_v3.py"),
-                           "acceptance", "--row", args.row])
-               if "spec" in row else row.get("acceptance"))
+    command = shlex.join([sys.executable, str(SCRIPTS.parents[2] / "scripts/todo_v3.py"),
+                          "acceptance", "--row", args.row])
     commit = record["judged_commit"]
     try:
-        code, output = (run_acceptance(command, args.worktree, args.acceptance_timeout_ms / 1000)
-                        if command else (0, ""))
+        code, output = run_acceptance(command, args.worktree, args.acceptance_timeout_ms / 1000)
     except subprocess.TimeoutExpired:
         refuse("acceptance_timeout", "acceptance did not finish before its deadline", F.TRANSIENT_FAILURE)
     if head_of(args.worktree) != commit:
@@ -1284,7 +1202,8 @@ def history(directory):
                 raise ValueError("invalid round stage or stop_state")
             if old.get("retry_count", 0) not in (0, 1):
                 raise ValueError("invalid round retry count")
-            for key in ("lane", "branch", "base", "unit", "row", "worktree", "writer", "reviewer", "paths", "findings"):
+            for key in ("lane", "branch", "base", "row", "worktree", "writer", "reviewer", "paths", "findings",
+                        "roles", "loop_round"):
                 old[key]
             if not isinstance(old["findings"], list) or not isinstance(old["paths"], dict):
                 raise ValueError("invalid round findings or paths")
@@ -1294,9 +1213,9 @@ def history(directory):
             for key in ("record", "directory"):
                 if not isinstance(old["paths"][key], str):
                     raise ValueError("invalid round path")
-            if roles(old) not in (LEGACY_ROLES, ["reviewer"]) or (
-                    "loop_round" in old and (type(old["loop_round"]) is not int or old["loop_round"] < old["round"]
-                                             or (roles(old) == LEGACY_ROLES) is not (old["loop_round"] == 1))):
+            if roles(old) not in (WRITER_ROLES, ["reviewer"]) or (
+                    type(old["loop_round"]) is not int or old["loop_round"] < old["round"]
+                    or (roles(old) == WRITER_ROLES) is not (old["loop_round"] == 1)):
                 raise ValueError("invalid round roles or loop round")
             if "open_items" in old and not isinstance(old["open_items"], list):
                 raise ValueError("invalid round open items")
@@ -1347,7 +1266,7 @@ def drive(args, directory):
             if not hasattr(args, name):
                 setattr(args, name, default)
         previous = history(directory)
-        identity = dict(lane=args.lane, branch=args.branch, base=args.base, unit=args.unit,
+        identity = dict(lane=args.lane, branch=args.branch, base=args.base,
                         row=args.row, worktree=args.worktree)
         # Terminal rounds stay recorded as stopped, but a plain invocation
         # after the cause is resolved allocates the next round, not a recovery.
@@ -1356,7 +1275,7 @@ def drive(args, directory):
                 refuse("round_identity", "round directory belongs to a different assignment")
             if old["stage"] != "complete" and old.get("stop_state") != "terminal" and index != len(previous) - 1:
                 refuse("round_incomplete", "a prior round is unfinished")
-            if loop_round(old) != (args.round_offset + old["round"] if "loop_round" in old else old["round"]):
+            if loop_round(old) != args.round_offset + old["round"]:
                 refuse("round_identity", "--round-offset differs from the directory's loop rounds")
         record = (previous[-1] if previous and previous[-1]["stage"] != "complete"
                   and previous[-1].get("stop_state") != "terminal" else None)
@@ -1400,12 +1319,6 @@ def drive(args, directory):
                     save()
                 elif record.get("stop_state") == "died" and record.get("retry_count", 0) >= 1:
                     stop(record, Refusal(record["error"], F.child_event(record["error"])))
-                    save()
-                elif record.get("stop_state") is None:
-                    # Migrate old records once; recovery thereafter uses state.
-                    questions = record.get("error", {}).get("questions", [])
-                    state = F.NEEDS_DECISION if any(q["kind"] == "needs_decision" for q in questions) else F.TRANSIENT_FAILURE
-                    stop(record, Refusal(record.get("error") or {"code": "controller_died", "message": "legacy interrupted round"}, state))
                     save()
             except R.RunIdentityMismatch as exc:
                 refusal = Refusal({"code": "run_identity_mismatch", "message": str(exc)})
@@ -1453,7 +1366,7 @@ def drive(args, directory):
             record = {**identity, "round": number, "loop_round": number_in_loop,
                       "boot_id": P.current_boot_id(), "boot_observed_at": C.now_iso(),
                       # d-ah-20261013-124703: a writer works loop round 1 only.
-                      "roles": LEGACY_ROLES if number_in_loop == 1 else ["reviewer"],
+                      "roles": WRITER_ROLES if number_in_loop == 1 else ["reviewer"],
                       "stage": "allocated", "stop_state": None, "verdict": None,
                       "retry_count": 0, "retries": [], "checks": None, "diffstat": None, "findings": [],
                       **({"rejoin": rejoin} if rejoin else {}),
@@ -1497,7 +1410,6 @@ def main(argv=None):
     parser = RoundParser(prog="round.py", add_help=False)
     for flag in ("lane", "worktree", "branch", "base", "row", "round-dir"):
         parser.add_argument("--" + flag, required=True)
-    parser.add_argument("--unit", default="")
     parser.add_argument("--writer-kind", choices=("codex", "claude"), default="codex")
     recovery = parser.add_mutually_exclusive_group()
     recovery.add_argument("--resume", action="store_true")
