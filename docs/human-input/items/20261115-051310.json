@@ -1,0 +1,19 @@
+{
+  "id": "a6a4fb0076841e2bdc41",
+  "type": "ESCALATION",
+  "recipient": "owner",
+  "rows": [
+    "t-ah-20261115-022025"
+  ],
+  "lane": "022025-1",
+  "decision": "needs-decision: [key=cross-repo-migration] Items 4-7 of docs/specs/migrate-ledgers.md (Spec item 2: \"this row's lane does all of this work\") need migration branches in ~/Projects/MSprimary, ~/Projects/TDF and ~/Projects/ivy, pushes of the MSprimary and TDF branches to bitbucket, and Bitbucket PRs. This brief limits me to the lane worktree with no push, so 16 rounds have repeated the same blocking finding. Do you authorise me, this round, to cut one migration branch from each repository's main, commit the migrate run plus the item 5-7 edits there, push the MSprimary and TDF branches to bitbucket and open their PRs, and keep the ivy branch local? You merge all three. Answer yes, or no to keep reporting it as an unfixed finding. Separately, the row is yolo (finding 17:2), so the farm can merge the lane PR before those merges; only you can change that.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/022025-1-c1/round-17.json"
+  },
+  "created_at": "2026-11-15T05:13:10.139031+09:00",
+  "origin_writer": true,
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude"
+}
