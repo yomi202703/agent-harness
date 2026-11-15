@@ -364,8 +364,8 @@ JSONL 形式は変更しない。
 | Field | 用途 |
 |---|---|
 | `id` | 既存形式 `t-ah-YYYYMMDD-HHMMSS` の一意な行ID |
-| `spec` | 実行する Markdown Spec のリポジトリ相対パス。`idea` row (and an idea row dropped as one) holds `null` |
-| `status` | `open` / `waiting_owner` / `blocked` / `done` / `dropped` / `idea` |
+| `spec` | 実行する Markdown Spec のリポジトリ相対パス。`idea` row and `after` row (and either dropped as one) hold `null` |
+| `status` | `open` / `waiting_owner` / `blocked` / `done` / `dropped` / `idea` / `after` |
 | `p` | 優先度。1が最高、3が最低 |
 | `depends_on` | 実装上、本当に完了を待つ必要がある row ID の配列 |
 | `reason` | 停止・破棄などの理由。不要な場合は空文字 |
