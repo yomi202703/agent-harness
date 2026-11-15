@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261115-022025",
+  "spec": "docs/specs/migrate-ledgers.md",
+  "status": "open",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "owner_words": "decisionjsonをmergeした.これこのあとのやることあるんだっけ？",
+  "owner_date": "2026-11-15",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "yolo": true
+}

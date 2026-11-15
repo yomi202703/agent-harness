@@ -1,0 +1,19 @@
+{
+  "id": "5d26f325c59f6c671ea1",
+  "type": "ESCALATION",
+  "recipient": "owner",
+  "rows": [
+    "t-ah-20261115-022025"
+  ],
+  "lane": "022025-1",
+  "decision": "needs-decision: [key=commit-gates] The migration commit re-adds every record as a new .json file, so two \"added lines only\" pre-commit gates refuse it on text already on main as .md: MSprimary — the global leak-check denylist hits 2 units (d-ah-20260915-001, d-ah-20260917-001); TDF — scripts/check_local_paths.py hits 26 lines (~/Downloads, ~/.local/state, /tmp/) in 19 units. Item 1 requires each .json to be exactly migrate's output, so redacting is out. Choose: (a) commit these two migration commits with --no-verify (content identical to what main already holds); (b) teach the gates to skip a .json unit whose same-id .md is deleted in the same commit (new behaviour, not in the Spec); (c) other.",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/022025-1/round-1.json"
+  },
+  "created_at": "2026-11-15T03:14:13.945440+09:00",
+  "origin_writer": true,
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude"
+}

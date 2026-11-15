@@ -1,0 +1,14 @@
+{
+  "id": "t-ah-20261115-022025",
+  "spec": "docs/specs/migrate-ledgers.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 99452b44a3d17f3ed23d926234a0b123ca8297bc t-ah-20261115-022025 DONE: Landed lane 022025-1 at judged head 99452b44a3d17f3ed23d926234a0b123ca8297bc (lane 022025-1)",
+  "owner_words": "decisionjsonをmergeした.これこのあとのやることあるんだっけ？",
+  "owner_date": "2026-11-15",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "yolo": true,
+  "note": "Reconciliation 99452b44a3d17f3ed23d926234a0b123ca8297bc t-ah-20261115-022025 DONE: Landed lane 022025-1 at judged head 99452b44a3d17f3ed23d926234a0b123ca8297bc (lane 022025-1)"
+}

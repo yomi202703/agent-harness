@@ -215,11 +215,14 @@ def _git_out(cwd: Path, *args: str) -> str | None:
 
 
 def main_base(top: Path) -> str | None:
-    """The configured remote's main as fetched; None when it does not resolve."""
+    """The configured remote's main as fetched, or the local `main` in a
+    repository with no configuration (docs/specs/work-placement.md item 1);
+    None when it does not resolve."""
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import repo_policy
-    config = repo_policy.settings(top, required=True)
-    ref = f"refs/remotes/{config['remote']}/{config['main_branch']}"
+    config = repo_policy.settings(top)
+    ref = (f"refs/remotes/{config['remote']}/{config['main_branch']}"
+           if config else "refs/heads/main")
     return ref if _git_out(top, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}") else None
 
 

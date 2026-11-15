@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261115-030736",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/migrate-ledgers.md as the implementation authority; SHA-256 5f5726ddd08d361d3c55d76abd17df524b3d1748629d6dc1bc763a5b25e8028e.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-11-15; actor=owner; model=UNKNOWN; basis=/adopt migrate-ledgers yolo; note=No markdown decision record remains in agent-harness, MSprimary, TDF and ivy; kind=spec"
+}
