@@ -1,0 +1,10 @@
+{
+  "id": "d-ah-20260930-202459",
+  "question": "Should the queue keep the row \"measure a closed-command-vocabulary discriminator for the five HOMEPATH path-shape boundary cells before narrowing any of them\"?",
+  "choice": "No; the row is closed. It is a precondition on a change nobody has proposed, not work, and the precondition is already held twice: the five `boundary` cells in skills/leak-check/tests/ab_detectors.sh pin the accepted misses (`cd/home/<n>`, `word-I/home/<n>`, line-leading `-I/home/<n>`, `.../home/<n>`, `*/home/<n>`), so narrowing any of them flips a cell, and docs/decisions/2026-07-26-leak-homepath-path-shape.md already rules the conflict \"not a tuning knob\" and says a measurement is what would reopen it.",
+  "rejected": "Keeping the row. It has stood since July with no trigger; a guard belongs in the test and the ruling, which already carry it.",
+  "unknown-then": "Whether a closed command vocabulary would separate `cd/home/<n>` from `foo/home/bar` without new misses; unmeasured, as before.",
+  "retrigger": "A proposal to narrow any of the five boundary cells, or a real leak that one of those shapes let through.",
+  "confirmation": "grep -c '^boundary \".*' skills/leak-check/tests/ab_detectors.sh counts the boundary cells; sh skills/leak-check/tests/ab_detectors.sh passes.",
+  "provenance": "date=2026-09-30; actor=Claude (main loop) under owner direction; owner chose \"a\" in the TODO stock-take; model=claude-opus-5-5[1m]; basis=skills/leak-check/tests/ab_detectors.sh lines 254-258, docs/decisions/2026-07-26-leak-homepath-path-shape.md"
+}

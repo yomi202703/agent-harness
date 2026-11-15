@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261026-125053",
+  "question": "Which reviewer runs the herdr-ops outside check, and how is the failing Acceptance of t-ah-20261020-160327 handled?",
+  "choice": "Outside checks never go to ChatGPT, on any loop round. Every outside check runs on bare Opus or on Codex, each given the tools the check needs. The Acceptance command of docs/specs/farm-session-rows.md, which admits a new Spec without --investigation and so fails at its first step, is corrected on lane 160327-2. Owner 2026-10-26: 「あ、点検だがchatgptに送るのは辞めたい。全て opus,codexの必要なツールを持ったやつに限定したい. 1直す.」",
+  "rejected": [
+    "keep the even-round ChatGPT check under d-ah-20261026-121735 - round 4 of 160327-2 split 571257 bytes of material into 103 ChatGPT conversations; parts 3-16 each answered only an empty findings list",
+    "leave the Acceptance as it is - no round of 160327 can then pass"
+  ],
+  "unknown-then": "Which tools a Codex outside check needs; outside_check.py has no Codex client yet.",
+  "retrigger": "An outside check that sends to ChatGPT after this date.",
+  "confirmation": "UNKNOWN - outside_check.py still picks ChatGPT on even rounds unless ~/.local/state/chatgpt-app/off exists or HERDR_OPS_OUTSIDE=opus is set; the Spec removing ChatGPT and adding Codex will name the check.",
+  "provenance": "date=2026-10-26; actor=owner; model=claude-opus-5-5; basis=owner message 2026-10-26; kind=authority"
+}

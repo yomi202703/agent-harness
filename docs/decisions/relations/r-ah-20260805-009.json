@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260805-009",
+  "subject": "d-ah-20260805-017",
+  "type": "constrained-by",
+  "object": "d-ah-20260805-015",
+  "provenance": "date=2026-08-05; actor=main loop (Claude); basis=d-ah-20260805-015's unknown-then records that removing check (a), (b), (c) or (f) changes nothing the simulator reports, phrased so it reads as a statement about the whole stage; d-ah-20260805-017 localises that blindness to faults.py and records that the unit tests pin all six checks, refining the earlier entry without overturning its choice; kind=refinement"
+}

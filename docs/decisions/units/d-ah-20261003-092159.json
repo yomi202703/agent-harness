@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261003-092159",
+  "question": "Should chatgpt-app's SKILL.md still carry the exit-code table, the effort default and `--meta`, once the script enforces the effort and every failure can name its own remedy?",
+  "choice": "No. Every non-zero exit of ask.py ends stderr with a `NEXT:` line naming the caller's move (NEXT_MOVE, printed by run(), which also catches the sys.exit inside wait_signed_in), so the remedy reaches the agent only when the failure happens. SKILL.md keeps only meaning-level choices: the prompt's language and format, `--timeout`, `--temporary`, `--show` only on the owner's request, plus \"follow the NEXT line; do not pick a port or window or inspect the app unless repairing the skill\". The effort default, `--effort`, `--meta` and the exit codes go to client.py and the ask.py docstring; faq, parallel and ui-contract are marked as repair references a caller does not need (2378 to 1610 bytes).",
+  "rejected": [
+    "Keeping the exit-code table as a safety net - the same move now arrives on stderr at the moment it applies, and the table cost context on every successful run",
+    "Keeping `--effort` in SKILL.md - the script enforces 極高 and exit 7's NEXT line names `--effort keep`, so an agent learns the flag only when it matters"
+  ],
+  "unknown-then": "Whether an agent given only this SKILL.md chooses as well as one given the longer versions; no comparative run was made. seats and exsource still point to \"chatgpt-app SKILL.md\" for effort and exit codes, which now forwards to client.py.",
+  "retrigger": "When an agent ignores a NEXT line, adds `--show` unasked, or picks ports or windows during an ordinary run; when a new exit code is added without a NEXT_MOVE entry.",
+  "confirmation": "`python3 -m pytest skills/chatgpt-app/scripts/tests/test_ask.py -k next_move`",
+  "provenance": "date=2026-10-03; actor=ivymee; model=claude-opus-5-5; basis=owner direction in session 2026-10-03 to read ChatGPT's latest reply and improve the skill from it; ChatGPT review in conversation 6ac042ff-5334-83ec-b392-04c70de2d1bd; kind=design"
+}

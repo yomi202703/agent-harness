@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261003-083739",
+  "subject": "d-ah-20261003-083729",
+  "object": "d-ah-20261002-123142",
+  "type": "enabled-by",
+  "note": "That unit measured the bad root and the 84 refutations it caused, and closed the cause at dispatch time so no new run can reach it. This closes the mislabel itself, which any other missing path still produced. Both stand: the guard stops the run, and the verifier no longer charges the panel for a root it could not read.",
+  "provenance": "date=2026-10-03; actor=ivymee; model=claude-opus-5[1m]; basis=the object's own queue row named this as the remaining half, and the count of 84 refutations came from the same sweep; kind=decision"
+}

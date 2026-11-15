@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261019-002527",
+  "question": "In the herdr-ops round loop, a handed item that a fix leaves in place (left_behind) stops the loop for the controller (exit 14). Past left_behind cases were traced on 2026-10-19: none was a defect the AI tried and failed to fix; each came from what the worker was handed - an acceptance that can pass only after landing or a push, owned paths missing a file the row needs or forbidding one it needs, a fix needing a forbidden history rewrite or the real app, work that was the controller's, tool rules that left no way to close an item, or ambiguous spec wording. Does that stop stay?",
+  "choice": "It stays for now. While specs are still handed to workers in a form that does not match what a worker may do (Scope, Owned paths, Acceptance), a left_behind is the signal that the hand-off is wrong, and the stop is kept as a stopper so the controller fixes the hand-off (the spec, its owned paths or its acceptance) instead of more rounds running against it. It is not a signal that the AI cannot solve the problem, and it does not go to the owner unless the fix needs an act the owner keeps (d-ah-20261018-042134). The stop may be removed later, once spec hand-off no longer produces such mismatches.",
+  "rejected": [
+    "removing the stop now - the hand-off still produces mismatches (2026-10-18 lanes repo-shape-1 and leak-163314-1), and without the stop rounds keep running against a hand-off no fix can satisfy",
+    "sending a left_behind to the owner - the traced cases needed a change to the hand-off, not an owner decision (d-ah-20261018-042134)"
+  ],
+  "unknown-then": "How spec hand-off will be changed so that Scope, Owned paths and Acceptance match what a worker may do, and so what observation shows the stop is no longer needed.",
+  "retrigger": "Spec hand-off is changed so that owned paths and acceptance follow from what the worker may do, or the owner asks to remove the stop.",
+  "confirmation": "`grep -n \"round_left_behind_orchestrator\" skills/herdr-ops/scripts/round.py`",
+  "provenance": "date=2026-10-19; actor=owner; model=claude-opus-5-5; basis=owner 2026-10-19 「仕様の渡し方がクソなケース、ということだ。つまり２度変える、というのは将来的に消していいことだが、現時点での改善環境ではstopperとして価値があるものだろう.これは決定記録として残していい」 after the session traced past left_behind cases in decision units d-ah-20261016-190818, d-ah-20261016-180016, d-ah-20261017-183604, the 2026-10-18 report in ChatGPT conversation 6ad39a42-9d88-83e8-b85e-6f6bbd2c41ef turn 1, and lane chatgpt-uncertain-1 round 16; kind=escalation"
+}

@@ -14,10 +14,11 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
 import re
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 _GATE = Path(__file__).resolve().parents[1] / "harness" / "metrics" / "gate_metrics.py"
@@ -222,13 +223,18 @@ def main_base(top: Path) -> str | None:
     return ref if _git_out(top, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}") else None
 
 
-def new_record_files(units_dir: Path, relations_dir: Path) -> list[Path] | None:
+def new_record_files(units_dir: Path, relations_dir: Path, suffix: str = ".md",
+                     git_dirs: tuple[Path, Path] | None = None) -> list[Path] | None:
     """Record files the checked tree holds and main does not, or None when no
-    main can be read (outside git, or no main ref)."""
-    existing = [d for d in (units_dir, relations_dir) if d.is_dir()]
+    main can be read (outside git, or no main ref). `git_dirs`, when given,
+    are the directories whose repository and paths main is read for, while
+    the files are listed from the two checked ones (a tree `migrate` builds
+    elsewhere before it writes)."""
+    pairs = list(zip((units_dir, relations_dir), git_dirs or (units_dir, relations_dir)))
+    existing = [(d, g) for d, g in pairs if g.is_dir()]
     if not existing:
         return None
-    top_text = _git_out(existing[0], "rev-parse", "--show-toplevel")
+    top_text = _git_out(existing[0][1], "rev-parse", "--show-toplevel")
     if not top_text:
         return None
     top = Path(top_text.strip()).resolve()
@@ -236,17 +242,46 @@ def new_record_files(units_dir: Path, relations_dir: Path) -> list[Path] | None:
     if base is None:
         return None
     fresh: list[Path] = []
-    for directory in existing:
+    for directory, real in existing:
         try:
-            relative = directory.resolve().relative_to(top).as_posix()
+            relative = real.resolve().relative_to(top).as_posix()
         except ValueError:
             continue
         listed = _git_out(top, "ls-tree", "--name-only", base, relative + "/")
         if listed is None:
             continue
         on_main = {Path(line).name for line in listed.splitlines() if line.strip()}
-        fresh.extend(path for path in _iter_record_files(directory) if path.name not in on_main)
+        fresh.extend(path for path in _iter_record_files(directory, suffix) if path.name not in on_main)
     return fresh
+
+
+def migrated_ids(units_dir: Path, relations_dir: Path) -> set[str]:
+    """Ids whose `.md` record is in a commit reachable from the tree's HEAD:
+    a `.json` record of such an id is a migrated record, judged as one
+    already on main (docs/specs/decisions-json.md item 2). Empty outside git."""
+    existing = [d for d in (units_dir, relations_dir) if d.is_dir()]
+    if not existing:
+        return set()
+    top_text = _git_out(existing[0], "rev-parse", "--show-toplevel")
+    if not top_text:
+        return set()
+    top = Path(top_text.strip()).resolve()
+    relatives = []
+    for directory in existing:
+        try:
+            relatives.append(directory.resolve().relative_to(top).as_posix())
+        except ValueError:
+            continue
+    if not relatives:
+        return set()
+    # -m and --full-history: a record can enter history only in a merge,
+    # whose diff git log otherwise neither shows nor follows.
+    listed = _git_out(top, "log", "--format=", "--name-only", "--no-renames",
+                      "--diff-filter=A", "-m", "--full-history", "HEAD", "--", *relatives)
+    if listed is None:
+        return set()
+    return {Path(line).stem for line in listed.splitlines()
+            if line.endswith(".md") and Path(line).name not in SKIP_NAMES}
 
 
 def _check_cited_places(paths: list[Path]) -> list[Issue]:
@@ -255,6 +290,27 @@ def _check_cited_places(paths: list[Path]) -> list[Issue]:
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
             for kind, place in cited_places(line):
                 issues.append(Issue(path, place_message(kind, place), line=number))
+    return issues
+
+
+def fresh_issues(record: ParsedRecord, kind: str) -> list[Issue]:
+    """The rules that bind only a `.json` record not yet on main and not
+    migrated: no cited tool-prepared or drafts place
+    (docs/specs/work-placement.md item 1), and on a relation a `description`
+    and, on a `supersedes` relation, an `extent`
+    (docs/specs/decisions-json.md items 5 and 6)."""
+    issues: list[Issue] = []
+    for name, line in record_values(record.raw or {}):
+        for place_kind, place in cited_places(line):
+            issues.append(Issue(record.path, f"field '{name}' {place_message(place_kind, place)}"))
+    if kind == "relation":
+        if "description" not in record.fields:
+            issues.append(Issue(record.path, "missing field 'description': say how the "
+                                "subject relates to the object (a relation not yet on main)"))
+        if record.fields.get("type") == "supersedes" and "extent" not in record.fields:
+            issues.append(Issue(record.path, "missing field 'extent': a 'supersedes' relation "
+                                "not yet on main says 'whole' when the subject replaces all of "
+                                "the object and 'partial' when only part of it"))
     return issues
 
 
@@ -271,14 +327,21 @@ class Issue:
 
 
 def _check_metric_claims(path: Path) -> list[Issue]:
-    """Unqualified numeric claims in one unit file (paragraph-level gate)."""
+    """Unqualified numeric claims in one unit file (paragraph-level gate). A
+    `.json` unit is read as render_text gives it, so its line numbers count
+    lines of that rendering."""
     gate = _load_gate()
     if gate is None:
         return []
     issues: list[Issue] = []
-    for line_no, span, reason in gate.find_unqualified_claims(
-        path.read_text(encoding="utf-8")
-    ):
+    text = path.read_text(encoding="utf-8")
+    if path.suffix == ".json":
+        try:
+            data = json.loads(text)
+        except ValueError:
+            return []
+        text = render_text(data) if isinstance(data, dict) else ""
+    for line_no, span, reason in gate.find_unqualified_claims(text):
         issues.append(
             Issue(
                 path=path,
@@ -309,7 +372,7 @@ def _staged_unit_names() -> set[str]:
     names: set[str] = set()
     for line in proc.stdout.splitlines():
         rel = line.strip().replace("\\", "/")
-        if not rel.endswith(".md"):
+        if not rel.endswith((".md", ".json")):
             continue
         parts = rel.split("/")
         if len(parts) >= 2 and parts[-2] == "units":
@@ -353,7 +416,7 @@ def _staged_rewrites(units_dir: Path, relations_dir: Path) -> list[Issue]:
         return []
     try:
         proc = subprocess.run(
-            ["git", "diff", "--cached", "--name-only", "--diff-filter=MD"],
+            ["git", "diff", "--cached", "--name-status", "--no-renames", "--diff-filter=MD"],
             capture_output=True,
             text=True,
             check=False,
@@ -365,14 +428,19 @@ def _staged_rewrites(units_dir: Path, relations_dir: Path) -> list[Issue]:
     watched = {units_dir.resolve(): "unit", relations_dir.resolve(): "relation"}
     issues: list[Issue] = []
     for line in proc.stdout.splitlines():
-        rel = line.strip()
-        if not rel.endswith(".md"):
+        status, _, rel = line.partition("\t")
+        rel = rel.strip()
+        if not rel.endswith((".md", ".json")):
             continue
         path = (root / rel).resolve()
         if path.name in SKIP_NAMES:
             continue
         label = watched.get(path.parent)
         if label is None:
+            continue
+        # `migrate` removes a markdown record once its `.json` file holds it
+        # (docs/specs/decisions-json.md item 2); that removal is no rewrite.
+        if status.startswith("D") and path.suffix == ".md" and path.with_suffix(".json").is_file():
             continue
         issues.append(
             Issue(
@@ -393,20 +461,30 @@ class ParsedRecord:
     fields: dict[str, str]
     field_lines: dict[str, int]
     order: list[str]
-    body_lines: list[tuple[int, str]]
+    body_lines: list[tuple[int | None, str]]
+    # Per field, its parts in order: (True, text) for a nested bullet,
+    # (False, text) for the field line's own text or a wrapped continuation.
+    parts: dict[str, list[tuple[bool, str]]] = field(default_factory=dict)
+    # The JSON object a `.json` record holds; None for a markdown record.
+    raw: dict | None = None
 
 
-def _iter_record_files(directory: Path) -> list[Path]:
+def _iter_record_files(directory: Path, suffix: str = ".md") -> list[Path]:
     if not directory.is_dir():
         return []
     return sorted(
         path
         for path in directory.iterdir()
-        if path.is_file() and path.suffix == ".md" and path.name not in SKIP_NAMES
+        if path.is_file() and path.suffix == suffix and path.name not in SKIP_NAMES
     )
 
 
 def parse_record(path: Path) -> tuple[ParsedRecord, list[Issue]]:
+    """Parse a markdown record file; see parse_text."""
+    return parse_text(path.read_text(encoding="utf-8"), path)
+
+
+def parse_text(text: str, path: Path) -> tuple[ParsedRecord, list[Issue]]:
     """Parse a top-level markdown field list into a record.
 
     Multi-line field bodies are the indented lines that follow a field: nested
@@ -414,21 +492,22 @@ def parse_record(path: Path) -> tuple[ParsedRecord, list[Issue]]:
     Free prose at column 0 after a field is not part of the form.
     """
     issues: list[Issue] = []
-    text = path.read_text(encoding="utf-8")
     lines = text.splitlines()
     fields: dict[str, str] = {}
     field_lines: dict[str, int] = {}
     order: list[str] = []
-    body_lines: list[tuple[int, str]] = []
+    body_lines: list[tuple[int | None, str]] = []
+    parts: dict[str, list[tuple[bool, str]]] = {}
     current: str | None = None
-    current_parts: list[str] = []
+    current_parts: list[tuple[bool, str]] = []
 
     def commit() -> None:
         nonlocal current, current_parts
         if current is None:
             return
-        raw = "\n".join(current_parts).strip()
+        raw = "\n".join(value for _, value in current_parts).strip()
         fields[current] = raw
+        parts[current] = current_parts
         current = None
         current_parts = []
 
@@ -453,19 +532,135 @@ def parse_record(path: Path) -> tuple[ParsedRecord, list[Issue]]:
             current_parts = []
             stripped_rest = rest.strip()
             if stripped_rest:
-                current_parts.append(stripped_rest)
+                current_parts.append((False, stripped_rest))
             continue
         if current is not None and line[:1].isspace():
             nested = NESTED_BULLET_RE.match(line)
             value = nested.group(1).strip() if nested else line.strip()
-            current_parts.append(value)
+            current_parts.append((nested is not None, value))
             body_lines.append((number, value))
             continue
         # Anything else at column 0 that is not a field is ignored for parsing
         # but nested-relation detection still sees field names collected above.
 
     commit()
-    return ParsedRecord(path, fields, field_lines, order, body_lines), issues
+    return ParsedRecord(path, fields, field_lines, order, body_lines, parts), issues
+
+
+def json_object(record: ParsedRecord) -> dict:
+    """The `.json` form of a parsed markdown record (docs/specs/decisions-json.md
+    items 1 and 2): every field as parsed, each value a string, except a
+    `rejected` written as nested bullets, which is an array holding one string
+    per bullet. A wrapped line under a bullet stays in that bullet's string,
+    joined by a newline as the parser joins every value."""
+    result: dict = {}
+    for name in record.order:
+        value = record.fields[name]
+        pieces = record.parts.get(name, [])
+        if name == "rejected" and any(bullet for bullet, _ in pieces):
+            options: list[str] = []
+            for bullet, text in pieces:
+                if bullet or not options:
+                    options.append(text)
+                else:
+                    options[-1] += "\n" + text
+            result[name] = options
+        else:
+            result[name] = value
+    return result
+
+
+def dump_json(record: dict) -> str:
+    """The text of one record file, in the form failure records take."""
+    return json.dumps(record, ensure_ascii=False, indent=2) + "\n"
+
+
+def render_text(record: dict) -> str:
+    """A record as a markdown field list, for readers that search its text: a
+    multi-line value continues on indented lines and an array is one nested
+    bullet per element."""
+    lines = [f"# {record.get('id', '')}", ""]
+    for name, value in record.items():
+        if isinstance(value, list):
+            lines.append(f"- {name}:")
+            for item in value:
+                first, *rest = str(item).split("\n")
+                lines.append(f"  - {first}")
+                lines.extend(f"    {more}" for more in rest)
+        else:
+            first, *rest = str(value).split("\n")
+            lines.append(f"- {name}: {first}".rstrip())
+            lines.extend(f"  {more}" for more in rest)
+    return "\n".join(lines) + "\n"
+
+
+def load_json_record(path: Path) -> tuple[ParsedRecord | None, list[Issue]]:
+    """Read one `.json` record into the shape the form checks read.
+
+    A `rejected` array is folded into the value with newlines, as the markdown
+    parser folds nested bullets, so the field checks see one string; the array
+    itself stays in `raw` for the rejected-shape rule.
+    """
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError) as error:
+        return None, [Issue(path, f"not a JSON record: {error}")]
+    if not isinstance(data, dict):
+        return None, [Issue(path, "a record file holds one JSON object")]
+    issues: list[Issue] = []
+    fields: dict[str, str] = {}
+    body_lines: list[tuple[int | None, str]] = []
+    for name, value in data.items():
+        if name == "rejected" and isinstance(value, list):
+            if not all(isinstance(item, str) for item in value):
+                issues.append(Issue(path, "field 'rejected' must be a string or an array of strings"))
+                value = [str(item) for item in value]
+            fields[name] = "\n".join(item.strip() for item in value).strip()
+            body_lines.extend((None, line) for item in value for line in item.splitlines())
+            continue
+        if not isinstance(value, str):
+            issues.append(Issue(path, f"field '{name}' must be a string"))
+            value = json.dumps(value, ensure_ascii=False)
+        fields[name] = value.strip()
+        # Every line but the first, as the markdown form's body lines hold
+        # every line but the field line's own text; validate_tree judges the
+        # first line of a unit not migrated.
+        body_lines.extend((None, line) for line in value.splitlines()[1:])
+    return ParsedRecord(path, fields, {}, list(data), body_lines, raw=data), issues
+
+
+def record_values(record: dict) -> list[tuple[str, str]]:
+    """(field, line) for every line of every value, in order."""
+    found: list[tuple[str, str]] = []
+    for name, value in record.items():
+        items = value if isinstance(value, list) else [value]
+        for item in items:
+            found.extend((name, line) for line in str(item).splitlines())
+    return found
+
+
+def unit_file(units_dir: Path, unit_id: str) -> Path:
+    """Where the unit `unit_id` is read: its `.json` file, or its `.md` file
+    in a ledger holding no `.json` record (docs/specs/decisions-json.md
+    item 1)."""
+    json_path = units_dir / f"{unit_id}.json"
+    markdown = units_dir / f"{unit_id}.md"
+    if json_path.is_file() or not markdown.is_file():
+        return json_path
+    return json_path if any(units_dir.glob("*.json")) else markdown
+
+
+def unit_text(units_dir: Path, unit_id: str) -> str | None:
+    """The unit's text for a reader that searches it, or None when unreadable:
+    a `.json` unit as render_text gives it, a `.md` unit as written."""
+    path = unit_file(units_dir, unit_id)
+    try:
+        if path.suffix == ".json":
+            data = json.loads(path.read_text(encoding="utf-8"))
+            return render_text(data) if isinstance(data, dict) else None
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError, ValueError):
+        return None
 
 
 def _record_date(record: ParsedRecord) -> str | None:
@@ -523,6 +718,22 @@ def _check_rejected_shape(record: ParsedRecord) -> list[Issue]:
     date = _record_date(record)
     if date is None or date < VERSIONED_REJECTED_SHAPE:
         return []
+    if record.raw is not None:
+        # The `.json` form: an array, one option per element, or one string
+        # opening with UNKNOWN (docs/specs/decisions-json.md item 10).
+        value = record.raw.get("rejected")
+        if not isinstance(value, str) or not value.strip() or value.strip().upper().startswith(UNKNOWN):
+            return []
+        return [
+            Issue(
+                record.path,
+                "rejected is one string (required from "
+                f"{VERSIONED_REJECTED_SHAPE}): hold one option per element of a "
+                "JSON array (one nested bullet each under '- rejected:' in a "
+                "body for new_decision.py), each with the criterion that ruled "
+                "it out, or write UNKNOWN when no alternative was considered",
+            )
+        ]
     number = record.field_lines.get("rejected")
     if number is None:
         return []
@@ -571,7 +782,7 @@ def _check_confirmation_content(record: ParsedRecord) -> list[Issue]:
     is worse than prose because it reads as enforcement. It can only be: name
     the enforcer, or record that there is none, greppably.
 
-    `grep -c '^- confirmation: UNKNOWN' docs/decisions/units/*.md` is what the
+    `grep -l '"confirmation": "UNKNOWN' docs/decisions/units/*.json` is what the
     second arm buys: the units with no mechanical check become countable, and
     the ones whose check exists but is never run stay visible as the larger
     problem they are.
@@ -705,19 +916,74 @@ def _check_nested_relation(record: ParsedRecord) -> list[Issue]:
     ]
 
 
+MIGRATE_MESSAGE = (
+    "a markdown record in a ledger that holds .json records: run "
+    "`python3 scripts/new_decision.py migrate` in this tree, which turns it "
+    "into its .json file and removes it (docs/specs/decisions-json.md item 4)"
+)
+
+EXTENTS = ("whole", "partial")
+
+
+def supersedes_cycles(relations: list[ParsedRecord]) -> list[tuple[list[str], list[ParsedRecord]]]:
+    """Each cycle of `supersedes` relations, as (unit ids around it, the
+    relations forming it), found once."""
+    edges: dict[str, list[ParsedRecord]] = {}
+    for record in relations:
+        if record.fields.get("type") == "supersedes":
+            edges.setdefault(record.fields.get("object", ""), []).append(record)
+    state: dict[str, int] = {}
+    cycles: list[tuple[list[str], list[ParsedRecord]]] = []
+    for start in sorted(edges):
+        if state.get(start):
+            continue
+        # Iterative depth-first walk from object to subject; a node met again
+        # while still on the path closes a cycle.
+        path: list[str] = [start]
+        via: list[ParsedRecord] = []
+        state[start] = 1
+        stack = [iter(sorted(edges.get(start, []), key=lambda r: r.fields.get("id", "")))]
+        while stack:
+            relation = next(stack[-1], None)
+            if relation is None:
+                stack.pop()
+                state[path.pop()] = 2
+                if via:
+                    via.pop()
+                continue
+            target = relation.fields.get("subject", "")
+            if state.get(target) == 1:
+                at = path.index(target)
+                cycles.append(([*path[at:], target], [*via[at:], relation]))
+                continue
+            if state.get(target) == 2:
+                continue
+            state[target] = 1
+            path.append(target)
+            via.append(relation)
+            stack.append(iter(sorted(edges.get(target, []), key=lambda r: r.fields.get("id", ""))))
+    return cycles
+
+
 def validate_tree(
     units_dir: Path,
     relations_dir: Path,
     *,
     staged_only: bool = True,
+    git_dirs: tuple[Path, Path] | None = None,
 ) -> list[Issue]:
     """Validate every unit and relation file under the two directories.
+
+    A ledger holding a `.json` record is read in that form and refuses every
+    markdown record (docs/specs/decisions-json.md items 4 and 10); a ledger
+    holding none is read in the markdown form as before.
 
     The two gates that read the git index - the numeric-claim gate and the
     append-only rewrite guard - run when staged_only is true (the default).
     Neither sweeps the whole existing tree: existing units are forward-only
     and are not retro-fixed. Pass staged_only=False to skip both (form checks
-    still run).
+    still run). `git_dirs` names the real directories whose repository main
+    and history are read, when the checked ones are a copy.
     """
     issues: list[Issue] = []
     units: list[ParsedRecord] = []
@@ -735,8 +1001,17 @@ def validate_tree(
     if missing:
         return missing
 
-    unit_files = _iter_record_files(units_dir)
-    relation_files = _iter_record_files(relations_dir)
+    unit_files = _iter_record_files(units_dir, ".json")
+    relation_files = _iter_record_files(relations_dir, ".json")
+    markdown = [*_iter_record_files(units_dir), *_iter_record_files(relations_dir)]
+    json_form = bool(unit_files or relation_files)
+    if json_form:
+        issues.extend(Issue(path, MIGRATE_MESSAGE) for path in markdown)
+        load = load_json_record
+    else:
+        unit_files = _iter_record_files(units_dir)
+        relation_files = _iter_record_files(relations_dir)
+        load = parse_record
     if not unit_files and not relation_files:
         return [
             Issue(
@@ -746,22 +1021,53 @@ def validate_tree(
             )
         ]
 
+    # A migrated record is judged as one already on main
+    # (docs/specs/decisions-json.md item 2). Read lazily: it walks history.
+    migrated: set[str] | None = None
+
+    def is_migrated(path: Path) -> bool:
+        nonlocal migrated
+        if migrated is None:
+            migrated = migrated_ids(*(git_dirs or (units_dir, relations_dir)))
+        return path.stem in migrated
+
     for path in unit_files:
-        record, parse_issues = parse_record(path)
+        record, parse_issues = load(path)
         issues.extend(parse_issues)
+        if record is None:
+            continue
         units.append(record)
         issues.extend(_require_fields(record, _unit_fields_for(record)))
         issues.extend(_check_provenance_keys(record))
         issues.extend(_check_confirmation_content(record))
         issues.extend(_check_rejected_shape(record))
         issues.extend(_check_id_shape(record, UNIT_ID_RE, "d-<namespace>-"))
-        issues.extend(_check_nested_relation(record))
+        nested = _check_nested_relation(record)
+        if json_form and not nested:
+            # A value's first line may have been a nested bullet; a migrated
+            # unit passed the markdown rule, where it was the field line.
+            first = [(None, value.splitlines()[0]) for value in record.fields.values() if value]
+            nested = _check_nested_relation(ParsedRecord(path, {}, {}, [], first))
+            if nested and is_migrated(path):
+                nested = []
+        issues.extend(nested)
 
     for path in relation_files:
-        record, parse_issues = parse_record(path)
+        record, parse_issues = load(path)
         issues.extend(parse_issues)
+        if record is None:
+            continue
         relations.append(record)
         issues.extend(_require_fields(record, RELATION_FIELDS))
+        for name in ("description", "extent"):
+            if record.fields.get(name) == "":
+                issues.append(Issue(record.path, f"field '{name}' is empty",
+                                    line=record.field_lines.get(name)))
+        extent = record.fields.get("extent")
+        if extent and extent not in EXTENTS:
+            issues.append(Issue(record.path, f"field 'extent' is '{extent}'; it is "
+                                f"one of: {', '.join(EXTENTS)}",
+                                line=record.field_lines.get("extent")))
         issues.extend(_check_id_shape(record, RELATION_ID_RE, "r-<namespace>-"))
         rel_type = record.fields.get("type")
         if rel_type is not None and rel_type != "":
@@ -851,18 +1157,31 @@ def validate_tree(
                     )
                 )
 
+    for ids, cycle in supersedes_cycles(relations):
+        issues.append(Issue(cycle[0].path, "cycle of 'supersedes' relations: "
+                            + " -> ".join(ids) + " (relations "
+                            + ", ".join(r.fields.get("id", "?") for r in cycle) + ")"))
+
     # A record not yet on main may not cite a tool-prepared or drafts place
     # (docs/specs/work-placement.md item 1); a record on main never fails.
-    fresh = new_record_files(units_dir, relations_dir)
-    if fresh:
-        issues.extend(_check_cited_places(fresh))
+    if json_form:
+        fresh = new_record_files(units_dir, relations_dir, ".json", git_dirs)
+        kinds = {record.path: (record, "unit") for record in units}
+        kinds.update({record.path: (record, "relation") for record in relations})
+        for path in fresh or []:
+            if path in kinds and not is_migrated(path):
+                issues.extend(fresh_issues(*kinds[path]))
+    else:
+        fresh = new_record_files(units_dir, relations_dir)
+        if fresh:
+            issues.extend(_check_cited_places(fresh))
 
     # Index-reading gates. Both look at what is staged rather than at the
     # tree, and both are off with staged_only=False.
     if staged_only:
         staged_names = _staged_unit_names()
         for path in unit_files:
-            if path.name in staged_names:
+            if path.name in staged_names and not (path.suffix == ".json" and is_migrated(path)):
                 issues.extend(_check_metric_claims(path))
         issues.extend(_staged_rewrites(units_dir, relations_dir))
 

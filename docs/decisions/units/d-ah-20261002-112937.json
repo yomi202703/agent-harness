@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261002-112937",
+  "question": "The wave 0 to wave 1 term lift asks jev one typed yes/no/unclear question per candidate and accepted only a yes at confidence 0.8 or above. Should that confidence gate stay, move to a measured threshold, or go?",
+  "choice": "It goes. The judgement is read by its choice alone, which is the shape the sibling call in the same file already uses and the shape the span picker has always used. Measured 2026-10-02 over 26 candidates of the 96-document wave 00 of r-20261002-attack-guards-4, the yes band ran 0.15 to 0.71 and the no band 0.21 to 0.83, so the two overlap completely and the highest number in the whole sample belongs to a no. The gate at 0.8 admitted none of the nine terms judged yes, and those nine are the entities the question asks for, including three agent-security benchmark repositories and a reward-hacking benchmark. The choice itself discriminates: it said no to an unrelated personal repository, to an unrelated search project, to a peer-review phrase and to a bare version string.",
+  "rejected": [
+    "Keep the gate at 0.8 - reproduces the measured outcome, which is one lifted term and the same search string on three successive runs over different corpora.",
+    "Lower it to a measured threshold such as 0.15 - any value is arbitrary because the bands overlap: a threshold either admits every yes, which is the same as no gate, or it drops yes answers that the sample shows are correct while still admitting none of the highest-confidence no answers.",
+    "Gate on the no side instead, dropping only a high-confidence no - the no answers are already dropped by their choice, so this changes nothing the choice does not already decide.",
+    "Ask the judgement to rate the term rather than classify it - replaces a typed choice with a number, and the typed-choice call is the only fence that keeps the lift from generating terms rather than selecting them."
+  ],
+  "unknown-then": "Whether the confirmed terms improve recall. The nine entities were never put into a query: the sample was judged to measure the gate, not to fire a wave. Nor is it known how many of the full 136 candidates the judgement would confirm, since only 26 were judged.",
+  "retrigger": "When another typed choice in this tree is read with a confidence threshold, or the first time a confirmed term is traced to a wave that returned nothing.",
+  "confirmation": "`grep -q \"if answer\\['choice'\\] == 'yes':\" ~/harness/lane-exsource-jev-1/skills/exsource/scripts/jevterms.py`",
+  "provenance": "date=2026-10-02; actor=owner; model=claude-opus-5[1m]; basis=26-candidate probe over r-20261002-attack-guards-4 wave 00, jevterms.py lift and choose_terms, jevjudge.py span picker, d-ah-20261002 ledger entry for the choose_terms gate; kind=owner"
+}

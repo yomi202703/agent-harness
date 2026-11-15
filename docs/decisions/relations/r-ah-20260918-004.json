@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260918-004",
+  "subject": "d-ah-20260918-004",
+  "type": "supersedes",
+  "object": "d-ah-20260916-002",
+  "provenance": "date=2026-09-18; actor=grok-4.6 (this session); basis=d-ah-20260916-002 placed the membership walk in doc-sync; d-ah-20260918-004 moves the walk to repo-shape six-role detection (check_six_roles.py) and keeps surface-do-not-delete; kind=llm"
+}

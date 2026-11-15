@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261007-005052",
+  "question": "Every codex dispatch runs `gpt-6.1-sol` at effort `medium` (d-ah-20260930-041326), and no caller may change the pair per call (d-ah-20261003-101812). herdr-ops codex panes are the writers and cross-family reviewers of farm lanes. The owner asked for herdr-ops' codex to run at `high` instead of `medium` (「herdropsについて codexの規定をmediumではなくhighにしてほしい.」). At what effort does a herdr codex pane run, and where is that held?",
+  "choice": "A herdr codex pane runs `gpt-6.1-sol` at effort `high`. The pair stays a pin in codex-ops' client, not a caller's argument: `client.py` gains `TUI_EFFORT = \"high\"`, `tui_args()` uses it in place of `EFFORT`, and herdr-ops' `flags.codex_args()` refuses any effort other than `TUI_EFFORT` as it refused anything other than `EFFORT`. `spawn.py` records `TUI_EFFORT` as the pane's effort. `remeasure.py` checks that `TUI_EFFORT` is a supported level of the pinned model, beside its check of `EFFORT`. Every `codex exec` caller (seats, exsource, grill) stays at `medium`.",
+  "rejected": [
+    "raising `EFFORT` for every caller - the owner named herdr-ops only; seats and exsource run many short exec turns on the same plan allowance",
+    "a `--effort high` passed by each herdr caller - a value any caller may change per call is not a pin (d-ah-20261003-101812), and a forgotten flag would silently run medium",
+    "`xhigh` or `max` - the owner named `high`"
+  ],
+  "unknown-then": "How much faster a herdr round spends the weekly plan allowance at `high`; whether `high` changes how many rounds a lane needs.",
+  "retrigger": "A usage-limit stop during a farm round; a codex build or model whose catalogue no longer lists `high`; the owner naming another level.",
+  "confirmation": "`python3 -m pytest -q ~/harness/agent-harness/skills/codex-ops/scripts/tests/test_client.py ~/harness/agent-harness/skills/herdr-ops/scripts/tests/test_flags.py`",
+  "provenance": "date=2026-10-07; actor=owner+session; model=claude-opus-5-5; basis=the owner's words in session projects-de on 2026-10-07; where the pin is held is the session's choice within d-ah-20261006-150646; kind=policy"
+}

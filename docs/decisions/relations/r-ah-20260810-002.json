@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260810-002",
+  "subject": "d-ah-20260810-002",
+  "type": "enabled-by",
+  "object": "d-ah-20260810-001",
+  "provenance": "date=2026-08-10; actor=main loop (Claude) under owner direction; basis=d-ah-20260810-001 ended the grok suspension and, in doing so, discovered that its own restoration path had rotted ── the `harness/global/CLAUDE.md` line it named had been deleted by 2430dc8 ── so it recorded the delegation default as unwritten, left the question open in `unknown-then`, and said in `retrigger` that the answer belonged in a unit of its own. Without that discovery the gap would not have been visible: the bullet had been missing since 2430dc8 and nothing had noticed. d-ah-20260810-002 is that unit; kind=mixed"
+}

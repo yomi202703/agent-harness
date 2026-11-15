@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260730-009",
+  "subject": "d-ah-20260730-019",
+  "type": "supersedes",
+  "object": "d-ah-20260730-013",
+  "provenance": "date=2026-07-30; actor=main loop; model=claude-opus-5; basis=d-ah-20260730-013 adopted the two-form doctrine and recorded that whether the conjunction arm wins on form or on breadth was not settled, and wrote that sentence into `skills/arxiv/SKILL.md`. It is settled: both, by different mechanisms, breadth explaining the ordering and form explaining the ceiling. The doctrine 013 adopted stands unchanged and is not superseded; what is superseded is its unsettled clause and the sentence in the skill that carried it, now replaced by the ordering the separation implies; kind=measured"
+}

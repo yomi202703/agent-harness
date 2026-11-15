@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261007-130544",
+  "question": "Should the opencode-ops skill (opencode CLI 1.18.35 with the time-limited free model opencode/muse-spark-1.3-contributor-free), written on 2026-10-07 by Muse Spark itself and finished by codex in farm lane opencode-ops-1, land on main while nothing calls it, and on what terms may it be used?",
+  "choice": "Land it as an experimental, dormant skill. Nothing calls it yet: herdr-ops and round.py accept only the claude and codex kinds, and wiring opencode in waits for a real need. The model is free for a limited time with no announced end; when it disappears, keep the manual's dated measurements and mark the client deprecated rather than deleting the skill. What \"contributor-free\" means for data sent to the model is recorded in the manual as found or UNKNOWN; until it is known, send it no confidential, client or owner-private material, only toy or public prompts. Two observed operational limits stand: opencode stops on a permission dialog when a run touches a directory outside its cwd, and the free tier once refused with \"free tier can only be used from within OpenCode\".",
+  "rejected": [
+    "leaving the branch unlanded until a caller exists - the measurements of a time-limited model are worth keeping on main as a record, and a branch is where they would be lost (ChatGPT conversation 6ac5c467, adopted by the owner: 「1 OK」)",
+    "requiring a cross-family review before landing - the final review was codex reviewing codex under the owner's temporary token-limit exception; the classifier's tests and the acceptance checks were judged enough for a dormant skill",
+    "wiring opencode into herdr-ops and round.py now - no work needs a third worker kind yet"
+  ],
+  "unknown-then": "How long the free model stays available; what \"contributor-free\" permits the provider to do with prompts; whether Muse Spark is good enough for any writer or reviewer seat (observed: a first version in four minutes that passed acceptance, then a fix round that left a same-theme defect and introduced a regression).",
+  "retrigger": "The free model is withdrawn or its terms are published; a task wants a third worker kind in herdr-ops; opencode leaves 1.18.x and check_version refuses it.",
+  "confirmation": "`python3 -m unittest discover -s skills/opencode-ops/scripts/tests -t skills/opencode-ops/scripts -q`",
+  "provenance": "date=2026-10-07; actor=owner+session; model=claude-opus-5-5; kind=adoption; basis=owner's words 「じゃあ /codex-ops みたいなのをそれ自身に作らせておいて」 and 「1 OK」 in session projects-de; lane opencode-ops-1 commits c688b743, bbdbd795, 5de9f074; ChatGPT conversations 6ac5c063 and 6ac5c467"
+}

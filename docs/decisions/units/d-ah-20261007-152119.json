@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261007-152119",
+  "question": "How much historical explanation should the always-loaded global instructions retain?",
+  "choice": "Keep the repository map, operational rules, ownership boundaries and conditional reading triggers. Remove historical narratives, obsolete decision chains and checker background, and shorten the remaining prose. Retain only the decision pointers required by the existing validator. This is an editorial reduction; the underlying operating rules stay in force.",
+  "rejected": [
+    "Move the repository map out of the always-loaded layer - the owner uses it to tell agents where to investigate.",
+    "Remove every decision pointer - the current always-loaded validator requires a resolvable pointer for each rule-bearing block; changing that enforcement is outside this text reduction."
+  ],
+  "unknown-then": "The effect of the shorter wording on agent behavior has not been measured.",
+  "retrigger": "A missing detail changes an agent's operational decision, or the owner requests removal of the remaining provenance pointers.",
+  "confirmation": "`python3 scripts/render_harness.py --check`, `python3 scripts/check_always_loaded.py harness/global/CLAUDE.md`, `python3 scripts/check_doc_pointers.py` and `python3 scripts/check_doc_script_gate.py` pass; the repository map matches its previous version.",
+  "provenance": "date=2026-10-07; actor=owner; model=GPT-6; basis=conversation on 2026-10-07 requesting removal of history while retaining the repository map; kind=editorial"
+}

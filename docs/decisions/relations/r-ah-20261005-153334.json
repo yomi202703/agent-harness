@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20261005-153334",
+  "subject": "d-ah-20261005-153304",
+  "type": "supersedes",
+  "object": "d-ah-20261001-184733",
+  "provenance": "date=2026-10-05; actor=owner with claude-fable-5-1; kind=ruling; note=the evidence-mix refusal asked a first-wave panel to be able to assert something other than text_at; the new unit makes command_result the only first-wave finding, so the mix check is replaced rather than narrowed"
+}

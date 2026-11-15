@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261020-022512",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/cross-platform-compat.md as the implementation authority; SHA-256 990e84ec0745de8547b89bc3406675e0103105059288d1333735d25a941889fe.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-10-20; actor=owner; model=UNKNOWN; basis=あと下記を今度考えることをtodoに残しておいて; note=The owner wants to think later about cross-platform compatibility and reproducible environments, prompted by a ChatGPT answer about Docker and CI matrices.; kind=spec"
+}

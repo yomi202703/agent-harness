@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261010-155932",
+  "question": "How does a caller send a prompt to ChatGPT through chatgpt-app and get the answer back, given that today a prompt can be typed into an existing conversation (`--continue --window ID`), the reply comes back on stdout of the sending call with the conversation id only on stderr, and `read`/`show` accept any conversation id on the account?",
+  "choice": "Every prompt goes to a new conversation, and the script proves it rather than trusting the caller: before sending it checks that the target page is an empty new chat (no conversation id, no turns) and refuses otherwise, and after the reply settles it checks that the conversation id it got is one it has never issued and holds exactly the one prompt it sent. `--continue` and every other way of typing into an existing conversation are removed. The sending call returns the conversation id only; the answer is fetched with a separate call that takes that id and returns that conversation's reply and nothing else. The script keeps a record of the conversation ids it issued, and fetching, reading and showing accept only those ids; any other id is refused. Callers (chatgpt-app/scripts/client.py, grill-run's external.py and the seats outside seat through it) move to send-then-fetch.",
+  "rejected": [
+    "keep `--continue` for the owner's follow-ups in the viewer - the owner: 「chatgptに送る時は必ず新規セッションに限定したい」; the owner can still type into a shown conversation themselves",
+    "leave the new-conversation rule to the caller's discipline - the owner: 「むしろそれはスクリプトで自動的に検出できるものだろう」; a check in ask.py decides it",
+    "keep printing the reply on the sending call's stdout - the owner: 「会話IDだけ受け取れる状態にし、同じ会話IDの結果に限定して取得できるようにしたい」"
+  ],
+  "unknown-then": "Whether the sending call should wait for the reply to settle before returning the id, or return as soon as the id exists and let the fetch wait; whether a turn the owner adds in a shown conversation should change what the fetch returns (the latest reply versus the reply to the prompt the script sent); how a temporary chat, which has no saved id, fits the issued-id record.",
+  "retrigger": "A run that needs a follow-up turn in the same conversation, or a conversation the owner wants read that the script did not issue.",
+  "confirmation": "UNKNOWN - the checks are not built yet; the TODO row written for this decision carries the acceptance, and until it lands the session sends only fresh prompts and reads only ids its own runs printed.",
+  "provenance": "date=2026-10-10; actor=owner; model=claude-opus-5-5; kind=interface; basis=skills/chatgpt-app/scripts/ask.py usage at 0a95591f (`--continue --window ID`, `read [--all] [--window ID] CONV`, `show CONV`); owner: 「あと、これは関係ないがchatgptに送る時は必ず新規セッションに限定したい。むしろそれはスクリプトで自動的に検出できるものだろう。そして会話IDだけ受け取れる状態にし、同じ会話IDの結果に限定して 取得できるようにしたい。今はそこら辺の管理が荒い.」"
+}

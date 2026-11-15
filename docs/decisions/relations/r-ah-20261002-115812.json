@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261002-115812",
+  "subject": "d-ah-20261002-115811",
+  "type": "supersedes",
+  "object": "d-ah-20261002-112025",
+  "note": "Supersedes the claim that a bare quote before a comma or a brace cannot be resolved, and the rejected alternative asserting that no permissive parser mode admits an unescaped quote. The lookahead rule, the candidate ordering and the n=3 findings measurement stand.",
+  "provenance": "date=2026-10-02; actor=ivymee; model=claude-opus-5[1m]; basis=the panel's refutation and the comma test built from it; kind=session"
+}

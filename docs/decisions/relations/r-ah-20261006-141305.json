@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20261006-141305",
+  "subject": "d-ah-20261006-141305",
+  "type": "constrained-by",
+  "object": "d-ah-20261005-110815",
+  "provenance": "date=2026-10-06; actor=claude-code; kind=phase-result"
+}

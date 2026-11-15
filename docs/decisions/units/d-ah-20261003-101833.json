@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261003-101833",
+  "question": "The client accepted any 0.159.x while the manual's facts were measured on 0.159.0, 0.159.3 was installed unmeasured, and moving to a new build meant a hand-written research session. What admits a codex build, and what did measuring 0.159.3 change?",
+  "choice": "`client.TESTED_VERSION` is the exact build `\"0.159.3\"`; `check_version()` refuses every other build, patch included, caches per resolved path and mtime, and every builder calls it. `scripts/remeasure.py` is the admission suite: 17 local checks (help grammar of exec and resume, the pinned model and effort in `codex debug models`, the context window, auth with an isolated HOME, the git-repo guard) and with `--live` 21 more on real runs (stream shape, answer file, rollout pin, approval `never`, depth 0 fresh and resumed, resume cwd and sandbox, `workspace-write` protecting `.git` `.agents` `.codex` `.aws` with network off, the API refusing a non-strict schema and `allOf`, `--ignore-user-config` keeping auth). It passed 38/38 on 0.159.3 on 2026-10-03. The one fact that changed: `exec resume` runs in the process cwd, not the session's first cwd, measured when a resume launched from `skills/codex-ops/scripts/` wrote `ok.txt` there; the manual had said the opposite, so the client now starts every process in the caller's cwd. Also measured: `exec` still refuses `-a` and `--full-auto` on 0.159.3, against current OpenAI docs.",
+  "rejected": [
+    "keep the (major, minor) gate - it admitted 0.159.3 on no measurement, and depth 0 rests on implementation details a patch release can move",
+    "admit a build on its release notes - the 0.159.3 notes named only an account-security backport, and the resume cwd still differed from the ledger",
+    "trust current OpenAI docs for flags - they describe `-a` and `--full-auto` on exec, which 0.159.3 refuses"
+  ],
+  "unknown-then": "Whether 0.159.0 also ran resume in the process cwd (the ledger's claim was from help text, never measured); the TUI's depth 0 on 0.159.3 (remeasure.py has no herdr pane; herdr-ops' smoke_live covers it).",
+  "retrigger": "`check_version()` refusing a new build; any remeasure.py check failing.",
+  "confirmation": "`python3 skills/codex-ops/scripts/remeasure.py` exits 0, and `grep -n 'TESTED_VERSION = \"0.159.3\"' skills/codex-ops/scripts/client.py` matches",
+  "provenance": "date=2026-10-03; actor=claude-opus-5-5; model=claude-opus-5-5; basis=remeasure.py --live runs 2026-10-03 on codex-cli 0.159.3, rollout 01a0ff4b-a827-7aa3-8bcc-215087d27813; kind=measurement"
+}

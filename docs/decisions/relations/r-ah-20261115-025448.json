@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261115-025448",
+  "subject": "d-ah-20261115-025426",
+  "type": "supersedes",
+  "object": "d-ah-20261111-124815",
+  "description": "Replaces the reason d-ah-20261111-124815 gave for landing an idea row without the owner's merge (that it holds the owner's own words): an idea row is now the session's record of a topic and still lands so, since the owner merging each records PR is the burden that decision rejected; its yolo and admission parts stand.",
+  "extent": "partial",
+  "provenance": "date=2026-11-15; actor=owner (adopted docs/specs/discard-words.md), recorded by the lane worker; kind=supersession"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261005-170842",
+  "question": "Where should agentlog-review keep its structured analysis, and in what form, so the owner can query it rather than read a long report?",
+  "choice": "a SQLite file agentlog.db under --out, schema version 1 with tables for sessions, contexts, tool calls and results, reads, offers and findings plus indexes, rebuilt atomically on every run; it stores tool inputs, result sizes and locators, not result bodies or prompts; review.py refuses an --out inside a Git repository or worktree or inside the input root; findings.jsonl and metrics.json remain; sqlite3 or Python are the documented query paths and Datasette is optional",
+  "rejected": [
+    "only the markdown report and findings.jsonl - the owner's live report ran to 5015 lines and 1.5 MB, which is structurally hard to read",
+    "incremental updates to a persistent database - a rebuild each run keeps the schema and the detectors in step without migrations, at about 25 s on the snapshot",
+    "a database inside the repository - it holds tool inputs taken from logs, and log content is never committed"
+  ],
+  "unknown-then": "whether a run that fails partway leaves agentlog.db.tmp, which holds tool inputs, in --out; the reviewer noted that nothing removes it",
+  "retrigger": "the rebuild becomes too slow to run routinely, the owner needs history across runs, or a database file appears inside a repository",
+  "confirmation": "`grep -n \"output directory is inside a Git repository\" skills/agentlog-review/scripts/review.py`",
+  "provenance": "date=2026-10-05; actor=owner (asked for a structured db), orchestrator (brief), writer w-alr3 (choice), reviewer r-alr3 verdict ok; model=claude-opus-5-5; basis=owner-run live review of agentlog-review v1 and the frozen snapshot claude-projects-20261005, lane agentlog-review-3 commit b921facb merged; kind=design"
+}

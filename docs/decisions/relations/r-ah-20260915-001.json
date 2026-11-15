@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260915-001",
+  "subject": "d-ah-20260915-009",
+  "type": "supersedes",
+  "object": "d-ah-20260902-001",
+  "provenance": "date=2026-09-15; actor=Claude (main loop) under owner direction; basis=d-ah-20260902-001 deleted chatgpt-web and task-list on the ruling that neither would be used again; d-ah-20260915-009 brings a ChatGPT transport back at the owner's ask, as a new skill against the desktop app rather than a restoration of the deleted one. The supersession is the ChatGPT half only: task-list stays deleted, and nothing in 002-001's rejected list is reversed; kind=llm"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261005-170844",
+  "question": "Above what size should agentlog-review treat a tool result as oversized?",
+  "choice": "detection keeps the permissive 8000-byte floor and records every hit; the report ranks only results above 32768 bytes (REPORT_OUTPUT_BYTES, overridable) and lists media, PDF and text-or-other results separately",
+  "rejected": [
+    "one 8000-byte floor for detection and report alike - on the snapshot frozen 2026-10-05 (n=51535 results) 3926 exceed it and 933 of 936 media results do, so the ranking is flooded by encoded images that are not consumed text",
+    "raising the detection floor - it would drop findings, and the owner accepts false positives to reduce false negatives"
+  ],
+  "unknown-then": "whether 32 KiB suits other corpora; on the snapshot 220 text results exceed it and only 3 exceed 64 KiB, and the live corpus was not measured",
+  "retrigger": "the ranked list is still dominated by a single kind of result, or text results above the floor turn out not to matter",
+  "confirmation": "`grep -n \"REPORT_OUTPUT_BYTES = 32768\" skills/agentlog-review/scripts/review.py`",
+  "provenance": "date=2026-10-05; actor=owner (asked for a structured db), orchestrator (brief), writer w-alr3 (choice), reviewer r-alr3 verdict ok; model=claude-opus-5-5; basis=owner-run live review of agentlog-review v1 and the frozen snapshot claude-projects-20261005, lane agentlog-review-3 commit b921facb merged; kind=design"
+}

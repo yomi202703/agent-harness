@@ -734,7 +734,7 @@ def home_hits(line):
 #   `fake` `bogus` `not a real` `no such` = 値が「本物ではない」と語で自称している形。
 #     `test` は入れない ── 本物の資格情報が test アカウントに実在するため(`sk_test_` は撃つ)。
 #   末尾の `...` / `…` = 表示のために切り落とした値。2026-10-01 追加。`--tracked` が
-#     docs/decisions/units/d-ah-20260805-002.md:4 で撃っていた値は `"Bearer eyJ..."` ──
+#     docs/decisions/units/d-ah-20260805-002.json の question で撃っていた値は `"Bearer eyJ..."` ──
 #     leak gate の欠陥を記録するために、その欠陥が読み違えた shape を引用している行で、
 #     `eyJ...` は省略記号そのものである。完全な資格情報は `...` で終わらない(JWT の `.`
 #     は区切りで、末尾3点は「ここで切った」という人間向けの記法)。末尾に限る理由は

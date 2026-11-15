@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261014-142644",
+  "question": "The seats skill is not used on its own; grill-run's six fixed seats reach it through skills/grill-run/scripts/seats_adapter.py, which loads skills/seats/scripts/dispatch.py. The owner: 「seats　完全削除していいや使ってないし」, then 「grillrunのは残していいがseatは消すべきだskillとして」. Does seats stay a skill, and what happens to the code grill-run uses?",
+  "choice": "seats stops being a skill. The scripts grill-run's seat phase needs move inside skills/grill-run (with the tests that guard them), seats_adapter.py loads them from there, and skills/seats is deleted: its SKILL.md, reference, manifest and fixtures go, its registry.toml entry goes and grill-run no longer requires it, and its installed link is removed. grill-run keeps its six seats and its no_seats mode unchanged. Other live files that name skills/seats are updated (scripts/check.py, tests/test_check_route_list.py, skills/leak-check/tests/no_writes.py, skills/grok-ops/reference/grok-manual.md). Past decision units, rows and contracts that name seats are not edited. ~/.claude/seats-rounds is kept.",
+  "rejected": [
+    "deleting seats and grill-run's seat phase together - the owner keeps grill-run's seats",
+    "keeping seats as a skill for grill-run's sake - the owner: 「seatは消すべきだskillとして」"
+  ],
+  "unknown-then": "Which of the 13 seats scripts grill-run actually reaches; whether ~/.claude/seats-rounds is still written by grill-run's seat phase.",
+  "retrigger": "A session needs a seat panel outside grill-run; grill-run's seat phase is removed.",
+  "confirmation": "`test ! -e skills/seats`",
+  "provenance": "date=2026-10-14; actor=owner+session; model=claude-opus-5-5; kind=removal; basis=the owner's words of 2026-10-14 in session cede492a quoted above; registry.toml and grep of live references, 2026-10-14"
+}

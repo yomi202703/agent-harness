@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20261006-110743",
+  "subject": "d-ah-20261006-110728",
+  "type": "constrained-by",
+  "object": "d-ah-20261005-190321",
+  "provenance": "date=2026-10-06; actor=owner with claude-fable-5-1; kind=ruling; note=the baseline runs on a sacrificial copy A and the seat gets a copy B, and the manifest and header were left to this cut; this unit fixes the header fields and the copy profiles both copies are cut with"
+}

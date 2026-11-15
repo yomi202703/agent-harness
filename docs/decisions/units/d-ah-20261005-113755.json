@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261005-113755",
+  "question": "d-ah-20260920-005 left `trawl` in place awaiting the owner's call. A rika.py run on 2026-10-05 could not commit its repairs, because the global docops gate refuses trawl's AGENTS.md as written, and that raised the call again. Should trawl stay?",
+  "choice": "Remove it. The owner said 「消しましょう」 after seeing these facts: no code calls trawl; its one consumer, the exsource skill, is gone from agent-harness; `superdeepresearch` is absent from this machine; trawl was named only as an example repository for leak-check collect and failures-role phase 1. The last local commit (2c1a27f) was pushed, `yomi202703/trawl` was archived on GitHub, and the working tree went to `~/.Trash/trawl-20261005`. That copy still holds the uncommitted repairs from the rika run and the run's state. The four mentions in leak-check's SKILL.md, collect.py, governance-failures.md and the TODO.jsonl row 18 needle are left to the session working on them, because that session was committing those files at the time.",
+  "rejected": [
+    "Keep trawl and bring AGENTS.md to the current rule - this spends governance work on a tool no one calls, and other repositories already carry the failures-role trial",
+    "Delete the GitHub repository - archiving keeps the history readable at no cost, and the decision does not need a deletion"
+  ],
+  "unknown-then": "Whether the failures-role phase 1 gate meant to count trawl as one of its three repositories; its TODO needle names trawl, and dropping it may change what the needle measures.",
+  "retrigger": "When the failures phase 1 gate is next measured, or when a research-acquisition tool is wanted again.",
+  "confirmation": "`test ! -e \"$HOME/Projects/trawl\"`",
+  "provenance": "date=2026-10-05; actor=owner+claude; model=claude-opus-5-5; basis=owner 「消しましょう」 in session 2026-10-05 after the trawl rika run blocked at the close commit; kind=retirement"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261016-171129",
+  "question": "grill-run drives one decision unit's TODO rows through herdr-ops round.py and adds the seat sweeps and the READY_TO_LAND judgment (_dev/plan/grill-run-v2-design.md, d-ah-20261007-021526). On 2026-10-16 every lane ran on round.py directly with the session choosing rounds and landing hand-off, and no record shows grill-run carrying a unit to READY_TO_LAND; the row that was to prove it (t-ah-20261007-022124) was dropped. Is grill-run kept?",
+  "choice": "No. skills/grill-run, its seats directory included, is deleted with its install link and registry entry, and live references to it are removed; append-only records (decision units, relations, failures, done rows) and closed lane contracts keep their text. herdr-ops round.py driven by the session is the loop.",
+  "rejected": [
+    "keeping grill-run for its seat sweeps - nothing runs them today, and its tests and production code keep lane test-sunset-2 large"
+  ],
+  "unknown-then": "Whether a seat sweep is wanted again later; it would come back as its own row.",
+  "retrigger": "The owner asks for a multi-row unit driver or a seat sweep.",
+  "confirmation": "`test ! -e skills/grill-run`",
+  "provenance": "date=2026-10-16; actor=owner; model=claude-opus-5-5; basis=owner 2026-10-16 「grillrunってもういらなくね？」 then 「OK」; kind=scope"
+}

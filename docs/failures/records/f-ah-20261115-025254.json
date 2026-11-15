@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261115-025254",
+  "premise": "`scripts/todo_v3.py drop` run in the main checkout removes the dropped row's material, its investigation directory under `_dev/explore/` included, and keeps a directory only while an agent still works in it.",
+  "source": "The docstring of `harness/farm/row_material.py` (an ended row's material is removed; a worktree open by a running process is kept) and the main session's expectation when dropping row t-ah-20261112-182346 on the owner's word on 2026-11-15.",
+  "broke": "The drop removed the worktree and branch but printed \"kept <repo>/_dev/explore/explainer-rebuild (open by a running process (pid 50609))\". pid 50609 is the Supervisor, restarted the same night; `lsof -p 50609` lists 107 open read descriptors under `_dev/explore/` and many more under `_dev/farm/rounds/`, among them directories and reports of investigations and rounds that ended days earlier (for example `_dev/farm/rounds/182021-1-c1/round-1`, `_dev/explore/llm-survey/herdr`). The same refusal kept `_dev/explore/failure-merge`, `_dev/explore/bitbucket-landing` and `_dev/farm/rounds/183545-1` in an earlier controller pass that night.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-15; actor=main-session-cc39361b; model=claude-opus-5-5; observed=2026-11-15; git=5420c534b@wt-records-tmo; run=drop of t-ah-20261112-182346"
+}

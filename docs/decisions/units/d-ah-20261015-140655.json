@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261015-140655",
+  "question": "open_lane.py appends a lane's row to the registry without committing it (open_lane.py:15-16, hookcheck.py:44-45) while registry.py:5-7 says the registry is committed when the lane opens, so the main tree always holds an uncommitted registry while any lane is open; on 2026-10-15 it also held four closed rows of another session that were never committed. A lane that moves the registry (t-ah-20261015-132545) can neither open nor land over that. The owner chose: 「1」 (commit the registry as it stands once, then make open commit its row). Should opening a lane commit its registry row?",
+  "choice": "Yes. open_lane.py commits the registry row it appends, alone, on the branch HEAD of --repo names, through the same path-limited commit and hooks close_lane.py uses, so after open and after close the registry is committed and the main tree never holds a registry change; a failed commit leaves no row, worktree or branch. The registry was committed once as it stood at 08e3173d (owner 「1」, 2026-10-15). Built in lane farm-any-repo-1 together with the registry move of d-ah-20261015-132529.",
+  "rejected": [
+    "keep open uncommitted and move the registry outside the lane at landing - the main tree would still hold an uncommitted registry at every landing, and the fast-forward that moves the file fails over it",
+    "an untracked registry outside git - another machine or a later team could not see what opened or landed (d-ah-20261015-132529)"
+  ],
+  "unknown-then": "Whether committing at open races another session committing on main at the same moment; whether a repository's pre-commit hooks refuse a registry-only commit.",
+  "retrigger": "An open fails because its commit is refused; the main tree again holds an uncommitted registry.",
+  "confirmation": "UNKNOWN: nothing is built yet; lane farm-any-repo-1's contract and the further row written for this decision carry the check.",
+  "provenance": "date=2026-10-15; actor=owner+session; model=claude-opus-5-5; kind=process; basis=the owner's word 「1」 of 2026-10-15 in session cede492a; open_lane.py and registry.py at 08e3173d; read-only farm survey of 2026-10-15, item (c)1"
+}

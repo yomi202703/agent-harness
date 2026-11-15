@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261003-084907",
+  "question": "The delegation layer (one conversational agent that briefs, spawns, waits on and merges the work of herdr workers) needs a home. Is it a new skill composed over herdr-ops and the farm, an extension of grill-exec, or herdr-ops itself generalized?",
+  "choice": "herdr-ops itself, generalized into the delegation skill. The pinned transport (pin_check, spawn, deliver, wait_report, cleanup) stays inside it; worktree cutting, background waiting and automatic merging are added to the same skill.",
+  "rejected": [
+    "a separate skill composed over herdr-ops and the farm - proposed by the model to keep herdr-ops's measured, version-pinned scope free of git logic; the owner preferred one skill",
+    "generalizing grill-exec - grill-exec executes an accepted grill plan phase by phase, and the delegation layer has to serve tasks that never passed through grill"
+  ],
+  "unknown-then": "Whether adding git and merge logic to herdr-ops weakens the discipline that every number in it was measured on herdr 0.9.0; and whether grill-exec becomes a client of the generalized skill or keeps its own path.",
+  "retrigger": "When a herdr upgrade forces re-measurement and the git half has to be re-tested with it for no reason of its own, or when grill-exec and the generalized skill disagree on how a lane is opened or merged.",
+  "confirmation": "UNKNOWN - the generalization is not written; the check is the herdr-ops SKILL.md naming worktree and merge steps in its recipe once it lands.",
+  "provenance": "date=2026-10-03; actor=ivymee; model=claude-opus-5-5; basis=owner ruling in session 2026-10-03 on improving herdr-ops toward kunchenguid/firstmate (https://github.com/kunchenguid/firstmate); kind=design"
+}

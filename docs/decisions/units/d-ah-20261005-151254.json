@@ -1,0 +1,16 @@
+{
+  "id": "d-ah-20261005-151254",
+  "question": "How should rika-chan's candidate generators keep false positives from costing the cleanup ports a read each, starting with 3c reachability?",
+  "choice": "Classify before admitting. A lexically isolated subject reaches the port as `review` only when every fact that could make it reachable was established and none holds; a fact the script could not establish makes it `unknown` (shadow), never `internal`. Step one covers 3c: manifest entry points mapped to source through the manifest alone (a source path, `source`, a literal `tsdown`/`tsup` entry), hand-run tools (tool directories, shebang, mode 100755), upstream provenance against the single merge base with the remote named `upstream` without fetching, and a JS/TS export walk behind a closed `exports` (CommonJS, computed import(), `#imports`, subpath patterns and unresolved specifiers make the package unknown). Screened subjects are written to the run directory with their reasons and the request carries counts only. Git failures raise and block the run as CANDIDATES; ids are content-addressed. No per-repository config: defaults follow the global repo shape.",
+  "rejected": [
+    "Keep the wide lists and let the port dismiss - every candidate costs the filler a read and noise trains dismissal; the owner judged the false positives abnormally many",
+    "A per-repository `.rika.toml` - the owner's repositories share one repo shape, so the defaults already hold the facts; added only when a repository is misread",
+    "Upstream ownership from `git log --format=%an` - author names are not provenance in a fork with imported history",
+    "Same-stem dist-to-src mapping as proof - a bundle entry can stand for any source graph; it is a hint at most",
+    "Go and Rust definition lenses now - neither measurement repository has them"
+  ],
+  "unknown-then": "Whether 3a and 3b get the same precision gain from classification, and how often `unknown` will swallow real dead code in repositories whose manifests the mapper cannot read.",
+  "retrigger": "When a repository's defaults misclassify a subject (a tool outside the tool directories, an upstream remote under another name), or when shadow sampling finds real dead code in one class repeatedly.",
+  "confirmation": "`python3 -m unittest discover -s skills/rika-chan/scripts/tests -q`",
+  "provenance": "date=2026-10-05; actor=owner; model=claude-opus-5-5; basis=owner 「誤検知異様に多いな...これ自体の改善が必要な可能性があるわ」 and 「go」; two ChatGPT consultations; measured xlsx-jsf 9->3 review, agent-harness 9->6; lane rika-b2-1 merged at 4b826f2e; kind=design"
+}

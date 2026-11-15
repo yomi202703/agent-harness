@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261011-121027",
+  "question": "Under d-ah-20261011-112436, review round 7 of lane chatgpt-ids-1 found that a navigation run synchronously by the composer's focus handler lets the insertion overwrite another conversation's draft, that the send step accepts any non-empty composer, and that a crash helper's pid can still be reused between the in-shell check and the kill (the third round on that theme, n=3). How does the send prove what it writes into and sends, and how far must helper reaping go?",
+  "choice": "Inside the insert step, after focusing and immediately before inserting, the same evaluation proves the token and the empty-new-chat snapshot again and that the composer is empty; it inserts only then. The send step clicks only when the composer's text equals the prompt exactly and the snapshot is unchanged. On any mismatch the step touches nothing in the composer (an owner's draft is never replaced or deleted) and refuses. Helper reaping keeps the single-step compare-then-signal, compares the start time at microsecond resolution (proc_pidinfo start time, or the finest the platform gives), and accepts the remaining gap between the final check and the signal as a documented macOS limit; reviews do not count that gap as a defect.",
+  "rejected": [
+    "stopping automated sends altogether - the owner chose 「直前確認+中身照合 (推奨)」",
+    "not reaping crash helpers - orphans accumulate (about 400 measured); the owner chose 「隙間は受け入れて精度を上げる (推奨)」 after a ChatGPT consult",
+    "a race-free signal - macOS offers no unprivileged pidfd equivalent; a Mach task port needs entitlements, and Crashpad leaves the process group via setsid (ChatGPT consult, conversation 6acafcfa)"
+  ],
+  "unknown-then": "Why about 400 crashpad helpers remain although Crashpad is designed to exit when its clients are gone.",
+  "retrigger": "A send replaces, deletes or sends an owner's draft, or a helper reap signals a process that is not the listed helper outside the documented gap.",
+  "confirmation": "UNKNOWN - built on lane chatgpt-ids-1 for row t-ah-20261010-155942; the owner's first real send after landing confirms the send path.",
+  "provenance": "date=2026-10-11; actor=owner; model=claude-opus-5-5; kind=interface; basis=codex review round 7 of lane chatgpt-ids-1 (herdr-ops run gpidsrev7) and a ChatGPT consult shown to the owner; owner: 「直前確認+中身照合 (推奨)」, 「隙間は受け入れて精度を上げる (推奨)」"
+}

@@ -22,7 +22,6 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "scripts"))
 import todo_v3 as V
 sys.path.insert(0, str(HERE.parents[1] / "harness/workers/scripts"))
-import _common as H
 import _reports as P
 sys.path.insert(0, str(HERE.parents[1]))
 from harness.supervisor.supervisor import caller_identity, row_origin, rpc, submit
@@ -382,7 +381,9 @@ class Controller:
         result = V.git(tree, "rev-parse", f"HEAD:{path}", check=False)
         return result.stdout.decode().strip() if result.returncode == 0 else ""
 
-    def escalate(self, row, lane, condition, decision, evidence, recipient="session"):
+    def escalate(self, row, lane, condition, decision, evidence):
+        """One pending ESCALATION item, the main session's to read: it decides
+        itself whether to ask the owner (docs/specs/discard-words.md item 9)."""
         rows = [row] if row else []
         blob = self.spec_blob(row)
         with V.queue_lock(self.root):
@@ -411,7 +412,7 @@ class Controller:
                 occurrence += 1
             if item is None:
                 decision = decision + self.answer_hint(identity, evidence)
-                item = dict(id=identity, type="ESCALATION", recipient=recipient, status="pending",
+                item = dict(id=identity, type="ESCALATION", recipient="session", status="pending",
                             rows=rows, lane=lane, decision=shared(decision), evidence=shared(evidence),
                             created_at=datetime.now().astimezone().isoformat(),
                             origin_writer=True)  # never in the Supervisor's legacy set (item 6)
@@ -454,7 +455,7 @@ class Controller:
         command = f"cd {root} && python3 {shlex.quote(str(TOOLS / 'harness/farm/controller.py'))} answer --id {identity}"
         review = isinstance(evidence, dict) and evidence.get("kind") == REVIEW
         return (f"\n\nThis item belongs to the repository at {self.root}. Answer it with "
-                f"`{command} --text W`, or with the owner's own words `{command} --owner-words W`"
+                f"`{command} --text W`"
                 + (f", or ask the owner with `{command} --owner-question W`" if review else "") + ".")
 
     def lane_name(self, row, used):
@@ -686,19 +687,20 @@ class Controller:
             items = V.replacement_inputs(V.input_records(self.root), replacement)
             action = V.replacement_answer(items)
             if action == "drop":
-                V.drop(self.root, old["id"], items[-1]["answer"])
+                V.drop(self.root, old["id"], f"Replacement by {current['id']} ended unfinished; "
+                                             f"question {items[-1]['id']} answered: {items[-1]['answer']}")
                 dropped.add(old["id"])
                 continue
             if action == "restore" or any(i.get("status") == "pending" for i in items) or len(items) >= 2:
                 continue
             evidence = dict(replacement_pair=replacement["pair"], replacement_attempt=len(items) + 1,
                             replacing_row=current["id"], spec=current["spec"],
-                            dropped_reason=current["reason"], owner_words=replacement["words"])
+                            dropped_reason=current["reason"], replacement_reason=replacement["words"])
             if items:
                 evidence.update(first_item=items[0]["id"], first_answer=items[0].get("answer", ""))
             self.escalate(old["id"], "", ["replacement-ended", current["id"], len(items) + 1],
                           "Replacement ended unfinished. Answer drop to drop this row too, "
-                          "or 戻す to return it to normal.", evidence, recipient="owner")
+                          "or 戻す to return it to normal.", evidence)
 
     def run(self, skip=(), adopted=None):
         common = Path(V.git(self.root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.decode().strip())
@@ -772,13 +774,10 @@ class Controller:
             evidence["record"] = str(path)
         else:
             evidence["refusal"] = stdout
-        recipient, resume_kind = "session", None
+        resume_kind = None
         question = record.get("question", {}) if record else {}
         if record and code == 12:
             text = question.get("line", record.get("error", {}).get("message", "needs_decision"))
-            # Generated fallback keys are not an outside-owned request.
-            match = re.search(r"\[key=([^\]]+)\]", text)
-            recipient = "session" if match and match[1].startswith("outside-owned") else "owner"
             condition = ["question", question.get("question_key", ""), text]
             resume_kind = "blocked" if record.get("stop_state") == "blocked" else 12
         elif record and record.get("error", {}).get("code") == "reboot_recovery":
@@ -799,7 +798,7 @@ class Controller:
             # prepares the landing again (f-ah-20261107-203132).
             if not record and refusal.get("code") == "landing-preparation":
                 resume_kind = "landing"
-        item = self.escalate(state["row"], lane, condition, text, evidence, recipient)
+        item = self.escalate(state["row"], lane, condition, text, evidence)
         state.update(state="waiting", input=item["id"], resume_kind=resume_kind)
         self.save(lane, state)
 
@@ -825,8 +824,6 @@ class Controller:
         args = [sys.executable, TOOLS / "harness/workers/scripts/deliver.py", "--target",
                 worker["name"], "--created-file", ledger, "--attempt-id", question["attempt_id"],
                 "--resolve-key", question["question_key"], "--text", self.words(item)]
-        if item["recipient"] == "owner" or (self.directory / "answers" / f"{item['id']}.owner").exists():
-            args.append("--owner-answer")
         return self.call(args)
 
     def fetch_stopped(self, lane, detail):
@@ -935,7 +932,7 @@ class Controller:
                     "`controller.py answer --id ID --owner-question W`, which stops the lane before its next "
                     "round. The lane goes on meanwhile.")
         return self.escalate(state["row"], lane, [REVIEW, cycle], decision,
-                             dict(kind=REVIEW, cycle=cycle, round_dirs=directories), recipient="session")
+                             dict(kind=REVIEW, cycle=cycle, round_dirs=directories))
 
     def owner_stop(self, lane):
         """A pending owner escalation made from this lane's review, if any (Finished 5)."""
@@ -977,7 +974,7 @@ class Controller:
                         state["row"], lane, ["answer-refused", record["question"]["question_key"], item["answer"]],
                         f"deliver.py refused the answer to: {item['decision']}",
                         dict(exit_code=result.returncode, answered=item["id"], stdout=result.stdout,
-                             stderr=result.stderr), item["recipient"])
+                             stderr=result.stderr))
                     state.update(input=refused["id"], resume_kind=12)
                     self.save(lane, state)
                     return
@@ -1210,7 +1207,7 @@ class Controller:
             raise ValueError(f"landing {identity} belongs to another session ({item['session']})")
         return item
 
-    def answer(self, identity, words, owner=False, owner_question=None):
+    def answer(self, identity, words, owner_question=None):
         item = self.answer_item(identity)
         if may_start(self.root):
             try:
@@ -1235,9 +1232,6 @@ class Controller:
         # lane can still see the old question record.
         current = bool(state) and state["state"] == "waiting" and state.get("input") == identity
         evidence = item.get("evidence", {})
-        if "replacement_pair" in evidence and not owner:
-            # The pass acts on this answer itself (row-replacement Finished 7).
-            raise ValueError("a replacement question takes only --owner-words")
         question = (evidence.get("exit_code") == 12
                     or current and state.get("resume_kind") == 12)
         question_wait = False
@@ -1246,21 +1240,12 @@ class Controller:
             record = history[-1] if history else {}
             question_wait = (record.get("exit_code") == 12 and record.get("stop_state") == "needs_decision"
                              and bool(record.get("question")))
-        # The owner's own words answer any question, marked as the owner's;
-        # only the session's own text is held to a quotation.
-        if item["recipient"] == "session" and question and not owner:
-            entry = next((r for r in self.registry() if r["lane"] == lane), None)
-            if entry is None:
-                raise ValueError("the question's lane is not registered; cannot check its quotation base")
-            H.bounded_answer(words, {"cwd": str(Path(entry["worktree"]).expanduser()),
-                                     "quotation_base": entry["base_commit"]})
-        # Delivered verbatim later: deliver.py accepts only exact quotations or owner words.
+        # The main session's text, delivered to the worker as written,
+        # whether or not it asked the owner first (docs/specs/discard-words.md item 9).
         V.atomic_write(self.directory / "answers" / f"{identity}.txt", words)
-        if owner:
-            V.atomic_write(self.directory / "answers" / f"{identity}.owner", "")
         V.resolve_input(self.root, identity, shared(words))
         if kind in (REVIEW, REVIEW_OWNER) and lane:
-            self.review_answered(item, words, owner, owner_question is not None)
+            self.review_answered(item, words, owner_question is not None)
         if question_wait and state.get("resume_kind") is None:
             # Recover lanes parked by the older error-envelope path, too.
             state["resume_kind"] = 12
@@ -1273,7 +1258,7 @@ class Controller:
             self.save(lane, state)
         detach(self.root)
 
-    def review_answered(self, item, words, owner, ask_owner):
+    def review_answered(self, item, words, ask_owner):
         """Keep a review answer in the lane's record, or hold the lane for the owner (Finished 4, 5)."""
         lane, evidence = item["lane"], item["evidence"]
         when = datetime.now().astimezone().isoformat()
@@ -1285,14 +1270,14 @@ class Controller:
             question = self.escalate(item["rows"][0] if item.get("rows") else "", lane,
                                      [REVIEW_OWNER, cycle, item["id"]], words,
                                      dict(kind=REVIEW_OWNER, cycle=cycle, review=item["id"],
-                                          round_dirs=evidence.get("round_dirs", [])), recipient="owner")
+                                          round_dirs=evidence.get("round_dirs", [])))
             self.record_judgment(lane, dict(item=item["id"], cycle=cycle, question=words,
                                             owner_item=question["id"], recorded_at=when), "owner_questions")
             return
         if any(e.get("item") == item["id"] for e in read_review_record(
                 review_record_path(self.root, lane), lane).get("judgments", [])):
             return
-        self.record_judgment(lane, dict(item=item["id"], cycle=cycle, by="owner" if owner else "session", judgment=words, recorded_at=when))
+        self.record_judgment(lane, dict(item=item["id"], cycle=cycle, judgment=words, recorded_at=when))
 
     def wait(self):
         # Each wait is a backup attempt in the same delivery ledger as hooks.
@@ -1337,8 +1322,7 @@ def main(argv=None):
     answer = sub.add_parser("answer")
     answer.add_argument("--id", required=True)
     words = answer.add_mutually_exclusive_group(required=True)
-    words.add_argument("--text")
-    words.add_argument("--owner-words", help="the owner's own words, verbatim; sent marked as the owner's")
+    words.add_argument("--text", help="the answer, delivered to the worker as written")
     words.add_argument("--owner-question", help="a lane review's question for the owner; holds the lane until answered")
     args = parser.parse_args(argv)
     if args.command == "drive" and not LANE.fullmatch(args.lane):
@@ -1366,8 +1350,7 @@ def main(argv=None):
             if args.owner_question is not None:
                 controller.answer(args.id, None, owner_question=args.owner_question)
             else:
-                controller.answer(args.id, args.owner_words if args.text is None else args.text,
-                                  owner=args.text is None)
+                controller.answer(args.id, args.text)
         elif args.command == "drive":
             controller.drive(args.lane)
         elif args.command == "run":

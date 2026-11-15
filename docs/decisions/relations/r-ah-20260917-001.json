@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260917-001",
+  "subject": "d-ah-20260916-006",
+  "type": "supersedes",
+  "object": "d-ah-20260916-005",
+  "provenance": "date=2026-09-17; actor=Claude (main loop); basis=006 restates the whole of 005's contract trim and removes its 200-character `why` cap, so 006 is the record in force; kind=llm"
+}

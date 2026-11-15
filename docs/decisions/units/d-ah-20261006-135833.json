@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261006-135833",
+  "question": "Observation (a) of Phase 0's sealed check runs `check_plan.py` over this plan, and the main session writes the plan's log while a lane is open (P-e), so a lane's acceptance receipts can be taken against an older plan than the one the merge is read against; the practised answer, re-running the sealed check and the phase's tests by hand on the merge result before the lane closes, was not a written rule. Does the rule go into section 3's writing route (A), is the plan frozen while a lane is open (B), or something else (C)?",
+  "choice": "A, the owner's word 「A」 (2026-10-06, said#25): section 3's writing route now says that before a lane is closed the main session re-runs the sealed check and the phase's tests by hand on the merge result on main, and that a red there is a round's finding, not a closed lane. Nothing in the practice changes: every round since the first ran both commands on main after `integrate.sh` and before `close_lane.py`, and the log paragraphs say so.",
+  "rejected": [
+    "B, freezing the plan while a lane is open - the plan's log is where a generation is named before dispatch and where every round's dispositions are written; freezing it would hold the loop's record behind the worker's clock, and the hazard is fully met by the re-run at the merge.",
+    "Making integrate.sh re-run the acceptances on the merge result itself - the farm's scripts are not grill-run's to change; the written rule binds the main session, which is the actor that can be bound here."
+  ],
+  "unknown-then": "Whether a re-run at the merge ever turns red where the lane's receipts were green (none has in twelve rounds), and what the round then does with the lane (left open, re-dispatched, or closed with the red recorded).",
+  "retrigger": "When a re-run on the merge result is red. When integrate.sh gains a re-run of its own. When the owner rules P-l.",
+  "confirmation": "`grep -c 'P-k, ruled by the owner' _dev/plan/grill-run/plan.md` is 1 and `python3 scripts/check_plan.py _dev/plan/grill-run/plan.md` returns 0",
+  "provenance": "date=2026-10-06; actor=owner (「A」, said#25) with Claude Fable 5.1 as the main session running the grill-run mock, who wrote the sentence; model=claude-fable-5-1; basis=_dev/plan/grill-run/plan.md section 3 Writing route; d-ah-20261005-121018 and the P-e passage; the round logs of rounds 1 to 12; kind=owner-ruling"
+}

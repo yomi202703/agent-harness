@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261002-112952",
+  "question": "The term lift caps its output at three times the number of base queries, and the same cap also stopped the loop that confirms candidates. Should the cap keep bounding confirmation, or bound only the queries that are actually fired?",
+  "choice": "Only the queries. The check before each judgement goes, so every candidate is judged and every yes is confirmed, while the appended-query list is still capped at three times the base length. The two were conflated by a break at the top of the loop, and with a single base query the cap is three and each confirmed term appends one entry, so at most two terms could ever be lifted however many the corpus named, and the candidates after the second were never judged at all. Confirming costs one judgement and no page read, and the search-box string is chosen out of the confirmed list, so stopping confirmation early bought no budget and narrowed that choice to whatever the extractors happened to yield first.",
+  "rejected": [
+    "Leave the cap bounding both - measured on r-20261002-attack-guards-4 that is one lifted term out of 162 candidates, with the same search string reproduced on three runs over corpora of 100 and 96 documents.",
+    "Raise the cap so more queries fire as well - each extra query multiplies the page reads a wave performs, measured at 23 browser reads for one query against 175 judgements, so the cost is in the route the fix is not aimed at.",
+    "Do both, decoupling confirmation and raising the cap - maximises recall but moves two levers at once, so the next run cannot say which one moved it.",
+    "Cap the confirmations at a larger number instead of removing the check - puts back an arbitrary bound on something that costs no page read, and the choice downstream already cuts its options to three."
+  ],
+  "unknown-then": "How many of the 136 candidates the judgement confirms in a live lift, and whether a long confirmed list makes the downstream choice better or merely longer. The downstream call builds at most three option strings out of the confirmed list, taking the first three terms and the first two, so a list of forty may be read only through its first three entries. That ordering was never examined.",
+  "retrigger": "The first time a lift confirms many terms and the chosen search string still comes from the first two, or when the number of base queries changes so the cap is no longer three.",
+  "confirmation": "`python3 -m pytest ~/harness/lane-exsource-jev-1/skills/exsource/scripts/tests/test_jevterms.py -k cap_bounds_the_queries -q`",
+  "provenance": "date=2026-10-02; actor=owner; model=claude-opus-5[1m]; basis=r-20261002-attack-guards-4 api-calls.jsonl and lift.json, jevterms.py lift, jevterms-fixtures cap case; kind=owner"
+}

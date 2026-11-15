@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261001-221932",
+  "question": "Three rules in `harness/global/reference/governance-todo.md` bind whoever reads the queue, but the pointer that leads there named only writing to the queue and judging membership. Do those rules move into the index, as the authoring gate did?",
+  "choice": "No. The pointer's reading condition is widened to name reading the queue to choose the next item, in the index pointer and in the role file's own first line, and the three rules stay where they are. The gate moved because its reading condition was the gate's own question, so no wording could reach a reader who had not already asked it; these three have an ordinary external trigger — a session about to choose its next item — and naming that trigger costs eight words against the always-loaded layer growing by three bullets that most sessions never need to hold.",
+  "rejected": [
+    "Moving the three reader rules into the index's role table — the table row already says when the queue is read, and the rules themselves are only needed by a session that is reading it, which the widened pointer now catches. The layer exists to hold what no command can reproduce and every session needs; priority order is the second but not the first.",
+    "Leaving the pointer as it was and relying on the role table's \"before choosing what to work on\" — that phrase tells a session when to read the queue, not when to read the rules for reading it, and the pointer is the only line that sends anyone to the file.",
+    "Making `scripts/check_doc_pointers.py` compare each pointer's trigger against the role table's \"when it is read\" column — the two columns answer different questions (when the governed file is read, versus when its rules are read) and no string relation between them holds, so the check would either pass everything or forbid correct pointers."
+  ],
+  "unknown-then": "Whether any other role file has rules whose audience the pointer's trigger excludes. This was found by reading two files after the owner's question, not by a check, and nothing enumerates the audience of a rule.",
+  "retrigger": "When a rule is added to a role file whose pointer does not name the job that rule binds, or when a reader rule and a writer rule end up in one role file again.",
+  "confirmation": "`grep -q 'before reading a repository.s TODO queue to choose the next item' harness/global/CLAUDE.md` finds the widened trigger, and `python3 scripts/check.py` exits 0.",
+  "provenance": "date=2026-10-01; actor=ivymee; model=claude-opus-5[1m]; basis=found by reading `harness/global/CLAUDE.md` line 50 against `harness/global/reference/governance-todo.md` lines 9 to 11 after the owner asked whether the always-loaded layer's own rules belong in the always-loaded file; measured on 2026-10-01 that n=3 of the role file's rules bind the reader and n=0 of the pointer's two named triggers covers reading; kind=mixed"
+}

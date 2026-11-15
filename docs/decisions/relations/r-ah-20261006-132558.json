@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20261006-132558",
+  "subject": "d-ah-20261006-132559",
+  "type": "supersedes",
+  "object": "d-ah-20261006-131414",
+  "provenance": "date=2026-10-06; actor=Claude Opus 5.5 as orchestrator; kind=supersession; note=hook helper exceptions are now guarded per command; the retrigger named in d-ah-20261006-131414 fired"
+}

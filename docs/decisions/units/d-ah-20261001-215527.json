@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261001-215527",
+  "question": "A TODO row's `done` is read for its exit status. The validator forbade six shell tokens. Which shell forms must it forbid for that status to mean what the row says?",
+  "choice": "Every form that reports a status other than the check's own, or that lets the check touch what it was not handed: the three chains, both substitutions, a newline, and now also a pipeline, a background job and either redirect. Measured 2026-10-01, `test -f definitely-absent-file | cat` passed the validator and `scripts/run_todo_done.py` reported the row satisfied, because a pipeline returns only its last command's status — the exact failure this repository's own plan skill documents as a Validation-line defect, with the validator not checking for it. `grep -q X README.md > /tmp/x` likewise passed and wrote outside the tree during a read-only check. Each forbidden token now carries its reason in the violation. A glob stays allowed and is the only shell feature kept: of n=25 live rows on 2026-10-01, 7 depend on one and none used any forbidden form, so nothing on the queue had to change.",
+  "rejected": [
+    "Running `done` without a shell at all, splitting it with `shlex` — the 7 live rows that depend on a glob would stop matching, and expanding globs by hand changes the no-match behaviour the rows were written against.",
+    "Leaving the denylist and fixing `scripts/run_todo_done.py` to detect a masked status — the status is already gone by the time the runner sees it; only refusing the form reaches the cause.",
+    "Reporting the hole and leaving both as they were — the row that reads satisfied while failing is the one outcome the queue gate exists to prevent."
+  ],
+  "unknown-then": "What the rule costs in expressiveness. One cost is now known and accepted: because the check is a plain substring over the whole value, a needle containing a literal `pipe` character cannot be written at all, not even inside quotes. No live row wanted one.",
+  "retrigger": "When a row needs a shell feature this forbids, or when `scripts/run_todo_done.py` is given a second way to decide a row.",
+  "confirmation": "`python3 scripts/check_todo.py docs/TODO.jsonl` prints a TODO-OK line, and `python3 -m unittest tests.test_check_todo` covers each forbidden form with its reason.",
+  "provenance": "date=2026-10-01; actor=ivymee; model=claude-opus-5[1m]; basis=raised by the citation seat of a five-seat readonly panel over the HEAD snapshot 2573ce5c and reproduced here over n=5 probe forms and n=25 live rows on 2026-10-01; kind=mechanism"
+}

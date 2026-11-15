@@ -3,7 +3,7 @@
 Source: `msitarzewski/agency-agents`, read at `c89557f` (2026-08-01). A catalogue
 of 270 role prompts plus the machinery that renders them into 16 CLI tools. The
 prompts were not taken; three pieces of the surrounding machinery were. The
-evaluation and what was rejected is `docs/decisions/units/d-ah-20260802-001.md`.
+evaluation and what was rejected is `docs/decisions/units/d-ah-20260802-001.json`.
 
 Read this when adding a render surface, when a roster grows large enough to cost
 catalogue context, or when checking whether two skills have converged.

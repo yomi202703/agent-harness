@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261019-012754",
+  "question": "When a worker's needs_decision (exit 12) asks to touch a file outside Owned paths (kind A) or asks for temporary writes or more time (kind C), who answers it, and is any role needed besides the controller script and the main session?",
+  "choice": "The controller script stops and escalates on both. Kind A is a mistake that should not occur once Owned paths are produced mechanically (d-ah-20261019-012614); its stop is kept as a mechanism for now and is answered by escalation. Kind C goes to the owner. No separate orchestrating role exists: the controller is the script, and whoever handles its escalations is the main session.",
+  "rejected": [
+    "a delegated decision worker answers kind A or C - the owner judged kind C liable to fall into a strange loop, and kind A should not occur at all",
+    "a separate orchestrating role between the script and the main session - the owner said the main session is enough"
+  ],
+  "unknown-then": "How often kind A still occurs once Owned paths are derived mechanically; how the escalation reaches the owner (the Human Input Queue batch view does not exist yet).",
+  "retrigger": "Kind A questions keep arriving after mechanical Owned paths land; kind C questions become frequent enough to burden the owner.",
+  "confirmation": "UNKNOWN - the controller script that would route exit 12 does not exist yet, so no command can show the routing is in force.",
+  "provenance": "date=2026-10-19; actor=owner; model=claude-opus-5-5; basis=needs_decision survey 2026-10-19 kinds A-E; kind=controller-routing; note=owner words 「A のとき　回し役？が必要なんだっけ？mainじゃ不十分なの？本来起こり得ないミスだから、今は仕組みとして残しているけど本来はないべき,なのでエスカレーションで問題ない. Cあげる. 回し役は=mainで十分だ.　回し役？それはスクリプトのことでは」"
+}

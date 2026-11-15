@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261005-132029",
+  "question": "Phase 0 Targets (b) of `_dev/plan/grill-run/plan.md` read \"When the record carries `commit` and brief digests, it also checks that every dispatch directory's briefs file matches a recorded digest\", while the audit round 1 repair A1 (d-ah-20261005-124535) made a non-null `commit` alone demand a digest entry for every dispatch directory, refusing a missing one. The g2 refuter showed the round-1 unit over-read the text. Does the text follow the code, or the code the text?",
+  "choice": "The text follows the admitted code. Ruled by the owner (「OK」, 2026-10-05) on the main session's recommendation: Targets (b) now says that when the record carries `commit`, every dispatch directory must have a recorded brief digest and its briefs file must match it, a missing or differing one being refused. A1 stays as admitted at bd8a6e16; no code changes.",
+  "rejected": [
+    "Revert A1 so that a commit-bearing record with no digests passes - a record that names the reviewed commit but offers no digest for a dispatch directory lets the writer choose what the reader checks; the reader then checks nothing the writer did not offer.",
+    "Leave the text as it was - the plan is the oracle's source; a sentence the admitted code contradicts would be re-raised by every generation."
+  ],
+  "unknown-then": "Whether Phase 3's `generation.py`, writing records by script, always writes a digest per dispatch directory, so the refusal never fires on a script-written record.",
+  "retrigger": "When Phase 3 writes its first record. When a generation's record is written by hand again.",
+  "confirmation": "`grep -n \"every dispatch directory must have a\" _dev/plan/grill-run/plan.md` finds the amended Targets (b); `python3 _dev/plan/grill-run/checks/phase0.py` is green (case A1).",
+  "provenance": "date=2026-10-05; actor=the owner ruling 「OK」 on the main session's (Claude Fable 5.1) recommendation; model=claude-fable-5-1; basis=_dev/plan/grill-run/plan.md section 4 Phase 0 Targets (b); d-ah-20261005-124535; grill-run ledger row q100 and said #14 under the state directory; kind=plan-text-ruling"
+}

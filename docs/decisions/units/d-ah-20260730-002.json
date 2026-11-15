@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20260730-002",
+  "question": "Should the per-unit decision record form stay confined to the repo that piloted it, or become available to any repository in the fleet?",
+  "choice": "Open it fleet-wide as an option rather than a mandate. The freeze pointer is the sole switch: a repo is on the unit form once it carries one and on the plain prose ledger while it does not, and adoption is recorded as that repo's first unit. No repo changes form until it places a pointer, and no existing prose ledger is migrated by this change.",
+  "rejected": [
+    "Keep the form confined to one repo ── the gate d-ah-20260726-001 set was survival of contact with a single repo, and that has now happened; leaving the gate shut after its criterion is met makes the criterion unfalsifiable rather than cautious.",
+    "Convert every repository at once ── the repos still on prose ledgers would take on migration debt in one stroke, and the adopt path already rules migration a separate job from adoption.",
+    "Make adoption implicit, so any repo holding a units directory counts ── an implicit switch cannot be read reliably and lets a half-finished adoption look complete; the pointer has to be a deliberate act to be trustworthy."
+  ],
+  "unknown-then": "Whether a second repo's adoption exposes fields that only ever made sense for the pilot repo; whether writers outside the pilot fill `unknown-then` honestly rather than leaving it hollow; whether the closed relation-type list covers a scope change like this one, which is neither a clean replacement of the prior decision nor merely enabled by it, and which was recorded as `enabled-by` for want of a better member.",
+  "retrigger": "When a second repository places a freeze pointer; when a repo asks to migrate its frozen prose entries; when the relation-type list is revisited; when a compliance validator for the unit form is designed.",
+  "provenance": "date=2026-07-30; actor=Claude (LLM) during a rika-chan run, with the owner approving both the change and its non-forcing shape; basis=the retrigger clause of d-ah-20260726-001 (\"when another repository considers adopting the same form\"), and the observed state of docs/decisions (29 units and 6 relations written across 2026-07-26 to 2026-07-29, on each of four consecutive days); kind=mixed"
+}

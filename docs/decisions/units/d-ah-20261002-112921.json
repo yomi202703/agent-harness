@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261002-112921",
+  "question": "Run 4 of the proving sequence reached the adopt boundary with zero A and B documents, so adopt is a no-op and a freeze would record a run that adopted nothing. Should that run be adopted and frozen as the receipt for the four worker fixes, or held open while the next defect is fixed?",
+  "choice": "Hold it open and fix first, then measure with a new run. Run 4 stays unfrozen as the before-measurement for the pointer and lift fixes, and the next run takes a new target suffix because the run id is derived from the date and the target. Freezing would spend the only receipt the run can give on a zero, and the two defects the run exposed were both still unfixed when it reached the boundary.",
+  "rejected": [
+    "Adopt and freeze now, recording that the four fixes landed and retrieval still yields nothing adoptable - the record would be true but it closes the run before the two defects it exposed were fixed, so nothing in the shelf would ever show the difference the fixes make.",
+    "Run wave 02 of the same run after fixing - puts pre-fix wave 01 and post-fix wave 02 records inside one run id, so the run can no longer say which code produced which wave.",
+    "Fix only one of the two defects before re-running - cheaper per run but leaves the second defect to explain any remaining zero, which is the position three previous runs were already in.",
+    "Freeze run 4 and also run a fifth - keeps the receipt and the measurement but spends a shelf commit on a run whose adopt adds no row."
+  ],
+  "unknown-then": "Whether the two fixes move recall at all. Both were measured against captured pages and fixtures, not against a live wave: the lift's candidate count fell from 162 to 136 and its confirmations are no longer capped at two, and the pointer now names a landing, but no wave has been fired with either in place. Wave 0 is a scouting wave and is never adopted, so a run's adoptable yield comes only from wave 1 and later, and run 4's was zero.",
+  "retrigger": "The next time a proving run reaches the adopt boundary with zero A and B documents, or the first time a run is frozen whose adopt added no row.",
+  "confirmation": "`test ! -f ~/Projects/exsource-shelf/runs/r-20261002-attack-guards-4/freeze.json`",
+  "provenance": "date=2026-10-02; actor=owner; model=claude-opus-5[1m]; basis=r-20261002-attack-guards-4 waves/01/richness.json and new.json, run.py cmd_adopt grade filter, exsource SKILL.md G13; kind=owner"
+}

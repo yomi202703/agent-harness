@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260802-001",
+  "subject": "d-ah-20260802-004",
+  "type": "supersedes",
+  "object": "d-ah-20260730-030",
+  "provenance": "date=2026-08-02; actor=Claude (LLM) under owner direction, session 29dabe3a; model=claude-opus-5[1m]; basis=the edge is coarser than the change, as it was for r-ah-20260731-001. 004 replaces exactly one entry of 030's `rejected` field, the one refusing a generation layer, and leaves everything else 030 decided standing and in force: the `AGENTS.md` body with `CLAUDE.md` a symlink to it across nine repositories, the symlink-not-copy shape of `recall`'s `corpus/ledger`, the role-based governance detection in `ledger_scan.py`, and the refusal to build any cross-repo aggregation point. Partial rather than whole, and narrower still than a reversal of that one entry: 030's stated mechanism, that a derivative goes stale against its source with no signal at read time, is not contradicted. 004 accepts it and answers it by placement, keeping the derivative out of the history entirely; kind=judged"
+}

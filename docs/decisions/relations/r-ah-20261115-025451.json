@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261115-025451",
+  "subject": "d-ah-20261115-025441",
+  "type": "supersedes",
+  "object": "d-ah-20261020-133142",
+  "description": "Replaces the part of d-ah-20261020-133142 that accepts owner words only from the session transcript: the owner's command arguments reach the tools as the session passes them; that only the owner starts an investigation, and that admit refuses a new non-held Spec without a completed investigation, still stand.",
+  "extent": "partial",
+  "provenance": "date=2026-11-15; actor=owner (adopted docs/specs/discard-words.md), recorded by the lane worker; kind=supersession"
+}

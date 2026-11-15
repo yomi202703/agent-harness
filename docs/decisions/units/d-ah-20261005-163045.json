@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261005-163045",
+  "question": "When spawn admits a run directory, what should it do with a file that carries the ledger marker strings in its head but is not named as a ledger and does not read or parse as one?",
+  "choice": "such a file is only a discovery hint and is skipped, whether it fails to read, is not UTF-8, is not JSON or parses to something without the ledger shape (an object carrying run_id and a created list); a marker-discovered file that does have the ledger shape still claims the directory. A selected ledger and any file under an authoritative ledger name stay strict, a wrong shape included, and every admission refusal names the offending path.",
+  "rejected": [
+    "refusing on any marker-carrying file that fails to parse - observed live on 2026-10-05: an orchestrator brief quoting both marker strings in the run directory refused a writer spawn with a message that named no file",
+    "dropping marker discovery and admitting only authoritative names - a legacy ledger with an arbitrary name would then not claim its directory, and two run identities could share it again"
+  ],
+  "unknown-then": "whether operators park non-ledger files under authoritative ledger names; the review noted that such a file is now refused where it was not before, and no run directory was surveyed for one",
+  "retrigger": "spawn refuses a run directory over a file under a ledger name that holds something else, or a brief that embeds a whole ledger object claims a directory it should not",
+  "confirmation": "`grep -n \"Markers in briefs/reports are only a discovery hint\" skills/herdr-ops/scripts/_run_state.py`",
+  "provenance": "date=2026-10-05; actor=orchestrator (brief, live repro), writer w-wa3 (choice), reviewer r-wa3b verdict ok; model=claude-opus-5-5; basis=retrigger of d-ah-20261005-160837, lane herdr-waitany-3 commit f301831d merged as 550aa45e; kind=design"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261007-190713",
+  "question": "How should the source boundary gate cover every file in its staged policy catalog?",
+  "choice": "Keep the boundary file catalog in scripts/check_skill_policy.py and implement concrete route or ownership checks for every listed source. Add a negative fixture for each file; check_skill_lifecycle imports that catalog and runs the checks for policy-only staged changes.",
+  "rejected": [
+    "Limit repairs to current cwd or list unchecked files - the owner approved expanding both repeated findings to their full affected scope."
+  ],
+  "unknown-then": "These bounded source contracts detect named violations and do not prove absence of arbitrary semantic duplication.",
+  "retrigger": "A new project can execute with divergent managed skill state, or a listed policy source can bypass its declared route contract.",
+  "confirmation": "`python3 -m unittest tests.test_claude_skill_guard tests.test_skill_policy_boundary tests.test_skill_lifecycle` verifies first-use enforcement and negative boundary fixtures.",
+  "provenance": "date=2026-10-07; actor=owner; model=GPT-6; basis=owner answer 2件とも対象を広げて修正を続行 to ChatGPT round 7 repeat escalation; kind=scope; n=2 escalated items"
+}

@@ -261,9 +261,9 @@ def main() -> int:
     print(
         f"spec-guard: blocked ── this writes {hit}, a Spec in the main checkout. A Spec there "
         "is written only by its scripts and agents: the investigate agent `scripts/investigate.py start` "
-        "launches (the owner's /investigate NAME) and `scripts/todo_v3.py admit` (the owner's /adopt). To keep the owner's "
-        "idea without a Spec, record an idea row: `python3 scripts/todo_v3.py idea --transcript "
-        f"PATH [--owner-words WORDS]`. {OWNER}",
+        "launches (the owner's /investigate NAME) and `scripts/todo_v3.py admit` (the owner's /adopt). To keep the "
+        "topic without a Spec, record an idea row holding your summary of it: `python3 scripts/todo_v3.py idea "
+        f"--summary TEXT`. {OWNER}",
         file=sys.stderr,
     )
     return 2

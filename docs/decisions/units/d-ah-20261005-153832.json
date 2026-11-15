@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261005-153832",
+  "question": "How should rika-chan's 3a ripple and 3b supersession generators keep false positives from costing the ports a read each?",
+  "choice": "Apply the B2 classification to 3a and 3b. Document roles come from the path alone (governing AGENTS.md/CLAUDE.md, history under `_dev/`, decisions/archive/failures/plans, changelogs and date-named files, current otherwise; a line under a history heading is history). 3a admits an anchor (an interface token the scope removed or a definition whose signature changed) only where an untouched current doc names it as code, plus one contract candidate per governing doc over changed code; `rika.py` no longer calls `drift_scan.sh`. 3b admits one candidate per identity, counts only hits that use the name (in code a call, import or module attribute outside comments, strings and files binding the same name; in prose a backticked name or a call), and screens renames that keep the basename, basenames another file still carries, and definitions re-added elsewhere. Both search one in-memory index of tracked text.",
+  "rejected": [
+    "Keep `drift_scan.sh` lists and let the port dismiss - 70 subjects on 60 commits of agent-harness reduced to 1 review once roles and code-shape were applied",
+    "A `git grep` per name - 221 s on a 150-commit range against 17 s for the index",
+    "A per-repository config for lane contract records now - only agent-harness keeps them, so one repository does not show a recurring shape"
+  ],
+  "unknown-then": "Whether identifiers that are English words (`make`, `capture`) and repository-specific live records like `contracts/*.toml` stay the dominant residue in other repositories.",
+  "retrigger": "When another repository shows `contracts/`-style closed records counted as current docs, or when a port finds a real residue the screening put in shadow.",
+  "confirmation": "`python3 -m unittest discover -s skills/rika-chan/scripts/tests -q`",
+  "provenance": "date=2026-10-05; actor=owner; model=claude-opus-5-5; basis=owner 「go」 on 3a/3b; measured xlsx-jsf 3a 1 review, 3b 2 review (both true), agent-harness 3a 70->1, 3b 456->16; lane rika-b2-2 merged at fd3da756; kind=design"
+}

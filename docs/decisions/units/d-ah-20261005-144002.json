@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261005-144002",
+  "question": "Done criterion 1 of `_dev/plan/grill-run/plan.md` said Phase 0's check is red on g10 and g17 and green on g30 of the wAZ run \"before any grill-run code is written\". The script that makes those three observations, `scripts/check_generation.py`, is Phase 0's code, so the green on g30 cannot be observed before it exists. What Phase 0 did instead, under section 3: the sealed check carrying the three observations was written by the main session, seen red on the unfixed tree (receipt `phase0/red.json` under the state directory), and green after the lane was integrated. Generations g1 to g4 raised the gap each time (P-b). Which does the criterion say?",
+  "choice": "The practised order (owner's word 「B」, 2026-10-05, said#16). Done criterion 1 now reads: Phase 0's sealed check carries three observations of the wAZ run, red on g10, red on g17 and green on g30; the check is written and seen red before Phase 0's code is written, and is green once the phase's lane is integrated. The red-first discipline the criterion meant is kept and stated; the impossible clause is gone.",
+  "rejected": [
+    "Keep the sentence as written - a done criterion that cannot be satisfied literally is either ignored or satisfied by a reading nobody wrote down; four generations read it literally and flagged it.",
+    "Drop the three wAZ observations and keep only \"seen red first\" - the observations are what pin the check to a real run and let the digest pins detect fixture drift; they are the content, red-first is the order."
+  ],
+  "unknown-then": "Whether later phases' Validation lines carry the same shape (a sealed check seen red before the phase's code), which section 3 already says and the criterion now matches. Whether the wAZ fixtures stay reachable from the state directory for as long as the criterion is read.",
+  "retrigger": "When a phase's sealed check is first run green without a red receipt before it. When the wAZ run directory moves or its digests change.",
+  "confirmation": "`grep -q 'P-b, ruled by' _dev/plan/grill-run/plan.md`",
+  "provenance": "date=2026-10-05; actor=Claude Fable 5.1 as the main session running the grill-run mock, recording the owner's ruling; model=claude-fable-5-1; basis=owner's word 「B」 (said#16) to the P-b question asked in plain Japanese with the recommendation B; ledger rows q131 and q197; plan.md section 7 done criterion 1 and the Phase 0 execution note; kind=owner-ruling"
+}

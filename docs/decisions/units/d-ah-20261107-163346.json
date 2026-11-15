@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261107-163346",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/spec-bare-check.md as the implementation authority; SHA-256 8fb43edd37ed423745a1ad57a4e6213f58db6aa7a87994a24a6547ff234607c3.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-11-07; actor=owner; model=UNKNOWN; basis=/adopt spec-bare-check; note=A round whose investigator asks nothing ends with a bare check of its Spec, and no Spec carries a formal model; kind=spec"
+}

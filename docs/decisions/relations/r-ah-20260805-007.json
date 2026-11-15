@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260805-007",
+  "subject": "d-ah-20260805-015",
+  "type": "constrained-by",
+  "object": "d-ah-20260805-013",
+  "provenance": "date=2026-08-05; actor=main loop (Claude); basis=d-ah-20260805-013 forbids recording a gate as enforcement unless the confirmation cites a refusal produced by the installed runtime configuration through the ordinary tool path; stage 5 ships a simulator invoked by hand and nothing installed, so d-ah-20260805-015 states plainly that it ships no runtime gate and cites a deliberate model violation and the replay's response instead of claiming enforcement; kind=standard-applied"
+}

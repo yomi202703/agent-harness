@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261005-185633",
+  "question": "With rika's steps now scripts (N1 deletion, N2 rewrites) and no model in the loop, where does what is left of rika-chan live, and what happens to the blind-sweep tools nothing calls any more?",
+  "choice": "The skill is retired. rika.py, candidates.py and rewrite.py live in `scripts/rika/` with their tests in `tests/test_rika*.py`; the skill-shape gate (shape_gate.py, detector_rules.py, detectors.md, detect.sh) lives in `scripts/skill_shape/`, and shape_guard.py, hooks.toml and the leak-check hooks point there. SKILL.md, the per-pass reference docs, drift_scan.sh, deadcode-setup.sh and the registry entry are deleted, and so are blind_sweep.py, lane_prompt.py, class_closure.py, observation_dag.py, their tests and the researcher agent (owner 「a」). The runtime links for the skill and the researcher agent are removed. The skill's untracked `_dev/` stays where it is, ignored, for the owner to keep or drop.",
+  "rejected": [
+    "keep a thin SKILL.md that calls rika.py - a skill exists to put instructions in front of a model, and the owner ruled the model out of maintenance (「今,llmを使う構成であること自体が間違いだ」)",
+    "keep the blind-sweep tools for a later use - nothing imports them since N1, and unfixable findings are not reported (「自動で直せないものは気づいたやつが直すべきだな」)",
+    "move the untracked `_dev/` into `_dev/archive/` - it was never tracked; committing it now would publish drafts no one reviewed"
+  ],
+  "unknown-then": "Whether anything outside this repository (another repo's docs, a habit of typing /rika-chan) still expects the skill; `evidence_state.py` still names class_closure in a docstring and a comment, outside this lane's contract.",
+  "retrigger": "When a session asks for /rika-chan, or when a maintenance step turns out to need judgement no script can make.",
+  "confirmation": "`test ! -f skills/rika-chan/SKILL.md && python3 -m unittest tests.test_rika tests.test_rika_candidates tests.test_rika_rewrite tests.test_shape_gate -q`",
+  "provenance": "date=2026-10-05; actor=owner; model=claude-opus-5-5; basis=Phase N design d-ah-20261005-162142, owner 「a」 on deleting the blind-sweep tools; lane rika-n3 reopened as rika-n3b after a merge of main put every main commit outside its scope, merged at 177738d3 with 1328 tests passing; kind=design"
+}

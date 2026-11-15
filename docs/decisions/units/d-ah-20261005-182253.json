@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261005-182253",
+  "question": "Which lines should agentlog-review credit a Read with having put in context, when the call names no limit or the tool returns less than was asked for?",
+  "choice": "the lines the result actually carried, taken from the numbered line prefixes in the returned text or an explicit truncation notice; the requested bounds are kept beside them and are used only as a marked fallback when the result has no line numbers or is an error; only derived numbers are stored, never result bodies",
+  "rejected": [
+    "crediting the requested range, as v1.1 did - a Read with no limit counted as the whole file, so paging on through a truncated output was reported as rereading; on the owner's live run every one of the top ten rereads had that shape",
+    "storing result bodies to recompute coverage later - the database would then hold log content"
+  ],
+  "unknown-then": "how many fallback rereads are paging rather than rereading; on the snapshot frozen 2026-10-05 rereads fell from 333 to 274 (n=274 after), and the reviewer counted 83 of those still crediting an unbounded requested range because the output carried no line numbers",
+  "retrigger": "the top reread list again shows continuation reads after an output without line numbers, or Claude Code changes how Read numbers its lines",
+  "confirmation": "`grep -n \"requested_no_line_numbers\" skills/agentlog-review/scripts/parser.py`",
+  "provenance": "date=2026-10-05; actor=owner (second live run, go), orchestrator (live db spot-check, brief), writer w-alr4 (choice), reviewer r-alr4 verdict ok; model=claude-opus-5-5; basis=owner-run live review of agentlog-review v1.1 and the snapshot frozen 2026-10-05, lane agentlog-review-4 commit c12da4a4 merged; kind=design"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261020-130217",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/investigate-tool.md as the implementation authority; SHA-256 95d88712182a5334594ed4a5f514e6d747f193f4d49712e0877158daf31fb6fa.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-10-20; actor=owner; model=UNKNOWN; basis=1裏で問題なさそうだ. 2会社？ 3seats使わない 4毎回必須 5作る / A; note=Pre-Spec investigations need a tool that limits the brief to owner words and checked observations, runs Claude and codex read-only, and re-checks their claims; kind=spec"
+}

@@ -206,15 +206,16 @@ the existing landing route already require.
    hand-written Spec (round 3: 「spec_guard はそのまま残す」).
 4. **The owner's adoption makes the row.** Add `--direct-fix NAME` to
    `todo_v3.py admit`. `skills/adopt/SKILL.md` runs
-   `python3 scripts/todo_v3.py admit --direct-fix NAME --transcript PATH` when
+   `python3 scripts/todo_v3.py admit --direct-fix NAME --adopt-args TEXT`,
+   TEXT being the arguments of the owner's `/adopt` as typed, when
    the owner's `/adopt NAME` names a direct-fix Spec rather than an
    investigation. With `--direct-fix NAME`, `admit`:
    - takes `docs/specs/NAME.md`, and refuses unless it is a direct-fix Spec;
    - refuses `--investigation`, `--acceptance` and `--row`;
    - calls no `completed_investigation`;
-   - takes the owner words from the latest human `/adopt NAME` in the
-     transcript (`adoption_words`). It refuses when there is none, and also
-     refuses `--owner-words` given without `--transcript`;
+   - takes `/adopt TEXT` as the admission decision's basis, and refuses when
+     TEXT's first word is not NAME; no tool reads a transcript to check that
+     the owner typed it (docs/specs/discard-words.md item 6);
    - runs no ownership derivation and no hand-written-bullet check, and
      leaves the Owned paths `` - `**` `` as they are;
    - otherwise admits as for any new row: an id is allocated and the row is
@@ -322,12 +323,11 @@ the existing landing route already require.
      `docs/specs/` unchanged. An instruction naming no repository file, and
      one naming many files, are both accepted, and both get Owned paths
      `` - `**` ``;
-   - `admit --direct-fix NAME --transcript T` with a human `/adopt NAME` in
-     T works with no `_dev/explore/NAME/status.json`. It keeps the Owned
+   - `admit --direct-fix NAME --adopt-args NAME` works with no `_dev/explore/NAME/status.json`. It keeps the Owned
      paths `` - `**` `` and commits queue, Spec and an `actor=owner` unit in
      one commit. The row has `route` `direct-fix` and status `open`;
-   - `admit --direct-fix` is refused with no `/adopt NAME` in the transcript,
-     for a Spec that is not a direct-fix Spec, and with `--acceptance`. Each
+   - `admit --direct-fix` is refused with `--adopt-args` not starting with
+     NAME, for a Spec that is not a direct-fix Spec, and with `--acceptance`. Each
      refusal leaves the queue, the Spec and `docs/decisions/units/`
      unchanged;
    - `validate` refuses `route` with another value, `route` on an `idea` row,

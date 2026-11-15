@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261017-183604",
+  "question": "Approach briefs and keyed answers may quote only the handed TODO row and its decision unit (d-ah-20261017-022706). On 2026-10-17 two lanes reached the owner on a second left_behind. In chatgpt-redesign-2 the rule that closes the real-app e2e item stands in skills/chatgpt-app/SKILL.md, outside the allowed sources. In the same lane the reviewer closed its own commit-message finding as out of scope and, in the same report, raised the same content again as left_behind. How are quotation sources and such self-contradicting reports bounded?",
+  "choice": "round.py and deliver.py accept a quotation that appears verbatim in any file tracked at the lane's base commit, not only the row and its decision unit; free text stays refused, the owner's own words stay marked as the owner's, and new_todo.py add still refuses a row whose quotation is not the whole choice of its decision unit. review_summary.py refuses a review report that closes a handed item and in the same report marks a finding left_behind on that item or on any item with the same root. Both are built on skills/herdr-ops/scripts in one lane after lane todo-v3-4 lands.",
+  "rejected": [
+    "keeping row-and-unit-only sources - an item whose settling rule stands in another tracked file reaches the owner, as the 2026-10-17 e2e item did",
+    "letting the orchestrator close an item it judges to have no basis - orchestrator judgement entering worker scope is what d-ah-20261017-022706 removed"
+  ],
+  "unknown-then": "Whether quoting from the whole tracked tree lets a brief carry a passage out of its context that misleads a worker.",
+  "retrigger": "A worker acts on a quotation taken out of its context, or the owner again receives a second left_behind on an item that a tracked file already settles.",
+  "confirmation": "`grep -n \"def quotation_sources\" skills/herdr-ops/scripts/_common.py`",
+  "provenance": "date=2026-10-17; actor=owner; model=claude-opus-5-5; basis=owner 2026-10-17 「そのケース非常に多すぎるな。そもそもなんで、repo全体を渡すことは避けられているんですかね?」, then 「OK」 to the session's two-part proposal; kind=scope"
+}

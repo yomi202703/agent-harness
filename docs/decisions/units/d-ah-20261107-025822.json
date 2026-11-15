@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261107-025822",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/readmit-open-lane.md as the implementation authority; SHA-256 4e9cb3d44d3b0fa9c154b640227f1dd7e0ffd0cd84b8642d6ac72b74b46f845b.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-11-07; actor=owner; model=UNKNOWN; basis=todoに入れておいて.; note=Decide how a changed Spec is readmitted while its row's lane is open; kind=spec"
+}

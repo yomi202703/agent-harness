@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260830-001",
+  "subject": "d-ah-20260830-003",
+  "type": "enabled-by",
+  "object": "d-ah-20260829-001",
+  "provenance": "date=2026-08-30; actor=main loop (Claude); basis=d-ah-20260829-001 settled the two-track frame (grill rework plus the grill-plan successor skill) whose plan this unit executes; the executed plan is that decision's track (a) carried through grill-plan's audit and the owner's final review; kind=design"
+}

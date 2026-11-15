@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261112-150202",
+  "question": "Does a Spec still need an Owned paths heading, and does anything still derive, record or check a lane's owned paths?",
+  "choice": "No. `## Scope` is the only required Spec heading (`scripts/todo_v3.py` `HEADINGS`); `admit` no longer derives or writes Owned paths, the `todo_v3.py owned` command and the readmission re-derivation are removed, and the worker brief no longer asks for outside-owned reports. `harness/farm/collision_check.py` is deleted, so `open_lane.py` neither halts on a dirty main-tree file inside a lane's paths nor warns about overlapping lanes. A generated lane contract lists the Specs it implements as `carried_specs` instead of `owned_paths`; `harness/farm/contract.py` no longer requires `owned_paths` and reads an older contract's `owned_paths` as its carried Specs, so open lanes keep their carried next steps. `registry.toml` stays forbidden unless a carried Spec's Scope names it. Existing Specs keep their Owned paths heading as a record; a Spec with or without it parses.",
+  "rejected": [
+    "keeping the collision halt (b) and the overlap warnings (a), (c), (d) - the halt never fired in any controller log and the warnings reached only controller logs nobody reads; owner: 「警告も止めましょうか。」",
+    "keeping Owned paths generation only as collision input - with the checks gone nothing else read the derived globs",
+    "dropping the contract field without a replacement - next-step carrying, DONE refusal and acceptance of carried rows read the carried Spec paths from it"
+  ],
+  "unknown-then": "Whether a readmission of a revised Spec now closes the holding lane in every case the re-derivation did: a readmission closes it when the Spec changed outside Execution notes since its last Admit or Readmit commit, which was not exercised on a live lane. Whether any Spec in flight relied on registry.toml being reachable through a referrer rather than named in Scope.",
+  "retrigger": "Two lanes repeatedly conflict at landing on the same files and the owner asks for an early warning again. A readmitted revised Spec leaves its old lane open. A lane is refused for touching registry.toml that its Spec needed.",
+  "confirmation": "`python3 scripts/check.py`",
+  "provenance": "date=2026-11-12; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-11 「## Owned pathsって記録する必要あるの？」 (idea row t-ah-20261111-014811) and owner 2026-11-12 「警告も止めましょうか。」; kind=policy"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261001-234354",
+  "question": "run.py killed the web-chatgpt worker 100 seconds before its reply was complete, and the wave recorded a hole instead of 17 A-grade documents. What is the wave worker's ceiling?",
+  "choice": "WAVE_TIMEOUT rises from 1200 to 1800, which is dispatch.py's own CLI default, so a wave worker and a direct dispatch.py call now share one ceiling. Measured on r-20261001-attack-guards-2: ask.py launched at 23:11:40, run.py killed it at 23:32:40 (1200 plus the 60s grace), and the reply settled in the headless browser at 23:34:21 -- 1361 seconds after launch, against a kill at 1260. The earlier run on the same question returned in 353 seconds, which is why 1200 had never been tested. The test that pinned the literal 1200 now asserts the two constants are equal, which is the relationship dispatch.py's comment already stated in prose.",
+  "rejected": [
+    "2400, which would give more headroom -- it breaks the stated relationship between run.py and dispatch.py, and it makes one stuck route cost 40 minutes of wall clock before the wave can finish.",
+    "Leaving 1200 and setting EXSOURCE_TIMEOUT per run -- the override exists and is undocumented, so every future run would have to know a fact no file states, and the default would stay wrong.",
+    "Hand-inserting the captured reply into the barren run's wave 00 -- the dispatch record would carry an argv, a seconds and an exit that no process produced, and there is no sanctioned route to rebuild new.json from an edited dispatch file."
+  ],
+  "unknown-then": "How much of the 1361 seconds was the reply and how much was ask.py waiting for a free window. The run did not record when the prompt was sent, and the chatgpt-app fix that landed the same evening (--new resets a managed window instead of waiting out a 900 second --wait on a headless instance) addresses exactly the condition this run met, so the next measurement is taken against a different ask.py.",
+  "retrigger": "When a wave worker is killed at its ceiling again, or when ask.py's window claim stops being a possible share of the elapsed time.",
+  "confirmation": "`grep -q 'WAVE_TIMEOUT = 1800' ~/harness/lane-exsource-jev-1/skills/exsource/scripts/run.py` finds the raised ceiling, and the suite still fails the same 53 tests it failed before the change.",
+  "provenance": "date=2026-10-01; actor=ivymee; model=claude-opus-5[1m]; basis=measured on r-20261001-attack-guards-2 that the reply settled 1361s after launch while the kill fired at 1260s, and that the captured reply parsed with chatgpt_client.parse_reply into 17 documents with tools_count 19; the owner chose to fix the constant and re-run rather than continue with the hole; kind=owner"
+}

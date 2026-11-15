@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261006-140930",
+  "question": "How does a farm lane whose close_lane record commit failed (a refusing hook, or every compare-and-swap attempt lost) get its closed row and contract committed, given that re-running close_lane refuses the lane as already closed?",
+  "choice": "close_lane.py <lane> --commit-only --repo <repo> [--registry <r>] commits the record of a lane already closed in the work-tree registry through the unchanged commit_close path (private index, compare-and-swap, hooks, shared-index sync) and touches no worktree, branch or registry file; it refuses a lane that is not closed. The commit-failure error prints that exact command with the lane next to the cause. The already-closed refusal names it only when HEAD lacks this lane's closed row with the same closed_at; when HEAD holds it the old refusal stands.",
+  "rejected": [
+    "Let a plain re-run of close_lane redo the commit when it finds the lane already closed - it would mix the destructive close path (worktree removal, branch deletion) with a record-only repair, and a re-run with stale arguments could act on the worktree again.",
+    "Document the manual private-index procedure instead - that procedure is what failed three times on 2026-10-06 and is why close_lane commits itself (d-ah-20261006-132558)."
+  ],
+  "unknown-then": "Three reviewer minors left open: with a registry outside --repo the already-closed refusal prints a --commit-only command that fails with \"must be inside --repo\"; --commit-only does not check that HEAD already holds the row and contract, so a re-run on a recorded close adds an empty \"farm: close <lane>\" commit; a malformed JSONL line in HEAD's registry raises an uncaught JSONDecodeError from the refusal path. Not yet used on a live failure.",
+  "retrigger": "When a live close fails and --commit-only is run for real, or when an empty farm: close commit appears in the log.",
+  "confirmation": "`python3 -m pytest -q tests/test_farm_close_lane.py tests/test_farm_open_lane.py tests/test_farm_integrate.py tests/test_farm_registry.py`",
+  "provenance": "date=2026-10-06; actor=owner asked for it (\"1の復旧コマンドを直して\") after the farm-close-commit-1 review named the missing recovery command; a Codex writer and a Claude reviewer on herdr; model=claude-opus-5-5; basis=contracts/farm-close-recover-1.toml; commit 6e02064e merged as a1a68e52; kind=tooling"
+}

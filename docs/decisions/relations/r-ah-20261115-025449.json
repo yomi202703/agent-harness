@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261115-025449",
+  "subject": "d-ah-20261115-025440",
+  "type": "supersedes",
+  "object": "d-ah-20261017-022706",
+  "description": "Replaces the answer part of d-ah-20261017-022706: an answer to a worker's question is the main session's text, delivered as written with no quotation check and no owner marking; the approach-brief and row-quotation parts are not changed by this.",
+  "extent": "partial",
+  "provenance": "date=2026-11-15; actor=owner (adopted docs/specs/discard-words.md), recorded by the lane worker; kind=supersession"
+}

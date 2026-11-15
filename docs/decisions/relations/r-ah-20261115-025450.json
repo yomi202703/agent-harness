@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261115-025450",
+  "subject": "d-ah-20261115-025440",
+  "type": "supersedes",
+  "object": "d-ah-20261017-183604",
+  "description": "Replaces the answer part of d-ah-20261017-183604: keyed answers are no longer held to a quotation of a tracked file nor marked as the owner's words; the row quotation of new_todo.py add and the review-report check stand.",
+  "extent": "partial",
+  "provenance": "date=2026-11-15; actor=owner (adopted docs/specs/discard-words.md), recorded by the lane worker; kind=supersession"
+}

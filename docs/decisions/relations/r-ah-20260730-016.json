@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260730-016",
+  "subject": "d-ah-20260730-037",
+  "type": "enabled-by",
+  "object": "d-ah-20260730-036",
+  "provenance": "date=2026-07-30; actor=Claude (LLM) under owner direction in session 620ca4c4; model=claude-opus-5[1m]; basis=removing the tabby SurfaceEntry made `~/.local/bin/tabby-claude-hook` unretirable, since it was the only entry under that directory and the guard built its roots from surviving entries. The removal could have proceeded by deleting the symlink by hand, so the dependency is on doing it through the installer rather than on doing it at all; kind=mixed"
+}

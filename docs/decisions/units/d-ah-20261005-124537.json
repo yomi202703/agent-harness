@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261005-124537",
+  "question": "docs/STATUS.md is a dated snapshot log, a role the current global CLAUDE.md no longer has (four roles: AGENTS.md, TODO, decisions, failures). Does agent-harness keep it?",
+  "choice": "No; it is deleted on the owner's word 「status.md自体完全削除でOK」. The TODO item that reconciled the queue against it is finished by the deletion (its done check is `! test -f docs/STATUS.md`) and removed. check_superseded_citations.py no longer excludes the file. Drafts and old plans that mention it stay as written. In the same pass the unused `scan_files` in skills/rika-chan/reference/detector_rules.py, found by the Phase B deadcode generator, is removed.",
+  "rejected": [
+    "Move it to _dev/archive/ - the owner said delete outright, and git history already keeps every version",
+    "Only repoint its stale line to the archived exsource plan - the file as a whole has no role left"
+  ],
+  "unknown-then": "none",
+  "retrigger": "When a session-snapshot role is proposed again.",
+  "confirmation": "`test ! -e docs/STATUS.md`",
+  "provenance": "date=2026-10-05; actor=owner+claude; model=claude-opus-5-5; basis=owner 「と言うかstatus.md自体完全削除でOK. ２も消して」 in session 2026-10-05; kind=retirement"
+}

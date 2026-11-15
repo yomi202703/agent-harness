@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261009-144302",
+  "question": "How should the farm stop running the same acceptance command several times, unbounded, and never on the tree that actually lands (2026-10-09 measurements in _dev/plan/verification-cost-design.md)?",
+  "choice": "Adopt _dev/plan/verification-cost-design.md V1 to V7: record official runs and reuse a record for the same command, tree and environment within 24 hours, except entries marked live; bound every acceptance entry (600 s for new contracts, 3600 s for existing ones) with a timeout as its own outcome; type outcomes as passed, red, absent or error, a base declaration accepting only the outcome it names; target a lane's acceptance to its owned paths' tests and named dependents, proving new tests by collecting their exact names; at landing, build the merge commit first, run the lane's acceptance and the repository-wide suite on it, and move main to it only if main has not moved, rebuilding otherwise, with a landing that stops partway reported to the owner to reconcile; the real-queue unit test checks structure only, executing queue commands staying with scripts/run_todo_done.py; only the session or grill-run controller makes official records. Rollout is R1 to R5 of that design, measuring first; if the repository-wide suite takes over 60 minutes, the landing gate returns to the owner before it is built.",
+  "rejected": [
+    "dropping the base check - it caught a lane that could not meet its acceptance (f-ah-20261005-120320); bounding and typing keep that value at less cost",
+    "running the full suite at every lane head - multiplies the slowest command by the rounds and still misses the tree that lands",
+    "parallel tests (xdist) now, or raising grill-run's 600 s acceptance bound - target and speed up the suites first"
+  ],
+  "unknown-then": "Duration of the repository-wide suite on main; which acceptance entries read state outside the tree and must be live.",
+  "retrigger": "The repository-wide suite exceeds 60 minutes; or a reused record is shown to have passed a tree or environment that would fail; or landing time becomes the owner's bottleneck.",
+  "confirmation": "UNKNOWN - nothing is built yet; each rollout step's TODO row carries its own acceptance, and this unit is in force once R5 lands.",
+  "provenance": "date=2026-10-09; actor=owner+session; model=claude-opus-5-5; kind=design; basis=_dev/plan/verification-cost-design.md, chatgpt-app conversation 6ac87026 items 3, 4, 5 and 8; owner: 「非常に長いが冗長性はあるのかな？」, 「はい、specを作成してください。」, 「仕様を受け入れます.」; known limit accepted: same-user workers could write a record deliberately, as with today's receipts"
+}

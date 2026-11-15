@@ -502,7 +502,7 @@ t-ah-20261020-022512 and t-ah-20261021-142655 with pending escalations.
    so is a record whose `actor=` is not `MAKER`. It refuses a Spec that is
    already registered, a record that does not exist under `docs/failures/`
    or that `check_failure_records.py` refuses, and a Spec that does not
-   name the record. It takes no owner words and writes no decision unit,
+   name the record. It takes no `/adopt` arguments and writes no decision unit,
    because the owner neither adopts nor reviews these rows (owner, round 6:
    「main_suite.py が自動で作る行に私の言葉を渡したり、私が採用したという決定記録を書いたりしてはいけない。」);
    the row takes its authority from `docs/specs/acceptance-rules.md`, as a

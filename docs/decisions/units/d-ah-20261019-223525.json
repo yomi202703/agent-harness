@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261019-223525",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/chatgpt-app-effort-record.md as the implementation authority; SHA-256 ac60084bd1459c335cfca6ab03d125575efea0239a534a648d29213fe35220dc.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-10-19; actor=owner; model=UNKNOWN; basis=1,記録は機械的にできそうだ.; note=The verified effort of a ChatGPT send is kept only in the optional --meta file, so most sends leave no record of it.; kind=spec"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261008-000911",
+  "question": "The phase 4 inventory (d-ah-20261007-195058) left four open rows whose subject is gone: t-ah-20261001-024224 asks whether independent verification of docops and the MSprimary migration is still wanted after grill-exec was removed; t-ah-20261001-223638 asks whether URL-wrapper measurement is still wanted after skills/exsource was removed; t-ah-20261001-125006 asks for a per-repo-or-fleet ruling on an append-only guard for ~/Projects/lab_akatsuki_pipeline, outside this repository; t-ah-20260930-135336 restyles two views now frozen under _dev/archive/views/. Is any of that work still wanted?",
+  "choice": "None of it is wanted; all four are won't-do. Independent verification of docops and the MSprimary migration is not pursued. Measuring wrapper classes beyond the archive is not pursued, against any tree, since skills/exsource and its shelf are gone. No guard for lab_akatsuki_pipeline is ruled here; that repository decides its own if it is worked again. The archived views stay frozen and are not restyled. The adopted queue refuses row removal, so t-ah-20261001-024224, t-ah-20261001-223638 and t-ah-20261001-125006 are retired as done under this unit, and t-ah-20260930-135336, whose acceptance reads the archived views and so cannot pass, is set blocked with this unit as its reason.",
+  "rejected": [
+    "keeping the rows open as questions - the owner: 「古いtodoは全て削ってください.」",
+    "deleting the rows from the queue - the adopted queue refuses row removal (d-ah-20261007-021526); the won't-do lives here and the rows keep their reviewed status",
+    "restyling the archived views so t-ah-20260930-135336 passes - _dev/archive holds frozen drafts, and the row's own trigger was each view being revised for its own reasons"
+  ],
+  "unknown-then": "Whether docops or the MSprimary migration carries a defect that independent verification would have found; which URL shapes beyond the archive reach G19's fence.",
+  "retrigger": "docops or MSprimary shows a defect a session-independent check would have caught; a URL-wrapper source tree returns to this repository; lab_akatsuki_pipeline is committed to again and wants an append-only guard; a view under _dev/archive/views/ is revived.",
+  "confirmation": "`python3 -c \"import json,sys;s={r['id']:r['status'] for r in map(json.loads,open('docs/TODO.jsonl'))};sys.exit(0 if s['t-ah-20260930-135336']=='blocked' and all(s[k]=='done' for k in ('t-ah-20261001-024224','t-ah-20261001-223638','t-ah-20261001-125006')) else 1)\"`",
+  "provenance": "date=2026-10-08; actor=owner+session; model=claude-opus-5-5; kind=wont-do; basis=the owner in session projects-cede: 「古いtodoは全て削ってください.」 after the session listed the stale rows of the inventory; note=the won't-do reading of each row and the done/blocked split are the session's, since the queue cannot delete rows"
+}

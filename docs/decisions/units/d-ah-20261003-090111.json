@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261003-090111",
+  "question": "How does chatgpt-app open a given conversation in the viewer, and how does the agent read back what the owner sees there when the owner asks it to read ChatGPT's output?",
+  "choice": "Open by `Page.navigate` to `app://-/index.html?initialRoute=%2Fc%2F<id>`, verified by the conversation's turns rendering, with 「この ChatGPT の会話を読み込めませんでした」 read as the account not holding the id. `cdp.is_main_target` accepts that URL as the chat window. A new `ask.py read [--all] [--window ID] [CONV]` prints the viewer's latest reply (or every turn between `===== turn N: user|assistant =====` delimiters), exits 5 with partial text while a reply is still being written, and never raises a window; with CONV it navigates the viewer, reads, and restores what the viewer showed, and refuses while the viewer is generating. Prompts meant for the owner to read carry no format instruction; the JSON-object convention is scoped to replies a program parses. The owner-facing routes live in `reference/owner-view.md`, with one pointer from SKILL.md, because they are not the ordinary route.",
+  "rejected": [
+    "Clicking the sidebar row (the route d-ah-20261003-084045 chose) - from inside another conversation it moved the aria-current highlight and left the old turns on the page, and the reloaded visible viewer drew its rows with no conversation key at all, measured 2026-10-03",
+    "Reading through the owner's own ChatGPT app - it runs without a debug port and none can be added to a running app",
+    "`## user` / `## assistant` turn markers - the first live run printed 30 colliding headings out of the prompt itself",
+    "Keeping show and read in SKILL.md - the owner judged them a route not ordinarily used, so they are a conditional-read reference"
+  ],
+  "unknown-then": "Whether `initialRoute=/c/<id>` stays a supported route across app updates; it is undocumented and was found by analogy with the overlay's `initialRoute=%2Favatar-overlay`. Also why one reload of the visible viewer came back blank until a second navigation; `_restore_view` retries once on that assumption.",
+  "retrigger": "When an app update makes `open_conversation` time out on an id the account holds, or when the owner wants a conversation from their own app read without knowing its id.",
+  "confirmation": "`python3 -m pytest skills/chatgpt-app/scripts/tests/test_ask.py -k \"read or route or show\"`",
+  "provenance": "date=2026-10-03; actor=ivymee; model=claude-opus-5-5; basis=owner request in session 2026-10-03; live probes on ChatGPT.app 26.928 against the viewer on 9340 (route navigation to three ids including an unknown one, read with and without an id, read during generation); kind=design"
+}

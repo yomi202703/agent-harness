@@ -1,0 +1,10 @@
+{
+  "id": "d-ah-20260930-194349",
+  "question": "After the hf brief rewrite (d-ah-20260909-004), does a run under a since window actually send sort=createdAt on models and spaces?",
+  "choice": "createdAt sent measured through the grok session logs instead of dispatch/hf.json sent, because the hf worker leaves payload.sent empty on every dispatch. Every checked run was under a window (since 2025-09-17, 2025-09-21, or 2026-08-01), and the only sort value the workers used was createdAt (4, 15, 16 and 27 times across four sessions). Spaces were searched in one run only (concept-diagram, 12 calls, also createdAt), because the rendered brief names only models.",
+  "rejected": "Read sent as the record of what was sent. It is empty on every dispatch, so it measures nothing.",
+  "unknown-then": "Whether spaces should be in the brief at all.",
+  "retrigger": "The hf brief is rewritten again, or a run needs spaces coverage.",
+  "confirmation": "python3 -c \"import json,os;print(json.load(open(os.path.expanduser('~/Projects/exsource-shelf/runs/r-20260921-screen-concept-er/waves/01/dispatch/hf.json')))['payload']['sent'])\" prints [].",
+  "provenance": "date=2026-09-30; actor=Claude (LLM) under owner direction, measured by read-only subagents and spot-checked by the main session; model=claude-opus-5-5[1m]; basis=the queue row's trigger had fired unobserved and the owner chose to measure from the surviving records"
+}

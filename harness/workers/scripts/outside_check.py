@@ -123,6 +123,16 @@ def show(worktree, commit, path):
         return None
 
 
+def unit_path(worktree, commit, unit):
+    """A decision unit's path at commit: its `.json` record, or its `.md`
+    record in a tree from before the ledger held `.json` records
+    (docs/specs/decisions-json.md item 1)."""
+    path = f"docs/decisions/units/{unit}.json"
+    if show(worktree, commit, path) is None and show(worktree, commit, path[:-5] + ".md") is not None:
+        return path[:-5] + ".md"
+    return path
+
+
 def rows_at(worktree, commit, identity):
     """The row's latest state record at commit, as a one-item list, or []."""
     # A commit with no rows has no row to find, as a missing queue had none.
@@ -277,7 +287,7 @@ def material_sections(worktree, base, commit, row, reads=False, extra=()):
         # A Spec may name its decisions by id rather than Markdown path. Load
         # those first so their amended documents are part of the first message.
         authority_text = "" if authority_path in omitted else decision
-        candidates = [f"docs/decisions/units/{identity}.md"
+        candidates = [unit_path(worktree, commit, identity)
                       for identity in re.findall(r"\bd-ah-\d{8}-[\w-]+", authority_text)]
         for path in candidates:
             if path != authority_path and path not in documents:

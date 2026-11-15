@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261007-134748",
+  "question": "herdr-ops delivers a caller's keyed answer to a worker that asked needs_decision by sending it into the worker's pane and then writing a delivery receipt and closing the question. Four fix rounds on lane grill-run-v2-q2 (row t-ah-20261007-022124) each closed one window between the send and the record and left another (round 4 review: controller death before receipt creation, or a failed first receipt write, leaves zero receipts and an open question, so --resume stays exit 12 and --retry is refused). What is the source of truth for an answered question, and when may a send happen?",
+  "choice": "Write-ahead answer records with replay-safe delivery. Before any send, deliver.py durably records the question key, a stable answer id and the exact answer text; once that record exists the question is answered and --resume never returns needs_decision for it again. If the record cannot be written, nothing is sent: no path calls the pane send before the record has committed. Delivery may happen zero or more times; every send and resend carries the same answer id and identical text, and the prompt tells the worker that an answer id it has already applied is acknowledged and not applied twice. A delivery receipt is evidence only: recovery works with zero receipt files, and a receipt that can never be written does not reopen the question. A died round's recovery resends the recorded answer under the same id.",
+  "rejected": [
+    "sending first and recording afterwards, with each failure site patched - a pane send and a file write cannot commit together, so a window always remains; four rounds moved it without closing it",
+    "accepting the window as a known limitation and landing - it violates the requirement from f-ah-20261007-015237 and leaves a stuck state with exit 12 and a refused retry (ChatGPT conversation 6ac5cae4, adopted by the owner: 「おk」)"
+  ],
+  "unknown-then": "Whether workers reliably ignore a replayed answer id they already applied; whether a shim that deduplicates answer ids is needed instead of the prompt instruction.",
+  "retrigger": "A worker applies a replayed answer twice; a question reopens with an answer record present; a send is observed with no answer record before it.",
+  "confirmation": "`python3 -m unittest discover -s skills/herdr-ops/scripts/tests -t skills/herdr-ops/scripts -q`",
+  "provenance": "date=2026-10-07; actor=owner+session; model=claude-opus-5-5; kind=design; basis=round 4 review of lane grill-run-v2-q2 at 100e92e8; ChatGPT conversation 6ac5cae4 (dual-write, transactional outbox reading); owner's 「おk」 in session projects-de; failure f-ah-20261007-015237"
+}

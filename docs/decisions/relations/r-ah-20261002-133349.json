@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261002-133349",
+  "subject": "d-ah-20261002-133327",
+  "object": "d-ah-20261002-123208",
+  "type": "enabled-by",
+  "note": "That unit measured the gap and named the per-suite test counts this one is the answer to. Its rejected alternative held the wiring out of that change and named the condition for doing it -- the codex-ops failure cleared first -- so this is the alternative taken up on its own terms, not a reversal of it; the measurement and the reason for the delay both stand.",
+  "provenance": "date=2026-10-02; actor=ivymee; model=claude-opus-5[1m]; basis=read the object's rejected list and its retrigger sentence, which says the wiring makes its measurement the baseline; kind=decision"
+}

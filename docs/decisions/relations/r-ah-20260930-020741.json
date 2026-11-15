@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260930-020741",
+  "subject": "d-ah-20260930-020741",
+  "type": "supersedes",
+  "object": "d-ah-20260906-001",
+  "provenance": "date=2026-09-30; actor=Claude (main loop) under owner direction; basis=d-ah-20260906-001 rejected importing seats' grok.py / worker.py because cross-skill imports break across the symlink install surface, and exsource and seats copied idioms instead; d-ah-20260930-020741 makes cross-skill code a checked link (registry `requires` plus `skillctl validate`). The supersession is that one rejected line only, and for chatgpt-app's client only: the grok idioms stay copied, and nothing else in 20260906-001 is reversed; kind=llm"
+}

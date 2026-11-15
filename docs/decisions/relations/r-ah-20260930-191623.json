@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260930-191623",
+  "subject": "d-ah-20260930-191617",
+  "type": "supersedes",
+  "object": "d-ah-20260730-040",
+  "provenance": "date=2026-09-30; actor=Claude (LLM) under owner direction; model=claude-opus-5-5[1m]; note=The whole of 040 is superseded: the continuity layer it built is removed. d-ah-20260730-023 names this marker in its retrigger and stands as written; kind=reversal"
+}

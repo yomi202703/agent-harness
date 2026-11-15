@@ -12,6 +12,8 @@ This bound holds for v3 (Spec) rows exactly as for v2 rows. docs/specs/todo-v3.m
 
 d-ah-20261017-183604 widens where those quotations may come from and keeps that bound. For a v3 row the row's spec is part of the tracked tree. Done when an approach brief or answer quoting any tracked file at the base is accepted, free text is still refused, and a report that closes an item and re-raises it as left_behind is refused.
 
+Answers no longer carry this bound (docs/specs/discard-words.md item 9, superseding the answer part of d-ah-20261017-022706 and d-ah-20261017-183604): an answer to a worker's question is the main session's text, delivered as written with no quotation check against tracked files and no `Owner's own words:` marking, whether or not the main session asked the owner first. `new_todo.py add`'s row quotation is unchanged.
+
 ## Owned paths
 
 - `skills/herdr-ops/scripts/**`

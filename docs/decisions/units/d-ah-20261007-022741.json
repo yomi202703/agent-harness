@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261007-022741",
+  "question": "The owner ruled that lane grill-run-p0q is closed without landing (「lane grill-run-p0q: 取り込まずに閉じる.」). `harness/farm/close_lane.py` refuses any lane whose branch holds commits not in main, with or without `--keep-worktree`, and has no way to close a lane unmerged; closing it by hand means editing `harness/farm/lanes.jsonl` outside the tool. How does a lane the owner chose not to land get closed?",
+  "choice": "`close_lane.py` gains `--abandon`. With it, commits not in the target no longer refuse the close: the lane row records `abandoned` with the list of those commits (full hashes and subjects), the worktree is removed, and the branch is deleted with force, the close commit naming every abandoned commit so it can be recovered by hash. Uncommitted changes outside the receipt tree still refuse the close, abandoned or not. Without `--abandon` nothing changes. Abandoning is an act the repository cannot undo once the commits are collected, so it runs only on the owner's word for that lane (d-ah-20261006-150646).",
+  "rejected": [
+    "closing the lane by editing `lanes.jsonl` and deleting the branch by hand - it bypasses the tool that keeps the registry consistent and leaves no record of what was dropped",
+    "keeping the branch after the close - the owner chose to close the lane, and a branch with no lane is an orphan nothing tracks"
+  ],
+  "unknown-then": "Whether an abandoned lane's commits are ever wanted back.",
+  "retrigger": "An abandoned commit is recovered by hash; a lane is abandoned without the owner's word.",
+  "confirmation": "`python3 -m pytest -q ~/harness/agent-harness/tests/test_farm_close_lane.py -k abandon`",
+  "provenance": "date=2026-10-07; actor=owner+session; model=claude-opus-5-5; kind=policy; basis=the owner's ruling above and 「1」 in session projects-de on 2026-10-07, choosing a tool option over a hand close; the option's shape (record, force delete, dirty tree still refused) is the session's within d-ah-20261006-150646"
+}

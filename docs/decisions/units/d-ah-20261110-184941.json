@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261110-184941",
+  "question": "Should harnessctl keep each install's group and transaction journal under ~/.local/state after the install commits, and should a merge into main install the merged tree by itself?",
+  "choice": "A committed install deletes its own group and transaction journal; the journal is kept only while an install runs, so an interrupted group is still recovered before the next install. The public `harnessctl.py rollback` command is retired; undo is `git revert` plus install. The history-derived refusal of a foreign entry created while a skill was OFF (_last_discovery_action) goes with the history; runtime_only_files still refuses to replace an entry holding files the canonical source lacks. scripts/git-hooks/post-merge runs install after a merge into main of the installed tree and skips other repositories and linked worktrees.",
+  "rejected": [
+    "Keep only the latest committed journal - a committed install's tree is in Git, so the latest journal restores nothing git revert plus install does not, and rollback already refused any target a later install had changed.",
+    "Keep the first journal for pre-harness originals - an exceptional case under the first principle; owner judged that no journal needs to survive a commit."
+  ],
+  "unknown-then": "Whether any committed backup under ~/.local/state/agent-harness/transactions holds content that exists nowhere else; not inspected across the 2982 transactions.",
+  "retrigger": "A committed install overwrites or retires content that neither Git history nor the canonical source holds, and the owner needs it back.",
+  "confirmation": "`test -x scripts/git-hooks/post-merge`",
+  "provenance": "date=2026-11-10; actor=owner; model=claude-opus-5-5; basis=conversation 2026-11-10, owner asked whether even the latest install record is needed when install reflects the tree; 2326 of 2982 transactions carried no actions; kind=retire"
+}

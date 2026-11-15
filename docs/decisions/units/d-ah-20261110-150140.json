@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261110-150140",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/lane-review.md as the implementation authority; SHA-256 197e59e3f1f5a26f0a56af8fd145b090033b03468bd3f938c72b45ed2c381b39.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-11-10; actor=owner; model=UNKNOWN; basis=/adopt lane-review; note=Every five rounds the main session reviews a lane's history and its judgment reaches every later worker of that lane; kind=spec"
+}

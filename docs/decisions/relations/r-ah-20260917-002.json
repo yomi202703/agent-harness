@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260917-002",
+  "subject": "d-ah-20260917-001",
+  "type": "constrained-by",
+  "object": "d-ah-20260916-006",
+  "provenance": "date=2026-09-17; actor=Claude (main loop); basis=the slim schema embeds exactly the required-key set that 006 (superseding 005) fixed; this unit changes what the worker sees, not the contract; kind=llm"
+}

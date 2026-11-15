@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261019-223110",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/agent-sleep-network.md as the implementation authority; SHA-256 b2058ec901fb77552e117934a522b03aaf869b747a75678ddb0ce23e2d7ce887.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-10-19; actor=owner; model=UNKNOWN; basis=あと、wifi接続できないorsleepみたいなケースでagentが落ちてしまうみたいなケースの解決策を考えるをtodoに残しておいて.; note=Agents and outside checks are lost when the network drops or the Mac sleeps; the owner asked to keep finding a solution as a TODO; kind=spec"
+}

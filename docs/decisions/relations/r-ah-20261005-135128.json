@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20261005-135128",
+  "subject": "d-ah-20261005-135128",
+  "type": "constrained-by",
+  "object": "d-ah-20261005-110815",
+  "provenance": "date=2026-10-05; actor=Claude Fable 5.1 as the main session running the grill-run mock; kind=phase-result; note=round 3 of the audit loop that unit defines, in a new lane at the reviewed commit, measured for its round count (seven groups, then four, then eight)"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261001-220350",
+  "question": "The rule that decides whether a new governance rule becomes a script or stays prose was filed in a conditional-read role file. Is it conditional?",
+  "choice": "No, and it moves into the always-loaded index. It binds every act of writing a rule, including writing into the index itself, and the pointer that led to it listed its own trigger — \"when deciding whether a new rule belongs in prose or in a script\" — so only a session that already knew the gate existed would ever reach it. The definition of the always-loaded role also moved out of the role file, because the index's own role table already states it and the role file was carrying a second copy. What stays conditional is the mechanics: the byte caps, how a split is performed, and which enforcer checks what. Those are needed while editing the layer, and the checker refuses at the cap and names the fix in its own violation, so a reader who never opens the file is still stopped.",
+  "rejected": [
+    "Leaving the gate in the role file and widening its reading condition — the condition was already the gate's own question, so no wording reaches a reader who has not asked it.",
+    "Moving the byte caps into the index as well — `scripts/check_doc_script_gate.py` forbids the cap numbers in prose by design, and the checker refuses a file over the cap and names the repair, so the prose adds nothing a reader needs before being stopped.",
+    "Keeping the duplicate role definition in both places — two editable copies of one rule is the drift this layer is organised to avoid, and the index's table is the copy every session already reads."
+  ],
+  "unknown-then": "Whether the remaining role file is still worth being a file. It is 4 paragraphs after this change, and nothing here sets a floor below which a role file should be folded back into the index.",
+  "retrigger": "When a rule is about to be filed in a role file whose reading condition is that rule's own question, or when the always-loaded role file shrinks further.",
+  "confirmation": "`grep -q 'does one command decide' harness/global/CLAUDE.md` finds the gate in the always-loaded layer, and `python3 scripts/check.py` exits 0.",
+  "provenance": "date=2026-10-01; actor=ivymee; model=claude-opus-5[1m]; basis=the owner read the split and asked whether the always-loaded layer's own rules belong in the always-loaded file; measured on 2026-10-01 that n=1 of the 4 paragraphs in the role file duplicated the index's role table and n=1 was the authoring gate whose pointer named its own trigger; kind=owner"
+}

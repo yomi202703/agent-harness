@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261029-131753",
+  "question": "Do a lane's Owned paths limit what it may change, or do only forbidden paths?",
+  "choice": "Only forbidden paths refuse a lane's change. Owned paths stay in Specs and contracts but no longer limit edits at integration, in validate_lane, or in worker and reviewer briefs; lanes that touch the same file meet at the PR and landing. Owner 2026-10-29: 「本来触れるのを決めるのではなく触っていけないファイル/フォルダだけを指定されているべきだ」, 「衝突を受け入れるためにPRを作っているんだろ」, 「広げる道具なんて作らない。」, 「GO」.",
+  "rejected": [
+    "keep Owned paths as the limit and close and readmit a lane that needs an outside file (d-ah-20261019-030409) - lane 172119-2 needed outside_check.py for its Spec's L2 and could only continue by deleting 11 unlanded commits",
+    "a tool that widens an open lane's Owned paths - owner: 「広げる道具なんて作らない。」"
+  ],
+  "unknown-then": "How often two open lanes now change the same file, and how much the PR and landing recheck absorb.",
+  "retrigger": "A landing or PR fails on a conflict between two lanes that an ownership limit would have kept apart.",
+  "confirmation": "`python3 -c 'import sys; sys.path.insert(0, \"harness/farm\"); import scope; assert scope.check_scope([\"x/y.py\"], [], []) == []'`",
+  "provenance": "date=2026-10-29; actor=owner; model=claude-opus-5-5; basis=owner messages 2026-10-29 on lane 172119-2 left_behind 5:1; kind=owned-paths"
+}

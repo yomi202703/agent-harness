@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261006-151656",
+  "question": "Generation g13 is INCOMPLETE with every seat `seat-retry exhausted`, codex flagging every brief and the claude worker boundary gate failing on probes the worker model did not run, both in skills/seats, which grill-run does not edit. Does the loop wait for the seats skill's owners with the two observations handed over, then g14 over 450456f4 (A); does claude become the first runtime (B); or does the loop stop here with the remainder handed over (C)?",
+  "choice": "A by the owner's own route (2026-10-06, said#29 「別セッションにseatsの改善依頼出して. TDF, MSprimaryではない残り1個に」): the main session sent the improvement request to the local session that is neither TDF nor MS-primary (the owner's words name the target by exclusion; ListAgents showed three peers and one remainder), with the two observations, the evidence paths under the state directory, the two failure records and the asks (the claude worker's probes run from the launcher's shell inside the sandboxed worker as the codex launcher's are; the seat brief's wording against the codex content flag, or a verdict that it cannot be avoided), and asked for a reply. grill-run names no generation until the reply; g14 is then named over 450456f4 (section (p) included) under the standing word, or the runtime order goes back to the owner if the flag cannot be avoided.",
+  "rejected": [
+    "B, claude first - the gate's failure is the worker's omission, so a run may pass or fail by chance and spend the cap; the codex half would be left as it is.",
+    "C, stopping the loop - the owner chose to have the skill improved instead; the loop's remainder (A70, A71 closed, the unpinned shapes recorded, the series to g12's four) stands in the log either way.",
+    "Editing skills/seats from this session - not grill-run's to edit (plan section 3); the owner routed the change to its own session."
+  ],
+  "unknown-then": "What the other session changes and when; whether the codex flag can be avoided by wording; whether the owner's exclusion names the session the main session picked (projects-de).",
+  "retrigger": "When the other session replies. When a claude dispatch passes the worker boundary. When a codex seat turn is not flagged.",
+  "confirmation": "`grep -c 'P-q' _dev/plan/grill-run/plan.md` is at least 2 and `python3 scripts/check_plan.py _dev/plan/grill-run/plan.md` returns 0",
+  "provenance": "date=2026-10-06; actor=owner (said#29) with Claude Fable 5.1 as the main session running the grill-run mock, who sent the message; model=claude-fable-5-1; basis=_dev/plan/grill-run/plan.md section 3 (Failures); d-ah-20261006-150954; f-ah-20261006-150744; f-ah-20261006-150745; kind=owner-ruling"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20260726-001",
+  "question": "How should agent-harness record decisions so that reversal detection and a failure catalogue can be projections of the ledger rather than excavations from prose?",
+  "choice": "Adopt the per-unit decision record form in this repo only - one file per decision under docs/decisions/units/, fixed fields including unknown-then and retrigger, relations as separate files under docs/decisions/relations/, freeze the existing dated prose ADRs in docs/decisions/ without migrating them, and state the convention in harness/global/CLAUDE.md with the full format in harness/global/reference/doc-governance-detail.md.",
+  "rejected": [
+    "Keep prose ADRs only ── a selection policy that needs \"a decision that was later reversed\" cannot locate which claim flipped when one prose entry bundles several decisions; measured today against the existing ledger shape.",
+    "Migrate existing prose entries in the same change ── mixes migration failure with convention failure; captain ruled migration a separate later job so attribution stays clean.",
+    "Fixed blocks inside a single ledger file ── blocks grow when the writer is tired and reproduce the multi-decision bundle defect; captain ruled one file per decision.",
+    "Apply the form fleet-wide on day one ── the form has to survive contact with one repo before distribution; captain ruled this repo only.",
+    "Nest relations inside the unit file ── makes edges unaddressable and turns supersession back into prose inference; design requires independent relation records."
+  ],
+  "unknown-then": "Whether writers will fill unknown-then honestly rather than leave it empty or invent content; whether the separate validator job will be needed for compliance; how often supersedes edges will actually be written when a later decision reverses an earlier one.",
+  "retrigger": "When a new decision is about to be recorded in this repo; when reversal detection or failure-catalogue projection is designed against this ledger; when another repository considers adopting the same form; when the frozen prose ADRs are considered for a migration pass.",
+  "provenance": "date=2026-07-26; actor=firstmate crewmate (LLM) under captain-approved design; basis=~/harness/firstmate/data/consul/decision-unit.md plus launch-brief captain decisions (one file per decision, freeze not migrate, this repo only); kind=mixed"
+}

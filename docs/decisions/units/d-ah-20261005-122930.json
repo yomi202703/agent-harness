@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261005-122930",
+  "question": "Phase A left the cleanup passes to find their own work and report their own unobserved count, and the trawl run finished every pass before the global pre-commit hook refused its close commit. What does Phase B move into the script?",
+  "choice": "Three things, in this order. A hook preflight step runs the repository's pre-commit hook against a throwaway index holding the C0 set before blind-sweep, and a red hook blocks the run as HOOK_PREFLIGHT before any edit. `skills/rika-chan/scripts/candidates.py` generates candidates for ripple (drift_scan pairs, no longer cut to 60 lines), supersession (removed paths and definitions still named) and deadcode (files and top-level definitions nothing else names, capped at 200 files). The cleanup answer must give every candidate id a disposition (acted, dismissed, surfaced, unobserved), and the orchestrator computes the pass's unobserved count from those plus extra_unobserved and unscanned files; an answer that reports unobserved itself is refused.",
+  "rejected": [
+    "Run the vulture and knip lenses from the script - their setup asks the owner whether to install, which a script cannot do; the textual generator ships now and the lenses stay with the port",
+    "Keep unobserved as the filler's own number and only add candidates - the count would still be unverifiable, which is the gap the owner's \"completely scripted\" names",
+    "Check the hook only at close - that is where the trawl run already failed, after all the work"
+  ],
+  "unknown-then": "How noisy the textual deadcode generator is on large code trees; whether hooks that react to the run's own edits still refuse at close often enough to matter.",
+  "retrigger": "When a run's candidates are mostly dismissed (the generator is noise), or a close commit is refused after a green preflight.",
+  "confirmation": "`python3 -m pytest -q skills/rika-chan/scripts/tests`",
+  "provenance": "date=2026-10-05; actor=owner+claude; model=claude-opus-5-5; basis=owner 「go」 to the Phase B proposal (preflight, generators, coverage) in session 2026-10-05; kind=architecture"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20260728-002",
+  "question": "Where should the new X themed digest skill (`x-pulse`) install, and what language should its owner-facing report use?",
+  "choice": "Register `targets = [\"codex\"]` and install under `~/.agents/skills/x-pulse` so grok can discover `/x-pulse` for acquire and judgment. Claude does not get a runtime link; right-research still finds the skill by reading the repo skill tree. Report chrome and judgment notes are Japanese by default (`render.py` + SKILL.md), while post body text stays as transcribed from X. X API is never used; acquire is a grok worker under `scripts/acquire_prompt.md`. State is `{watermark, posts}` only; no consult ledger.",
+  "rejected": [
+    "`targets = []` only (context-integrated like gh-pulse/hn-pulse) ── left the skill invisible to grok slash discovery; the owner noticed and asked whether it was registered.",
+    "Install on claude as well ── Claude has no X search tools for acquire; same reason x-seek stays codex-only.",
+    "English report shell ── owner-facing surface; house language policy keeps human-facing Japanese.",
+    "X API as acquire path ── owner ruled never, matching x-seek."
+  ],
+  "unknown-then": "Whether a measured likes floor and JUMP_FACTOR will replace the provisional 50 and 3 after more live windows; whether right-research should auto-launch a grok worker for x-pulse the way the captain ruled for x-seek (still open on that skill).",
+  "retrigger": "When install surfaces drift (symlink missing after pull); when report language reverts to English in render or notes; when someone proposes X API or consult targets for this skill; when floor/JUMP are re-measured.",
+  "provenance": "date=2026-07-28; actor=owner + session that shipped the skill; basis=live 7-day acquire, registry install LINK, SKILL/render Japanese default; kind=mixed"
+}

@@ -109,9 +109,8 @@ the replacement is consolidated into the old row.
 
 1. **The section.** A Spec may have an optional `## Replaces` section. Its
    first line is exactly one row id in backticks. The text after that line is
-   the owner's words saying this row replaces that one. Those words are
-   copied verbatim from the owner, and they must not be empty.
-   `scripts/todo_v3.py validate` refuses a malformed id, empty words, an
+   the session's reason for this row replacing that one, and it must not be
+   empty. `scripts/todo_v3.py validate` refuses a malformed id, an empty reason, an
    unknown row and a Spec naming its own row. It refuses these the same way
    it checks `## Next step of`. `admit` also refuses a `## Replaces` that
    names a `done` or `dropped` row, or a row that has an open lane or is
@@ -128,7 +127,7 @@ the replacement is consolidated into the old row.
    surviving row is the replaced row itself. Then the replacement is over:
    the replaced row is neither closed nor asked about, and it is an ordinary
    row again (round 4 answer 3). No Spec is rewritten to pass the
-   replacement on; the replaced row's owner words stay in the original
+   replacement on; the replacement's reason stays in the original
    `## Replaces`.
 3. **Not offered to a lane before the replacement is done.** `ready_rows`
    leaves out every row named in a `## Replaces` whose current replacing row
@@ -147,11 +146,11 @@ the replacement is consolidated into the old row.
    that was already `done` before this work landed (round 2 answer 4). In the
    last case the first reconciliation on main after this work lands closes
    it, with no hand `drop`. The replaced row's reason is `Replaced by <done
-   row id> (<its Spec path>), done in <integration commit>: <owner's words
+   row id> (<its Spec path>), done in <integration commit>: <the reason
    from ## Replaces>`. When the replacement was passed on, `, taking over
    from <row whose Spec holds ## Replaces>` follows the commit. The commit is
    the one named in the done row's `Reconciliation <commit> <row> DONE:`
-   reason. The owner's words keep their exact text. A replaced row already
+   reason. The reason keeps its exact text. A replaced row already
    `done` or `dropped` is left unchanged. No other field of the replaced row
    changes. If reconciliation fails, the queue and Specs are restored as
    they are today.
@@ -170,24 +169,25 @@ the replacement is consolidated into the old row.
    pass finds a `## Replaces` whose current replacing row was dropped with
    no surviving row, and whose replaced row is `open`, `waiting_owner` or
    `blocked`, it records an `ESCALATION` through `escalate` with recipient
-   `owner`, the replaced row as its row and no lane. This holds whatever
+   `session`, the replaced row as its row and no lane; the main session
+   decides whether to ask the owner. This holds whatever
    landed before that drop (round 4 answer 1). A REMAINDER or CONSOLIDATE
    drop raises no question (round 3 answer 1), including a CONSOLIDATE into
    the replaced row (round 4 answer 3). The decision asks
    the owner to answer `drop` to drop the replaced row too, or `戻す` to
    return it to normal. Its evidence names the current replacing row, its
    Spec, its `dropped` reason, the row whose Spec holds `## Replaces` when
-   that differs, and the owner's words from `## Replaces`. The question is
+   that differs, and the reason from `## Replaces` as `replacement_reason`. The question is
    identified by its replaced row and that `## Replaces` row, not by the
    item id, so a changed Spec blob does not make a new one.
-7. **The controller acts on the answer itself.** The owner answers with
-   `controller.py answer --id ID --owner-words WORDS`, which records the
-   words and triggers a pass as today; the session takes no further step
+7. **The controller acts on the answer itself.** The main session answers with
+   `controller.py answer --id ID --text W`, which records the
+   answer and triggers a pass as today; the session takes no further step
    (round 3 answer 2). The answer is judged on the whole answer with
    surrounding whitespace removed:
    - `drop`: the pass sets the replaced row `dropped` through the same queue
-     writer `scripts/todo_v3.py drop` uses, with the answer as its owner
-     words. Until then the row stays left out of `ready_rows`.
+     writer `scripts/todo_v3.py drop` uses, with a reason holding the
+     answer. Until then the row stays left out of `ready_rows`.
    - `戻す`: that question no longer leaves the replaced row out, so
      `ready_rows` offers it as any other row. Nothing else changes.
    - Any other words: nothing is done, and the row stays left out. The pass
@@ -222,7 +222,7 @@ Create `tests/test_row_replacement.py`, with one line per test in
   out.
 - `reconcile` DONE of the replacing row, and DONE of a parent carrying it as
   a next step, set the replaced row `dropped` with the reason in item 4,
-  keeping the owner's words exactly.
+  keeping the reason exactly.
 - After a REMAINDER, and after a CONSOLIDATE into another row, DONE of the
   surviving row sets the replaced row `dropped` with the reason in item 4,
   naming the surviving row and the row it took over from. A pass in

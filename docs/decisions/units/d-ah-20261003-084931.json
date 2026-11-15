@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261003-084931",
+  "question": "`grill-exec`'s `run.py` validates that `--cwd` is a git work tree and then sends no `--cwd` to `spawn.py`, whose own default is `args.cwd or os.getcwd()`. Is the validation worth anything?",
+  "choice": "It was worth nothing on its own and now it is load-bearing: the spawn call passes `\"--cwd\", str(cwd)`. A check whose result is never used is the shape of a guard that reads as enforcement and is not one -- `check_worktree` raised on a bad path, so every run that got past it looked isolated, while the tab was created in whatever directory the driving session happened to be standing in. Measured 2026-09-30: all five phases of the doc-roles-3 run landed in the intended tree, and the reason is that the driving session was already inside it, which no part of the run recorded or required. A test now asserts the argument is in the spawn argv with the validated path as its value, driving `drive_phase` with a `--cwd` that is deliberately not the test's own directory, because a test run from the same place the worker lands cannot tell the two apart -- which is exactly how this went unseen.",
+  "rejected": [
+    "Removing `check_worktree` instead, on the grounds that the real stage will own the lane. The check is right and the plumbing was missing; deleting the only thing that looks at the path would leave a `--cwd` flag that is documented, accepted and entirely decorative",
+    "Making `spawn.py` require `--cwd` rather than defaulting to the working directory. It has other callers and the default is reasonable for a session spawning a worker beside itself; the caller that knows the answer is the one that should say it",
+    "Leaving it because grill-exec is provisional and grill-run replaces it. The skill is the live executor until that one exists, and a writing run in this repository lands in a farm lane which is never the driving session's own directory, so the one configuration the fix matters for is the one the skill documents"
+  ],
+  "unknown-then": "Whether `--workspace` has the same hole. `spawn.py` falls back to `HERDR_WORKSPACE_ID` for it, which is a pane fact rather than a run argument, so it is probably right -- but it was not measured here and the failure would look identical: a tab created somewhere nobody named.",
+  "retrigger": "When grill-run takes over the dispatch, since this is the plumbing it inherits and the test is what says the argument survived. Also when any other herdr-ops caller is added, because the pattern that failed here is validating a path in one script and letting another script guess it.",
+  "confirmation": "`python3 -m pytest skills/grill-exec/scripts/tests -q`",
+  "provenance": "date=2026-10-03; actor=ivymee; model=claude-opus-5[1m]; basis=read run.py's spawn call against spawn.py's argument parser and its cwd fallback, then drove drive_phase with a captured _json_call; kind=measurement"
+}

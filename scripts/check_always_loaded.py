@@ -16,6 +16,9 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_decision_records import unit_file  # noqa: E402
+
 
 FILE_CAP = 32_768
 BULLET_CAP = 1_200
@@ -298,7 +301,7 @@ def check_files(
                 continue
 
             for unit_id in unit_ids:
-                target = root / "units" / f"{unit_id}.md"
+                target = unit_file(root / "units", unit_id)
                 measured = int(target.is_file())
                 if measured == 0:
                     violations.append(
@@ -322,7 +325,7 @@ def check_files(
                 )
                 continue
             for unit_id in unit_ids:
-                target = root / "units" / f"{unit_id}.md"
+                target = unit_file(root / "units", unit_id)
                 if not target.is_file():
                     violations.append(
                         f"{path}: block first 40 characters {preview!r} "

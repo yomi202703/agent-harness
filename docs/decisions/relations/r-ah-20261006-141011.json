@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20261006-141011",
+  "subject": "d-ah-20261006-141010",
+  "type": "enabled-by",
+  "object": "d-ah-20261006-131413",
+  "provenance": "date=2026-10-06; actor=Claude Opus 5.5 as orchestrator; kind=dependency; note=v1.3 already took unused_config out of the action lists; v1.4 removes it as a category"
+}

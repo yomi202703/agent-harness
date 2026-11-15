@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261003-090930",
+  "subject": "d-ah-20261003-090923",
+  "object": "d-ah-20261003-090010",
+  "type": "enabled-by",
+  "note": "Both came from reading docops against its own SKILL.md after a queue row recorded that nothing had ever attacked it. The first found a promise the code did not keep; this one found a promise the document never made and the reader would assume. Reading the four scripts for the second question is what surfaced it.",
+  "provenance": "date=2026-10-03; actor=ivymee; model=claude-opus-5[1m]; basis=the same pass over skills/docops produced both, in that order; kind=decision"
+}

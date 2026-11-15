@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20261001-193243",
+  "subject": "d-ah-20261001-193236",
+  "type": "constrained-by",
+  "object": "d-ah-20260930-031815",
+  "provenance": "date=2026-10-01 actor=ivymee model=claude-opus-5[1m] kind=relation note=the language policy bounds this decision by not reaching it -- its list is SKILL.md, reference, agent definitions, executor prompts, governance ledgers and commit messages, and a plan is none of them, so the English phase bodies measured here are practice and not compliance; if that list is ever widened to name plans, the header exemption this unit establishes has to be written in the same edit"
+}

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Append a kept test's evidence line, from its RED and GREEN runs.
 
-    record_evidence.py NODE_ID --red REV --owner-words WORDS [--source PATH ...]
+    record_evidence.py NODE_ID --red REV --contract TEXT [--source PATH ...]
 
 The test runs once on a disposable worktree of REV with the current test file
 copied in (RED: it must not pass) and once on the current tree (GREEN: it must
 pass). The line carries the git blob hashes of the test file and the named
-source files, holds the owner's words verbatim as its contract ground, and is
-appended to the EVIDENCE.jsonl of the suite the test is in. Without the
-owner's words, on a RED run that passes, on a GREEN run that does not, or for
+source files, holds TEXT, the session's statement of the contract the test
+guards, as its contract ground, and is appended to the EVIDENCE.jsonl of the
+suite the test is in. With an empty TEXT, on a RED run that passes, on a GREEN run that does not, or for
 a guard that already has a line, nothing is written.
 """
 from __future__ import annotations
@@ -103,10 +103,10 @@ def red_run(root: Path, revision: str, test_file: str, guard: str) -> subprocess
         shutil.rmtree(holder, ignore_errors=True)
 
 
-def record(root: Path, guard: str, red: str, owner_words: str,
+def record(root: Path, guard: str, red: str, contract: str,
            sources: list[str]) -> dict:
-    if not owner_words.strip():
-        raise Refused("no owner's words were passed; a kept test needs them as its ground")
+    if not contract.strip():
+        raise Refused("an empty --contract was passed; a kept test needs the contract it guards as its ground")
     if "::" not in guard:
         raise Refused(f"{guard} is not a node id (<file>::<test>)")
     test_file = guard.split("::", 1)[0]
@@ -135,7 +135,7 @@ def record(root: Path, guard: str, red: str, owner_words: str,
     line = {
         "guard": guard,
         "ground": "contract",
-        "contract": owner_words,
+        "contract": contract,
         "red": {"rev": f"{red_rev} with the guard applied",
                 "assertion": failure_line(red_done.stdout + red_done.stderr)},
         "green": {"rev": f"working tree based on {head}" if dirty else head,
@@ -160,15 +160,15 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Append a kept test's evidence line.")
     parser.add_argument("guard", help="the test's node id, <file>::<test>")
     parser.add_argument("--red", required=True, help="the RED revision")
-    parser.add_argument("--owner-words", required=True,
-                        help="the owner's words that allow keeping the test, stored verbatim")
+    parser.add_argument("--contract", required=True,
+                        help="the contract the test guards, in the session's words")
     parser.add_argument("--source", action="append", default=[],
                         help="a source file whose blob hash the line records (repeatable)")
     parser.add_argument("--root", default=None, help=f"the repository (default: {ROOT})")
     args = parser.parse_args(argv)
     root = (Path(args.root).expanduser() if args.root else ROOT).resolve()
     try:
-        line = record(root, args.guard, args.red, args.owner_words, args.source)
+        line = record(root, args.guard, args.red, args.contract, args.source)
     except Refused as exc:
         print(f"record-evidence: {exc}; nothing written", file=sys.stderr)
         return 1

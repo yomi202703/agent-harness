@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260730-019",
+  "subject": "d-ah-20260730-041",
+  "type": "supersedes",
+  "object": "d-ah-20260730-023",
+  "provenance": "date=2026-07-30; actor=Claude (LLM), owner ruled in session ac0aa375; model=claude-opus-5[1m]; basis=023 raised the threshold to 45 per cent expressly until the continuity layer existed, and named that layer as the condition for stepping back down. d-ah-20260730-040 built and verified it, so 041 takes the step and returns the value to the 30 that d-ah-20260730-021 chose. Only the number is superseded: 023's reasoning about why a compact summary is not a durable record, and its rejection of widening the surface allowlist for `PreCompact`, both stand and are what the continuity layer was built to answer. 041 also moves the value out of the live settings.json into `harness/config/settings.toml`, which neither 021 nor 023 had done and which is why the value they set was not in effect when 040 was written; kind=decided"
+}

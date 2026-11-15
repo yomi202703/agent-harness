@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20260921-221911",
+  "question": "The owner wants to reduce user-controlled text injected at session start, plans to remove repo-local instruction files separately, and asked for every active skill description to become one line. Which custom agents still justify their always-visible catalog entries?",
+  "choice": "Rewrite all twelve registered skill descriptions as short physical one-line router entries, preserving concrete triggers and exclusions while moving procedure detail out of the catalog. Retain the `researcher` and `xlsx-router` custom agents, and retire only the `work-report` custom-agent wrapper; the `work-report` skill and its direct invocation remain. Do not edit the repo-local `AGENTS.md` in this change because the owner named its later deletion as a separate fleet-wide direction rather than asking for a local compression.",
+  "rejected": [
+    "Remove disabled `[[skills.config]]` records as the token fix -- every inspected record is `enabled = false`, so it is config clutter rather than model context.",
+    "Retire `researcher` -- rika-chan's blind sweep names it as a live typed lane and transcript tool arguments contain 59 structured dispatches.",
+    "Retire `xlsx-router` -- transcript tool arguments contain six structured dispatches and its read-only conversion boundary is distinct from the main loop.",
+    "Retire the `work-report` skill with its wrapper -- the zero-use result applies to the typed-agent dispatch, not to the user-triggered skill or its workbook assets."
+  ],
+  "unknown-then": "Product/plugin skill descriptions outside this repository remain part of the catalog when enabled and were not rewritten. Whether the disabled skill records should be removed later for config hygiene is separate from context reduction.",
+  "retrigger": "A future `work-report` task that cannot be completed safely in the main loop and needs an isolated typed agent; a custom agent with zero structured dispatches at the next catalog audit; removal of repo-local instruction files across the fleet.",
+  "confirmation": "Across local Claude and Codex transcript stores, exact structured dispatch fields contain 59 `researcher`, six `xlsx-router`, and zero `work-report` calls. The eleven descriptions comparable to HEAD (n=11) shrink from 4,591 to 1,744 characters (62 percent); the new untracked `grill-exec` description is one 145-character line. `skillctl.py validate --all` reports 12 valid skills, renderer check exits 0, renderer tests report 20 OK, harness audit reports both remaining agents `ok-link`, and the managed Claude/Codex `work-report` agent links are absent after transaction `20260921T221754-1a191c44`.",
+  "provenance": "date=2026-09-21; actor=Codex main loop on the owner's instruction that active skill descriptions become one line and suspicion that a custom agent was unused; model=gpt-5.6-sol; basis=registry.toml, the twelve canonical SKILL.md files, exact `subagent_type`/`agent_type` transcript-field counts, rika-chan blind-sweep references, renderer and harness audit; kind=removal"
+}

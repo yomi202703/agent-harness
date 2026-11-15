@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261005-170841",
+  "question": "How should agentlog-review identify what a Read covered when the call carries a PDF pages argument instead of offset and limit?",
+  "choice": "pages is part of the read identity; page ranges and lists normalise to disjoint inclusive intervals kept on a pages basis separate from the line basis, so two Reads overlap only when their intervals intersect on the same basis; a pages value that does not parse matches only an identical canonical value, with overlap unknown.",
+  "rejected": [
+    "ignoring pages, as v1 did - every page-by-page read of one PDF counted as a reread; 62 snapshot Reads carry pages and the reread count fell 368 to 333 once they were identified",
+    "mapping pages onto the line basis - pages and lines are different units and an overlap between them means nothing"
+  ],
+  "unknown-then": "how often a whole-PDF Read followed by page Reads of the same file is a real waste; the reviewer noted that such a pair is now never matched, and no session was examined for one",
+  "retrigger": "a reread finding on two Reads whose page intervals do not intersect, or a whole-PDF reload followed by page reads turns up as waste the report misses",
+  "confirmation": "`grep -n \"opaque pages match only themselves\" skills/agentlog-review/scripts/detectors.py`",
+  "provenance": "date=2026-10-05; actor=owner (asked for a structured db), orchestrator (brief), writer w-alr3 (choice), reviewer r-alr3 verdict ok; model=claude-opus-5-5; basis=owner-run live review of agentlog-review v1 and the frozen snapshot claude-projects-20261005, lane agentlog-review-3 commit b921facb merged; kind=design"
+}

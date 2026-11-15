@@ -1,0 +1,7 @@
+{
+  "id": "r-ah-20260731-001",
+  "subject": "d-ah-20260731-002",
+  "type": "supersedes",
+  "object": "d-ah-20260727-003",
+  "provenance": "date=2026-07-31; actor=Claude, on the owner's instruction to work the queue; model=claude-opus-5[1m]; basis=the edge is coarser than the change, as it was for r-ah-20260730-013: 002 replaces one sentence of 003's `choice` field and the matching clause of its `rejected` field, and everything else 003 measured stands, including the 60 percent flip rate that is its subject. Recomputed from `scores.json` before the edge was drawn; kind=measured"
+}
