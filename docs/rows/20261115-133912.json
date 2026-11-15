@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261115-133911",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Remove all comments from every code file in agent-harness (owner, 2026-11-15: 「あと全コードからコメントを削除することをtodoに残しておいてほしい」).",
+  "summary_date": "2026-11-15"
+}
