@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261115-180026",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261115-180050",
+  "summary": "The lane review is needed, and may come sooner than every five cycles (owner, 2026-11-15: 「5回ごとにmainにエスカレーション、は必須かもしれないねぇ..　むしろもっと少なくしてもいいかもしれん。」). Background measured that day: a worker's context grows a few k per call and is re-read on every call, so a lane that converges slowly costs roughly the square of its calls times its rounds.",
+  "summary_date": "2026-11-15"
+}

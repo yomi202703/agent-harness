@@ -1,0 +1,17 @@
+{
+  "id": "t-ah-20261115-180050",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-11-15: A lane review stops the lane before its next round until the main session answers it, instead of letting the lane go on meanwhile (owner, 2026-11-15: 「aだね」, choosing to change docs/specs/lane-review.md's 「4続ける」). And a finding's severity (e.g. [minor]) does not decide whether a lane passes it on or stops on it (owner, 2026-11-15: 「加えて, 指摘の重さで判定しないようにしようか。」). Seen: lanes 023659-1 and 022025-1 repeated one [minor] finding to rounds 13 and 17 while their five-cycle reviews went unread.\n\n2026-11-15: The lane review is needed, and may come sooner than every five cycles (owner, 2026-11-15: 「5回ごとにmainにエスカレーション、は必須かもしれないねぇ..　むしろもっと少なくしてもいいかもしれん。」). Background measured that day: a worker's context grows a few k per call and is re-read on every call, so a lane that converges slowly costs roughly the square of its calls times its rounds.",
+  "summary_date": "2026-11-15",
+  "merged_from": [
+    "t-ah-20261115-171713",
+    "t-ah-20261115-180026"
+  ],
+  "failures": [
+    "f-ah-20261115-171659"
+  ]
+}
