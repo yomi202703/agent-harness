@@ -50,7 +50,13 @@ RECORD_ONLY = {"note"}
 # and `owner_date` instead), never handed to a lane. Owner, 2026-11-07: 「todoってstatusがまだ構想段階なら
 # specなしでも受け入れるんじゃないの？……statusを追加するべきだと思う。」
 IDEA = "idea"
-STATUSES = {"open", "waiting_owner", "blocked", "done", "dropped", IDEA}
+# `after` is a row the owner decided, while a Spec was investigated, to do
+# after that Spec's work: made on admission from the Spec's `## Follow-ups`,
+# it waits for the row its `depends_on` names to be done and is not started;
+# that row's DONE reconciliation makes it `idea` (docs/specs/followups.md).
+# Owner, 2026-11-15: 「状態で示したいんだよなぁ。関係ないsessionがみて開始するべきかどうかを判断できるように.」
+AFTER = "after"
+STATUSES = {"open", "waiting_owner", "blocked", "done", "dropped", IDEA, AFTER}
 TERMINAL = {"done", "dropped"}
 INPUT_TYPES = {"LANDING"}
 HEADINGS = ("Scope",)
@@ -377,10 +383,10 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
         if "landed" in row and (row["status"] != "done" or row["spec"] is not None
                                 or not isinstance(row["landed"], str) or not row["landed"].strip()):
             raise V3Error(f"{identity}: landed names the PR that finished a spec-less idea row")
-        if row["status"] == IDEA or row["spec"] is None:
-            # An idea row has no Spec; dropping it, or landing it by a PR, keeps none (section 3.7).
-            if row["status"] not in {IDEA, "dropped"} and "landed" not in row:
-                raise V3Error(f"{identity}: only an idea row, a dropped one or a landed one has no Spec")
+        if row["status"] in {IDEA, AFTER} or row["spec"] is None:
+            # An idea or after row has no Spec; dropping it, or landing it by a PR, keeps none (section 3.7).
+            if row["status"] not in {IDEA, AFTER, "dropped"} and "landed" not in row:
+                raise V3Error(f"{identity}: only an idea or after row, a dropped one or a landed one has no Spec")
             if row["spec"] is not None:
                 raise V3Error(f"{identity}: an idea row has no Spec; adoption makes it open")
             if not any(text in row and day in row for text, day in IDEA_PAIRS):
@@ -995,13 +1001,32 @@ def contract_for(root: Path, identity: str, lane: str, *, committed=True) -> str
             "red_at_base = \"This lane implements the Spec; its outcome check may fail before implementation.\"\n")
 
 
+# A Spec's `## Follow-ups` items are later work the owner decided, made into
+# `after` rows on admission, not the implementing lane's (docs/specs/followups.md).
+FOLLOW_UPS_NOT_LANE_WORK = ("A Spec's `## Follow-ups` items are later work, not this lane's: "
+                            "neither its worker nor any check of it judges the lane by them.")
+
+
+def follow_ups(text: str) -> list[str]:
+    """The items of a Spec's `## Follow-ups`: each top-level `- ` item, its
+    continuation lines joined by single spaces."""
+    items = []
+    for line in sections(text).get("Follow-ups", "").splitlines():
+        if line.startswith("- "):
+            items.append(line[2:].strip())
+        elif line.strip() and items:
+            items[-1] += " " + line.strip()
+    return items
+
+
 def worker_brief(root: Path, identity: str) -> str:
     rows, specs = load(root)
     spec = specs[spec_of(row_named(rows, identity))]
     brief = (f"Implement row {identity}. Its implementation instruction is {spec.path}, reproduced below.\n"
             "Read relevant code, decide unspecified technical details, implement, and report "
             "results with concise Execution notes. Do not create Design, Phase, review-plan or questionnaire "
-            "deliverables. " + NO_UNASKED_BEHAVIOUR + " Only the owner decides landing. "
+            "deliverables. " + NO_UNASKED_BEHAVIOUR + " " + FOLLOW_UPS_NOT_LANE_WORK
+            + " Only the owner decides landing. "
             "The controller writes TODO and decisions; acceptance success does not authorize landing.\n\n" + spec.text)
     for child in next_steps(rows, specs, identity, replacement_holds(root, rows)):
         brief += (f"\n\nImplement next-step row {child['id']} in this same lane after its earlier row. "
@@ -1332,6 +1357,11 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
             for child in chain:
                 child.update(status="done", reason=(f"Reconciliation {revision} {child['id']} DONE: "
                              f"Next step of {identity}; {note}"))
+            # The later work waiting for a row made done now may be started.
+            finished = {row["id"], *(child["id"] for child in chain)}
+            for other in rows:
+                if other["status"] == AFTER and finished & set(other["depends_on"]):
+                    other["status"] = IDEA
         elif outcome == "CONTINUE":
             row.update(status="open", reason=f"{marker} {note}")
         # Notes are fields of the state records, not Spec edits (item 4).
@@ -1874,7 +1904,13 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
         if yolo:
             row["yolo"] = True
         rows = [r for r in rows if r is not idea]
-        validate_rows(root, [*rows, row], {path: prepared})
+        # One `after` row per `## Follow-ups` item, written with the admission.
+        later = []
+        for text in follow_ups(prepared):
+            later.append(dict(id=allocate_id([*rows, row, *later], root=root), spec=None, status=AFTER,
+                              p=2, depends_on=[identity], reason="",
+                              summary=text, summary_date=datetime.now().strftime("%Y-%m-%d")))
+        validate_rows(root, [*rows, row, *later], {path: prepared})
         import new_decision
         directory = root / "docs/decisions/units"
         directory.mkdir(parents=True, exist_ok=True)
@@ -1898,7 +1934,7 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
         try:
             if prepared != original:
                 atomic_write(root / path, prepared)
-            written = publish(root, before, [*rows, row])
+            written = publish(root, before, [*rows, row, *later])
             # Committed on the branch this checkout names, the session's own:
             # the row is ready only after its records PR merges and local
             # main fast-forwards to it (local-main-pr-only item 7).

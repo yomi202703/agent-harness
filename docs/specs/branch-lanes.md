@@ -36,7 +36,10 @@ open records and the implementation. An adoption no longer lands a records PR.
    branch holds main's current rows and their states, runs
    `scripts/todo_v3.py admit` in that worktree, so the row's state record, the
    decision unit and the Spec are committed on `investigate/NAME`, and does not
-   run `scripts/land_records.py`. That `admit` starts no controller pass of
+   run `scripts/land_records.py`. The same commit holds one `after` row per
+   item of the Spec's `## Follow-ups`, each depending on the admitted row
+   (docs/specs/todo-v3.md section 3.7), so they reach main with the lane's
+   pull request. That `admit` starts no controller pass of
    its own (`trigger_controller`); the pass in item 4 is the only one
    `adopt` starts. `/adopt NAME yolo` still sets `"yolo": true`
    on the row.

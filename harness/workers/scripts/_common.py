@@ -170,7 +170,8 @@ SPEC_REVIEW_RULE = REVIEW_RULE.replace(
     "Separate undecided specifications as questions. Check every change against "
     "the row's quotation and report unasked changes or citations too vague to establish their basis. ",
     "Judge each change against the Spec's Scope and Non-goals, including edits to the Spec itself "
-    "even when it owns docs/specs/**. Decide unspecified technical details without Owner questions. ")
+    "even when it owns docs/specs/**; the Spec's `## Follow-ups` items are later work, not this lane's, "
+    "and do not judge it. Decide unspecified technical details without Owner questions. ")
 
 
 def publication(report, attempt_id):

@@ -553,7 +553,8 @@ carries `owner_words` and `owner_date`). It is never handed to a
 lane: `ready_rows` returns only `open` rows, and `contract`, `brief`,
 `acceptance`, `reconcile` and `input` refuse it. No script or hand edit moves
 it to another status except the ways below; validation refuses any other
-status with `spec: null`.
+status with `spec: null` than `idea`, `after`, `dropped`, or `done` with
+`landed`.
 
 `python3 scripts/todo_v3.py idea --summary TEXT [--p N]`
 records one, TEXT being the session's own sentence on the topic stating what
@@ -605,6 +606,25 @@ An idea row leaves this status in one of four ways:
 
 Rows hand-admitted with a placeholder Spec before 2026-11-07 are left as they
 are; they are not migrated.
+
+**after**
+
+Later work the owner decided, while a Spec was investigated, to do after that
+Spec's work lands (docs/specs/followups.md). The row waits for the row its
+`depends_on` names to be done and is not started; its status shows this to a
+session unrelated to the investigation (owner, 2026-11-15:
+「状態で示したいんだよなぁ。関係ないsessionがみて開始するべきかどうかを判断できるように.」).
+Like an `idea` row it has `spec: null` and carries `summary` and
+`summary_date`, is never handed to a lane, and `/investigate` does not start
+on it.
+
+The admission of a Spec with a `## Follow-ups` section (section 4.1) makes
+one `after` row per item: `spec: null`, `summary` the item's text,
+`summary_date` the date of the admission, `depends_on` naming the admitted
+row. When `reconcile` makes a row done (section 6.1), every `after` row whose
+`depends_on` names that row becomes `idea` in the same write. On main an
+`after` row is therefore seen only while that row is not done there, such as
+after its lane landed with CONTINUE.
 
 #### 3.8 Row と Spec の対応
 
@@ -713,7 +733,8 @@ Controller は次の処理を行う。
 
 1. Markdown Spec を `docs/specs/` に配置する。
 2. Supply missing execution headings using `scripts/todo_v3.py admit`.
-3. 対応する TODO row を1件追加する。
+3. 対応する TODO row を1件追加する。Spec の `## Follow-ups` の項目ごとに、
+   その row を `depends_on` に持つ `after` row（section 3.7）も同じ commit で追加する。
 4. Decision Ledger に採用を記録する。
 5. Farm Lane に dispatch できる状態にする。
 
@@ -886,6 +907,7 @@ Landing された変更により Spec の要求が満たされた。
 処理：
 
 - 元 row を `done` にする。
+- `depends_on` がその row を指す `after` row を、同じ書き込みで `idea` にする（section 3.7）。
 - 新しい row は作らない。
 - 統合 commit を履歴に残す。
 
