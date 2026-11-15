@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261115-132959",
+  "premise": "A worker whose herdr pane reports agent_status \"blocked\" cannot go on without someone's input, so round.py ends the round with WORKER_BLOCKED and the controller waits for an owner answer.",
+  "source": "harness/workers/scripts/_worker_failure.py normalize (status \"blocked\" -> WORKER_BLOCKED) and round.py.",
+  "broke": "Lane 023659-1 round 13's reviewer was recorded WORKER_BLOCKED at 2026-11-15 12:53 JST and the round ended with exit 12; the same reviewer went on without input and published a ready report with verdict ok about 13:18, which nothing read while the lane waited on the owner.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-15; actor=main-session-cc39361b; model=claude-opus-5-5; observed=2026-11-15; git=bd9f6770c@wt-records-tmo; run=lane/023659-1"
+}
