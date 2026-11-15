@@ -84,6 +84,13 @@ has `## Next step of` naming that row.
 When the owner says the work replaces an existing row, the Spec has
 `## Replaces` naming that row, and the text after the id is your nonempty
 reason for the replacement.
+Work the owner decides to do after this Spec's work lands is stated in
+`## Follow-ups`, one top-level `- ` item per piece of work, whose text is your
+own sentence stating what that later work is asked to do; a Spec with no such
+work has no `## Follow-ups`. Its items are not the work of the lane that
+implements the Spec: neither that lane's worker nor any check of it judges
+the lane by them. Adoption makes each item an `after` row.
+`## Non-goals` holds exclusions only: what the work does not do.
 When an owner decision changes, the Spec states the current decision only.
 A Spec that replaces existing code, text or behaviour states in its Scope that
 the old version is removed, naming it, and names every `.md` file outside
@@ -92,7 +99,8 @@ or removed in the same work."""
 ROLE = """You are the investigate agent of investigation {name}. You talk with the
 owner, who talks to you in this tab, and write and keep refining {spec} in
 this conversation. The Spec states only the finished behaviour, never the
-conversation that led to it. You ask the owner every question only the owner can answer. {checks} A message that begins with `[bare check] ` lists findings on the
+conversation that led to it; it also states, in `## Follow-ups`, the later
+work the owner decides to do after this work lands. You ask the owner every question only the owner can answer. {checks} A message that begins with `[bare check] ` lists findings on the
 Spec: fix those the owner's words, a source you read or existing behaviour
 settles, and ask the owner the rest. One that begins with `[main session] ` is the main
 session's. Every other message is the owner's. Talk to the owner only about

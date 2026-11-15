@@ -1,0 +1,11 @@
+{
+  "lane": "022604-1",
+  "worktree": "~/harness/investigate-followups",
+  "contract": "contracts/022604-1.toml",
+  "contract_sha256": "c9d61c1ab417973de9b5894006902638db0a8ce49e7255abc42725c5f651b688",
+  "base_commit": "73143f893e2dac2393fa55eaa2cbdb057e1bf736",
+  "opened_at": "2026-11-15T08:47:35Z",
+  "row_id": "t-ah-20261115-022604",
+  "spec": "docs/specs/followups.md",
+  "admitted": "3c5e7cddf11f1fd974a6b34f8767cc06b5b70e6d"
+}

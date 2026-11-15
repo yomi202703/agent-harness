@@ -21,8 +21,18 @@ section, test runner, test file or test name. Every lane is judged by the
 repository's common check, `python3 scripts/check.py`
 (d-ah-20261108-054540). No script looks for test names in a spec; the rule
 is kept by the spec's writer. Non-goals is included only
-when a particular exclusion needs stating. New specs omit Agent discretion;
-existing specs containing either optional section remain valid.
+when a particular exclusion needs stating, and holds exclusions only: what the
+work does not do. New specs omit Agent discretion; existing specs containing
+either optional section remain valid.
+
+Work the owner decides, while a Spec is investigated, to do after that Spec's
+work lands is stated in `## Follow-ups`: one top-level `- ` list item per
+piece of later work, whose text, its continuation lines joined by single
+spaces, is the investigate agent's own sentence stating what that later work
+is asked to do. A Spec with no later work has no `## Follow-ups`. Its items
+are not the work of the lane that implements the Spec: neither that lane's
+worker nor any check of that lane judges the lane by them. The admission
+makes one `after` row per item (`docs/specs/todo-v3.md` section 3.7).
 
 When the work must be done by an existing row's lane as its next step, the
 Spec's writer adds `## Next step of` at hand-off, with exactly that row's id

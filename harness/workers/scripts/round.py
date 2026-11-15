@@ -245,7 +245,8 @@ def assignment(args):
 
 
 QUOTATION = ("\nReviewer: judge changes against the Spec's Scope and Non-goals, including "
-             "edits to the Spec itself. Workers may update Execution notes, not adopt new requirements.\n")
+             "edits to the Spec itself; its `## Follow-ups` items are later work, not this lane's, "
+             "and do not judge it. Workers may update Execution notes, not adopt new requirements.\n")
 
 
 def handed_items(previous, record):
