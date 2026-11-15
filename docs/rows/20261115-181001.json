@@ -1,0 +1,14 @@
+{
+  "id": "t-ah-20261115-022604",
+  "spec": "docs/specs/followups.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 35b03a6e49f9be13fbf632424d20e9c3528ecc57 t-ah-20261115-022604 DONE: Landed lane 022604-1 at judged head 35b03a6e49f9be13fbf632424d20e9c3528ecc57 (lane 022604-1)",
+  "owner_words": "これ、specの終わった後にやることがmainにまで反映されていないのはちょっと欠陥だね。ただこれを解決するのって難しいんだよなぁ。..たとえばもうinvestigateの中でtodoに登録する、とかが案になるだろうが.",
+  "owner_date": "2026-11-15",
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "yolo": true,
+  "note": "Reconciliation 35b03a6e49f9be13fbf632424d20e9c3528ecc57 t-ah-20261115-022604 DONE: Landed lane 022604-1 at judged head 35b03a6e49f9be13fbf632424d20e9c3528ecc57 (lane 022604-1)"
+}
