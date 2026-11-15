@@ -1,0 +1,5 @@
+{
+  "input": "a20ac05241b93287b081",
+  "answer": "The landing scan failed only because main's .leak-allowhome lacked the upstream xlsx-convert authors' home paths. The owner chose to allow them (「1」) and PR #275 put them on main. Continue: the scan now passes from main's checkout.",
+  "closed_at": "2026-11-15T17:17:33.944168+09:00"
+}

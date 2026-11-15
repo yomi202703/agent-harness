@@ -1,0 +1,17 @@
+{
+  "id": "t-ah-20261114-023659",
+  "spec": "docs/specs/fold-repos.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation a8ee267aceb6f69cc67e27a439318286668366c3 t-ah-20261114-023659 DONE: Landed lane 023659-1 at judged head a8ee267aceb6f69cc67e27a439318286668366c3 (lane 023659-1)",
+  "owner_words": "2026-11-14: いやそれよりも先に、xlsx-jsfとdotfilesをそもそも必要なものなのかを考えるというのをやりたいかも。こいつらが邪魔になっている\n\n2026-11-14: 2はありだね。これskillでしょ？ あと3というか,agentharnessの中の適切な位置とかないのかな？",
+  "owner_date": "2026-11-14",
+  "merged_from": [
+    "t-ah-20261114-023626"
+  ],
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude",
+  "yolo": true,
+  "note": "Reconciliation a8ee267aceb6f69cc67e27a439318286668366c3 t-ah-20261114-023659 DONE: Landed lane 023659-1 at judged head a8ee267aceb6f69cc67e27a439318286668366c3 (lane 023659-1)"
+}

@@ -1,0 +1,5 @@
+{
+  "input": "32fe2aafeeaf19966398",
+  "answer": "Loop: rounds 2-12 raise the same point (check_decision_records.py acceptance 24/25 because origin/main migrated decision units to .json after this lane's base). The lane code is not at fault. Fix it in the next writer round, authorized by the main session: merge origin/main into lane/023659-1 (a merge, not a rebase; resolve conflicts keeping main's .json units), then convert the lane's own unit d-ah-20261115-015305 from .md to .json with python3 scripts/new_decision.py migrate, so no .md unit remains under docs/decisions/units/ or relations/. Then rerun spec-acceptance. Do not raise this point again once it passes.",
+  "closed_at": "2026-11-15T12:44:03.761057+09:00"
+}
