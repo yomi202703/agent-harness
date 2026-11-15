@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261115-172006",
+  "premise": "The main session told the owner that most of the day's token use was lanes 023659-1 and 022025-1 repeating one finding for 13 and 17 Opus rounds.",
+  "source": "the main session's report to the owner, 2026-11-15, without measuring.",
+  "broke": "Summing usage in the Claude transcripts modified in the last two days (input + cache creation + output x5 + cache read /10) put three long main sessions first (about 63M, 62M and 32M weighted tokens), while all of lane 023659-1's worker transcripts together came to about 7% of the total.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-15; actor=main-session-cc39361b; model=claude-opus-5-5; observed=2026-11-15; git=c8d94defc@wt-records-tmo; run=main-session-cc39361b"
+}
