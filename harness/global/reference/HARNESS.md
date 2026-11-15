@@ -82,13 +82,28 @@ reinstall.
 
 ## Fresh machine setup
 
-Order below is the read-only-first path. Not every step has been exercised from a
+Order below installs the tools first, then runs the read-only probe and doctor
+before anything writes into `~/.claude`. Not every step has been exercised from a
 truly empty `~/.claude`; treat the first `install` on a new box as the one place
 to go slowly and use `--dry-run` first.
+
+Homebrew (https://brew.sh/), `claude` and ChatGPT.app come from their own
+installers; install them first. The steps below install every other tool this
+repository's code runs, then `probe --check-binaries` reports what is still
+missing.
 
 ```
 git clone <agent-harness>            ~/harness/agent-harness
 cd ~/harness/agent-harness
+
+brew bundle --file=harness/config/Brewfile
+python3 -m pip install --user --break-system-packages PyYAML pytest openpyxl
+uv tool install vulture
+uv tool install deadcode
+uv tool install ruff
+npm install -g knip
+colima start                                           # docker's engine
+skills/xlsx-router/scripts/setup_converter.sh          # builds the xlsx converter
 
 python3 scripts/harnessctl.py probe --check-binaries   # what is missing
 python3 scripts/harnessctl.py doctor                   # renders, then audits

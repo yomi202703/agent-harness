@@ -1,0 +1,21 @@
+{
+  "id": "0c28a1fa0091069dbeb9",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261114-023659"
+  ],
+  "lane": "023659-1",
+  "decision": "Lane review: lane 023659-1 has run 10 cycles (rounds that handed their outside check on to be fixed). Read its round records in the directories listed and look for a loop: whether the same point is being raised again; if so, which choice is right; whether the point, or the implementation itself, is needed at all. Record your judgment with `controller.py answer --id ID --text W`; it reaches every later worker of the lane. If you cannot decide, escalate to the owner with `controller.py answer --id ID --owner-question W`, which stops the lane before its next round. The lane goes on meanwhile.",
+  "evidence": {
+    "kind": "lane-review",
+    "cycle": 10,
+    "round_dirs": [
+      "~/harness/agent-harness/_dev/farm/rounds/023659-1"
+    ]
+  },
+  "created_at": "2026-11-15T11:55:57.662375+09:00",
+  "origin_writer": true,
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude"
+}

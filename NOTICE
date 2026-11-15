@@ -5,12 +5,23 @@ This product includes material from Impeccable.
   License: Apache License 2.0
 
 The material below was taken and modified: wording, file layout and rule ids
-differ from the originals. Everything else in this repository is the owner's
-own work.
+differ from the originals.
 
   skill-pinned-world-not-default-rendition
     ->  harness/global/reference/visual-design.md
         <!-- rule:house-inherited-not-measured-here-impeccable-reports -->
+
+This product includes material from @borgar/xlsx-convert.
+
+  Source:  https://github.com/borgar/xlsx-convert
+  Commit:  f0d9d5ea4bfc93f323c7c15d3e79c7a10d707931
+  License: MIT License (kept beside it as skills/xlsx-router/converter/LICENSE)
+
+skills/xlsx-router/converter/ is that library, modified by the owner since
+f0d9d5e. It came from the fork xlsx-jsf as files only, without its history
+(docs/specs/fold-repos.md).
+
+Everything else in this repository is the owner's own work.
 
 This file was the NOTICE of the retired design skill and listed nine rows. That
 skill and the `design/` unit were retired on 2026-08-06 (d-ah-20260806-009), and
@@ -18,7 +29,7 @@ eight of the nine rows named a target inside one of them: three ids in
 `design/anti-patterns.md`, two in `design/slop-test.md`, one in the skill's
 `references/copy.md`, and two file-level rows against `design/anti-patterns.md`. Those targets no longer exist in
 this repository, so the obligation they carried does not attach to anything here.
-The row above is the one that survives, and it is why this file moved to the root
+The Impeccable row above is the one that survives, and it is why this file moved to the root
 rather than being deleted with the skill: the attribution follows the material,
 not the package it used to live in.
 

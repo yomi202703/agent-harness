@@ -147,7 +147,24 @@ entries are merged only when declared. Secret MCP environment fields must use
 a strict `{env:VAR}` reference; the value is never rendered or backed up, and
 install fails closed when the referenced variable is undefined.
 
-For another PC, clone this repository, add or select a machine overlay, run
+For another PC, clone this repository and install the tools its code runs, as
+the fresh-machine setup in
+[harness layout](harness/global/reference/HARNESS.md) lists them: Homebrew,
+`claude` and ChatGPT.app from their own installers, then
+
+```sh
+brew bundle --file=harness/config/Brewfile
+python3 -m pip install --user --break-system-packages PyYAML pytest openpyxl
+uv tool install vulture
+uv tool install deadcode
+uv tool install ruff
+npm install -g knip
+colima start
+skills/xlsx-router/scripts/setup_converter.sh
+python3 scripts/harnessctl.py probe --check-binaries
+```
+
+Then add or select a machine overlay, run
 `doctor --source-only`, then run the dry-run and install commands. `sync pull`
 requires an explicit machine, uses `git pull --ff-only`, refuses a dirty
 worktree, then installs the pulled tree, retires removed managed entries, and
@@ -174,8 +191,9 @@ catalogs reflect installation changes.
 
 ## Terminal
 
-The owner's terminal on macOS is WezTerm plus herdr. This harness configures
-nothing for it.
+agent-harness needs herdr, which its setup installs (`harness/config/Brewfile`).
+The terminal around it is the user's choice; this harness installs and
+configures none.
 
 ## Resident Supervisor
 

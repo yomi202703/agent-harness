@@ -36,6 +36,14 @@ GOOD_STATUSES = {"ok-link", "ok-copy", "ok-merge", "ok-disabled", "ok-policy", "
 MCP_BEGIN = "# BEGIN agent-harness managed MCP"
 MCP_END = "# END agent-harness managed MCP"
 MIN_CODEX_VERSION = (0, 144, 4)
+# Commands this repository's own code runs; `probe --check-binaries` reports
+# each one that is not on PATH (docs/specs/fold-repos.md).
+REQUIRED_COMMANDS = (
+    "herdr", "claude", "codex", "git", "gh", "node", "npm", "opencode",
+    "pdftoppm", "drawio", "docker", "python3",
+)
+# Where xlsx_visual.py and build_docs.py look for soffice when it is not on PATH.
+SOFFICE_APP = Path("/Applications/LibreOffice.app/Contents/MacOS/soffice")
 ENV_REFERENCE = re.compile(r"\{env:([A-Za-z_][A-Za-z0-9_]*)\}")
 
 
@@ -1106,10 +1114,25 @@ class HarnessManager:
         bad = [row for row in self.audit() if row["status"] not in GOOD_STATUSES]
         failures.extend(f"{row['target']}/{row['name']}={row['status']}" for row in bad)
         if check_binaries:
+            # The commands this repository's own code runs, and the fixed paths
+            # it runs some of them from (docs/specs/fold-repos.md); the
+            # fresh-machine setup in harness/global/reference/HARNESS.md
+            # installs them.
+            for command in REQUIRED_COMMANDS:
+                if not shutil.which(command):
+                    failures.append(f"{command} executable is not installed")
+            for path in (
+                *(self.home / ".local" / "bin" / name for name in ("vulture", "deadcode", "ruff")),
+                Path("/opt/homebrew/bin/knip"),
+                Path("/Applications/ChatGPT.app"),
+            ):
+                if not path.exists():
+                    failures.append(f"missing {path}")
+            if not shutil.which("soffice") and not SOFFICE_APP.exists():
+                failures.append(f"soffice is neither on PATH nor at {SOFFICE_APP}")
             for command in ("claude", "codex"):
                 executable = shutil.which(command)
                 if not executable:
-                    failures.append(f"{command} executable is not installed")
                     continue
                 result = subprocess.run(
                     [executable, "--version"],

@@ -1,0 +1,342 @@
+import { describe, expect, test, vi } from 'vitest';
+import { convertBinary } from './convertBinary.ts';
+import { readFile } from 'node:fs/promises';
+import { ZipArchive } from '@borgar/zip';
+
+async function readFileAsArrayBuffer (path: string): Promise<ArrayBuffer> {
+  const buf = await readFile(path);
+  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+}
+
+describe('convertBinary', () => {
+  test('convertBinary should be exported', () => {
+    expect(typeof convertBinary).toBe('function');
+  });
+
+  test('convert "numbers.xlsx"', async () => {
+    const bin = await readFile('./tests/excel/numbers.xlsx');
+    expect(await convertBinary(bin, 'numbers.xlsx')).toEqual({
+      name: 'numbers.xlsx',
+      sheets: [
+        {
+          cells: {
+            A1: { v: 0 },
+            A2: { v: 1 },
+            A3: { v: 2 },
+            A4: { v: 10000000 },
+            A5: { v: 1e-9 },
+            A6: { s: 1, v: 1e-90 },
+            A7: { v: 1234.567879 },
+            A8: { s: 2, v: 0.123 },
+          },
+          columns: [ { end: 1, size: 73, start: 1 } ],
+          defaults: { colWidth: 65, rowHeight: 16 },
+          hidden: 0,
+          merges: [],
+          name: 'Sheet1',
+          rows: [],
+          views: [ { activeCell: 'A9', workbookView: 0 } ],
+        },
+      ],
+      calculationProperties: {
+        epoch: 1900,
+        iterate: false,
+        iterateCount: 100,
+        iterateDelta: 0.001,
+      },
+      formulas: [],
+      names: [],
+      tables: [],
+      views: [ {} ],
+      namedStyles: {
+        Normal: { builtinId: 0, name: 'Normal', fontScheme: 'minor', fontSize: 12 },
+        Percent: { builtinId: 5, name: 'Percent', fontScheme: 'minor', fontSize: 12, numberFormat: '0%' },
+      },
+      styles: [
+        { fontScheme: 'minor', fontSize: 12 },
+        { fontScheme: 'minor', fontSize: 12, numberFormat: '0.00E+00' },
+        { extendsStyle: 'Percent', fontScheme: 'minor', fontSize: 12, numberFormat: '0.0%' },
+      ],
+      meta: {
+        app: {
+          name: 'Microsoft Excel',
+          variant: 'Macintosh',
+          version: '16.0300',
+        },
+      },
+      theme: {
+        name: 'Office Theme',
+        colorScheme: {
+          name: 'Office',
+          dk1: { type: 'system', value: 'windowText' },
+          lt1: { type: 'system', value: 'window' },
+          dk2: { type: 'srgb', value: '44546A' },
+          lt2: { type: 'srgb', value: 'E7E6E6' },
+          accent1: { type: 'srgb', value: '4472C4' },
+          accent2: { type: 'srgb', value: 'ED7D31' },
+          accent3: { type: 'srgb', value: 'A5A5A5' },
+          accent4: { type: 'srgb', value: 'FFC000' },
+          accent5: { type: 'srgb', value: '5B9BD5' },
+          accent6: { type: 'srgb', value: '70AD47' },
+          hlink: { type: 'srgb', value: '0563C1' },
+          folHlink: { type: 'srgb', value: '954F72' },
+        },
+        fontScheme: {
+          name: 'Office',
+          major: {
+            latin: { typeface: 'Calibri Light' },
+          },
+          minor: {
+            latin: { typeface: 'Calibri' },
+          },
+        },
+      },
+    });
+  });
+
+  describe('convert "image-backgrounds-dimensions.xlsx"', async () => {
+    const bin = await readFile('./tests/excel/image-backgrounds-dimensions.xlsx');
+    const imgName = 'xl/media/image1.png';
+
+    test('convert normally', async () => {
+      const jsf = await convertBinary(bin, 'image-backgrounds-dimensions.xlsx');
+      expect(Object.keys(jsf.images!)).toStrictEqual([ imgName ]);
+      expect(jsf.images![imgName].length).toBe(462658);
+      expect(jsf.images![imgName].slice(0, 32)).toBe('data:image/png;base64,iVBORw0KGg');
+    });
+
+    test('convert with altering image callback', async () => {
+      const jsf = await convertBinary(bin, 'image-backgrounds-dimensions.xlsx', {
+        imageCallback: (_, name?: string) => name,
+      });
+      expect(Object.keys(jsf.images!)).toStrictEqual([ imgName ]);
+      expect(jsf.images![imgName].length).toBe(19);
+      expect(jsf.images![imgName]).toBe(imgName);
+    });
+
+    test('convert with void image callback', async () => {
+      const jsf = await convertBinary(bin, 'image-backgrounds-dimensions.xlsx', {
+        imageCallback: () => {},
+      });
+      expect(Object.keys(jsf.images!)).toStrictEqual([ imgName ]);
+      expect(jsf.images![imgName].length).toBe(462658);
+      expect(jsf.images![imgName].slice(0, 32)).toBe('data:image/png;base64,iVBORw0KGg');
+    });
+  });
+
+  describe('warn callback', () => {
+    // Returns an xlsx ArrayBuffer with a bad uniqueCount in the shared
+    // strings table, which triggers a warning from handlerSharedStrings.
+    async function makeBadSharedStringsXlsx () {
+      const bin = await readFileAsArrayBuffer('./tests/excel/strings.xlsx');
+      const zip = new ZipArchive(bin);
+      const sstXml = (await zip.readText('xl/sharedStrings.xml'))!;
+      const modified = sstXml.replace(/uniqueCount="\d+"/, 'uniqueCount="0"');
+      await zip.write('xl/sharedStrings.xml', modified);
+      return zip.toArrayBuffer();
+    }
+
+    test('warn callback is not called when there are no warnings', async () => {
+      const warn = vi.fn();
+      const bin = await readFile('./tests/excel/numbers.xlsx');
+      await convertBinary(bin, 'numbers.xlsx', { warn });
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    test('warn callback receives shared-strings mismatch warning', async () => {
+      const modifiedBin = await makeBadSharedStringsXlsx();
+      const warn = vi.fn();
+      await convertBinary(modifiedBin, 'strings.xlsx', { warn });
+      expect(warn).toHaveBeenCalledOnce();
+      expect(warn.mock.calls[0][0]).toMatch(/String table: got \d+ entries, but expected 0/);
+    });
+
+    test('without warn callback, warnings are silent', async () => {
+      const modifiedBin = await makeBadSharedStringsXlsx();
+      const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      await convertBinary(modifiedBin, 'strings.xlsx');
+      expect(spy).not.toHaveBeenCalled();
+      spy.mockRestore();
+    });
+
+    test('warns when pivot table cache definition is missing', async () => {
+      const bin = await readFileAsArrayBuffer('./tests/excel/pivot-table.xlsx');
+      const zip = new ZipArchive(bin);
+      // Remove the pivot cache definition file so the cache can't be resolved
+      zip.delete('xl/pivotCache/pivotCacheDefinition1.xml');
+      const modifiedBin = zip.toArrayBuffer();
+      const warn = vi.fn();
+      const wb = await convertBinary(modifiedBin, 'pivot-table.xlsx', { warn });
+      expect(warn).toHaveBeenCalledOnce();
+      expect(warn.mock.calls[0][0]).toMatch(/Pivot table.*dropped.*cache definition/);
+      expect(wb.pivotTables).toBeUndefined();
+    });
+  });
+
+  describe('collectWarnings', () => {
+    // Returns an xlsx whose Normal font is not in the built-in MDW table, so
+    // resolveColumnMdw warns via options.warn (not ConversionContext.warn).
+    async function makeUnknownNormalFontXlsx () {
+      const bin = await readFileAsArrayBuffer('./tests/excel/numbers.xlsx');
+      const zip = new ZipArchive(bin);
+      const stylesXml = (await zip.readText('xl/styles.xml'))!;
+      // First <name> is the Normal font; swap Calibri for a face with no metrics.
+      const modified = stylesXml.replace(/name val="Calibri"/, 'name val="Comic Sans MS"');
+      await zip.write('xl/styles.xml', modified);
+      return zip.toArrayBuffer();
+    }
+
+    async function makeBadSharedStringsXlsx () {
+      const bin = await readFileAsArrayBuffer('./tests/excel/strings.xlsx');
+      const zip = new ZipArchive(bin);
+      const sstXml = (await zip.readText('xl/sharedStrings.xml'))!;
+      const modified = sstXml.replace(/uniqueCount="\d+"/, 'uniqueCount="0"');
+      await zip.write('xl/sharedStrings.xml', modified);
+      return zip.toArrayBuffer();
+    }
+
+    test('collects unknown-Normal-font warning without a warn handler', async () => {
+      const modifiedBin = await makeUnknownNormalFontXlsx();
+      let collected: string[] | undefined;
+      await convertBinary(modifiedBin, 'numbers.xlsx', {
+        collectWarnings: warnings => { collected = warnings; },
+      });
+      expect(collected).toBeDefined();
+      expect(collected!.length).toBeGreaterThanOrEqual(1);
+      expect(collected!.some(m => m.includes('Comic Sans MS'))).toBe(true);
+    });
+
+    test('collects shared-strings mismatch warning without a warn handler', async () => {
+      const modifiedBin = await makeBadSharedStringsXlsx();
+      let collected: string[] | undefined;
+      await convertBinary(modifiedBin, 'strings.xlsx', {
+        collectWarnings: warnings => { collected = warnings; },
+      });
+      expect(collected).toBeDefined();
+      expect(collected!.length).toBeGreaterThanOrEqual(1);
+      expect(collected![0]).toMatch(/String table: got \d+ entries, but expected 0/);
+    });
+  });
+
+  test('images from all sheets are collected (not lost to concurrent processing)', async () => {
+    // charts-and-images.xlsx has two sheets:
+    //   Sheet1: background picture (image5.png) + drawing with 3 charts
+    //   Sheet2: drawing containing image6.png
+    // Both images should appear in wb.images. A race condition in the
+    // Promise.all sheet processing loop can cause one sheet's images to
+    // overwrite another's because context.images is shared mutable state.
+    const bin = await readFile('./tests/excel/charts-and-images.xlsx');
+    const jsf = await convertBinary(bin, 'charts-and-images.xlsx');
+    const imageKeys = Object.keys(jsf.images ?? {}).sort();
+    expect(imageKeys).toStrictEqual([
+      'xl/media/image5.png',
+      'xl/media/image6.png',
+    ]);
+  });
+
+  describe('CSE vs dynamic array formula distinction', () => {
+    // cse.xlsx has two array formulas:
+    //   A3: dynamic array (cm="1" on cell element)
+    //   A4: CSE array (no cm attribute)
+    // The distinction matters for roundtrip: jsf2xlsx must emit cm="1"
+    // only on dynamic arrays, not on CSE formulas.
+
+    test('dynamic array formula does not get cse flag', async () => {
+      const bin = await readFile('./tests/excel/cse.xlsx');
+      const jsf = await convertBinary(bin, 'cse.xlsx');
+      const a3 = jsf.sheets[0].cells.A3;
+      expect(a3.F).toBe('A3:D3');
+      expect(a3.cse).toBeUndefined();
+    });
+
+    test('CSE array formula gets cse: true', async () => {
+      const bin = await readFile('./tests/excel/cse.xlsx');
+      const jsf = await convertBinary(bin, 'cse.xlsx');
+      const a4 = jsf.sheets[0].cells.A4;
+      expect(a4.F).toBe('A4:D4');
+      expect(a4.cse).toBe(true);
+    });
+  });
+
+  describe('calcPr fullCalcOnLoad / forceFullCalc', () => {
+    // Set or remove a single boolean attribute on <calcPr>. Returns a fresh xlsx ArrayBuffer.
+    async function withCalcPrAttr (attr: string, value: string | null): Promise<ArrayBuffer> {
+      const bin = await readFileAsArrayBuffer('./tests/excel/numbers.xlsx');
+      const zip = new ZipArchive(bin);
+      const wbXml = await zip.readText('xl/workbook.xml');
+      const stripped = wbXml!.replace(new RegExp(`\\s+${attr}="[^"]*"`, 'g'), '');
+      const modified = value == null
+        ? stripped
+        : stripped.replace(/<calcPr([^/]*)\/>/, (_, attrs) => `<calcPr${attrs} ${attr}="${value}"/>`);
+      await zip.write('xl/workbook.xml', modified);
+      return zip.toArrayBuffer();
+    }
+
+    test('fullCalcOnLoad="1" sets calculationProperties.fullCalcOnLoad: true', async () => {
+      const wb = await convertBinary(await withCalcPrAttr('fullCalcOnLoad', '1'), 'numbers.xlsx');
+      expect(wb.calculationProperties?.fullCalcOnLoad).toBe(true);
+    });
+
+    test('fullCalcOnLoad="0" omits the field', async () => {
+      const wb = await convertBinary(await withCalcPrAttr('fullCalcOnLoad', '0'), 'numbers.xlsx');
+      expect(wb.calculationProperties?.fullCalcOnLoad).toBeUndefined();
+    });
+
+    test('absent fullCalcOnLoad omits the field', async () => {
+      const wb = await convertBinary(await withCalcPrAttr('fullCalcOnLoad', null), 'numbers.xlsx');
+      expect(wb.calculationProperties?.fullCalcOnLoad).toBeUndefined();
+    });
+
+    test('forceFullCalc="1" also sets calculationProperties.fullCalcOnLoad: true', async () => {
+      const wb = await convertBinary(await withCalcPrAttr('forceFullCalc', '1'), 'numbers.xlsx');
+      expect(wb.calculationProperties?.fullCalcOnLoad).toBe(true);
+    });
+  });
+
+  describe('skipStyledEmptyCells', () => {
+    // Style 1 in numbers.xlsx is numFmt-only (no fill/border), i.e. not "visible".
+    // Inject a value-less <c r="B1" s="1"/> to make a style-only cell.
+    async function withStyleOnlyCell (): Promise<ArrayBuffer> {
+      const bin = await readFileAsArrayBuffer('./tests/excel/numbers.xlsx');
+      const zip = new ZipArchive(bin);
+      const sheetXml = await zip.readText('xl/worksheets/sheet1.xml');
+      const modified = sheetXml!.replace(
+        '<c r="A1"><v>0</v></c></row>',
+        '<c r="A1"><v>0</v></c><c r="B1" s="1"/></row>',
+      );
+      await zip.write('xl/worksheets/sheet1.xml', modified);
+      return zip.toArrayBuffer();
+    }
+
+    test('style-only cell is retained by default', async () => {
+      const wb = await convertBinary(await withStyleOnlyCell(), 'numbers.xlsx');
+      expect(wb.sheets[0].cells.B1).toEqual({ s: 1 });
+    });
+
+    test('style-only cell is dropped with skipStyledEmptyCells: true', async () => {
+      const wb = await convertBinary(await withStyleOnlyCell(), 'numbers.xlsx', { skipStyledEmptyCells: true });
+      expect(wb.sheets[0].cells.B1).toBeUndefined();
+    });
+  });
+});
+
+describe('collectWarnings on the failure path', () => {
+  test('delivers the warnings collected before a throw', async () => {
+    // A workbook whose shared string count is wrong warns, and whose sheet part
+    // is then missing throws. The warning has to survive the throw, because a
+    // failed conversion is when the caller needs it most.
+    const bin = await readFileAsArrayBuffer('./tests/excel/strings.xlsx');
+    const zip = new ZipArchive(bin);
+    const sstXml = (await zip.readText('xl/sharedStrings.xml'))!;
+    await zip.write('xl/sharedStrings.xml', sstXml.replace(/uniqueCount="\d+"/, 'uniqueCount="0"'));
+    await zip.write('xl/worksheets/sheet1.xml', '');
+    const broken = zip.toArrayBuffer();
+
+    let collected: string[] | null = null;
+    await expect(
+      convertBinary(broken, 'broken.xlsx', { collectWarnings: w => { collected = w; } }),
+    ).rejects.toThrow();
+    expect(collected).not.toBe(null);
+    expect(collected!.length).toBeGreaterThan(0);
+  });
+});

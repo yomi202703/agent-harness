@@ -1,0 +1,101 @@
+{
+  "name": "alternate-content-picture.xlsx",
+  "sheets": [
+    {
+      "name": "altcontent",
+      "cells": {
+        "B2": { "v": "a picture with 2010-era effects follows" }
+      },
+      "columns": [],
+      "rows": [],
+      "merges": [],
+      "defaults": { "colWidth": 53, "rowHeight": 15 },
+      "hidden": 0,
+      "views": [ { "workbookView": 0, "activeCell": "A1" } ],
+      "pageMargins": {
+        "left": 0.75,
+        "right": 0.75,
+        "top": 1,
+        "bottom": 1,
+        "header": 0.5,
+        "footer": 0.5
+      },
+      "drawings": [
+        {
+          "anchor": {
+            "type": "oneCell",
+            "from": { "row": 1, "rowOff": 0, "col": 4, "colOff": 0 },
+            "ext": { "cx": 1143000, "cy": 571500 }
+          },
+          "content": [
+            {
+              "type": "bitmap",
+              "id": "1",
+              "name": "Image 1",
+              "mediaId": "xl/media/image1.png",
+              "noChangeAspect": false,
+              "desc": "Picture",
+              "shape": { "preset": "rect" }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "names": [],
+  "calculationProperties": {
+    "iterate": false,
+    "iterateCount": 100,
+    "iterateDelta": 0.001,
+    "epoch": 1900,
+    "fullCalcOnLoad": true
+  },
+  "styles": [ { "fontScheme": "minor", "fontSize": 11 } ],
+  "tables": [],
+  "views": [ { "activeSheet": 0 } ],
+  "theme": {
+    "name": "Office Theme",
+    "colorScheme": {
+      "name": "Office",
+      "dk1": { "type": "system", "value": "windowText" },
+      "lt1": { "type": "system", "value": "window" },
+      "dk2": { "type": "srgb", "value": "1F497D" },
+      "lt2": { "type": "srgb", "value": "EEECE1" },
+      "accent1": { "type": "srgb", "value": "4F81BD" },
+      "accent2": { "type": "srgb", "value": "C0504D" },
+      "accent3": { "type": "srgb", "value": "9BBB59" },
+      "accent4": { "type": "srgb", "value": "8064A2" },
+      "accent5": { "type": "srgb", "value": "4BACC6" },
+      "accent6": { "type": "srgb", "value": "F79646" },
+      "hlink": { "type": "srgb", "value": "0000FF" },
+      "folHlink": { "type": "srgb", "value": "800080" }
+    },
+    "fontScheme": {
+      "name": "Office",
+      "major": {
+        "latin": { "typeface": "Cambria" }
+      },
+      "minor": {
+        "latin": { "typeface": "Calibri" }
+      }
+    }
+  },
+  "namedStyles": {
+    "Normal": {
+      "name": "Normal",
+      "fontScheme": "minor",
+      "fontSize": 11,
+      "builtinId": 0
+    }
+  },
+  "images": {
+    "xl/media/image1.png": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAAA8CAIAAAAiz+n/AAAAoUlEQVR4nO3SQQ0AIAADMUAIwlCHVFRwr9bAksvmvmfw3wo2ELrj0RGhI0JHhI4IHRE6InRE6IjQEaEjQkeEjggdEToidEToiNARoSNCR4SOCB0ROiJ0ROiI0BGhI0JHhI4IHRE6InRE6IjQEaEjQkeEjggdEToidEToiNARoSNCR4SOCB0ROiJ0ROiI0BGhI0JHhI4IHRE6InRE6IjQo/EAt/ABkD5iq2UAAAAASUVORK5CYII="
+  },
+  "formulas": [],
+  "meta": {
+    "app": {
+      "name": "Microsoft Excel Compatible / Openpyxl 3.1.5",
+      "version": "3.1"
+    }
+  }
+}

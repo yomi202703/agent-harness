@@ -1,0 +1,108 @@
+{
+  "name": "@borgar/xlsx-convert",
+  "version": "5.6.2",
+  "description": "Utility to convert Excel XLSX files to JSON",
+  "type": "module",
+  "source": "src/index.ts",
+  "main": "dist/index.cjs",
+  "types": "dist/index.d.cts",
+  "exports": {
+    ".": {
+      "require": "./dist/index.cjs",
+      "types": "./dist/index.d.cts",
+      "default": "./dist/index.js"
+    },
+    "./future": {
+      "require": "./dist/index-future.cjs",
+      "types": "./dist/index-future.d.cts",
+      "default": "./dist/index-future.js"
+    }
+  },
+  "bin": {
+    "xlsx-convert": "./dist/cli.mjs"
+  },
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "lint": "eslint *.js tests/ src/",
+    "typecheck": "tsc --noEmit",
+    "docs": "typedoc && concat-md tempdocs > API.md && rm -rf tempdocs",
+    "test:unit": "vitest run src/*.spec.ts src/**/*.spec.ts tests/**/*.spec.ts",
+    "test:fixture": "node tests/index.ts",
+    "test": "npm run test:unit && VERIFY_FORMULAS=1 npm run test:fixture",
+    "updatetests": "UPDATE_TESTS=1 node tests/index.ts",
+    "check": "npm run test && npm run lint && npm run typecheck && node src/cli.ts tests/excel/fonts.xlsx -o /dev/null",
+    "release": "git diff --exit-code && PACKAGE_VERSION=$(jq -r .version package.json) && echo \"About to tag and push v$PACKAGE_VERSION. Continue? (y/n)\" && read -r REPLY && [ \"$REPLY\" = \"y\" ] && git tag --annotate v$PACKAGE_VERSION --message=v$PACKAGE_VERSION && git push origin v$PACKAGE_VERSION",
+    "benchmark": "node tests/benchmark.ts",
+    "benchmark:fixture": "npm run benchmark tests/excel"
+  },
+  "files": [
+    "dist",
+    "API.md",
+    "LICENSE",
+    "README.md"
+  ],
+  "tsdown": [
+    {
+      "entry": [
+        "src/index.ts",
+        "src/index-future.ts"
+      ],
+      "platform": "neutral",
+      "format": [
+        "esm",
+        "cjs"
+      ],
+      "sourcemap": true
+    },
+    {
+      "entry": "src/cli.ts",
+      "platform": "node"
+    }
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/borgar/xlsx-convert"
+  },
+  "bugs": {
+    "url": "https://github.com/borgar/xlsx-reader/issues"
+  },
+  "keywords": [
+    "excel",
+    "json",
+    "xlsx",
+    "csf",
+    "jsf",
+    "office",
+    "spreadsheet",
+    "workbook"
+  ],
+  "author": "Borgar Þorsteinsson (http://borgar.net/)",
+  "license": "MIT",
+  "dependencies": {
+    "@borgar/fx": "~5.0.5",
+    "@borgar/simple-xml": "~2.2.2",
+    "@borgar/zip": "~1.0.0",
+    "@jsfkit/types": "~2.5.0",
+    "@jsfkit/utils": "~1.2.0",
+    "numfmt": "~3.2.6"
+  },
+  "devDependencies": {
+    "@borgar/eslint-config": "~4.1.0",
+    "@eslint/js": "~10.0.1",
+    "@types/node": "~26.1.0",
+    "concat-md": "~0.5.1",
+    "eslint": "~10.6.0",
+    "globals": "~17.7.0",
+    "tinybench": "~6.0.2",
+    "tsdown": "~0.22.3",
+    "tsup": "~8.5.1",
+    "typedoc": "~0.28.20",
+    "typedoc-plugin-markdown": "~4.12.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "~8.63.0",
+    "vitest": "~4.1.10"
+  }
+}

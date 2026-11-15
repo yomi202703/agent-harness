@@ -9,7 +9,7 @@
     "Protect workbook content in chat, report the output directory, manifest path, one line per sheet, every named gap and the original-needed verdict, and answer only from represented content."
   ],
   "remaining_rules": [],
-  "handoff": "The external XLSX_JSF_HOME converter is unchanged. The ad-hoc original-workbook range read is kept in xlsx_read.py for named gaps. Reader coverage records sampling rather than exhaustive semantic review; chat wording and heuristic relationships remain caller-owned.",
+  "handoff": "The converter is skills/xlsx-router/converter/, built outside the skill by scripts/setup_converter.sh; XLSX_JSF_HOME is no longer read, and scripts/xlsx_artifact.sh refuses a missing or stale bundle instead of building it. The ad-hoc original-workbook range read is kept in xlsx_read.py for named gaps. Reader coverage records sampling rather than exhaustive semantic review; chat wording and heuristic relationships remain caller-owned.",
   "enforcement": [
     {
       "id": "converter",

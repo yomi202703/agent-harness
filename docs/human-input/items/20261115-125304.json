@@ -1,0 +1,19 @@
+{
+  "id": "8a4f012bc44577fbaba2",
+  "type": "ESCALATION",
+  "recipient": "owner",
+  "rows": [
+    "t-ah-20261114-023659"
+  ],
+  "lane": "023659-1",
+  "decision": "{'code': None, 'target': 'wJ:p1Y', 'failure_event': 'WORKER_BLOCKED', 'recoverable': True, 'screen': None}",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "blocked",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/023659-1/round-13.json"
+  },
+  "created_at": "2026-11-15T12:53:04.741175+09:00",
+  "origin_writer": true,
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude"
+}

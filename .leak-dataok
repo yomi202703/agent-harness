@@ -1,0 +1,22 @@
+# Upstream CSV/TSV test fixtures of the converter; synthetic data, confirmed by the owner 2026-10-05
+# in xlsx-jsf and carried here with it (docs/specs/fold-repos.md).
+skills/xlsx-router/converter/tests/csv/boolean-variations.csv 22805ae538f2
+skills/xlsx-router/converter/tests/csv/complex-mixed-types.csv d82fded7be1d
+skills/xlsx-router/converter/tests/csv/date-format-variations.csv 6e960dc126d7
+skills/xlsx-router/converter/tests/csv/duplicate-header-names.csv 6ecb4d54b11b
+skills/xlsx-router/converter/tests/csv/hard-to-detect-headers.csv 907f5111ff3f
+skills/xlsx-router/converter/tests/csv/header-only.csv 3f773e8dbca7
+skills/xlsx-router/converter/tests/csv/header-type-mismatch.csv a74d280eb2de
+skills/xlsx-router/converter/tests/csv/headers-with-special-chars.csv fe5123897e5b
+skills/xlsx-router/converter/tests/csv/inconsistent-row-lengths.csv 353a0d930c7c
+skills/xlsx-router/converter/tests/csv/line-ending-variations.csv 6a2fd5c18e77
+skills/xlsx-router/converter/tests/csv/minimal-single-column.csv 56497443bad4
+skills/xlsx-router/converter/tests/csv/mixed-quoting-styles.csv a92e55ad5ae4
+skills/xlsx-router/converter/tests/csv/no-header-ambiguous.csv 7f8f5e159329
+skills/xlsx-router/converter/tests/csv/numeric-stress-test.csv 99df7d0d746e
+skills/xlsx-router/converter/tests/csv/problematic-headers.csv 6b0bb0d8ee62
+skills/xlsx-router/converter/tests/csv/semicolon-delimiter.csv 05506cbfab44
+skills/xlsx-router/converter/tests/csv/special-null-values.csv 037f99b8619b
+skills/xlsx-router/converter/tests/csv/tab-delimiter.tsv 4ad078664b3a
+skills/xlsx-router/converter/tests/csv/value-edge-cases.csv 99c28312c589
+skills/xlsx-router/converter/tests/csv/whitespace-nightmare.csv 5592aff94082
