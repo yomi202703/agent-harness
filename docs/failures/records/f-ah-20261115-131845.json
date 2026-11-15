@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261115-131845",
+  "premise": "The main session reported to the owner that answering 「a」 to the migrate-ledgers lane's escalations (commit gates; outward push) would let lane 022025-1 push MSprimary's and TDF's migration branches and open their PRs.",
+  "source": "the main session's reports after `controller.py answer` on lane 022025-1, 2026-11-15.",
+  "broke": "The lane kept running reviewer-only rounds whose brief forbids pushing and leaving the lane worktree; by round 17 no migration branch existed in MSprimary, TDF or ivy, and the lane asked the same authorisation again as a new owner escalation.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-15; actor=main-session-cc39361b; model=claude-opus-5-5; observed=2026-11-15; git=a691e9a0e@wt-records-tmo; run=lane/022025-1"
+}
