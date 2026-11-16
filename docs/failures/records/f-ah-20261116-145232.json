@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261116-145232",
+  "premise": "docs/TODO.jsonl holds the queue's current rows, so reading it shows what is next.",
+  "source": "harness/global/CLAUDE.md, Documentation governance table, row \"what is next\" (file docs/TODO.jsonl)",
+  "broke": "On 2026-11-16 docs/TODO.jsonl on main (last changed in 27626df29, 2026-11-11) listed t-ah-20261110-200840 and two held rows as open and t-ah-20261110-004446 as waiting_owner; todo_v3.load, which reads docs/rows/, returned both of the former as done and no open row, and todo_v3.py ready printed nothing.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-16; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-11-16; git=2a8f141f1; run=todo_v3.py ready vs docs/TODO.jsonl 2026-11-16"
+}
