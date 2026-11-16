@@ -1,0 +1,11 @@
+{
+  "lane": "164632-1",
+  "worktree": "~/harness/investigate-hands-off",
+  "contract": "contracts/164632-1.toml",
+  "contract_sha256": "81410f5c74013278cf65fa38f1d54b63d5107deaf46c801d1dc4865130097f37",
+  "base_commit": "ce900d21cda1e1d42ab4d38a1afd4bf5ffcf61c6",
+  "opened_at": "2026-11-16T10:17:57Z",
+  "row_id": "t-ah-20261116-164632",
+  "spec": "docs/specs/hands-off.md",
+  "admitted": "6e1e00ffbe43ed442c5d4eba732645bc0d264aaf"
+}
