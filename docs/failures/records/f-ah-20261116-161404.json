@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261116-161404",
+  "premise": "`Bitbucket.open_prs(branch)` in harness/farm/integrate.py returns only the branch's open pull requests.",
+  "source": "harness/farm/integrate.py, Bitbucket.open_prs, which reads `pullrequests` with query state=OPEN and q=source.branch.name",
+  "broke": "On 2026-11-16 for concierge_tarou/lab_tdf_agent, `open_prs('records/failure-todo-jsonl')` returned [14] while `read_pr(14)` gave state merged; open_pr.py then updated PR 14 and Bitbucket answered `HTTP 400: Can only update an open pull request.`",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-16; actor=session; model=claude-opus-5-5; kind=tooling; observed=2026-11-16; git=9f4581afd"
+}
