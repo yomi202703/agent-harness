@@ -75,8 +75,8 @@ own at that HEAD (`record_checkout` of `scripts/todo_v3.py`), committed on a
 new branch of its own there and landed with `scripts/land_records.py`, one PR
 per record, while the checkout's HEAD stays where it was. The landing
 fast-forwards the main checkout, so the path printed is the record's path in
-the checkout run in; the landing result follows on stderr as `todo_v3.py
-idea` prints it. Run anywhere else, such as a lane's or an investigation's
+the main checkout; the landing result follows on stderr as `todo_v3.py idea`
+prints it. Run anywhere else, such as a lane's or an investigation's
 worktree on its own branch, the record is written and nothing is committed.
 
 Nothing about the ledger is assumed. The decisions root is found by walking
@@ -672,6 +672,7 @@ def main(argv: list[str] | None = None) -> int:
     if checkout is None:
         print(write_record(args.kind, directory, prefix, body)[0])
         return 0
+    import records
     import todo_v3
     with todo_v3.record_checkout(checkout) as tree:
         if tree == checkout:
@@ -679,12 +680,15 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         # A worktree of its own at the checkout's HEAD: the record is written,
         # committed and landed there (docs/specs/hands-off.md item 5).
-        rel = directory.resolve().relative_to(checkout)
-        line, path, record_id = write_record(args.kind, tree / rel, prefix, body)
+        target = tree / directory.resolve().relative_to(checkout)
+        if args.kind == "failure":
+            target.mkdir(exist_ok=True)
+        line, path, record_id = write_record(args.kind, target, prefix, body)
         written = path.relative_to(tree).as_posix()
         todo_v3.commit_paths(tree, [written], f"Record {args.kind} {record_id}")
         landing = todo_v3.land_row(checkout, tree, args.kind)
-    print(line.replace(str(path), str(checkout / written), 1), flush=True)
+    # The landing fast-forwards the main checkout, where the record then is.
+    print(line.replace(str(path), str(records.main_checkout(checkout) / written), 1), flush=True)
     print(json.dumps(landing, ensure_ascii=False), file=sys.stderr)
     return 0
 
