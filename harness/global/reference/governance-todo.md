@@ -1,8 +1,15 @@
 # The TODO queue
 
-Read this when reading `docs/TODO.jsonl` to pick the next item, when writing to it, or when judging whether a line belongs on the queue at all. Reading comes first because three of the rules below bind the reader. The row shape is settled by running the queue validator named below; what is here is what no command decides.
+Read this when reading a TODO queue to pick the next item, when writing to it, or when judging whether a line belongs on the queue at all. Reading comes first because three of the rules below bind the reader. The row shape is settled by running the queue validator named below; what is here is what no command decides.
 
 ## reading the queue
+
+A tree that keeps `docs/rows/` holds one state record per row there, and
+`python3 ~/harness/agent-harness/scripts/todo_v3.py ready --root <repo>` prints
+its rows that can be started now; such a tree holds no `docs/TODO.jsonl`
+(docs/specs/local-main-pr-only.md item 2). The rest of this section and the
+sections below describe `docs/TODO.jsonl`, which a tree without `docs/rows/`
+still keeps.
 
 `docs/TODO.jsonl` contains one work item per line. A question or measurement
 prompt that cannot supply an observation showing the work is finished does not

@@ -17,13 +17,13 @@
 ├── contracts/                        one TOML per farm lane
 │   └── lanes.jsonl                   lane registry
 ├── docs/                             the one governance directory
-│   ├── TODO.jsonl                    what is next
+│   ├── rows/                         what is next; one record per row (older trees: TODO.jsonl)
 │   ├── TODO.policy.json              grandfathered row ids
 │   ├── decisions/                    why; append-only
 │   │   ├── README.md                 freeze pointer
 │   │   ├── units/                    one file per decision
 │   │   └── relations/                supersedes, constrained-by, enabled-by
-│   ├── failures/                     what went wrong; agent-harness uses failures.jsonl
+│   ├── failures/                     what went wrong; agent-harness uses records/, one file per failure
 │   ├── specs/                        Specs; a Spec is written only through an investigation
 │   └── sources.md                    origin index of outside material
 ├── _dev/                             drafts; never gitignored wholesale
@@ -45,9 +45,9 @@ Bring a repository into shape with `~/harness/agent-harness/scripts/setup_repo.p
 | role | file | read | write | contents |
 | --- | --- | --- | --- | --- |
 | always-loaded knowledge | root `AGENTS.md` | at every session start | when learning a fact from outside the tree | facts no command in the tree can reproduce (d-ah-20261001-214241) |
-| what is next | `docs/TODO.jsonl` | before choosing work and reporting completion | when deciding next work | one item per line with an observation showing completion |
+| what is next | `docs/rows/`, read through `todo_v3.py ready`; `docs/TODO.jsonl` in a tree without `docs/rows/` | before choosing work and reporting completion | when deciding next work | one item per row with an observation showing completion |
 | why | `docs/decisions/units/` | through `new_decision.py show <id>` before changing a settled rule, default or path | when reaching a decision | one append-only fixed-field record per decision, plus relations |
-| what went wrong | `docs/failures/failures.jsonl` here; markdown elsewhere | through `todo_v3.py failures` before a merge, and when a check goes red | when a relied-on premise is contradicted | premise, source, how it broke, decision it realised; never cause or fix. Six fields only; the owner and the main session gather failures to investigate into an idea row with `todo_v3.py merge --failure`. (d-ah-20261005-013713) |
+| what went wrong | `docs/failures/records/` here; markdown elsewhere | through `todo_v3.py failures` before a merge, and when a check goes red | when a relied-on premise is contradicted | premise, source, how it broke, decision it realised; never cause or fix. Six fields only; the owner and the main session gather failures to investigate into an idea row with `todo_v3.py merge --failure`. (d-ah-20261005-013713) |
 
 ## Failures
 
