@@ -16,16 +16,20 @@ already on main. The record written last by the clock wins: a row's current
 state is its state record with the greatest id.
 
     python3 scripts/records.py migrate [--root PATH]
-    python3 scripts/records.py carry --worktree PATH
+    python3 scripts/records.py carry [--root PATH]
 
 In the main checkout of a repository configured by `.agent-harness.json`, the
 controller's records and contracts are written under `_dev/farm/records/`
 (STORE), which git ignores, each at its repository path below it; readers
 given the main checkout take the committed file when it exists and otherwise
-the stored one (docs/specs/controller-no-main.md items 3 and 4). `carry`
-copies to a session's worktree the stored files its records PR carries:
-those GitHub's main does not hold, except the input records of no lane and
-the records of a lane still open (item 6).
+the stored one (docs/specs/controller-no-main.md items 3 and 4). `carry`, run
+in the main checkout, commits and lands the stored files GitHub's main does
+not hold, except the input records of no lane and the records of a lane
+still open: it copies them into a worktree of its own at the main checkout's
+HEAD, commits them on a new branch of its own there and lands them with
+`scripts/land_records.py`, without the owner's merge. It prints each path
+carried on stdout and the landing result on stderr
+(docs/specs/hands-off.md item 6).
 
 turns the old shared files (`docs/TODO.jsonl`, `docs/TODO.done.jsonl`,
 `docs/human-input.jsonl`, `contracts/lanes.jsonl` and `failures.jsonl`) into
@@ -359,7 +363,7 @@ def _carried_lane(rel: str, record: dict | None, item_lanes: dict) -> str | None
 
 
 def carry_plan(main: Path, held: set[str]) -> list[str]:
-    """The repository paths under STORE a session's records PR carries
+    """The repository paths under STORE `carry` commits and lands
     (controller-no-main item 6), given the paths GitHub's main holds."""
     store = main / STORE
     if not store.is_dir():
@@ -388,10 +392,15 @@ def carry_plan(main: Path, held: set[str]) -> list[str]:
     return out
 
 
-def carry(worktree: Path) -> list[str]:
-    """Copy the records the session's records PR carries into `worktree`."""
+def carry(root: Path) -> tuple[list[str], dict]:
+    """Commit and land the stored records `carry_plan` names: copied into a
+    worktree of its own at the main checkout's HEAD (`record_checkout` of
+    `scripts/todo_v3.py`), committed on a new branch of its own there and
+    landed with `scripts/land_records.py` (docs/specs/hands-off.md item 6).
+    Returns the paths carried and the landing result."""
     import repo_policy
-    main = main_checkout(Path(worktree))
+    import todo_v3
+    main = main_checkout(Path(root))
     config = repo_policy.settings(main, required=True)
     remote = f"refs/remotes/{config['remote']}/{config['main_branch']}"
     fetched = _git(main, "fetch", "-q", "--no-tags", config["remote"],
@@ -402,13 +411,17 @@ def carry(worktree: Path) -> list[str]:
     if listed.returncode:
         raise RecordError(listed.stderr.strip())
     held = {p for p in listed.stdout.split("\0") if p}
-    copied = []
-    for rel in carry_plan(main, held):
-        dest = Path(worktree) / rel
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes((main / STORE / rel).read_bytes())
-        copied.append(rel)
-    return copied
+    plan = carry_plan(main, held)
+    if not plan:
+        return [], dict(landed=False, reason=f"{config['remote']}'s main holds every stored record carry names")
+    with todo_v3.record_checkout(main) as tree:
+        for rel in plan:
+            dest = tree / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes((main / STORE / rel).read_bytes())
+        todo_v3.commit_paths(tree, plan, f"Carry {len(plan)} stored records")
+        landing = todo_v3.land_row(main, tree, "carry")
+    return plan, landing
 
 
 # --- migration ------------------------------------------------------------------
@@ -498,17 +511,18 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="mode", required=True)
     migration = sub.add_parser("migrate")
     migration.add_argument("--root", type=Path, default=Path.cwd())
-    carrying = sub.add_parser("carry", help="copy the records a session's records PR carries into --worktree")
-    carrying.add_argument("--worktree", type=Path, required=True)
+    carrying = sub.add_parser("carry", help="commit and land the stored records main does not hold")
+    carrying.add_argument("--root", type=Path, default=Path.cwd())
     args = parser.parse_args(argv)
     if args.mode == "carry":
         try:
-            copied = carry(args.worktree.resolve())
+            copied, landing = carry(args.root.resolve())
         except (RecordError, OSError, ValueError) as error:
             print(f"records: {error}", file=sys.stderr)
             return 1
         for rel in copied:
-            print(rel)
+            print(rel, flush=True)
+        print(json.dumps(landing, ensure_ascii=False), file=sys.stderr)
         return 0
     try:
         counts = migrate(args.root.resolve())

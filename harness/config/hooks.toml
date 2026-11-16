@@ -248,6 +248,26 @@ default_timeout = 5
 [hooks.matchers]
 PreToolUse = "Bash|Write|Edit|MultiEdit"
 
+# A main session makes no commit itself (docs/specs/hands-off.md). This refuses
+# a Bash command line running `git commit` (after leading assignments and git's
+# global options, so `git -C PATH commit` too) when the session started in a
+# repository's main worktree: CLAUDE_PROJECT_DIR, not the payload's cwd, which
+# follows `cd` and worktree moves. Lane and investigation sessions start in
+# linked worktrees and pass; git run inside a script passes, so
+# `new_decision.py` and `records.py carry` commit and land the records. Owner,
+# 2026-11-16: 「私が結局避けたいのはmainが直接commitすることなんですよね。」
+# Fails OPEN on an unreadable payload like spec-guard and CLOSED on an
+# identified commit. Claude only: codex was not verified to carry PreToolUse.
+[[hooks]]
+id = "main-commit-guard"
+script = "harness/hooks/main_commit_guard.py"
+claude_events = ["PreToolUse"]
+codex_events = []
+default_timeout = 5
+
+[hooks.matchers]
+PreToolUse = "Bash"
+
 # Registration reports facts only; delivery and turn state belong to the resident.
 [[hooks]]
 id = "supervisor-signal"

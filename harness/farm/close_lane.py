@@ -4,8 +4,8 @@
 A close writes the lane's close record (docs/lanes/closed/, scripts/records.py)
 as a new file in the main checkout and commits nothing: a configured
 repository keeps it under `_dev/farm/records/` there, which git ignores, and a
-lane closed without a merge reaches main in the session's records PR, which
-`scripts/records.py carry` fills (docs/specs/local-main-pr-only.md item 7,
+lane closed without a merge reaches main through `scripts/records.py carry`,
+which commits and lands it (docs/specs/hands-off.md item 6,
 docs/specs/controller-no-main.md item 6). A lane whose PR merged already
 reads as closed by the close record the PR carried; --after-merge removes its
 worktree, branch and runs the way a close does, writing no record and

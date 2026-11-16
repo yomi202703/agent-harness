@@ -1635,7 +1635,8 @@ def merge(root: Path, identities: list[str], summary: str | None = None, *, fail
 
 @contextmanager
 def record_checkout(root: Path):
-    """The checkout an idea row or a merge is committed and landed from.
+    """The checkout an idea row, a merge, or a record `new_decision.py`
+    writes is committed and landed from.
 
     In a repository configured by `.agent-harness.json` whose checkout `root`
     has main or a detached HEAD, a worktree of its own at that HEAD, where
@@ -1658,15 +1659,16 @@ def record_checkout(root: Path):
             git(root, "worktree", "remove", "--force", str(tree))
 
 
-def land_row(root: Path, tree: Path) -> dict:
-    """Land the row an `idea` or `merge` committed in `tree`, the checkout
-    `record_checkout(root)` gave. In a worktree of its own, the branch is
-    made only once a row is committed there, so a duplicate makes none."""
+def land_row(root: Path, tree: Path, kind: str = "idea") -> dict:
+    """Land the record an `idea` or `merge` (or `new_decision.py`, naming its
+    `kind`) committed in `tree`, the checkout `record_checkout(root)` gave. In
+    a worktree of its own, the branch is made only once a record is committed
+    there, so a duplicate idea row makes none."""
     import land_records
     if tree != root:
         if git(tree, "rev-parse", "HEAD").stdout == git(root, "rev-parse", "HEAD").stdout:
             return dict(landed=False, reason="nothing was committed; the idea row already exists")
-        git(tree, "switch", "--quiet", "-c", f"records/idea-{datetime.now():%Y%m%d-%H%M%S}-{os.getpid()}")
+        git(tree, "switch", "--quiet", "-c", f"records/{kind}-{datetime.now():%Y%m%d-%H%M%S}-{os.getpid()}")
     return land_records.land_quietly(tree)
 
 
