@@ -58,18 +58,15 @@ def open_pr(root: Path) -> dict:
     # The pre-push hook runs the leak scan on what is pushed.
     subprocess.run(["git", "-C", str(root), "push", "-q", config["remote"], f"{head}:refs/heads/{branch}"],
                    check=True)
-    integrate = _integrate()
-    repository = config["repository"]
-    owner = repository.split("/")[0]
-    prs = integrate.gh_read(root, "api", "--method", "GET", f"repos/{repository}/pulls", "-f", "state=open",
-                            "-f", f"head={owner}:{branch}", "-f", f"base={config['main_branch']}")
+    # The configured service's hosting interface, as land_records.py uses it.
+    host = _integrate().hosting(root, config)
+    prs = host.open_prs(branch)
     if prs:
-        pr = integrate.gh_json(root, "api", "--method", "PATCH", f"repos/{repository}/pulls/{prs[0]['number']}",
-                               "-f", f"title={branch}", "-f", f"body={body}")
+        pr = prs[0]
+        host.update_pr(pr["number"], branch, body)
     else:
-        pr = integrate.gh_json(root, "api", f"repos/{repository}/pulls", "-f", f"title={branch}",
-                               "-f", f"head={branch}", "-f", f"base={config['main_branch']}", "-f", f"body={body}")
-    return dict(number=pr["number"], url=pr["html_url"])
+        pr = host.open_pr(branch, branch, body)
+    return dict(number=pr["number"], url=pr["url"])
 
 
 def main(argv=None) -> int:
