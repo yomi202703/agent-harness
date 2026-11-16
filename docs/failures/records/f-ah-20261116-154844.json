@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261116-154844",
+  "premise": "A main session may make an owner-approved change to agent-harness by creating its own branch in a new git worktree and opening a PR, without an investigation.",
+  "source": "UNKNOWN",
+  "broke": "On 2026-11-16 the main session created worktree ~/harness/wt-retire-todo on branch fix/retire-todo-jsonl with git worktree add -b and opened PR #284; after merging it the owner said 「本来checkoutは使わないでほしいんだよなぁ」 and 「必ずinvestigateだね.」 No hook or check refused the worktree, the commit or the PR.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-16; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-11-16; git=2a8f141f1; run=PR #284 retire TODO.jsonl 2026-11-16"
+}
