@@ -38,12 +38,15 @@ import re
 import shlex
 import subprocess
 import sys
+from pathlib import Path
 
 SEPARATORS = {";", "&&", "||", "|", "&", "|&", "(", ")", ";;"}
 HEREDOC = re.compile(r"<<(-?)\s*(\\?)(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\3")
 ASSIGNMENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=.*")
 # Global options whose value is the next word when not joined by `=`.
 VALUED = {"-C", "-c", "--git-dir", "--work-tree"}
+# The scripts that commit, in the tree this hook runs from.
+SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 OWNER = "「私が結局避けたいのはmainが直接commitすることなんですよね。」 (owner, 2026-11-16)"
 
 
@@ -148,11 +151,13 @@ def main() -> int:
         return 0
     print(
         "main-commit-guard: blocked ── a main session does not commit itself; a commit is made by "
-        "the script that writes or carries what is committed. A decision or failure record: "
-        "`python3 scripts/new_decision.py unit|relation|failure`, which commits and lands it. The "
-        "records left in the main checkout: `python3 scripts/records.py carry`. An idea row: "
-        "`python3 scripts/todo_v3.py idea --summary TEXT`. Other work is committed in a lane or "
-        f"investigation worktree by the session started there. {OWNER}",
+        "the script that writes or carries what is committed. In a repository configured by "
+        "`.agent-harness.json`: a decision or failure record, "
+        f"`python3 {SCRIPTS}/new_decision.py unit|relation|failure`, which commits and lands it; "
+        f"the records left in the main checkout, `python3 {SCRIPTS}/records.py carry`; an idea "
+        f"row, `python3 {SCRIPTS}/todo_v3.py idea --summary TEXT`. In any other repository a main "
+        "session commits nothing. Other work is committed in a lane or investigation worktree by "
+        f"the session started there. {OWNER}",
         file=sys.stderr,
     )
     return 2
