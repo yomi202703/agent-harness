@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261116-145326",
+  "premise": "`scripts/open_pr.py open` pushes the current branch to the configured remote and opens its PR there.",
+  "source": "scripts/open_pr.py module docstring (\"Push the current branch to the configured remote and open its PR\")",
+  "broke": "Run in ~/Projects/TDF, whose .agent-harness.json sets service bitbucket, on branch records/release-184533 on 2026-11-16: the push to bitbucket succeeded, then the PR lookup ran `gh api --method GET repos/concierge_tarou/lab_tdf_agent/pulls ...` and failed with `gh: Not Found (HTTP 404)`; no PR was opened. integrate.hosting() opened it as Bitbucket PR #12.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-16; actor=session; model=claude-opus-5-5; kind=tooling; observed=2026-11-16; git=2a8f141f1; run=open_pr.py open --root ~/Projects/TDF 2026-11-16"
+}
