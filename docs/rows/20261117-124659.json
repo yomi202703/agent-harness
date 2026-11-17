@@ -1,0 +1,19 @@
+{
+  "id": "t-ah-20261116-164632",
+  "spec": "docs/specs/hands-off.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 4d4d6bb7e17e442ce2ccdb05a5e1d27ce434486b t-ah-20261116-164632 DONE: Landed lane 164632-1 at judged head 4d4d6bb7e17e442ce2ccdb05a5e1d27ce434486b (lane 164632-1)",
+  "summary": "2026-11-13: そもそもmainが自分でコマンドを打つことが悪いんだよな？\n\n2026-11-13: 個人的に、adoptを今後廃止しようと思っている。まだ廃止できる状態ではないが。だからそれを踏まえると、adoptだけを例外にしてそれ以外を禁止する、とかかな",
+  "summary_date": "2026-11-13",
+  "merged_from": [
+    "t-ah-20261113-231936"
+  ],
+  "failures": [
+    "f-ah-20261116-154844"
+  ],
+  "session": "b7996f85-a5ee-425f-a6fd-dd7d0aceda75",
+  "runtime": "claude",
+  "note": "Reconciliation 4d4d6bb7e17e442ce2ccdb05a5e1d27ce434486b t-ah-20261116-164632 DONE: Landed lane 164632-1 at judged head 4d4d6bb7e17e442ce2ccdb05a5e1d27ce434486b (lane 164632-1)"
+}
