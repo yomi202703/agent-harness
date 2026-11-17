@@ -38,8 +38,6 @@ def recorded_reboots():
 
 def predates_reboot(entry):
     """Process and pane evidence is local to one boot, including old ledgers."""
-    if entry.get("recovery_required"):
-        return True
     boot = entry.get("boot_id")
     current = current_boot_id() if boot else None
     if boot and current and boot != current:
@@ -65,14 +63,6 @@ def session_identity(agent):
             and isinstance(session.get("value"), str) and session["value"].strip()):
         return {key: session[key] for key in ("agent", "kind", "source", "value")}
     return None
-
-
-def saved_session(entry):
-    # The Codex thread was found from this attempt's unique bootstrap brief.
-    # It remains usable when herdr did not yet expose agent_session before boot.
-    return entry.get("agent_session") or (
-        {"agent": "codex", "kind": "id", "source": "herdr:codex", "value": entry["codex_thread"]}
-        if entry.get("kind") == "codex" and entry.get("codex_thread") else None)
 
 
 def remember_session(ledger_path, entry, agent):

@@ -188,7 +188,6 @@ def main(argv: list[str] | None = None) -> None:
     refused_self: list[str] = []
     close_errors: list[str] = []
     failures = []
-    detached = []
     kept_unfinished: list[str] = []
     seen: set[str] = set()
     entries = [e for e in ledger.get("created", []) if not args.attempt_id or R.attempt(e) == args.attempt_id]
@@ -196,9 +195,6 @@ def main(argv: list[str] | None = None) -> None:
         C.emit_error(VERB, "attempt_not_found", "--attempt-id must name one ledger attempt", exit_code=2)
     for entry in entries:
         tab_id = str(entry.get("tab_id"))
-        if entry.get("reboot_detached") and (P.complete(entry) or entry.get("recovery_required")):
-            detached.append(tab_id)
-            continue
         if tab_id in seen:
             continue
         seen.add(tab_id)
@@ -239,7 +235,6 @@ def main(argv: list[str] | None = None) -> None:
         leftover = sorted(t for t in attempted if t in after)
 
     result = {"closed": closed, "already_gone": already_gone, "refused_self": refused_self, "leftover": leftover,
-              "reboot_detached": detached,
               **review(ledger)}
     if kept_unfinished:
         C.emit_error(VERB, "unfinished_worker",

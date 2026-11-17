@@ -446,8 +446,9 @@ def worker_role(stage):
     return role if step in ("spawn", "deliver", "wait") and role in ("writer", "reviewer") else None
 
 
-def dispatch_name_key(record):
-    return f"dispatch_name_{record.get('retry_count', 0)}"
+# A round has no retry, so a worker's dispatch name has one key; the suffix
+# keeps the name records stored before docs/specs/escalation.md used.
+DISPATCH_NAME = "dispatch_name_0"
 
 
 def reboot_events(record, saved):
@@ -495,7 +496,7 @@ def spawn_worker(args, record, role, name, ledger):
                 "--kind", C.family(record[role]["kind"]), "--cwd", args.worktree,
                 "--created-file", ledger, "--write", "--worktree", args.worktree,
                 "--role", role, "--round", record['round'], "--loop-round", loop_round(record),
-                "--task-id", args.row, "--attempt-number", record.get("retry_count", 0) + 1)
+                "--task-id", args.row)
 
 
 def run(args, previous, record, save, resume=False):
@@ -542,7 +543,7 @@ def run(args, previous, record, save, resume=False):
             record["stage"] = "spawn_" + role
             save()
             lane = re.sub(r"[^a-z0-9_-]", "-", args.lane.lower())[:8]
-            name = record[role].setdefault(dispatch_name_key(record),
+            name = record[role].setdefault(DISPATCH_NAME,
                 f"{role[0]}-{lane}-r{record['round']}-{uuid.uuid4().hex[:12]}")
             save()  # persist the dispatch identity before entering spawn
             # Both workers write: the reviewer fixes what it finds in the lane worktree.
