@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261117-155430",
+  "premise": "A repository brought into shape by `setup_repo.py --root` and `--landing-remote` is ready for `/investigate` and `/adopt` without further manual setup.",
+  "source": "harness/global/CLAUDE.md, Repository shape (\"Bring a repository into shape with setup_repo.py --root PATH\")",
+  "broke": "In ~/Projects/claude-account-router on 2026-11-17, `investigate.py adopt --args account-router` was refused twice: first \"is neither the farm's checkout ... nor a repository listed in _dev/farm/repositories\", then \"git does not ignore the farm's runtime and record paths; add to .gitignore: /_dev/farm/controller/, /_dev/farm/rounds/, /_dev/farm/records/\".",
+  "decision": "d-ah-20261014-140538",
+  "provenance": "date=2026-11-17; actor=main session; model=claude-opus-5-5; kind=tool-output; observed=2026-11-17; git=8c414fe96; run=investigate.py adopt account-router 2026-11-17"
+}
