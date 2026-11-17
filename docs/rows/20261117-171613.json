@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261117-171612",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "An investigate agent's Spec holds only work its lane can finish and only files the work actually changes: account-router's adopted Spec required AGENTS.md to record the owner's own run of the app, which stopped lane 130041-1 with needs-decision (2026-11-17), and hands-off's Spec named Specs of done rows to be rewritten after a bare check cited the rule on naming every .md file that describes replaced behaviour (2026-11-16). Neither the brief nor the bare check covers these.",
+  "summary_date": "2026-11-17"
+}
