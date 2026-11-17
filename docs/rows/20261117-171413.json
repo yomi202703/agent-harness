@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261112-152349",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261117-171412",
+  "owner_words": "2026-11-12: 定期実行の方が良いか？てかsupervisorと統合するみたいな話なかったっけ？ないか...\n\n2026-11-12: supervisor定期実行のtodoはなかったか.でも今って確か,1分ごとにserver状態記録するみたいな感じじゃなかった？",
+  "owner_date": "2026-11-12",
+  "merged_from": [
+    "t-ah-20261112-152332"
+  ]
+}
