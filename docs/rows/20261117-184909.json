@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261117-184909",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Owner, 2026-11-17, in investigation setup, after the investigate agent named docs/specs/team-repo.md and other Specs, and the global Authority line backed by d-ah-20261108-070047, to be rewritten in the same work: 「specやdecisionは書き直すことないはずだが。」 Fact: SPEC_RULES in scripts/investigate.py asks a Spec that replaces existing behaviour to name every .md file outside docs/decisions/ and _dev/ that describes the old version, to be rewritten or removed in the same work; docs/specs/ is not excluded, and the bare check cites that rule.",
+  "summary_date": "2026-11-17"
+}
