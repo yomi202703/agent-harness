@@ -482,3 +482,39 @@ def test_cleanup_counts_the_tabs_of_a_closed_workspace_as_gone(monkeypatch, tmp_
         'exit': 1, 'json': {'error': {'code': 'workspace_not_found', 'message': 'workspace wGone not found'}}})
     code, value = invoke(cleanup.main, ['--created-file', path])
     assert code == 0 and value['result']['already_gone'] == [entry['tab_id']], value
+
+
+def test_a_later_text_to_a_submitted_launch_is_sent_once_the_launch_is_confirmed(monkeypatch, tmp_path):
+    """t-ah-20261117-152522: a bare check's findings to an investigate agent whose launch
+    stayed submitted exited 0 without being sent; only the launch's own brief is a rerun."""
+    import _start as S
+    monkeypatch.setattr(F, 'infrastructure', lambda: None)
+    brief = 'the launch brief\n'
+    entry = dict(worker(tmp_path, 'inv'), spawn_state='submitted', launch_line='launch-line',
+                 launch_script=str(tmp_path / 'launch.sh'), brief_file=str(tmp_path / 'brief.txt'),
+                 submitted_epoch=0, report_at_submit=None)
+    Path(entry['brief_file']).write_text(brief)
+    seen = {}
+    monkeypatch.setattr(S, 'observe', lambda *a, **k: dict(seen))
+    monkeypatch.setattr(C, 'run_herdr', lambda argv, timeout: agent(entry, 'idle', state_change_seq=3))
+    sent = []
+    monkeypatch.setattr(deliver, 'send_prompt', lambda target, text, *a: sent.append(text) or {'exit': 0, 'json': {'result': {}}})
+    monkeypatch.setattr(deliver, 'wait_working', lambda *a: agent(entry, 'working'))
+
+    def run(text, state):
+        path = tmp_path / 'ledger.json'
+        R.atomic_json(path, {'run_id': entry['run_id'], 'created': [entry]})
+        seen.clear()
+        seen.update({'state': state, 'confirmed_by': 'process_argv', 'start_pid': 1} if state == 'confirmed'
+                    else {'state': state, 'call': {'exit': 1, 'json': {'error': {'code': 'agent_blocked'}}}})
+        sent.clear()
+        return invoke(deliver.main, ['--target', 'inv', '--created-file', path, '--text', text])
+
+    code, value = run('[bare check] findings', 'confirmed')
+    assert code == 0 and sent == ['[bare check] findings'], value
+    assert value['result']['prompts'] == 1 and value['result']['prior_status'] == 'idle', value
+    code, value = run(brief, 'confirmed')
+    assert code == 0 and sent == [] and value['result']['confirmed_by'] == 'process_argv', \
+        "the launch's own brief is never submitted again"
+    code, value = run('[main session] hello', 'blocked')
+    assert code != 0 and sent == [], 'an unconfirmed launch is refused with nothing sent'
