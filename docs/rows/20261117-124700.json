@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261116-191741",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261116-164632"
+  ],
+  "reason": "",
+  "summary": "Make the Supervisor registry mark which session is a repository's main session, so that a check can tell a main session from another session started inside a main checkout, such as an explainer worker under `_dev/explainer/`, which `main_commit_guard.py` judging by `CLAUDE_PROJECT_DIR` counts as a main session.",
+  "summary_date": "2026-11-16"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261116-184623",
+  "premise": "A Spec that replaces existing behaviour names, to be rewritten in the same work, every .md file outside docs/decisions/ and _dev/ that describes the old behaviour, admitted Specs under docs/specs/ included.",
+  "source": "scripts/investigate.py, the investigate agent's brief (\"names every `.md` file outside `docs/decisions/` and `_dev/` that describes the old version, to be rewritten or removed in the same work\")",
+  "broke": "On 2026-11-16 in investigation hands-off, after a bare check cited that rule, the agent named docs/specs/local-main-pr-only.md, controller-no-main.md, code-audit.md, work-placement.md and row-end.md, all Specs of done rows, to be rewritten in docs/specs/hands-off.md; the owner asked 「あら？過去のspecって書き直す必要あるの？」, and scripts/check_superseded_citations.py treats an admitted Spec as immutable (d-ah-20261008-171106).",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-16; actor=investigate-agent; model=claude-opus-5-5; kind=observation; observed=2026-11-16; git=e3bc81f12@investigate-hands-off; run=investigation hands-off 2026-11-16"
+}

@@ -157,6 +157,9 @@ def test_new_relation_carries_description_and_supersedes_extent(repo):
     put(repo, "units", unit("d-ah-20261101-000002"))
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", "units")
+    # On a branch of its own the record is written and nothing is committed
+    # (docs/specs/hands-off.md item 5), so the file is read where it was written.
+    git(repo, "switch", "-qc", "session")
     body = ("- subject: d-ah-20261101-000002\n- type: supersedes\n"
             "- object: d-ah-20261101-000001\n- provenance: date=2026-11-01; actor=test\n")
     bare = tool(repo, "relation", input=body)
@@ -197,6 +200,8 @@ def test_admission_markdown_unit_counts_unchanged_when_migrated(repo):
 
 
 def test_unit_nesting_a_relation_is_refused_in_the_json_form(repo):
+    # A branch of its own: the unborn main has no HEAD to make a worktree at.
+    git(repo, "switch", "-qc", "session")
     put(repo, "units", unit("d-ah-20261101-000001"))
     body = ("- question: Q?\n- choice: C\n- rejected:\n  - R - why\n"
             "- unknown-then:\n  - supersedes: d-ah-20261101-000001\n- retrigger: T\n"

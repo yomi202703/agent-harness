@@ -65,7 +65,19 @@ directory exists; docs/specs/local-main-pr-only.md item 2), failure filing
 creates `records/<id>.json` holding the six original fields, with O_EXCL
 after the id is claimed. When failures.jsonl exists instead, it appends one
 object of the six original fields under the shared failure lock. Other
-repositories keep the markdown writer. Nothing is committed.
+repositories keep the markdown writer.
+
+In a repository configured by `.agent-harness.json`, `unit`, `relation` and
+`failure` run in a checkout whose HEAD is main or detached commit and land
+the record they write, as `todo_v3.py idea` does an idea row
+(docs/specs/hands-off.md item 5): the record is written in a worktree of its
+own at that HEAD (`record_checkout` of `scripts/todo_v3.py`), committed on a
+new branch of its own there and landed with `scripts/land_records.py`, one PR
+per record, while the checkout's HEAD stays where it was. The landing
+fast-forwards the main checkout, so the path printed is the record's path in
+the main checkout; the landing result follows on stderr as `todo_v3.py idea`
+prints it. Run anywhere else, such as a lane's or an investigation's
+worktree on its own branch, the record is written and nothing is committed.
 
 Nothing about the ledger is assumed. The decisions root is found by walking
 up from the working directory, because repos put it in different places
@@ -656,16 +668,50 @@ def main(argv: list[str] | None = None) -> int:
     elif args.observed or args.run:
         raise SystemExit("--observed and --run belong to the failure kind")
 
-    if args.kind == "failure" and failure_checker.record_store(directory):
+    checkout = toplevel(root)
+    if checkout is None:
+        print(write_record(args.kind, directory, prefix, body)[0])
+        return 0
+    import records
+    import todo_v3
+    with todo_v3.record_checkout(checkout) as tree:
+        if tree == checkout:
+            print(write_record(args.kind, directory, prefix, body)[0])
+            return 0
+        # A worktree of its own at the checkout's HEAD: the record is written,
+        # committed and landed there (docs/specs/hands-off.md item 5).
+        target = tree / directory.resolve().relative_to(checkout)
+        if args.kind == "failure":
+            target.mkdir(exist_ok=True)
+        line, path, record_id = write_record(args.kind, target, prefix, body)
+        written = path.relative_to(tree).as_posix()
+        todo_v3.commit_paths(tree, [written], f"Record {args.kind} {record_id}")
+        landing = todo_v3.land_row(checkout, tree, args.kind)
+    # The landing fast-forwards the main checkout, where the record then is.
+    print(line.replace(str(path), str(records.main_checkout(checkout) / written), 1), flush=True)
+    print(json.dumps(landing, ensure_ascii=False), file=sys.stderr)
+    return 0
+
+
+def toplevel(root: Path) -> Path | None:
+    """The working tree holding the decisions root, or None outside git."""
+    done = subprocess.run(("git", "-C", str(root), "rev-parse", "--show-toplevel"),
+                          capture_output=True, text=True, check=False)
+    return Path(done.stdout.strip()).resolve() if done.returncode == 0 and done.stdout.strip() else None
+
+
+def write_record(kind: str, directory: Path, prefix: str, body: str) -> tuple[str, Path, str]:
+    """Write the record into `directory`; return the line to print, the file
+    written and the record id."""
+    if kind == "failure" and failure_checker.record_store(directory):
         path, record_id = allocate_store(directory, prefix, body, datetime.now())
-        print(f"{path} id {record_id}")
-    elif args.kind == "failure" and (directory / failure_checker.JSON_NAME).is_file():
+        return f"{path} id {record_id}", path, record_id
+    if kind == "failure" and (directory / failure_checker.JSON_NAME).is_file():
         # The shared file does not name the record, so the id is printed with it.
         path, record_id = allocate_json(directory, prefix, body, datetime.now())
-        print(f"{path} id {record_id}")
-    else:
-        print(allocate(directory, prefix, body, args.kind, datetime.now()))
-    return 0
+        return f"{path} id {record_id}", path, record_id
+    path = allocate(directory, prefix, body, kind, datetime.now())
+    return str(path), path, path.stem
 
 
 if __name__ == "__main__":

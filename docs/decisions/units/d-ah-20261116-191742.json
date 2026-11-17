@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261116-191742",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/hands-off.md as the implementation authority; SHA-256 4b5df84f76d4e7fc2bfe9960c119d596068e4d0e5804fcda5ef1d98000b22a43.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-11-16; actor=owner; model=UNKNOWN; basis=/adopt hands-off; note=A main session makes no commit itself; kind=spec"
+}
