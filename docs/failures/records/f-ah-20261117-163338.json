@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261117-163338",
+  "premise": "`new_decision.py unit --prefix PREFIX`, which admit's \"empty decision ledger: record its first unit with new_decision.py --prefix\" names, records the first unit of a repository shaped by setup_repo.py.",
+  "source": "scripts/todo_v3.py:1973 (the admit refusal); scripts/setup_repo.py (\"Empty directories stay on disk; setup does not add placeholder files\")",
+  "broke": "In the main checkout of ~/Projects/claude-account-router on 2026-11-17, `new_decision.py unit --prefix d-car-` raised FileNotFoundError at new_decision.py:309 for /var/folders/.../records-xqx_3xso/tree/docs/decisions/units/d-car-20261117-163319.json: the temporary records worktree made from main holds no docs/decisions/units/ directory.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-17; actor=main session; model=claude-opus-5-5; kind=tool-output; observed=2026-11-17; git=6287f2580; run=investigate.py adopt account-router 2026-11-17"
+}
