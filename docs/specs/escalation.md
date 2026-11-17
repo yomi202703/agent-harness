@@ -429,3 +429,32 @@ Row `t-ah-20261116-174745`.
 
 - Whether a Codex worker that `codex queue` has just given an answer, and that starts its turn up to 12 s later (`docs/specs/agent-supervisor2.md`), needs a longer grace than item 7's 10 s before it is ended as `died` (owner, 2026-11-17: 「codex workerについては今考えない。今後考える」).
 - A GitHub webhook that tells this machine when the owner merges a lane's PR, so that a controller pass runs then and item 8's `LANDED` item reaches the main session right after the merge; it needs a relay to the Mac and its own safeguards (owner, 2026-11-17: 「webhook必要でしたわ」, 「b」).
+
+## Execution notes
+
+- Lane 174745-1, round 1 (commit 72082b7f4). Choices the Spec left open:
+  - Item 6: an answer is kept in the per-lane record under `answers` (beside
+    `judgments`, read through `--judgments`); `round.py` `task_text` gives it
+    to the first round that starts after it and marks the item in that
+    record's `escalation_answers`, so a later round skips it. An answer to a
+    worker's question that predates a reboot goes the same way, with the
+    reboot named in its account.
+  - Item 5: the driver keeps `advance` in the lane state for an answered
+    stop, so the next call is a plain one. A `died`, `infrastructure_hold`
+    or `exhausted` record is kept as recorded; only an unfinished,
+    `needs_decision` or `blocked` last round is re-stopped for a reboot.
+    Open- and start-refused items carry evidence kind `lane-start`; the
+    controller skips their rows while they are pending.
+  - Item 7: `--settings` carries the three variables as `env`, and the
+    denied tools are one word, `--disallowedTools=Monitor,Agent,Workflow`,
+    since the spaced form takes the later prompt word too. The investigation
+    agent, also started through `spawn.py`, gets the same arguments.
+  - Item 8: the merge a `LANDED` item names is the first first-parent commit
+    of the fast-forward that added the lane's close record; its id hashes
+    `["LANDED", lane, merge]`, so a pass that sees the same merge again
+    writes nothing.
+- Checks: `python3 scripts/check.py` passed 28/28;
+  `pytest harness/workers/scripts/tests` 20 passed; `pytest tests` 151
+  passed, 1 skipped. Disposable checks covered the `finding:` parser and the
+  old tags, the outside answer without severity, `claude_args`, `wake_kind`
+  and `write_landed` on a scratch merge.
