@@ -1031,6 +1031,12 @@ class Controller:
             recovered = (inflight and last and last["round"] == inflight["number"]
                          and isinstance(last.get("exit_code"), int)
                          and hashlib.sha256(json.dumps(last, sort_keys=True).encode()).hexdigest() != inflight["before"])
+            if advance and not recovered and inflight and last and last["round"] == inflight["number"]:
+                # round.py allocated the round the answer started, and its
+                # driver was lost: the answer is spent, and the record without
+                # an outcome goes to the main session like any other stop.
+                advance = False
+                state.pop("advance", None)
             # Recover a driver that disappeared after round.py persisted its
             # outcome. Otherwise a stopped round, or a record without an outcome
             # left by a lost driver, goes to the main session: nothing is run
