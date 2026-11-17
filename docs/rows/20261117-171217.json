@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261117-171217",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Bitbucket pull requests are handled as GitHub's are: scripts/open_pr.py and harness/farm/integrate.py's Bitbucket host find a branch's open pull request and update or decline only an open one. On 2026-11-16 in TDF (service bitbucket) open_pr.py looked the PR up through gh api and failed, Bitbucket.open_prs returned already merged or closed PRs, and updating or declining them was answered HTTP 400.",
+  "summary_date": "2026-11-17"
+}
