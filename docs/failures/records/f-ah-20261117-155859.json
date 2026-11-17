@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261117-155859",
+  "premise": "A repository brought into shape by `setup_repo.py --root` and `--landing-remote` is ready for `/investigate` and `/adopt` without further manual setup.",
+  "source": "harness/global/CLAUDE.md, Repository shape (\"Bring a repository into shape with setup_repo.py --root PATH\")",
+  "broke": "In ~/Projects/claude-account-router on 2026-11-17, after the farm registry line and the three farm ignore lines were added, `investigate.py adopt --args account-router` was refused a third time: \"has no .agent-harness-check; its first nonblank line must be the command that judges its lanes\".",
+  "decision": "d-ah-20261014-140538",
+  "provenance": "date=2026-11-17; actor=main session; model=claude-opus-5-5; kind=tool-output; observed=2026-11-17; git=33fab7498; run=investigate.py adopt account-router 2026-11-17"
+}
