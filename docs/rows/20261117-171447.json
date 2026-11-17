@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261117-171429",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261117-171446",
+  "summary": "ChatGPT desktop app calls through skills/chatgpt-app agent.py send return an issued conversation id and a settled answer the caller can fetch. From 2026-11-03 to 2026-11-09, sends ended with no issued id while the answer was complete in the app, did not reach the app after a network drop, or did not return an id from an MSprimary session.",
+  "summary_date": "2026-11-17"
+}
