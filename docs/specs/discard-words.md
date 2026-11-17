@@ -85,8 +85,8 @@ Finished:
    as today.
 9. Who an item is for. Every new item in `docs/human-input/` is the main
    session's: the controller's escalations (a worker's question, the
-   replacement question, a lane review item, the item `--owner-question`
-   appends) and `todo_v3.py input`'s LANDING, IRREVERSIBLE and RECURRENCE
+   replacement question, a lane review item, the escalation of a stopped
+   round) and `todo_v3.py input`'s LANDING, IRREVERSIBLE and RECURRENCE
    requests alike carry recipient `session`, and no tool writes recipient
    `owner`. The main session reads each one and itself decides whether to
    ask the owner. Who decides is unchanged: landing, irreversible acts and
@@ -103,12 +103,11 @@ Finished:
    question. W is delivered to the
    worker as written: no quotation check against tracked files, no `.owner`
    marker, no `Owner's own words:` prefix, and a lane-review judgment records
-   no owner/session distinction. `--owner-words` is gone. `answer --id ID
-   --owner-question W` stays the way the main session holds a lane while it
-   asks the owner (`docs/specs/lane-review.md` item 5): the item it appends
-   holds the lane as today, and the main session answers it with `--text`
-   once it has the owner's answer. The hint at `controller.py` line 462
-   names `--text`, and `--owner-question` for a review item as today.
+   no owner/session distinction. `--owner-words` is gone, and so is
+   `--owner-question` (docs/specs/escalation.md item 3): a lane review item
+   itself holds the lane, and the main session that asks the owner answers
+   it with `--text` once it has the owner's answer
+   (`docs/specs/lane-review.md` item 5). The answer hint names `--text`.
    `harness/workers/scripts/deliver.py` takes no `--owner-answer` and checks
    no answer for a quotation; an answer that differs from the recorded one
    on replay is recorded as a new answer, as an owner answer is today.

@@ -77,9 +77,10 @@ domains.
    them. `scripts/investigate.py` and `outside_check.py`'s Opus check call it
    and keep no checking text, answer form or `claude` invocation of their own.
    Each `claude` call `bare.py` makes gets the whole timeout it was handed:
-   `CLAUDE_TIMEOUT` (1800 s) from the investigation, and `--timeout-ms` from the
-   outside check (`round.py` `OUTSIDE_TIMEOUT_MS`, 30 minutes) (owner,
-   2026-11-13, 「呼び出しごとに 30 分」). A failed call is its caller's to handle, as today: the
+   `CLAUDE_TIMEOUT` (1800 s) from the investigation, and none from the outside
+   check, which passes `None` and so runs each call until it ends
+   (docs/specs/escalation.md item 10, which removed the 30 minutes of
+   「呼び出しごとに 30 分」). A failed call is its caller's to handle, as today: the
    investigation retries within `BARE_ATTEMPTS`, and a failed outside check
    stops the round as `outside_incomplete` or `outside_unreadable`.
 
@@ -89,11 +90,11 @@ domains.
    `OPUS_DISALLOWED` go (owner, 2026-11-13, 「investigation にそろえる」).
 
 3. **One answer form.** `bare.py` owns the answer form for every caller: each
-   finding has its kind, a severity of blocking or minor, the finding
-   sentence, the passage it is about (path, line, text) in the tree to check
+   finding has its kind, the finding sentence, the passage it is about (path, line, text) in the tree to check
    (where the defect is, or, for something missing, the place it belongs), and its
    sources (repository path, line and text, or an official page's URL and the
-   quote relied on). The Opus outside check asks for no further material: it
+   quote relied on). A finding carries no severity (docs/specs/escalation.md
+   item 4). The Opus outside check asks for no further material: it
    reads the tree itself, as today.
 
 4. **Each caller hands what it already holds, and alone decides what follows.**
@@ -106,7 +107,7 @@ domains.
      the authority the row, its Spec and the lane review judgments that
      `material_sections` builds today (`docs/specs/lane-review.md`). It writes
      each finding as the line `round.py` reads,
-     `- [severity] path:line sentence`, from the finding's severity, its
+     `finding: path:line sentence`, from its
      passage's path and line, and as the sentence its finding sentence
      followed by each of its sources, `path:line "text"` or `url "quote"`, all
      on one line. So the line carries the Spec or contract passage the finding
@@ -147,7 +148,8 @@ domains.
      use by both callers.
 
 6. **The repeat stays.** `round.py` still repeats an outside check with no
-   blocking finding on the same commit by the other family, as today; while
+   finding on the same commit by the other family (docs/specs/escalation.md
+   item 4); while
    `_dev/farm/codex-paused` exists both checks run on Opus through `bare.py`
    (owner, 2026-11-13).
 
@@ -158,4 +160,6 @@ domains.
 
 - Codex. When `client_for` in `outside_check.py` chooses Codex for a check,
   that Codex conversation keeps its present prompt, answer form and material
-  rally (owner, 2026-11-13: Opus only).
+  rally (owner, 2026-11-13: Opus only), except that the answer form has no
+  `severity` (docs/specs/escalation.md item 4) and the conversation has no
+  time limit (item 10).

@@ -18,16 +18,15 @@ This Spec moves that work into a script. The main session and the owner remain o
 - **round.py basics.** `skills/herdr-ops/scripts/round.py` refuses to run without `HERDR_ENV=1`. It prints one JSON line capped at 1024 bytes and writes the full record to `<round-dir>/round-<N>.json`. It holds `<round-dir>/round.lock` while it runs; a second call on the same directory is refused with `round_busy`.
 - **round.py exit codes.**
   - 0: done.
-  - 10: open items.
-  - 11: open items with a blocking one.
+  - 10: open items. Exit 11 and the `blocking` verdict are removed (docs/specs/escalation.md item 4); a record stored with 11 counts as 10.
   - 12: needs_decision.
   - 14: left_behind.
-  - 2: either a record with `stop_state` `died`, `exhausted` or `terminal`, or a refusal that writes no record (`round_usage`, `round_busy`, `not_in_herdr`, `branch_mismatch`, `base_mismatch`, `round_row`, `round_incomplete`).
+  - 2: either a record with `stop_state` `died`, `infrastructure_hold` or `terminal` (or `exhausted` in a record stored before docs/specs/escalation.md), or a refusal that writes no record (`round_usage`, `round_busy`, `not_in_herdr`, `branch_mismatch`, `base_mismatch`, `round_row`, `round_incomplete`).
 - **round.py recovery flags.**
-  - `--retry` is accepted only on `stop_state == "died"`, once per round. It keeps the round number and record.
+  - There is no `--retry` (docs/specs/escalation.md item 5). After a `died`, `infrastructure_hold`, `exhausted` or `terminal` stop, a plain call runs `cleanup.py --discard-unfinished` on the stopped round and starts the next round in the same directory.
   - `--resume` is accepted only on `needs_decision`, after the answer is recorded with `deliver.py --resolve-key`. That flag accepts only a verbatim quotation from the row or its decision unit, or the owner's words with `--owner-answer`.
   - `--approach-brief` is accepted only after exit 14.
-  - `--rejoin-main COMMIT` is accepted only after exit 0, without `--resume`, `--retry` or `--approach-brief`. It starts another fixing-reviewer round to merge that commit, resolve conflicts and pass the earlier overlapping rows' acceptance, followed by the usual review and outside check.
+  - `--rejoin-main COMMIT` is accepted only after exit 0, without `--resume` or `--approach-brief`. It starts another fixing-reviewer round to merge that commit, resolve conflicts and pass the earlier overlapping rows' acceptance, followed by the usual review and outside check.
   - `--round-offset` must equal the offset the directory started with.
   - Exit 0 requires one commit with a complete check, no finding, passing acceptance and no open item, so a round that exits 0 leaves no open item.
 - **Landing request.** On exit 0 for a Spec row, `round.py` appends a pending LANDING item with `recipient: "owner"` to main's `docs/human-input.jsonl`. The item's evidence holds the judged commit. `round.py` also sets the row `waiting_owner`. `_spec.landing_input` commits both files under `todo_v3.queue_lock`.
@@ -79,7 +78,7 @@ This Spec moves that work into a script. The main session and the owner remain o
    1. Write `L.json` with `state: "starting"` and `row`.
    2. Write `contracts/L.toml` from `todo_v3.py contract --row R --lane L` and commit it by path, unless that file is already committed with the same text.
    3. Run `open_lane.py L --worktree ~/harness/lane-L --contract contracts/L.toml --repo <main> --independent-of <every open lane>`. Skip this step if the registry already holds an open L.
-   4. Set `state: "running"`, with `base` (the registry `base_commit`), `round_dir` (`<main>/_dev/farm/rounds/L`), `offset: 0` and `continued: false`.
+   4. Set `state: "running"`, with `base` (the registry `base_commit`), `round_dir` (`<main>/_dev/farm/rounds/L`) and `offset: 0`.
    5. Start `drive L` detached.
 
    A pass that finds `state: "starting"` resumes at the first unfinished step. L is the row id's suffix plus `-1`, or the next free number. If `open_lane.py` refuses, the start is escalated to the session and the file is set to `closed`.
@@ -88,16 +87,12 @@ This Spec moves that work into a script. The main session and the owner remain o
 
 4. **Driver.** `drive L` takes a non-blocking flock on `_dev/farm/controller/L.lock`; if the lock is held, it exits. While holding it, the driver runs `round.py` for L in a loop. It reads each outcome from both the process exit status and `round-<N>.json`, where N is the round it expected:
    - on a normal round, the record's `round` + 1;
-   - on `--retry` or `--resume`, the same round.
+   - on `--resume`, the same round.
 
    A record whose `round` or `exit_code` does not match is treated as missing. The outcomes route as follows:
-   - **10, 11:** next round in the same directory.
-   - **2 with `stop_state == "died"`:** `--retry` once.
-   - **2 with `exhausted`, first time:**
-     1. Set `continued: true`, with `round_dir` `<main>/_dev/farm/rounds/L-c1` and `offset` equal to the rounds spent.
-     2. Run the next round there.
-   - **A second `exhausted`:** escalate to the session with `resume_kind` `exhausted`, set `state: "waiting"`, and stop.
-   - **Any `terminal`, or a refusal with no record:** escalate to the session with the refusal JSON from stdout as evidence, and stop the driver. Only a recorded `terminal` stop resumes on its answer, together with a refusal of the next round that answer started while the terminal record is still the last (item 10).
+   - **10:** next round in the same directory; every third cycle the lane stops on its lane review instead (docs/specs/escalation.md items 1 and 2).
+   - **2 with a record (`died`, `infrastructure_hold`, `terminal`), or a record without an outcome:** escalate to the session, naming the round, its stage, its stop state and error code and message (or that the round has no outcome), set `state: "waiting"`, and stop. The controller never re-runs a stopped round on its own (docs/specs/escalation.md item 5).
+   - **A refusal with no record:** escalate to the session with the refusal JSON from stdout as evidence, and stop the driver. A refusal of the next round that an answer started while a stopped record is still the last resumes on its answer too (item 10).
    - **`round_busy`:** another driver or an orphan `round.py` holds the round. The driver exits without escalating.
    - **12:** escalate the question (item 6), set `state: "waiting"` with the item id, and stop.
    - **14:** escalate to the session with `left_behind_items`, set `state: "waiting"`, and stop.
@@ -158,9 +153,9 @@ This Spec moves that work into a script. The main session and the owner remain o
 10. **Answers and resume.** `controller.py answer --id ID --text W` records W on an ESCALATION item with `resolve-input` semantics, then calls `run`. W is the main session's text, whether or not it asked the owner first, and is held to no quotation. It refuses LANDING items and refuses an item assigned to another session before writing an answer or changing queue or lane state. Items without `session` remain answerable by any caller. On the next pass, the lane's driver resumes:
     - **Exit 12:** W is delivered as written with `deliver.py --resolve-key <question_key>`. Then the round runs with `--resume`. The controller never edits a contract, so an answer does not widen the lane. A file outside Owned paths that a worker then edits is refused by `integrate.sh`'s path gate.
     - **Exit 14:** W must name an approach-brief file, and the next round runs with `--approach-brief W`.
-    - **A later `exhausted`:** any answer continues the lane in the next free `L-cN` directory, keeping its branch, worktree and commits, and adds the rounds spent there to `offset`.
-    - **Recorded terminal stop:** once the session has fixed the cause, the next round runs in the same round directory with no recovery flag. `round.py` first closes the stopped round's tabs, keeping their screens. A refusal before that next round is recorded, such as a failed tab cleanup, resumes the same way on its answer.
-    - **Start-check stop, refused open, any other refusal with no record, or environment stop:** nothing resumes. The session fixes the Spec or the lane, and the next trigger picks the row up.
+    - **Recorded stop (`died`, `infrastructure_hold`, `terminal`, `exhausted`) or a round without an outcome:** the next round runs in the same round directory with no recovery flag, and its workers' brief carries the stop and W (docs/specs/escalation.md items 5 and 6). `round.py` first closes the stopped round's tabs, keeping their screens. A refusal before that next round is recorded, such as a failed tab cleanup, resumes the same way on its answer. A landing failure resumes with the next round too.
+    - **Refused open or refused start:** the row is not started or planned while the item is pending; the answer's pass opens it again (an adopted row from the tree its evidence names).
+    - **Start-check stop, any other refusal with no record, or environment stop:** nothing resumes. The session fixes the Spec or the lane, and the next trigger picks the row up.
 
 11. **Plan.** `controller.py plan` takes no lock, writes nothing, and prints one JSON object with these keys:
     - `start`: the ready rows belonging to the caller (or without `session`) that the start check passes, in ready order, each `{"row", "lane"}`. Lane names are distinct, match `[a-z0-9]+([-.][a-z0-9]+)*`, and name no existing registry lane.
@@ -186,7 +181,7 @@ This Spec moves that work into a script. The main session and the owner remain o
 - No follow-up row after a landing: under today's `round.py` a landing request exists only after exit 0, which has no open item, so d-ah-20261019-031527's follow-up never fires (owner word 「remove it」).
 - Exit-12 questions other than `outside-owned` keys went to the owner (owner word 「私が質問を受け入れる」); docs/specs/discard-words.md item 9 replaces this, and every question now goes to the main session (item 9 above).
 - New escalations and landing requests reach the open session through a background `controller.py wait` (owner word 「OKm」).
-- No special handling for abandoned lanes: the owner does not abandon lanes. An interruption comes from a lost network or sleep, which a round reports as `died` and the driver retries (owner word 「私がlaneを止めることは絶対にないと思っていい」).
+- No special handling for abandoned lanes: the owner does not abandon lanes. An interruption comes from a lost network or sleep, which a round reports as `died` and the driver escalates to the main session (docs/specs/escalation.md item 5; owner word 「私がlaneを止めることは絶対にないと思っていい」).
 - No end-to-end acceptance fixture: the controller goes into use at once, and the main session starts it on real rows (owner word 「別にいらなくね？だってすぐ実践導入するもの。それを君が使って起動すればいい。」).
 
 ## Owned paths

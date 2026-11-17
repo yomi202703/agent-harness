@@ -6,9 +6,8 @@ The owner said: 「TODOにして」, after being told why a finished worker tab 
 
 On 2026-10-20 the tab of round 6 of lane 210908-1 (`_dev/farm/rounds/210908-1/round-6/ledger.json`) stayed open and idle after its ChatGPT outside check failed twice. `skills/herdr-ops/scripts/round.py` closes a round's tabs only when the round completes (its `cleanup` stage) or before a retry. An `exhausted` round keeps them. `continue_lane` in `harness/farm/controller.py` then moves the lane to a new round directory without closing them, so every exhausted round leaves its tabs behind.
 
-Finished, in `harness/farm/controller.py`:
-- Before `continue_lane` moves to the new round directory, it closes the tabs of the exhausted round through `self.call` with `skills/herdr-ops/scripts/cleanup.py --created-file <that round's ledger.json>`.
-- A failed or missing cleanup does not stop the lane from continuing; the result is logged.
+Finished, as docs/specs/escalation.md item 5 now has it (`continue_lane` is removed and no lane moves to a new round directory):
+- Before the next round after a stopped round (`died`, `infrastructure_hold`, `exhausted` or `terminal`) starts in the same round directory, `harness/workers/scripts/round.py` closes the stopped round's tabs with `cleanup.py --discard-unfinished` on that round's ledger, keeping their screens.
 
 Do not add kept tests.
 

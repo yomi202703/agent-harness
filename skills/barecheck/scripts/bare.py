@@ -15,7 +15,8 @@ followed by the target and authority, sent to a session started with
 `--session-id`. With earlier findings, that session is resumed once with the
 "Reconsidering" part followed by those findings, verbatim and grouped by
 check; the second answer is the check's answer. Each call gets the whole
-timeout. Every call runs on Opus at high effort with settings, MCP servers,
+timeout; a timeout of None runs each call until it ends (the outside check
+passes None, docs/specs/escalation.md item 10). Every call runs on Opus at high effort with settings, MCP servers,
 instruction discovery and slash commands off, and only Read, Glob, WebSearch
 and WebFetch. The session's transcript under ~/.claude/projects is removed
 when the check ends.
@@ -51,11 +52,9 @@ WEB = {"type": "object", "additionalProperties": False, "required": ["url", "quo
 ANSWER_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["findings"], "properties": {
     "findings": {"type": "array", "items": {
         "type": "object", "additionalProperties": False,
-        "required": ["kind", "severity", "finding", "passage", "sources"],
+        "required": ["kind", "finding", "passage", "sources"],
         "properties": {
             "kind": {"type": "string", "enum": KINDS},
-            "severity": {"type": "string", "enum": ["blocking", "minor"],
-                         "description": "blocking when the target cannot be accepted with it, minor otherwise"},
             "finding": {"type": "string", "description": "one sentence stating the defect"},
             "passage": {**FILE, "description": "where the defect is in the tree to check or, for "
                                                "something missing, the place it belongs"},
@@ -128,12 +127,12 @@ def findings_of(answer):
     if not isinstance(answer, dict) or set(answer) != {"findings"} or not isinstance(answer["findings"], list):
         raise Unreadable("the answer must hold only a findings list")
     for finding in answer["findings"]:
-        if (not isinstance(finding, dict) or set(finding) != {"kind", "severity", "finding", "passage", "sources"}
-                or finding["kind"] not in KINDS or finding["severity"] not in ("blocking", "minor")
+        if (not isinstance(finding, dict) or set(finding) != {"kind", "finding", "passage", "sources"}
+                or finding["kind"] not in KINDS
                 or not isinstance(finding["finding"], str) or not finding["finding"].strip()
                 or not file(finding["passage"]) or not isinstance(finding["sources"], list)
                 or not all(file(source) or web(source) for source in finding["sources"])):
-            raise Unreadable("a finding lacks its kind, severity, sentence, passage or file or web sources")
+            raise Unreadable("a finding lacks its kind, sentence, passage or file or web sources")
     return answer["findings"]
 
 

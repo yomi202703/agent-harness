@@ -368,8 +368,8 @@ def emit_batch(verb, result, directory):
                         "last_seq": result.get("last_seq"), "events": []})
 
 
-JUDGMENTS_HEADING = ("Lane review judgments (the main session's, and the owner's answers to its questions; "
-                     "they accumulate and each still stands). Follow them where they settle a point:\n")
+JUDGMENTS_HEADING = ("Lane review judgments (the main session's; they accumulate and each still stands). "
+                     "Follow them where they settle a point:\n")
 
 
 def lane_judgments(path):
@@ -387,3 +387,24 @@ def judgments_text(judgments):
     return JUDGMENTS_HEADING + "\n".join(
         f"- cycle {j.get('cycle')} ({j.get('by', 'session')}, item {j.get('item')}): {j['judgment']}"
         for j in judgments) + "\n"
+
+
+def lane_answers(path):
+    """The main session's answers to the lane's escalations, as the controller
+    kept them for the brief (docs/specs/escalation.md item 6)."""
+    if not path:
+        return []
+    try:
+        record = json.loads(Path(path).expanduser().read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    return [entry for entry in record.get("answers", []) if entry.get("answer")]
+
+
+ANSWERS_HEADING = ("Why the lane stopped before this round and what the main session answered. The worker "
+                   "that stopped is gone; this round goes on from the lane's current state:\n")
+
+
+def escalation_answers_text(answers):
+    return ANSWERS_HEADING + "\n".join(
+        f"- item {a.get('item')}: {a.get('account', '')}\n  Answer: {a['answer']}" for a in answers) + "\n"

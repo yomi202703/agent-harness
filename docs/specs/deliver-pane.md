@@ -31,9 +31,7 @@ Finished:
    `agent_session`, `investigate.py` checks that the entry's recorded pane
    holds an agent with that session. If it does not, and `herdr agent list`
    shows exactly one agent with that session identity, the
-   entry is rebound to that agent's pane as
-   `harness/workers/scripts/round.py` `recover_reboot` rebinds a restored
-   session: the entry's `pane_id`, `tab_id`, `workspace_id` and `boot_id`
+   entry is rebound to that agent's pane: the entry's `pane_id`, `tab_id`, `workspace_id` and `boot_id`
    become the found agent's and the current boot, `agent_session` and
    `restored_session` are the session, and the ledger's top-level
    `workspace` becomes the found agent's workspace. The delivery then goes

@@ -47,15 +47,12 @@ its consumers, including isolated checks.
 
 Writer/reviewer deadlines in `round.py` exclude those recorded seconds. Local commands and herdr calls keep their local
 timeouts. A failure overlapping a recorded interval is held as
-`infrastructure_hold`; after recovery, `round.py --retry` rechecks the existing
-report and worker without spending the normal retry; the farm controller runs
-that retry itself once the outage closes. It preserves an existing
-live attempt and its deadline. Overlap does not establish a cause.
-A round that crossed a reboot is held as `infrastructure_hold` with code
-`reboot_recovery`. The farm controller does not retry it on its own: it parks
-the lane for an acknowledgement, after `herdr --resume`, and then runs
-`--retry`. That retry only rechecks worker identity, and a reboot spends no
-normal retry.
+`infrastructure_hold`. Overlap does not establish a cause. The farm controller
+does not re-run the round: it escalates the stop to the main session, and the
+answer starts the lane's next round in the same round directory, whose workers
+are told the stop and the answer (docs/specs/escalation.md item 5).
+A round that crossed a reboot is stopped as `infrastructure_hold` with code
+`reboot_recovery` and escalated the same way; no reboot is recovered in place.
 A herdr `blocked` worker returns exit 12 with stop state `blocked`; resolve input
 or approval externally and use `--resume`. No permission is approved automatically.
 

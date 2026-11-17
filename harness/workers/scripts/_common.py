@@ -118,8 +118,6 @@ PROTOCOL_TEMPLATE = (
     "append `blocked: <why>` there. I answer in this pane. "
     "Questions may use `needs-decision: [key=<slug>] <question>` or "
     "`blocked: [key=<slug>] <why>`; use distinct keys for distinct questions. "
-    "Before ending a turn with a job still running, append "
-    "`paused: <job> until <condition>`; append activity when you resume. "
     "Put any scratch you make (logs, clones, builds) under {scratch}; when a tool must write "
     "under /tmp instead, append each such path as one line to {report}.scratch. That scratch is "
     "removed when the run is cleaned up; the report and status file are kept."
@@ -288,15 +286,15 @@ def compose_reviewer_brief(report: str, task: str, base: str, branch: str, attem
         ("Write the report in this shape, at most 1500 bytes; after each label, " if fixing else
          "Write the report in this exact shape, at most 8 lines and 1500 bytes; after each label, ") +
         "text outside <...> is literal:\n"
-        "line 1: verdict: <ok, changes-needed or blocking>\n"
+        "line 1: verdict: <ok or changes-needed>\n"
         "line 2: checks: <one or more name=pass or name=fail tokens, one space apart, nothing else; "
         "a name has no space or =; counts and reasons go in a finding>\n"
         "line 2 when the task names no check: checks: none named\n"
         "line 3: diffstat: <files> files, +<added> -<deleted>\n"
-        "then at most 5 finding lines: - [<blocking or minor>] <path>:<line> <one sentence>\n"
-        "a finding on a commit message: - [<blocking or minor>] <sha>:1 <one sentence>\n"
+        "then at most 5 finding lines: finding: <path>:<line> <one sentence>\n"
+        "a finding on a commit message: finding: <sha>:1 <one sentence>\n"
         "Example:\nverdict: changes-needed\nchecks: unit=pass lint=fail\ndiffstat: 2 files, +10 -3\n"
-        "- [minor] src/a.py:12 Handle empty input.\n"
+        "finding: src/a.py:12 Handle empty input.\n"
         "No diff hunks, no test output, no code blocks.\n\n"
     ) + (
         "For each handed item you close, add `closed: <id> <disposition>: <one-line reason>`, "
@@ -642,9 +640,9 @@ def register_worker(ledger_path: str, entry: dict) -> None:
 # A worker appends one `<kind>: <text>` line per event to `<report>.status`,
 # beside the report. Two kinds are the delegating agent's turn and end a wait:
 # `needs-decision` (the worker asked and ended its turn) and `blocked` (it
-# cannot continue). The single-worker diagnostic counts lines and treats pause
-# as record only. wait_any instead persists byte cursors, keys and an open set,
-# surfaces all new status lines, and uses pause to suppress stall suspicion.
+# cannot continue). The single-worker diagnostic counts lines. wait_any
+# instead persists byte cursors, keys and an open set and surfaces all new
+# status lines; a worker does not end its turn to wait (docs/specs/escalation.md item 7).
 
 WAKE_KINDS = ("needs-decision", "blocked")
 

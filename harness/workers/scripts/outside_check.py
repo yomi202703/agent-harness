@@ -11,7 +11,8 @@ as the target, and the row, its authority, the lane review judgments and the
 documents the authority names as the authority. With --earlier, the findings
 of every earlier round's outside checks, it reconsiders its first answer
 against them. Each finding becomes the line round.py reads,
-`- [severity] path:line sentence`, the sentence followed by its sources.
+`finding: path:line sentence`, the sentence followed by its sources; a
+finding carries no severity (docs/specs/escalation.md item 4).
 Codex has no earlier context. Codex has native live web search/fetch and receives repository material in
 messages, never through a shell. It runs in an empty directory inside its
 conversation directory, whose empty .git marker stops AGENTS.md discovery.
@@ -28,7 +29,7 @@ is answered unavailable in the conversation that asked, with its UTF-8 byte size
 and the budget, rather than sent or truncated. Changed
 files follow the same rule for their text and own diff; own diffs that fit alone
 but not together move whole out of the shared diff into packed material. Each
-conversation gets the whole --timeout-ms.
+call runs until it ends, with no time limit (docs/specs/escalation.md item 10).
 
 Any command_execution item in a Codex turn fails closed as outside_incomplete.
 Client errors and unfinished answers are outside_incomplete; unreadable JSON
@@ -51,7 +52,6 @@ from pathlib import Path
 import re
 import subprocess
 import sys
-import time
 
 import _common as C
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "skills/barecheck/scripts"))
@@ -61,7 +61,6 @@ import _worker_failure as F
 import codex_client as cx
 
 VERB = "outside_check"
-DEFAULT_TIMEOUT_MS = 30 * 60 * 1000
 # Sized for Codex, not ChatGPT's paste: gpt-6.1-sol holds about 475000 tokens
 # (codex-manual.md), and 1 MB of text stays near half of that (owner, 2026-10-27).
 CONVERSATION_BUDGET_BYTES = 1_000_000
@@ -80,8 +79,8 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["complet
                          "need": {"type": "array", "items": {"type": "string"}},
                          "findings": {"type": "array", "items": {
               "type": "object", "additionalProperties": False,
-              "required": ["severity", "path", "line", "finding"],
-              "properties": {"severity": {"enum": ["blocking", "minor"]}, "path": {"type": "string"},
+              "required": ["path", "line", "finding"],
+              "properties": {"path": {"type": "string"},
                              "line": {"type": "integer", "minimum": 1}, "finding": {"type": "string"}}}}}}
 
 
@@ -363,7 +362,7 @@ def prompt(text):
             + "There is no repository access and no shell. Native live web search and web fetch "
             "are available.\n"
             + "Answer with exactly one JSON object and nothing else: "
-            '{"complete": true or false, "findings": [{"severity": "blocking" or "minor", "path": "<repo path>", '
+            '{"complete": true or false, "findings": [{"path": "<repo path>", '
             '"line": <line >= 1>, "finding": "<one sentence>"}], "need": [] or ["<repo path>", ...]}. '
             "Request further material in need using exact repository-relative file paths or glob patterns "
             "(containing *, ? or [; no line ranges or prose). Glob responses contain matching tracked "
@@ -456,7 +455,7 @@ def snapshot(worktree, commit, tree):
 
 
 def lane_line(finding):
-    """The lane's record of one bare.py finding: `- [severity] path:line sentence`,
+    """The lane's record of one bare.py finding: `finding: path:line sentence`,
     the sentence carrying each of the finding's sources (round.py reads it)."""
     passage = finding["passage"]
     if not re.fullmatch(r"\S+", passage["path"]):
@@ -464,7 +463,7 @@ def lane_line(finding):
     sources = [f'{source["path"]}:{source["line"]} "{source["text"]}"' if "path" in source
                else f'{source["url"]} "{source["quote"]}"' for source in finding["sources"]]
     sentence = " ".join(" ".join([finding["finding"], *sources]).split())
-    return f"- [{finding['severity']}] {passage['path']}:{passage['line']} {sentence}"
+    return f"finding: {passage['path']}:{passage['line']} {sentence}"
 
 
 def opus_check(args, bare, out_dir, result):
@@ -476,7 +475,7 @@ def opus_check(args, bare, out_dir, result):
     target = (f"The change {args.base}..{args.commit} made in commits of lane row {args.row}. This tree"
               " is the judged commit; line numbers are those of its files.\n\n" + bare["target"])
     try:
-        findings = B.check(tree, target, bare["authority"], args.timeout_ms / 1000, files=bare["files"],
+        findings = B.check(tree, target, bare["authority"], None, files=bare["files"],
                            earlier=earlier, record_dir=out_dir / "bare",
                            claude=os.environ.get("HERDR_OPS_CLAUDE_BIN") or "claude")
     except B.Failed as exc:
@@ -499,7 +498,7 @@ def reject_shell(run):
                                  + json.dumps(item, ensure_ascii=False))
 
 
-def ask_codex(text, timeout, out_dir, session):
+def ask_codex(text, out_dir, session):
     tree = Path(session["directory"]) / "codex-work"
     tree.mkdir(exist_ok=True)
     # The conversation directory sits inside the lane's repository, and Codex
@@ -509,7 +508,7 @@ def ask_codex(text, timeout, out_dir, session):
     run = None
     try:
         run = cx.run_exec(prompt(text), access=cx.WEB_NO_SHELL, cwd=tree,
-                          schema=SCHEMA, resume=session.get("id"), timeout=timeout)
+                          schema=SCHEMA, resume=session.get("id"), timeout=None)
     except cx.CodexOpsError as exc:
         run = exc.run
         reject_shell(run)
@@ -537,13 +536,13 @@ def findings_of(answer):
         raise Unreadable("the answer is not an object with complete and findings")
     rows = []
     for item in answer["findings"]:
-        if (not isinstance(item, dict) or item.get("severity") not in ("blocking", "minor")
+        if (not isinstance(item, dict)
                 or not isinstance(item.get("path"), str) or not re.fullmatch(r"\S+", item["path"])
                 or type(item.get("line")) is not int or item["line"] < 1
                 or not isinstance(item.get("finding"), str) or not item["finding"].strip()):
-            raise Unreadable("a finding lacks severity, path, line or text")
+            raise Unreadable("a finding lacks path, line or text")
         sentence = " ".join(item["finding"].split())
-        rows.append(f"- [{item['severity']}] {item['path']}:{item['line']} {sentence}")
+        rows.append(f"finding: {item['path']}:{item['line']} {sentence}")
     if not answer["complete"] or answer.get("need"):
         # A settled answer is the model's own outcome, never an infrastructure hold.
         raise Incomplete("the outside check answered that it did not complete", {"answered": True})
@@ -626,9 +625,6 @@ def rally(args, header, files, summary, out_dir, result):
         while pending:
             context, text, parent, supplied_paths, lineage, resent = pending.pop(0)
             sent = set()
-            # As on main, every part gets the whole --timeout-ms; the turns of
-            # one conversation spend what is left of it.
-            deadline = time.monotonic() + args.timeout_ms / 1000
             directory = out_dir / f"part-{len(journal['conversations']) + 1:03d}"
             directory.mkdir(exist_ok=True)
             session = {"directory": str(directory.resolve())}
@@ -649,10 +645,7 @@ def rally(args, header, files, summary, out_dir, result):
                 record["turns"].append(turn)
                 record["bytes"] += turn["prompt_bytes"]
                 save()
-                timeout = deadline - time.monotonic()
-                if timeout <= 0:
-                    raise Incomplete(f"an outside conversation gave no final answer within {args.timeout_ms / 1000:.0f}s")
-                raw, answer = ask_codex(text, timeout, turn_dir, session)
+                raw, answer = ask_codex(text, turn_dir, session)
                 sent.update(supplied_paths)
                 answer_path = turn_dir / "answer.txt"
                 answer_path.write_text(raw, encoding="utf-8")
@@ -761,7 +754,6 @@ def main(argv=None):
     for flag in ("worktree", "base", "commit", "row", "out-dir"):
         parser.add_argument("--" + flag, required=True)
     parser.add_argument("--round", type=int, required=True, help="the loop round; it fixes the client")
-    parser.add_argument("--timeout-ms", type=int, default=DEFAULT_TIMEOUT_MS)
     parser.add_argument("--judgments", default="", help="the controller's per-lane lane-review record")
     parser.add_argument("--earlier", default="",
                         help="JSON groups of earlier rounds' outside findings; Opus reconsiders against them")

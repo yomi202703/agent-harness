@@ -1,9 +1,12 @@
 """Agent argv builders imported by spawn.py. Not a CLI.
 
 Codex argv comes from codex-ops (codex_client.tui_args).
-Claude uses its default argv unless the caller supplies a model.
+Claude gets the worker settings of docs/specs/escalation.md item 7, and a
+model when the caller supplies one.
 """
 from __future__ import annotations
+
+import json
 
 import codex_client  # scripts/codex_client.py -> ../../codex-ops/scripts/client.py
 
@@ -23,13 +26,27 @@ def codex_args(model: str | None = None, effort: str | None = None) -> list[str]
     return codex_client.tui_args()
 
 
+# A Claude Code worker does not end its turn to wait (docs/specs/escalation.md
+# item 7): no background tasks, a foreground command not cut off before 24
+# hours, and no Monitor, Agent or Workflow tool.
+CLAUDE_WORKER_ENV = {
+    "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1",
+    "BASH_DEFAULT_TIMEOUT_MS": "86400000",
+    "BASH_MAX_TIMEOUT_MS": "86400000",
+}
+CLAUDE_DENIED_TOOLS = ("Monitor", "Agent", "Workflow")
+
+
 def claude_args(model: str | None = None) -> list[str]:
     # The observed default is auto mode. A model id,
     # when the caller passes one, is `--model`. Effort is not passed: the
-    # flag for it has not been measured.
+    # flag for it has not been measured. The denied tools are one `=` word:
+    # the spaced form takes every later word, the prompt among them.
+    argv = ["--settings", json.dumps({"env": CLAUDE_WORKER_ENV}),
+            "--disallowedTools=" + ",".join(CLAUDE_DENIED_TOOLS)]
     if model:
-        return ["--model", model]
-    return []
+        argv += ["--model", model]
+    return argv
 
 
 def args_for(

@@ -810,6 +810,9 @@ def follow_remote(repo, config, also=()):
     if problems:
         return problems
     lanes = closed_by(repo, old, remote)
+    # The main session learns of each merged lane before its material goes
+    # (docs/specs/escalation.md item 8).
+    write_landed(repo, old, remote, lanes)
     # A removal that failed on an earlier pass is retried: a lane whose branch
     # main already holds and whose close record main carries is left with
     # nothing to keep. A close record still untracked in the main checkout
@@ -825,6 +828,52 @@ def follow_remote(repo, config, also=()):
     material.remove_rows(repo, material.ended_between(repo, old, remote))
     record_followed(repo, remote)
     return problems
+
+
+def write_landed(repo, old, new, lanes):
+    """One pending LANDED item in docs/human-input/ for each lane whose close
+    record old..new brought in, addressed to its row's origin session as an
+    ESCALATION is; its decision names the lane, the row and the merge
+    (docs/specs/escalation.md item 8). Its answer resumes nothing."""
+    if not lanes:
+        return
+    import hashlib
+    sys.path.insert(0, str(HERE.parents[1]))
+    from harness.supervisor.supervisor import row_origin
+    V = _todo_v3()
+    registry = _load("registry")
+    tree = registry.registry_path(repo)
+    controller = HERE / "controller.py"
+    rows = {row["id"]: row for row in V.record_rows(repo)}
+    with V.queue_lock(repo):
+        known = {item.get("id") for item in V.input_records(repo)}
+        for lane in lanes:
+            try:
+                row = registry.find(tree, lane).row_id
+            except registry.RegistryError:
+                row = ""
+            # The merge is the first-parent commit of old..new that added the close record.
+            merge = git(repo, "log", "--first-parent", "--diff-filter=A", "--format=%H", f"{old}..{new}",
+                        "--", f"{_records().LANES_CLOSED}/").split()
+            merge = next((commit for commit in reversed(merge)
+                          if lane in closed_by(repo, f"{commit}^", commit)), new)
+            identity = hashlib.sha256(json.dumps(["LANDED", lane, merge]).encode()).hexdigest()[:20]
+            if identity in known:
+                continue
+            command = (f"cd {shlex.quote(str(repo))} && python3 {shlex.quote(str(controller))} "
+                       f"answer --id {identity} --text W")
+            decision = (f"Lane {lane} of row {row or '(none)'} landed on main in merge {merge}. "
+                        f"Nothing waits on this item; answer it with `{command}`, which resumes no lane.")
+            item = dict(id=identity, type="LANDED", recipient="session", rows=[row] if row else [],
+                        lane=lane, decision=decision, evidence=dict(kind="landed", merge=merge),
+                        created_at=datetime.datetime.now().astimezone().isoformat(), origin_writer=True)
+            source = rows.get(row, {})
+            if source.get("session"):
+                item["session"] = source["session"]
+                if origin := row_origin(source):
+                    item["runtime"] = origin.split(":", 1)[0]
+            V.write_input(repo, _records().INPUT_ITEMS, item)
+            known.add(identity)
 
 
 MAIN_FOLLOWED = Path("_dev/farm/controller/main-followed")

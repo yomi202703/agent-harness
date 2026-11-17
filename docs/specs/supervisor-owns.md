@@ -185,8 +185,8 @@ The idea row is `t-ah-20261111-162254`, merged from five rows.
    neither closed nor holding a PR that waits for the owner's merge. When a
    lane is stopped and its saved state is `waiting` on an open ESCALATION
    item (the item its state's `input` names), the Supervisor does nothing
-   more. An open item that does not hold the lane, such as the lane review
-   that lets the lane go on meanwhile, does not count. When a lane is stopped with no such item,
+   more; a lane review item is such an item, since the lane waits on its
+   review (docs/specs/escalation.md item 2). When a lane is stopped with no such item,
    the Supervisor sends one notice naming the lane to the session that
    admitted the lane's row, the lane's origin session, which is where its
    escalations go;
