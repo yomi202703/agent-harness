@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261117-163956",
+  "premise": "The main session's failure record f-ah-20261117-162916 and idea row t-ah-20261117-163106 report that the farm controller failed to send TDF lane 191318-1 back to rejoin main, the lane's branch having reached its records commit through the farm.",
+  "source": "docs/failures/records/f-ah-20261117-162916.json; idea row t-ah-20261117-163106",
+  "broke": "The rejoin-branch-lane investigation found, and the main session's own transcript confirms, that at 16:23:51 JST the main session ran `git merge -q --ff-only bitbucket/lane/191318-1` in ~/Projects/investigate-bytecompute-jp01, moving local lane/191318-1 from the judged head b5f8ff1 (row open) to the records commit 6ce80a3 (row done), then began `git merge --no-commit bitbucket/main` there and aborted it after the main-commit guard refused the commit. The controller pass started 37 s later and read the row as done from that worktree.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-17; actor=session; model=claude-opus-5-5; kind=report; observed=2026-11-17; git=f12183b87; run=controller.py run pid 24788 in ~/Projects/TDF, lane 191318-1, 2026-11-17T07:24Z"
+}
