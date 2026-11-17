@@ -1,0 +1,11 @@
+{
+  "lane": "010304-1",
+  "worktree": "~/harness/investigate-october-failures",
+  "contract": "contracts/010304-1.toml",
+  "contract_sha256": "df05a18b21614a73497a769100f10216cfd12a1768b0093322906a4076d110df",
+  "base_commit": "8c414fe965b095a5fffa8a5870acccadaabadc98",
+  "opened_at": "2026-11-17T06:29:53Z",
+  "row_id": "t-ah-20261115-010304",
+  "spec": "docs/specs/october-failures.md",
+  "admitted": "ccb21f4d34a7002203d3ec45f0c9bda7f71b009d"
+}
