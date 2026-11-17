@@ -1,0 +1,20 @@
+{
+  "id": "t-ah-20261117-152522",
+  "spec": "docs/specs/first-repo-delivery.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation c6f97bf3685b335ca7abc7ab8a6997ffe7d97fdb t-ah-20261117-152522 DONE: Landed lane 152522-1 at judged head c6f97bf3685b335ca7abc7ab8a6997ffe7d97fdb (lane 152522-1)",
+  "summary": "2026-11-17: A new repository's first investigation loses its first bare-check findings. In ~/Projects/claude-account-router, set up and investigated for the first time on 2026-11-17, Claude Code asked at the agent's launch whether to trust the folder (owner, 2026-11-17: 「初めてのrepoだったからだ。信用していいのか？みたいなのが聞かれた。」「そのフォルダ自体？ ~/Projects/claude-account-router/ ってのを初めて作ってsetupして、そして初めてinvestigateしたから」); herdr read the pane as blocked, start's deliver.py left the ledger entry submitted, and at 14:04 the bare check's deliver.py took the launch path, confirmed the launch and exited 0 without sending the findings. Owner, 2026-11-17: 「別途なんで送られなかったのか分析して」, then 「はい。でinvestigate yoloしましょう」.",
+  "summary_date": "2026-11-17",
+  "merged_from": [
+    "t-ah-20261117-151523"
+  ],
+  "failures": [
+    "f-ah-20261117-150742",
+    "f-ah-20261117-151026"
+  ],
+  "session": "b7996f85-a5ee-425f-a6fd-dd7d0aceda75",
+  "runtime": "claude",
+  "note": "Reconciliation c6f97bf3685b335ca7abc7ab8a6997ffe7d97fdb t-ah-20261117-152522 DONE: Landed lane 152522-1 at judged head c6f97bf3685b335ca7abc7ab8a6997ffe7d97fdb (lane 152522-1)"
+}
