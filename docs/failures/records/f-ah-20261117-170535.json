@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261117-170535",
+  "premise": "A Spec that the investigate agent wrote, whose bare check found nothing and which the owner adopted, states in its Scope only finished work the lane's worker can produce, so the lane's writer can finish it without the owner acting inside the lane.",
+  "source": "scripts/investigate.py PROHIBITIONS and SPEC_RULES (the Spec rules given to the investigate agent) and the bare check run by `investigate.py idle`; neither says anything about Scope items that only the owner can carry out.",
+  "broke": "In claude-account-router on 2026-11-17 the adopted Spec docs/specs/account-router.md (row t-ah-20261117-130041) has the Scope item \"`AGENTS.md` records, with the date, the result of the owner running the app on a real login mail from Slack's infrastructure\"; lane 130041-1's round-1 writer committed a606277 with lane acceptance passing and then stopped with `needs-decision: [key=owner-run]` in report.md.status, asking the owner to deploy to the Slack Pro workspace and run the shortcut or to accept the lane with that line left as \"pending owner run\".",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-17; actor=main session; model=claude-opus-5-5; kind=tool-output; observed=2026-11-17; git=fa11b6194; run=lane 130041-1 round 1 writer w-130041-1-r1-7eff6bd73619 (claude-account-router)"
+}
