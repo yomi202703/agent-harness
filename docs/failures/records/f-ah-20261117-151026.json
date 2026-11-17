@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261117-151026",
+  "premise": "The \"failed\" entry in account-router's status.json (deliver.py refused: the launched worker is blocked) is the result of the 14:04 delivery of the bare-check findings (the main session's report to the owner and its failure record f-ah-20261117-150742).",
+  "source": "f-ah-20261117-150742",
+  "broke": "investigate.py writes \"failed\" only in start (scripts/investigate.py:458), so the entry dates from the 13:08 launch. At 14:04 deliver.py found the ledger entry still \"submitted\", took the launch path, observed the launch as confirmed by process_argv, wrote spawn_state \"running\" and exited 0 through emit_result without sending the findings text; notify saw no error.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-17; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-11-17; git=e8d25fc52; run=investigate account-router bare 2026-11-17 14:04"
+}
