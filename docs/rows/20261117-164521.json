@@ -1,0 +1,19 @@
+{
+  "id": "t-ah-20261117-164518",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-11-17: One setup command makes a new or under-set-up repository fully usable by this harness. Today setup_repo.py --root gives only the repository shape, so ~/Projects/claude-account-router on 2026-11-17 needed, one refusal at a time, its line in agent-harness _dev/farm/repositories, .agent-harness.json, the three farm ignore lines and .agent-harness-check before /adopt ran; its first commits had to be made on main directly, which main-commit-guard forbids; the .gitignore setup_repo wrote did not pass the leak check of a root commit; and Claude Code asked at the first investigate agent's launch whether to trust the folder. Owner, 2026-11-17: 「setupcommandが雑すぎるな。これtodoにしておこうか。新しいrepoやsetup不十分なrepoではsetupcommandを使う、の1本（claudejsonにも登録まで？）で全対応できるようにする、みたいな」",
+  "summary_date": "2026-11-17",
+  "merged_from": [
+    "t-ah-20261117-160522"
+  ],
+  "failures": [
+    "f-ah-20261117-163338",
+    "f-ah-20261117-155430",
+    "f-ah-20261117-155507",
+    "f-ah-20261117-155859"
+  ]
+}
