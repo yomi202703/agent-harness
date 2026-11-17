@@ -96,3 +96,11 @@ Finished:
 - No discard selects failures by date or any rule other than their ids.
   Failures observed in November 2026 or later stay where they are unless
   the owner names them for a discard.
+
+## Execution notes
+
+- `records.FAILURE_DISCARDS` is `docs/failures/discarded`; it is in `CLOCK_DIRS` (so in `ALL_DIRS`), not in `STORED_DIRS`, so a discard is always written in the checkout it is run in. `land_records.RECORD_PREFIXES` already held `docs/failures/`, which covers it; only its comments, docstring and `records_body` changed.
+- `todo_v3.discarded_failures` reads the discard records at `main_ref` with `check_failure_records.git_files`, the reader `committed_failures` uses; `unmerged_failures` adds those ids to the held set after the rows' ones.
+- `discard` checks the ids against `main_failures` before `records.write`, commits the one file with `commit_paths` and runs `land_row(root, tree, "discard")` inside `record_checkout`, as `merge` does. `--reason` is required by argparse and refused when blank; `--failure` is repeatable and at least one is required.
+- The October record, `docs/failures/discarded/20261117-153352.json`, was written by `todo_v3.py discard` in this lane's worktree with the 219 ids of `t-ah-20261115-010304`'s latest state record in order; landing it there was declined because the lane branch touches scripts, so it reaches main with the lane.
+- The widening of d-ah-20261111-124815 part (2) is d-ah-20261117-153314, with the `supersedes` (`partial`) relation r-ah-20261117-153320.
