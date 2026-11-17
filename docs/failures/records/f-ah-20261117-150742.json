@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261117-150742",
+  "premise": "When a bare check started by /barecheck finishes, its findings arrive in the investigate agent's tab (the account-router agent's own report to the owner: \"its findings will arrive in this tab when it's done\").",
+  "source": "scripts/investigate.py idle and notify",
+  "broke": "In ~/Projects/claude-account-router, the bare check of account-router completed at 2026-11-17 05:04:44 UTC with 3 blocking findings (report.md says so), but status.json records \"failed\": \"deliver.py exited 1: {'code': 'blocked', 'message': \\\"the launched worker is blocked; the launch is not re-sent ...\\\"}\" for pane wR:p2, and the agent's tab still showed no findings at 15:06 JST.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-17; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-11-17; git=e8d25fc52; run=investigate account-router bare 2026-11-17 14:04"
+}
