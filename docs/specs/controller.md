@@ -92,7 +92,7 @@ This Spec moves that work into a script. The main session and the owner remain o
    A record whose `round` or `exit_code` does not match is treated as missing. The outcomes route as follows:
    - **10:** next round in the same directory; every third cycle the lane stops on its lane review instead (docs/specs/escalation.md items 1 and 2).
    - **2 with a record (`died`, `infrastructure_hold`, `terminal`), or a record without an outcome:** escalate to the session, naming the round, its stage, its stop state and error code and message (or that the round has no outcome), set `state: "waiting"`, and stop. The controller never re-runs a stopped round on its own (docs/specs/escalation.md item 5).
-   - **A refusal with no record:** escalate to the session with the refusal JSON from stdout as evidence, and stop the driver. A refusal of the next round that an answer started while a stopped record is still the last resumes on its answer too (item 10).
+   - **A refusal with no record:** escalate to the session with the refusal JSON from stdout as evidence, and stop the driver. Its answer starts the lane's next round in the same directory, as a recorded stop's does (item 10).
    - **`round_busy`:** another driver or an orphan `round.py` holds the round. The driver exits without escalating.
    - **12:** escalate the question (item 6), set `state: "waiting"` with the item id, and stop.
    - **14:** escalate to the session with `left_behind_items`, set `state: "waiting"`, and stop.
@@ -155,7 +155,8 @@ This Spec moves that work into a script. The main session and the owner remain o
     - **Exit 14:** W must name an approach-brief file, and the next round runs with `--approach-brief W`.
     - **Recorded stop (`died`, `infrastructure_hold`, `terminal`, `exhausted`) or a round without an outcome:** the next round runs in the same round directory with no recovery flag, and its workers' brief carries the stop and W (docs/specs/escalation.md items 5 and 6). `round.py` first closes the stopped round's tabs, keeping their screens. A refusal before that next round is recorded, such as a failed tab cleanup, resumes the same way on its answer. A landing failure resumes with the next round too.
     - **Refused open or refused start:** the row is not started or planned while the item is pending; the answer's pass opens it again (an adopted row from the tree its evidence names).
-    - **Start-check stop, any other refusal with no record, or environment stop:** nothing resumes. The session fixes the Spec or the lane, and the next trigger picks the row up.
+    - **Any other refusal with no record:** the answer starts the lane's next round in the same round directory, as for a recorded stop (docs/specs/escalation.md item 5).
+    - **Start-check stop or environment stop:** nothing resumes. The session fixes the Spec or the lane, and the next trigger picks the row up.
 
 11. **Plan.** `controller.py plan` takes no lock, writes nothing, and prints one JSON object with these keys:
     - `start`: the ready rows belonging to the caller (or without `session`) that the start check passes, in ready order, each `{"row", "lane"}`. Lane names are distinct, match `[a-z0-9]+([-.][a-z0-9]+)*`, and name no existing registry lane.
