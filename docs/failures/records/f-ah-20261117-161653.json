@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261117-161653",
+  "premise": "The admit error \"## Replaces needs exactly one row id in backticks on its first line\" tells the Spec's author the form that admit accepts.",
+  "source": "scripts/todo_v3.py, replaces() (the V3Error message at line 250)",
+  "broke": "In claude-account-router on 2026-11-17 the investigate agent, given that message, changed the first line of `## Replaces` to \"- `t-ah-20261117-130041` Its summary was written ...\" and the bare check passed with 0 findings, but the next `investigate.py adopt --args account-router` was refused with the same message; replaces() requires the first line to match exactly r\"`t-ah-\\d{8}-\\d{6}`\" with no bullet and no further words.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-17; actor=main session; model=claude-opus-5-5; kind=tool-output; observed=2026-11-17; git=8fd759a7e; run=investigate.py adopt account-router 2026-11-17"
+}
