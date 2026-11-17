@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261117-153320",
+  "subject": "d-ah-20261117-153314",
+  "type": "supersedes",
+  "object": "d-ah-20261111-124815",
+  "description": "Widens part (2) of d-ah-20261111-124815, which lets a session branch land without the owner's merge only when it carries rows, decisions and Specs, to a branch carrying discard records under `docs/failures/discarded/`, written only on the owner's word; its yolo part, its admission part and the rest of its path rule stand, as d-ah-20261115-025426 left them.",
+  "extent": "partial",
+  "provenance": "date=2026-11-17; actor=owner (adopted docs/specs/october-failures.md as t-ah-20261115-010304), recorded by the lane worker; kind=policy"
+}

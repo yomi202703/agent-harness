@@ -7,8 +7,11 @@ owner rejected (d-ah-20261115-025426), so the PR that
 carries them is opened and merged by the session on the configured service
 (GitHub or Bitbucket), and local main is fast-forwarded to the configured
 remote's main. `todo_v3.py idea` and `merge`, and `new_decision.py` writing a
-decision or failure record, run in a checkout whose HEAD is main or detached,
-commit the record on a new branch of their own and land it from there;
+decision or failure record, and `todo_v3.py discard` writing a discard
+record, which it writes only on the owner's word that the failures it names
+are not worth investigating (docs/specs/october-failures.md item 2), run in a
+checkout whose HEAD is main or detached, commit the record on a new branch of
+their own and land it from there;
 `records.py carry` lands the stored records it carries the same way
 (docs/specs/hands-off.md items 5-7). A branch whose diff against
 that main touches any path outside the record directories is left for the
@@ -36,8 +39,9 @@ import repo_policy  # noqa: E402
 
 # Where an idea row and an admission write (the row state records, the
 # adoption's decision unit, and the adopted Spec), where `new_decision.py`
-# writes a decision or failure record, and the stored records `records.py
-# carry` carries (docs/specs/hands-off.md item 7).
+# writes a decision or failure record, where `todo_v3.py discard` writes a
+# discard record (`docs/failures/discarded/`, under `docs/failures/`), and the
+# stored records `records.py carry` carries (docs/specs/hands-off.md item 7).
 RECORD_PREFIXES = ("docs/rows/", "docs/decisions/", "docs/specs/", "docs/failures/", "docs/lanes/",
                    "docs/human-input/", "contracts/")
 
@@ -59,8 +63,9 @@ def records_body(subjects: str) -> str:
     """A records PR's body under the three headings every PR carries (pr-format)."""
     return (f"## What\n\nRecords only ({', '.join(RECORD_PREFIXES)}), landed by `scripts/land_records.py` "
             f"without the owner's merge: an idea row is the session's record of a topic, "
-            f"an admission follows the owner's `/adopt`, and a decision or failure record "
-            f"or a carried record is committed by the script that writes or carries it.\n\n"
+            f"an admission follows the owner's `/adopt`, a discard of failures is written only on "
+            f"the owner's word, and a decision or failure record, a discard or a carried record "
+            f"is committed by the script that writes or carries it.\n\n"
             f"{subjects}\n\n"
             "## Check\n\nThe pre-push hook ran the leak scan on what was pushed.\n\n"
             "## Left out\n\nNothing is left out.\n")

@@ -496,11 +496,27 @@ def known_failure_ids(root: Path) -> set[str]:
     return found
 
 
+def discarded_failures(root: Path) -> set[str]:
+    """The failure ids the discard records committed on main name
+    (docs/specs/october-failures.md item 3), read at the ref the failures
+    are read at."""
+    reference = main_ref(root)
+    parent, sub = records.FAILURE_DISCARDS.rsplit("/", 1)
+    found = set()
+    for path, text in failure_checker().git_files(root, reference, parent)(sub):
+        record = json.loads(text)
+        found |= set(record["failures"])
+    return found
+
+
 def unmerged_failures(root: Path) -> list[dict]:
-    """Each failure on main that no row but a dropped one names in `failures`,
-    oldest observed first: id, observed, premise and broke."""
+    """Each failure on main that no row but a dropped one names in `failures`
+    and no discard record on main names, oldest observed first: id, observed,
+    premise and broke. A discarded failure stays off the list whatever later
+    happens to the rows that name it."""
     rows, _ = load(root)
     held = {f for r in rows if r["status"] != "dropped" for f in r.get("failures", [])}
+    held |= discarded_failures(root)
     checker = failure_checker()
     found = [dict(id=r["id"], observed=checker.observed_day(r), premise=r["premise"], broke=r["broke"])
              for r in main_failures(root) if r["id"] not in held]
@@ -1633,10 +1649,35 @@ def merge(root: Path, identities: list[str], summary: str | None = None, *, fail
         return row
 
 
+def discard(root: Path, failures: list[str], reason: str) -> dict:
+    """Write one discard record naming failures on main, in the order given,
+    with the owner's words as its reason, and commit it
+    (docs/specs/october-failures.md item 2). No row is written; every row
+    that names a discarded failure keeps naming it."""
+    if not failures:
+        raise V3Error("discard needs at least one --failure")
+    if not reason.strip():
+        raise V3Error("discard requires a nonempty --reason: the owner's words")
+    on_main = {r["id"] for r in main_failures(root)}
+    absent = [f for f in failures if f not in on_main]
+    if absent:
+        raise V3Error(f"{', '.join(absent)}: not a failure record committed on main")
+    record = dict(failures=list(failures), reason=reason, date=datetime.now().strftime("%Y-%m-%d"))
+    path = records.write(root, records.FAILURE_DISCARDS, record)
+    name = path.relative_to(root).as_posix()
+    try:
+        commit_paths(root, [name], f"Discard {len(failures)} failure{'s' if len(failures) != 1 else ''} "
+                                   f"on the owner's word ({path.stem})")
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+    return dict(record=name, **record)
+
+
 @contextmanager
 def record_checkout(root: Path):
-    """The checkout an idea row, a merge, or a record `new_decision.py`
-    writes is committed and landed from.
+    """The checkout an idea row, a merge, a discard, or a record
+    `new_decision.py` writes is committed and landed from.
 
     In a repository configured by `.agent-harness.json` whose checkout `root`
     has main or a detached HEAD, a worktree of its own at that HEAD, where
@@ -1660,8 +1701,8 @@ def record_checkout(root: Path):
 
 
 def land_row(root: Path, tree: Path, kind: str = "idea") -> dict:
-    """Land the record an `idea` or `merge` (or `new_decision.py`, naming its
-    `kind`) committed in `tree`, the checkout `record_checkout(root)` gave. In
+    """Land the record an `idea`, `merge` or `discard` (or `new_decision.py`,
+    naming its `kind`) committed in `tree`, the checkout `record_checkout(root)` gave. In
     a worktree of its own, the branch is made only once a record is committed
     there, so a duplicate idea row makes none."""
     import land_records
@@ -1959,7 +2000,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(add_help=False)
     subs = parser.add_subparsers(dest="mode", required=True)
     for name in ("validate", "migrate", "ready", "contract", "brief", "admit", "drop", "idea", "merge",
-                 "failures", "reconcile", "inputs", "acceptance"):
+                 "failures", "discard", "reconcile", "inputs", "acceptance"):
         sub = subs.add_parser(name, add_help=False)
         sub.add_argument("--root", type=Path, default=Path.cwd())
         if name == "validate":
@@ -1991,6 +2032,9 @@ def main(argv=None):
             sub.add_argument("--row", action="append", required=True, metavar="ID")
             sub.add_argument("--failure", action="append", default=[], metavar="ID")
             sub.add_argument("--summary", metavar="TEXT")
+        if name == "discard":
+            sub.add_argument("--failure", action="append", default=[], metavar="ID")
+            sub.add_argument("--reason", required=True, metavar="TEXT")
         if name == "reconcile":
             sub.add_argument("--outcome", choices=("DONE", "CONTINUE"), required=True)
             sub.add_argument("--commit", required=True)
@@ -2051,6 +2095,12 @@ def main(argv=None):
                        else merge(tree, args.row, args.summary, failures=args.failure))
                 print(json.dumps(row, ensure_ascii=False))
                 print(json.dumps(land_row(root, tree), ensure_ascii=False), file=sys.stderr)
+        elif args.mode == "discard":
+            # A discard, written only on the owner's word, lands as an idea
+            # row does, without the owner's merge (land_records.py).
+            with record_checkout(root) as tree:
+                print(json.dumps(discard(tree, args.failure, args.reason), ensure_ascii=False))
+                print(json.dumps(land_row(root, tree, "discard"), ensure_ascii=False), file=sys.stderr)
         elif args.mode == "failures":
             for failure in unmerged_failures(root):
                 print(json.dumps(failure, ensure_ascii=False))

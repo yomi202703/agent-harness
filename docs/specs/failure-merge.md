@@ -4,7 +4,8 @@
 
 A failure record is only a record. In each repository, the owner and the main
 session read the list of that repository's failure records that none of its
-rows other than dropped ones holds, and gather the ones they want
+rows other than dropped ones holds and no discard record names
+(`docs/specs/october-failures.md`), and gather the ones they want
 investigated together into one idea row with `scripts/todo_v3.py merge`, the
 command that already gathers idea rows (`docs/specs/idea-merge.md`). The idea
 row is then started and adopted like any idea row. Same-failure links and the
@@ -46,7 +47,10 @@ candidate groups built from them are removed.
   failure of the `--root` repository that none of that repository's rows
   other than `dropped` ones names in `failures` (a row dropped by `merge`
   passes its failures to the new row, which names them; a failure of a row
-  dropped otherwise is listed again), with its id, its observed date, `premise` and
+  dropped otherwise is listed again) and no discard record on that
+  repository's main names (`docs/specs/october-failures.md` item 3: a
+  discarded failure is never listed again, whatever happens to the rows that
+  name it), with its id, its observed date, `premise` and
   `broke`. This is the list the owner and the main session check
   before a merge.
 - A failure record changes nothing when it is merged, and may be named by

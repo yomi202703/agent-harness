@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261117-153314",
+  "question": "May a session branch that carries a discard record, a kind of file under the record directories that the owner neither wrote nor adopted but ordered in words, land without the owner's merge, as d-ah-20261111-124815 part (2) lets an idea row or an admission land?",
+  "choice": "Yes. `scripts/todo_v3.py discard --root <repo> --failure ID [--failure ...] --reason TEXT` writes one record under `docs/failures/discarded/`, holding the failure ids, the owner's words as `reason` and the day, commits it and lands it through `record_checkout` and `land_row` as `merge` does; `scripts/land_records.py` counts `docs/failures/discarded/` among its `RECORD_PREFIXES`, so such a branch is opened and merged by the session. A discard is written only on the owner's word that the failures it names are not worth investigating. The admission part and the path rule of d-ah-20261111-124815 otherwise stand.",
+  "rejected": [
+    "The owner merges each discard's records PR - the owner said 「自動merge」 for it on 2026-11-17, and each merge is the burden d-ah-20261111-124815 rejected.",
+    "Mark the failure record itself as discarded - a failure record is its six original fields and is never rewritten (docs/specs/local-main-pr-only.md item 2)."
+  ],
+  "unknown-then": "UNKNOWN: whether the owner will later want a discard taken back; the Spec gives no way to do so.",
+  "retrigger": "A discard lands naming a failure the owner did not say to discard, the owner asks to bring a discarded failure back, or the record directories gain another kind of file the owner did not write or adopt.",
+  "confirmation": "`grep -n \"FAILURE_DISCARDS\" scripts/records.py scripts/check_records.py scripts/todo_v3.py` finds the discard directory among the clock-named record directories and the listing that leaves its failures out.",
+  "provenance": "date=2026-11-17; actor=owner (adopted docs/specs/october-failures.md as t-ah-20261115-010304), recorded by the lane worker; model=claude-opus-5-5; basis=docs/specs/october-failures.md Scope item 2 and the owner's words 「自動merge」 of 2026-11-17; kind=policy"
+}

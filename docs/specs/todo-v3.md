@@ -600,7 +600,9 @@ An idea row leaves this status in one of four ways:
   row is investigated and adopted like any idea row.
 - `todo_v3.py failures` prints, oldest observed first, one JSON line per
   failure record of the `--root` repository's main that no row other than a
-  `dropped` one names in `failures`, with its `id`, `observed` date,
+  `dropped` one names in `failures` and no discard record on that main names
+  (`docs/failures/discarded/`, written by `todo_v3.py discard` on the owner's
+  word; `docs/specs/october-failures.md`), with its `id`, `observed` date,
   `premise` and `broke`: the list the owner and the main session read before
   a merge.
 
