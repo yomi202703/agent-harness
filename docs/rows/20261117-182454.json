@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261117-182435",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261117-182452",
+  "summary": "Owner, 2026-11-17: 「パッと考えlaneができないことはfollowup, 完了条件にしない。そのチェックもbareがやる、か」; told that a Follow-ups item becomes an after row whose lane would stop the same way: 「確かに。あらま。人間が関わる必要があるエスカレーションってどう対応するんだろうね。mainに送られるエスカレーションの時に対応できるのかな？」, then 「todoにしておこうか.」. Facts: a lane escalation waits for `controller.py answer --id ID --text W`, whose text reaches the next writer; nothing marks an escalation as needing the owner to act outside the lane first. In account-router, lane 130041-1's round-1 writer asked whether the owner would run the app on a real login mail or accept the lane with that line pending; the reviewer was then stopped by a safety classifier, and the pending escalation 5f50a0cd8abfa5c7ff01 (2026-11-17 18:15) asks about the exhausted retry, not the owner's run.",
+  "summary_date": "2026-11-17"
+}
