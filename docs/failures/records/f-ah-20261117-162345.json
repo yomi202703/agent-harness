@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261117-162345",
+  "premise": "The Spec rules investigate.py gives the investigate agent (SPEC_RULES) state the form of `## Replaces` that `todo_v3.py admit` accepts, and a Spec whose bare check finds nothing is admitted by `/adopt`.",
+  "source": "scripts/investigate.py SPEC_RULES (lines 74-90: \"the Spec has `## Replaces` naming that row, and the text after the id is your nonempty reason\"; comment \"`scripts/todo_v3.py` enforces ... the form of `## Next step of` and `## Replaces`\")",
+  "broke": "In claude-account-router on 2026-11-17 the investigate agent wrote `## Replaces` as a bulleted line holding the row id followed by its reason; the bare check returned 0 findings, and `investigate.py adopt --args account-router` was refused twice by replaces(), which requires the first line to be exactly one backticked `t-ah-` id; neither SPEC_RULES nor the bare check states or checks that form before adopt.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-17; actor=main session; model=claude-opus-5-5; kind=tool-output; observed=2026-11-17; git=ab12864e3; run=investigate.py adopt account-router 2026-11-17"
+}
