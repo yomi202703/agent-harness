@@ -189,6 +189,7 @@ def main(argv: list[str] | None = None) -> None:
     close_errors: list[str] = []
     failures = []
     kept_unfinished: list[str] = []
+    kept_reboot: list[str] = []
     seen: set[str] = set()
     entries = [e for e in ledger.get("created", []) if not args.attempt_id or R.attempt(e) == args.attempt_id]
     if args.attempt_id and len(entries) != 1:
@@ -203,6 +204,11 @@ def main(argv: list[str] | None = None) -> None:
             continue
         if tab_id not in live:
             already_gone.append(tab_id)
+            continue
+        if P.predates_reboot(entry):
+            # Its pane evidence belongs to an earlier boot: left open, as the
+            # next round after a reboot leaves it (docs/specs/escalation.md item 5).
+            kept_reboot.append(tab_id)
             continue
         owned = owned_tab(entry, live[tab_id])
         if not owned:
@@ -231,11 +237,11 @@ def main(argv: list[str] | None = None) -> None:
         if failure is not None:
             C.emit_error(VERB, "error", f"tab list after close failed: {failure['json']}",
                          extra=F.fields(F.observation(failure)))
-        attempted = [t for t in seen if t not in refused_self and t not in already_gone]
+        attempted = [t for t in seen if t not in refused_self and t not in already_gone and t not in kept_reboot]
         leftover = sorted(t for t in attempted if t in after)
 
     result = {"closed": closed, "already_gone": already_gone, "refused_self": refused_self, "leftover": leftover,
-              **review(ledger)}
+              "predates_reboot": kept_reboot, **review(ledger)}
     if kept_unfinished:
         C.emit_error(VERB, "unfinished_worker",
                      f"live workers with no published report were left open: {kept_unfinished} result={result}",
