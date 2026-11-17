@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261117-163125",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Retire the Spec section `## Replaces` and the row replacement it drives. The owner on 2026-11-17: 「廃止する」. It was built from docs/specs/row-replacement.md (adopted 2026-11-07, d-ah-20261107-042628) so that a new Spec could name an admitted open row it replaces, hold that row off lanes until the replacing row is done, then close it with the stated reason, and ask the owner once if the replacement ends unfinished. Since then no row has gained a `replaces` field; overlapping topics are now merged as idea rows with `todo_v3.py merge` before an investigation, and `/adopt` opens the lane at once. Its one new use was the account-router investigate agent naming its own idea row, which `/adopt` refused twice on the section's form. Parts involved: `scripts/todo_v3.py` (replaces(), check_replaces, replacement holds, the replacement question and answer handling), the controller's replacement pass, the brief in `scripts/investigate.py` SPEC_RULES, and the specs that describe them (row-replacement.md, code-audit.md, agent-whoami.md, cross-platform-mac-linux.md).",
+  "summary_date": "2026-11-17"
+}
