@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261116-192444",
+  "premise": "A farm lane PR's `## Left out` section lists every finding the round left unfixed, so the owner merging it sees each one.",
+  "source": "harness/farm/integrate.py, pr_body, which fills Left out from the round record's `findings`",
+  "broke": "TDF PR #18 (lane 184533-1, 2026-11-16) said under Left out \"The round's record holds no finding left unfixed.\", while round-1.json's `open_items` held two minor outside-check findings (files outside the Spec's Owned paths; publishing before the new schema and writer are deployed fails); the session read both from round-1.json after the owner asked how the lane stood.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-16; actor=session; model=claude-opus-5-5; kind=tooling; observed=2026-11-16; git=ce900d21c@ah-fix-pr-left-out; run=controller.py run in ~/Projects/TDF 2026-11-16T08:17Z, lane 184533-1"
+}

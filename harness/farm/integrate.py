@@ -604,8 +604,11 @@ class Bitbucket:
         while page.get('next'):
             page = self.read(page['next'])
             prs += page.get('values', [])
+        # The listing has returned merged PRs of the branch despite state=OPEN
+        # (f-ah-20261116-161404), so the state is read off each PR.
         return [pr for pr in map(self.form, prs)
-                if pr['source_branch'] == branch and pr['destination_branch'] == self.config['main_branch']]
+                if pr['state'] == 'open' and pr['source_branch'] == branch
+                and pr['destination_branch'] == self.config['main_branch']]
 
     def open_pr(self, branch, title, body):
         return self.form(self.request('POST', 'pullrequests', body=dict(
@@ -977,7 +980,11 @@ def pr_body(repo, lane, entry, contract, record, head, config):
     What, Check, Left out; the hosting service itself shows the changed files."""
     def section(title, lines):
         return f'## {title}\n\n' + '\n'.join(lines)
-    findings = [f.get('finding', '') if isinstance(f, dict) else str(f) for f in record.get('findings', [])]
+    # The round's open items hold the reviewer's findings and the outside
+    # check's (f-ah-20261116-192444); a record from before the outside check
+    # has its findings only. Each finding's text already opens with "- ".
+    items = record['open_items'] if isinstance(record.get('open_items'), list) else record.get('findings', [])
+    findings = [(f.get('finding', '') if isinstance(f, dict) else str(f)).removeprefix('- ') for f in items]
     parts = [
         section('What', [f'Row `{contract.row_id}`; Spec `{contract.spec}`.']),
         section('Check', [
