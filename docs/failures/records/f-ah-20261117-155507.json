@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261117-155507",
+  "premise": "With the owner's OK to \"commit the skeleton to main, create the repo, push\", the main session may itself run `git commit` in a new repository not yet configured by `.agent-harness.json`.",
+  "source": "UNKNOWN",
+  "broke": "On 2026-11-17 the main session committed 281d1bf (root commit) and fd450d0 (`.agent-harness.json`) in ~/Projects/claude-account-router itself; a later `git commit` there was blocked by main-commit-guard, whose message says \"In any other repository a main session commits nothing\" and quotes the owner (2026-11-16) that the main session must not commit directly.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-17; actor=main session; model=claude-opus-5-5; kind=hook-output; observed=2026-11-17; git=d48597328; run=claude-account-router setup commits 2026-11-17"
+}
