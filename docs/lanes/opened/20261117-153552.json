@@ -1,0 +1,11 @@
+{
+  "lane": "152522-1",
+  "worktree": "~/harness/investigate-first-repo-delivery",
+  "contract": "contracts/152522-1.toml",
+  "contract_sha256": "7846736e7b7a7c3f54d6b32f10e89bad1627d6f58433d0261211861bd9d825c6",
+  "base_commit": "8c414fe965b095a5fffa8a5870acccadaabadc98",
+  "opened_at": "2026-11-17T06:35:51Z",
+  "row_id": "t-ah-20261117-152522",
+  "spec": "docs/specs/first-repo-delivery.md",
+  "admitted": "7c6f769ff382cd3927ed62037c8ccadc4c91b6b9"
+}
