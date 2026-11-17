@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261117-163106",
+  "spec": null,
+  "status": "idea",
+  "p": 1,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Farm controller cannot send an adopted investigation's branch lane back to rejoin main (failure f-ah-20261117-162916). TDF lane 191318-1 (PR #24) conflicted with main after PR #23 merged; integrate.sh --check-only exited 5 on every pass, but the lane's state file stayed landing with no --rejoin-main flags, and the run re-ran integrate.sh and detached a new drive and run about every 10 s until the owner had pid 24788 stopped on 2026-11-17. The lane's records commit marks its row done on the branch, and Controller.save skips writing state for a row queue_row reads as terminal, reading it from the lane's worktree. Done when a branch lane whose PR conflicts with main is sent back with --rejoin-main, a worker round merges main, and PR #24 in TDF becomes mergeable. Until then any controller pass in TDF restarts the loop.",
+  "summary_date": "2026-11-17"
+}
