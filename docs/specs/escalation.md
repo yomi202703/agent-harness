@@ -436,7 +436,8 @@ Row `t-ah-20261116-174745`.
   - Item 6: an answer is kept in the per-lane record under `answers` (beside
     `judgments`, read through `--judgments`); `round.py` `task_text` gives it
     to the first round that starts after it and marks the item in that
-    record's `escalation_answers`, so a later round skips it. An answer to a
+    record's `escalation_answers`, which keeps the item, its account and the
+    answer, so a later round skips it. An answer to a
     worker's question that predates a reboot goes the same way, with the
     reboot named in its account.
   - Item 5: the driver keeps `advance` in the lane state for an answered

@@ -315,9 +315,10 @@ def task_text(args, previous, record):
     # Beside them, the main session's answers to the lane's escalations: each
     # reaches the first round started after it, never a later one
     # (docs/specs/escalation.md item 6).
-    given = {item for old in previous for item in old.get("escalation_answers", [])}
+    # The round record keeps each answer it was given, with its account.
+    given = {a.get("item") for old in previous for a in old.get("escalation_answers", [])}
     escalations = [a for a in R.lane_answers(getattr(args, "judgments", "")) if a.get("item") not in given]
-    record["escalation_answers"] = [a.get("item") for a in escalations]
+    record["escalation_answers"] = escalations
     if escalations:
         text += "\n" + R.escalation_answers_text(escalations)
     # The other addition: the lane review's judgments, from the controller's
