@@ -1,6 +1,6 @@
 # The failure record
 
-Read this before filing a contradicted premise or merging failures. The validator, `~/harness/agent-harness/scripts/check_failure_records.py`, is the authority on shape; what is here is what it cannot see. The design and its history are in `~/harness/agent-harness/_dev/plan/failures-design.md`.
+Read this before filing a contradicted premise, merging failures or discarding failures. The validator, `~/harness/agent-harness/scripts/check_failure_records.py`, is the authority on shape; what is here is what it cannot see. The design and its history are in `~/harness/agent-harness/_dev/plan/failures-design.md`.
 
 ## What a failure is
 
@@ -42,7 +42,7 @@ The six original fields (`id`, `premise`, `source`, `broke`, `decision`, `proven
 
 ## Merging failures into an idea row
 
-A failure record changes nothing when it is merged. The owner and the main session of a repository read the list of its failures that no row other than a dropped one holds:
+A failure record changes nothing when it is merged. The owner and the main session of a repository read the list of its failures that no row other than a dropped one holds and no discard record names (below):
 
 ```bash
 python3 ~/harness/agent-harness/scripts/todo_v3.py failures --root <repo>
@@ -57,6 +57,19 @@ python3 ~/harness/agent-harness/scripts/todo_v3.py merge --root <repo> \
     --row <idea row> [--row ...] --failure <id> [--failure ...] [--summary TEXT]
 ```
 
-A merge takes at least one `--row`: failures are always gathered into idea rows, never into a row of their own. One `--row` with one or more `--failure` needs no `--summary`. The new idea row's `failures` names the given ids in order, followed by those of the merged rows; its `summary` holds only the merged rows' texts and the new summary, never a failure. An id not committed on main is refused before any write. A failure may be named by more than one row; a failure of a row dropped other than by `merge` is listed again.
+A merge takes at least one `--row`: failures are always gathered into idea rows, never into a row of their own. One `--row` with one or more `--failure` needs no `--summary`. The new idea row's `failures` names the given ids in order, followed by those of the merged rows; its `summary` holds only the merged rows' texts and the new summary, never a failure. An id not committed on main is refused before any write. A failure may be named by more than one row; a failure of a row dropped other than by `merge` is listed again, unless a discard record names it.
 
 The idea row is then started and adopted like any idea row. `scripts/investigate.py` hands the investigate agent's start brief and the bare check each named failure's id, `premise` and `broke`, as the failure records the work started from.
+
+## Discarding failures
+
+A failure the owner has said is not worth investigating is discarded:
+
+```bash
+python3 ~/harness/agent-harness/scripts/todo_v3.py discard --root <repo> \
+    --failure <id> [--failure ...] --reason "<the owner's words>"
+```
+
+It writes one discard record, `docs/failures/discarded/<clock id>.json`, holding `failures` (the ids in the order given), `reason` and `date`, and commits and lands it as `merge` does, without the owner's merge. An id not committed on main is refused before any write, and `--reason` must not be empty. The failure record itself is kept, unchanged; the discard takes it off the `todo_v3.py failures` list for good, whatever later happens to the rows that name it. There is no way to put a discarded failure back on the list. A discard writes no row: a row that names a discarded failure keeps naming it, `merge --failure` still accepts it, and `scripts/investigate.py` still hands it to the start brief and the bare check.
+
+The main session and agents discard only failures the owner has said to discard, by id, never by date or any other rule, with the owner's words as the `--reason`.

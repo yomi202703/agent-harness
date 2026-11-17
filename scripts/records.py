@@ -9,7 +9,8 @@ created with O_EXCL, stepping to the next free second when either is taken.
 So two records written in different trees never share a name, and two
 branches that each add records never conflict over them.
 
-The row, human-input item, lane or failure a record belongs to is named by a
+The row, human-input item, lane or failure (or, for a discard, the owner's
+reason) a record belongs to is named by a
 field inside the file, never by its name. No tool rewrites, moves or deletes
 a record; `scripts/check_records.py` fails a change that does so to one
 already on main. The record written last by the clock wins: a row's current
@@ -69,10 +70,14 @@ FAILURE_RECORDS = "docs/failures/records"
 # together with their files (docs/specs/failure-merge.md, Non-goals).
 FAILURE_STATUS = "docs/failures/status"
 FAILURE_EVENTS = "docs/failures/events"
+# One file per discard: the failure ids the owner said are not worth
+# investigating, the owner's words as the reason, and the day it was written
+# (docs/specs/october-failures.md item 1).
+FAILURE_DISCARDS = "docs/failures/discarded"
 # Directories whose files are named by a clock id. Failure records are named
 # by their failure id, which new_decision.py takes from the clock itself.
 CLOCK_DIRS = (ROWS, INPUT_ITEMS, INPUT_ANSWERS, INPUT_WITHDRAWALS, LANES_OPENED, LANES_CLOSED,
-              FAILURE_STATUS, FAILURE_EVENTS)
+              FAILURE_STATUS, FAILURE_EVENTS, FAILURE_DISCARDS)
 ALL_DIRS = (*CLOCK_DIRS, FAILURE_RECORDS)
 # The kinds the controller and the tools it runs write in the main checkout,
 # which go under STORE there (controller-no-main item 3).

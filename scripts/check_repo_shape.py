@@ -116,7 +116,7 @@ RECORD_DIRS = frozenset((
     "docs/rows", "docs/human-input/items", "docs/human-input/answers",
     "docs/human-input/withdrawals", "docs/lanes/opened", "docs/lanes/closed",
     "docs/failures/records", "docs/failures/status",
-    "docs/failures/events",
+    "docs/failures/events", "docs/failures/discarded",
 ))
 EXPLORE = "_dev/explore"
 DOCS_FILES = frozenset((

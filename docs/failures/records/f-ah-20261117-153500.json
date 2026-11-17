@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261117-153500",
+  "premise": "A `git clone` of a lane worktree into the lane's scratch directory is a disposable copy, so running `todo_v3.py drop` in it touches nothing outside the clone.",
+  "source": "UNKNOWN",
+  "broke": "`todo_v3.py drop --root <clone> --row t-ah-20261115-010304` in a clone that is its own main checkout ran row-material removal on the lane path its committed lane records name, the live lane worktree outside the clone; the clone's leftover file records that worktree as kept only because a running process held it (pid 4043).",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-17; actor=lane 010304-1 worker; model=claude-opus-5-5; kind=exploration; observed=2026-11-17; git=c257680c4@investigate-october-failures; run=todo_v3.py drop --root <clone of lane 010304-1>"
+}

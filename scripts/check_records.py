@@ -3,8 +3,8 @@
 
 Fails when:
 - a record file's name is not its kind's id form, or it is not a JSON object;
-- a record names no row, item, lane or failure, or an answer or withdrawal
-  names no item;
+- a record names no row, item, lane or failure, a discard holds no reason,
+  or an answer or withdrawal names no item;
 - the rows the state records hold do not validate (`todo_v3.validate_rows`);
 - a record file already on main (that this checkout's HEAD shares) is
   rewritten or deleted in the working tree,
@@ -34,6 +34,8 @@ OWNER_FIELD = {
     records.FAILURE_RECORDS: "id",
     records.FAILURE_STATUS: "failure",
     records.FAILURE_EVENTS: "id",
+    # A discard names several failures; what it must hold is the owner's words.
+    records.FAILURE_DISCARDS: "reason",
 }
 
 
