@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261117-162916",
+  "premise": "When a landing lane's branch no longer merges with main (integrate.sh --check-only exit 5), the controller sends the lane back to its worker with --rejoin-main, so the worker merges main and resolves the conflict.",
+  "source": "harness/farm/controller.py pass_once -> recheck -> rejoin; docs/specs/controller.md item 4",
+  "broke": "TDF lane 191318-1 (an adopted investigation's branch lane, PR #24; its records commit 6ce80a3 marks row t-ah-20261116-191318 done on the branch) conflicted with main in structured/deploy/data-locations.md after PR #23 merged on 2026-11-17. From 16:24 JST every pass logged integrate.sh --check-only exit 5, yet _dev/farm/controller/191318-1.json stayed state landing with flags [], no new round started under _dev/farm/rounds/191318-1, and the run process re-ran integrate.sh and detached a new drive and run about every 10 s.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-17; actor=session; model=claude-opus-5-5; kind=tooling; observed=2026-11-17; git=24c2a7bdc; run=controller.py run pid 24788 in ~/Projects/TDF, lane 191318-1, 2026-11-17T07:24Z"
+}
