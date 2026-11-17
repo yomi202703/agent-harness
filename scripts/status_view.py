@@ -407,9 +407,9 @@ def collect(root, *, now=None):
         if state.get('state') == 'closed':
             continue  # a closed lane and its rounds are no longer stopped
         # A lane waiting on the ESCALATION of a stopped round (resume kind
-        # `stop`, docs/specs/escalation.md item 5) or on a blocked worker is
-        # stopped; a moving lane is not.
-        if status in ('blocked', 'stop'):
+        # `stop` or `terminal`, docs/specs/escalation.md item 5) or on a
+        # blocked worker is stopped; a moving lane is not.
+        if status in ('blocked', 'stop', 'terminal'):
             stopped('lane', status, state.get('stopped_at') or moved or reader.mtime(
                 root / f'_dev/farm/controller/{name}.json'), lane=name, row=state.get('row'),
                 input=state.get('input'))
