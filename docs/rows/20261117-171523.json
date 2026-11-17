@@ -1,0 +1,21 @@
+{
+  "id": "t-ah-20261117-171521",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-11-17: Tests that build temporary repositories or fleets keep the behaviour they have under the system temp directory when that directory is inside a checkout or under the real home: the repository policy, installed Git hooks and the idea rows of the surrounding checkout do not leak into them. Seen 2026-11-04 to 2026-11-07 in fixtures moved into the in-repository scratch directory and clones used by idea-row tests.",
+  "summary_date": "2026-11-17",
+  "merged_from": [
+    "t-ah-20261117-171504"
+  ],
+  "failures": [
+    "f-ah-20261104-152620",
+    "f-ah-20261104-153316",
+    "f-ah-20261104-153918",
+    "f-ah-20261107-154850",
+    "f-ah-20261107-172909",
+    "f-ah-20261107-174045"
+  ]
+}
