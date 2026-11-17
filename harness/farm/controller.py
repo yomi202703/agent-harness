@@ -1107,7 +1107,7 @@ class Controller:
                     self.save(lane, state)
                 return
             code = result.returncode
-            if code in (10, 11):
+            if code == 10:
                 self.save(lane, state)
                 # The lane stops on its review until the main session answers
                 # it (docs/specs/escalation.md item 2).
