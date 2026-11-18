@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261118-120428",
+  "premise": "Bitbucket Cloud still offers a per-repository issue tracker that is turned on in repository settings and reachable through the REST API, so interns' work items for TDF can live there.",
+  "source": "The main session's report to the owner on 2026-11-18 (a table of Bitbucket issues vs Jira, recommending \"まずは Bitbucket の issue 機能で始める\"), written from the model's prior knowledge without a lookup; the same report said it had not yet checked whether the feature could be turned on.",
+  "broke": "On 2026-11-18 the owner showed a ChatGPT answer that the Bitbucket Cloud issue tracker was removed on 2026-08-20; Atlassian's community announcement \"Announcing sunset of Bitbucket Issues and Wikis\" (update of 20 Aug 2026) says the issue tracker and wiki were removed from the app and are no longer reachable through the UI or API.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-18; actor=main session; model=claude-opus-5-5; kind=owner-observation; observed=2026-11-18; run=main session conversation on intern work items; git=1f9363061"
+}
