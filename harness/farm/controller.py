@@ -97,7 +97,8 @@ def home_checkout() -> Path:
 # repository it drives (docs/specs/farm-any-repo.md item 1).
 TOOLS = HERE.parents[1]
 # Other repositories the farm drives: one absolute main-checkout path per line,
-# written by hand in the home checkout and ignored by git (item 3).
+# in the home checkout and ignored by git (item 3); `scripts/setup_repo.py`
+# appends a repository's line as its last step (docs/specs/setup.md item 4).
 REPOSITORIES = Path("_dev/farm/repositories")
 # The farm writes these in a configured repository's main checkout on every
 # lane; scripts/records.py relies on git ignoring them (item 6).
