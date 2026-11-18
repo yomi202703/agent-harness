@@ -343,9 +343,8 @@ def bind_session(ledger_path, attempt_id, rebind=True):
 
     While the entry records no `agent_session` and its recorded pane holds the
     agent it launched, the entry learns that agent's session. When it records
-    one and its recorded pane no longer holds it, the entry is rebound, as
-    round.py recover_reboot rebinds a restored session, to the one live herdr
-    agent holding that session; with none or several, nothing changes and the
+    one and its recorded pane no longer holds it, the entry is rebound to the
+    one live herdr agent holding that session; with none or several, nothing changes and the
     delivery that follows stops as before."""
     C, P, F = herdr_modules()
     entries = [e for e in (C.load_ledger(ledger_path) or {}).get("created", [])

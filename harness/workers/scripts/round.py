@@ -4,21 +4,21 @@
 The loop round is --round-offset plus the directory's round number. Loop round 1
 spawns a writer on the row; every round then spawns a fixing reviewer as a
 writer in the lane worktree, only after the previous pane is closed, handed
-the previous round's open items. No round after the first spawns a writer.
+the previous round's open items. No later round spawns a writer, except the
+round after a stopped round whose writer had not published its report.
 The read-only outside check (outside_check.py: bare Opus in odd loop rounds,
 a shell-less Codex in even ones) then judges the reviewer's last commit; a check
-with no blocking finding is repeated there by the other family. Both checks are
+with no findings is repeated there by the other family. Both checks are
 handed the findings of every completed outside check of the directory's earlier
 rounds, which the Opus check reconsiders against. The row's
-acceptance runs on that same commit. A round's open items are the outside
+acceptance runs on that same commit, until it ends. A round's open items are the outside
 findings, each failing acceptance test with its output, and every finding the
-reviewer reported unfixed; they go to the next round's reviewer. Done (exit 0)
+reviewer reported unfixed; they go to the next round's reviewer. A finding is
+one line `finding: path:line sentence` and carries no severity. Done (exit 0)
 only when, on one commit with a clean worktree, both families' outside checks
-completed with no blocking finding, acceptance passed and every open item is a
-minor reviewer or outside finding, which stays on record. An outside check
-that did not complete or cannot be read stops the round with stop_state died,
-or infrastructure_hold when it overlaps a recorded outage or sleep, and spends
-no round: --retry resumes at the outside check on the same record.
+completed with no finding, acceptance passed and no item is open. An outside
+check that did not complete or cannot be read stops the round with stop_state
+died, or infrastructure_hold when it overlaps a recorded outage or sleep.
 
 After exit 0, --rejoin-main COMMIT starts another fixing-reviewer round in
 the same directory. Its generated task asks the reviewer to merge that main
@@ -35,36 +35,43 @@ main (local-main-pr-only item 3).
 Round numbers are allocated under a lock from contiguous round-<N>.json records.
 The open row in the worktree's state records (docs/rows/) supplies both workers' assignment:
 its Spec is the sole implementation instruction. The briefs include unclosed
-earlier findings and recorded needs_decision answers, and --judgments's lane
-review judgments, which also reach the outside checks. Caller-written task files are not accepted.
+earlier findings and recorded needs_decision answers, and from --judgments,
+the controller's per-lane record, the lane review's judgments, which also
+reach the outside checks, and the main session's answers to the lane's other
+escalations not yet given to an earlier round of the directory, each with its
+account of the stop. Caller-written task files are not accepted.
 Findings retain review_summary's text in `finding`; `prior` lists R:I references
-(1-based indices) at the exact same path and line. Ids are <loop round>:<index>
+(1-based indices) at the exact same path and line. A finding an earlier round
+stored with a `- [blocking]` or `- [minor]` tag is read as the same finding.
+Ids are <loop round>:<index>
 over the open items. Nothing marks a finding as a repeat of an earlier one;
 the lane review reads the history (owner, 2026-11-10). The owner decides Spec changes, undelegated acts and
 landing.
 
-Exit codes: 0 done (only minor reviewer or outside findings remain, kept in
-the record); 10 open items; 11 open items with a blocking one;
+Exit codes: 0 done (no item open); 10 open items;
 12 needs_decision or blocked; 2 died,
-infrastructure_hold, exhausted or terminal, with code/message. Persisted
-stop_state controls recovery: only an answered needs_decision or an externally
-resolved blocked worker resumes; only died and infrastructure_hold retry, and an
-infrastructure_hold retry spends no counted retry.
+infrastructure_hold or terminal, with code/message. Persisted
+stop_state controls what follows: only an answered needs_decision or an externally
+resolved blocked worker resumes, with --resume. A round has no retry: a stopped
+round stays stopped, and the lane goes on only with its next round. After any
+other stop (died, infrastructure_hold, terminal, or exhausted in a record
+stored before docs/specs/escalation.md), a plain call closes the stopped
+round's tabs, keeping their screens, and starts the next round in the same
+directory; a last round without an outcome is first recorded died
+(controller_died). An unfinished last round that crossed a recorded reboot is
+first stopped infrastructure_hold with code reboot_recovery.
 Output is one JSON envelope capped at 1024 bytes, overflow at detail_path.
 Records are published atomically at allocation and every stage, including errors.
 Questions preserve tabs for the caller; only recorded answers are replayed.
 Use --resume after the caller records the question's answer with
---resolve-key. Use --retry once for a died round, keeping its number and commits, and for an
-infrastructure_hold round without spending that retry; a failed retry is
-exhausted and the session handles it; neither --resume nor --retry is allowed in that directory. Use --resume for a blocked worker once its
-input or approval was given outside this script. Terminal refusals permit
-neither recovery flag; after resolving the cause, a plain call closes the stopped
-round's tabs and starts the next round in the same directory. A worker has no
-deadline: it ends by its report, or as died when it is gone (d-ah-20261110-120551).
+--resolve-key, or for a blocked worker once its input or approval was given
+outside this script. A worker has no
+deadline: it ends by its report, or as died when it is gone or its turn
+ended without its report (d-ah-20261110-120551, docs/specs/escalation.md item 7).
 Completed reviews clean up only that round's ledger tabs, never the worktree.
 Nothing lands a branch.
 
-For recovery, run pending.py to inspect the stopped attempt before choosing --resume or --retry.
+For a question, run pending.py to inspect the stopped attempt before --resume.
 """
 from __future__ import annotations
 
@@ -90,10 +97,8 @@ import wait_any as A
 
 VERB = "round"
 SCRIPTS = Path(__file__).resolve().parent
-EXITS = {"ok": 0, "changes-needed": 10, "blocking": 11}
+EXITS = {"ok": 0, "changes-needed": 10}
 STOP_STATES = set(F.STOP_STATES)
-ACCEPTANCE_TIMEOUT_MS = 10 * 60 * 1000
-OUTSIDE_TIMEOUT_MS = 30 * 60 * 1000
 WRITER_ROLES = ["writer", "reviewer"]
 # Stages after the workers; resuming at one spawns nobody.
 AFTER_WORKERS = ("review_summary", "outside_check", "acceptance_run", "cleanup")
@@ -148,8 +153,20 @@ def call(script, *args):
                F.child_event({}, returncode, script))
 
 
+def finding_form(finding):
+    """A finding in its form, `finding: path:line sentence`; one an earlier
+    round stored with its tag (`- [blocking] ...`, `- [minor] ...`) is the
+    same finding (docs/specs/escalation.md item 4)."""
+    if isinstance(finding, str):
+        tagged = re.fullmatch(r"- \[(?:blocking|minor)\] (.*)", finding, re.S)
+        if tagged:
+            return "finding: " + tagged[1]
+    return finding
+
+
 def located(finding):
-    match = (re.fullmatch(r"- \[(?:blocking|minor)\] (\S+):([1-9][0-9]*) \S.*", finding)
+    finding = finding_form(finding)
+    match = (re.fullmatch(r"finding: (\S+):([1-9][0-9]*) \S.*", finding)
              if isinstance(finding, str) else None)
     return match.groups() if match else None
 
@@ -188,7 +205,7 @@ def prior_findings(previous, include_closed=False):
     for record in previous:
         for index, old in enumerate(items_of(record), 1):
             item = {"finding": old} if isinstance(old, str) else old
-            text = item.get("finding")
+            text = finding_form(item.get("finding"))
             if item.get("source") in UNLOCATED:
                 if not isinstance(text, str) or not text.strip():
                     refuse("round_history", "a saved open item has no text")
@@ -255,10 +272,10 @@ def handed_items(previous, record):
     if not rows:
         return []
     handing = loop_round(record) - 1
-    # A round that stopped terminal before its review has no items of its own;
-    # the round before it still hands over its open items.
+    # A round that stopped before its review has no items of its own; the
+    # round before it still hands over its open items.
     for old in reversed(previous):
-        if loop_round(old) == handing and old.get("stop_state") == "terminal" and not items_of(old):
+        if loop_round(old) == handing and old.get("stop_state") and not items_of(old):
             handing -= 1
     prefix = f"{handing}:"
     return [row for row in rows if row["id"].startswith(prefix)]
@@ -284,8 +301,9 @@ def task_text(args, previous, record):
                  "Close it as fixed, already resolved, wrong or out of scope with a one-line reason "
                  "(`closed: <id> <disposition>: <reason>`):\n"
                  + json.dumps(handed, ensure_ascii=False) + "\n")
-    # Durable answers and the lane review's judgments (below) are the only
-    # caller-authored additions to an assignment.
+    # Durable answers, the main session's answers to the lane's escalations
+    # and the lane review's judgments (below) are the only caller-authored
+    # additions to an assignment.
     # Answers sit directly in each round's run directory; a worker's own
     # files of the same name further down are not answers.
     answers = [R.read_json(path) for path in Path(args.round_dir).expanduser().resolve().glob("round-*/answer-*.json")]
@@ -294,6 +312,15 @@ def task_text(args, previous, record):
     record["answers"] = [answer for answer in answers if answer.get("question_kind") == "needs_decision"]
     if record["answers"]:
         text += "\nRecorded answers to needs_decision:\n" + "\n\n".join(R.answer_prompt(a) for a in record["answers"]) + "\n"
+    # Beside them, the main session's answers to the lane's escalations: each
+    # reaches the first round started after it, never a later one
+    # (docs/specs/escalation.md item 6).
+    # The round record keeps each answer it was given, with its account.
+    given = {a.get("item") for old in previous for a in old.get("escalation_answers", [])}
+    escalations = [a for a in R.lane_answers(getattr(args, "judgments", "")) if a.get("item") not in given]
+    record["escalation_answers"] = escalations
+    if escalations:
+        text += "\n" + R.escalation_answers_text(escalations)
     # The other addition: the lane review's judgments, from the controller's
     # per-lane record outside any round directory.
     judgments = R.lane_judgments(getattr(args, "judgments", ""))
@@ -346,8 +373,10 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None):
                                "event": event, "ledger": str(ledger)},
                               event["payload"].get("failure_event") or F.normalize(condition=kind))
             if kind in ("died", "failed", "worker_error"):
-                refuse(kind, str(event["payload"]),
-                       event["payload"].get("failure_event") or F.normalize(condition=kind))
+                # A worker ended under docs/specs/escalation.md item 7 names its saved screen.
+                screen = {"screen": event["payload"]["screen"]} if event["payload"].get("screen") else {}
+                raise Refusal({"code": kind, "message": str(event["payload"]), **screen},
+                              event["payload"].get("failure_event") or F.normalize(condition=kind))
         if any(e["kind"] == "result" and e["attempt_id"] == entry["attempt_id"]
                for e in batch.get("events", [])):
             return batch["last_seq"]
@@ -356,35 +385,10 @@ def wait(entry, ledger, cutoff=0, checkpoint=lambda seq: None):
             refuse("missing_result", "run completed without this attempt's result", F.TRANSIENT_FAILURE)
 
 
-def cleanup_retry(record, ledger):
-    # A dead spawn may have published attempts the controller never saved.
-    # Retire every tab recorded by this round before starting a replacement.
-    # Clean a copy so the active ledger remains available for the new attempt.
-    saved = C.load_ledger(ledger)
-    retired = Path(record["paths"]["directory"]) / "retry-retired-ledger.json"
-    R.atomic_json(retired, saved)
-    # The retry replaces these workers, so their unfinished state is dropped on purpose.
-    record["retry_cleanup"] = call("cleanup.py", "--created-file", retired, "--discard-unfinished")
-    with R.lock(R.run_dir(ledger) / "state.lock"):
-        state, _ = R.load(R.run_dir(ledger), saved["run_id"])
-        attempts = {R.attempt(entry) for entry in saved["created"]}
-        for aid in attempts:
-            state["workers"].setdefault(aid, {})["terminal"] = "retired"
-        state["open_questions"] = {k: q for k, q in state["open_questions"].items()
-                                   if q["attempt_id"] not in attempts}
-        R.commit(R.run_dir(ledger), state, [])
-
-
 def ledger_entry(ledger, entry):
     saved = C.load_ledger(str(ledger)) or {}
     matches = [e for e in saved.get("created", []) if e.get("attempt_id") == entry.get("attempt_id")]
     return matches[0] if len(matches) == 1 else None
-
-
-def stale_pane(ledger, entry):
-    """A pane id recorded before a reboot may now name another worker."""
-    bound = ledger_entry(ledger, entry)
-    return bool(bound) and P.predates_reboot(bound)
 
 
 def completed_report(ledger, entry, observed=None):
@@ -442,12 +446,9 @@ def worker_role(stage):
     return role if step in ("spawn", "deliver", "wait") and role in ("writer", "reviewer") else None
 
 
-def dispatch_name_key(record):
-    return f"dispatch_name_{record.get('retry_count', 0)}"
-
-
-# Process and launch evidence that names one boot's processes.
-BOOT_LOCAL_KEYS = ("start_pid", "shell_pid", "launch_line", "launch_script", "agent_argv")
+# A round has no retry, so a worker's dispatch name has one key; the suffix
+# keeps the name records stored before docs/specs/escalation.md used.
+DISPATCH_NAME = "dispatch_name_0"
 
 
 def reboot_events(record, saved):
@@ -474,265 +475,6 @@ def reboot_events(record, saved):
     return [event for event in events if monitor.timestamp(event["at"]) >= monitor.timestamp(began)]
 
 
-def reboot_hold(record, save, message):
-    refusal = Refusal({"code": "reboot_recovery", "message": message,
-                       "observed_at": _dt.datetime.now(_dt.timezone.utc).isoformat()}, F.INFRASTRUCTURE_HELD)
-    stop(record, refusal)
-    save()
-    raise refusal
-
-
-def release_resting(record, save, boot):
-    """A round that had already stopped before the reboot keeps its own stop and retry."""
-    resting = record["reboot_recovery"].pop("resting")
-    record.update(stop_state=resting["stop_state"], error=resting["error"],
-                  boot_id=boot, boot_observed_at=C.now_iso())
-    record["reboot_recovery"].update(pending=False, recovered_at=C.now_iso())
-    save()
-    return False
-
-
-def recover_reboot(record, save):
-    """Read-only herdr recovery: never spawn, deliver, replay an answer or rerun a tool.
-
-    Returns False when the round instead continues its own normal retry."""
-    recovery = record["reboot_recovery"]
-    boot = recovery["events"][-1]["boot_id"]
-    path = record["paths"].get("ledger")
-    if not path or not Path(path).exists():
-        if recovery.get("resting"):
-            return release_resting(record, save, boot)
-        reboot_hold(record, save, "reboot interrupted allocation; the round needs recovery")
-    inventory = C.run_herdr(["agent", "list"], 30)
-    agents = (inventory.get("json", {}).get("result") or {}).get("agents")
-    if inventory.get("exit") != 0 or not isinstance(agents, list):
-        reboot_hold(record, save, "restored session inventory is unavailable; no work resent")
-    with R.lock(R.run_dir(path) / "ledger.lock"):
-        saved = C.load_ledger(path)
-        restored_workspaces, restored = [], []
-        for entry in saved["created"]:
-            if not P.predates_reboot(entry) and not entry.get("restored_session"):
-                continue
-            # Keep obsolete evidence for inspection, but remove it from every
-            # active process/launch consumer, including cleanup and report checks.
-            old = {key: entry.pop(key) for key in BOOT_LOCAL_KEYS if key in entry}
-            entry.setdefault("pre_reboot_process", old)
-            entry["recovery_required"] = True
-            Path(entry["report"] + ".settled.json").unlink(missing_ok=True)
-            session = P.saved_session(entry)
-            matches = [agent for agent in agents if session and P.session_identity(agent) == session
-                       and agent.get("pane_id") and agent.get("tab_id")
-                       and agent.get("agent_status") not in F.DEAD_STATUSES]
-            owners = [e for e in saved["created"] if session and P.saved_session(e) == session]
-            if len(matches) == len(owners) == 1:
-                agent = matches[0]
-                entry.update(pane_id=agent["pane_id"], tab_id=agent["tab_id"], boot_id=boot,
-                             agent_session=session, restored_session=session, recovery_required=False,
-                             spawn_state="running", started=True)
-                entry["workspace_id"] = agent.get("workspace_id")
-                restored_workspaces.append(agent.get("workspace_id"))
-                restored.append(entry)
-                entry.pop("reboot_detached", None)
-            elif P.complete(entry):
-                # A sealed result needs no restored process. Its old pane may
-                # now belong to somebody else, so cleanup must not close it.
-                entry["reboot_detached"] = True
-        if restored_workspaces:
-            saved["workspace"] = (restored_workspaces[0] if restored_workspaces[0]
-                                  and len(set(restored_workspaces)) == 1 else None)
-        C.write_ledger(path, saved)
-    for entry in restored:
-        # Its record left the Supervisor when its old session was found
-        # closed; the restored pane registers it again (supervisor-stall item 9).
-        C.register_worker(path, entry)
-    for role in roles(record):
-        current = record[role]
-        entries = [e for e in saved["created"] if e.get("attempt_id") == current.get("attempt_id")]
-        if len(entries) == 1:
-            for key in BOOT_LOCAL_KEYS:
-                current.pop(key, None)
-            for key in ("pane_id", "tab_id", "agent_session", "restored_session", "boot_id"):
-                if key in entries[0]:
-                    current[key] = entries[0][key]
-    save()
-    role = worker_role(record["stage"])
-    if record["stage"] == "pane_close":
-        role = "writer"
-    entry = ledger_entry(path, record.get(role) or {}) if role else None
-    unrestored = not entry or (not P.complete(entry) and (entry.get("recovery_required") or not entry.get("restored_session")))
-    resting = recovery.get("resting")
-    if resting and (role is None or unrestored and resting["stop_state"] == "died"):
-        # No worker to rebind, or one the controller had already given up on
-        # before the reboot: the round's own retry replaces it. Its pre-reboot
-        # tabs may now belong to other workers, so cleanup leaves them open.
-        with R.lock(R.run_dir(path) / "ledger.lock"):
-            saved = C.load_ledger(path)
-            for stale in saved["created"]:
-                if stale.get("recovery_required"):
-                    stale["reboot_detached"] = True
-            C.write_ledger(path, saved)
-        if resting["stop_state"] == "died":
-            # The shutdown itself may have killed that worker: its replacement
-            # spends no normal retry (Scope item 5).
-            recovery["unspent_retry"] = True
-        return release_resting(record, save, boot)
-    if unrestored:
-        reboot_hold(record, save, "round needs recovery: no unique restored session, or an interrupted tool stage; no work resent")
-    if not P.complete(entry):
-        matches = [agent for agent in agents if P.matches_agent(entry, agent)]
-        with R.lock(R.run_dir(path) / "state.lock"):
-            state, _ = R.snapshot(R.run_dir(path), saved["run_id"])
-        # A worker that ended its turn on an unanswered question was not interrupted:
-        # its wait stage reports the question again and the answer takes its normal path.
-        # A question written before any post-reboot scan is still unread; peek
-        # with a copied cursor so the wait stage ingests it as usual.
-        cursor = state["workers"].get(entry["attempt_id"], {}).get("cursor", {"epoch": 0, "offset": 0})
-        unread = R.status_lines(entry.get("status_file") or C.status_path(entry["report"]), {"cursor": dict(cursor)})
-        asking = (any(q["attempt_id"] == entry["attempt_id"] and q["kind"] == "needs_decision"
-                      for q in state["open_questions"].values())
-                  or any(C.status_kind(line) == "needs-decision" for _, line in unread))
-        if len(matches) != 1 or (matches[0].get("agent_status") != "working"
-                                 and not P.prepared(entry) and not asking):
-            reboot_hold(record, save, "restored worker is unfinished and needs recovery; no brief or interrupted work resent")
-    with R.lock(R.run_dir(path) / "state.lock"):
-        state, _ = R.load(R.run_dir(path), saved["run_id"])
-        worker = state["workers"].setdefault(entry["attempt_id"], {})
-        if worker.get("terminal") != "result":
-            for key in ("terminal", "error", "reboot_held", "failed_since", "failure_seen_at", "settled_since"):
-                worker.pop(key, None)
-        record["wait_seq"] = state["last_seq"]
-        R.commit(R.run_dir(path), state, [])
-    # Resume observation, never an interrupted send.
-    if record["stage"] != "pane_close":
-        record["stage"] = "wait_" + role
-    # The restored worker replaces any stop saved before the reboot.
-    recovery.pop("resting", None)
-    recovery.update(pending=False, recovered_at=C.now_iso())
-    record.update(boot_id=boot, boot_observed_at=C.now_iso(), stop_state=None)
-    record.pop("exit_code", None)
-    save()
-    return True
-
-
-def prepare_retry(args, record, save):
-    if record.get("error", {}).get("code") == "reboot_recovery":
-        if not record.get("reboot_recovery", {}).get("events"):
-            reboot_hold(record, save, "waiting for the monitor's reboot record; no work resent")
-        record["reboot_recovery"]["pending"] = True
-    if record.get("reboot_recovery", {}).get("pending") and recover_reboot(record, save):
-        return
-    infrastructure_retry = record.get("stop_state") == "infrastructure_hold"
-    if infrastructure_retry and F.active():
-        # A fresh observation time makes this a new outcome the driver can see.
-        raise Refusal({**record["error"], "observed_at": C.now_iso()}, F.INFRASTRUCTURE_HELD)
-    if not infrastructure_retry and record.get("retry_count", 0) >= 1:
-        refuse("round_retry_exhausted", "this round has already been retried once", F.TRANSIENT_FAILURE)
-    ledger = record["paths"].get("ledger")
-    retry_observed = None
-    if ledger and Path(ledger).exists():
-        saved = C.load_ledger(ledger)
-        role = worker_role(record["stage"])
-        state = worker_evidence(ledger, record.get(role) or {})
-        questions = [q for q in state["open_questions"].values() if q["kind"] == "needs_decision"]
-        if questions:
-            role = next((role for role in ("writer", "reviewer")
-                         if record[role].get("attempt_id") == questions[0]["attempt_id"]), None)
-            if role is None:
-                refuse("round_state", "question names no recorded worker")
-            record["stage"] = "wait_" + role
-            raise Refusal({"code": "needs_decision", "message": questions[0]["line"],
-                           "questions": questions, "ledger": str(ledger)}, "needs_decision")
-        record["wait_seq"] = state["last_seq"]
-        entry = record.get(role) or {}
-        if entry.get("pane_id") and not stale_pane(ledger, entry) and not completed_report(ledger, entry):
-            since = time.time()
-            retry_observed = C.run_herdr(["agent", "get", entry["pane_id"]], 30)
-            failure = F.observation(retry_observed)
-            if failure == F.WORKER_BLOCKED:
-                raise Refusal({"code": "worker_blocked", "message": "worker needs input or permission approval"}, failure)
-            if failure in (F.WORKER_GONE, F.TRANSIENT_FAILURE) and F.held(since, settle=True):
-                raise Refusal({"code": "infrastructure_hold", "message": "recovery observation overlaps an outage or sleep"}, F.INFRASTRUCTURE_HELD)
-    record.setdefault("retries", []).append({"stage": record["stage"], "error": record.get("error"),
-        "writer": dict(record["writer"]), "reviewer": dict(record["reviewer"]), "at": C.now_iso()})
-    unspent = record.get("reboot_recovery", {}).pop("unspent_retry", None)
-    if not infrastructure_retry and not unspent:
-        record["retry_count"] = 1
-    record["stop_state"] = None
-    record.pop("exit_code", None)
-    save()  # spend the single retry durably before any external action
-    if record["stage"] == "allocated":
-        record["stage"] = "spawn_" + roles(record)[0]
-    role = worker_role(record["stage"])
-    entry = record.get(role) or {}
-    if (role and record["stage"] == "spawn_" + role
-            and all(entry.get(k) for k in ("attempt_id", "pane_id", "report"))):
-        record["stage"] = "wait_" + role
-    if record["stage"] in ("spawn_writer", "spawn_reviewer") and ledger and Path(ledger).exists():
-        role = worker_role(record["stage"])
-        name = record[role].get(dispatch_name_key(record))
-        # A held spawn whose response was lost may have launched its worker:
-        # respawning the same dispatch returns that entry instead of a second one.
-        live = infrastructure_retry and name and next((
-            e for e in C.load_ledger(ledger).get("created", [])
-            if e.get("name") == name and e.get("spawn_state") in ("deferred", "running")), None)
-        if not live:
-            cleanup_retry(record, ledger)
-            if infrastructure_retry or unspent:
-                # The held or pre-reboot dispatch stays recorded and the retry
-                # count is unchanged, so only a new name avoids its refusal.
-                record[role].pop(dispatch_name_key(record), None)
-    if record["stage"].startswith(("wait_", "deliver_")):
-        role = record["stage"].split("_", 1)[1]
-        entry = record[role]
-        if completed_report(ledger, entry):
-            record["stage"] = "wait_" + role
-        elif stale_pane(ledger, entry):
-            cleanup_retry(record, ledger)
-            record[role] = {"kind": entry["kind"], "model": None}
-            record["stage"] = "spawn_" + role
-        else:
-            # If only the controller died, a still-working attempt can finish
-            # its own commits, and a published report on its live bound agent
-            # is sealed by the wait stage. Otherwise replace the failed/missing reporter.
-            observed = retry_observed or C.run_herdr(["agent", "get", entry["pane_id"]], 30)
-            status = (((observed["json"].get("result") or {}).get("agent") or {}).get("agent_status"))
-            failure = F.observation(observed)
-            sealed = completed_report(ledger, entry, observed)
-            bound = ledger_entry(ledger, entry)
-            if (not sealed and failure == F.WORKER_GONE and published_report(ledger, entry)
-                    and P.launch_held(bound)):
-                # A launch herdr never registered can publish and then sit at its
-                # prompt, never exiting on its own. Closing its own tab ends it,
-                # and that exit seals the published report a respawn would discard.
-                record["retry_close"] = call("cleanup.py", "--created-file", ledger,
-                                             "--attempt-id", entry["attempt_id"])
-                observed = C.run_herdr(["agent", "get", entry["pane_id"]], 30)
-                failure = F.observation(observed)
-                sealed = completed_report(ledger, entry, observed)
-            worker_evidence(ledger, entry, observed)
-            answered = any(a["attempt_id"] == entry["attempt_id"]
-                           for a in R.answers(R.run_dir(ledger), saved["run_id"]))
-            if sealed or sealable_report(ledger, entry, observed):
-                record["stage"] = "wait_" + role
-            elif infrastructure_retry and (
-                    # An undelivered brief on an idle worker is replaced below.
-                    failure is None and (record["stage"] == "wait_" + role or status == "working")
-                    or failure == F.WORKER_GONE and bound and P.launch_held(bound)):
-                record["stage"] = "wait_" + role
-            elif failure == F.WORKER_BLOCKED:
-                raise Refusal({"code": "worker_blocked", "message": "worker needs input or permission approval"}, failure)
-            elif failure == F.TERMINAL_REFUSAL:
-                raise Refusal({"code": "retry_observation", "message": str(observed["json"])}, failure)
-            elif (failure is not None or (status != "working" and not (status and answered))
-                  or (not infrastructure_retry and record.get("error", {}).get("code") == "timeout")):
-                cleanup_retry(record, ledger)
-                record[role] = {"kind": entry["kind"], "model": None}
-                record["stage"] = "spawn_" + role
-            else:
-                record["stage"] = "wait_" + role
-    save()
-
-
 def tab_label(args, record, role, name):
     """The tab carries the Spec's name, as the investigation that wrote it did
     (docs/specs/NAME.md), so the owner sees which work a lane tab is; the
@@ -754,7 +496,7 @@ def spawn_worker(args, record, role, name, ledger):
                 "--kind", C.family(record[role]["kind"]), "--cwd", args.worktree,
                 "--created-file", ledger, "--write", "--worktree", args.worktree,
                 "--role", role, "--round", record['round'], "--loop-round", loop_round(record),
-                "--task-id", args.row, "--attempt-number", record.get("retry_count", 0) + 1)
+                "--task-id", args.row)
 
 
 def run(args, previous, record, save, resume=False):
@@ -801,7 +543,7 @@ def run(args, previous, record, save, resume=False):
             record["stage"] = "spawn_" + role
             save()
             lane = re.sub(r"[^a-z0-9_-]", "-", args.lane.lower())[:8]
-            name = record[role].setdefault(dispatch_name_key(record),
+            name = record[role].setdefault(DISPATCH_NAME,
                 f"{role[0]}-{lane}-r{record['round']}-{uuid.uuid4().hex[:12]}")
             save()  # persist the dispatch identity before entering spawn
             # Both workers write: the reviewer fixes what it finds in the lane worktree.
@@ -819,16 +561,14 @@ def run(args, previous, record, save, resume=False):
                 latest = {a["question_key"]: a for a in R.answers(directory, saved["run_id"])
                           if a["attempt_id"] == record[role]["attempt_id"]}
                 for answer in latest.values():
-                    if answer["answer_id"] in record.get("reboot_recovery", {}).get("no_replay_answer_ids", []):
-                        continue
                     state = worker_evidence(ledger, record[role])
                     if published_report(ledger, record[role]) or state["open_questions"]:
                         break
                     call("deliver.py", "--target", record[role]["pane_id"], "--created-file", ledger,
                          "--answer-id", answer["answer_id"])
         if record["stage"] == "deliver_" + role:
-            # Only a counted retry can re-enter delivery after a failed send.
-            # An answered needs_decision always resumes at the wait stage.
+            # Delivery follows its spawn; an answered needs_decision always
+            # resumes at the wait stage.
             entry = record[role]
             options = ["--writer"] if role == "writer" else ["--reviewer", "--fixing", "--base",
                 judged_base(args.worktree, args.base), "--branch", args.branch]
@@ -838,8 +578,8 @@ def run(args, previous, record, save, resume=False):
                 call("deliver.py", "--target", entry["pane_id"], "--created-file", ledger,
                      "--attempt-id", entry["attempt_id"], "--task-file", task, *options)
             except Refusal as exc:
-                # Acceptance is independent of confirmation. A counted retry
-                # can wait on this attempt without delivering its brief again.
+                # Acceptance is independent of confirmation: a sent prompt
+                # leaves the attempt at its wait stage.
                 if exc.error.get("prompt_sent"):
                     record["stage"] = "wait_" + role
                 raise
@@ -880,8 +620,8 @@ def run(args, previous, record, save, resume=False):
         try:
             record["human_input"] = S.landing_input(args.worktree, args.lane, record["judged_commit"], record)
         except (OSError, ValueError) as exc:
-            # The review is already judged; opening or updating the PR is
-            # idempotent, so a --retry resumes here rather than ending the row.
+            # The review is already judged; the round stops died, and the
+            # next round judges and opens or updates the PR again.
             refuse("landing_input", str(exc),
                    F.TRANSIENT_FAILURE)
         save()
@@ -917,14 +657,13 @@ def judged_base(worktree, base):
 
 
 def outside_check(args, record, save):
-    """R2 on the reviewer's last commit; a machinery error stops without spending a round.
+    """R2 on the reviewer's last commit; a machinery error stops the round.
 
-    A check with no blocking finding is repeated on the same commit by the
-    other family, the client of the next loop round, so a round is done only
-    when neither family found a blocking defect there (d-ah-20261028-211649;
-    minor findings, owner 2026-11-10). record["outside"]
-    holds the last check with every check's findings; record["outside_checks"]
-    keeps each one so a --retry resumes at the check that is missing.
+    A check with no findings is repeated on the same commit by the other
+    family, the client of the next loop round, so a round is done only when
+    neither family found a defect there (d-ah-20261028-211649;
+    docs/specs/escalation.md item 4). record["outside"] holds the last check
+    with every check's findings; record["outside_checks"] keeps each one.
     """
     commit = head_of(args.worktree)
     record["judged_commit"] = commit
@@ -935,7 +674,7 @@ def outside_check(args, record, save):
         checks.append(one_outside_check(args, record, commit, loop_round(record)))
         record["outside_checks"] = checks
         save()
-    if all(text.startswith("- [minor]") for text in checks[0]["findings"]) and len(checks) < 2:
+    if not checks[0]["findings"] and len(checks) < 2:
         checks.append(one_outside_check(args, record, commit, loop_round(record) + 1))
         record["outside_checks"] = checks
         save()
@@ -971,11 +710,11 @@ def one_outside_check(args, record, commit, client_round):
                       judged_base(args.worktree, args.base),
                       "--commit", commit, "--row", args.row,
                       "--round", client_round, "--out-dir", out_dir,
-                      "--timeout-ms", args.outside_timeout_ms, "--earlier", earlier,
+                      "--earlier", earlier,
                       *(["--judgments", args.judgments] if getattr(args, "judgments", "") else []))
     except Refusal as exc:
-        # A machinery error, never no findings: the round stops died and is not
-        # spent; its one --retry resumes here on the same record.
+        # A machinery error, never no findings: the round stops died, and the
+        # controller escalates it (docs/specs/escalation.md item 5).
         record["outside"] = {key: exc.error.get(key) for key in ("client", "commit", "code", "message")}
         record["outside"]["complete"] = False
         raise
@@ -986,10 +725,9 @@ def one_outside_check(args, record, commit, client_round):
     return result
 
 
-def run_acceptance(command, worktree, timeout_s):
-    """The row's acceptance on the judged commit: (exit code, combined output)."""
-    proc = subprocess.run(command, shell=True, cwd=worktree, capture_output=True, text=True,
-                          timeout=timeout_s, check=False)
+def run_acceptance(command, worktree):
+    """The row's acceptance on the judged commit, run until it ends: (exit code, combined output)."""
+    proc = subprocess.run(command, shell=True, cwd=worktree, capture_output=True, text=True, check=False)
     return proc.returncode, proc.stdout + proc.stderr
 
 
@@ -1066,10 +804,7 @@ def acceptance(args, record, save):
     command = shlex.join([sys.executable, str(SCRIPTS.parents[2] / "scripts/todo_v3.py"),
                           "acceptance", "--row", args.row])
     commit = record["judged_commit"]
-    try:
-        code, output = run_acceptance(command, args.worktree, args.acceptance_timeout_ms / 1000)
-    except subprocess.TimeoutExpired:
-        refuse("acceptance_timeout", "acceptance did not finish before its deadline", F.TRANSIENT_FAILURE)
+    code, output = run_acceptance(command, args.worktree)
     if head_of(args.worktree) != commit:
         refuse("round_commit_moved", "the lane moved while the outside check and acceptance judged it", F.TRANSIENT_FAILURE)
     path = Path(record["paths"]["directory"]) / "acceptance.txt"
@@ -1104,30 +839,21 @@ def judge(args, previous, record):
     for index, item in enumerate(items, 1):
         item["id"] = f"{number}:{index}"
     record["open_items"] = items
-    # A minor reviewer or outside finding stays on record but does not stop
-    # the lane (owner, 2026-11-10).
-    record["done"] = (all(minor(item) for item in items) and record["outside"].get("complete") is True
+    # A finding carries no severity: the round is done only when no item is
+    # open (docs/specs/escalation.md item 4).
+    record["done"] = (not items and record["outside"].get("complete") is True
                       and record["acceptance"]["passed"] and record.get("clean", False)
                       and record["outside"]["commit"] == record["acceptance"]["commit"] == record["judged_commit"])
     record["verdict"] = round_verdict(record)
 
 
-def minor(item):
-    return item["source"] in {"reviewer", "outside"} and str(item.get("finding", "")).startswith("- [minor]")
-
-
 def round_verdict(record):
-    """ok only when done; blocking when an open item blocks; else changes-needed."""
-    blocking = any(item["finding"].startswith("- [blocking]") or item["source"] == "acceptance"
-                   for item in record["open_items"])
-    return "ok" if record["done"] else "blocking" if blocking else "changes-needed"
+    """ok only when done, else changes-needed."""
+    return "ok" if record["done"] else "changes-needed"
 
 
 def stop(record, exc):
     exc.stop_state, exc.error, exc.exit_code = F.persist_stop(record, exc.error, exc.event)
-    if exc.error.get("code") == "reboot_recovery":
-        if record.get("reboot_recovery"):
-            record["reboot_recovery"]["pending"] = True
 
 
 def ledger_for(record):
@@ -1195,7 +921,7 @@ def history(directory):
                 raise ValueError(f"missing round record for {path.name}")
         stages = {"allocated", "pane_close", "complete", *AFTER_WORKERS} | {
             f"{step}_{role}" for step in ("spawn", "deliver", "wait") for role in ("writer", "reviewer")}
-        for old in previous:
+        for index, old in enumerate(previous):
             if not isinstance(old, dict):
                 raise ValueError("expected round record object")
             if old["stage"] not in stages or old.get("stop_state") not in STOP_STATES | {None}:
@@ -1213,9 +939,13 @@ def history(directory):
             for key in ("record", "directory"):
                 if not isinstance(old["paths"][key], str):
                     raise ValueError("invalid round path")
+            # A writer works loop round 1, and the round after a stopped round
+            # whose writer had not published its report (writer_again).
+            again = index > 0 and bool(previous[index - 1].get("stop_state")) and "writer" in roles(previous[index - 1])
             if roles(old) not in (WRITER_ROLES, ["reviewer"]) or (
                     type(old["loop_round"]) is not int or old["loop_round"] < old["round"]
-                    or (roles(old) == WRITER_ROLES) is not (old["loop_round"] == 1)):
+                    or old["loop_round"] == 1 and roles(old) != WRITER_ROLES
+                    or old["loop_round"] != 1 and roles(old) == WRITER_ROLES and not again):
                 raise ValueError("invalid round roles or loop round")
             if "open_items" in old and not isinstance(old["open_items"], list):
                 raise ValueError("invalid round open items")
@@ -1253,8 +983,18 @@ def history(directory):
         raise refusal
 
 
-ARG_DEFAULTS = {"rejoin_main": None, "round_offset": 0,
-                "acceptance_timeout_ms": ACCEPTANCE_TIMEOUT_MS, "outside_timeout_ms": OUTSIDE_TIMEOUT_MS}
+ARG_DEFAULTS = {"rejoin_main": None, "round_offset": 0}
+
+
+def writer_again(last):
+    """The round after a stopped round whose writer had not published its
+    report has the writer again (docs/specs/escalation.md item 5; this
+    narrows d-ah-20261013-124703, a writer works loop round 1 only)."""
+    if not last or not last.get("stop_state") or "writer" not in roles(last):
+        return False
+    ledger = last["paths"].get("ledger")
+    return not (ledger and Path(ledger).exists() and last["writer"].get("attempt_id")
+                and published_report(ledger, last["writer"]))
 
 
 def drive(args, directory):
@@ -1268,57 +1008,44 @@ def drive(args, directory):
         previous = history(directory)
         identity = dict(lane=args.lane, branch=args.branch, base=args.base,
                         row=args.row, worktree=args.worktree)
-        # Terminal rounds stay recorded as stopped, but a plain invocation
-        # after the cause is resolved allocates the next round, not a recovery.
+        # Stopped rounds stay recorded as stopped; a plain invocation after a
+        # stop allocates the next round, never a recovery of the stopped one.
         for index, old in enumerate(previous):
             if any(old[k] != v for k, v in identity.items()):
                 refuse("round_identity", "round directory belongs to a different assignment")
-            if old["stage"] != "complete" and old.get("stop_state") != "terminal" and index != len(previous) - 1:
+            if old["stage"] != "complete" and not old.get("stop_state") and index != len(previous) - 1:
                 refuse("round_incomplete", "a prior round is unfinished")
             if loop_round(old) != args.round_offset + old["round"]:
                 refuse("round_identity", "--round-offset differs from the directory's loop rounds")
-        record = (previous[-1] if previous and previous[-1]["stage"] != "complete"
-                  and previous[-1].get("stop_state") != "terminal" else None)
-        if args.rejoin_main and (args.resume or args.retry
-                                 or record or not previous or previous[-1].get("exit_code") != 0):
-            refuse("round_rejoin", "--rejoin-main requires the last round to have exited 0, without recovery flags")
+        last = previous[-1] if previous else None
+        record = last if last and last["stage"] != "complete" and last.get("stop_state") != "terminal" else None
+        if args.rejoin_main and (args.resume or record or not previous or last.get("exit_code") != 0):
+            refuse("round_rejoin", "--rejoin-main requires the last round to have exited 0, without --resume")
+        if record and record.get("stop_state") not in (None, "needs_decision", "blocked"):
+            # died, infrastructure_hold, or exhausted in a record stored
+            # before docs/specs/escalation.md: the next round follows, and
+            # the stopped record is kept as it is.
+            if args.resume:
+                raise Refusal({"code": "round_resume", "message": "only an answered needs_decision or "
+                               "externally resolved blocked worker can resume"}, record["stop_state"], exit_code=2)
+            record = None
         if record:
             path = directory / f"round-{record['round']}.json"
             def save():
                 R.atomic_json(path, record)
-            if record.get("stop_state") in ("terminal", "exhausted"):
-                raise Refusal(record["error"], record["stop_state"])
             try:
                 saved = ledger_for(record)
                 events = reboot_events(record, saved)
                 if events:
-                    prior = record.get("reboot_recovery", {})
-                    suppressed = set(prior.get("no_replay_answer_ids", []))
-                    crossing = [(e["previous_boot_id"], e["boot_id"]) for e in events]
-                    # Only answers recorded before this reboot are interrupted work;
-                    # a later drive of the same crossing keeps its first list.
-                    if saved and crossing != [(e["previous_boot_id"], e["boot_id"])
-                                              for e in prior.get("events", [])]:
-                        suppressed.update(answer["answer_id"] for answer in
-                                          R.answers(R.run_dir(record["paths"]["ledger"]), saved["run_id"]))
-                    resting = prior.get("resting")
-                    if (not resting and "exit_code" in record and record.get("stop_state") in ("died", "infrastructure_hold")
-                            and record.get("error", {}).get("code") != "reboot_recovery"):
-                        # The controller had already stopped this round with its own outcome.
-                        resting = {"stop_state": record["stop_state"], "error": record["error"]}
-                    record["reboot_recovery"] = {"pending": True, "events": events,
-                                                 "no_replay_answer_ids": sorted(suppressed)}
-                    if resting:
-                        record["reboot_recovery"]["resting"] = resting
+                    # Kept as a stop: the round is never recovered in place;
+                    # the lane goes on with its next round.
+                    record["reboot_recovery"] = {"events": events}
                     stop(record, Refusal({"code": "reboot_recovery", "message": "unfinished round crossed a recorded reboot"}, F.INFRASTRUCTURE_HELD))
                     save()
                 # Holding the lock proves the previous controller is gone. A
-                # missing exit is never an answer wait, even after a retry.
+                # missing exit is never an answer wait.
                 if "exit_code" not in record:
                     stop(record, Refusal({"code": "controller_died", "message": "the controller stopped without recording an outcome"}, F.TRANSIENT_FAILURE))
-                    save()
-                elif record.get("stop_state") == "died" and record.get("retry_count", 0) >= 1:
-                    stop(record, Refusal(record["error"], F.child_event(record["error"])))
                     save()
             except R.RunIdentityMismatch as exc:
                 refusal = Refusal({"code": "run_identity_mismatch", "message": str(exc)})
@@ -1335,25 +1062,25 @@ def drive(args, directory):
                 save()
                 raise
             state = record["stop_state"]
-            if state in ("exhausted", "terminal"):
-                raise Refusal(record["error"], state)
-            code = message = None
-            if not (args.resume or args.retry):
-                code, message = "round_incomplete", "a prior round is unfinished"
-            elif args.resume and state not in ("needs_decision", "blocked"):
-                code, message = "round_resume", "only an answered needs_decision or externally resolved blocked worker can resume"
-            elif args.retry and state not in ("died", "infrastructure_hold"):
-                code, message = "round_retry_question", "use --resume for input or approval; --retry requires died or infrastructure_hold"
-            if code:
-                raise Refusal({"code": code, "message": message},
+            if args.resume:
+                if state not in ("needs_decision", "blocked"):
+                    raise Refusal({"code": "round_resume", "message": "only an answered needs_decision or "
+                                   "externally resolved blocked worker can resume"}, state, exit_code=2)
+                previous.pop()
+            elif state in ("needs_decision", "blocked"):
+                raise Refusal({"code": "round_incomplete", "message": "a prior round is unfinished"},
                               state, exit_code=2)
-            previous.pop()
-        else:
-            if args.resume or args.retry:
+            else:
+                # died, infrastructure_hold, or exhausted in a record stored
+                # before docs/specs/escalation.md: the next round follows.
+                record = None
+        if record is None:
+            if args.resume:
                 refuse("round_resume", "there is no unfinished round to recover")
-            stopped = previous[-1]["paths"].get("ledger") if previous and previous[-1].get("stop_state") == "terminal" else None
+            again = writer_again(last)
+            stopped = last["paths"].get("ledger") if last and last.get("stop_state") else None
             if stopped and Path(stopped).exists():
-                # A terminal stop leaves its tabs open; close them, keeping
+                # A stopped round leaves its tabs open; close them, keeping
                 # their screens, so the next round has the lane's only writer.
                 call("cleanup.py", "--created-file", stopped, "--discard-unfinished")
             number = len(previous) + 1
@@ -1365,10 +1092,9 @@ def drive(args, directory):
                 rejoin = {"main": main, "conflicts": rejoin_conflicts(args.worktree, main)}
             record = {**identity, "round": number, "loop_round": number_in_loop,
                       "boot_id": P.current_boot_id(), "boot_observed_at": C.now_iso(),
-                      # d-ah-20261013-124703: a writer works loop round 1 only.
-                      "roles": WRITER_ROLES if number_in_loop == 1 else ["reviewer"],
+                      "roles": WRITER_ROLES if number_in_loop == 1 or again else ["reviewer"],
                       "stage": "allocated", "stop_state": None, "verdict": None,
-                      "retry_count": 0, "retries": [], "checks": None, "diffstat": None, "findings": [],
+                      "checks": None, "diffstat": None, "findings": [],
                       **({"rejoin": rejoin} if rejoin else {}),
                       "writer": {"kind": C.family(args.writer_kind), "model": None},
                       "reviewer": {"kind": C.family("claude" if args.writer_kind == "codex" else "codex"),
@@ -1377,9 +1103,7 @@ def drive(args, directory):
             def save():
                 R.atomic_json(path, record)
         try:
-            if args.retry:
-                prepare_retry(args, record, save)
-            elif args.resume:
+            if args.resume:
                 if record.get("stop_state") == "needs_decision":
                     resume_ready(record)
                 role = worker_role(record["stage"])
@@ -1390,7 +1114,7 @@ def drive(args, directory):
                         state["workers"].setdefault(record[role]["attempt_id"], {}).pop("error", None)
                         R.commit(R.run_dir(ledger), state, [])
             save()
-            run(args, previous, record, save, resume=args.resume or args.retry)
+            run(args, previous, record, save, resume=args.resume)
         except Refusal as exc:
             stop(record, exc)
             save()
@@ -1413,16 +1137,11 @@ def main(argv=None):
     parser.add_argument("--writer-kind", choices=("codex", "claude"), default="codex")
     recovery = parser.add_mutually_exclusive_group()
     recovery.add_argument("--resume", action="store_true")
-    recovery.add_argument("--retry", action="store_true")
     recovery.add_argument("--rejoin-main", metavar="COMMIT")
     parser.add_argument("--round-offset", type=int, default=0)
     parser.add_argument("--judgments", default="",
-                        help="the controller's per-lane lane-review record; its judgments join every worker's brief")
-    parser.add_argument("--acceptance-timeout-ms", type=int, default=ACCEPTANCE_TIMEOUT_MS)
-    parser.add_argument("--outside-timeout-ms", type=int, default=OUTSIDE_TIMEOUT_MS)
+                        help="the controller's per-lane record; its judgments and answers join the workers' briefs")
     args = parser.parse_args(argv)
-    if min(args.acceptance_timeout_ms, args.outside_timeout_ms) <= 0:
-        parser.error("--acceptance-timeout-ms and --outside-timeout-ms must be positive")
     if args.round_offset < 0:
         parser.error("--round-offset must not be negative")
     try:

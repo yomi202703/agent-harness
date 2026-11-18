@@ -10,7 +10,6 @@ import argparse
 import copy
 from datetime import datetime
 import os
-import re
 import time
 
 import _common as C
@@ -29,11 +28,6 @@ GET_TIMEOUT_S = 10
 # A stop the caller is woken for keeps the worker's screen beside the run,
 # so its cause survives the tab (f-ah-20261021-194815, f-ah-20261021-201356).
 SCREEN_KINDS = ("blocked", "worker_blocked", "stalled_suspect")
-# A Claude worker whose request could not reach the API stops at its prompt
-# with this line last on screen. Waiting for its report deadline spent the
-# round and its retry on an outage (f-ah-20261104-170546).
-API_ERROR = re.compile(r"^\W*API Error:", re.M)
-API_ERROR_LINES = 15
 
 
 def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=True, screens=None, ledger_path=None):
@@ -64,8 +58,8 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
         def ingest():
             for position, line in lines:
                 kind = C.status_kind(line)
-                # Status activity restarts an episode, but a pause itself suppresses it.
-                worker.update(paused=kind == "paused", settled_since=None, stall_sent=False)
+                # Status activity restarts an episode.
+                worker.update(settled_since=None, stall_sent=False)
                 payload = {"line": line, "status_file": status_file}
                 if kind in C.WAKE_KINDS:
                     key = R.status_key(position, line)
@@ -81,7 +75,7 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
         def result_ready(observed=None):
             if P.complete(entry, observed):
                 add(entry, "result", "result", {"report": report, "bytes": os.path.getsize(report)})
-                worker.update(terminal="result", paused=False)
+                worker["terminal"] = "result"
                 ingest()  # report takes precedence, but never erases concurrent questions
                 return True
             return False
@@ -132,7 +126,7 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
                 continue
             add(entry, "failed", "failed", {"target": entry.get("pane_id") or entry["name"],
                 **F.fields(F.normalize(condition="failed"))})
-            worker.update(terminal="failed", paused=False)
+            worker["terminal"] = "failed"
             ingest()
             continue
         if lines:
@@ -208,8 +202,8 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
                     continue
                 status = "launched"
             elif kind == "died":
-                # Still gone after a held failure: the replacement is the
-                # infrastructure's, so it does not spend the normal retry.
+                # Still gone after a held failure: the death is the
+                # infrastructure's, so the round stops as infrastructure_hold.
                 add(entry, "died", kind, {"target": target, **F.fields(
                     F.INFRASTRUCTURE_HELD if worker.get("infra_held") else failure)})
                 worker["terminal"] = kind
@@ -230,19 +224,22 @@ def scan(ledger, state, grace_ms, get_timeout_s=GET_TIMEOUT_S, observe_panes=Tru
         if status is None:
             status = ((call["json"].get("result") or {}).get("agent") or {}).get("agent_status")
         if status == "working":
-            worker.update(paused=False, settled_since=None, stall_sent=False)
-        elif status in ("idle", "done", "launched") and not worker.get("paused"):
+            worker.update(settled_since=None, stall_sent=False)
+        elif status in ("idle", "done", "launched"):
             if worker.get("settled_since") is None:
                 worker["episode"] += 1
                 worker["settled_since"] = time.time()
             if not worker.get("stall_sent") and (time.time() - worker["settled_since"]) * 1000 >= grace_ms:
-                screen = C.read_screen(entry["pane_id"], API_ERROR_LINES) if status != "launched" and entry.get("pane_id") else None
-                if screen and API_ERROR.search(screen):
-                    # The outage's, not the worker's: the replacement spends no retry.
-                    payload = {"target": target, "cause": "api_error", **F.fields(F.INFRASTRUCTURE_HELD)}
-                    if screens:
+                if status != "launched" and not P.prepared(entry):
+                    # A worker whose turn ended without its report has stopped,
+                    # whatever the cause; its screen keeps the cause for the
+                    # main session. No text on it is matched
+                    # (docs/specs/escalation.md item 7).
+                    payload = {"target": target, "status": status, "grace_ms": grace_ms,
+                               **F.fields(F.WORKER_GONE)}
+                    if screens and entry.get("pane_id"):
                         payload["screen"] = C.save_screen(entry["pane_id"], os.path.join(
-                            screens, f"{state['last_seq'] + 1}-{aid}.txt"), text=screen)
+                            screens, f"{state['last_seq'] + 1}-{aid}.txt"))
                     add(entry, "died", "died", payload)
                     worker["terminal"] = "died"
                     continue

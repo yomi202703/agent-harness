@@ -7,8 +7,8 @@ Finished behaviour, using herdr's existing session restore (`herdr --resume`) af
 1. `python3 harness/infrastructure/monitor.py status --state-dir DIR` also prints `reboots`: the reboot events recorded in `DIR/history.jsonl`, oldest first, each with its `at` time and the old and new boot identifiers.
 2. `skills/herdr-ops/scripts/round.py` finds rounds left unfinished by a reboot, using the monitor's reboot record.
 3. A worker PID or launch command recorded before the reboot is never taken as valid after it, including in the report checks of `skills/herdr-ops/scripts/_reports.py`.
-4. When a herdr-restored agent session can be matched to its round by a trustworthy session identifier, the round's records are made consistent with it. When it cannot, the worker is never bound to the wrong round; the round is reported as needing recovery.
-5. A reboot alone never spends the round's normal retry.
+4. A round that crossed a reboot is not recovered in place: a herdr-restored agent session is not rebound to its round, and the worker is never bound to the wrong round. The round is stopped as `infrastructure_hold` with code `reboot_recovery` and escalated to the main session, whose answer starts the lane's next round in the same round directory (docs/specs/escalation.md item 5).
+5. A round has no retry for a reboot to spend (docs/specs/escalation.md item 5).
 6. Interrupted tool calls and agent work are never resent automatically.
 
 Do not add kept tests.

@@ -9,7 +9,9 @@ disposition is fixed, already resolved, wrong or out of scope
 `closed: R:I wrong: test <path> passed: <reason>`, with a path starting
 `_dev/explore/`; the admitted item also carries that path in `test`.
 Only the shape is checked, not the file or its execution.
-Only the 1500-byte bound and a verdict are required. Checks and diffstat are
+Only the 1500-byte bound and a verdict (ok or changes-needed) are required.
+A finding is a line `finding: path:line sentence` with no severity
+(docs/specs/escalation.md item 4). Checks and diffstat are
 retained when supplied; other prose is ignored and counted. Unlocated findings
 are located at report:1, and invalid closures are listed by line number in
 rejected_closures. This tolerance is the existing report contract.
@@ -59,8 +61,8 @@ def parse_report(body: bytes, prior_ids=(), prior_findings=()) -> dict:
 
     The owner does not read reports, so their shape is not enforced
     (d-ah-20261016-170728): only the 1500-byte bound and a verdict line are
-    required. A line starting `- [blocking]` or `- [minor]` is a finding; one
-    with no <path>:<line> is located at report:1 rather than dropped. Explicit
+    required. A line starting `finding: ` is a finding; one with no
+    <path>:<line> is located at report:1 rather than dropped. Explicit
     closure lines name a prior id, disposition and
     one-line reason. A wrong closure must name a passing test under
     `_dev/explore/`, returned in its `test` field; a `closed:` line that
@@ -71,10 +73,10 @@ def parse_report(body: bytes, prior_ids=(), prior_findings=()) -> dict:
     if len(body) > MAX_BYTES:
         raise Malformed("report exceeds 1500 bytes")
     lines = body.decode("utf-8", errors="replace").replace("\t", " ").splitlines()
-    verdict = next((m for m in (re.fullmatch(r"verdict: (ok|changes-needed|blocking)", l.strip()) for l in lines) if m),
+    verdict = next((m for m in (re.fullmatch(r"verdict: (ok|changes-needed)", l.strip()) for l in lines) if m),
                    None)
     if not verdict:
-        raise Malformed("no line reads `verdict: ok`, `verdict: changes-needed` or `verdict: blocking`")
+        raise Malformed("no line reads `verdict: ok` or `verdict: changes-needed`")
     checks = next((m[1] for m in (re.fullmatch(r"checks: (.+)", l.strip()) for l in lines) if m), "none named")
     diffstat = next((m[1] for m in (re.fullmatch(r"diffstat: (.+)", l.strip()) for l in lines) if m), "")
     prior_ids = set(prior_ids) | {row["id"] for row in prior_findings}
@@ -95,11 +97,11 @@ def parse_report(body: bytes, prior_ids=(), prior_findings=()) -> dict:
             else:
                 rejected.append(number)
             continue
-        head = re.match(r"- \[(blocking|minor)\] ", line)
+        head = re.match(r"finding: ", line)
         if not head:
             ignored += bool(line) and not re.fullmatch(r"(?:verdict|checks|diffstat): .*", line)
             continue
-        if not re.fullmatch(r"- \[(blocking|minor)\] \S+:[1-9][0-9]* \S.*", line):
+        if not re.fullmatch(r"finding: \S+:[1-9][0-9]* \S.*", line):
             line = line[:head.end()] + "report:1 " + (line[head.end():] or "(no sentence)")
         findings.append({"finding": line})
     return {"verdict": verdict[1], "checks": checks, "diffstat": diffstat, "findings": findings,

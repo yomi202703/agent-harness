@@ -53,16 +53,16 @@ def fetched_main(root: Path) -> str:
 
 LANE = re.compile(r"[a-z0-9]+(?:[-.][a-z0-9]+)*\Z")
 RUNTIME = Path("_dev/farm/controller")
-# round.py refuses an infrastructure_hold retry while the outage is still open;
-# the driver retries it on its own after this pause, like a died round.
-INFRASTRUCTURE_PAUSE_S = 60
-# Lane review (docs/specs/lane-review.md): every fifth cycle, a round that ran
-# its outside check and handed the result on to be fixed (exit 10 or 11), the
-# main session that admitted the row is asked to look at the lane's history.
-# Fixed, with no option (Finished 1).
-REVIEW_PERIOD = 5
+# Lane review (docs/specs/lane-review.md, docs/specs/escalation.md items 1, 2):
+# every third cycle, a round that ran its outside check and handed the result
+# on to be fixed (exit 10), the main session that admitted the row is asked to
+# look at the lane's history, and the lane stops until it answers. Fixed, with
+# no option.
+REVIEW_PERIOD = 3
 REVIEW = "lane-review"
-REVIEW_OWNER = "lane-review-owner"
+# The evidence kind of a lane that could not be opened; its row is not opened
+# again while the item is pending (docs/specs/escalation.md item 5).
+LANE_START = "lane-start"
 REVIEWS = "reviews"  # per-lane judgments, under RUNTIME and outside any round directory
 # Only the owner's checkout opens lanes and starts workers. A clone or a
 # temporary copy made to rehearse admit or an Acceptance would otherwise open
@@ -335,7 +335,7 @@ def read_review_record(path: Path, lane: str) -> dict:
     try:
         return json.loads(path.read_text())
     except FileNotFoundError:
-        return dict(lane=lane, judgments=[], owner_questions=[])
+        return dict(lane=lane, judgments=[])
 
 
 class Controller:
@@ -412,7 +412,7 @@ class Controller:
                     break
                 occurrence += 1
             if item is None:
-                decision = decision + self.answer_hint(identity, evidence)
+                decision = decision + self.answer_hint(identity)
                 item = dict(id=identity, type="ESCALATION", recipient="session", status="pending",
                             rows=rows, lane=lane, decision=shared(decision), evidence=shared(evidence),
                             created_at=datetime.now().astimezone().isoformat(),
@@ -446,7 +446,7 @@ class Controller:
                               {k: v for k, v in item.items() if k != "status"})
         return item
 
-    def answer_hint(self, identity, evidence):
+    def answer_hint(self, identity):
         """For a repository other than this agent-harness checkout, the item
         names its main checkout and its answer command in full; an item of
         the farm's own checkout reads as before (docs/specs/farm-any-repo.md item 8)."""
@@ -454,10 +454,7 @@ class Controller:
             return ""
         root = shlex.quote(str(self.root))
         command = f"cd {root} && python3 {shlex.quote(str(TOOLS / 'harness/farm/controller.py'))} answer --id {identity}"
-        review = isinstance(evidence, dict) and evidence.get("kind") == REVIEW
-        return (f"\n\nThis item belongs to the repository at {self.root}. Answer it with "
-                f"`{command} --text W`"
-                + (f", or ask the owner with `{command} --owner-question W`" if review else "") + ".")
+        return f"\n\nThis item belongs to the repository at {self.root}. Answer it with `{command} --text W`."
 
     def lane_name(self, row, used):
         stem = row["id"].rsplit("-", 1)[-1]
@@ -475,8 +472,9 @@ class Controller:
         registry = self.registry()
         used = self.used_lanes() | view.used_lanes()
         start, escalate, unreachable = [], [], []
+        held = self.held_rows()
         for row in V.ready_rows(view.root):
-            if not session_matches(row, unreachable):
+            if row["id"] in held or not session_matches(row, unreachable):
                 continue
             lane = self.lane_name(row, used)
             used.add(lane)
@@ -485,6 +483,14 @@ class Controller:
                     lanes=[dict(lane=l, state=s["state"]) for l, s in files],
                     unmanaged=[r["lane"] for r in registry
                                if not r.get("closed_at") and r["lane"] not in dict(files)])
+
+    def held_rows(self):
+        """Rows whose lane could not be opened, while that ESCALATION is
+        pending: no lane starts for them (docs/specs/escalation.md item 5)."""
+        return {row for item in V.input_records(self.root)
+                if item.get("type") == "ESCALATION" and item.get("status") == "pending"
+                and isinstance(item.get("evidence"), dict) and item["evidence"].get("kind") == LANE_START
+                for row in item.get("rows", [])}
 
     def call(self, args, cwd=None, env=None):
         logging.info("exec %r in %s", args, cwd or self.root)
@@ -541,34 +547,29 @@ class Controller:
                     state["state"] = "closed"
                     self.save(lane, state)
                     self.escalate(row, lane, ["open-refused", opened.returncode],
-                                  "open_lane.py refused the start", dict(exit_code=opened.returncode,
-                                  stdout=opened.stdout, stderr=opened.stderr))
+                                  "open_lane.py refused the start", dict(kind=LANE_START, exit_code=opened.returncode,
+                                  stdout=opened.stdout, stderr=opened.stderr, **({"tree": tree} if tree else {})))
                     return
                 entry = next(r for r in self.registry() if r["lane"] == lane)
             state.update(state="running", base=entry["base_commit"],
-                         round_dir=str(self.root / "_dev/farm/rounds" / lane), offset=0, continued=False)
+                         round_dir=str(self.root / "_dev/farm/rounds" / lane), offset=0)
             self.save(lane, state)
             detach(self.root, "drive", lane)
         except (V.V3Error, OSError, ValueError) as exc:
             state["state"] = "closed"
             self.save(lane, state)
-            self.escalate(row, lane, ["start-refused", str(exc)], str(exc), {"refusal": str(exc)})
+            self.escalate(row, lane, ["start-refused", str(exc)], str(exc),
+                          dict(kind=LANE_START, refusal=str(exc), **({"tree": tree} if tree else {})))
 
     def resume_kind(self, state, item):
         kind = state.get("resume_kind")
-        # Existing exhausted escalations were parked with no resume kind.
-        evidence = item.get("evidence", {})
-        if kind is None and evidence.get("exit_code") == 2 and evidence.get("stop_state") == "exhausted":
-            return "exhausted"
         # A round.py refusal parked with no record carries its terminal stop
         # only inside the refusal envelope.
+        evidence = item.get("evidence", {})
         refusal = evidence.get("refusal") or {}
         if (kind is None and evidence.get("exit_code") == 2
                 and (refusal.get("error") or {}).get("stop_state") == "terminal"):
             return "terminal"
-        # A landing preparation stop saved before it had a kind of its own.
-        if kind is None and refusal.get("code") == "landing-preparation":
-            return "landing"
         return kind
 
     def actionable(self, state):
@@ -620,6 +621,7 @@ class Controller:
         self.retry_leftovers()
         registry = {r["lane"]: r for r in self.registry()}
         unreachable = []
+        held = self.held_rows()
         for lane, state in self.files():
             if state["state"] == "closed":
                 continue
@@ -649,7 +651,7 @@ class Controller:
             self.starting(lane, state)
         while True:
             row = next((r for r in V.ready_rows(self.root)
-                        if r["id"] not in seen and session_matches(r, unreachable)), None)
+                        if r["id"] not in seen and r["id"] not in held and session_matches(r, unreachable)), None)
             if row is None:
                 break
             seen.add(row["id"])
@@ -775,30 +777,38 @@ class Controller:
             evidence["record"] = str(path)
         else:
             evidence["refusal"] = stdout
-        resume_kind = None
         question = record.get("question", {}) if record else {}
         if record and code == 12:
             text = question.get("line", record.get("error", {}).get("message", "needs_decision"))
             condition = ["question", question.get("question_key", ""), text]
             resume_kind = "blocked" if record.get("stop_state") == "blocked" else 12
-        elif record and record.get("error", {}).get("code") == "reboot_recovery":
-            text = record["error"]["message"]
-            condition = ["reboot-recovery", record["round"]]
-            resume_kind = "reboot"
         else:
-            if record and code == 2 and record.get("stop_state") == "exhausted":
-                resume_kind = "exhausted"
-            refusal = stdout.get("error", stdout)
-            text = (record.get("error", {}).get("message") or record.get("stop_state") or "round stopped") if record else refusal.get("message", "round refused without a matching record")
-            condition = ["round-stop", record.get("stop_state"), record.get("error", {}).get("code")] if record else ["refusal", refusal.get("code", refusal)]
-            # Only a recorded terminal round resumes; a startup refusal has
-            # no round to follow and stays parked.
-            if record and code == 2 and record.get("stop_state") == "terminal":
-                resume_kind = "terminal"
-            # A failed landing preparation follows a done round; its answer
-            # prepares the landing again (f-ah-20261107-203132).
-            if not record and refusal.get("code") == "landing-preparation":
-                resume_kind = "landing"
+            # Every stop goes to the main session; its answer starts the next
+            # round in the same directory (docs/specs/escalation.md item 5).
+            if record:
+                error = record.get("error") or {}
+                if "exit_code" not in record:
+                    text = (f"Round {record['round']} of lane {lane} has no outcome: its driver was lost at "
+                            f"stage {record['stage']} before round.py recorded one.")
+                    condition = ["no-outcome", record["round"]]
+                else:
+                    text = (f"Round {record['round']} of lane {lane} stopped at stage {record['stage']} as "
+                            f"{record.get('stop_state')}: {error.get('code')}: {error.get('message')}")
+                    condition = ["round-stop", record["round"], record.get("stop_state"), error.get("code")]
+                if error.get("screen"):
+                    # A worker whose turn ended without its report (item 7).
+                    evidence["screen"] = error["screen"]
+                    text += f"\nThe worker's last screen is saved at {error['screen']}."
+                resume_kind = "terminal" if record.get("stop_state") == "terminal" else "stop"
+            else:
+                refusal = stdout.get("error", stdout)
+                text = refusal.get("message", "round refused without a matching record")
+                condition = ["refusal", refusal.get("code", refusal)]
+                # A failed landing preparation follows a done round
+                # (f-ah-20261107-203132); it stops like a round.
+                resume_kind = "stop" if refusal.get("code") == "landing-preparation" else None
+            text += ("\nThe lane is stopped until this item is answered; the answer starts its next round in "
+                     "the same round directory, and that round's workers are told this stop and the answer.")
         item = self.escalate(state["row"], lane, condition, text, evidence)
         state.update(state="waiting", input=item["id"], resume_kind=resume_kind)
         self.save(lane, state)
@@ -897,7 +907,8 @@ class Controller:
         return self.rejoin(lane, state, f"Landing no longer combines with main: {result.stdout} {result.stderr}")
 
     def round_dirs(self, lane):
-        """Every round directory the lane has used: its first and each continuation."""
+        """Every round directory the lane has used: its first and each
+        continuation an earlier controller made (no new one is made)."""
         rounds = self.root / "_dev/farm/rounds"
         found = [rounds / lane] if (rounds / lane).is_dir() else []
         continued = [p for p in rounds.glob(f"{lane}-c*")
@@ -905,17 +916,20 @@ class Controller:
         return [str(p) for p in found + sorted(continued, key=lambda p: int(p.name.rsplit("-c", 1)[1]))]
 
     def cycles(self, lane):
-        """Rounds over every round directory that ended handing their outside check on (exit 10, 11)."""
+        """Rounds over every round directory that ended handing their outside
+        check on (exit 10; exit 11 in a record stored before
+        docs/specs/escalation.md item 4)."""
         return sum(1 for directory in self.round_dirs(lane)
                    for record in self.history(dict(round_dir=directory))
                    if record.get("exit_code") in (10, 11))
 
     def review_due(self, lane, state):
-        """Ask the row's main session for a lane review on every fifth cycle (Finished 1, 2)."""
+        """Ask the row's main session for a lane review on every third cycle
+        (docs/specs/escalation.md items 1, 2)."""
         cycle = self.cycles(lane)
         if not cycle or cycle % REVIEW_PERIOD:
             return None
-        # One item per fifth cycle, whatever became of it: a recovered driver
+        # One item per third cycle, whatever became of it: a recovered driver
         # that sees the same count again does not ask a second time.
         for item in V.input_records(self.root):
             evidence = item.get("evidence") or {}
@@ -929,25 +943,24 @@ class Controller:
                     "whether the same point is being raised again; if so, which choice is right; whether the "
                     "point, or the implementation itself, is needed at all. Record your judgment with "
                     "`controller.py answer --id ID --text W`; it reaches every later worker of the lane. "
-                    "If you cannot decide, escalate to the owner with "
-                    "`controller.py answer --id ID --owner-question W`, which stops the lane before its next "
-                    "round. The lane goes on meanwhile.")
+                    "If you want the owner's view, ask the owner yourself before you answer. "
+                    "The lane is stopped until this item is answered.")
         return self.escalate(state["row"], lane, [REVIEW, cycle], decision,
                              dict(kind=REVIEW, cycle=cycle, round_dirs=directories))
 
-    def owner_stop(self, lane):
-        """A pending owner escalation made from this lane's review, if any (Finished 5)."""
-        return next((i for i in V.input_records(self.root)
-                     if i.get("type") == "ESCALATION" and i.get("status") == "pending"
-                     and i.get("lane") == lane and (i.get("evidence") or {}).get("kind") == REVIEW_OWNER), None)
-
     def record_judgment(self, lane, entry, key="judgments"):
-        """Append to the lane's per-lane record; a later judgment never replaces an earlier one."""
+        """Append to the lane's per-lane record; a later entry never replaces an earlier one."""
         path = review_record_path(self.root, lane)
         with lock(path.with_suffix(".lock"), blocking=True):
             record = read_review_record(path, lane)
             record.setdefault(key, []).append(entry)
             V.atomic_write(path, json.dumps(record, ensure_ascii=False, indent=2) + "\n")
+
+    def brief_answer(self, lane, item, account, words):
+        """Keep an answer for the brief of the first round the lane starts after
+        it; round.py `task_text` adds it there (docs/specs/escalation.md item 6)."""
+        self.record_judgment(lane, dict(item=item["id"], account=account, answer=words,
+                                        recorded_at=datetime.now().astimezone().isoformat()), "answers")
 
     def drive_loop(self, lane, state):
         entry = next(r for r in self.registry() if r["lane"] == lane)
@@ -963,54 +976,51 @@ class Controller:
                 return
             if kind == 12:
                 record = self.history(state)[-1]
-                stale = self.asked_before_reboot(record)
-                if stale:
-                    # Keep the answer for the recovered worker; recovery itself never delivers it.
-                    state["held_answer"] = dict(input=item["id"], question_key=record["question"]["question_key"])
-                result = None if stale else self.deliver(state, record, item)
-                if result and result.returncode and not recorded_answer(result.stdout):
-                    # The answered item is retained, so ask again on a new
-                    # item that resumes the same question when answered.
-                    refused = self.escalate(
-                        state["row"], lane, ["answer-refused", record["question"]["question_key"], item["answer"]],
-                        f"deliver.py refused the answer to: {item['decision']}",
-                        dict(exit_code=result.returncode, answered=item["id"], stdout=result.stdout,
-                             stderr=result.stderr))
-                    state.update(input=refused["id"], resume_kind=12)
-                    self.save(lane, state)
-                    return
-                flags = ["--retry"] if stale else ["--resume"]
-            elif kind == "reboot":
-                flags = ["--retry"]  # identity recheck only; never deliver the acknowledgement
+                if self.asked_before_reboot(record):
+                    # The asking worker predates a reboot: its conversation is
+                    # not carried over. The next round in this directory starts,
+                    # and its workers are told the crossing and the answer (item 5).
+                    self.brief_answer(lane, item, f"Round {record['round']} crossed a reboot at stage "
+                                      f"{record['stage']} while its worker's question was open: "
+                                      f"{item['decision']}", self.words(item))
+                    state["advance"] = True
+                    flags = []
+                else:
+                    result = self.deliver(state, record, item)
+                    if result.returncode and not recorded_answer(result.stdout):
+                        # The answered item is retained, so ask again on a new
+                        # item that resumes the same question when answered.
+                        refused = self.escalate(
+                            state["row"], lane, ["answer-refused", record["question"]["question_key"], item["answer"]],
+                            f"deliver.py refused the answer to: {item['decision']}",
+                            dict(exit_code=result.returncode, answered=item["id"], stdout=result.stdout,
+                                 stderr=result.stderr))
+                        state.update(input=refused["id"], resume_kind=12)
+                        self.save(lane, state)
+                        return
+                    flags = ["--resume"]
             elif kind == "blocked":
                 # An acknowledgement only rechecks state. It never sends an
                 # answer into an agent's permission prompt or resends its brief.
                 flags = ["--resume"]
-            elif kind == "exhausted":
-                self.continue_lane(lane, state, self.history(state)[-1]["round"])
-                flags = []
-            elif kind == REVIEW_OWNER:
-                # The owner answered the review's question: the round it held
-                # back starts as it would have started, a terminal advance too.
-                flags = state.get("flags", [])
-                state["resume_kind"] = state.pop("held_resume_kind", None)
-            elif kind == "terminal":
-                # A stopped terminal round is followed by a plain next round.
-                # A LANDING its cleanup stop left pending holds the row out of
-                # open, where round.py refuses that round; the next round
-                # judges and requests landing again.
-                self.withdraw_landing(state, f"Terminal stop answered in {item['id']}; the next round judges again.")
-                flags = []
             else:
-                # Any other answered stop resumes with a plain pass.
+                # Any other answered item, whatever the stop's kind, is
+                # followed by a plain next round in the same directory; its
+                # answer reached that round's brief (items 5, 6).
+                if kind == "terminal":
+                    # A LANDING its cleanup stop left pending holds the row out
+                    # of open, where round.py refuses that round; the next round
+                    # judges and requests landing again.
+                    self.withdraw_landing(state, f"Terminal stop answered in {item['id']}; the next round judges again.")
+                state["advance"] = True
                 flags = []
             state.update(state="running", flags=flags)
             self.save(lane, state)
         if state["state"] != "running":
             return
         # Persisted through the invocation intent so a restarted driver also
-        # advances instead of escalating the answered terminal outcome again.
-        advance_terminal = state.get("resume_kind") == "terminal"
+        # starts the next round instead of escalating the answered stop again.
+        advance = state.get("advance", False)
         while True:
             # An orphan round.py from a lost driver may still own the round;
             # wait for its outcome instead of exiting on round_busy.
@@ -1019,45 +1029,30 @@ class Controller:
             history = self.history(state)
             last = history[-1] if history else None
             inflight = state.get("inflight")
-            if last and "exit_code" not in last:
-                # A lost resume invocation is a lost controller,
-                # too. round.py normalizes it before applying its retry budget.
-                flags = ["--retry"]
             recovered = (inflight and last and last["round"] == inflight["number"]
                          and isinstance(last.get("exit_code"), int)
                          and hashlib.sha256(json.dumps(last, sort_keys=True).encode()).hexdigest() != inflight["before"])
-            # Recover a driver that disappeared after round.py persisted its outcome.
-            if not recovered and not advance_terminal and not flags and last and last.get("stage") != "complete":
-                if (last.get("stop_state") == "died" and last.get("retry_count", 0) == 0
-                        or last.get("stop_state") == "infrastructure_hold"):
-                    flags = ["--retry"]
-                elif "exit_code" not in last:
-                    # round.py normalizes a lost controller before honoring retry.
-                    flags = ["--retry"]
-                elif last.get("exit_code") in (2, 12):
-                    if last.get("stop_state") == "exhausted" and not state["continued"]:
-                        self.continue_lane(lane, state, last["round"])
-                        continue
-                    self.waiting(lane, state, last["exit_code"], last,
-                                 Path(state["round_dir"]) / f"round-{last['round']}.json", {})
-                    return
-            if not recovered and not advance_terminal and not flags and last and last.get("exit_code") == 0:
+            if advance and not recovered and inflight and last and last["round"] == inflight["number"]:
+                # round.py allocated the round the answer started, and its
+                # driver was lost: the answer is spent, and the record without
+                # an outcome goes to the main session like any other stop.
+                advance = False
+                state.pop("advance", None)
+            # Recover a driver that disappeared after round.py persisted its
+            # outcome. Otherwise a stopped round, or a record without an outcome
+            # left by a lost driver, goes to the main session: nothing is run
+            # again on the controller's own (docs/specs/escalation.md item 5).
+            if not recovered and not advance and not flags and last and last.get("stage") != "complete":
+                self.waiting(lane, state, last.get("exit_code"), last,
+                             Path(state["round_dir"]) / f"round-{last['round']}.json", {})
+                return
+            if not recovered and not advance and not flags and last and last.get("exit_code") == 0:
                 flags = self.landing(lane, state, last, entry)
                 if flags:
                     continue
                 return
-            recovery = "--retry" in flags or "--resume" in flags
-            if not recovered and not recovery:
-                # Before each new round: an owner question from a lane review
-                # holds the lane until answered; a round in flight, including
-                # one resumed or retried, is never stopped.
-                held = self.owner_stop(lane)
-                if held is not None:
-                    state.update(state="waiting", input=held["id"], held_resume_kind=state.get("resume_kind"),
-                                 resume_kind=REVIEW_OWNER, flags=flags)
-                    self.save(lane, state)
-                    return
-            number = inflight["number"] if recovered else ((last["round"] if recovery else last["round"] + 1) if last else 1)
+            resume = "--resume" in flags
+            number = inflight["number"] if recovered else ((last["round"] if resume else last["round"] + 1) if last else 1)
             # Save the invocation before launching: restart must not accidentally allocate another round.
             if recovered:
                 result = subprocess.CompletedProcess([], last["exit_code"], "", "")
@@ -1092,7 +1087,7 @@ class Controller:
                     record = None
                 elif (not recovered and state.get("inflight", {}).get("before")
                       == hashlib.sha256(json.dumps(record, sort_keys=True).encode()).hexdigest()):
-                    # A startup refusal on a retry can have the old exit code.
+                    # A startup refusal on a resume can have the old exit code.
                     # The unchanged old record is not this invocation's outcome.
                     record = None
             except (OSError, ValueError):
@@ -1100,7 +1095,8 @@ class Controller:
             flags = []
             state["flags"] = []
             state.pop("resume_kind", None)
-            advance_terminal = False
+            state.pop("advance", None)
+            advance = False
             state.pop("inflight", None)
             if record is None:
                 self.waiting(lane, state, result.returncode, None, path, stdout)
@@ -1112,33 +1108,15 @@ class Controller:
                     self.save(lane, state)
                 return
             code = result.returncode
-            held = state.pop("held_answer", None)
-            if (held and code == 12 and record.get("question", {}).get("question_key") == held["question_key"]
-                    and not self.asked_before_reboot(record)):
-                # The asking worker was recovered: its answer takes the normal delivery path.
-                state.update(state="waiting", input=held["input"], resume_kind=12)
+            if code == 10:
                 self.save(lane, state)
-                return self.drive_loop(lane, state)
-            if held and record.get("error", {}).get("code") == "reboot_recovery":
-                state["held_answer"] = held  # recovery is still pending
-            if code in (10, 11):
-                self.save(lane, state)
-                # The lane is not paused for the review (Finished 2).
-                self.review_due(lane, state)
-                continue
-            if code == 2 and (record.get("stop_state") == "died" and record.get("retry_count", 0) == 0
-                              or record.get("stop_state") == "infrastructure_hold"):
-                if record.get("error", {}).get("code") == "reboot_recovery":
-                    self.waiting(lane, state, code, record, path, stdout)
+                # The lane stops on its review until the main session answers
+                # it (docs/specs/escalation.md item 2).
+                review = self.review_due(lane, state)
+                if review is not None and review.get("status") == "pending":
+                    state.update(state="waiting", input=review["id"], resume_kind=REVIEW)
+                    self.save(lane, state)
                     return
-                if record["stop_state"] == "infrastructure_hold":
-                    time.sleep(INFRASTRUCTURE_PAUSE_S)
-                flags = ["--retry"]
-                state["flags"] = flags
-                self.save(lane, state)
-                continue
-            if code == 2 and record.get("stop_state") == "exhausted" and not state["continued"]:
-                self.continue_lane(lane, state, number)
                 continue
             if code == 0:
                 flags = self.landing(lane, state, record, entry)
@@ -1147,27 +1125,6 @@ class Controller:
                 return
             self.waiting(lane, state, code, record, path, stdout)
             return
-
-    def continue_lane(self, lane, state, spent):
-        ledger = Path(state["round_dir"]) / f"round-{spent}" / "ledger.json"
-        try:
-            # The exhausted round is over; its screens are kept under screens/.
-            self.call([sys.executable, TOOLS / "harness/workers/scripts/cleanup.py",
-                       "--created-file", ledger, "--discard-unfinished"])
-        except OSError as exc:
-            logging.warning("lane %s exhausted round %s cleanup unavailable: %s", lane, spent, exc)
-        current = re.fullmatch(re.escape(lane) + r"-c(\d+)", Path(state["round_dir"]).name)
-        number = int(current[1]) + 1 if current else 1
-        directory = self.root / "_dev/farm/rounds" / f"{lane}-c{number}"
-        while directory.exists():
-            number += 1
-            directory = directory.with_name(f"{lane}-c{number}")
-        state.update(state="running", continued=True, round_dir=str(directory),
-                     offset=state["offset"] + spent, flags=[])
-        state.pop("inflight", None)
-        state.pop("input", None)
-        state.pop("resume_kind", None)
-        self.save(lane, state)
 
     def drive(self, lane):
         with lock(self.directory / f"{lane}.lock") as free:
@@ -1180,8 +1137,7 @@ class Controller:
                 logging.exception("driver stopped")
                 # Park first: if this escalation cannot be committed either, a
                 # running lane would be respawned by the closing run without end.
-                # Dropping the input keeps an answered exhausted item from
-                # resuming it again through the legacy fallback.
+                # Dropping the input keeps an answered item from resuming it again.
                 state.update(state="waiting", resume_kind=None)
                 state.pop("input", None)
                 self.save(lane, state)
@@ -1191,24 +1147,25 @@ class Controller:
 
     def answer_item(self, identity):
         item = next((i for i in V.input_records(self.root) if i.get("id") == identity), None)
-        if not item or item.get("type") not in ("ESCALATION", "LANDING"):
-            raise ValueError("answer requires an ESCALATION or LANDING item")
+        if not item or item.get("type") not in ("ESCALATION", "LANDING", "LANDED"):
+            raise ValueError("answer requires an ESCALATION, LANDING or LANDED item")
         if item.get("status") != "pending":
             # Each item is answered once (docs/specs/supervisor-owns.md item 3).
             raise ValueError(f"{item['type'].lower()} {identity} is already {item.get('status')}")
-        if item["type"] == "ESCALATION":
+        if item["type"] in ("ESCALATION", "LANDED"):
             # Any session the Supervisor identifies answers any escalation,
-            # an investigation's tab included (item 3).
+            # an investigation's tab included (item 3); a LANDED item is
+            # addressed as an ESCALATION is (docs/specs/escalation.md item 8).
             if item.get("session"):
                 try:
                     caller_identity()
                 except (OSError, ValueError) as exc:
-                    raise ValueError(f"escalation {identity}: the Supervisor identifies no session for this caller: {exc}")
+                    raise ValueError(f"{item['type'].lower()} {identity}: the Supervisor identifies no session for this caller: {exc}")
         elif not session_matches(item):
             raise ValueError(f"landing {identity} belongs to another session ({item['session']})")
         return item
 
-    def answer(self, identity, words, owner_question=None):
+    def answer(self, identity, words):
         item = self.answer_item(identity)
         if may_start(self.root):
             try:
@@ -1220,11 +1177,8 @@ class Controller:
                 rpc(dict(op="controller_self", repository=str(self.root), command="answer"))
             except (OSError, ValueError) as exc:
                 logging.warning("controller answer runs unregistered: %s", exc)
-        kind = (item.get("evidence") or {}).get("kind") if isinstance(item.get("evidence"), dict) else None
-        if owner_question is not None and kind != REVIEW:
-            raise ValueError("--owner-question answers only a lane review item")
-        if owner_question is not None:
-            words = owner_question
+        evidence = item.get("evidence") if isinstance(item.get("evidence"), dict) else {}
+        kind = evidence.get("kind")
         lane = item.get("lane")
         path = self.directory / f"{lane}.json" if lane else None
         state = json.loads(path.read_text()) if path and path.exists() else None
@@ -1232,7 +1186,6 @@ class Controller:
         # a re-asked answer that resumes one. A later escalation on the same
         # lane can still see the old question record.
         current = bool(state) and state["state"] == "waiting" and state.get("input") == identity
-        evidence = item.get("evidence", {})
         question = (evidence.get("exit_code") == 12
                     or current and state.get("resume_kind") == 12)
         question_wait = False
@@ -1245,8 +1198,13 @@ class Controller:
         # whether or not it asked the owner first (docs/specs/discard-words.md item 9).
         V.atomic_write(self.directory / "answers" / f"{identity}.txt", words)
         V.resolve_input(self.root, identity, shared(words))
-        if kind in (REVIEW, REVIEW_OWNER) and lane:
-            self.review_answered(item, words, owner_question is not None)
+        if kind == REVIEW and lane:
+            self.review_answered(item, words)
+        elif current and not question and state.get("resume_kind") != "blocked":
+            # A worker's question is delivered to it and a blocked worker is
+            # rechecked; any other answer of the lane's item reaches the brief
+            # of the round the lane starts next (docs/specs/escalation.md item 6).
+            self.brief_answer(lane, item, item.get("decision", ""), words)
         if question_wait and state.get("resume_kind") is None:
             # Recover lanes parked by the older error-envelope path, too.
             state["resume_kind"] = 12
@@ -1257,28 +1215,22 @@ class Controller:
             # Terminal round stops saved before this route had a null kind.
             state["resume_kind"] = "terminal"
             self.save(lane, state)
-        detach(self.root)
+        if kind == LANE_START and evidence.get("tree") and item.get("rows"):
+            # An adopted row opens again from the investigation's worktree it
+            # was opened from (docs/specs/escalation.md item 5).
+            detach(self.root, "run", "--adopted-row", item["rows"][0],
+                   "--adopted-worktree", str(Path(evidence["tree"]).expanduser()))
+        else:
+            detach(self.root)
 
-    def review_answered(self, item, words, ask_owner):
-        """Keep a review answer in the lane's record, or hold the lane for the owner (Finished 4, 5)."""
+    def review_answered(self, item, words):
+        """Keep a review answer in the lane's record (docs/specs/lane-review.md Finished 4)."""
         lane, evidence = item["lane"], item["evidence"]
-        when = datetime.now().astimezone().isoformat()
-        cycle = evidence.get("cycle")
-        if ask_owner:
-            if any(e.get("item") == item["id"] for e in read_review_record(
-                    review_record_path(self.root, lane), lane).get("owner_questions", [])):
-                return
-            question = self.escalate(item["rows"][0] if item.get("rows") else "", lane,
-                                     [REVIEW_OWNER, cycle, item["id"]], words,
-                                     dict(kind=REVIEW_OWNER, cycle=cycle, review=item["id"],
-                                          round_dirs=evidence.get("round_dirs", [])))
-            self.record_judgment(lane, dict(item=item["id"], cycle=cycle, question=words,
-                                            owner_item=question["id"], recorded_at=when), "owner_questions")
-            return
         if any(e.get("item") == item["id"] for e in read_review_record(
                 review_record_path(self.root, lane), lane).get("judgments", [])):
             return
-        self.record_judgment(lane, dict(item=item["id"], cycle=cycle, judgment=words, recorded_at=when))
+        self.record_judgment(lane, dict(item=item["id"], cycle=evidence.get("cycle"), judgment=words,
+                                        recorded_at=datetime.now().astimezone().isoformat()))
 
     def wait(self):
         # Each wait is a backup attempt in the same delivery ledger as hooks.
@@ -1322,9 +1274,7 @@ def main(argv=None):
     sub.add_parser("drive").add_argument("lane")
     answer = sub.add_parser("answer")
     answer.add_argument("--id", required=True)
-    words = answer.add_mutually_exclusive_group(required=True)
-    words.add_argument("--text", help="the answer, delivered to the worker as written")
-    words.add_argument("--owner-question", help="a lane review's question for the owner; holds the lane until answered")
+    answer.add_argument("--text", required=True, help="the answer, delivered to the worker as written")
     args = parser.parse_args(argv)
     if args.command == "drive" and not LANE.fullmatch(args.lane):
         parser.error("invalid lane name")
@@ -1348,10 +1298,7 @@ def main(argv=None):
                             level=logging.INFO,
                             format="%(asctime)s %(levelname)s %(message)s")
         if args.command == "answer":
-            if args.owner_question is not None:
-                controller.answer(args.id, None, owner_question=args.owner_question)
-            else:
-                controller.answer(args.id, args.text)
+            controller.answer(args.id, args.text)
         elif args.command == "drive":
             controller.drive(args.lane)
         elif args.command == "run":

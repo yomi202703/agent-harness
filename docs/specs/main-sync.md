@@ -66,8 +66,9 @@ Finished, in a repository whose `.agent-harness.json` is read by
   as a later change; this work leaves where those records are written as it is.
 - Moving the reads in item 5 to GitHub's main before those records move.
 - A retry rule for a failed fetch. Neither waiting for the next pass nor a
-  timed retry such as the 60-second `INFRASTRUCTURE_PAUSE_S` pause used for an
-  `infrastructure_hold` round is required.
+  timed retry is required. (The 60-second `INFRASTRUCTURE_PAUSE_S` pause once
+  used for an `infrastructure_hold` round is removed: such a round is
+  escalated to the main session, docs/specs/escalation.md item 5.)
 
 ## Owned paths
 

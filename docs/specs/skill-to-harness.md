@@ -102,7 +102,8 @@ The owner, 2026-11-12, on the refusals of server-wide herdr commands and
   command with `--help`, or to close nothing it did not create (owner,
   2026-11-12, choosing to remove them with the hook). The brief keeps what
   the scripts themselves read: how the report is written and published, and
-  the `needs-decision:`, `blocked:` and `paused:` lines in the status file.
+  the `needs-decision:` and `blocked:` lines in the status file (the
+  `paused:` line is removed, docs/specs/escalation.md item 7).
 - Delegation to herdr workers is carried by the harness's own tools, which
   already call the herdr scripts: the farm controller
   (`harness/farm/controller.py`, `harness/farm/close_lane.py`) and

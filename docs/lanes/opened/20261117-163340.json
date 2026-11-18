@@ -1,0 +1,11 @@
+{
+  "lane": "174745-1",
+  "worktree": "~/harness/investigate-escalation",
+  "contract": "contracts/174745-1.toml",
+  "contract_sha256": "876c6330988a99109824ed000de169c9246ac3d772ec38cedc0cf07f6d49573a",
+  "base_commit": "6287f2580ae7b633fd56fbd3a85c4a92fa3887d1",
+  "opened_at": "2026-11-17T07:33:40Z",
+  "row_id": "t-ah-20261116-174745",
+  "spec": "docs/specs/escalation.md",
+  "admitted": "57af3560c9b06a203d38d65c29eeadcb45fc46e2"
+}

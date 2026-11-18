@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261117-163327",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261116-174745"
+  ],
+  "reason": "",
+  "summary": "A GitHub webhook that tells this machine when the owner merges a lane's PR, so that a controller pass runs then and item 8's `LANDED` item reaches the main session right after the merge; it needs a relay to the Mac and its own safeguards (owner, 2026-11-17: 「webhook必要でしたわ」, 「b」).",
+  "summary_date": "2026-11-17"
+}

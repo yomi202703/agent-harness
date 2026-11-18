@@ -450,14 +450,6 @@ def test_outside_material_names_bulk_added_records_without_their_text(tmp_path):
         assert len(summary['changed']) == O.BULK_ADDED_FILES + 2
 
 
-def test_only_minor_reviewer_and_outside_findings_let_a_round_be_done():
-    assert ROUND.minor({"source": "outside", "finding": "- [minor] a.py:1 wording"})
-    assert ROUND.minor({"source": "reviewer", "finding": "- [minor] a.py:1 wording"})
-    assert not ROUND.minor({"source": "outside", "finding": "- [blocking] a.py:1 broken"})
-    assert not ROUND.minor({"source": "acceptance", "finding": "- [minor] tests/t.py failed"})
-    assert not ROUND.minor({"source": "worktree", "finding": "the worktree is not clean"})
-
-
 def test_deliver_confirms_a_done_agent_whose_state_moved_after_the_prompt(monkeypatch):
     """t-ah-20261110-160809: a fast turn went done -> done; herdr's state_change_seq moving proves the input was taken."""
     entry = dict(name='w', pane_id='w-pane', tab_id='w-tab', kind='claude')

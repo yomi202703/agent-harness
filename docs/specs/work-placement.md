@@ -138,8 +138,9 @@
   `docs/lanes/closed/`; each human-input item is a file under
   `docs/human-input/items/`. `contracts/lanes.jsonl`, `docs/TODO.jsonl`
   and `docs/human-input.jsonl` are old shared files no tool reads but
-  `records.py migrate`. `_dev/farm/rounds/` holds a lane's round directory `<lane>` and, when a round is exhausted, its
-  continuations `<lane>-c1`, `<lane>-c2` and so on. While a lane is driven,
+  `records.py migrate`. `_dev/farm/rounds/` holds a lane's round directory `<lane>`, and, for a lane
+  continued before docs/specs/escalation.md removed `exhausted`, its
+  continuations `<lane>-c1`, `<lane>-c2` and so on; no lane makes one any more. While a lane is driven,
   `harness/farm/controller.py` holds `_dev/farm/controller/<lane>.lock`,
   runs `skills/herdr-ops/scripts/round.py` into those directories and
   rewrites `<lane>.json` after every round outcome. `skills/herdr-ops/scripts/spawn.py` records
@@ -265,7 +266,7 @@
      lane's worktree, its lane branch and the worktree's Claude Code project
      directory;
    - each directory under `_dev/farm/rounds/` made for one of those lanes,
-     `<lane>` and every continuation `<lane>-cN`,
+     `<lane>` and every continuation `<lane>-cN` an older lane made,
      including every `opus-work/` snapshot `skills/herdr-ops/scripts/outside_check.py`
      cuts inside it;
    - the controller state `_dev/farm/controller/<lane>.json`, the lane's

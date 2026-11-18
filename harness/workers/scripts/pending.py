@@ -30,8 +30,7 @@ def worker_row(entry, state, cleaned=False):
     row = {"name": entry.get("name"), "kind": entry.get("kind"), "tab_id": entry.get("tab_id"),
            "started": entry.get("started"), "tab_alive": None, "report": report,
            "attempt_id": R.attempt(entry), "terminal": worker.get("terminal"),
-           "active": not cleaned and not worker.get("terminal") and not sealed(entry),
-           "paused": worker.get("paused", False)}
+           "active": not cleaned and not worker.get("terminal") and not sealed(entry)}
     if report:
         row["report_exists"] = os.path.isfile(report)
         lines = C.read_status(report)

@@ -1,0 +1,37 @@
+{
+  "id": "t-ah-20261116-174745",
+  "spec": "docs/specs/escalation.md",
+  "status": "open",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-11-10: エスカレーションだけ残るのは失敗だな.\n\n2026-11-11: てか,その報告起動したmainにこないのはちょっとおかしいな。\n\n2026-11-12: 報告来ないんかい！\n\n2026-11-14: エスカレーションの時とかに、mainは認識しているけど私に報告してこない、とかは課題だね。ideaに記録しておこうか\n\n2026-11-15: 加えてだが、mainにmergeされたことやエスカレーションがあることなどが画面上で反映されないというか、mainがみていない気がするのはまだ仕様か？\n\n2026-11-13: webhookがそろそろ必要そうだな。todoに残しておいてください.\n\n2026-11-14: controller の直し：Supervisor が時間切れについてだが、そもそも時間切れって必要なの？もちろんある程度のは必要だろうが\n\n2026-11-14: これはまあでもstall mergeあとに測定しないとわからないなideaに残しておこうか\n\n2026-11-15: 自動再開の方が圧倒的に良さそうだけど. 原因＋再開を自動的にsupervisorが処理する方が.\n\n2026-11-15: A lane review stops the lane before its next round until the main session answers it, instead of letting the lane go on meanwhile (owner, 2026-11-15: 「aだね」, choosing to change docs/specs/lane-review.md's 「4続ける」). And a finding's severity (e.g. [minor]) does not decide whether a lane passes it on or stops on it (owner, 2026-11-15: 「加えて, 指摘の重さで判定しないようにしようか。」). Seen: lanes 023659-1 and 022025-1 repeated one [minor] finding to rounds 13 and 17 while their five-cycle reviews went unread.\n\n2026-11-15: The lane review is needed, and may come sooner than every five cycles (owner, 2026-11-15: 「5回ごとにmainにエスカレーション、は必須かもしれないねぇ..　むしろもっと少なくしてもいいかもしれん。」). Background measured that day: a worker's context grows a few k per call and is re-read on every call, so a lane that converges slowly costs roughly the square of its calls times its rounds.",
+  "summary_date": "2026-11-10",
+  "merged_from": [
+    "t-ah-20261115-180634"
+  ],
+  "failures": [
+    "f-ah-20261105-124447",
+    "f-ah-20261107-203132",
+    "f-ah-20261110-125532",
+    "f-ah-20261115-002006",
+    "f-ah-20261115-010205",
+    "f-ah-20261115-131845",
+    "f-ah-20261115-132959",
+    "f-ah-20261115-172006",
+    "f-ah-20261115-171659",
+    "f-ah-20261103-225058",
+    "f-ah-20261110-165112",
+    "f-ah-20261109-014544",
+    "f-ah-20261114-031446",
+    "f-ah-20261104-170546",
+    "f-ah-20261105-114517",
+    "f-ah-20261107-030343",
+    "f-ah-20261107-031411",
+    "f-ah-20261114-001843",
+    "f-ah-20261114-012229",
+    "f-ah-20261110-171547"
+  ],
+  "session": "b7996f85-a5ee-425f-a6fd-dd7d0aceda75",
+  "runtime": "claude"
+}

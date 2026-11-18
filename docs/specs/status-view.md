@@ -115,9 +115,10 @@ stale counts per reason.
      - each investigation whose `status.json` is `running`;
      - main's herdr-ops workers; workers started by another session show
        only their name and state (「他の session の worker は名前と状態だけ」).
-   - **Stopped (止まっているもの):** lanes and rounds stopped as `exhausted`
-     (「使い切り」) and rows or lanes that are `blocked`, each with when it
-     stopped, and the `sleep` and `network` intervals `monitor.py` recorded
+   - **Stopped (止まっているもの):** lanes waiting on the escalation of a
+     stopped round (`died`, `infrastructure_hold`, `terminal`, a round
+     without an outcome, a landing failure; docs/specs/escalation.md item 5)
+     and rows or lanes that are `blocked`, each with when it stopped, and the `sleep` and `network` intervals `monitor.py` recorded
      in that time (「その時間に monitor が記録したスリープや回線断」), read
      from the monitor's history without probing.
 3. **Stale marks, never closing.** No request is closed, withdrawn or
