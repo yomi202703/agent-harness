@@ -1,0 +1,5 @@
+{
+  "input": "ca1df90017f41c51f100",
+  "answer": "Round 7 stopped with a usage error that is not the lane's: the controller drive that ran it had started at 14:49 JST with the code before PR #326, which removed outside_check.py's --timeout-ms, and it passed that argument to the new script. That drive has exited; run the round again. In the next round, also merge the configured remote's main (03045ce97 or later) into the lane: it carries the human-input item record (PR #333) whose absence made scripts/check_records.py fail the acceptance in rounds 1-6.",
+  "closed_at": "2026-11-18T17:58:33.957242+09:00"
+}

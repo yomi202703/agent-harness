@@ -1,0 +1,5 @@
+{
+  "input": "1e6cbd2c2d282bfb06e6",
+  "answer": "Lane review, cycle 5. The one point repeated in every round is the spec-acceptance failure of scripts/check_records.py on docs/human-input/answers/20261112-171323.json. It is outside this row: main lacks the item record 5bbd3c2ec11e4dd49744 that answer names, because the item was written only in the main checkout. The main session has opened PR #333 to add that record to main. Do not change anything under docs/human-input/ and do not work around this check; once #333 is on main, merging main into the lane clears it. The outside-check points of rounds 1-5 (the setup branch base, the Authority line wording, the controller.py REPOSITORIES comment) were a different point each round, not a loop; keep fixing the row's own findings only.",
+  "closed_at": "2026-11-18T17:47:18.746286+09:00"
+}

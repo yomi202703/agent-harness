@@ -1,0 +1,19 @@
+{
+  "id": "ca1df90017f41c51f100",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261117-171131"
+  ],
+  "lane": "171131-1",
+  "decision": "unrecognized arguments: --timeout-ms 1800000",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": "terminal",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/171131-1/round-7.json"
+  },
+  "created_at": "2026-11-18T17:53:54.150270+09:00",
+  "origin_writer": true,
+  "session": "b7996f85-a5ee-425f-a6fd-dd7d0aceda75",
+  "runtime": "claude"
+}
