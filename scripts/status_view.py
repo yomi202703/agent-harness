@@ -158,8 +158,8 @@ def commit_times(reader, identities, directory="docs/human-input/items", *, stat
 def round_records(reader, directory):
     """(number, path, record) for each round-N.json in a round directory."""
     found = []
-    # The controller saves a round_dir before round.py creates it (start,
-    # continue_lane), so a missing one holds no round yet (Finished 2).
+    # The controller saves a round_dir before round.py creates it (start),
+    # so a missing one holds no round yet (Finished 2).
     if not directory.exists():
         return found
     for path in reader.glob(directory, 'round-*.json'):
@@ -406,19 +406,13 @@ def collect(root, *, now=None):
             status = state.get('resume_kind')
         if state.get('state') == 'closed':
             continue  # a closed lane and its rounds are no longer stopped
-        if status in ('blocked', 'exhausted'):
+        # A lane waiting on the ESCALATION of a stopped round (resume kind
+        # `stop` or `terminal`, docs/specs/escalation.md item 5) or on a
+        # blocked worker is stopped; a moving lane is not.
+        if status in ('blocked', 'stop', 'terminal'):
             stopped('lane', status, state.get('stopped_at') or moved or reader.mtime(
-                root / f'_dev/farm/controller/{name}.json'), lane=name, row=state.get('row'))
-        # Finished 2 lists rounds stopped as exhausted; a moving lane is not
-        # stopped, and a lane that went on in LANE-cN (continue_lane) left its
-        # earlier directories' rounds behind, so only the current round_dir
-        # counts. A blocked stop shows through the lane's own state.
-        if state.get('state') in ('starting', 'running', 'landing'):
-            continue
-        for number, path, record in history:
-            if record.get('stop_state') == 'exhausted':
-                stopped('round', record['stop_state'], record.get('stopped_at') or reader.mtime(path),
-                        lane=name, row=state.get('row'), round=number, record=str(path))
+                root / f'_dev/farm/controller/{name}.json'), lane=name, row=state.get('row'),
+                input=state.get('input'))
     blocked_times = commit_times(reader, {r['id'] for r in rows.values() if r.get('status') == 'blocked'},
                                  'docs/rows', status='blocked')
     for row in rows.values():
@@ -532,7 +526,7 @@ def collect(root, *, now=None):
             error = worker.get('error')
             error = {'WORKER_BLOCKED': 'blocked', 'NEEDS_DECISION': 'needs-decision'}.get(
                 error, str(error).lower().replace('_', '-')) if error else None
-            state = (worker.get('terminal') or ('paused' if worker.get('paused') else None)
+            state = (worker.get('terminal')
                      or error or worker.get('pane_status') or worker.get('state')
                      or entry.get('spawn_state') or 'unknown')
             owner = session(ownership, [row_id])
@@ -553,7 +547,7 @@ def collect(root, *, now=None):
                 last_status = next((line for line in reversed(lines) if line.strip()), None)
                 if last_status:
                     kind = last_status.split(':', 1)[0]
-                    if kind in ('needs-decision', 'blocked', 'paused'):
+                    if kind in ('needs-decision', 'blocked'):
                         state = kind
             short = {'name': entry.get('name'), 'state': state}
             # A worker with no recorded session may be another session's

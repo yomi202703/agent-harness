@@ -19,12 +19,12 @@ Finished behaviour:
 2. Deadlines:
    - The Claude/Codex writer and reviewer deadline in `skills/herdr-ops/scripts/round.py` (`--timeout-ms`, default 60 minutes) is extended by the `work` exclusion.
    - Local command timeouts and local herdr call timeouts keep their behaviour and are not extended by network outages.
-   - An internal timeout does not spend the round's normal retry when it happened inside a recorded outage or sleep.
+   - An internal timeout that happened inside a recorded outage or sleep stops the round as `infrastructure_hold`, which is escalated to the main session like every stop; a round has no retry (docs/specs/escalation.md item 5).
 3. Failure handling:
-   - A failure during a recorded outage or sleep is held, not confirmed as the agent's own failure, and does not spend the normal retry.
-   - After recovery, the existing worker and report state is checked again: a sealed report goes on to normal completion; a still-running agent is not started twice.
+   - A failure during a recorded outage or sleep is held as `infrastructure_hold`, not confirmed as the agent's own failure.
+   - The held round is not re-run: it is escalated to the main session, and the answer starts the lane's next round in the same round directory (docs/specs/escalation.md item 5).
    - Overlap in time with an outage alone never confirms a cause. Without a recorded outage or sleep, the existing failure policy is unchanged.
-4. Worker states, in `skills/herdr-ops/scripts/_worker_failure.py` and `skills/herdr-ops/scripts/wait_any.py` (which must not mistake a sleep for a dead worker): herdr `blocked` with no report is not treated as a dead worker (`WORKER_GONE`), does not spend the retry, and is returned to the caller as needing input or approval. Permission approval is never automated. Report seals, `needs-decision`, and `working`/`idle`/`done` keep their behaviour.
+4. Worker states, in `skills/herdr-ops/scripts/_worker_failure.py` and `skills/herdr-ops/scripts/wait_any.py`: herdr `blocked` with no report is not treated as a dead worker (`WORKER_GONE`) and is returned to the caller as needing input or approval. Permission approval is never automated. Report seals, `needs-decision` and `working` keep their behaviour; a worker `idle` or `done` past the grace period with no published report ends as `died`, whatever the cause (docs/specs/escalation.md item 7).
 5. ChatGPT parts the lane changed before this revision are at main's version (answer 1A): the ChatGPT parts of the outside-check mechanism (the herdr-ops outside check script), the ChatGPT parts of the inspection procedure in `skills/herdr-ops/scripts/round.py`, such as its ChatGPT resume, and the ChatGPT sentences in the explanatory text (the herdr-ops skill document and the infrastructure monitor's configuration note). The ChatGPT client script, which this Spec no longer owns, is at main's version too. Execution notes name these files. Answer 1A covers only ChatGPT parts.
 
 Do not add kept tests.

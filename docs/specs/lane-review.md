@@ -1,4 +1,4 @@
-# Lane review: the main session looks at a lane's history every five rounds
+# Lane review: the main session looks at a lane's history every third cycle
 
 ## Scope
 
@@ -19,11 +19,10 @@ Row `t-ah-20261110-133308`. The owner's words, verbatim.
 
 > exhaustedはsupervisorの役目なので今回のlaneで考える必要はないですね.
 
-A repeated infrastructure stop (`outside_incomplete`, `acceptance_timeout`, a
-usage limit) is not this review's concern: it is the supervisor's
-(「2それはsupervisorの役目だから違うしmainも止まっている」). The same holds for
-an exhausted lane: the main session does not review it before resuming it
-(「exhaustedはsupervisorの役目なので今回のlaneで考える必要はないですね.」).
+A repeated infrastructure stop (`outside_incomplete`, a usage limit) is not
+this review's concern (「2それはsupervisorの役目だから違うしmainも止まっている」):
+every stop of a round is escalated to the main session on its own, and no lane
+is `exhausted` any more (docs/specs/escalation.md item 5).
 
 Pass scheduling by the supervisor (row `t-ah-20261110-130236`) and removing
 time limits other than the supervisor's (row `t-ah-20261110-120843`) stay in
@@ -76,18 +75,22 @@ their own rows (「5別にしていい」).
 
 1. **Trigger.** The controller counts a lane's cycles. One cycle is one round
    that ran through its outside check and handed the result on to be fixed
-   (「1周はbareのfixまで回るのを,１周かな」): a round record with exit 10 or
-   11. The count runs over every `round_dir` the lane has used, so a
-   continuation in `L-cN` keeps counting. Every fifth cycle it asks the main
+   (「1周はbareのfixまで回るのを,１周かな」): a round record with exit 10, or 11
+   in a record stored before docs/specs/escalation.md item 4 removed it. The
+   count runs over every `round_dir` the lane has used, so a continuation in an
+   `L-cN` made before docs/specs/escalation.md keeps counting. Every third cycle it asks the main
    session that admitted the lane's row (the row's `session`) for a lane
    review, through an ESCALATION item with `recipient: "session"`, naming the
    lane, the cycle number and every `round_dir` the lane has used. The cycle
-   number is part of the item's condition, so each fifth cycle gets its own
-   item even while an earlier review is still pending. Counting is the only rule; whether the lane is looping is left to the
+   number is part of the item's condition, so each third cycle gets its own
+   item. Counting is the only rule; whether the lane is looping is left to the
    main session (「厳密にそれを決めることってできない気がする」). The period is fixed
-   at five, with no option (「2確定でいいや。あとoptionは現時点ではつける必要ない」).
-2. **The lane goes on.** The lane is not paused for the review (「4続ける」);
-   the review item does not set the lane `waiting`.
+   at three (`REVIEW_PERIOD`), with no option (「2確定でいいや。あとoptionは現時点ではつける必要ない」;
+   docs/specs/escalation.md item 1 moved it from five).
+2. **The lane stops on its review.** The review item sets the lane `waiting`
+   on it, and its decision text says the lane is stopped until the item is
+   answered; the answer, with `--text`, starts the lane's next round
+   (docs/specs/escalation.md item 2, which replaced 「4続ける」).
 3. **What the main session looks at.** It reads the lane's round records and
    looks for a loop: whether the same point is being raised again; if so,
    which choice is right; whether the point, or the implementation itself, is
@@ -112,21 +115,13 @@ their own rows (「5別にしていい」).
    (「mainが回答した時にどこか記録されるべき場所が必要だね」). Once its judgment
    is settled, the main session reports it to the owner in its own
    conversation (「mainの会話で」).
-5. **Owner escalation stops the lane.** When the main session decides to
-   escalate to the owner (「もし人間エスカレーションと決定した場合はそこで中断していいだろう」),
-   it answers the review item with `controller.py answer --id ID --owner-question W`,
-   W being the question for the owner. The controller records that answer and
-   appends an ESCALATION item carrying W, with recipient `session` like every
-   new item. Before it starts each round, the lane's driver looks for a
-   pending ESCALATION made this way for the lane; finding one, it sets the
-   lane `waiting` on that item and starts no further round. The main session
-   asks the owner and, once it has the owner's answer, answers the item with
-   `controller.py answer --id ID --text W`; the item is then no longer
-   pending, so the driver does not stop on it again.
-   A round already in flight finishes first; no worker is killed. On that
-   answer the lane resumes like any other answered escalation, and the answer
-   joins the lane's judgments under item 4, which record no owner/session
-   distinction.
+5. **Owner escalation is the main session's own.** When the main session
+   decides to escalate to the owner (「もし人間エスカレーションと決定した場合はそこで中断していいだろう」),
+   it asks the owner itself while the lane waits on the review item (item 2),
+   and answers the item with `controller.py answer --id ID --text W` once it
+   has the owner's answer. There is no `--owner-question`
+   (docs/specs/escalation.md item 3). The answer joins the lane's judgments
+   under item 4, which record no owner/session distinction.
 
 ## Owned paths
 

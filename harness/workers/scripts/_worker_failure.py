@@ -2,7 +2,8 @@
 
 A ledger-bound worker disappearing is never a bad caller target. Normalized
 observations cross process boundaries in failure_event; only persist_stop
-turns them into a durable stop state using the round's retry count.
+turns them into a durable stop state. A round has no retry: a worker gone or
+a transient failure stops it died (docs/specs/escalation.md item 5).
 """
 from __future__ import annotations
 
@@ -155,7 +156,7 @@ def exception_event(exc):
     return getattr(exc, "failure_event", TERMINAL_REFUSAL)
 
 
-def policy(event, retry_count=0):
+def policy(event):
     event = normalize(condition=event)
     if event == NEEDS_DECISION:
         return "needs_decision"
@@ -164,10 +165,12 @@ def policy(event, retry_count=0):
     if event == INFRASTRUCTURE_HELD:
         return "infrastructure_hold"
     if event in (WORKER_GONE, TRANSIENT_FAILURE):
-        return "exhausted" if retry_count else "died"
+        return "died"
     return "terminal"
 
 
+# `exhausted` is no longer given; a record stored with it before
+# docs/specs/escalation.md is read as today.
 STOP_STATES = ("blocked", "infrastructure_hold", "needs_decision", "died", "exhausted", "terminal")
 
 
@@ -177,11 +180,8 @@ def exit_code(state):
 
 
 def persist_stop(record, error, event):
-    state = policy(event, record.get("retry_count", 0))
+    state = policy(event)
     error = {k: v for k, v in {**error, **fields(event)}.items() if k != "next"}
-    if state == "exhausted":
-        error = {"code": "round_retry_exhausted", "message": "this round's retry failed; the session handles the exhausted row",
-                 "cause": error, **fields(event)}
     error.update(stop_state=state)
     record.update(stop_state=state, error=error, exit_code=exit_code(state))
     if state == "needs_decision":

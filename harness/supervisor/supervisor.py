@@ -1029,7 +1029,7 @@ class Supervisor:
                 self.s['notices'][key] = notice
                 if not origin and not broadcast:
                     self.fault(key, 'origin', 'new record has no valid runtime-qualified origin')
-                if origin and record.get('type') in {'LANDING', 'ESCALATION'}:
+                if origin and record.get('type') in {'LANDING', 'ESCALATION', 'LANDED'}:
                     self.delivery(notice, origin)
             # A new answer or withdrawal resolves the notice it names (item 16).
             for directory in (R.INPUT_ANSWERS, R.INPUT_WITHDRAWALS):
@@ -1568,7 +1568,7 @@ class Supervisor:
             self.read_queue(repository)
             for notice in self.s['notices'].values():
                 if (notice['repository'] == repository and notice['legacy'] and notice['record'].get('status') == 'pending'
-                        and notice['record'].get('type') in {'LANDING', 'ESCALATION'}):
+                        and notice['record'].get('type') in {'LANDING', 'ESCALATION', 'LANDED'}):
                     self.delivery(notice, s['key'])
             # identify just matched the caller to this binding's live runtime pid
             # and start time, so the instance is open even while herdr is
@@ -2638,10 +2638,15 @@ class Resident:
 
 
 def wake_kind(session):
-    """The route of item 8, from the session's registered runtime and kind."""
+    """The route of item 8, from the session's registered runtime and kind.
+
+    Every Claude Code session in herdr that is not a worker takes the waiter
+    route, whether or not herdr names an agent in its pane: a session in a
+    herdr pane counts as in herdr (docs/specs/escalation.md item 8)."""
     if session.get('worker'):
         return {'claude': 'herdr', 'codex': 'codex'}.get(session['runtime'], 'unsupported')
-    return 'waiter' if session['runtime'] == 'claude' and session.get('agent') else 'unsupported'
+    in_herdr = session.get('agent') or session.get('pane')
+    return 'waiter' if session['runtime'] == 'claude' and in_herdr else 'unsupported'
 
 
 def audit_sections(state, directory):

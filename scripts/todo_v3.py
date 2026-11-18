@@ -1266,22 +1266,17 @@ def notes_only_issue(root: Path, spec: Spec) -> str | None:
     return None
 
 
-ACCEPTANCE_TIMEOUT_S = 600
-
-
 def run_acceptance(root: Path, row: dict):
     rows, specs = load(root)
-    # The existing runner owns process-group deadlines and child cleanup.
+    # The existing runner owns the process group and child cleanup; acceptance
+    # has no time limit (docs/specs/escalation.md item 9).
     import run_todo_done
     details, ran = [], set()
     for item in [row, *lane_next_steps(root, rows, specs, row["id"])]:
         if (command := acceptance_command(root, item)) in ran:
             continue
         ran.add(command)
-        try:
-            completed = run_todo_done.run_in_group(command, cwd=root, timeout=ACCEPTANCE_TIMEOUT_S)
-        except subprocess.TimeoutExpired:
-            return 124, f"{item['id']}: acceptance exceeded {ACCEPTANCE_TIMEOUT_S}s"
+        completed = run_todo_done.run_in_group(command, cwd=root, timeout=None)
         detail = (completed.stdout + completed.stderr).strip()
         if completed.returncode:
             return completed.returncode, f"{item['id']}: acceptance failed\n{detail}"

@@ -6,8 +6,8 @@ The owner said: 「待つ.テストケースとして使えるね. 2OK」, after
 
 On 2026-10-20 a Wi-Fi outage made the reviewer of lane 210908-1 time out twice in round 3 of `_dev/farm/rounds/210908-1-c1`. `skills/herdr-ops/scripts/round.py` marked the round `exhausted`. `harness/farm/controller.py` continues a lane only once (`continue_lane`, guarded by `continued`), so it escalated to the session (item e8fe7fdcb2ea3edf4ca6) with `resume_kind` None, and answering that item does nothing. The only way forward was `close_lane.py --abandon`, which starts the row again from main and drops the lane's commits.
 
-Finished, in `harness/farm/controller.py`:
-- When the session answers an escalation of an `exhausted` round with `python3 harness/farm/controller.py answer --id ID --text TEXT`, the driver continues the lane in a new round directory (`<lane>-c2`, `<lane>-c3`, and so on), keeping its branch, worktree and commits, and adds the rounds already spent to `offset`, as `continue_lane` does for the first exhaustion.
+Finished, in `harness/farm/controller.py`, as docs/specs/escalation.md item 5 now has it (no round is `exhausted` any more and `continue_lane` is removed):
+- When the session answers the escalation of a stopped round, `exhausted` in a record stored before that change among them, with `python3 harness/farm/controller.py answer --id ID --text TEXT`, the driver starts the lane's next round in the same round directory, keeping its branch, worktree and commits; no new `<lane>-cN` directory is made.
 - Unanswered, the lane stays waiting, as today.
 - After this lands, the session answers item e8fe7fdcb2ea3edf4ca6 and lane 210908-1 continues; Execution notes record the outcome.
 

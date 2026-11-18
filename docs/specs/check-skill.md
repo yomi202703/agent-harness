@@ -77,9 +77,9 @@
    check; decide for each finding of the first answer whether to withdraw, keep
    or adjust it, and answer in the same form. `docs/specs/review-recheck.md` is brought to this
    one message and to its use by both callers.
-7. An outside check runs once per judged commit. `round.py` no longer repeats a
-   check without a blocking finding by the other family; a round's outside
-   check is done when that one check completes.
+7. An outside check that gives no finding is repeated by the other family;
+   one that gives a finding is not repeated (docs/specs/escalation.md item 4,
+   under which a finding carries no severity).
 8. The owner's `/barecheck NAME` still starts the investigation bare check, as
    `skills/barecheck/SKILL.md` describes today.
 
