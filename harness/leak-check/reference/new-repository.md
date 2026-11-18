@@ -1,41 +1,18 @@
-# Allow-list .gitignore for a new repository
+# A new repository's first commit
 
-Read this when a repository is being created, or when `hooks/pre-commit` warns at
-a root commit that the `.gitignore` is not allow-list shaped. It used to be the
-`git-init` skill; that skill was retired on 2026-09-19 (d-ah-20260919-009) because
-the hooks below enforce the parts that matter and this template was the one thing
-only the skill carried.
+Read this when a new repository is about to take its first commit. It used to be
+the `git-init` skill; that skill was retired on 2026-09-19 (d-ah-20260919-009)
+because the hooks below enforce the parts that matter.
 
-## Shape
+## .gitignore
 
-Ignore everything, then restore only what may be tracked. A deny-list ("ignore
-these") fails when something is forgotten; an allow-list fails closed.
-
-```gitignore
-# Allow-list: ignore everything, then restore only what may be tracked.
-/*
-!/.gitignore
-!/README.md
-# Add one line per top-level item to track, for example:
-# !/src/
-# !/skills/
-
-# Inside restored directories, still drop state, secrets and PII.
-**/.DS_Store
-**/__pycache__/
-**/node_modules/
-**/.venv/
-**/.env
-!**/.env.example
-# Development history, real data and personal settings stay local.
-**/*-private/
-**/local_defaults.json
-.leak-denylist
-```
-
-Do not rewrite it into a deny-list later. The second layer, `leak_scan.sh`, kills
-PII that slips into what the allow-list admitted; loosening the first layer leaves
-only the second.
+`~/harness/agent-harness/scripts/setup_repo.py --root PATH --hosting
+local|github|bitbucket` writes it: the common block of
+`harness/global/gitignore.common` first, which lists what git ignores (`.env`,
+`data/`, `_dev/explore/` and caches), and for a repository the farm drives the
+farm's runtime paths after it (docs/specs/setup.md). Real data goes under the
+ignored `data/`; a path that must stay out is added to that list. The second
+layer, `leak_scan.sh`, kills PII that slips into what git tracks.
 
 ## The rest of a safe first commit
 

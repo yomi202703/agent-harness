@@ -15,5 +15,5 @@ Scanner interface, run from the target repository:
 ## Reference
 
 - Read `reference/operating-notes.md` when a scan surprises you.
-- Read `reference/gitignore-allowlist.md` when choosing how to keep real data out
-  of a new repository.
+- Read `reference/new-repository.md` when a new repository is about to take its
+  first commit.

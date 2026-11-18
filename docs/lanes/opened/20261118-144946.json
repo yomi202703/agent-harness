@@ -1,0 +1,11 @@
+{
+  "lane": "171131-1",
+  "worktree": "~/harness/investigate-setup",
+  "contract": "contracts/171131-1.toml",
+  "contract_sha256": "e45f3f187bf5d30809915a186cd269b1a5fbb5130f9c8d769dd77a62b21f1312",
+  "base_commit": "24720bcd15cd9993db79c05830562b2c288c52f3",
+  "opened_at": "2026-11-18T05:49:45Z",
+  "row_id": "t-ah-20261117-171131",
+  "spec": "docs/specs/setup.md",
+  "admitted": "b7134dc249a53dd592d70c939a39c47a219bd1d2"
+}

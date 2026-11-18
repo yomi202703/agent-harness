@@ -377,7 +377,7 @@ def main() -> int:
         f"git-gate: blocked [hooks-absent] ── {repo} would {verb} with no leak "
         f"gate watching it: {', '.join(faults)}. Nothing would read this "
         "content for secrets, PII or real data before it lands. Install the "
-        "gate first (leak-check reference/gitignore-allowlist.md):\n"
+        "gate first (leak-check reference/new-repository.md):\n"
         "  sh ~/harness/agent-harness/harness/leak-check/leak_scan.sh install\n"
         "which sets core.hooksPath (or `install --copy` to copy both hooks in "
         "and chmod +x them) and ends with `doctor`. Then audit what is already "

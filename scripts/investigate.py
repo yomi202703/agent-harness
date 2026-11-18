@@ -94,8 +94,9 @@ the lane by them. Adoption makes each item an `after` row.
 When an owner decision changes, the Spec states the current decision only.
 A Spec that replaces existing code, text or behaviour states in its Scope that
 the old version is removed, naming it, and names every `.md` file outside
-`docs/decisions/` and `_dev/` that describes the old version, to be rewritten
-or removed in the same work."""
+`docs/decisions/`, `docs/specs/` and `_dev/` that describes the old version,
+to be rewritten or removed in the same work. A Spec under `docs/specs/` is
+never named for rewriting: admitted Specs stay as they were adopted."""
 ROLE = """You are the investigate agent of investigation {name}. You talk with the
 owner, who talks to you in this tab, and write and keep refining {spec} in
 this conversation. The Spec states only the finished behaviour, never the

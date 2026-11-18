@@ -90,7 +90,7 @@ mode="${1:---auto}"
 refuse() { printf 'ERROR: %s\nNEXT: %s\n' "$1" "$2"; }
 
 # ── doctor / install ── gate の配線を読む・配線する。走査はしない。
-# 以前は reference/gitignore-allowlist.md の手順 3-4 と operating-notes.md「hook の解決」が
+# 以前は reference/new-repository.md の手順 3-4 と operating-notes.md「hook の解決」が
 # 人に「hook を置け・denylist を初期化しろ・hook の SCAN 解決を一度確かめろ」と求めていた。
 # 毎 repo で同じ手を打つ作業は計器の側が持つ ── doctor は読むだけ、install は配線して doctor を呼ぶ。
 # 印字する path は $HOME を `~` に畳む(この出力も transcript に落ちる)。
@@ -187,10 +187,9 @@ doctor() {
   [ -n "$pubr" ] && d_ok "publicRemote(新規 branch の push で公開済みとみなす remote): $pubr"
   [ -f "$top/.leak-dataok" ] && d_ok "dataok: $(count_words "$top/.leak-dataok") 行"
 
-  # .gitignore の形 ── pre-commit は root commit でだけ warn する。ここも warn 止まり
-  if [ ! -f "$top/.gitignore" ]; then d_warn ".gitignore: 無い ── reference/gitignore-allowlist.md のテンプレ"
-  elif grep -qx '/\*' "$top/.gitignore"; then d_ok ".gitignore: allow-list 形(/*)"
-  else d_warn ".gitignore: deny-list 形(足し忘れた物が漏れる)── root commit の前なら allow-list へ(reference/gitignore-allowlist.md)"; fi
+  # .gitignore ── 形は問わない。新しい repo は setup_repo.py が書く、git が無視する物を列挙する形を取る
+  if [ ! -f "$top/.gitignore" ]; then d_warn ".gitignore: 無い ── ~/harness/agent-harness/scripts/setup_repo.py --root <repo> --hosting local|github|bitbucket が書く"
+  else d_ok ".gitignore: あり"; fi
 
   if [ "$d_fail" = 0 ]; then echo "DOCTOR: ok (配線に欠けなし / warn $d_warn)"; return 0; fi
   echo "DOCTOR: attention (FAIL $d_fail / warn $d_warn ── FAIL は hook か scanner か宣言の欠け。上の行の手順で直す)"

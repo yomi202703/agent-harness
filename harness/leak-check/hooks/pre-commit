@@ -2,7 +2,7 @@
 # leak-check ── pre-commit hook。staged 集合に PII/secret/実データが無いか検査し、
 # fail(exit 1)なら commit を止める。warn(binary データ)は通す。
 # 導入: このファイルを .git/hooks/pre-commit に置く(cp + chmod +x)か、
-#       git config core.hooksPath harness/leak-check/hooks で丸ごと有効化(reference/gitignore-allowlist.md 参照)。
+#       git config core.hooksPath harness/leak-check/hooks で丸ごと有効化(reference/new-repository.md 参照)。
 # 緊急で迂回: git commit --no-verify
 
 SCAN=""
@@ -97,19 +97,4 @@ rm -f "$scan_out"
   exit 1
 }
 
-# ── .gitignore の形。root commit の時だけ、warn only。
-# 止めない理由が2つある。形の違反はそれ自体が漏洩ではなく、実際の中身は上の scan が
-# 既に全数見ている。そして実測 2026-08-06 でこのマシンの 27 repo 中 21 は deny-list 形
-# ── ここで止める設計にすると、その 21 が明日から commit できなくなり、gate ごと
-# 外される側に倒れる。
-# root commit に限る理由: allow-list への切替が無料なのはその一点で、その時なら allow-list への
-# 変更は無料。既に履歴のある repo で形を変えるのは別の判断であって、hook が迫る話ではない。
-if ! git rev-parse --verify -q HEAD >/dev/null 2>&1; then
-  if [ -n "$top" ] && ! grep -qx '/\*' "$top/.gitignore" 2>/dev/null; then
-    echo ""
-    echo "leak-check: warn ── この root commit の .gitignore が allow-list 形ではない(commit は通す)"
-    echo "  deny-list は「足し忘れた物が漏れる」失敗モードを持つ。allow-list は既定で出さない。"
-    echo "  先頭を /* にして、追跡したい物だけ ! で戻す(leak-check reference/gitignore-allowlist.md のテンプレ)"
-  fi
-fi
 exit 0
