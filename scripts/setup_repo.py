@@ -395,12 +395,10 @@ def setup_files(root: Path) -> list[str]:
         moved = ARCHIVED_PLAN + tracked.removeprefix(PLAN)
         if not os.path.lexists(root / tracked) and os.path.lexists(root / moved):
             candidates += [tracked, moved]
-    present = [p for p in dict.fromkeys(candidates)
-               if os.path.lexists(root / p)
-               or git(root, "ls-files", "--error-unmatch", "--", p).returncode == 0]
-    # Status leaves out what git ignores, `.env` among it, and what HEAD holds as it is.
+    # Status leaves out what git ignores, `.env` among it, what HEAD holds as
+    # it is, and a candidate that is neither on disk nor tracked.
     listing = git(root, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all",
-                  "--", *present)
+                  "--", *dict.fromkeys(candidates))
     if listing.returncode != 0:
         raise ValueError(f"{root}: git status: {listing.stderr.strip()}")
     return [field[3:] for field in listing.stdout.split("\0") if len(field) > 3]
