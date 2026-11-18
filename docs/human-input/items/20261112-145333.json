@@ -1,0 +1,19 @@
+{
+  "id": "5bbd3c2ec11e4dd49744",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261111-160711"
+  ],
+  "lane": "160711-1",
+  "decision": "'question_key'",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": "terminal",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/160711-1/round-2.json"
+  },
+  "created_at": "2026-11-12T14:53:33.935807+09:00",
+  "origin_writer": true,
+  "session": "cc39361b-f7ec-4ad4-be48-1a0135cff8b2",
+  "runtime": "claude"
+}
