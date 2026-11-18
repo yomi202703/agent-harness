@@ -32,9 +32,9 @@ no commit. The farm lands only by PR, so it does not drive such a repository.
    repository named after the root's directory, with the initial commit GitHub
    makes on its main, as the remote `origin`. A Bitbucket one gets the
    repository `--bitbucket` names as the remote `bitbucket`
-   (`git@ssh.bitbucket.org:WORKSPACE/REPO_SLUG.git`); when that repository has
-   no main branch, Bitbucket's API makes its first commit on `main`, holding a
-   `README.md` titled with the root's directory name. A repository with no
+   (`git@ssh.bitbucket.org:WORKSPACE/REPO_SLUG.git`); when that repository is
+   empty, with no branch, Bitbucket's API makes its first commit on `main`,
+   holding a `README.md` titled with the root's directory name. A repository with no
    commit then starts local main from the remote's main, before the shape.
 2. `.agent-harness.json` from that remote's URL and `refs/remotes/NAME/HEAD`
    (set from the remote for a remote the run added): `service` from the URL's
@@ -381,7 +381,7 @@ def trust(root: Path) -> None:
 # ---- landing the setup files -------------------------------------------------
 
 def setup_files(root: Path) -> list[str]:
-    """The setup files whose working-tree content main, the checkout's HEAD, does not hold."""
+    """The setup files whose working-tree content HEAD, main once land_setup switched to it, does not hold."""
     import repo_policy
     import todo_v3
     candidates = [entry for entry in shape_entries(root) if not entry.endswith("/")]
@@ -419,6 +419,9 @@ def land_setup(root: Path, config: dict) -> None:
     """Commit the setup files on a branch, merge its PR, fast-forward local main."""
     land_records = _load("land_records", HERE / "land_records.py")
     main = config["main_branch"]
+    # The files are judged against main and the branch starts from it, so the
+    # PR carries the setup files only (docs/specs/setup.md item 3).
+    run(root, "switch", "-q", main)
     files = setup_files(root)
     if files:
         branch = f"setup/{datetime.now():%Y%m%d-%H%M%S}-{os.getpid()}"
@@ -460,7 +463,8 @@ def hosted(root: Path, service: str, bitbucket: str | None) -> bool:
     if service == "bitbucket":
         import repo_policy
         repository_name = repo_policy.repository_url(service, run(root, "remote", "get-url", remote))
-        if not run(root, "ls-remote", "--heads", remote, "refs/heads/main"):
+        # A repository handed over empty has no branch at all.
+        if not run(root, "ls-remote", "--heads", remote):
             first_bitbucket_commit(root, repository_name)
     run(root, "fetch", "-q", "--no-tags", remote)
     if added and git(root, "symbolic-ref", "-q", f"refs/remotes/{remote}/HEAD").returncode != 0:
