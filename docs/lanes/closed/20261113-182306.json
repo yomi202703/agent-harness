@@ -1,0 +1,15 @@
+{
+  "lane": "160711-2",
+  "closed_at": "2026-11-13T09:23:04Z",
+  "abandoned": [
+    {
+      "hash": "a357e4c863c3fa0e2e8e0dc299d8c00951925ce7",
+      "subject": "Run every Opus bare check through skills/barecheck's bare.py (t-ah-20261111-160711)"
+    },
+    {
+      "hash": "5c317591a8e3c4e60d54410c88ffc601ed759278",
+      "subject": "farm: open 160711-2"
+    }
+  ],
+  "row_ended": true
+}

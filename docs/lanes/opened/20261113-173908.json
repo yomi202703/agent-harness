@@ -1,0 +1,10 @@
+{
+  "lane": "160711-2",
+  "worktree": "~/harness/lane-160711-2",
+  "contract": "contracts/160711-2.toml",
+  "contract_sha256": "a27a8497577e8154319b8bbe51215764fd14b1d3c5aae5664d90e27ecad2ee8a",
+  "base_commit": "16d6bf56b5c7640febfbc58dacda404770edb85a",
+  "opened_at": "2026-11-13T08:39:06Z",
+  "row_id": "t-ah-20261111-160711",
+  "spec": "docs/specs/check-skill.md"
+}

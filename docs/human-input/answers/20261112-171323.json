@@ -1,0 +1,5 @@
+{
+  "input": "5bbd3c2ec11e4dd49744",
+  "answer": "[main session] Round 2 stopped at stage allocated with KeyError 'question_key' and no traceback, while main was being fast-forwarded on 2026-11-12; drive the lane again.",
+  "closed_at": "2026-11-12T17:13:23.807962+09:00"
+}

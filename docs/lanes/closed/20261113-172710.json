@@ -1,0 +1,30 @@
+{
+  "lane": "160711-1",
+  "closed_at": "2026-11-13T08:27:08Z",
+  "abandoned": [
+    {
+      "hash": "d9d375835b156eb0198d626b3806e7b943d6daba",
+      "subject": "bare.py: give the resumed call the same timeout as the first"
+    },
+    {
+      "hash": "324e41830587cd51a66d846f039dbf4839e97c54",
+      "subject": "Merge main 662a1adc7 into lane 160711-1"
+    },
+    {
+      "hash": "de4ada4c5f0969d58d37ddd72edee89efe5efa77",
+      "subject": "investigate.py: keep each attempt's answer in bare-A.json, valid or not"
+    },
+    {
+      "hash": "d32087961b66a27271b201532ca25fbfc2752428",
+      "subject": "bare.py: allow only the web tools, and bound the whole check by its one timeout"
+    },
+    {
+      "hash": "68bfcfde9921ad27b6ebe48e4de242a7eed22a1c",
+      "subject": "Run every Opus bare check through skills/barecheck/scripts/bare.py"
+    },
+    {
+      "hash": "8a0523692d31339e53cd3b2c278681309fc71831",
+      "subject": "farm: open 160711-1"
+    }
+  ]
+}
