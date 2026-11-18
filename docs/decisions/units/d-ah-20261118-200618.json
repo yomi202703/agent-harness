@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261118-200618",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/spec-scope.md as the implementation authority; SHA-256 8fd0b38ce5dd20fad2a6df504dd5d7ab6a3843bf544b0e6f34c88f4e0a4265bd.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-11-18; actor=owner; model=UNKNOWN; basis=/adopt spec-scope; note=spec-scope; kind=spec"
+}
