@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261116-180803",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Moved into the Follow-ups of docs/specs/hands-off.md at the owner's word (2026-11-16)",
+  "summary": "2026-11-16: まあそれはsupervisor側の問題か本来全てmainで対応できるべきなんですけどね。。。\n\nThe Supervisor registry holds no mark of a main session; the only sign is a registered session with no work record. A hook that judges a main session by CLAUDE_PROJECT_DIR (docs/specs/hands-off.md) also counts a session started inside a main checkout, such as an explainer worker under _dev/explainer/, as a main session.",
+  "summary_date": "2026-11-16"
+}
