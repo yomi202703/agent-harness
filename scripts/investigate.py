@@ -96,7 +96,33 @@ A Spec that replaces existing code, text or behaviour states in its Scope that
 the old version is removed, naming it, and names every `.md` file outside
 `docs/decisions/`, `docs/specs/` and `_dev/` that describes the old version,
 to be rewritten or removed in the same work. A Spec under `docs/specs/` is
-never named for rewriting: admitted Specs stay as they were adopted."""
+never named for rewriting: admitted Specs stay as they were adopted.
+`## Scope` holds only work that the lane's worker can finish in the lane's
+worktree without anyone acting while the lane runs. Work that needs a person's
+act or choice, or that reaches outside the lane's worktree (another repository,
+a push, a pull request, another worktree or the machine's shared setup; running
+or measuring on a real outside service, deploying, and an outside service's
+permissions; anything that arrives from outside; something that has to happen
+first on main or in another lane), is a Scope item only when everything it
+needs from a person or from outside is in place before the lane starts. A
+person's act or choice, such as the owner choosing between ways, allowing a
+push or a change in another repository, or providing a permission or an input,
+is done during the investigation, and the Spec states it as done. Another row's
+work that has to land first is done on main before the investigation ends, and
+the Spec states it as done there.
+What the work needs that can only be done after the work lands, such as the
+owner running the built thing on a real outside service, is a `## Follow-ups`
+item, never a Scope item, and no Scope item states its result as part of the
+finished work. An `after` row made from that item is never handed to a lane: it
+becomes an `idea` row once this Spec's row is done, and reaches a lane only
+through an investigation of its own, under these same rules. Anything else out
+of the worker's reach that the Spec speaks of is stated in `## Non-goals` as
+work the Spec does not do.
+A premise of the work that you can confirm during the investigation, by reading
+or running something without changing anything, is confirmed then, before the
+Spec rests on it, and is not left for the lane to find out: among them what an
+outside service allows, what another repository or the main branch holds, and
+whether an input the work reads exists where the lane will run."""
 ROLE = """You are the investigate agent of investigation {name}. You talk with the
 owner, who talks to you in this tab, and write and keep refining {spec} in
 this conversation. The Spec states only the finished behaviour, never the
@@ -416,13 +442,7 @@ def start(args, root):
     # fetched now, beside the main checkout as the farm's lanes are
     # (docs/specs/branch-lanes.md item 1).
     tracking, _ = fetched_main(root)
-    # A Spec path is used once: a row's state record still names a Spec that
-    # has left the tree, so NAME is refused as an existing investigation is.
     spec = f"docs/specs/{name}.md"
-    used = next((row["id"] for row in rows if row.get("spec") == spec), None)
-    if used and subprocess.run(["git", "cat-file", "-e", f"{tracking}:{spec}"], cwd=root,
-                               capture_output=True).returncode:
-        raise Refused(f"{spec} was the Spec of {used} and has left the tree; give another NAME")
     branch, worktree = f"investigate/{name}", root.parent / f"investigate-{name}"
     git(root, "worktree", "add", "--quiet", "--no-track", "-b", branch, str(worktree), tracking)
     # An existing Spec is refined under its own name (d-ah-20261105-124214).
@@ -473,6 +493,9 @@ def bare_check(directory, root, spec, commit, content, asked="", history=(), fai
     if failures:
         # The failures the idea row gathered (docs/specs/failure-merge.md).
         authority += "\nThe failure records this work started from:\n" + failures_text(failures)
+    # The rules the investigate agent was given for writing the Spec, so the
+    # bare check judges the Spec by them (docs/specs/spec-scope.md).
+    authority += "\nThe rules a Spec is written by:\n" + SPEC_RULES + "\n"
     earlier = [{"check": f"Run {entry['run']}", "findings": entry["findings"]} for entry in history]
     for stale in ["bare-findings.json", *(f"bare-{n}.json" for n in range(1, BARE_ATTEMPTS + 1))]:
         (directory / stale).unlink(missing_ok=True)
