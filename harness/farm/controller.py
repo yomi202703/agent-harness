@@ -123,8 +123,8 @@ def setup_refusal(root: Path) -> str | None:
     except repo_policy.PolicyError as exc:
         return f"{root}: {exc}"
     if not config:
-        return (f"{root} has no .agent-harness.json; write it with "
-                f"`python3 {home}/scripts/setup_repo.py --root {shlex.quote(str(root))} --landing-remote NAME`")
+        return (f"{root} has no .agent-harness.json; set the repository up with "
+                f"`python3 {home}/scripts/setup_repo.py --root {shlex.quote(str(root))} --hosting github|bitbucket`")
     missing = []
     for line in FARM_IGNORED:
         probe = line.strip("/") + "/probe"

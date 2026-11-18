@@ -36,7 +36,7 @@
 └── source/                           existing name: src/, scripts/, or module directories
 ```
 
-Bring a repository into shape with `~/harness/agent-harness/scripts/setup_repo.py --root PATH`. (d-ah-20261014-140538)
+Make a new repository, or one set up only in part, ready with `~/harness/agent-harness/scripts/setup_repo.py --root PATH --hosting local|github|bitbucket`; `--bitbucket WORKSPACE/REPO_SLUG` names an existing Bitbucket repository the root has no remote for. (d-ah-20261014-140538)
 
 ## Language policy
 
@@ -61,7 +61,7 @@ Bring a repository into shape with `~/harness/agent-harness/scripts/setup_repo.p
 
 ## Authority
 
-- The owner decides landing on main (merge, farm integrate, fast-forward, pushing main) and irreversible acts: deleting data, branches or refs, force-pushing, killing processes, abandoning a lane with `close_lane --abandon`, and non-refundable spending. The session decides and reports everything else. (d-ah-20261108-070047)
+- The owner decides landing on main (merge, farm integrate, fast-forward, pushing main), except the one PR `setup_repo.py` opens of its own setup files, which setup merges and fast-forwards local main to itself, and irreversible acts: deleting data, branches or refs, force-pushing, killing processes, abandoning a lane with `close_lane --abandon`, and non-refundable spending. The session decides and reports everything else. (d-ah-20261108-070047)
 
 ## When the always-loaded layer is full
 

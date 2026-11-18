@@ -631,10 +631,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     subdir, letter, sibling = KINDS[args.kind]
     directory = Path(os.path.normpath(root / subdir))
-    if args.kind == "failure":
-        directory.mkdir(exist_ok=True)
-    elif not directory.is_dir():
-        raise SystemExit(f"{directory} does not exist")
+    # A repository's first unit, relation or failure creates its directory.
+    directory.mkdir(exist_ok=True)
     prefix = args.prefix
     if prefix is None:
         prefix = infer_prefix(directory, letter)
@@ -681,8 +679,9 @@ def main(argv: list[str] | None = None) -> int:
         # A worktree of its own at the checkout's HEAD: the record is written,
         # committed and landed there (docs/specs/hands-off.md item 5).
         target = tree / directory.resolve().relative_to(checkout)
-        if args.kind == "failure":
-            target.mkdir(exist_ok=True)
+        # A worktree made from a main that never held a file there has no
+        # directory for the first unit or relation (docs/specs/setup.md item 6).
+        target.mkdir(parents=True, exist_ok=True)
         line, path, record_id = write_record(args.kind, target, prefix, body)
         written = path.relative_to(tree).as_posix()
         todo_v3.commit_paths(tree, [written], f"Record {args.kind} {record_id}")

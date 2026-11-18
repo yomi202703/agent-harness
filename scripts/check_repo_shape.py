@@ -25,7 +25,8 @@ docs files.
 Specs, the settled designs, live under `docs/specs/` in every repository,
 not under `_dev/plan/`, which is no longer drawn or required
 (docs/specs/work-placement.md item 5). `_dev/plan/` is retired: a tree whose
-working tree still has it is reported, and `setup_repo.py --root` moves what it
+working tree still has it is reported, and
+`setup_repo.py --root PATH --hosting local|github|bitbucket` moves what it
 holds to the same names under `_dev/archive/plan/`, so a citation of
 `_dev/plan/X` is read at `_dev/archive/plan/X` (docs/specs/plan-retire.md).
 
@@ -488,7 +489,7 @@ def check_root(root: Path, client: bool = False) -> Result:
         if (root / PLAN).is_dir():
             violations.append(
                 f"{root}: {PLAN}/ is retired and still present; "
-                f"`setup_repo.py --root` moves it to {ARCHIVED_PLAN}/")
+                f"`setup_repo.py --root {root} --hosting local|github|bitbucket` moves it to {ARCHIVED_PLAN}/")
 
         # Client engagements only, and only when asked: a repository that
         # takes no material from a client needs no place to keep it, and

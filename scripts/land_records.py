@@ -15,7 +15,9 @@ their own and land it from there;
 `records.py carry` lands the stored records it carries the same way
 (docs/specs/hands-off.md items 5-7). A branch whose diff against
 that main touches any path outside the record directories is left for the
-owner's merge, as every other PR is.
+owner's merge, as every other PR is, except the one PR
+`scripts/setup_repo.py` opens of the setup files it writes, which setup merges
+itself through `merge_branch` here (docs/specs/setup.md item 3).
 
   scripts/land_records.py [--root WORKTREE]
 
@@ -89,16 +91,23 @@ def land(root: Path) -> dict:
         return dict(landed=False, reason="the branch touches paths other than records; the owner merges its PR",
                     paths=others)
     head = git(root, "rev-parse", "HEAD")
+    pr = merge_branch(root, config, branch, head, f"Land records from {branch}",
+                      records_body(git(root, "log", "--format=- %s", f"{remote}..{head}")))
+    main = records.main_checkout(root)
+    problems = integrate.follow_remote(main, config)
+    return dict(landed=True, number=pr["number"], url=pr["url"],
+                **({"main_not_followed": problems} if problems else {}))
+
+
+def merge_branch(root: Path, config: dict, branch: str, head: str, title: str, body: str) -> dict:
+    """Push `head` as `branch`, open its PR to main (or take the open one) and merge it."""
+    integrate = _integrate()
     # The pre-push hook runs the leak scan on what is pushed.
     subprocess.run(["git", "-C", str(root), "push", "-q", config["remote"], f"{head}:refs/heads/{branch}"],
                    check=True)
     host = integrate.hosting(root, config)
     prs = host.open_prs(branch)
-    if prs:
-        pr = prs[0]
-    else:
-        body = records_body(git(root, "log", "--format=- %s", f"{remote}..{head}"))
-        pr = host.open_pr(branch, f"Land records from {branch}", body)
+    pr = prs[0] if prs else host.open_pr(branch, title, body)
     # GitHub may still be computing mergeability right after the push; on
     # Bitbucket a write is not retried.
     for delay in ((2, 5, 10, None) if config["service"] == "github" else (None,)):
@@ -109,10 +118,7 @@ def land(root: Path) -> dict:
             if delay is None or "405" not in exc.stderr:
                 raise
             time.sleep(delay)
-    main = records.main_checkout(root)
-    problems = integrate.follow_remote(main, config)
-    return dict(landed=True, number=pr["number"], url=pr["url"],
-                **({"main_not_followed": problems} if problems else {}))
+    return pr
 
 
 def land_quietly(root: Path) -> dict:

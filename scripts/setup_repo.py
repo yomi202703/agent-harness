@@ -1,51 +1,91 @@
 #!/usr/bin/env python3
-"""Bring a git repository or empty directory into the global shape.
+"""Make a new repository, or one set up only in part, ready (docs/specs/setup.md).
 
-The required paths and common ignore block come from check_repo_shape.py.
-An empty directory is initialized as a git repository; existing files are kept.
-The farm registry at contracts/lanes.jsonl starts empty.
-TODO.policy.json uses the queue validator's empty grandfathered list;
+  scripts/setup_repo.py --root PATH --hosting local|github|bitbucket
+                        [--bitbucket WORKSPACE/REPO_SLUG]
+
+`--hosting` is how the repository is kept: local git only, GitHub or
+Bitbucket. Every form gives the root the global shape and prints the
+violations check_repo_shape.py still finds.
+
+The shape: the required paths and common ignore block come from
+check_repo_shape.py. An empty directory is initialized as a git repository;
+existing files are kept. The farm registry at contracts/lanes.jsonl starts
+empty. TODO.policy.json uses the queue validator's empty grandfathered list;
 EVIDENCE.jsonl binds to HEAD, or Git's empty tree in an unborn repository.
 Git resolves that tree in every clone without an object or ref being written,
-and it grandfathers no tests. Empty directories stay on disk;
-setup does not add placeholder files or stage anything.
-Every entry of a retired `_dev/plan/` moves, with its whole subtree, to the
-same name under `_dev/archive/plan/`, and the emptied `_dev/plan/` is removed
-(docs/specs/plan-retire.md).
-A new AGENTS.md holds only its title line, and CLAUDE.md is created as a
-symlink to it in the same run; TEAM.md starts as the empty name and role
-table, and CONTRIBUTING.md holds the four team rules (docs/specs/team-repo.md).
+and it grandfathers no tests. Empty directories stay on disk and no placeholder
+file is added. Every entry of a retired `_dev/plan/` moves, with its whole
+subtree, to the same name under `_dev/archive/plan/`, and the emptied
+`_dev/plan/` is removed (docs/specs/plan-retire.md). A new AGENTS.md holds only
+its title line, and CLAUDE.md is created as a symlink to it in the same run;
+TEAM.md starts as the empty name and role table, and CONTRIBUTING.md holds the
+four team rules (docs/specs/team-repo.md).
 
-`--all` sets up every git repository under ~/Projects and ~/harness, one after
-another: a directory holding a `.git` directory, never a worktree's `.git`
-file, and the search does not go inside a directory holding `.git` of either
-kind. After setup each tree is checked by check_repo_shape.py's rules and its
-remaining violations are printed. A refused tree is reported and the run goes
-on; the exit is 2 if any setup was refused, else 1 if any tree keeps a
-violation, else 0 (docs/specs/setup-command.md).
+`--hosting local` does only that: no registry line, no `.agent-harness.json`,
+no commit. The farm lands only by PR, so it does not drive such a repository.
 
-`--root PATH --landing-remote NAME` writes only `.agent-harness.json` at the
-root, from that remote's URL and default branch, and does none of the shaping
-above: `service` from the URL's host (`github.com` or `ssh.bitbucket.org`),
-`repository` from its path, `remote` NAME, `main_branch` from
-`refs/remotes/NAME/HEAD`, and `landing_mode` `pr`. It stages and commits
-nothing (docs/specs/bitbucket-landing.md item 8).
+`--hosting github` or `bitbucket` makes it ready for the farm in the same run:
+
+1. The remote. An existing remote on the chosen service is used. A GitHub
+   repository with no commit and no GitHub remote gets a new private GitHub
+   repository named after the root's directory, with the initial commit GitHub
+   makes on its main, as the remote `origin`. A Bitbucket one gets the
+   repository `--bitbucket` names as the remote `bitbucket`
+   (`git@ssh.bitbucket.org:WORKSPACE/REPO_SLUG.git`); when that repository has
+   no main branch, Bitbucket's API makes its first commit on `main`, holding a
+   `README.md` titled with the root's directory name. A repository with no
+   commit then starts local main from the remote's main, before the shape.
+2. `.agent-harness.json` from that remote's URL and `refs/remotes/NAME/HEAD`
+   (set from the remote for a remote the run added): `service` from the URL's
+   host (`github.com` or `ssh.bitbucket.org`), `repository` from its path,
+   `remote` NAME, `main_branch`, and `landing_mode` `pr`.
+3. `.gitignore` ignores each farm runtime path (FARM_IGNORED of
+   harness/farm/controller.py) git does not already ignore, and stops ignoring
+   `.agent-harness.json` and `.agent-harness-check` at the root.
+4. `.agent-harness-check`, when the root has none, runs the tests with pytest
+   and counts pytest's "no tests collected" (exit 5) as success;
+   CONTRIBUTING.md gains a fifth rule naming it the one entry point of the
+   checks.
+5. The first decision unit, under `d-ah-`, stating how the repository is kept,
+   when `docs/decisions/units/` holds none.
+6. `hasTrustDialogAccepted` in `~/.claude.json` under `projects[<root>]`.
+7. The setup files (the shape files, `.gitignore`, `.agent-harness.json`,
+   `.agent-harness-check`, CONTRIBUTING.md, the first decision unit, and a
+   `_dev/plan/` file main tracks that moved to `_dev/archive/plan/`) whose
+   working-tree content main does not hold, git-ignored ones never, are
+   committed on a branch of their own, and its PR to main is opened and merged
+   here, as scripts/land_records.py merges a records PR. Local main then
+   fast-forwards to the remote's main; nothing is committed on or pushed to
+   main.
+8. On that main: `repo_policy.py confirm-publication refs/heads/<main>` (the
+   Phase 0 confirmation), `repo_policy.py install`, and last the root's line
+   in agent-harness `_dev/farm/repositories`.
+
+Exit 2 when setup is refused, else 1 when the shape keeps a violation, else 0.
 """
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
+import importlib.util
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 from check_repo_shape import (ARCHIVED_PLAN, COMMON_IGNORE, PLAN, REQUIRED, TEAM_HEADER,
                                check_root, git)
 from check_test_evidence import empty_tree
 
+HERE = Path(__file__).resolve().parent
+TOOLS = HERE.parent
 
-SEARCH_ROOTS = (Path("~/Projects"), Path("~/harness"))
+HOSTINGS = ("local", "github", "bitbucket")
+# The remote a run adds for each service (claude-account-router's GitHub remote is `origin`).
+ADDED_REMOTE = {"github": "origin", "bitbucket": "bitbucket"}
 
 CONTRIBUTING = """# Contributing
 
@@ -54,6 +94,43 @@ CONTRIBUTING = """# Contributing
 3. The person who used AI is responsible for the change and reviews it themselves.
 4. No secrets and no real data are committed.
 """
+FOURTH_RULE = "4. No secrets and no real data are committed.\n"
+CHECK_RULE = ("5. `.agent-harness-check` is the one entry point of the checks that judge this "
+              "repository's lanes: a new check is added to that command, not run by a route of its own.\n")
+# Pytest exits 5 when it collects no test, so a repository with no test yet passes.
+CHECK_LINE = ("export PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1; "
+              "python3 -m pytest -q -p no:cacheprovider -rs tests || [ $? -eq 5 ]\n")
+DECISION_PREFIX = "d-ah-"
+CLAUDE_JSON = Path("~/.claude.json")
+
+
+def _load(name: str, path: Path):
+    if name not in sys.modules:
+        spec = importlib.util.spec_from_file_location(name, path)
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        spec.loader.exec_module(module)
+    return sys.modules[name]
+
+
+def controller():
+    return _load("controller", TOOLS / "harness/farm/controller.py")
+
+
+def integrate():
+    return _load("integrate", TOOLS / "harness/farm/integrate.py")
+
+
+def run(root: Path, *args: str) -> str:
+    """A git command that must succeed; its stdout."""
+    done = git(root, *args)
+    if done.returncode != 0:
+        raise ValueError(f"{root}: git {' '.join(args)}: {(done.stderr or done.stdout).strip()}")
+    return done.stdout.strip()
+
+
+def has_commit(root: Path) -> bool:
+    return git(root, "rev-parse", "--verify", "-q", "HEAD^{commit}").returncode == 0
 
 
 def evidence_base(root: Path) -> str:
@@ -63,7 +140,8 @@ def evidence_base(root: Path) -> str:
     return empty_tree(root)
 
 
-def setup(root: Path) -> None:
+def repository(root: Path) -> None:
+    """Make an empty directory a git repository; refuse anything but a repository's root."""
     top = git(root, "rev-parse", "--show-toplevel")
     if top.returncode != 0 and root.is_dir() and not any(root.iterdir()):
         initialized = git(root, "init")
@@ -73,12 +151,21 @@ def setup(root: Path) -> None:
     if top.returncode != 0 or Path(top.stdout.strip()).resolve() != root:
         raise ValueError(f"{root}: --root must name a git repository's root")
 
+
+def shape_entries(root: Path) -> tuple[str, ...]:
     entries = ("README.md", *REQUIRED)
     # Keep an existing source directory's name, including Python packages.
     if not (any((root / name).is_dir() for name in ("src", "scripts", "source"))
             or any(p.is_dir() and (p / "__init__.py").is_file()
                    for p in root.iterdir())):
         entries += ("source/",)
+    return entries
+
+
+def setup(root: Path) -> None:
+    """Give the root the global shape."""
+    repository(root)
+    entries = shape_entries(root)
     for entry in entries:
         path = root / entry.rstrip("/")
         if path.is_symlink():
@@ -134,16 +221,69 @@ def retire_plan(root: Path) -> None:
         plan.rmdir()
 
 
-def landing_setting(root: Path, remote: str) -> Path:
-    """Write `.agent-harness.json` for landing through `remote`'s PRs."""
+def report_shape(root: Path) -> tuple[bool, bool]:
+    """Print what check_repo_shape.py still finds; (refused, violated)."""
+    result = check_root(root)
+    for error in result.errors:
+        print(f"repo-shape: {error}", file=sys.stderr, flush=True)
+    for violation in result.violations:
+        print(violation, file=sys.stderr, flush=True)
+    return bool(result.errors), bool(result.violations)
+
+
+# ---- the remote -------------------------------------------------------------
+
+def service_remote(root: Path, service: str) -> str | None:
+    """The first remote whose URL names a repository on `service`."""
     import repo_policy
-    top = git(root, "rev-parse", "--show-toplevel")
-    if top.returncode != 0 or Path(top.stdout.strip()).resolve() != root:
-        raise ValueError(f"{root}: --root must name a git repository's root")
-    url = git(root, "remote", "get-url", remote)
-    if url.returncode != 0:
-        raise ValueError(f"{root}: no remote {remote}: {url.stderr.strip()}")
-    url = url.stdout.strip()
+    for name in run(root, "remote").split():
+        url = git(root, "remote", "get-url", name).stdout.strip()
+        if repo_policy.repository_url(service, url):
+            return name
+    return None
+
+
+def create_github(root: Path) -> str:
+    """A new private GitHub repository named after the root, with GitHub's initial commit."""
+    done = subprocess.run(["gh", "repo", "create", root.name, "--private", "--add-readme"],
+                          cwd=root, capture_output=True, text=True)
+    if done.returncode != 0:
+        raise ValueError(f"{root}: gh repo create {root.name}: {(done.stderr or done.stdout).strip()}")
+    url = done.stdout.strip().splitlines()[-1].strip()
+    return url if url.endswith(".git") else url + ".git"
+
+
+def first_bitbucket_commit(root: Path, repository: str) -> None:
+    """Have Bitbucket make the first commit on `main` of an empty repository."""
+    host = integrate().Bitbucket(root, dict(repository=repository, main_branch="main"))
+    host.request("POST", "src", form={"README.md": f"# {root.name}\n", "branch": "main",
+                                      "message": "Initial commit"})
+
+
+def landing_remote(root: Path, service: str, bitbucket: str | None) -> tuple[str, bool]:
+    """The remote on `service` the repository lands through, and whether this run added it."""
+    found = service_remote(root, service)
+    if found:
+        return found, False
+    if has_commit(root):
+        raise ValueError(f"{root}: has commits and no {service} remote; "
+                         "publishing existing history to a new remote is not setup's")
+    name = ADDED_REMOTE[service]
+    if service == "github":
+        url = create_github(root)
+    else:
+        if not bitbucket:
+            raise ValueError(f"{root}: no Bitbucket remote; name the existing repository "
+                             "with --bitbucket WORKSPACE/REPO_SLUG")
+        url = f"git@ssh.bitbucket.org:{bitbucket}.git"
+    run(root, "remote", "add", name, url)
+    return name, True
+
+
+def landing_config(root: Path, remote: str) -> dict:
+    """The `.agent-harness.json` setting for landing through `remote`'s PRs."""
+    import repo_policy
+    url = run(root, "remote", "get-url", remote)
     found = [(service, name) for service in repo_policy.SERVICES
              if (name := repo_policy.repository_url(service, url))]
     if not found:
@@ -155,71 +295,216 @@ def landing_setting(root: Path, remote: str) -> Path:
                          f"(git remote set-head {remote} --auto)")
     config = dict(service=service, repository=repository, remote=remote,
                   main_branch=head.stdout.strip().removeprefix(f"{remote}/"), landing_mode="pr")
-    text = json.dumps(config, indent=2) + "\n"
-    repo_policy.parse_config(text)
+    repo_policy.parse_config(json.dumps(config))
+    return config
+
+
+def write_landing(root: Path, config: dict) -> None:
+    import repo_policy
     path = root / repo_policy.CONFIG
     if path.is_symlink():
         raise ValueError(f"{path}: setup will not write through a symlink")
-    path.write_text(text, encoding="utf-8")
-    return path
+    path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
 
 
-def repositories(bases: tuple[Path, ...] = SEARCH_ROOTS) -> list[Path]:
-    """Every directory under bases holding a `.git` directory, not inside one."""
-    found: list[Path] = []
-    for base in bases:
-        base = base.expanduser()
-        if not base.is_dir():
-            continue
-        for current, dirs, _files in os.walk(base):
-            marker = Path(current) / ".git"
-            if marker.exists() or marker.is_symlink():
-                if marker.is_dir() and not marker.is_symlink():
-                    found.append(Path(current))
-                dirs[:] = []
-                continue
-            dirs.sort()
-    return found
+# ---- the farm's files -------------------------------------------------------
+
+def ignored(root: Path, path: str) -> bool:
+    return git(root, "check-ignore", "-q", "--no-index", path).returncode == 0
+
+
+def farm_ignores(root: Path) -> None:
+    """Ignore the farm's runtime paths; stop ignoring the two farm files at the root."""
+    import repo_policy
+    import todo_v3
+    lines = [line for line in controller().FARM_IGNORED
+             if not ignored(root, line.strip("/") + "/probe")]
+    lines += [f"!/{name}" for name in (repo_policy.CONFIG, todo_v3.CHECK_FILE) if ignored(root, name)]
+    if not lines:
+        return
+    ignore = root / ".gitignore"
+    text = ignore.read_text(encoding="utf-8")
+    if text and not text.endswith("\n"):
+        text += "\n"
+    ignore.write_text(text + "".join(f"{line}\n" for line in lines), encoding="utf-8")
+
+
+def check_file(root: Path) -> None:
+    import todo_v3
+    path = root / todo_v3.CHECK_FILE
+    if not os.path.lexists(path):
+        path.write_text(CHECK_LINE, encoding="utf-8")
+    contributing = root / "CONTRIBUTING.md"
+    text = contributing.read_text(encoding="utf-8")
+    if CHECK_RULE not in text:
+        if FOURTH_RULE in text:
+            text = text.replace(FOURTH_RULE, FOURTH_RULE + CHECK_RULE, 1)
+        else:
+            text += ("" if text.endswith("\n") else "\n") + CHECK_RULE
+        contributing.write_text(text, encoding="utf-8")
+
+
+def first_decision(root: Path, config: dict) -> None:
+    """Record how the repository is kept, when the ledger holds no unit yet."""
+    import new_decision
+    directory = root / "docs/decisions/units"
+    if new_decision.infer_prefix(directory, "d") is not None:
+        return
+    others = [name for name in ("local git only", "GitHub", "Bitbucket")
+              if name.lower() != config["service"]]
+    service = {"github": "GitHub", "bitbucket": "Bitbucket"}[config["service"]]
+    body = (f"- question: How is this repository kept?\n"
+            f"- choice: On {service} as {config['repository']}, through the remote "
+            f"{config['remote']}; lanes land by PR to {config['main_branch']} "
+            f"(`.agent-harness.json`).\n"
+            f"- rejected:\n" + "".join(f"  - {name}\n" for name in others) +
+            f"- unknown-then: UNKNOWN: no further uncertainty was supplied with the owner's choice.\n"
+            f"- retrigger: The owner changes how the repository is kept.\n"
+            f"- confirmation: `cat .agent-harness.json`\n"
+            f"- provenance: date={datetime.now():%Y-%m-%d}; actor=owner; model=UNKNOWN; "
+            f"basis=setup_repo.py --hosting {config['service']}; note=the first decision unit\n")
+    new_decision.allocate(directory, DECISION_PREFIX, body, "unit", datetime.now())
+
+
+def trust(root: Path) -> None:
+    """Set `hasTrustDialogAccepted` for the root in Claude Code's `~/.claude.json`."""
+    path = CLAUDE_JSON.expanduser()
+    data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    data.setdefault("projects", {}).setdefault(str(root), {})["hasTrustDialogAccepted"] = True
+    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, prefix=".claude.json.",
+                                     delete=False) as output:
+        json.dump(data, output, indent=2, ensure_ascii=False)
+        output.write("\n")
+    os.replace(output.name, path)
+
+
+# ---- landing the setup files -------------------------------------------------
+
+def setup_files(root: Path) -> list[str]:
+    """The setup files whose working-tree content main, the checkout's HEAD, does not hold."""
+    import repo_policy
+    import todo_v3
+    candidates = [entry for entry in shape_entries(root) if not entry.endswith("/")]
+    candidates += ["CLAUDE.md", repo_policy.CONFIG, todo_v3.CHECK_FILE]
+    # The first decision unit, this run's or an earlier one's: any unit while
+    # main holds none.
+    units = root / "docs/decisions/units"
+    if units.is_dir() and not run(root, "ls-tree", "-r", "--name-only", "HEAD", "--", "docs/decisions/units/"):
+        candidates += [f"docs/decisions/units/{p.name}" for p in sorted(units.iterdir()) if p.is_file()]
+    for tracked in run(root, "ls-tree", "-r", "--name-only", "HEAD", "--", PLAN + "/").splitlines():
+        moved = ARCHIVED_PLAN + tracked.removeprefix(PLAN)
+        if not os.path.lexists(root / tracked) and os.path.lexists(root / moved):
+            candidates += [tracked, moved]
+    present = [p for p in dict.fromkeys(candidates)
+               if os.path.lexists(root / p)
+               or git(root, "ls-files", "--error-unmatch", "--", p).returncode == 0]
+    # Status leaves out what git ignores, `.env` among it, and what HEAD holds as it is.
+    listing = git(root, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all",
+                  "--", *present)
+    if listing.returncode != 0:
+        raise ValueError(f"{root}: git status: {listing.stderr.strip()}")
+    return [field[3:] for field in listing.stdout.split("\0") if len(field) > 3]
+
+
+def pr_body(files: list[str]) -> str:
+    listed = "\n".join(f"- `{path}`" for path in files)
+    return ("## What\n\nThe setup files of `scripts/setup_repo.py` (docs/specs/setup.md item 3), "
+            "opened and merged by setup itself:\n\n"
+            f"{listed}\n\n"
+            "## Check\n\nThe pre-push hook ran the leak scan on what was pushed.\n\n"
+            "## Left out\n\nNothing is left out.\n")
+
+
+def land_setup(root: Path, config: dict) -> None:
+    """Commit the setup files on a branch, merge its PR, fast-forward local main."""
+    land_records = _load("land_records", HERE / "land_records.py")
+    main = config["main_branch"]
+    files = setup_files(root)
+    if files:
+        branch = f"setup/{datetime.now():%Y%m%d-%H%M%S}-{os.getpid()}"
+        run(root, "switch", "-q", "-c", branch)
+        run(root, "add", "-A", "--", *files)
+        run(root, "commit", "-q", "-m", f"Set up {root.name} for the farm", "--", *files)
+        head = run(root, "rev-parse", "HEAD")
+        pr = land_records.merge_branch(root, config, branch, head, f"Set up {root.name} for the farm",
+                                       pr_body(files))
+        print(f"repo-setup: PR #{pr['number']} merged: {pr['url']}", flush=True)
+    run(root, "switch", "-q", main)
+    remote = integrate().fetch_main(root, config)
+    run(root, "merge", "--ff-only", "-q", remote)
+
+
+def finish(root: Path, config: dict) -> None:
+    """Phase 0 confirmation, the hooks, and last the farm registry line."""
+    policy = HERE / "repo_policy.py"
+    for action in (["confirm-publication", f"refs/heads/{config['main_branch']}"], ["install"]):
+        done = subprocess.run([sys.executable, str(policy), "--root", str(root), *action],
+                              capture_output=True, text=True)
+        if done.returncode != 0:
+            raise ValueError(f"{root}: repo_policy.py {' '.join(action)}: "
+                             f"{(done.stderr or done.stdout).strip()}")
+    farm = controller()
+    if not farm.registered(root):
+        registry = farm.home_checkout() / farm.REPOSITORIES
+        registry.parent.mkdir(parents=True, exist_ok=True)
+        text = registry.read_text(encoding="utf-8") if registry.exists() else ""
+        if text and not text.endswith("\n"):
+            text += "\n"
+        registry.write_text(text + f"{root}\n", encoding="utf-8")
+
+
+def hosted(root: Path, service: str, bitbucket: str | None) -> bool:
+    """Make the root ready for the farm on `service`; whether the shape keeps a violation."""
+    repository(root)
+    remote, added = landing_remote(root, service, bitbucket)
+    if service == "bitbucket":
+        import repo_policy
+        repository_name = repo_policy.repository_url(service, run(root, "remote", "get-url", remote))
+        if not run(root, "ls-remote", "--heads", remote, "refs/heads/main"):
+            first_bitbucket_commit(root, repository_name)
+    run(root, "fetch", "-q", "--no-tags", remote)
+    if added and git(root, "symbolic-ref", "-q", f"refs/remotes/{remote}/HEAD").returncode != 0:
+        run(root, "remote", "set-head", remote, "--auto")
+    config = landing_config(root, remote)
+    if not has_commit(root):
+        run(root, "switch", "-q", "-c", config["main_branch"], f"{remote}/{config['main_branch']}")
+    setup(root)
+    refused, violated = report_shape(root)
+    if refused:
+        raise ValueError(f"{root}: the shape check could not run")
+    write_landing(root, config)
+    farm_ignores(root)
+    check_file(root)
+    first_decision(root, config)
+    trust(root)
+    land_setup(root, config)
+    finish(root, config)
+    return violated
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    form = parser.add_mutually_exclusive_group(required=True)
-    form.add_argument("--root", type=Path, help="one tree to set up and check")
-    form.add_argument("--all", action="store_true",
-                      help="every git repository under ~/Projects and ~/harness")
-    parser.add_argument("--landing-remote", metavar="NAME",
-                        help="write only .agent-harness.json for PR landing through this remote")
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--root", type=Path, required=True, help="the tree to set up")
+    parser.add_argument("--hosting", choices=HOSTINGS, required=True,
+                        help="how the repository is kept: local git only, GitHub or Bitbucket")
+    parser.add_argument("--bitbucket", metavar="WORKSPACE/REPO_SLUG",
+                        help="the existing Bitbucket repository, when the root has no Bitbucket remote")
     args = parser.parse_args(argv)
-    if args.landing_remote:
-        if not args.root:
-            parser.error("--landing-remote needs --root")
-        try:
-            path = landing_setting(args.root.expanduser().resolve(), args.landing_remote)
-        except (OSError, ValueError) as exc:
-            print(f"repo-setup: {exc}", file=sys.stderr, flush=True)
-            return 2
-        print(f"repo-setup: {path}: written", flush=True)
-        return 0
-    roots = repositories() if args.all else [args.root]
-    refused = violated = False
-    for given in roots:
-        root = given.expanduser().resolve()
-        try:
+    root = args.root.expanduser().resolve()
+    try:
+        if args.hosting == "local":
             setup(root)
-        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
-            print(f"repo-setup: {exc}", file=sys.stderr, flush=True)
-            refused = True
-            continue
-        print(f"repo-setup: {given}: ready", flush=True)
-        result = check_root(root)
-        for error in result.errors:
-            print(f"repo-shape: {error}", file=sys.stderr, flush=True)
-        for violation in result.violations:
-            print(violation, file=sys.stderr, flush=True)
-        refused = refused or bool(result.errors)
-        violated = violated or bool(result.violations)
-    if refused:
+            print(f"repo-setup: {args.root}: ready", flush=True)
+            refused, violated = report_shape(root)
+            if refused:
+                return 2
+        else:
+            violated = hosted(root, args.hosting, args.bitbucket)
+            print(f"repo-setup: {args.root}: ready for the farm", flush=True)
+    except (OSError, ValueError, subprocess.CalledProcessError, SystemExit) as exc:
+        if isinstance(exc, SystemExit) and not isinstance(exc.code, str):
+            raise
+        print(f"repo-setup: {exc}", file=sys.stderr, flush=True)
         return 2
     return 1 if violated else 0
 

@@ -547,7 +547,7 @@ class Bitbucket:
         self.repository = config['repository']
         self._credential = None
 
-    def request(self, method, path, body=None, query=None):
+    def request(self, method, path, body=None, query=None, form=None):
         import base64
         import urllib.error
         import urllib.parse
@@ -558,10 +558,16 @@ class Bitbucket:
             f"{BITBUCKET_API}/repositories/{self.repository}/{path}"
             + (('?' + urllib.parse.urlencode(query)) if query else ''))
         auth = base64.b64encode(':'.join(self._credential).encode()).decode()
+        # `form` is a form-encoded body, as the `src` endpoint that commits
+        # files takes it (scripts/setup_repo.py); `body` is JSON.
+        if form is not None:
+            data, kind = urllib.parse.urlencode(form).encode(), 'application/x-www-form-urlencoded'
+        else:
+            data, kind = (None, None) if body is None else (json.dumps(body).encode(), 'application/json')
         request = urllib.request.Request(
-            url, method=method, data=None if body is None else json.dumps(body).encode(),
+            url, method=method, data=data,
             headers={'Authorization': 'Basic ' + auth, 'Accept': 'application/json',
-                     **({'Content-Type': 'application/json'} if body is not None else {})})
+                     **({'Content-Type': kind} if kind else {})})
         try:
             with urllib.request.urlopen(request, timeout=60) as response:
                 raw = response.read()
