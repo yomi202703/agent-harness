@@ -15,7 +15,7 @@ their own and land it from there;
 `records.py carry` lands the stored records it carries the same way
 (docs/specs/hands-off.md items 5-7). A branch whose diff against
 that main touches any path outside the record directories is left for the
-owner's merge, as every other PR is, except the one PR
+owner's merge, as every other PR is, except the PR
 `scripts/setup_repo.py` opens of the setup files it writes, which setup merges
 itself through `merge_branch` here (docs/specs/setup.md item 3).
 
