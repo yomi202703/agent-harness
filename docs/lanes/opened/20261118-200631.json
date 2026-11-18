@@ -1,0 +1,11 @@
+{
+  "lane": "184707-1",
+  "worktree": "~/harness/investigate-spec-scope",
+  "contract": "contracts/184707-1.toml",
+  "contract_sha256": "05dfe4fd212e1a81ede42aa54a199b8e8a90aac76ac365ea462437aa1aca7204",
+  "base_commit": "390265284249b9873d6789eba52ea5064519034a",
+  "opened_at": "2026-11-18T11:06:31Z",
+  "row_id": "t-ah-20261118-184707",
+  "spec": "docs/specs/spec-scope.md",
+  "admitted": "cc93e4a2df12caba4c33d32f21d1349f7013f98f"
+}
