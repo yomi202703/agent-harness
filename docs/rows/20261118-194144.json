@@ -1,0 +1,16 @@
+{
+  "id": "t-ah-20261118-193944",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261118-194144",
+  "summary": "2026-11-18: The bare check of an investigation's Spec. (1) It keeps repeating findings the owner already ruled on in the investigation's tab: its authority is only the idea row's summary (written by the main session before the investigation, replacing the owner's verbatim words since 9dff72060), the row's failures and the tree, and the reconsider turn gets earlier findings without the owner's rulings on them, so it re-raises them until the agent happens to write the ruling into the Spec (seen 2026-11-18 in drive-inputs, where a ruling recorded as f-ah-20261118-145355 was re-raised against AGENTS.md and data/README.md). The owner, on that: 「これよくあるよね。」 (2) The owner questioned whether the idea row's summary is needed at all: 「調査を始めたアイデア行の summaryってそもそも必要なの？」 It is there for the over-built judgment (and the missing-required-behaviour part of design-gap), which needs a baseline of what was asked. (3) The owner: 「overbuiltというよりも私は例外を作っていないか、を判定したいかも.」 Judging whether a Spec creates exceptions (case splits where one general rule would do, handling or refusing rare inputs or combinations, special treatment off the normal path; AGENTS.md's first principle) needs only the Spec and the tree, not what was asked.\n\n2026-11-18: The bare check of an investigation's Spec. (1) It keeps repeating findings the owner already ruled on in the investigation's tab: its authority is only the idea row's summary (written by the main session before the investigation, replacing the owner's verbatim words since 9dff72060), the row's failures and the tree, and the reconsider turn gets earlier findings without the owner's rulings on them, so it re-raises them until the agent happens to write the ruling into the Spec (seen 2026-11-18 in drive-inputs, where a ruling recorded as f-ah-20261118-145355 was re-raised against AGENTS.md and data/README.md). The owner, on that: 「これよくあるよね。」 (2) The owner questioned whether the idea row's summary is needed at all: 「調査を始めたアイデア行の summaryってそもそも必要なの？」 It is there for the over-built judgment (and the missing-required-behaviour part of design-gap), which needs a baseline of what was asked. (3) The owner: 「overbuiltというよりも私は例外を作っていないか、を判定したいかも.」 Judging whether a Spec creates exceptions (case splits where one general rule would do, handling or refusing rare inputs or combinations, special treatment off the normal path; AGENTS.md's first principle) needs only the Spec and the tree, not what was asked. (4) Gathered 2026-11-18: f-ah-20261110-163333, a bare check run after one with 0 findings on the same Spec returned a new finding, so the investigation did not settle.",
+  "summary_date": "2026-11-18",
+  "merged_from": [
+    "t-ah-20261118-193549"
+  ],
+  "failures": [
+    "f-ah-20261110-163333"
+  ]
+}
