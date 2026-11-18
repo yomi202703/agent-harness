@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261118-181544",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Owner, 2026-11-18, on a lane not taking in what landed on GitHub's main after the lane began: 「todoにしておいて」. Facts: the controller sends a lane back to merge main (--rejoin-main, harness/farm/controller.py rejoin) only when integrate.sh --check-only exits 5 at landing; otherwise every round runs on the lane's base. Lane 171131-1 (setup) began on main 24720bcd1, whose tree fails scripts/check_records.py because docs/human-input/items/20261112-145333.json was never committed; after PR #333 added that record to main (03045ce97), the lane's rounds still ran on 24720bcd1, and the main session had to ask the lane's next writer, in an escalation answer, to merge main.",
+  "summary_date": "2026-11-18"
+}
