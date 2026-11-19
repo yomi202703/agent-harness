@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261119-155706",
+  "premise": "Restarting the Supervisor on 2026-11-18 (launchctl kickstart, at the main session's advice after escalation PR #326 merged on GitHub at 15:59) made it run #326's code, so a main session in a herdr pane is woken by the waiter route when a lane escalation is addressed to it.",
+  "source": "The main session's advice to the owner on 2026-11-18 to restart the Supervisor, and docs/specs/escalation.md item 8 as wake_kind in harness/supervisor/supervisor.py states it.",
+  "broke": "The Supervisor process (pid 52653) started 2026-11-18 16:50:42, while local main was still at 24720bcd1; local main fast-forwarded to #326's merge 5799b1c62 only at 17:47:20. The running wake_kind is the older one, which takes the waiter route only when herdr names an agent in the pane. `supervisor.py audit` on 2026-11-19 lists this main session (pane wQ:p1, agent null) as wake kind unsupported, \"no wake route for this runtime or target\". The lane-review escalation for TDF lane 144621-1, created 15:05:31, reached the session only as hook context on the owner's next prompt about 15:35.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-19; actor=main session; model=claude-opus-5-5; kind=tool-output; observed=2026-11-19; git=837407b23; run=supervisor-pid-52653"
+}
