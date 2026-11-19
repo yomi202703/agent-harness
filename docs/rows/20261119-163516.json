@@ -1,0 +1,15 @@
+{
+  "id": "t-ah-20261119-163514",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261116-174745"
+  ],
+  "reason": "",
+  "summary": "2026-11-17: A GitHub webhook that tells this machine when the owner merges a lane's PR, so that a controller pass runs then and item 8's `LANDED` item reaches the main session right after the merge; it needs a relay to the Mac and its own safeguards (owner, 2026-11-17: 「webhook必要でしたわ」, 「b」).\n\n2026-11-19: A GitHub webhook that tells this machine when the owner merges a lane's PR, so that a controller pass runs then and item 8's `LANDED` item reaches the main session right after the merge; it needs a relay to the Mac and its own safeguards (owner, 2026-11-17: 「webhook必要でしたわ」, 「b」). Added 2026-11-19: the same holds for a repository whose landing service is Bitbucket. TDF lane 144621-1 (drive-inputs) was merged by the owner on Bitbucket as PR #34 (fddfdb8); the last controller pass in TDF had run at 16:07, before the merge, the lane stayed in state landing, and no LANDED item was written, because integrate.py writes one only during a controller pass and nothing starts a pass on the owner's merge. Lane 140850-1's LANDED item (PR #31) was written only when an unrelated answer to a lane review started a pass. The owner, on hearing the GitHub-only row did not cover it: 「ああ。そうか入れてなかったわ。追記しておいて」.",
+  "summary_date": "2026-11-17",
+  "merged_from": [
+    "t-ah-20261117-163327"
+  ]
+}
