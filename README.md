@@ -195,6 +195,27 @@ agent-harness needs herdr, which its setup installs (`harness/config/Brewfile`).
 The terminal around it is the user's choice; this harness installs and
 configures none.
 
+## Codex-only workflow
+
+Select Codex for a repository from any of its worktrees:
+
+```sh
+git config --local agent-harness.workflowRuntime codex
+```
+
+Use a registered Codex session in herdr to run `/investigate`, `/barecheck`
+and `/adopt` as usual. New investigations record Codex for the agent and its
+bare checks. Every Codex stage of the workflow uses `gpt-6.2-sol` at `high`
+effort. New lane rounds run the writer, reviewer and outside checks in
+separate Codex sessions, even while the farm's automatic
+Codex dispatch is paused. The setting is shared by the repository's worktrees.
+Set it to `auto` for the usual runtime selection on new investigations and
+rounds.
+
+From the Codex session that adopted the Spec, run
+`python3 AGENT_HARNESS/harness/farm/controller.py wait` in the repository to
+wait for a lane notification.
+
 ## Resident Supervisor
 
 `python3 harness/supervisor/supervisor.py serve` watches registered work and

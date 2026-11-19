@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Run one bare check: a fresh `claude -p` on Opus reads a tree and reports defects.
+"""Run one bare check in a fresh Claude or Codex session.
 
     python3 bare.py --tree DIR --target-file FILE --authority-file FILE
                     [--read PATH ...] [--earlier-file FILE] [--timeout S] [--record-dir DIR]
+                    [--runtime claude|codex]
 
 It knows nothing of who calls it (docs/specs/check-skill2.md item 2). The
 caller prepares the tree to check, a read-only copy of the repository the
@@ -11,15 +12,16 @@ the tree's files to read), a timeout and, when there are any, the findings of
 earlier checks, as groups `[{"check": LABEL, "findings": [...]}]`.
 
 The first prompt is the "Checking" part of skills/barecheck/reference/check.md
-followed by the target and authority, sent to a session started with
-`--session-id`. With earlier findings, that session is resumed once with the
+followed by the target and authority, sent to a new session. With earlier
+findings, that session is resumed once with the
 "Reconsidering" part followed by those findings, verbatim and grouped by
 check; the second answer is the check's answer. Each call gets the whole
 timeout; a timeout of None runs each call until it ends (the outside check
-passes None, docs/specs/escalation.md item 10). Every call runs on Opus at high effort with settings, MCP servers,
+passes None, docs/specs/escalation.md item 10). Claude runs on Opus at high effort with settings, MCP servers,
 instruction discovery and slash commands off, and only Read, Glob, WebSearch
 and WebFetch. The session's transcript under ~/.claude/projects is removed
-when the check ends.
+when the check ends. Codex uses the shared read-only client with live web
+search and the same answer schema.
 
 The answer form, ANSWER_SCHEMA, is this script's for every caller. A call
 that does not complete raises Failed; an answer that is not that form raises
@@ -191,17 +193,58 @@ def forget(session_id):
             pass
 
 
-def check(tree, target, authority, timeout, *, files=(), earlier=(), record_dir=None, claude="claude"):
+def codex_check(tree, prompt, earlier, timeout, record_dir):
+    workers = Path(__file__).resolve().parents[3] / "harness/workers/scripts"
+    sys.path.insert(0, str(workers))
+    try:
+        import codex_client as cx
+    finally:
+        sys.path.pop(0)
+    thread = None
+    turns = [("first", prompt)]
+    if earlier:
+        turns.append(("reconsider", reconsider_prompt(earlier)))
+    for name, text in turns:
+        if record_dir:
+            (record_dir / f"{name}-prompt.txt").write_text(text, encoding="utf-8")
+        try:
+            run = cx.run_exec(text, access=cx.READ_ONLY_NETWORK, cwd=tree, schema=ANSWER_SCHEMA,
+                              resume=thread, timeout=timeout, load_user_config=False, review=True)
+        except cx.CodexOpsError as exc:
+            raise Failed(f"Codex {exc}. {exc.next}") from exc
+        except OSError as exc:
+            raise Failed(f"Codex could not start: {exc}") from exc
+        if not run.thread_id or (thread and run.thread_id != thread):
+            raise Failed("Codex did not confirm the bare-check thread")
+        thread = run.thread_id
+        if record_dir:
+            if name == "first":
+                (record_dir / "session.json").write_text(json.dumps({"id": thread}), encoding="utf-8")
+            (record_dir / f"{name}-stdout.txt").write_text(run.stdout, encoding="utf-8")
+            (record_dir / f"{name}-stderr.txt").write_text(run.stderr, encoding="utf-8")
+            (record_dir / f"{name}-answer.json").write_text(
+                json.dumps(run.payload, ensure_ascii=False, indent=1), encoding="utf-8")
+        findings = findings_of(run.payload)
+    return findings
+
+
+def check(tree, target, authority, timeout, *, files=(), earlier=(), record_dir=None, claude="claude",
+          runtime="claude"):
     """The bare check's findings: the first answer, or with `earlier` findings
     the resumed session's reconsidered answer."""
     record_dir = Path(record_dir) if record_dir else None
     if record_dir:
         record_dir.mkdir(parents=True, exist_ok=True)
+    prompt = first_prompt(target, authority, files)
+    if runtime == "codex":
+        return codex_check(tree, prompt, earlier, timeout, record_dir)
+    if runtime != "claude":
+        raise Failed(f"Unsupported bare-check runtime: {runtime!r}")
     session = str(uuid.uuid4())
     if record_dir:
         (record_dir / "session.json").write_text(json.dumps({"id": session}), encoding="utf-8")
     try:
-        findings = call(first_prompt(target, authority, files), tree, claude, ("--session-id", session),
+        findings = call(prompt, tree, claude, ("--session-id", session),
                         timeout, record_dir, "first")
         if earlier:
             findings = call(reconsider_prompt(earlier), tree, claude, ("--resume", session),
@@ -221,12 +264,13 @@ def main(argv_=None):
     parser.add_argument("--earlier-file", help="JSON list of {check, findings} groups")
     parser.add_argument("--timeout", type=float, default=1800)
     parser.add_argument("--record-dir")
+    parser.add_argument("--runtime", choices=("claude", "codex"), default="claude")
     args = parser.parse_args(argv_)
     earlier = json.loads(Path(args.earlier_file).read_text(encoding="utf-8")) if args.earlier_file else []
     try:
         findings = check(args.tree, Path(args.target_file).read_text(encoding="utf-8"),
                          Path(args.authority_file).read_text(encoding="utf-8"), args.timeout,
-                         files=args.read, earlier=earlier, record_dir=args.record_dir)
+                         files=args.read, earlier=earlier, record_dir=args.record_dir, runtime=args.runtime)
     except (Failed, Unreadable) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2

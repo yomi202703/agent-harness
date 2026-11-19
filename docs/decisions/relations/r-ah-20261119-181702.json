@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261119-181702",
+  "subject": "d-ah-20261119-181603",
+  "type": "supersedes",
+  "object": "d-ah-20261119-175814",
+  "description": "Set the reasoning effort of Codex bare checks and lane outside reviews to high.",
+  "extent": "partial",
+  "provenance": "date=2026-11-19; actor=codex; model=UNKNOWN; basis=the owner requested high at every listed workflow stage"
+}
