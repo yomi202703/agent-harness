@@ -13,7 +13,8 @@ import codex_client  # scripts/codex_client.py -> ../../codex-ops/scripts/client
 CodexOpsError = codex_client.CodexOpsError
 
 def codex_args(model: str | None = None, effort: str | None = None) -> list[str]:
-    # codex-ops builds the argv and pins the model and effort (d-ah-20261119-175814).
+    # codex-ops builds the argv and pins the model and effort
+    # (d-ah-20261119-175814; d-ah-20261119-181603).
     # A caller may restate the pin but not change it. Both refusals, and the
     # binary's, are CodexOpsError.
     if ((model is not None and model != codex_client.MODEL)

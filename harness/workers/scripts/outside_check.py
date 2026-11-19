@@ -509,7 +509,7 @@ def ask_codex(text, out_dir, session):
     run = None
     try:
         run = cx.run_exec(prompt(text), access=cx.WEB_NO_SHELL, cwd=tree,
-                          schema=SCHEMA, resume=session.get("id"), timeout=None)
+                          schema=SCHEMA, resume=session.get("id"), timeout=None, review=True)
     except cx.CodexOpsError as exc:
         run = exc.run
         reject_shell(run)

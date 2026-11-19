@@ -1,0 +1,10 @@
+{
+  "id": "d-ah-20261119-181603",
+  "question": "What reasoning effort should Codex use for every stage of the investigation and lane workflow?",
+  "choice": "Use high effort for the investigation agent, its bare checks, lane writers and reviewers, and lane outside reviews. Codex-ops selects high for the two read-only review entry points and for herdr workers. Other Codex exec dispatches use medium.",
+  "rejected": "UNKNOWN",
+  "unknown-then": "How much the higher review effort changes usage or review duration.",
+  "retrigger": "The owner names a different effort or the pinned Codex model drops high.",
+  "confirmation": "`python3 -m pytest -q tests/test_codex_workflow.py`",
+  "provenance": "date=2026-11-19; actor=codex; model=UNKNOWN; basis=the owner asked for high at every listed stage of the workflow; kind=policy"
+}

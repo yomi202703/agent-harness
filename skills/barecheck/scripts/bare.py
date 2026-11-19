@@ -209,7 +209,7 @@ def codex_check(tree, prompt, earlier, timeout, record_dir):
             (record_dir / f"{name}-prompt.txt").write_text(text, encoding="utf-8")
         try:
             run = cx.run_exec(text, access=cx.READ_ONLY_NETWORK, cwd=tree, schema=ANSWER_SCHEMA,
-                              resume=thread, timeout=timeout, load_user_config=False)
+                              resume=thread, timeout=timeout, load_user_config=False, review=True)
         except cx.CodexOpsError as exc:
             raise Failed(f"Codex {exc}. {exc.next}") from exc
         except OSError as exc:

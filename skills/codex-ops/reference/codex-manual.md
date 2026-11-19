@@ -54,7 +54,8 @@ The measurement ledger behind `../scripts/client.py`, for whoever changes the cl
 
 - The shared pin is `gpt-6.2-sol` (d-ah-20261119-175814). The local catalogue on
   2026-11-19 lists a 500000-token context window, a 95% effective ceiling, and
-  both the `medium` exec and `high` herdr effort levels.
+  both `medium` and `high` effort. Codex bare checks, lane outside reviews
+  and herdr workers use `high` (d-ah-20261119-181603). Other exec calls use `medium`.
 
 - A bare `codex exec` inherits `~/.codex/config.toml`: `gpt-6-sol` at `medium` on 2026-09-30 (local). Hence the pin at every dispatch (d-ah-20260806-007, d-ah-20260930-041326; d-ah-20261007-005052 replaces herdr pane effort only, keeping exec at `medium`).
 - Nothing in the stream, the stderr or the `-o` file names the model (probed 2026-08-13 and 2026-09-30). The rollout does. `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` has a `turn_context` line with `model`, `effort` and `multi_agent_version` (measured 2026-09-30).

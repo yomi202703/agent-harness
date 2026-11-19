@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -10,7 +11,35 @@ import _common as common
 import _start as start
 import codex_client
 import investigate
+import outside_check
 import round as lane_round
+
+
+def test_codex_workflow_pins_high_for_fresh_and_resumed_reviews(tmp_path, monkeypatch):
+    commands = []
+
+    def run(argv, **kwargs):
+        commands.append(argv)
+        answer = {"findings": []} if len(commands) <= 2 else {"complete": True, "read": [], "findings": []}
+        Path(argv[argv.index("-o") + 1]).write_text(json.dumps(answer))
+        events = [{"type": "thread.started", "thread_id": "review-thread"},
+                  {"type": "turn.completed"}]
+        return 0, "\n".join(map(json.dumps, events)), ""
+
+    monkeypatch.setattr(codex_client, "check_version", lambda bin: None)
+    monkeypatch.setattr(codex_client, "_subprocess_runner", run)
+    earlier = [{"check": "previous", "findings": []}]
+    assert investigate.barecheck.check(tmp_path, "target", "authority", 30,
+                                       runtime="codex", earlier=earlier) == []
+    session = {"directory": str(tmp_path)}
+    for _ in range(2):
+        outside_check.ask_codex("Review the change.", tmp_path, session)
+    assert len(commands) == 4
+    assert [command[1:4] for command in commands[1::2]] == [["exec", "resume", "review-thread"]] * 2
+    assert all("model_reasoning_effort=high" in command for command in commands)
+    assert "model_reasoning_effort=high" in codex_client.tui_args()
+    assert "model_reasoning_effort=medium" in codex_client.exec_argv(
+        "ordinary work", access=codex_client.READ_ONLY, cwd=tmp_path)
 
 
 def test_codex_start_waits_for_herdr_to_leave_blocked(monkeypatch):
@@ -82,7 +111,7 @@ def test_codex_workflow_keeps_all_roles_on_codex(tmp_path, monkeypatch):
 
     turns = []
 
-    def check(prompt, *, access, cwd, schema, resume, timeout, load_user_config):
+    def check(prompt, *, access, cwd, schema, resume, timeout, load_user_config, review=False):
         assert access == codex_client.READ_ONLY_NETWORK
         assert not load_user_config
         assert (Path(cwd) / relative_spec).read_text() == spec.read_text()

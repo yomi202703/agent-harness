@@ -205,8 +205,9 @@ git config --local agent-harness.workflowRuntime codex
 
 Use a registered Codex session in herdr to run `/investigate`, `/barecheck`
 and `/adopt` as usual. New investigations record Codex for the agent and its
-bare checks. Codex uses `gpt-6.2-sol`. New lane rounds run the writer, reviewer
-and outside checks in separate Codex sessions, even while the farm's automatic
+bare checks. Every Codex stage of the workflow uses `gpt-6.2-sol` at `high`
+effort. New lane rounds run the writer, reviewer and outside checks in
+separate Codex sessions, even while the farm's automatic
 Codex dispatch is paused. The setting is shared by the repository's worktrees.
 Set it to `auto` for the usual runtime selection on new investigations and
 rounds.

@@ -54,12 +54,13 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-# Every dispatch pins the model; exec uses EFFORT and herdr panes use
-# TUI_EFFORT (d-ah-20261119-175814). A bare run inherits ~/.codex/config.toml
-# and nothing in the stream names the model, so the pin is the only receipt.
+# Every dispatch pins the model. Workflow reviews and herdr panes use high
+# effort (d-ah-20261119-175814; d-ah-20261119-181603). A bare run inherits
+# ~/.codex/config.toml and nothing in the stream names the model or effort.
 MODEL = "gpt-6.2-sol"
 EFFORT = "medium"
 TUI_EFFORT = "high"
+REVIEW_EFFORT = "high"
 
 # Post-turn compaction threshold, percent of the context window. The pinned
 # model's window is 500000 and the effective ceiling is 95% of it, so 90
@@ -404,7 +405,7 @@ def _pins(effort=EFFORT):
 
 def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
               resume=None, bin="codex", home=None, profile=None, prompt_stdin=False,
-              load_user_config=True):
+              load_user_config=True, review=False):
     """argv for `codex exec`, or `codex exec resume <id>`. Checks the version.
 
     For a caller that runs the process itself: run it with cwd=cwd and
@@ -418,6 +419,7 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
     so large prompts do not consume the operating system's argv budget.
     A bare reviewer can set load_user_config=False to omit local config,
     rules, hooks and project instructions.
+    review=True selects the workflow review effort on fresh and resumed turns.
 
     `exec resume` takes neither --sandbox nor -C, and runs in the process cwd
     rather than the one the session opened in (measured 2026-10-03), so the
@@ -473,7 +475,7 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
         cmd += ["--output-schema", str(schema_path)]
     if last_message_path:
         cmd += ["-o", str(last_message_path)]
-    cmd += _pins() + list(DEPTH0_ARGS)
+    cmd += _pins(REVIEW_EFFORT if review else EFFORT) + list(DEPTH0_ARGS)
     if load_user_config:
         cmd += tool_args(home)
     else:
@@ -566,7 +568,7 @@ def _subprocess_runner(argv, *, cwd, env, timeout, input):
 
 
 def run_exec(prompt, *, access, cwd, schema=None, resume=None, timeout=TIMEOUT,
-             bin="codex", env=None, runner=None, load_user_config=True):
+             bin="codex", env=None, runner=None, load_user_config=True, review=False):
     """Run one codex exec and return its Run, or raise CodexOpsError.
 
     schema is a plain JSON Schema dict; it goes through strict_schema() and
@@ -593,7 +595,7 @@ def run_exec(prompt, *, access, cwd, schema=None, resume=None, timeout=TIMEOUT,
         answer = Path(tmp) / "answer.out"
         argv = exec_argv(prompt, access=access, cwd=cwd, schema_path=schema_path,
                          last_message_path=answer, resume=resume, bin=bin, prompt_stdin=True,
-                         load_user_config=load_user_config)
+                         load_user_config=load_user_config, review=review)
         try:
             code, out, err = runner(argv, cwd=str(Path(cwd).resolve()), env=auth_env(env or os.environ),
                                     timeout=timeout, input=str(prompt).encode("utf-8"))
