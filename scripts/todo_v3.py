@@ -220,10 +220,10 @@ def parent_of(row, specs) -> str | None:
     next step records the new parent (or None) as the `next_step_of` field of
     the row's state record, which wins over the Spec's `## Next step of`, so
     a lane's record commit never edits another row's Spec (local-main-pr-only
-    item 4). A done or dropped row whose Spec has left the tree has none."""
+    item 4)."""
     if "next_step_of" in row:
         return row["next_step_of"]
-    return next_step_of(specs[row["spec"]].text) if row["spec"] in specs else None
+    return next_step_of(specs[row["spec"]].text)
 
 
 def check_next_step(parent, rows, identity=None):
@@ -257,8 +257,7 @@ def replaces(text: str) -> tuple[str, str] | None:
 def replaces_field(replacement: tuple[str, str] | None) -> dict | None:
     """The `replaces` field `admit` writes into a row's state record from its
     Spec's `## Replaces`: the replaced row's id and the reason for the
-    replacement, held as `words`. It is
-    read from there, so it outlives the Spec leaving the tree."""
+    replacement, held as `words`."""
     return None if replacement is None else dict(row=replacement[0], words=replacement[1])
 
 
@@ -414,10 +413,6 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
         if path in paths:
             raise V3Error(f"multiple rows point to {path}")
         paths.add(path)
-        # Only the Specs in the working tree are read: a done or dropped
-        # row's Spec may have left the tree.
-        if row["status"] in TERMINAL and path not in (texts or {}) and not (root / path).is_file():
-            continue
         specs[path] = read_spec(root, path, texts)
     failure_ids = None
     for row in rows:
