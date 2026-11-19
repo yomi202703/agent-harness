@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261119-145124",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Adopting from a session that is not the investigated repository's main session. On 2026-11-19 the owner typed /adopt drive-inputs in the agent-harness main session though drive-inputs was a TDF investigation; the session found ~/Projects/TDF/_dev/explore/drive-inputs and ran investigate.py adopt from TDF's main checkout, and it admitted t-ah-20261118-144621. The owner: 「そういやdriveinputsってadoptするsession間違えたけどできるんだな」, 「これバグの原因になりうる？」, then 「このしておいて.」 on recording it. Facts: adopt reads _dev/explore/NAME/status.json under the repository it runs in, so run in a repository without that investigation it stops on the missing file; nothing checks which session received /adopt. Investigation names are only distinct within one repository; on 2026-11-19 no name was in use in two repositories' _dev/explore, but if one were, the session would have to choose the repository and could adopt the other one's Spec. The investigated repository's main session did not take part in the adoption, so the lane the controller then opens is one that session has not seen started.",
+  "summary_date": "2026-11-19"
+}
