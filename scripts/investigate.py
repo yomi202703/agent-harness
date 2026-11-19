@@ -21,9 +21,9 @@ clones, records the latest result in
 `status.json` for `/adopt` (docs/specs/investigate-session.md), appends the
 delivered findings to `bare-history.json`, publishes the report and delivers
 the findings to the agent's tab. From the second completed run on, each
-attempt resumes its own Claude session once to reconsider its findings
+attempt resumes its own check session once to reconsider its findings
 against that history (docs/specs/review-recheck.md). The check itself, its
-text, answer form and `claude` calls, is skills/barecheck/scripts/bare.py
+text, answer form and runtime calls, is skills/barecheck/scripts/bare.py
 (docs/specs/check-skill2.md).
 
 `adopt` runs in the main session after the owner's `/adopt NAME`, whose
@@ -155,7 +155,7 @@ REPORT = """# investigation {name}
 BARE_ATTEMPTS = 3
 CLAUDE_MODEL = "opus"
 # Each `claude` call of a bare check gets the whole of it (owner, 2026-11-13).
-CLAUDE_TIMEOUT = 1800
+BARE_TIMEOUT = 1800
 
 # One line per bare check's clone path; harness/farm/row_material.py reads it.
 BARE_CLONES = "bare-clones.txt"
@@ -364,7 +364,7 @@ def herdr_modules():
 
 
 def bind_session(ledger_path, attempt_id, rebind=True):
-    """Keep the ledger entry of the investigation's agent on that agent's Claude
+    """Keep the ledger entry of the investigation's agent on that agent's
     session (docs/specs/deliver-pane.md items 1 to 4).
 
     While the entry records no `agent_session` and its recorded pane holds the
@@ -419,6 +419,10 @@ def bind_session(ledger_path, attempt_id, rebind=True):
 def start(args, root):
     if os.environ.get("HERDR_ENV") != "1":
         raise Refused("start must run inside a herdr pane (HERDR_ENV=1), as the harness/workers scripts do")
+    herdr_modules()
+    from _worktree import workflow_runtime
+    runtime = "codex" if workflow_runtime(root) == "codex" else "claude"
+    launch = ["--kind", "codex"] if runtime == "codex" else ["--", *agent_argv()]
     # NAME is the first word of the owner's /investigate arguments as the
     # session passes them, and `yolo` after it makes the investigation yolo
     # (docs/specs/yolomode.md item 1, docs/specs/discard-words.md item 4).
@@ -456,13 +460,14 @@ def start(args, root):
     (directory / "herdr").mkdir(mode=0o700)
     ledger, report = directory / "herdr/ledger.json", directory / "report.md"
     status = {"state": "running", "spec": spec, "started_at": now(), "idea_row": args.idea_row,
-              "branch": branch, "worktree": str(worktree), **({"yolo": True} if yolo else {})}
+              "branch": branch, "worktree": str(worktree), "runtime": runtime,
+              **({"yolo": True} if yolo else {})}
     write_json(directory / "status.json", status)
     herdr = {"ledger": str(ledger), "report": str(report)}
     try:
         spawned = herdr_call("spawn.py", [
             "--name", name, "--created-file", str(ledger), "--report", str(report),
-            "--cwd", str(worktree), "--", *agent_argv()], root)
+            "--cwd", str(worktree), *launch], root)
         herdr.update(tab_id=spawned.get("tab_id"), pane_id=spawned.get("pane_id"),
                      attempt_id=spawned["attempt_id"])
         # spec_guard lets the agent's pane edit the Spec once status.json names
@@ -481,7 +486,7 @@ def start(args, root):
     return {"directory": str(directory), "name": name, "branch": branch, "worktree": str(worktree), **herdr}
 
 
-def bare_check(directory, root, spec, commit, content, asked="", history=(), failures=()):
+def bare_check(directory, root, spec, commit, content, asked="", history=(), failures=(), *, runtime="claude"):
     """The bare check of the given Spec content by skills/barecheck/scripts/bare.py;
     (record, findings). Every earlier run's findings in `history` are handed
     to it to reconsider against (docs/specs/review-recheck.md)."""
@@ -504,13 +509,14 @@ def bare_check(directory, root, spec, commit, content, asked="", history=(), fai
     for attempt in range(1, BARE_ATTEMPTS + 1):
         try:
             with tempfile.TemporaryDirectory(prefix=f"bare-{attempt}-", dir=directory) as temporary:
-                clone = snapshot(root, commit, Path(temporary) / "claude")
+                clone = snapshot(root, commit, Path(temporary) / runtime)
                 # Claude Code keeps a project directory and a temporary tree
                 # named after this clone's path after the clone is gone; this
                 # record ties them to the investigation, and so to its row
                 # (docs/specs/work-placement.md item 2).
-                with open(directory / BARE_CLONES, "a", encoding="utf-8") as clones:
-                    clones.write(str(clone.resolve()) + "\n")
+                if runtime == "claude":
+                    with open(directory / BARE_CLONES, "a", encoding="utf-8") as clones:
+                        clones.write(str(clone.resolve()) + "\n")
                 path = clone / spec
                 path.parent.mkdir(parents=True, exist_ok=True)
                 if path.is_symlink():
@@ -523,7 +529,8 @@ def bare_check(directory, root, spec, commit, content, asked="", history=(), fai
                                 "-c", "commit.gpgSign=false",
                                 "commit", "--quiet", "--allow-empty", "-m", "Spec for bare check"],
                                cwd=clone, check=True, capture_output=True)
-                findings = barecheck.check(clone, target, authority, CLAUDE_TIMEOUT, earlier=earlier)
+                findings = barecheck.check(clone, target, authority, BARE_TIMEOUT, earlier=earlier,
+                                           runtime=runtime)
                 write_json(directory / f"bare-{attempt}.json", {"findings": findings})
                 if subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=all"],
                                            cwd=clone):
@@ -635,7 +642,7 @@ def bare(args, root):
     # recorded before docs/specs/discard-words.md, its owner_words.
     asked = idea.get("summary", idea.get("owner_words", ""))
     record, findings = bare_check(directory, tree, spec, commit, content, asked,
-                                  history, row_failures(root, idea))
+                                  history, row_failures(root, idea), runtime=status.get("runtime", "claude"))
     record["spec_sha256"] = hashlib.sha256(content).hexdigest()
     if record["state"] == "completed":
         write_json(history_path, [*history, {"run": len(history) + 1, "findings": findings}])

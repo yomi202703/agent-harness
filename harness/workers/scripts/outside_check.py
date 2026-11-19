@@ -2,7 +2,8 @@
 """Run a round's outside check on one judged commit.
 
 Required: --worktree --base --commit --row --round --out-dir.
-Odd loop rounds use bare Opus; even loop rounds use a shell-less Codex.
+Automatic selection uses bare Opus for odd loop rounds and shell-less Codex
+for even rounds. A Codex-only lane selects Codex explicitly.
 Both verify the Spec and find bugs. The Opus check is the bare check of
 skills/barecheck/scripts/bare.py, which owns its text, answer form and
 `claude` calls (docs/specs/check-skill2.md): it is handed a tracked-tree
@@ -61,8 +62,8 @@ import _worker_failure as F
 import codex_client as cx
 
 VERB = "outside_check"
-# Sized for Codex, not ChatGPT's paste: gpt-6.1-sol holds about 475000 tokens
-# (codex-manual.md), and 1 MB of text stays near half of that (owner, 2026-10-27).
+# The pinned Codex model's effective window is about 475000 tokens, and 1 MB of
+# text stays near half of that (owner, 2026-10-27).
 CONVERSATION_BUDGET_BYTES = 1_000_000
 # A first message packs to half the budget, leaving the rest of the
 # conversation for its answers and further material.
@@ -754,6 +755,7 @@ def main(argv=None):
     for flag in ("worktree", "base", "commit", "row", "out-dir"):
         parser.add_argument("--" + flag, required=True)
     parser.add_argument("--round", type=int, required=True, help="the loop round; it fixes the client")
+    parser.add_argument("--client", choices=("opus", "codex"), help="explicit review client")
     parser.add_argument("--judgments", default="", help="the controller's per-lane lane-review record")
     parser.add_argument("--earlier", default="",
                         help="JSON groups of earlier rounds' outside findings; Opus reconsiders against them")
@@ -762,7 +764,7 @@ def main(argv=None):
     out_dir.mkdir(parents=True, exist_ok=True)
     C.set_trace_path(str(out_dir / "outside.json"))
     C.begin()
-    client = client_for(args.round)
+    client = args.client or client_for(args.round)
     result = {"client": client, "commit": args.commit, "complete": False}
     extra = {"failure_event": F.TRANSIENT_FAILURE, "client": client, "commit": args.commit}
     try:

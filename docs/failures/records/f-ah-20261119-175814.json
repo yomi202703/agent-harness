@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261119-175814",
+  "premise": "A launched Codex process that herdr labels blocked for 15 seconds will still be blocked when its investigation starts.",
+  "source": "harness/workers/scripts/_start.py, LAUNCH_BLOCKED_HOLD_S and identify()",
+  "broke": "The investigate start command reported WORKER_BLOCKED with its ledger still submitted. The same pane then worked through the launch brief and wrote the prepared Spec without any intervening input or a second launch.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-19; actor=codex; model=UNKNOWN; kind=live-smoke; observed=2026-11-19; git=57ff86b82@agent-harness-codex-only; run=herdr Codex investigation smoke on codex-cli 0.170.0"
+}

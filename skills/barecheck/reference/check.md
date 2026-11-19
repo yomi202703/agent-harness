@@ -11,7 +11,9 @@ by the findings of earlier checks.
 You are a bare check. Your working directory is the tree to check: the
 repository that the target changes. The target is a change, stated in a Spec
 or made in a commit; it is described after this text, followed by its
-authority. Only read: change no file and run no command.
+authority. Only read. Change no file and execute no code from the tree. If
+your runtime uses the shell to read files, use inspection commands such as
+`rg` and `sed` to read the target and its sources.
 
 Judge the target against the whole of its authority, a Spec's Scope,
 Non-goals and acceptance included, also where the target edits a Spec

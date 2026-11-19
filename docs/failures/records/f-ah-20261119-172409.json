@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261119-172409",
+  "premise": "The existing bare-check prompt lets the Codex reviewer inspect the target file and cite a contradiction in a synthetic Spec.",
+  "source": "skills/barecheck/reference/check.md, Checking, used by skills/barecheck/scripts/bare.py",
+  "broke": "The Codex bare-check CLI completed with an empty findings list for a Spec saying on successive lines that the utility must reject and must accept the empty input, with rejecting the empty input supplied as authority.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-19; actor=codex; model=UNKNOWN; kind=live-smoke; observed=2026-11-19; git=57ff86b82@agent-harness-codex-only; run=Codex bare.py smoke with a contradictory synthetic Spec and a reconsideration turn"
+}

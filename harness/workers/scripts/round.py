@@ -31,7 +31,8 @@ V3 dispatch uses the Spec brief and acceptance adapter, validates the bound
 lane, and after a clean completed review opens or updates the lane's PR,
 which is its landing report; it writes no LANDING item and commits nothing on
 main (local-main-pr-only item 3).
---writer-kind defaults to codex; the reviewer is always the other family.
+--writer-kind defaults to codex; the reviewer uses the other family in auto
+mode. In Codex-only mode both roles and each outside check use Codex.
 Round numbers are allocated under a lock from contiguous round-<N>.json records.
 The open row in the worktree's state records (docs/rows/) supplies both workers' assignment:
 its Spec is the sole implementation instruction. The briefs include unclosed
@@ -492,8 +493,9 @@ def tab_label(args, record, role, name):
 
 def spawn_worker(args, record, role, name, ledger):
     """The round's metadata travels through spawn into its durable run ledger."""
+    kind = "codex" if record.get("workflow_runtime") == "codex" else C.family(record[role]["kind"])
     return call("spawn.py", "--name", name, "--label", tab_label(args, record, role, name),
-                "--kind", C.family(record[role]["kind"]), "--cwd", args.worktree,
+                "--kind", kind, "--cwd", args.worktree,
                 "--created-file", ledger, "--write", "--worktree", args.worktree,
                 "--role", role, "--round", record['round'], "--loop-round", loop_round(record),
                 "--task-id", args.row)
@@ -659,9 +661,9 @@ def judged_base(worktree, base):
 def outside_check(args, record, save):
     """R2 on the reviewer's last commit; a machinery error stops the round.
 
-    A check with no findings is repeated on the same commit by the other
-    family, the client of the next loop round, so a round is done only when
-    neither family found a defect there (d-ah-20261028-211649;
+    A check with no findings is repeated on the same commit as a fresh check.
+    In auto mode the repeat uses the client of the next loop round
+    (d-ah-20261028-211649;
     docs/specs/escalation.md item 4). record["outside"] holds the last check
     with every check's findings; record["outside_checks"] keeps each one.
     """
@@ -711,6 +713,7 @@ def one_outside_check(args, record, commit, client_round):
                       "--commit", commit, "--row", args.row,
                       "--round", client_round, "--out-dir", out_dir,
                       "--earlier", earlier,
+                      *(["--client", "codex"] if record.get("workflow_runtime") == "codex" else []),
                       *(["--judgments", args.judgments] if getattr(args, "judgments", "") else []))
     except Refusal as exc:
         # A machinery error, never no findings: the round stops died, and the
@@ -936,6 +939,8 @@ def history(directory):
             for role in ("writer", "reviewer"):
                 if not isinstance(old[role], dict) or old[role]["kind"] not in ("codex", "claude"):
                     raise ValueError("invalid round worker")
+            if old.get("workflow_runtime", "auto") not in ("auto", "codex"):
+                raise ValueError("invalid round workflow runtime")
             for key in ("record", "directory"):
                 if not isinstance(old["paths"][key], str):
                     raise ValueError("invalid round path")
@@ -1005,6 +1010,7 @@ def drive(args, directory):
         for name, default in ARG_DEFAULTS.items():  # drive() callers may omit the newer flags
             if not hasattr(args, name):
                 setattr(args, name, default)
+        runtime = W.workflow_runtime(args.worktree)
         previous = history(directory)
         identity = dict(lane=args.lane, branch=args.branch, base=args.base,
                         row=args.row, worktree=args.worktree)
@@ -1066,6 +1072,10 @@ def drive(args, directory):
                 if state not in ("needs_decision", "blocked"):
                     raise Refusal({"code": "round_resume", "message": "only an answered needs_decision or "
                                    "externally resolved blocked worker can resume"}, state, exit_code=2)
+                if runtime == "codex" and record.get("workflow_runtime") != "codex":
+                    raise Refusal({"code": "round_runtime_changed",
+                                   "message": "the paused round predates Codex-only mode; start a new round for Codex-only work"},
+                                  state, exit_code=2)
                 previous.pop()
             elif state in ("needs_decision", "blocked"):
                 raise Refusal({"code": "round_incomplete", "message": "a prior round is unfinished"},
@@ -1090,15 +1100,18 @@ def drive(args, directory):
             if args.rejoin_main:
                 main = W.git(args.worktree, "rev-parse", "--verify", args.rejoin_main + "^{commit}").stdout.strip()
                 rejoin = {"main": main, "conflicts": rejoin_conflicts(args.worktree, main)}
+            writer = args.writer_kind
+            reviewer = "claude" if writer == "codex" else "codex"
+            writer, reviewer = ("codex", "codex") if runtime == "codex" else (C.family(writer), C.family(reviewer))
             record = {**identity, "round": number, "loop_round": number_in_loop,
                       "boot_id": P.current_boot_id(), "boot_observed_at": C.now_iso(),
                       "roles": WRITER_ROLES if number_in_loop == 1 or again else ["reviewer"],
                       "stage": "allocated", "stop_state": None, "verdict": None,
                       "checks": None, "diffstat": None, "findings": [],
                       **({"rejoin": rejoin} if rejoin else {}),
-                      "writer": {"kind": C.family(args.writer_kind), "model": None},
-                      "reviewer": {"kind": C.family("claude" if args.writer_kind == "codex" else "codex"),
-                                   "model": None},
+                      "workflow_runtime": runtime,
+                      "writer": {"kind": writer, "model": None},
+                      "reviewer": {"kind": reviewer, "model": None},
                       "paths": {"record": str(path), "directory": str(directory / f"round-{number}")}}
             def save():
                 R.atomic_json(path, record)

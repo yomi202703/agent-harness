@@ -41,8 +41,9 @@ IDLE_INTERVAL_S = 0.25
 # How long a launch is watched for its process: not a first-turn deadline.
 LAUNCH_OBSERVE_S = float(os.environ.get("HERDR_OPS_LAUNCH_OBSERVE_S") or 60)
 LAUNCH_POLL_S = 1.0
-# herdr can read a starting agent as blocked for a moment and then working
-# (f-ah-20261026-030544); only a block that lasts this long stops a launch.
+# herdr can read a starting agent as blocked and then working
+# (f-ah-20261026-030544). Codex gets the full observation window
+# (f-ah-20261119-175814).
 LAUNCH_BLOCKED_HOLD_S = 15.0
 RECOGNISED = ("working", "idle", "done")
 UNREGISTERED_CODES = {"agent_not_found", "agent_name_not_found", "agent_not_running"}
@@ -251,7 +252,8 @@ def identify(pane_id: str, kind: str, name: str, line: str, proc: dict, end: flo
         event = F.observation(observed)
         if event == F.WORKER_BLOCKED:
             blocked_since = time.monotonic() if blocked_since is None else blocked_since
-            if time.monotonic() - blocked_since >= LAUNCH_BLOCKED_HOLD_S or time.monotonic() >= end:
+            now = time.monotonic()
+            if now >= end or (kind != "codex" and now - blocked_since >= LAUNCH_BLOCKED_HOLD_S):
                 return {"state": "blocked", "call": observed, "start_pid": proc["pid"]}
             C.sleep(LAUNCH_POLL_S)
             continue

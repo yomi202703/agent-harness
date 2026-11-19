@@ -1,0 +1,127 @@
+from pathlib import Path
+import subprocess
+import sys
+from types import SimpleNamespace
+
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "harness/workers/scripts")]
+import _common as common
+import _start as start
+import codex_client
+import investigate
+import round as lane_round
+
+
+def test_codex_start_waits_for_herdr_to_leave_blocked(monkeypatch):
+    now = 0
+    process = {"pid": 123}
+
+    def sleep(seconds):
+        nonlocal now
+        now += seconds
+
+    def run_herdr(argv, timeout):
+        status = "blocked" if now < 20 else "working"
+        agent = {"agent": "codex", "pane_id": "pane", "agent_status": status}
+        return {"exit": 0, "json": {"result": {"agent": agent}}}
+
+    monkeypatch.setattr(start.time, "monotonic", lambda: now)
+    monkeypatch.setattr(common, "sleep", sleep)
+    monkeypatch.setattr(common, "run_herdr", run_herdr)
+    monkeypatch.setattr(start, "launched_process", lambda *args: (process, True))
+    result = start.observe("pane", "codex", "name", "bootstrap", lambda: False)
+    assert result["state"] == "confirmed"
+    assert now == 20
+
+
+def test_codex_workflow_keeps_all_roles_on_codex(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
+
+    git("init", "--initial-branch=main", "--quiet")
+    git("config", "core.hooksPath", str(tmp_path / "empty-hooks"))
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.invalid")
+    (repo / ".agent-harness.json").write_text(
+        '{"service":"github","repository":"example/fixture","remote":"origin","main_branch":"main"}'
+    )
+    git("add", ".agent-harness.json")
+    git("commit", "--quiet", "-m", "base")
+    git("config", "--local", "agent-harness.workflowRuntime", "codex")
+    base = git("rev-parse", "HEAD")
+
+    pause = tmp_path / "codex-paused"
+    pause.touch()
+    monkeypatch.setattr(common, "CODEX_PAUSE", pause)
+    monkeypatch.setenv("HERDR_ENV", "1")
+    calls = []
+
+    def dispatch(script, argv, cwd):
+        calls.append((script, argv))
+        return {"attempt_id": "test-attempt"}
+
+    idea = {"id": "idea", "status": "idea", "summary": "Review the Spec."}
+    monkeypatch.setattr(investigate.records, "current_rows", lambda root: [idea])
+    monkeypatch.setattr(investigate, "fetched_main", lambda root: ("main", base))
+    monkeypatch.setattr(investigate, "row_failures", lambda root, row: [])
+    monkeypatch.setattr(investigate, "herdr_call", dispatch)
+    monkeypatch.setattr(investigate, "bind_session", lambda *args, **kwargs: None)
+    understanding = tmp_path / "understanding.md"
+    understanding.write_text("Review the Spec.")
+    started = investigate.start(SimpleNamespace(args="example", idea_row="idea", understanding=understanding), repo)
+    assert calls[0][0] == "spawn.py"
+    assert calls[0][1][-2:] == ["--kind", "codex"]
+    assert calls[1][0] == "deliver.py"
+    relative_spec = Path("docs/specs/example.md")
+    spec = Path(started["worktree"]) / relative_spec
+    spec.write_text("## Scope\n\nFirst version.\n")
+
+    turns = []
+
+    def check(prompt, *, access, cwd, schema, resume, timeout, load_user_config):
+        assert access == codex_client.READ_ONLY_NETWORK
+        assert not load_user_config
+        assert (Path(cwd) / relative_spec).read_text() == spec.read_text()
+        turns.append(resume)
+        return codex_client.Run(thread_id="bare-thread", payload={"findings": []})
+
+    notifications = []
+    monkeypatch.setattr(codex_client, "run_exec", check)
+    monkeypatch.setattr(investigate, "notify", lambda *args: notifications.append(args[-1]))
+    assert investigate.bare(SimpleNamespace(name="example"), repo)["bare"]["state"] == "completed"
+    spec.write_text("## Scope\n\nSecond version.\n")
+    assert investigate.bare(SimpleNamespace(name="example"), repo)["bare"]["state"] == "completed"
+    assert turns == [None, None, "bare-thread"]
+    assert notifications == [[], []]
+
+    def worker_call(script, *argv):
+        if script == "spawn.py":
+            calls.append((script, argv[argv.index("--kind") + 1]))
+            return {}
+        assert script == "outside_check.py"
+        calls.append((script, argv[argv.index("--client") + 1]))
+        return {"complete": True, "commit": base, "findings": [], "client": "codex"}
+
+    def run(args, previous, record, save, resume):
+        directory = Path(record["paths"]["directory"])
+        directory.mkdir()
+        for role in record["roles"]:
+            lane_round.spawn_worker(args, record, role, role, directory / "ledger.json")
+        lane_round.outside_check(args, record, save)
+
+    monkeypatch.setattr(lane_round, "call", worker_call)
+    monkeypatch.setattr(lane_round, "run", run)
+    rounds = tmp_path / "rounds"
+    rounds.mkdir()
+    args = SimpleNamespace(lane=None, branch="main", base=base, row="idea", worktree=str(repo),
+                           writer_kind="codex", resume=False)
+    record = lane_round.drive(args, rounds)
+    assert record["writer"]["kind"] == record["reviewer"]["kind"] == "codex"
+    assert calls[2:] == [
+        ("spawn.py", "codex"), ("spawn.py", "codex"),
+        ("outside_check.py", "codex"), ("outside_check.py", "codex"),
+    ]
