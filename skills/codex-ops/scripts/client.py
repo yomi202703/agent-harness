@@ -55,7 +55,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 # Every dispatch pins the model; exec uses EFFORT and herdr panes use
-# TUI_EFFORT (d-ah-20261007-005052). A bare run inherits ~/.codex/config.toml
+# TUI_EFFORT (d-ah-20261119-175814). A bare run inherits ~/.codex/config.toml
 # and nothing in the stream names the model, so the pin is the only receipt.
 MODEL = "gpt-6.2-sol"
 EFFORT = "medium"
