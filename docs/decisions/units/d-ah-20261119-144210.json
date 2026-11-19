@@ -1,0 +1,10 @@
+{
+  "id": "d-ah-20261119-144210",
+  "question": "What is the end goal of agent-harness, against which work on it is directed and judged?",
+  "choice": "Remove the constraints that the operating system, the LLM and the environment place on agent-harness, and on top of that build a GUI.",
+  "rejected": "UNKNOWN",
+  "unknown-then": "Which operating systems, LLMs and environments are to be covered; what form the GUI takes; and how the layer that absorbs those differences is shaped.",
+  "retrigger": "When a Spec, tool or check would bind agent-harness to one operating system, one LLM or one environment, and when work on a GUI starts.",
+  "confirmation": "UNKNOWN - this is a goal the owner set; no command can decide whether work moves toward it.",
+  "provenance": "date=2026-11-19; actor=owner; model=claude-opus-5-5; basis=the owner in the agent-harness main session on 2026-11-19, after hearing that a native Windows clone would not run (Unix-only fcntl imports, symlinks, launchctl, herdr): 「私の最終目標を共有しておこう。os,llm,環境による制約を無くし、その上でguiを作り上げることだ。」 and 「記録しておいて」; kind=goal"
+}
