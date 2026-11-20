@@ -646,6 +646,14 @@ class Removal:
     # the whole row
 
     def run(self):
+        with ExitStack() as pins:
+            self.remove_material(pins)
+        if self.removed and self.supervisor_ids:
+            self.drop_supervisor_work()
+        self.settle()
+        return self
+
+    def remove_material(self, pins: ExitStack):
         lanes = self.lanes()
         ending = {}
         for directory in self.investigations():
@@ -658,7 +666,11 @@ class Removal:
                 if status.get("idea_row") != self.row:
                     continue
                 (directory / investigation_lock.ENDING).touch()
-                ending[directory] = (identity, status)
+                # Keep the inode allocated between locks, even if another
+                # cleanup unlinks the directory and its name is reused.
+                pinned = os.dup(identity)
+                pins.callback(os.close, pinned)
+                ending[directory] = (pinned, status)
         for entry in lanes:
             self.stop_lane(entry["lane"])
         stopped = {}
@@ -685,10 +697,6 @@ class Removal:
                 if identity is not None:
                     self.investigation_material(directory, lanes, tab_cleanup=tab_cleanup,
                                                 orphaned_codex=orphaned_codex)
-        if self.removed and self.supervisor_ids:
-            self.drop_supervisor_work()
-        self.settle()
-        return self
 
     def drop_supervisor_work(self):
         try:

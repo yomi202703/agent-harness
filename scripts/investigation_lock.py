@@ -10,7 +10,7 @@ ENDING = "bare-ending"
 
 @contextmanager
 def locked(directory, *, missing_ok=False, expected=None):
-    """Yield the locked directory's identity, or None if its absence is allowed."""
+    """Yield the locked directory's descriptor, or None if absence is allowed."""
     # Lock the directory itself so a waiter cannot recreate a removed lock file.
     try:
         fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
@@ -30,8 +30,12 @@ def locked(directory, *, missing_ok=False, expected=None):
             yield None
             return
         if not os.path.samestat(opened, current) or (
-                expected is not None and not os.path.samestat(opened, expected)):
+                expected is not None and not os.path.samestat(opened, os.fstat(expected))):
             raise FileNotFoundError(f"investigation directory was replaced: {directory}")
-        yield opened
+        try:
+            yield fd
+        finally:
+            # A caller can keep a duplicate to pin the inode between locks.
+            fcntl.flock(fd, fcntl.LOCK_UN)
     finally:
         os.close(fd)
