@@ -230,11 +230,12 @@ def current_spec(root, name):
     return path.read_bytes() if path.exists() else b""
 
 
-def render_spec(text):
+def render_spec(text, root):
     """Prepare the same Scope and fixed Constraints for review and admission."""
-    from todo_v3 import execution_header, header_positions
+    from todo_v3 import execution_header, header_positions, relativize_own_home
 
-    text = execution_header(text)
+    # Apply the commit gate's path rewrite before the bare check reads the Spec.
+    text = execution_header(relativize_own_home(text, root))
     template = SPEC_TEMPLATE.read_text(encoding="utf-8")
     # The fixed Constraints section ends the template.
     constraints = template[template.index("## Constraints\n"):]
@@ -249,7 +250,7 @@ def render_spec(text):
 
 
 def review_spec(root, name):
-    return render_spec(current_spec(root, name).decode("utf-8")).encode("utf-8")
+    return render_spec(current_spec(root, name).decode("utf-8"), root).encode("utf-8")
 
 
 def snapshot(root, commit, clone):

@@ -56,17 +56,21 @@ available for the lane to use.
 ## Execution notes
 
 New investigation drafts use `scripts/investigation-spec.md`. The bare
-check and new admission use the same template Constraints section. The
-review digest covers the rendered draft, so changes to Scope or Preconditions
-require a fresh bare check.
+check and new admission use the same template Constraints section and apply
+the commit gate's rewrite of own-home paths during rendering. New admission
+requires a completed bare check with a matching digest. Changes to the
+rendered Scope or Preconditions require a fresh bare check.
 
 A disposable Git rehearsal verified that a new draft uses the template, an
 existing draft can still be refined, and edited draft Constraints are
 replaced with the template text in both the review and admission commits.
 
-For a reply without Scope, review and admission both derive Scope from the
-original reply and preserve it verbatim under Source text. The digest covers
-the derived Scope. A disposable admission commit verified that the reply is
+Admission requires an explicit Scope when the draft already has authored Spec
+sections such as Preconditions or Constraints. For a plain reply, rendering
+derives Scope and preserves the reply under Source text after applying the
+same path rewrite. A disposable admission commit verified that the reply is
 preserved and the reviewed Constraints are present. When the draft has no
 Constraints heading, the renderer inserts the section before the first
-heading at the same level so it remains visible above trailing code examples.
+heading at the same level. A disposable check verified that a code fence open
+through the end of a plain reply closes in the derived Scope so Source text
+remains a separate section.

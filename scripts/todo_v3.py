@@ -1790,7 +1790,7 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
         prepared = execution_header(original)
     else:
         from investigate import render_spec
-        prepared = render_spec(original)
+        prepared = render_spec(original, root)
         # Verify the draft read for admission, after the investigation branch took main.
         require_completed_review(root, investigation, path, prepared)
     # A readmission whose Spec changed since its last admission is a corrected
@@ -1937,11 +1937,6 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
             # dependency that would now reach it.
             identity = idea["id"]
             row = dict(idea, spec=path, status="open", reason="")
-        # The leak-check commit gate relativizes own-home paths in the Spec it
-        # commits; apply the same rewrite first, so the SHA-256 recorded below
-        # is the SHA-256 of the Spec as committed.
-        prepared = relativize_own_home(prepared, root)
-        spec = read_spec(root, path, {path: prepared})
         row["depends_on"] = dependencies
         # The adopting session, as for a new row: the controller starts an
         # assigned row only in its own session (section 3.2).
