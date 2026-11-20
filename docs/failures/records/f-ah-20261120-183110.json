@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-183110",
+  "premise": "The bare check process stop covers the detached review even when the review forks just after cleanup takes its process snapshot.",
+  "source": "docs/specs/work-placement.md, Finished behaviour item 3, and the cycle 9 lane review judgment.",
+  "broke": "The detached group reproduction removed the external scratch index while the simulated writer that forked after the snapshot was still in the review's process group.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=agent; model=Codex (GPT-6); kind=test; observed=2026-11-20; git=8484950f4@investigate-bare-check-authority; run=120038-1 round 10: test_removal_retries_the_detached_group_after_its_launcher_exits"
+}

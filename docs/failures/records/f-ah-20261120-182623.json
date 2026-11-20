@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-182623",
+  "premise": "Row cleanup stops a bare check before removing its investigation directory and can still find external Codex scratch on a retry.",
+  "source": "docs/specs/work-placement.md, Finished behaviour item 3, and the cycle 9 lane review judgment.",
+  "broke": "The late-launch reproduction left an external scratch directory after removing its index, and the accepted-child reproduction saw no stop attempt for the PID returned by the detached launch after the initial cleanup snapshot.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=agent; model=Codex (GPT-6); kind=test; observed=2026-11-20; git=8484950f4@investigate-bare-check-authority; run=120038-1 round 10: test_bare_removal_boundary.py"
+}
