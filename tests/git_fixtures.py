@@ -13,8 +13,10 @@ def git_environment(*ceilings):
     env.update(GIT_CEILING_DIRECTORIES=os.pathsep.join(str(Path(path).resolve()) for path in ceilings),
                GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL='/dev/null',
                GIT_TEMPLATE_DIR='',
-               GIT_CONFIG_COUNT='1', GIT_CONFIG_KEY_0='core.hooksPath',
-               GIT_CONFIG_VALUE_0='/dev/null')
+               GIT_CONFIG_COUNT='3',
+               GIT_CONFIG_KEY_0='core.hooksPath', GIT_CONFIG_VALUE_0='/dev/null',
+               GIT_CONFIG_KEY_1='core.excludesFile', GIT_CONFIG_VALUE_1='/dev/null',
+               GIT_CONFIG_KEY_2='core.attributesFile', GIT_CONFIG_VALUE_2='/dev/null')
     return env
 
 
