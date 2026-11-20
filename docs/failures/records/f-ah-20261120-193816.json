@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-193816",
+  "premise": "Cleanup of an ended row closes tabs and stops reviews only for investigations tied to that row.",
+  "source": "docs/specs/work-placement.md, Finished behaviour items 3–4, and the cycle 12 lane review judgment.",
+  "broke": "With a new row's investigation occupying the old name after the ending lock released, the reproduction recorded a tab closure for replacement-tab and a stop for its review process 34567 before cleanup reported the directory replacement.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=agent; model=Codex; kind=test; observed=2026-11-20; git=918052db0@investigate-bare-check-authority; run=120038-1 round 14: test_stale_cleanup_never_stops_a_replacement_investigation"
+}
