@@ -460,7 +460,11 @@ def start(args, root):
 @contextmanager
 def codex_review_directory(directory):
     """Register the external scratch before starting the review."""
-    path = Path(tempfile.gettempdir()).resolve() / f"investigate-bare-{uuid.uuid4().hex}"
+    parent = Path(tempfile.gettempdir()).resolve()
+    if any((ancestor / ".git").exists() for ancestor in (parent, *parent.parents)):
+        # Codex discovers checkout skills even with project instructions disabled.
+        parent = Path("/tmp").resolve()
+    path = parent / f"investigate-bare-{uuid.uuid4().hex}"
     with (directory / BARE_CODEX_SCRATCH).open("a", encoding="utf-8") as scratch:
         scratch.write(f"{path}\n")
     path.mkdir(mode=0o700)

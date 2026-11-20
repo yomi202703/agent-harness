@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-153449",
+  "premise": "An investigation's Codex bare review receives the current Spec as its sole repository material.",
+  "source": "docs/specs/bare-check-authority.md, Scope",
+  "broke": "With the process temporary directory inside a synthetic Git checkout, Codex prompt inspection displayed the checkout's synthetic skill description alongside the synthetic Spec during the investigation bare review.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=agent; model=codex; kind=test; observed=2026-11-20; git=a6a482e1d@investigate-bare-check-authority; run=round 2: test_codex_bare_does_not_load_skills_from_tmpdir_checkout"
+}
