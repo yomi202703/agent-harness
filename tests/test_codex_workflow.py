@@ -112,9 +112,10 @@ def test_codex_workflow_keeps_all_roles_on_codex(tmp_path, monkeypatch):
     turns = []
 
     def check(prompt, *, access, cwd, schema, resume, timeout, load_user_config, review=False):
-        assert access == codex_client.READ_ONLY_NETWORK
+        assert access == codex_client.WEB_NO_SHELL
         assert not load_user_config
-        assert (Path(cwd) / relative_spec).read_text() == spec.read_text()
+        assert not list(Path(cwd).iterdir())
+        assert prompt.endswith(spec.read_text())
         turns.append(resume)
         return codex_client.Run(thread_id="bare-thread", payload={"findings": []})
 
@@ -124,7 +125,7 @@ def test_codex_workflow_keeps_all_roles_on_codex(tmp_path, monkeypatch):
     assert investigate.bare(SimpleNamespace(name="example"), repo)["bare"]["state"] == "completed"
     spec.write_text("## Scope\n\nSecond version.\n")
     assert investigate.bare(SimpleNamespace(name="example"), repo)["bare"]["state"] == "completed"
-    assert turns == [None, None, "bare-thread"]
+    assert turns == [None, None]
     assert notifications == [[], []]
 
     def worker_call(script, *argv):

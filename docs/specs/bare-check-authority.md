@@ -16,3 +16,11 @@
 
 - Measure which actionable findings the lane outside check adds beyond the other lane checks, whether it cites the starting idea to reopen exclusions settled in the adopted Spec, and how much time it adds, to decide whether the lane needs it.
 - Decide whether to keep yolo investigations and, if retained, how open design questions affect when they end.
+
+## Execution notes
+
+- Investigation reviews receive the current Spec inline with `SPEC_RULES` and use a fresh web-enabled session. The history file remains an archive of delivered findings. Failure records reach the investigate agent in its start brief.
+- The review labels open design choices separately from concrete findings. The agent brief connects those choices to owner questions and records owner-approved exclusions in `## Non-goals`.
+- Decision `d-ah-20261120-151115` retires the repository-wide exceptional-case rule. Relation `r-ah-20261120-151120` records the whole supersession.
+- The updated Codex workflow guard failed against the previous review path and passed after the change. A disposable Claude probe verified fresh sessions, web-only tools and the structured finding kinds.
+- The row acceptance command passed all 29 checks with a short temporary directory. Failure record `f-ah-20261120-151345` captures the first run's socket path limit.

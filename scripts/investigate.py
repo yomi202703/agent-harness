@@ -16,15 +16,12 @@ starts a yolo investigation instead, whose understanding holds a `## Goal`
 section and whose agent runs `idle` itself until a bare check finds nothing
 (docs/specs/yolomode.md).
 `idle` starts `bare` in the background,
-which checks the current Spec against the investigation branch's tree in fresh
-clones, records the latest result in
+which reviews the current Spec with the Spec writing rules and web sources in
+a fresh session, records the latest result in
 `status.json` for `/adopt` (docs/specs/investigate-session.md), appends the
 delivered findings to `bare-history.json`, publishes the report and delivers
-the findings to the agent's tab. From the second completed run on, each
-attempt resumes its own check session once to reconsider its findings
-against that history (docs/specs/review-recheck.md). The check itself, its
-text, answer form and runtime calls, is skills/barecheck/scripts/bare.py
-(docs/specs/check-skill2.md).
+the findings to the agent's tab. The check text, answer form and runtime
+calls are in skills/barecheck/scripts/bare.py (docs/specs/bare-check-authority.md).
 
 `adopt` runs in the main session after the owner's `/adopt NAME`, whose
 arguments as typed the session passes with `--args`: it merges
@@ -127,11 +124,23 @@ ROLE = """You are the investigate agent of investigation {name}. You talk with t
 owner, who talks to you in this tab, and write and keep refining {spec} in
 this conversation. The Spec states only the finished behaviour, never the
 conversation that led to it; it also states, in `## Follow-ups`, the later
-work the owner decides to do after this work lands. You ask the owner every question only the owner can answer. {checks} A message that begins with `[bare check] ` lists findings on the
-Spec: fix those the owner's words, a source you read or existing behaviour
-settles, and ask the owner the rest. One that begins with `[main session] ` is the main
-session's. Every other message is the owner's. Talk to the owner only about
-the topic, never about these commands or messages."""
+work the owner decides to do after this work lands. Ask the owner every question
+only the owner can answer. Ask about material design premises only the owner
+can supply before writing the choices that depend on them as settled in the
+Spec. When the owner settles a question by leaving the matter out of the work,
+record the exclusion in `## Non-goals`. When replacing behaviour, inspect the
+repository for Markdown files that describe that behaviour and name them in
+Scope as the Spec writing rules require.
+
+{checks}
+
+A message that begins with `[bare check] ` lists open design choices and
+concrete findings on the Spec. Ask the owner about each `open-design-choice`,
+using its cited sources to explain why the choice matters. For concrete findings,
+fix those the owner's words, a source you read or existing behaviour settles,
+and ask the owner the rest. One that begins with `[main session] ` is the main
+session's. Every other message is the owner's. Talk to the owner only about the
+topic, never about these commands or messages."""
 OWNER_CHECKS = """You do not aim to
 finish; the owner decides when the investigation ends.
 A bare check of the Spec starts only when the owner types `/barecheck {name}`,
@@ -157,7 +166,7 @@ CLAUDE_MODEL = "opus"
 # Each `claude` call of a bare check gets the whole of it (owner, 2026-11-13).
 BARE_TIMEOUT = 1800
 
-# One line per bare check's clone path; harness/farm/row_material.py reads it.
+# One line per Claude check's working directory; harness/farm/row_material.py reads it.
 BARE_CLONES = "bare-clones.txt"
 
 
@@ -188,37 +197,6 @@ def write_json(path, value):
     temporary.replace(path)
 
 
-def visible_files(root, tree=None):
-    """Specs not yet committed in `tree` (the investigation's worktree), which
-    the snapshot must show although HEAD lacks them."""
-    files = {}
-    tree = tree or root
-    listed = subprocess.check_output(["git", "ls-files", "-z", "--others", "--modified",
-                                      "--exclude-standard", "--", "docs/specs"], cwd=tree)
-    for name in sorted({p.decode("utf-8") for p in listed.split(b"\0") if p}):
-        file = tree / name
-        if file.is_file() and not file.is_symlink():
-            files[name] = file.read_bytes()
-    return files
-
-
-def snapshot_commit(root, name, files, directory=None):
-    """A commit of HEAD plus the visible files; every bare check has its own."""
-    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
-    with tempfile.TemporaryDirectory(prefix="investigate-index-", dir=directory) as temporary:
-        env = {**os.environ, "GIT_INDEX_FILE": str(Path(temporary) / "index")}
-        subprocess.run(["git", "read-tree", head], cwd=root, env=env, check=True, capture_output=True)
-        for path, data in files.items():
-            blob = subprocess.run(["git", "hash-object", "-w", "--stdin"], cwd=root, input=data,
-                                  check=True, capture_output=True).stdout.decode().strip()
-            subprocess.run(["git", "update-index", "--add", "--cacheinfo", f"100644,{blob},{path}"],
-                           cwd=root, env=env, check=True, capture_output=True)
-        tree = subprocess.check_output(["git", "write-tree"], cwd=root, env=env, text=True).strip()
-    commit = subprocess.check_output(["git", "commit-tree", tree, "-p", head, "-m",
-                                      f"Investigation snapshot for {name}"], cwd=root, text=True).strip()
-    return commit
-
-
 def spec_path(root, name):
     path = root / "docs/specs" / f"{component(name)}.md"
     if not path.parent.resolve().is_relative_to(root.resolve()):
@@ -232,17 +210,6 @@ def current_spec(root, name):
     if path.is_symlink() or (path.exists() and not path.is_file()):
         raise Refused("the investigation Spec must be a regular file")
     return path.read_bytes() if path.exists() else b""
-
-
-def snapshot(root, commit, clone):
-    # No ref names the snapshot commit, so fetch it by its id.
-    subprocess.run(["git", "init", "--quiet", str(clone)], capture_output=True, check=True, timeout=120)
-    subprocess.run(["git", "fetch", "--quiet", "--no-tags",
-                    "--upload-pack", "git -c uploadpack.allowAnySHA1InWant=true upload-pack",
-                    str(root), commit], cwd=clone, capture_output=True, check=True, timeout=120)
-    subprocess.run(["git", "checkout", "--quiet", "--detach", commit],
-                   cwd=clone, capture_output=True, check=True, timeout=120)
-    return clone
 
 
 def now():
@@ -486,54 +453,28 @@ def start(args, root):
     return {"directory": str(directory), "name": name, "branch": branch, "worktree": str(worktree), **herdr}
 
 
-def bare_check(directory, root, spec, commit, content, asked="", history=(), failures=(), *, runtime="claude"):
-    """The bare check of the given Spec content by skills/barecheck/scripts/bare.py;
-    (record, findings). Every earlier run's findings in `history` are handed
-    to it to reconsider against (docs/specs/review-recheck.md)."""
-    target = (f"The Spec at {spec}, which states a change to this repository. Its line numbers are"
-              " those of that file in this tree.")
-    # The Spec holds no conversation, so the over-built judgment reads what
-    # this work was asked to do from the idea row the investigation started from.
-    authority = "What this work was asked to do:\n" + (asked or "(none recorded)") + "\n"
-    if failures:
-        # The failures the idea row gathered (docs/specs/failure-merge.md).
-        authority += "\nThe failure records this work started from:\n" + failures_text(failures)
-    # The rules the investigate agent was given for writing the Spec, so the
-    # bare check judges the Spec by them (docs/specs/spec-scope.md).
-    authority += "\nThe rules a Spec is written by:\n" + SPEC_RULES + "\n"
-    earlier = [{"check": f"Run {entry['run']}", "findings": entry["findings"]} for entry in history]
+def bare_check(directory, spec, content, *, runtime="claude"):
+    """Review this Spec with the writing rules given to the investigate agent."""
+    prompt = barecheck.investigation_prompt(spec, content.decode("utf-8"), SPEC_RULES)
     for stale in ["bare-findings.json", *(f"bare-{n}.json" for n in range(1, BARE_ATTEMPTS + 1))]:
         (directory / stale).unlink(missing_ok=True)
-    (directory / "bare-brief.md").write_text(barecheck.first_prompt(target, authority), encoding="utf-8")
+    (directory / "bare-brief.md").write_text(prompt, encoding="utf-8")
     failed = []
     for attempt in range(1, BARE_ATTEMPTS + 1):
         try:
             with tempfile.TemporaryDirectory(prefix=f"bare-{attempt}-", dir=directory) as temporary:
-                clone = snapshot(root, commit, Path(temporary) / runtime)
+                work = Path(temporary) / runtime
+                work.mkdir()
                 # Claude Code keeps a project directory and a temporary tree
-                # named after this clone's path after the clone is gone; this
+                # named after this working directory after it is gone; this
                 # record ties them to the investigation, and so to its row
                 # (docs/specs/work-placement.md item 2).
                 if runtime == "claude":
                     with open(directory / BARE_CLONES, "a", encoding="utf-8") as clones:
-                        clones.write(str(clone.resolve()) + "\n")
-                path = clone / spec
-                path.parent.mkdir(parents=True, exist_ok=True)
-                if path.is_symlink():
-                    path.unlink()
-                path.write_bytes(content)
-                # The checked Spec is the bare clone's clean baseline.
-                subprocess.run(["git", "add", "--", spec], cwd=clone, check=True, capture_output=True)
-                subprocess.run(["git", "-c", "user.name=investigate", "-c",
-                                "user.email=investigate@example.invalid", "-c", "core.hooksPath=/dev/null",
-                                "-c", "commit.gpgSign=false",
-                                "commit", "--quiet", "--allow-empty", "-m", "Spec for bare check"],
-                               cwd=clone, check=True, capture_output=True)
-                findings = barecheck.check(clone, target, authority, BARE_TIMEOUT, earlier=earlier,
-                                           runtime=runtime)
+                        clones.write(str(work.resolve()) + "\n")
+                findings = barecheck.check_investigation(work, prompt, BARE_TIMEOUT, runtime=runtime)
                 write_json(directory / f"bare-{attempt}.json", {"findings": findings})
-                if subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=all"],
-                                           cwd=clone):
+                if any(work.iterdir()):
                     raise Refused("the bare check must modify no file")
                 write_json(directory / "bare-findings.json", findings)
                 return {"state": "completed", "findings": len(findings), "attempts": attempt}, findings
@@ -625,26 +566,14 @@ def bare(args, root):
     result is what /adopt reads."""
     directory = run_path(root, args.name)
     status = read_json(directory / "status.json")
-    spec = status["spec"]
-    # The Spec against the investigation branch's tree at the time of the
-    # check (docs/specs/branch-lanes.md item 2).
-    tree = worktree_of(status)
-    content = current_spec(tree, args.name)
-    files = visible_files(root, tree)
-    files[spec] = content
-    commit = snapshot_commit(tree, args.name, files, directory)
-    rows = records.current_rows(root)
-    idea = next(row for row in rows if row["id"] == status["idea_row"])
-    # Every completed run's delivered findings; the second turn reconsiders against them.
-    history_path = directory / "bare-history.json"
-    history = read_json(history_path) if history_path.exists() else []
-    # What this work was asked to do: the idea row's summary, or, for a row
-    # recorded before docs/specs/discard-words.md, its owner_words.
-    asked = idea.get("summary", idea.get("owner_words", ""))
-    record, findings = bare_check(directory, tree, spec, commit, content, asked,
-                                  history, row_failures(root, idea), runtime=status.get("runtime", "claude"))
+    content = current_spec(worktree_of(status), args.name)
+    record, findings = bare_check(directory, status["spec"], content,
+                                  runtime=status.get("runtime", "claude"))
     record["spec_sha256"] = hashlib.sha256(content).hexdigest()
     if record["state"] == "completed":
+        # Keep an archive of delivered findings outside the review input.
+        history_path = directory / "bare-history.json"
+        history = read_json(history_path) if history_path.exists() else []
         write_json(history_path, [*history, {"run": len(history) + 1, "findings": findings}])
     status = read_json(directory / "status.json")
     status["bare"] = record
