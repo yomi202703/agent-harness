@@ -54,28 +54,34 @@ FILE = {"type": "object", "additionalProperties": False, "required": ["path", "l
         "properties": {"path": {"type": "string", "description": "path relative to the tree to check"},
                        "line": {"type": "integer", "minimum": 1, "description": "one-based line"},
                        "text": {"type": "string", "description": "the literal text at that line"}}}
-WEB = {"type": "object", "additionalProperties": False, "required": ["url", "quote"],
-       "properties": {"url": {"type": "string", "pattern": WEB_URL,
-                              "description": "the source page's http or https URL"},
-                      "quote": {"type": "string", "description": "the text relied on"}}}
 
 
-def answer_schema(kinds):
+def web_source(page):
+    return {"type": "object", "additionalProperties": False, "required": ["url", "quote"],
+            "properties": {"url": {"type": "string", "pattern": WEB_URL,
+                                   "description": f"the {page} page's http or https URL"},
+                           "quote": {"type": "string", "description": "the text relied on"}}}
+
+
+def answer_schema(kinds, web, subject, passage):
     return {"type": "object", "additionalProperties": False, "required": ["findings"], "properties": {
         "findings": {"type": "array", "items": {
             "type": "object", "additionalProperties": False,
             "required": ["kind", "finding", "passage", "sources"],
             "properties": {
                 "kind": {"type": "string", "enum": kinds},
-                "finding": {"type": "string", "description": "one sentence stating the finding"},
-                "passage": {**FILE, "description": "where the finding applies or, for something missing, "
-                                                   "the place it belongs"},
-                "sources": {"type": "array", "items": {"anyOf": [FILE, WEB]},
+                "finding": {"type": "string", "description": f"one sentence stating the {subject}"},
+                "passage": {**FILE, "description": passage},
+                "sources": {"type": "array", "items": {"anyOf": [FILE, web]},
                             "description": "every source the finding rests on"}}}}}}
 
 
-ANSWER_SCHEMA = answer_schema(KINDS)
-INVESTIGATION_SCHEMA = answer_schema(INVESTIGATION_KINDS)
+ANSWER_SCHEMA = answer_schema(KINDS, web_source("official"), "defect",
+                              "where the defect is in the tree to check or, for "
+                              "something missing, the place it belongs")
+INVESTIGATION_SCHEMA = answer_schema(INVESTIGATION_KINDS, web_source("source"), "finding",
+                                     "where the finding applies or, for something missing, "
+                                     "the place it belongs")
 
 
 class Failed(Exception):
