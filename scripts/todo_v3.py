@@ -1975,8 +1975,9 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
         raw = (root / path).read_bytes()
         written = []
         try:
-            if prepared != original:
-                atomic_write(root / path, prepared)
+            # The commit reads the worktree, so write the verified snapshot
+            # even when rendering did not change the draft we read.
+            atomic_write(root / path, prepared)
             written = publish(root, before, [*rows, row, *later])
             # Committed on the branch this checkout names, the session's own:
             # the row is ready only after its records PR merges and local
@@ -1990,8 +1991,7 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
             unit.unlink(missing_ok=True)
             for name in written:
                 (root / name).unlink(missing_ok=True)
-            if prepared != original:
-                atomic_write(root / path, raw)
+            atomic_write(root / path, raw)
             raise
         return row
 
