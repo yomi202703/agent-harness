@@ -156,8 +156,8 @@ def file_text(root: Path, name: str) -> str:
     return read_utf8(path)
 
 
-def header_positions(text: str):
-    """Exact level-two headings outside fences, stopping at opaque source."""
+def scan_spec_headings(text: str):
+    """Find level-two headings and track the open fence, stopping at opaque source."""
     headers, fence, offset = [], None, 0
     for raw in text.splitlines(keepends=True):
         line = raw.rstrip("\r\n")
@@ -175,7 +175,12 @@ def header_positions(text: str):
             if name == "Source text":
                 break
         offset += len(raw)
-    return headers
+    return headers, fence
+
+
+def header_positions(text: str):
+    """Exact level-two headings outside fences, stopping at opaque source."""
+    return scan_spec_headings(text)[0]
 
 
 def sections(text: str) -> dict[str, str]:
@@ -1389,12 +1394,15 @@ def add_note(text: str, note: str) -> str:
 
 def reply_scope(text: str) -> str:
     """Demote a reply's headings so they cannot collide with execution headings."""
-    # header_positions stops after a Source text heading; demoting it exposes
-    # the headings that follow.
-    while headers := header_positions(text):
+    text = text.strip()
+    headers, fence = scan_spec_headings(text)
+    while headers:
         for _, start, _ in reversed(headers):
             text = text[:start] + "#" + text[start:]
-    return text.strip()
+        # Demoting Source text exposes the headings that follow.
+        headers, fence = scan_spec_headings(text)
+    # The copy in Scope ends before the opaque original reply.
+    return text + "\n" + fence if fence else text
 
 
 def execution_header(text: str) -> str:
