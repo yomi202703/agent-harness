@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-130531",
+  "premise": "Setting CODEX_SQLITE_HOME to the running investigation's state directory makes codex queue deliver to that investigation's private queue.",
+  "source": "test-repo-isolation bare-check delivery retry with CODEX_SQLITE_HOME set",
+  "broke": "After resending the completed result, the shared queue count for the thread increased from two to three, the private queue remained empty, and the investigation rollout still contained no copy of the result.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=codex; model=UNKNOWN; kind=live-delivery; observed=2026-11-20; git=f6e3ef0c9; run=test-repo-isolation resend with CODEX_SQLITE_HOME"
+}
