@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Start one live investigate agent in its own herdr tab, and run its bare check.
 
-`start` runs in the main session after the owner's `/investigate NAME`, whose
-arguments as typed the session passes with `--args`: it creates the branch `investigate/NAME` from the configured remote's main,
-fetched now, in the worktree `investigate-NAME` beside the main checkout,
+`start` runs after the owner's `/investigate NAME` in a repository prepared
+with `scripts/setup_repo.py`. The session passes the typed arguments with
+`--args`. The repository's setting selects local main or freshly fetched
+GitHub or Bitbucket main. It creates branch `investigate/NAME` at that commit
+in the worktree `investigate-NAME` beside the main checkout,
 seeds a new `docs/specs/NAME.md` from the Spec template there, writes
 `_dev/explore/NAME/status.json` and `brief.md` in the main checkout, and starts the investigate agent the
 harness/workers way (`spawn.py` with that worktree as its working directory, then
@@ -28,7 +30,7 @@ text, answer form and runtime calls, is skills/barecheck/scripts/bare.py
 
 `adopt` runs in the main session after the owner's `/adopt NAME`, whose
 arguments as typed the session passes with `--args`: it merges
-the configured remote's main, fetched now, into `investigate/NAME`, admits the
+the selected main into `investigate/NAME`, admits the
 investigation's Spec there with `todo_v3.py admit`, so the admission is
 committed on that branch, closes the agent's tab and starts the controller
 pass that opens the row's lane from that branch (docs/specs/branch-lanes.md
@@ -347,16 +349,13 @@ def git(cwd, *args):
 
 
 def fetched_main(root):
-    """The configured remote's main, fetched now: (remote-tracking ref, commit)."""
+    """The selected main ref and its resolved commit."""
     import repo_policy
     try:
         config = repo_policy.settings(root, required=True)
+        return repo_policy.selected_main_ref(config), repo_policy.selected_main(root, config)
     except repo_policy.PolicyError as exc:
         raise Refused(str(exc)) from exc
-    remote, branch = config["remote"], config["main_branch"]
-    tracking = f"refs/remotes/{remote}/{branch}"
-    git(root, "fetch", "--quiet", "--no-tags", remote, f"+refs/heads/{branch}:{tracking}")
-    return tracking, git(root, "rev-parse", "--verify", tracking + "^{commit}")
 
 
 def worktree_of(status):
@@ -447,6 +446,11 @@ def bind_session(ledger_path, attempt_id, rebind=True):
 
 
 def start(args, root):
+    import repo_policy
+    config = root / repo_policy.CONFIG
+    if not config.exists() and not config.is_symlink():
+        raise Refused(f"{root} requires {repo_policy.CONFIG}; run scripts/setup_repo.py "
+                      "with --root and --hosting before starting an investigation")
     if os.environ.get("HERDR_ENV") != "1":
         raise Refused("start must run inside a herdr pane (HERDR_ENV=1), as the harness/workers scripts do")
     herdr_modules()
@@ -472,13 +476,11 @@ def start(args, root):
     if idea is None:
         raise Refused(f"{args.idea_row} is not an idea row")
     failures = row_failures(root, idea)
-    # The investigation's own branch and worktree, from the remote's main as
-    # fetched now, beside the main checkout as the farm's lanes are
-    # (docs/specs/branch-lanes.md item 1).
-    tracking, _ = fetched_main(root)
+    # Pin the selected main commit before creating the investigation worktree.
+    _, main = fetched_main(root)
     spec = f"docs/specs/{name}.md"
     branch, worktree = f"investigate/{name}", root.parent / f"investigate-{name}"
-    git(root, "worktree", "add", "--quiet", "--no-track", "-b", branch, str(worktree), tracking)
+    git(root, "worktree", "add", "--quiet", "--no-track", "-b", branch, str(worktree), main)
     # An existing Spec is refined under its own name (d-ah-20261105-124214).
     current_spec(worktree, name)
     path = spec_path(worktree, name)
@@ -763,8 +765,8 @@ def adopt(args, root):
     require_reviewed_spec(review_spec(worktree, name), status.get("bare") or {}, spec, name)
     # The branch takes main's current rows and their states before the
     # admission is committed on it (docs/specs/branch-lanes.md item 3).
-    tracking, _ = fetched_main(root)
-    git(worktree, "merge", "--quiet", "--no-edit", tracking)
+    _, main = fetched_main(root)
+    git(worktree, "merge", "--quiet", "--no-edit", main)
     unfinished = unfinished_dependencies(worktree, status["idea_row"])
     if unfinished:
         raise Refused(f"{status['idea_row']} depends on rows not done on main: {', '.join(unfinished)};"

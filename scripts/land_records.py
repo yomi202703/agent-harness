@@ -4,9 +4,10 @@
 An idea row is the session's record of a topic, and an admission follows the
 owner's `/adopt NAME`: having the owner merge each such PR is a burden the
 owner rejected (d-ah-20261115-025426), so the PR that
-carries them is opened and merged by the session on the configured service
-(GitHub or Bitbucket), and local main is fast-forwarded to the configured
-remote's main. `todo_v3.py idea` and `merge`, and `new_decision.py` writing a
+carries them is opened and merged by the session through the configured
+route. GitHub and Bitbucket merge on the remote, then local main follows it.
+Local Git records the PR in the repository and merges it into local main.
+`todo_v3.py idea` and `merge`, and `new_decision.py` writing a
 decision or failure record, and `todo_v3.py discard` writing a discard
 record, which it writes only on the owner's word that the failures it names
 are not worth investigating (docs/specs/october-failures.md item 2), run in a
@@ -61,38 +62,42 @@ def git(root: Path, *args: str) -> str:
                           check=True).stdout.strip()
 
 
-def records_body(subjects: str) -> str:
+def records_body(subjects: str, local: bool = False) -> str:
     """A records PR's body under the three headings every PR carries (pr-format)."""
+    check = ("Git trial-merged the records branch with local main." if local
+             else "The pre-push hook ran the leak scan on what was pushed.")
     return (f"## What\n\nRecords only ({', '.join(RECORD_PREFIXES)}), landed by `scripts/land_records.py` "
             f"without the owner's merge: an idea row is the session's record of a topic, "
             f"an admission follows the owner's `/adopt`, a discard of failures is written only on "
             f"the owner's word, and a decision or failure record, a discard or a carried record "
             f"is committed by the script that writes or carries it.\n\n"
             f"{subjects}\n\n"
-            "## Check\n\nThe pre-push hook ran the leak scan on what was pushed.\n\n"
+            f"## Check\n\n{check}\n\n"
             "## Left out\n\nNothing is left out.\n")
 
 
 def land(root: Path) -> dict:
     config = repo_policy.settings(root, required=True)
-    url = git(root, "remote", "get-url", config["remote"])
-    if not repo_policy.names_repository(config, url):
-        return dict(landed=False, reason=f"{config['remote']} is not {config['repository']} on {config['service']}")
+    local = config["service"] == "local"
+    if not local:
+        url = git(root, "remote", "get-url", config["remote"])
+        if not repo_policy.names_repository(config, url):
+            return dict(landed=False, reason=f"{config['remote']} is not {config['repository']} on {config['service']}")
     branch = git(root, "symbolic-ref", "-q", "--short", "HEAD")
     if "refs/heads/" + branch == repo_policy.main_ref(root):
         return dict(landed=False, reason="the checkout is on main; records land from a session branch")
     integrate = _integrate()
-    remote = integrate.fetch_main(root, config)
-    paths = [p for p in git(root, "diff", "--name-only", f"{remote}...HEAD").splitlines() if p]
+    base = integrate.fetch_main(root, config)
+    paths = [p for p in git(root, "diff", "--name-only", f"{base}...HEAD").splitlines() if p]
     if not paths:
-        return dict(landed=False, reason=f"{config['remote']}'s main already holds this branch")
+        return dict(landed=False, reason="selected main already holds this branch")
     others = [p for p in paths if not p.startswith(RECORD_PREFIXES)]
     if others:
         return dict(landed=False, reason="the branch touches paths other than records; the owner merges its PR",
                     paths=others)
     head = git(root, "rev-parse", "HEAD")
     pr = merge_branch(root, config, branch, head, f"Land records from {branch}",
-                      records_body(git(root, "log", "--format=- %s", f"{remote}..{head}")))
+                      records_body(git(root, "log", "--format=- %s", f"{base}..{head}"), local))
     main = records.main_checkout(root)
     problems = integrate.follow_remote(main, config)
     return dict(landed=True, number=pr["number"], url=pr["url"],
@@ -100,12 +105,21 @@ def land(root: Path) -> dict:
 
 
 def merge_branch(root: Path, config: dict, branch: str, head: str, title: str, body: str) -> dict:
-    """Push `head` as `branch`, open its PR to main (or take the open one) and merge it."""
+    """Open or reuse the branch's PR and merge it through the configured route."""
     integrate = _integrate()
+    host = integrate.hosting(root, config)
+    if config["service"] == "local":
+        main = integrate.fetch_main(root, config)
+        candidate = integrate.build_candidate(root, branch, main, head,
+                                              message=f"Merge {branch}")
+        if isinstance(candidate, str):
+            raise ValueError(candidate)
+        pr = host.record_pr(branch, title, body, head, main, candidate[1])
+        host.merge_pr(pr["number"], head)
+        return host.read_pr(pr["number"])
     # The pre-push hook runs the leak scan on what is pushed.
     subprocess.run(["git", "-C", str(root), "push", "-q", config["remote"], f"{head}:refs/heads/{branch}"],
                    check=True)
-    host = integrate.hosting(root, config)
     prs = host.open_prs(branch)
     pr = prs[0] if prs else host.open_pr(branch, title, body)
     # GitHub may still be computing mergeability right after the push; on

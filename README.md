@@ -44,6 +44,24 @@ asynchronous coordination. Historical documents and views live under
 `_dev/archive/`; [the freeze pointer](docs/decisions/README.md) resolves their
 former `docs/` paths.
 
+## Repository setup
+
+Run `python3 scripts/setup_repo.py --root PATH --hosting github` before
+starting an investigation. GitHub is the standard choice. Consider
+`--hosting bitbucket` or `--hosting local` on an explicit request or when
+the repository's circumstances make GitHub difficult to use.
+
+For a repository with no Git remote, run
+`python3 scripts/setup_repo.py --root PATH --hosting local`. Prepare the
+first-commit audit before running setup on a new repository.
+[First-commit guide](harness/leak-check/reference/new-repository.md)
+
+Setup records the choice in `.agent-harness.json` and registers the main
+checkout with the farm once the setup files are on main. Local setup creates
+the initial commit on `main` or merges a setup PR into the existing `main`.
+The farm automatically merges ready local lane PRs. It keeps their checks
+and merge results under `agent-harness-local-prs/` in the common Git directory.
+
 ## Commands
 
 ```sh

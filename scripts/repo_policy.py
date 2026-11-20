@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Repository commit/PR policy, shared by both hook sets and integration.
 
+Local Git protects main with the checked base, source and merge commit of its
+local PR. Hosted settings follow the configured remote's main and guard
+outgoing publication.
+
 Install with `python3 scripts/repo_policy.py install`. This sets an absolute
 common hooksPath and verifies every registered worktree (including old lanes).
 `hooks` only observes wiring. `scan-publication REF...`, `confirm-publication`
@@ -29,6 +33,7 @@ INSTALL = Path(__file__).resolve().parents[1]
 CONFIG = '.agent-harness.json'
 ZERO = '0' * 40
 HOOKS = ('pre-commit', 'post-commit', 'pre-push', 'reference-transaction')
+LOCAL_PRS = 'agent-harness-local-prs'
 
 
 class PolicyError(ValueError):
@@ -94,20 +99,27 @@ def parse_config(raw):
         raise PolicyError(f'invalid {CONFIG}: {e}') from e
     if not isinstance(c, dict):
         raise PolicyError(f'{CONFIG} must be an object')
-    for key in ('service', 'repository', 'remote', 'main_branch'):
+    for key in ('service', 'main_branch'):
         if not isinstance(c.get(key), str) or not c[key].strip():
             raise PolicyError(f'{CONFIG}: missing {key}')
+    c.setdefault('landing_mode', 'pr')
+    if c['landing_mode'] != 'pr':
+        raise PolicyError('only pr landing mode is supported')
+    if c['service'] == 'local':
+        if c['main_branch'] != 'main' or 'remote' in c or 'repository' in c:
+            raise PolicyError('local hosting requires main and has no remote or hosted repository')
+        return c
     if c['service'] not in SERVICES:
         raise PolicyError(f"unsupported hosting service: {c['service']}")
+    for key in ('repository', 'remote'):
+        if not isinstance(c.get(key), str) or not c[key].strip():
+            raise PolicyError(f'{CONFIG}: missing {key}')
     if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', c['repository']):
         raise PolicyError('repository must be ' + SERVICES[c['service']][1])
     if (c['remote'].startswith('-') or not re.fullmatch(r'[A-Za-z0-9_.-]+', c['remote'])
             or c['main_branch'].startswith('-') or '..' in c['main_branch']
             or not re.fullmatch(r'[A-Za-z0-9_./-]+', c['main_branch'])):
         raise PolicyError('invalid remote or main branch')
-    c.setdefault('landing_mode', 'pr')
-    if c['landing_mode'] != 'pr':
-        raise PolicyError('only pr landing mode is supported')
     return c
 
 
@@ -184,6 +196,23 @@ def settings(root, required=False):
 def main_ref(root):
     """The configured main branch's ref."""
     return 'refs/heads/' + settings(root, required=True)['main_branch']
+
+
+def selected_main_ref(config):
+    """The local or remote-tracking ref used to judge against main."""
+    branch = config['main_branch']
+    if config['service'] == 'local':
+        return f'refs/heads/{branch}'
+    return f"refs/remotes/{config['remote']}/{branch}"
+
+
+def selected_main(root, config):
+    """Resolve main to a commit, refreshing the configured hosted ref first."""
+    ref = selected_main_ref(config)
+    if config['service'] != 'local':
+        git(root, 'fetch', '--no-tags', config['remote'],
+            f"+refs/heads/{config['main_branch']}:{ref}")
+    return value(root, 'rev-parse', '--verify', f'{ref}^{{commit}}')
 
 
 def common_dir(root):
@@ -362,7 +391,7 @@ def install(root):
     config = settings(root, required=True)
     if value(root, 'symbolic-ref', '--short', 'HEAD') != config['main_branch']:
         raise PolicyError('install the shared hooks from configured main')
-    if not confirmed(root):
+    if config['service'] != 'local' and not confirmed(root):
         raise PolicyError('finish owner Phase 0 publication and confirm-publication before installing routine push restrictions')
     git(root, 'config', '--local', 'agent-harness.installRoot', str(INSTALL))
     git(root, 'config', '--local', 'agent-harness.mainBranch', config['main_branch'])
@@ -388,8 +417,29 @@ def pruned(root, ref, current):
     return False
 
 
+def local_main_move(root, current, new):
+    """Accept the initial setup or the exact merge stored for a local PR."""
+    parents = value(root, 'show', '-s', '--format=%P', new).split()
+    if current is None:
+        initial = git(root, 'config', '--get', 'agent-harness.initialSetup', check=False)
+        raw = blob(root, new, CONFIG)
+        if initial.stdout.strip() == b'true' and not parents and raw is not None:
+            return parse_config(raw)['service'] == 'local'
+        return False
+    number = git(root, 'config', '--get', 'agent-harness.localPR', check=False).stdout.strip()
+    if not number.isdigit():
+        return False
+    path = common_dir(root) / LOCAL_PRS / (number.decode() + '.json')
+    if not path.is_file():
+        return False
+    pr = json.loads(path.read_text(encoding='utf-8'))
+    return (pr['state'] == 'open' and pr['destination_branch'] == 'main'
+            and pr['base_commit'] == current and pr['merge_commit'] == new
+            and parents == [current, pr['source_commit']])
+
+
 def main_moves(root, config, text):
-    """Refuse any move of local main other than a fast-forward to the configured remote's main.
+    """Allow a checked local PR merge or a fast-forward to hosted main.
 
     Judged in the `prepared` state, after git has locked the refs. The current
     value is read here rather than taken from the old value git passes, which is
@@ -399,7 +449,6 @@ def main_moves(root, config, text):
     main is not deleted there, so that removal is not judged.
     """
     main = 'refs/heads/' + config['main_branch']
-    remote = f"refs/remotes/{config['remote']}/{config['main_branch']}"
     for line in text.splitlines():
         fields = line.split()
         if len(fields) != 3:
@@ -413,6 +462,11 @@ def main_moves(root, config, text):
             if current is not None and old == current and pruned(root, main, current):
                 continue
             raise PolicyError(f"deleting local {config['main_branch']} is refused")
+        if config['service'] == 'local':
+            if local_main_move(root, current, new):
+                continue
+            raise PolicyError('local main moves only through setup or a checked local PR merge')
+        remote = selected_main_ref(config)
         tip = git(root, 'rev-parse', '-q', '--verify', remote + '^{commit}', check=False)
         upstream = tip.stdout.decode().strip() if tip.returncode == 0 else None
         if (upstream is not None
@@ -434,6 +488,17 @@ def hook(root, event, arguments):
                 and any(len(l.split()) == 3 and l.split()[2].startswith('refs/heads/')
                         for l in updates.splitlines())):
             config = settings(root)
+            # An existing, unconfigured main can acquire its first setting
+            # through setup's local PR.
+            if config is None and git(root, 'config', '--get', 'agent-harness.localPR',
+                                      check=False).returncode == 0:
+                for line in updates.splitlines():
+                    fields = line.split()
+                    if len(fields) == 3 and fields[2] == 'refs/heads/main' and fields[1] != ZERO:
+                        raw = blob(root, fields[1], CONFIG)
+                        incoming = parse_config(raw) if raw is not None else None
+                        if incoming and incoming['service'] == 'local':
+                            config = incoming
             if config:
                 main_moves(root, config, updates)
         return
@@ -454,6 +519,8 @@ def hook(root, event, arguments):
             raise PolicyError('leak post-commit failed')
     if event == 'pre-push':
         if config:
+            if config['service'] == 'local':
+                raise PolicyError('local hosting has no publication remote')
             updates = sys.stdin.read()
             push_updates(root, config, updates, *arguments[:2])
             refs = [l.split()[1] for l in updates.splitlines() if l.strip() and l.split()[1] != ZERO]
@@ -502,12 +569,15 @@ def main(argv=None):
         elif args.action == 'begin-publication':
             # The owner declares Phase 0 in the checkout that performs it;
             # no ongoing exception survives confirmation.
-            settings(root, required=True)
+            if settings(root, required=True)['service'] == 'local':
+                raise PolicyError('local hosting has no initial publication')
             if confirmed(root):
                 raise PolicyError('Phase 0 is already confirmed; remote main restrictions stay on')
             git(root, 'config', '--local', 'agent-harness.publicationPending', 'true')
         elif args.action in ('scan-publication', 'confirm-publication'):
             config = settings(root, required=True)
+            if config['service'] == 'local':
+                raise PolicyError('local hosting has no publication remote')
             publication_scan(root, args.arguments)
             if args.action == 'confirm-publication':
                 if not args.arguments:
@@ -527,7 +597,7 @@ def main(argv=None):
         else:
             hook(root, args.action, args.arguments)
         return 0
-    except (PolicyError, OSError, subprocess.SubprocessError, IndexError) as e:
+    except (ValueError, OSError, subprocess.SubprocessError, IndexError, KeyError) as e:
         print(f'repo-policy: {e}', file=sys.stderr)
         return 1
 

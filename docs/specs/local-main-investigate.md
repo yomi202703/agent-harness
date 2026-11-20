@@ -112,3 +112,16 @@ lane PRs replaces the yolo-only rule in `d-ah-20261111-124815`.
   remote and confirm that its herdr tab opens, its separate worktree starts
   at the repository's local `main` commit, and the Spec draft is in that
   worktree.
+
+## Execution notes
+
+- Local PR records live in `agent-harness-local-prs/` in the common Git
+  directory. The reference-transaction hook checks the recorded base, source
+  head and candidate before main advances.
+- Hosted landing retains the yolo and records routes, including the updates
+  to idea and discard records in d-ah-20261115-025426 and d-ah-20261117-153314.
+- A disposable repository with no remote exercised setup, idea and record
+  landing, investigation and adoption with stubbed herdr and Supervisor
+  handoffs, and automatic landing and cleanup of a non-yolo lane after main
+  advanced. It also verified refusal of a failed common check and an
+  unrecorded merge candidate.

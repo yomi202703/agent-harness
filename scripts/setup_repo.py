@@ -22,12 +22,13 @@ its title line, and CLAUDE.md is created as a symlink to it in the same run;
 TEAM.md starts as the empty name and role table, and CONTRIBUTING.md holds the
 four team rules (docs/specs/team-repo.md).
 
-`--hosting local` does only that: no registry line, no `.agent-harness.json`,
-no commit. The farm lands only by PR, so it does not drive such a repository.
+`--hosting local` configures a repository with no Git remote. Setup creates
+the first commit on `main` in an unborn repository. Where main already has
+commits, setup lands its files through a local PR.
 
-`--hosting github` or `bitbucket` makes it ready for the farm in the same run:
+All three settings prepare and register the repository for the farm:
 
-1. The remote. An existing remote on the chosen service is used. A GitHub
+1. For GitHub and Bitbucket, an existing remote on the chosen service is used. A GitHub
    repository with no commit and no GitHub remote gets a new private GitHub
    repository named after the root's directory, with the initial commit GitHub
    makes on its main, as the remote `origin`. A Bitbucket one gets the
@@ -36,7 +37,8 @@ no commit. The farm lands only by PR, so it does not drive such a repository.
    empty, with no branch, Bitbucket's API makes its first commit on `main`,
    holding a `README.md` titled with the root's directory name. A repository with no
    commit then starts local main from the remote's main, before the shape.
-2. `.agent-harness.json` from that remote's URL and `refs/remotes/NAME/HEAD`
+2. `.agent-harness.json` records the chosen service. Local Git uses `main`
+   and `landing_mode` `pr`. Hosted settings come from the remote's URL and `refs/remotes/NAME/HEAD`
    (set from the remote for a remote the run added): `service` from the URL's
    host (`github.com` or `ssh.bitbucket.org`), `repository` from its path,
    `remote` NAME, `main_branch`, and `landing_mode` `pr`.
@@ -54,13 +56,11 @@ no commit. The farm lands only by PR, so it does not drive such a repository.
    `.agent-harness-check`, CONTRIBUTING.md, the first decision unit, and a
    `_dev/plan/` file main tracks that moved to `_dev/archive/plan/`) whose
    working-tree content main does not hold, git-ignored ones never, are
-   committed on a branch of their own, and its PR to main is opened and merged
-   here, as scripts/land_records.py merges a records PR. Local main then
-   fast-forwards to the remote's main; nothing is committed on or pushed to
-   main.
-8. On that main: `repo_policy.py confirm-publication refs/heads/<main>` (the
-   Phase 0 confirmation), `repo_policy.py install`, and last the root's line
-   in agent-harness `_dev/farm/repositories`.
+   committed and landed by setup. An unborn local repository gets its initial
+   commit. An existing repository gets a PR merged through its configured
+   route. For hosted PRs, local main then fast-forwards to the remote's main.
+8. From main, hosted setup confirms initial publication. All settings install
+   the shared hooks and register the main checkout with the farm.
 
 Exit 2 when setup is refused, else 1 when the shape keeps a violation, else 0.
 """
@@ -350,12 +350,14 @@ def first_decision(root: Path, config: dict) -> None:
     directory = root / "docs/decisions/units"
     if new_decision.infer_prefix(directory, "d") is not None:
         return
-    others = [name for name in ("local git only", "GitHub", "Bitbucket")
-              if name.lower() != config["service"]]
-    service = {"github": "GitHub", "bitbucket": "Bitbucket"}[config["service"]]
+    services = {"local": "Local Git", "github": "GitHub", "bitbucket": "Bitbucket"}
+    service = config["service"]
+    others = [name for key, name in services.items() if key != service]
+    choice = ("In local Git with no remote"
+              if service == "local" else
+              f"On {services[service]} as {config['repository']}, through the remote {config['remote']}")
     body = (f"- question: How is this repository kept?\n"
-            f"- choice: On {service} as {config['repository']}, through the remote "
-            f"{config['remote']}; lanes land by PR to {config['main_branch']} "
+            f"- choice: {choice}. Lanes land by PR to {config['main_branch']} "
             f"(`.agent-harness.json`).\n"
             f"- rejected:\n" + "".join(f"  - {name}\n" for name in others) +
             f"- unknown-then: UNKNOWN: no further uncertainty was supplied with the owner's choice.\n"
@@ -381,17 +383,18 @@ def trust(root: Path) -> None:
 # ---- landing the setup files -------------------------------------------------
 
 def setup_files(root: Path) -> list[str]:
-    """The setup files whose working-tree content HEAD, main once land_setup switched to it, does not hold."""
+    """The setup files whose working-tree content main does not hold."""
     import repo_policy
     import todo_v3
     candidates = [entry for entry in shape_entries(root) if not entry.endswith("/")]
     candidates += ["CLAUDE.md", repo_policy.CONFIG, todo_v3.CHECK_FILE]
     # The first decision unit, this run's or an earlier one's: any unit while
     # main holds none.
+    base = "HEAD" if has_commit(root) else empty_tree(root)
     units = root / "docs/decisions/units"
-    if units.is_dir() and not run(root, "ls-tree", "-r", "--name-only", "HEAD", "--", "docs/decisions/units/"):
+    if units.is_dir() and not run(root, "ls-tree", "-r", "--name-only", base, "--", "docs/decisions/units/"):
         candidates += [f"docs/decisions/units/{p.name}" for p in sorted(units.iterdir()) if p.is_file()]
-    for tracked in run(root, "ls-tree", "-r", "--name-only", "HEAD", "--", PLAN + "/").splitlines():
+    for tracked in run(root, "ls-tree", "-r", "--name-only", base, "--", PLAN + "/").splitlines():
         moved = ARCHIVED_PLAN + tracked.removeprefix(PLAN)
         if not os.path.lexists(root / tracked) and os.path.lexists(root / moved):
             candidates += [tracked, moved]
@@ -404,19 +407,28 @@ def setup_files(root: Path) -> list[str]:
     return [field[3:] for field in listing.stdout.split("\0") if len(field) > 3]
 
 
-def pr_body(files: list[str]) -> str:
+def pr_body(files: list[str], local: bool) -> str:
     listed = "\n".join(f"- `{path}`" for path in files)
+    check = ("Git trial-merged the setup branch with local main." if local
+             else "The pre-push hook ran the leak scan on what was pushed.")
     return ("## What\n\nThe setup files of `scripts/setup_repo.py` (docs/specs/setup.md item 3), "
             "opened and merged by setup itself:\n\n"
             f"{listed}\n\n"
-            "## Check\n\nThe pre-push hook ran the leak scan on what was pushed.\n\n"
+            f"## Check\n\n{check}\n\n"
             "## Left out\n\nNothing is left out.\n")
 
 
 def land_setup(root: Path, config: dict) -> None:
-    """Commit the setup files on a branch, merge its PR, fast-forward local main."""
+    """Commit and land the setup files through the configured route."""
     land_records = _load("land_records", HERE / "land_records.py")
     main = config["main_branch"]
+    local = config["service"] == "local"
+    title = f"Set up {root.name} for the farm"
+    if local and not has_commit(root):
+        files = setup_files(root)
+        run(root, "add", "-A", "--", *files)
+        run(root, "-c", "agent-harness.initialSetup=true", "commit", "-q", "-m", title, "--", *files)
+        return
     # The files are judged against main and the branch starts from it, so the
     # PR carries the setup files only (docs/specs/setup.md item 3).
     run(root, "switch", "-q", main)
@@ -425,20 +437,25 @@ def land_setup(root: Path, config: dict) -> None:
         branch = f"setup/{datetime.now():%Y%m%d-%H%M%S}-{os.getpid()}"
         run(root, "switch", "-q", "-c", branch)
         run(root, "add", "-A", "--", *files)
-        run(root, "commit", "-q", "-m", f"Set up {root.name} for the farm", "--", *files)
+        run(root, "commit", "-q", "-m", title, "--", *files)
         head = run(root, "rev-parse", "HEAD")
-        pr = land_records.merge_branch(root, config, branch, head, f"Set up {root.name} for the farm",
-                                       pr_body(files))
+        if local:
+            run(root, "switch", "-q", main)
+        pr = land_records.merge_branch(root, config, branch, head, title, pr_body(files, local))
         print(f"repo-setup: PR #{pr['number']} merged: {pr['url']}", flush=True)
-    run(root, "switch", "-q", main)
-    remote = integrate().fetch_main(root, config)
-    run(root, "merge", "--ff-only", "-q", remote)
+    if not local:
+        run(root, "switch", "-q", main)
+        remote = integrate().fetch_main(root, config)
+        run(root, "merge", "--ff-only", "-q", remote)
 
 
 def finish(root: Path, config: dict) -> None:
-    """Phase 0 confirmation, the hooks, and last the farm registry line."""
+    """Confirm hosted publication, install shared hooks, then register main."""
     policy = HERE / "repo_policy.py"
-    for action in (["confirm-publication", f"refs/heads/{config['main_branch']}"], ["install"]):
+    actions = [["install"]]
+    if config["service"] != "local":
+        actions.insert(0, ["confirm-publication", f"refs/heads/{config['main_branch']}"])
+    for action in actions:
         done = subprocess.run([sys.executable, str(policy), "--root", str(root), *action],
                               capture_output=True, text=True)
         if done.returncode != 0:
@@ -454,9 +471,8 @@ def finish(root: Path, config: dict) -> None:
         registry.write_text(text + f"{root}\n", encoding="utf-8")
 
 
-def hosted(root: Path, service: str, bitbucket: str | None) -> bool:
-    """Make the root ready for the farm on `service`; whether the shape keeps a violation."""
-    repository(root)
+def hosted_config(root: Path, service: str, bitbucket: str | None) -> dict:
+    """Prepare the hosted main and derive its landing setting."""
     remote, added = landing_remote(root, service, bitbucket)
     if service == "bitbucket":
         import repo_policy
@@ -470,6 +486,22 @@ def hosted(root: Path, service: str, bitbucket: str | None) -> bool:
     config = landing_config(root, remote)
     if not has_commit(root):
         run(root, "switch", "-q", "-c", config["main_branch"], f"{remote}/{config['main_branch']}")
+    return config
+
+
+def configure(root: Path, service: str, bitbucket: str | None) -> bool:
+    """Make the root ready for the farm. Return whether a shape violation remains."""
+    repository(root)
+    if service == "local":
+        if run(root, "remote"):
+            raise ValueError(f"{root}: local hosting requires a repository with no Git remote")
+        config = dict(service="local", main_branch="main", landing_mode="pr")
+        if has_commit(root):
+            run(root, "switch", "-q", "main")
+        else:
+            run(root, "symbolic-ref", "HEAD", "refs/heads/main")
+    else:
+        config = hosted_config(root, service, bitbucket)
     setup(root)
     refused, violated = report_shape(root)
     if refused:
@@ -494,15 +526,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     root = args.root.expanduser().resolve()
     try:
-        if args.hosting == "local":
-            setup(root)
-            print(f"repo-setup: {args.root}: ready", flush=True)
-            refused, violated = report_shape(root)
-            if refused:
-                return 2
-        else:
-            violated = hosted(root, args.hosting, args.bitbucket)
-            print(f"repo-setup: {args.root}: ready for the farm", flush=True)
+        violated = configure(root, args.hosting, args.bitbucket)
+        print(f"repo-setup: {args.root}: ready for the farm", flush=True)
     except (OSError, ValueError, subprocess.CalledProcessError, SystemExit) as exc:
         if isinstance(exc, SystemExit) and not isinstance(exc.code, str):
             raise

@@ -369,7 +369,7 @@ def _carried_lane(rel: str, record: dict | None, item_lanes: dict) -> str | None
 
 def carry_plan(main: Path, held: set[str]) -> list[str]:
     """The repository paths under STORE `carry` commits and lands
-    (controller-no-main item 6), given the paths GitHub's main holds."""
+    (controller-no-main item 6), given the paths the selected main holds."""
     store = main / STORE
     if not store.is_dir():
         return []
@@ -407,18 +407,17 @@ def carry(root: Path) -> tuple[list[str], dict]:
     import todo_v3
     main = main_checkout(Path(root))
     config = repo_policy.settings(main, required=True)
-    remote = f"refs/remotes/{config['remote']}/{config['main_branch']}"
-    fetched = _git(main, "fetch", "-q", "--no-tags", config["remote"],
-                   f"+refs/heads/{config['main_branch']}:{remote}")
-    if fetched.returncode:
-        raise RecordError(f"cannot fetch {config['remote']}'s {config['main_branch']}: {fetched.stderr.strip()}")
-    listed = _git(main, "ls-tree", "-r", "-z", "--name-only", remote, "--", CONTRACTS, *ALL_DIRS)
+    try:
+        base = repo_policy.selected_main(main, config)
+    except repo_policy.PolicyError as exc:
+        raise RecordError(str(exc)) from exc
+    listed = _git(main, "ls-tree", "-r", "-z", "--name-only", base, "--", CONTRACTS, *ALL_DIRS)
     if listed.returncode:
         raise RecordError(listed.stderr.strip())
     held = {p for p in listed.stdout.split("\0") if p}
     plan = carry_plan(main, held)
     if not plan:
-        return [], dict(landed=False, reason=f"{config['remote']}'s main holds every stored record carry names")
+        return [], dict(landed=False, reason="selected main holds every stored record carry names")
     with todo_v3.record_checkout(main) as tree:
         for rel in plan:
             dest = tree / rel

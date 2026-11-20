@@ -444,6 +444,8 @@ class Removal:
 
     def remote(self, lane: str):
         config = _settings(self.main)
+        if config["service"] == "local":
+            return
         branch = f"lane/{lane}"
         listed = _git(self.main, "ls-remote", "--exit-code", config["remote"], f"refs/heads/{branch}")
         if listed.returncode == 2 or (not listed.returncode and not listed.stdout.strip()):
@@ -591,6 +593,21 @@ def remove_rows(repo: Path, rows) -> list[Removal]:
         removal.report()
         done.append(removal)
     return done
+
+
+def remove_completed_lanes(repo: Path, lanes, ended) -> list[str]:
+    """Clear completed local lanes whose rows continue after their merge."""
+    wanted = set(lanes)
+    problems = []
+    for entry in records.lanes(repo):
+        if not entry.get('closed_at') or entry['lane'] not in wanted or entry.get('row_id') in ended:
+            continue
+        removal = Removal(repo, entry.get('row_id') or entry['lane'])
+        removal.lane_material(entry)
+        if removal.supervisor_ids:
+            removal.drop_supervisor_work()
+        problems.extend(f"{item['path']}: {item['reason']}" for item in removal.kept)
+    return problems
 
 
 def retry(repo: Path) -> list[Removal]:
