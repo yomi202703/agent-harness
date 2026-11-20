@@ -59,7 +59,9 @@ New investigation drafts use `scripts/investigation-spec.md`. The bare
 check and new admission use the same template Constraints section and apply
 the commit gate's rewrite of own-home paths during rendering. New admission
 requires a completed bare check with a matching digest. Changes to the
-rendered Scope or Preconditions require a fresh bare check.
+rendered Scope or Preconditions require a fresh bare check. Admission writes
+the verified snapshot before committing, including when rendering leaves the
+draft unchanged.
 
 A disposable Git rehearsal verified that a new draft uses the template, an
 existing draft can still be refined, and edited draft Constraints are
@@ -68,9 +70,11 @@ replaced with the template text in both the review and admission commits.
 Admission requires an explicit Scope when the draft already has authored Spec
 sections such as Preconditions or Constraints. For a plain reply, rendering
 derives Scope and preserves the reply under Source text after applying the
-same path rewrite. A disposable admission commit verified that the reply is
-preserved and the reviewed Constraints are present. When the draft has no
-Constraints heading, the renderer inserts the section before the first
-heading at the same level. A disposable check verified that a code fence open
-through the end of a plain reply closes in the derived Scope so Source text
-remains a separate section.
+same path rewrite. Admission obtains its reason from the H1 title or an
+explicit `--why` passed to `todo_v3.py admit`. A disposable admission commit
+verified that the reply is preserved and the reviewed Constraints are present.
+When the draft has no Constraints heading, the renderer inserts the section
+before the first heading at the same level. A disposable check verified that
+a code fence open through the end of a plain reply closes in the derived
+Scope so Source text remains a separate section, including when an interior
+fence marker carries an info string.
