@@ -59,6 +59,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import investigation_lock  # noqa: E402
+from mutation_guard import atomic_write_json  # noqa: E402
 import records  # noqa: E402
 
 RUNTIME = Path("_dev/farm/controller")
@@ -712,9 +713,7 @@ class Removal:
     def settle(self):
         leftover = self.main / LEFTOVER / f"{self.row}.json"
         if self.kept:
-            leftover.parent.mkdir(parents=True, exist_ok=True)
-            leftover.write_text(json.dumps(dict(row=self.row, kept=self.kept, command=self.command),
-                                           indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            atomic_write_json(leftover, dict(row=self.row, kept=self.kept, command=self.command))
         else:
             leftover.unlink(missing_ok=True)
 
