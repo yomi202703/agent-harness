@@ -563,13 +563,15 @@ def remove_claude_temp(worktree: Path, then: str = "", hold: str = "") -> str:
     return ""
 
 
-def close_claude_project(worktree: Path, retry: str = "", hold: str = "") -> str:
+def close_claude_project(worktree: Path, retry: str = "", hold: str = "",
+                         settled: list[str] | None = None) -> str:
     """Remove only this closed lane's project; return a reported retention reason.
 
     hold names a reason to keep every candidate without removing any. The
     worktree's Claude Code temporary tree goes with the project, in the same
     close, and is kept whenever a project is kept
     (docs/specs/work-placement.md item 2).
+    When supplied, settled receives the reports that need no retry.
     """
     # Claude Code names a project from its physical cwd (getcwd), so resolve
     # a registry path that reaches the worktree through a symlink.
@@ -587,6 +589,9 @@ def close_claude_project(worktree: Path, retry: str = "", hold: str = "") -> str
         for project in candidates) if problem]
     if not kept:
         kept = list(filter(None, [remove_claude_temp(worktree, then, hold)]))
+    if settled is not None:
+        settled.extend(problem for problem in kept if problem.endswith(CLAUDE_PROJECT_NO_RETRY))
+        kept = [problem for problem in kept if not problem.endswith(CLAUDE_PROJECT_NO_RETRY)]
     return "; ".join(kept)
 
 
@@ -858,10 +863,12 @@ def main(argv: list[str] | None = None) -> int:
     # A run kept for a working worker may still be writing its transcript;
     # keep the project with it and name the retry (d-ah-20261015-144840).
     # --keep-worktree still closes the lane, so its project goes as well.
+    claude_settled = []
     claude_problem = close_claude_project(
         worktree, claude_retry,
-        "herdr runs tied to the lane were kept" if runs_problem else "")
-    for problem in (runs_problem, claude_problem):
+        "herdr runs tied to the lane were kept" if runs_problem else "",
+        claude_settled if args.after_merge else None)
+    for problem in (runs_problem, claude_problem, *claude_settled):
         if problem:
             print(f"close-lane: lane closed, but {problem}", file=sys.stderr)
     if args.keep_branch:
