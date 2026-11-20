@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-132825",
+  "premise": "The completed bare check's result reaches the test-repo-isolation investigation tab through its ordinary notification path.",
+  "source": "test-repo-isolation status, saved bare-check message, Codex queue databases and thread rollout",
+  "broke": "The 13:22 JST check completed for the current Spec at 13:27 JST. The new result was enqueued in the shared database for the correct thread, while the investigation's private queue and rollout held no copy of that result when checked.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=codex; model=UNKNOWN; kind=live-delivery; observed=2026-11-20; git=b001f3a3f; run=test-repo-isolation bare check started 13:22 JST"
+}
