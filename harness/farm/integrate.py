@@ -1052,18 +1052,23 @@ def _row_tree(repo, row_id):
 
 
 def require_local_lane(repo, lane, host, pr):
-    """Check the row in main and in its branch lane before merging its PR."""
+    """Apply the newest row state across main and the lane before merging."""
     registry = _load('registry')
     entry = registry.find(registry.registry_path(repo), lane)
     material = _load('row_material')
+    records = _records()
     row = entry.row_id
-    main_status = material.row_status(repo, row)
-    lane_status = material.row_status(_row_tree(repo, row), row)
-    if entry.closed_at or main_status in material.TERMINAL or lane_status in material.TERMINAL:
+    states = records.row_states(repo).get(row, [])
+    tree = _row_tree(repo, row)
+    if tree != repo:
+        states += records.row_states(tree).get(row, [])
+    _, current = max(states, key=lambda state: state[0], default=('', {}))
+    status = current.get('status')
+    if entry.closed_at or status in material.TERMINAL:
         if host.close_pr(pr['number']):
             print(f"integrate: PR #{pr['number']} for {lane} closed without merging")
         raise ValueError(f'lane {lane} is closed or its row {row} has ended')
-    if lane_status != 'open':
+    if status != 'open':
         raise ValueError(f'row {row} is not open for lane {lane}')
 
 
