@@ -127,7 +127,9 @@ lane PRs replaces the yolo-only rule in `d-ah-20261111-124815`.
   advanced. It also verified refusal of a failed common check and an
   unrecorded merge candidate.
 - An eligible local PR whose base has moved goes through readiness again
-  before merging. Under the queue lock, the farm reads the latest row record
+  before merging. The controller escalates a failed preparation check and
+  logs an unreadable main as a stop without a verdict. Under the queue lock,
+  the farm reads the latest row record
   across main, the controller's store and the lane worktree. Ended-row
   cleanup closes the local PR even when a process still holds the worktree.
   The merge requires the recorded candidate and the main commit it was

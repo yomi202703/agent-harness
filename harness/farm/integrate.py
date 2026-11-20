@@ -30,12 +30,13 @@ Exit codes:
   1  refused by the five checks, or the lane could not be finished or its
      outcome published
   4  another landing holds the integration lock
-  5  --check-only: the lane conflicts with main; main is unchanged
+  5  the lane conflicts with main; main is unchanged
   6  the PR is merged, but local main could not fast-forward or the lane's
      removal did not finish
-  8  --check-only: selected main could not be refreshed or read;
+  8  selected main could not be refreshed or read;
      no verdict was reached and nothing changed
   9  the lane's PR is not merged yet
+ 10  readiness checks for a local PR on a stale base could not finish
 """
 from __future__ import annotations
 
@@ -310,6 +311,7 @@ EXIT_CANDIDATE = 5
 EXIT_UNCLOSED = 6
 EXIT_FETCH = 8
 EXIT_UNMERGED = 9
+EXIT_PREPARATION = 10
 
 LOCK_NAME = "farm-integrate.lock"
 
@@ -637,8 +639,6 @@ class Bitbucket:
 
 
 class LocalGit:
-    service = 'local'
-
     def __init__(self, repo, config):
         self.repo = repo
         self.main_ref = repo_policy().selected_main_ref(config)
@@ -1079,10 +1079,16 @@ def merge_local_lane(repo, config, lane, host, pr, journal):
     if pr['base_commit'] != fetch_main(repo, config):
         with todo.queue_lock(repo):
             require_local_lane(repo, lane, host, pr)
-        record = json.loads(Path(journal['record']).read_text())
-        journal = publish_ready(repo, lane, record)
+        try:
+            record = json.loads(Path(journal['record']).read_text())
+            journal = _publish_ready(repo, lane, record)
+        except FetchFailed:
+            raise
+        except (ValueError, OSError, KeyError, subprocess.SubprocessError, SystemExit) as exc:
+            print(f'integrate: {lane}: PR readiness stopped: {exc}', file=sys.stderr)
+            return EXIT_PREPARATION
         if journal is None:
-            return False
+            return EXIT_CANDIDATE
         pr = host.read_pr(number)
     pr_identity(pr, config, lane, journal['pr_head'], number)
     if pr.get('judged') != journal['judged']:
@@ -1090,7 +1096,7 @@ def merge_local_lane(repo, config, lane, host, pr, journal):
     with todo.queue_lock(repo):
         require_local_lane(repo, lane, host, pr)
         host.merge_pr(number, journal['pr_head'], candidate=pr['merge_commit'])
-    return True
+    return EXIT_READY
 
 
 def finish_merged(repo, lane, args):
@@ -1105,8 +1111,13 @@ def finish_merged(repo, lane, args):
         # The PR head must be the record commit the farm prepared.
         pr_identity(pr, config, lane, pushed, number)
         if pr['state'] == 'open' and config['service'] == 'local':
-            if not merge_local_lane(repo, config, lane, host, pr, journal):
-                return EXIT_CANDIDATE
+            try:
+                result = merge_local_lane(repo, config, lane, host, pr, journal)
+            except FetchFailed as exc:
+                print(f"{exc}; no verdict for {lane}", file=sys.stderr)
+                return EXIT_FETCH
+            if result != EXIT_READY:
+                return result
             pr = host.read_pr(number)
         elif pr['state'] != 'merged' and yolo_row(repo, lane):
             host.merge_pr(number, pushed)

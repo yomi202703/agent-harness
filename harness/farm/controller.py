@@ -26,8 +26,9 @@ import _reports as P
 sys.path.insert(0, str(HERE.parents[1]))
 from harness.supervisor.supervisor import caller_identity, row_origin, rpc, submit
 
-# integrate.py --check-only: selected main could not be read.
+# integrate.py exit statuses for stops during landing preparation.
 INTEGRATE_FETCH_FAILED = 8
+INTEGRATE_PREPARATION_FAILED = 10
 
 
 class MainFetchFailed(RuntimeError):
@@ -626,7 +627,7 @@ class Controller:
                     self.starting(lane, state)
             elif state["state"] == "landing":
                 with lock(self.directory / f"{lane}.lock") as free:
-                    sent_back = free and not self.finished(lane) and self.recheck(lane, state)
+                    sent_back = free and self.finish_landing(lane, state)
                 if sent_back:
                     detach(self.root, "drive", lane)
             elif self.actionable(state) and self.idle(lane):
@@ -854,10 +855,13 @@ class Controller:
         if result.returncode == 5:
             # Sent back to rejoin main unless main could not be fetched.
             return state["flags"] if self.rejoin(lane, state, failure) else None
-        self.withdraw_landing(state, failure)
-        self.waiting(lane, state, result.returncode, None, None,
-                     dict(code="landing-preparation", message=shared(failure)))
+        self.landing_failed(lane, state, result.returncode, failure)
         return None
+
+    def landing_failed(self, lane, state, code, failure):
+        self.withdraw_landing(state, failure)
+        self.waiting(lane, state, code, None, None,
+                     dict(code="landing-preparation", message=shared(failure)))
 
     def withdraw_landing(self, state, failure):
         items = [i for i in V.input_records(self.root) if i.get("type") == "LANDING"
@@ -881,10 +885,20 @@ class Controller:
         self.save(lane, state)
         return True
 
-    def finished(self, lane):
-        """Merge automatically where configured and finish a merged lane."""
+    def finish_landing(self, lane, state):
+        """Try to finish an idle landing lane; True means restart its driver."""
         result = self.call(["bash", TOOLS / "harness/farm/integrate.sh", lane, "--repo", self.root])
-        return result.returncode == 0
+        if result.returncode == 0:
+            return False
+        detail = f"{result.stdout} {result.stderr}"
+        if result.returncode == INTEGRATE_FETCH_FAILED:
+            self.fetch_stopped(lane, detail)
+            return False
+        if result.returncode == INTEGRATE_PREPARATION_FAILED:
+            self.landing_failed(lane, state, result.returncode,
+                                f"Controller landing preparation failed: {detail}")
+            return False
+        return self.recheck(lane, state)
 
     def recheck(self, lane, state):
         """Recheck an idle landing lane; True means its driver must restart."""
