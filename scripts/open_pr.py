@@ -10,8 +10,9 @@ The script places the headings; the session only edits the text under each
       path: `_dev/explore/pr/<branch>.md`, each `/` of the branch replaced by
       `-`. A file already there is kept, so a session's edits are not lost.
   scripts/open_pr.py open [--root WORKTREE]
-      Push the current branch to the configured remote and open its PR, with
-      the branch name as the title and that file as the body. Prints one JSON
+      Open a PR through the configured route, pushing the current branch
+      first for hosted repositories. Use the branch name as the title and
+      that file as the body. Prints one JSON
       object: {"number": N, "url": ...}.
 """
 from __future__ import annotations
@@ -55,11 +56,13 @@ def open_pr(root: Path) -> dict:
     branch = branch_of(root)
     body = body_path(root, branch).read_text()
     head = git(root, "rev-parse", "HEAD")
+    host = _integrate().hosting(root, config)
+    if config['service'] == 'local':
+        pr = host.open_pr(branch, branch, body, head=head)
+        return dict(number=pr['number'], url=pr['url'])
     # The pre-push hook runs the leak scan on what is pushed.
     subprocess.run(["git", "-C", str(root), "push", "-q", config["remote"], f"{head}:refs/heads/{branch}"],
                    check=True)
-    # The configured service's hosting interface, as land_records.py uses it.
-    host = _integrate().hosting(root, config)
     prs = host.open_prs(branch)
     if prs:
         pr = prs[0]

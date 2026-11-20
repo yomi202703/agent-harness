@@ -109,12 +109,7 @@ def merge_branch(root: Path, config: dict, branch: str, head: str, title: str, b
     integrate = _integrate()
     host = integrate.hosting(root, config)
     if config["service"] == "local":
-        main = integrate.fetch_main(root, config)
-        candidate = integrate.build_candidate(root, branch, main, head,
-                                              message=f"Merge {branch}")
-        if isinstance(candidate, str):
-            raise ValueError(candidate)
-        pr = host.record_pr(branch, title, body, head, main, candidate[1])
+        pr = host.open_pr(branch, title, body, head=head)
         host.merge_pr(pr["number"], head)
         return host.read_pr(pr["number"])
     # The pre-push hook runs the leak scan on what is pushed.

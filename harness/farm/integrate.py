@@ -660,6 +660,26 @@ class LocalGit:
             pr['state'] = 'merged'
         return pr
 
+    def prs(self, branch):
+        return [pr for path in self.directory.glob('*.json')
+                if (pr := self.read_pr(path.stem))['source_branch'] == branch]
+
+    def close_pr(self, number):
+        with self.lock():
+            pr = self.read_pr(number)
+            if pr['state'] == 'open':
+                save_pr_journal(self.path(number), {**pr, 'state': 'closed'})
+
+    def open_prs(self, branch):
+        return [pr for pr in self.prs(branch) if pr['state'] == 'open']
+
+    def open_pr(self, branch, title, body, *, head):
+        base = git(self.repo, 'rev-parse', self.main_ref).strip()
+        candidate = build_candidate(self.repo, branch, base, head, message=f'Merge {branch}')
+        if isinstance(candidate, str):
+            raise ValueError(candidate)
+        return self.record_pr(branch, title, body, head, base, candidate[1])
+
     def save_pr(self, pr):
         # Keep the candidate and its source commit reachable while the PR is open.
         number = pr['number']
@@ -669,12 +689,11 @@ class LocalGit:
     def record_pr(self, branch, title, body, head, base, candidate, *, number=None, evidence=None):
         with self.lock():
             if number is None:
-                numbers = [int(path.stem) for path in self.directory.glob('*.json')]
-                matches = [pr for pr in map(self.read_pr, numbers)
-                           if pr['source_branch'] == branch and pr['state'] == 'open']
-                number = matches[0]['number'] if matches else max(numbers, default=0) + 1
+                matches = self.open_prs(branch)
                 if len(matches) > 1:
                     raise ValueError(f'multiple open local PRs for {branch}')
+                number = (matches[0]['number'] if matches else
+                          max((int(path.stem) for path in self.directory.glob('*.json')), default=0) + 1)
             elif (old := self.read_pr(number))['state'] != 'open' or old['source_branch'] != branch:
                 raise ValueError(f'local PR #{number} is no longer open for {branch}')
             path = self.path(number)
@@ -688,7 +707,7 @@ class LocalGit:
     def merge_pr(self, number, head):
         with self.lock():
             pr = self.read_pr(number)
-            if pr['source_commit'] != head:
+            if pr['source_commit'] != head or pr['state'] == 'closed':
                 raise ValueError(f'local PR #{number} is not open at {head}')
             if pr['state'] == 'merged':
                 return
