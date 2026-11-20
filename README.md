@@ -51,9 +51,9 @@ starting an investigation. GitHub is the standard choice. Consider
 `--hosting bitbucket` or `--hosting local` on an explicit request or when
 the repository's circumstances make GitHub difficult to use.
 
-For a repository with no Git remote, run
-`python3 scripts/setup_repo.py --root PATH --hosting local`. Prepare the
-first-commit audit before running setup on a new repository.
+When local Git is chosen for a repository meant to stay without a Git
+remote, run `python3 scripts/setup_repo.py --root PATH --hosting local`.
+Prepare the first-commit audit before running setup on a new repository.
 [First-commit guide](harness/leak-check/reference/new-repository.md)
 
 Setup records the choice in `.agent-harness.json` and registers the main
