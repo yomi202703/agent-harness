@@ -208,8 +208,8 @@ def gather_issues(repo: Path, lane: str, main: str | None = None
                   ) -> tuple[list[str], str | None]:
     """Return (issues, head commit). Head is None when it could not be resolved.
 
-    `main` is the main commit the caller judges against; when it is omitted,
-    the configured remote's main is fetched here.
+    `main` is the main commit the caller judges against. When omitted, resolve
+    the repository's selected main here.
     """
     contract_mod = _load("contract")
     registry_mod = _load("registry")
@@ -691,7 +691,7 @@ class LocalGit:
     def merge_pr(self, number, head):
         with self.lock():
             pr = self.read_pr(number)
-            if pr['source_commit'] != head or pr['state'] == 'closed':
+            if pr['source_commit'] != head:
                 raise ValueError(f'local PR #{number} is not open at {head}')
             if pr['state'] == 'merged':
                 return
@@ -891,7 +891,8 @@ def follow_remote(repo, config, also=()):
     # waits for the fast-forward that brings it in.
     merged = set(git(repo, 'for-each-ref', '--merged', main, '--format=%(refname:lstrip=3)',
                      'refs/heads/lane/').split())
-    retry = [lane for lane in committed_closed(repo, main) if lane in merged]
+    closed = committed_closed(repo, main)
+    retry = [lane for lane in closed if lane in merged]
     problems = remove_closed(repo, list(dict.fromkeys([*lanes, *also, *retry])))
     # Every row whose ending state record this fast-forward brought in leaves
     # with its material (docs/specs/work-placement.md item 3); what is kept is
@@ -899,8 +900,8 @@ def follow_remote(repo, config, also=()):
     material = _load("row_material")
     ended = material.ended_between(repo, old, main)
     material.remove_rows(repo, ended)
-    if config['service'] == 'local' and not problems:
-        problems.extend(material.remove_completed_lanes(repo, [*lanes, *also], ended))
+    if config['service'] == 'local':
+        problems.extend(material.remove_completed_lanes(repo, closed, ended))
     record_followed(repo, main)
     return problems
 
@@ -1014,7 +1015,7 @@ def finish_merged(repo, lane, args):
         number = journal['number']
         pushed = journal.get('pr_head', journal.get('head'))
         pr = host.read_pr(number)
-        # The PR head must be the record commit this farm pushed.
+        # The PR head must be the record commit the farm prepared.
         pr_identity(pr, config, lane, pushed, number)
         if pr['state'] != 'merged' and (config['service'] == 'local' or yolo_row(repo, lane)):
             host.merge_pr(number, pushed)

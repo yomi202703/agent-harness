@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-175452",
+  "premise": "Following a completed lane preserves commits when the shared after-merge close leaves the lane branch in place.",
+  "source": "harness/farm/close_lane.py delete_lane_branch and docs/specs/local-main-investigate.md Scope, After landing",
+  "broke": "The local-landing reproduction appended a commit on the lane branch after the merge and observed that following main removed the branch.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=lane reviewer; model=Codex; kind=pytest reproduction; observed=2026-11-20; git=1dbc495d1@investigate-local-main-investigate; run=_dev/explore/test_local_lane_cleanup.py::test_local_cleanup_preserves_branch_when_close_keeps_new_work"
+}

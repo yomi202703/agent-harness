@@ -418,6 +418,10 @@ class Removal:
         problem = close_lane.close_claude_project(worktree, self.command)
         if problem:
             self.keep(worktree, problem)
+        self.lane_runtime(lane)
+        self.remote(lane)
+
+    def lane_runtime(self, lane: str):
         for directory in self.round_dirs(lane):
             self.remove_path(directory)
         runtime = self.main / RUNTIME
@@ -432,14 +436,14 @@ class Removal:
             for suffix in (".txt", ".owner"):
                 self.remove_path(runtime / "answers" / f"{item.get('id')}{suffix}")
         if self.common is not None:
-            self.remove_path(self.common / "agent-harness-pr" / f"{lane}.json")
             ledgers = self.lane_ledgers(lane)
             for ledger in ledgers:
                 self.remove_path(ledger.parent)
             index = self.common / LANE_INDEX / f"{lane}.txt"
             if not any(ledger.parent.exists() for ledger in ledgers):
                 self.remove_path(index)
-        self.remote(lane)
+            if not self.kept:
+                self.remove_path(self.common / "agent-harness-pr" / f"{lane}.json")
         self.supervisor_ids.append(f"lane:{lane}")
 
     def remote(self, lane: str):
@@ -596,16 +600,25 @@ def remove_rows(repo: Path, rows) -> list[Removal]:
 
 
 def remove_completed_lanes(repo: Path, lanes, ended) -> list[str]:
-    """Clear completed local lanes whose rows continue after their merge."""
-    wanted = set(lanes)
+    """Clear local lane runtime after the shared close removed its checkout and ref."""
+    common = records.common_dir(repo)
+    journals = common / "agent-harness-pr"
+    wanted = {lane for lane in lanes if (journals / f"{lane}.json").is_file()}
+    if not wanted:
+        return []
     problems = []
     for entry in records.lanes(repo):
-        if not entry.get('closed_at') or entry['lane'] not in wanted or entry.get('row_id') in ended:
+        lane = entry['lane']
+        if lane not in wanted or entry.get('row_id') in ended:
             continue
-        removal = Removal(repo, entry.get('row_id') or entry['lane'])
-        removal.lane_material(entry)
-        if removal.supervisor_ids:
-            removal.drop_supervisor_work()
+        worktree = Path(os.path.expanduser(entry['worktree']))
+        branch = f"refs/heads/lane/{lane}"
+        if worktree.exists() or not _git(repo, "show-ref", "--verify", "--quiet", branch).returncode:
+            problems.append(f"{lane}: after-merge close kept the worktree or branch")
+            continue
+        removal = Removal(repo, entry.get('row_id') or lane)
+        removal.lane_runtime(lane)
+        removal.drop_supervisor_work()
         problems.extend(f"{item['path']}: {item['reason']}" for item in removal.kept)
     return problems
 

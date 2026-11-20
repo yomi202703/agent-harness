@@ -125,3 +125,7 @@ lane PRs replaces the yolo-only rule in `d-ah-20261111-124815`.
   handoffs, and automatic landing and cleanup of a non-yolo lane after main
   advanced. It also verified refusal of a failed common check and an
   unrecorded merge candidate.
+- Review reproduced two cleanup failures for completed local lanes. Runtime
+  cleanup now waits for the shared close to remove the worktree and branch.
+  The lane journal remains available until runtime cleanup finishes, so a
+  later controller pass can finish it after a blocked close.

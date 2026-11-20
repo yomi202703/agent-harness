@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-175453",
+  "premise": "A completed local lane's runtime leaves after its shared after-merge close succeeds on the next pass.",
+  "source": "docs/specs/local-main-investigate.md Scope, After landing and harness/farm/integrate.py follow_remote",
+  "broke": "After a first pass with the worktree locked and a second pass that removed the worktree and branch, the reproduction found that the completed lane's round directory still existed.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=lane reviewer; model=Codex; kind=pytest reproduction; observed=2026-11-20; git=1dbc495d1@investigate-local-main-investigate; run=_dev/explore/test_local_lane_cleanup.py::test_local_follow_cleans_completed_lane_runtime_after_worktree_retry"
+}
