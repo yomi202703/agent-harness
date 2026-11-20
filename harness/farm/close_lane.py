@@ -444,6 +444,16 @@ def claude_project_problem(project: Path, worktree: Path, config: Path) -> str:
     session_ids = ({p.stem for p in transcripts}
                    | {p.name for p in project.iterdir()
                       if p.is_dir() and any(p.rglob("*.jsonl"))})
+    # A transcript naming another cwd settles the keep: that project is not
+    # this lane's, so a live session in it holds nothing of the lane's.
+    owner = claude_project_owner(project, worktree, transcripts)
+    if owner.startswith("another cwd owns"):
+        return owner
+    return claude_live_session(project, worktree, config, session_ids) or owner
+
+
+def claude_live_session(project: Path, worktree: Path, config: Path, session_ids: set[str]) -> str:
+    """A live Claude Code session tied to project, or empty when none is."""
     # Claude's sessions/<pid>.json includes cwd and sessionId for idle as well
     # as busy processes. Check ids too: a resumed session can have another cwd.
     # Without that directory no live session can be ruled out, so keep.
@@ -470,7 +480,11 @@ def claude_project_problem(project: Path, worktree: Path, config: Path) -> str:
         if (claude_session_names(text, project, worktree, session_ids)
                 and claude_process(pid)):
             return f"live session pid={pid} ({record})"
+    return ""
 
+
+def claude_project_owner(project: Path, worktree: Path, transcripts: list[Path]) -> str:
+    """A reason the records do not establish worktree as project's owner."""
     # Slugs are lossy: e.g. lane.a and lane-a share one directory. Never
     # remove a directory whose transcript identifies another original cwd.
     # A transcript with no cwd line (only summaries, say) names no owner: it
@@ -563,6 +577,12 @@ def remove_claude_temp(worktree: Path, then: str = "", hold: str = "") -> str:
     return ""
 
 
+def claude_projects() -> Path:
+    """Claude Code's project directory of this user's configuration."""
+    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
+    return config / "projects"
+
+
 def close_claude_project(worktree: Path, retry: str = "", hold: str = "",
                          settled: list[str] | None = None) -> str:
     """Remove only this closed lane's project; return a reported retention reason.
@@ -576,8 +596,8 @@ def close_claude_project(worktree: Path, retry: str = "", hold: str = "",
     # Claude Code names a project from its physical cwd (getcwd), so resolve
     # a registry path that reaches the worktree through a symlink.
     worktree = Path(os.path.realpath(worktree))
-    config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
-    projects = config / "projects"
+    projects = claude_projects()
+    config = projects.parent
     then = f"; once the cause is gone, run: {retry}" if retry else ""
     deadline = time.monotonic() + CLAUDE_EXIT_GRACE
     try:
