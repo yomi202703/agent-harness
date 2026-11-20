@@ -63,3 +63,7 @@ require a fresh bare check.
 A disposable Git rehearsal verified that a new draft uses the template, an
 existing draft can still be refined, and edited draft Constraints are
 replaced with the template text in both the review and admission commits.
+
+Admission derives a missing Scope from the original reply, preserves the
+reply verbatim under Source text, and inserts the template Constraints as a
+separate section. A disposable admission commit verified all three results.
