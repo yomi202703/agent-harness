@@ -587,7 +587,10 @@ class Removal:
         clones_kept = len(self.kept) > kept_before
         # Keep the scratch index while tab closure is pending so a retry can
         # follow the same cleanup path even after the scratch itself is gone.
-        partial_cleanup = scratch_kept or tab_pending
+        # A retry can release the scratch and still find local files open.
+        # Keep pruning their unused siblings until the whole directory is free.
+        partial_cleanup = (scratch_kept or tab_pending
+                           or (has_scratch_index and self.held(directory) is not None))
         if partial_cleanup:
             retained = {status_path, scratch, directory / investigation_lock.ENDING}
             if clones_kept:
