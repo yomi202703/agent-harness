@@ -1411,7 +1411,7 @@ def execution_header(text: str) -> str:
     # Leave authored execution headings visible to review. Admission validates
     # that these Specs have a nonempty Scope.
     authored = {"Scope", "Preconditions", "Constraints", "Non-goals", "Follow-ups",
-                "Next step of", "Replaces", "Execution notes"}
+                "Next step of", "Replaces"}
     if any(name in authored for name, _, _ in header_positions(text)):
         return text
     return "## Scope\n\n" + reply_scope(text) + "\n\n## Source text\n\n" + text
