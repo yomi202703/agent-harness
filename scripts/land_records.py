@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """Land a session branch that carries only records, without the owner's merge.
 
-An idea row is the session's record of a topic, and an admission follows the
-owner's `/adopt NAME`: having the owner merge each such PR is a burden the
-owner rejected (d-ah-20261115-025426), so the PR that
-carries them is opened and merged by the session through the configured
-route. GitHub and Bitbucket merge on the remote, then local main follows it.
-Local Git records the PR in the repository and merges it into local main.
+The session opens and merges records PRs through the configured route
+(d-ah-20261115-025426). GitHub and Bitbucket merge on the remote, then local
+main follows it. Local Git records the PR in the repository and merges it
+into local main. The owner's `/adopt NAME` admits the Spec and row on the
+investigation branch. The lane PR carries that admission to main.
 `todo_v3.py idea` and `merge`, and `new_decision.py` writing a
 decision or failure record, and `todo_v3.py discard` writing a discard
 record, which it writes only on the owner's word that the failures it names
@@ -40,11 +39,8 @@ sys.path.insert(0, str(HERE))
 import records  # noqa: E402
 import repo_policy  # noqa: E402
 
-# Where an idea row and an admission write (the row state records, the
-# adoption's decision unit, and the adopted Spec), where `new_decision.py`
-# writes a decision or failure record, where `todo_v3.py discard` writes a
-# discard record (`docs/failures/discarded/`, under `docs/failures/`), and the
-# stored records `records.py carry` carries (docs/specs/hands-off.md item 7).
+# Record directories accepted by this route, including stored records that
+# `records.py carry` brings in (docs/specs/hands-off.md item 7).
 RECORD_PREFIXES = ("docs/rows/", "docs/decisions/", "docs/specs/", "docs/failures/", "docs/lanes/",
                    "docs/human-input/", "contracts/")
 
@@ -62,15 +58,13 @@ def git(root: Path, *args: str) -> str:
                           check=True).stdout.strip()
 
 
-def records_body(subjects: str, local: bool = False) -> str:
+def records_body(subjects: str, local: bool) -> str:
     """A records PR's body under the three headings every PR carries (pr-format)."""
     check = ("Git trial-merged the records branch with local main." if local
              else "The pre-push hook ran the leak scan on what was pushed.")
     return (f"## What\n\nRecords only ({', '.join(RECORD_PREFIXES)}), landed by `scripts/land_records.py` "
-            f"without the owner's merge: an idea row is the session's record of a topic, "
-            f"an admission follows the owner's `/adopt`, a discard of failures is written only on "
-            f"the owner's word, and a decision or failure record, a discard or a carried record "
-            f"is committed by the script that writes or carries it.\n\n"
+            "without the owner's merge. The script that writes or carries a record commits it. "
+            "The owner's word authorizes each discard of failures.\n\n"
             f"{subjects}\n\n"
             f"## Check\n\n{check}\n\n"
             "## Left out\n\nNothing is left out.\n")

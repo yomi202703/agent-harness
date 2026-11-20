@@ -117,7 +117,8 @@ lane PRs replaces the yolo-only rule in `d-ah-20261111-124815`.
 
 - Local PR records live in `agent-harness-local-prs/` in the common Git
   directory. The reference-transaction hook checks the recorded base, source
-  head and candidate before main advances.
+  head and candidate before main advances. The merge route records the exact
+  checked candidate. Opening a session PR records a candidate for review.
 - Hosted landing retains the yolo and records routes, including the updates
   to idea and discard records in d-ah-20261115-025426 and d-ah-20261117-153314.
 - A disposable repository with no remote exercised setup, idea and record
@@ -125,11 +126,12 @@ lane PRs replaces the yolo-only rule in `d-ah-20261111-124815`.
   handoffs, and automatic landing and cleanup of a non-yolo lane after main
   advanced. It also verified refusal of a failed common check and an
   unrecorded merge candidate.
-- A ready local PR whose base has moved goes through readiness again before
-  merging. The farm checks the row's current state under the queue lock and
-  closes an ended row's PR even if a process still holds the worktree. The
-  merge requires the recorded candidate and the main commit it was checked
-  against.
+- An eligible local PR whose base has moved goes through readiness again
+  before merging. Under the queue lock, the farm reads the latest row record
+  across main, the controller's store and the lane worktree. Ended-row
+  cleanup closes the local PR even when a process still holds the worktree.
+  The merge requires the recorded candidate and the main commit it was
+  checked against.
 - After-merge cleanup stops the lane's workers, driver and round before
   removing its worktree, branch and runtime. In all three settings, the
   journal keeps a blocked close eligible for a later controller pass,
