@@ -523,7 +523,8 @@ class Removal:
             status, spec = {}, None
         # Keep the scratch index while tab closure is pending so a retry can
         # follow the same cleanup path even after the scratch itself is gone.
-        partial_cleanup = scratch_kept or (has_scratch_index and pending_ledger is not None)
+        tab_pending = has_scratch_index and pending_ledger is not None
+        partial_cleanup = scratch_kept or tab_pending
         if partial_cleanup:
             retained = {status_path, scratch}
             if clones_kept:
@@ -539,7 +540,8 @@ class Removal:
             worktree = Path(os.path.expanduser(status["worktree"]))
             adopted = any(os.path.realpath(os.path.expanduser(entry.get("worktree") or ""))
                           == os.path.realpath(worktree) for entry in lanes if entry.get("worktree"))
-            if not adopted and not self.investigation_worktree(worktree, status.get("branch")):
+            if not adopted and not self.investigation_worktree(
+                    worktree, status.get("branch"), tab_pending=tab_pending):
                 return
         if isinstance(spec, str) and spec.startswith("docs/specs/"):
             path = self.main / spec
@@ -548,10 +550,12 @@ class Removal:
         if not partial_cleanup:
             self.remove_path(directory)
 
-    def investigation_worktree(self, worktree: Path, branch) -> bool:
-        """Remove an investigation's worktree, its Claude Code project
-        directory and its branch; False when the worktree is kept."""
-        if worktree.is_dir():
+    def investigation_worktree(self, worktree: Path, branch, *, tab_pending: bool) -> bool:
+        """Clean up the worktree and branch, pausing investigation cleanup if the holder check fails."""
+        pending_reason = "investigation tab closure pending"
+        if tab_pending and worktree.is_dir():
+            self.keep(worktree, pending_reason)
+        elif worktree.is_dir():
             pid = self.held(worktree)
             if pid is not None:
                 self.keep(worktree, "open by a running process" + (f" (pid {pid})" if pid else ""))
@@ -566,6 +570,9 @@ class Removal:
                 self.keep(worktree, problem)
         if isinstance(branch, str) and branch.startswith("investigate/") and not _git(
                 self.main, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}").returncode:
+            if tab_pending:
+                self.keep(f"branch {branch}", pending_reason)
+                return True
             done = _git(self.main, "branch", "-D", "--", branch)
             if done.returncode:
                 self.keep(f"branch {branch}", done.stderr.strip())
