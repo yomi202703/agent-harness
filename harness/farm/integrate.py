@@ -730,6 +730,10 @@ class LocalGit:
             repo = _records().main_checkout(self.repo)
             if not followed_base(repo):
                 record_followed(repo, main)
+            # Opening a PR records its candidate. The landing route reaches
+            # this point after its checks and authorizes that exact candidate.
+            pr['checked_merge'] = pr['merge_commit']
+            save_pr_journal(self.path(number), pr)
             problems = fast_forward_main(repo, pr['merge_commit'], local_pr=number)
             if problems:
                 raise ValueError('; '.join(problems))

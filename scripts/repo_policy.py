@@ -435,6 +435,7 @@ def local_main_move(root, current, new):
     pr = json.loads(path.read_text(encoding='utf-8'))
     return (pr['state'] == 'open' and pr['destination_branch'] == 'main'
             and pr['base_commit'] == current and pr['merge_commit'] == new
+            and pr.get('checked_merge') == new
             and parents == [current, pr['source_commit']])
 
 
