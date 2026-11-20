@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-131940",
+  "premise": "The next bare check of an investigation with an isolated Codex queue delivers its new result to that investigation's tab.",
+  "source": "test-repo-isolation investigation status, bare.log, and the target Codex thread's queue and rollout",
+  "broke": "The 13:10 JST check completed for the current Spec. Delivery timed out again. The shared queue contained two copies of the new result for the target thread, while its private queue held none and its rollout contained no copy of the new result.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=codex; model=UNKNOWN; kind=live-delivery; observed=2026-11-20; git=883bba285; run=test-repo-isolation second bare check, started 13:10 JST"
+}
