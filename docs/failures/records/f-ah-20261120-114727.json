@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-114727",
+  "premise": "Passing CODEX_SQLITE_HOME through spawn.py --env can prepare a new worker pane for Codex startup.",
+  "source": "harness/workers/scripts/spawn.py export_environment()",
+  "broke": "spawn.py returned env_unconfirmed before starting the agent. The retained shell pane showed the complete HERDR_ENV_READY marker printed by its export-and-equality check.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=codex; model=UNKNOWN; kind=live-start; observed=2026-11-20; git=daf7e3967; run=test-repo-isolation startup recovery with a private SQLite directory"
+}
