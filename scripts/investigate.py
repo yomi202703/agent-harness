@@ -87,12 +87,13 @@ has `## Next step of` naming that row.
 When the owner says the work replaces an existing row, the Spec has
 `## Replaces` naming that row, and the text after the id is your nonempty
 reason for the replacement.
-Work the owner decides to do after this Spec's work lands is stated in
-`## Follow-ups`, one top-level `- ` item per piece of work, whose text is your
-own sentence stating what that later work is asked to do; a Spec with no such
-work has no `## Follow-ups`. Its items are not the work of the lane that
-implements the Spec: neither that lane's worker nor any check of it judges
-the lane by them. Adoption makes each item an `after` row.
+`## Follow-ups` holds work the owner decides to do after this Spec lands and
+work that can only happen then, such as running the built thing on a real
+outside service. Use one top-level `- ` item per piece of work and state what
+it is asked to do in your own sentence. Omit the heading when there is no
+such work. The lane's worker and checks treat these items as later work.
+Adoption makes each item an `after` row. It becomes an `idea` row once this
+Spec's row is done and reaches a lane through its own investigation.
 `## Non-goals` holds exclusions only: what the work does not do.
 When a decision changes, Scope states the new behaviour.
 A Spec that replaces existing code, text or behaviour states in its Scope that
@@ -111,10 +112,6 @@ outside the lane, such as a choice the owner has made, a permission or input
 already available, or another row's work that has already landed on main.
 A decision record the lane relies on belongs in Preconditions once it is
 available for the lane to use.
-Work that can only happen after landing, such as the owner running the built
-thing on a real outside service, belongs in `## Follow-ups`. Scope excludes
-its results. An `after` row made from that item becomes an `idea` row once
-this Spec's row is done and reaches a lane through its own investigation.
 Other work outside the worker's reach that the Spec mentions belongs in
 `## Non-goals`.
 A premise of the work that you can confirm during the investigation, by reading
