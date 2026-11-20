@@ -58,6 +58,7 @@ import uuid
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/barecheck/scripts"))
 import bare as barecheck  # noqa: E402
+import investigation_lock  # noqa: E402
 import records  # noqa: E402
 
 
@@ -175,6 +176,10 @@ BARE_CODEX_SCRATCH = "bare-codex-scratch.txt"
 
 
 class Refused(ValueError):
+    pass
+
+
+class InvestigationEnding(Refused):
     pass
 
 
@@ -458,6 +463,14 @@ def start(args, root):
 
 
 @contextmanager
+def accepting_bare(directory):
+    with investigation_lock.locked(directory):
+        if (directory / investigation_lock.ENDING).exists():
+            raise InvestigationEnding(f"investigation {directory.name} is ending")
+        yield
+
+
+@contextmanager
 def codex_review_directory(directory):
     """Register the external scratch before starting the review."""
     parent = Path(tempfile.gettempdir()).resolve()
@@ -465,9 +478,10 @@ def codex_review_directory(directory):
         # Codex discovers checkout skills even with project instructions disabled.
         parent = Path("/tmp").resolve()
     path = parent / f"investigate-bare-{uuid.uuid4().hex}"
-    with (directory / BARE_CODEX_SCRATCH).open("a", encoding="utf-8") as scratch:
-        scratch.write(f"{path}\n")
-    path.mkdir(mode=0o700)
+    with accepting_bare(directory):
+        with (directory / BARE_CODEX_SCRATCH).open("a", encoding="utf-8") as scratch:
+            scratch.write(f"{path}\n")
+        path.mkdir(mode=0o700)
     try:
         yield path
     finally:
@@ -503,6 +517,8 @@ def bare_check(directory, spec, content, *, runtime="claude"):
                     raise Refused("the bare check must modify no file")
                 write_json(directory / "bare-findings.json", findings)
                 return {"state": "completed", "findings": len(findings), "attempts": attempt}, findings
+        except InvestigationEnding:
+            raise
         except Exception as exc:
             failed.append(str(exc))
     return {"state": "failed", "failed": failed, "attempts": BARE_ATTEMPTS}, []
@@ -512,25 +528,25 @@ def idle(args, root):
     """The owner's /barecheck NAME, or a yolo investigation's agent: start the
     bare check of the current Spec in the background."""
     directory = run_path(root, args.name)
-    status = read_json(directory / "status.json")
-    checked = status.get("bare") or {}
-    content = current_spec(worktree_of(status), args.name)
-    if (checked.get("state") == "completed"
-            and checked.get("spec_sha256") == hashlib.sha256(content).hexdigest()):
-        # The bare check already read this Spec; another run would only redraw its findings.
-        return {"state": "unchanged"}
-    if status.get("state") == "checking" and alive(status.get("bare_pid")):
-        # One check at a time: a second would deliver its findings out of
-        # order with the first's, on different versions of the Spec.
-        return {"state": "running"}
-    status.update(state="checking", idle_at=now())
-    write_json(directory / "status.json", status)
-    with open(directory / "bare.log", "ab") as log:
-        process = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "bare", "--name", args.name],
-                                   cwd=root, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                                   start_new_session=True)
-    status["bare_pid"] = process.pid
-    write_json(directory / "status.json", status)
+    with accepting_bare(directory):
+        status = read_json(directory / "status.json")
+        checked = status.get("bare") or {}
+        content = current_spec(worktree_of(status), args.name)
+        if (checked.get("state") == "completed"
+                and checked.get("spec_sha256") == hashlib.sha256(content).hexdigest()):
+            # The bare check already read this Spec; another run would only redraw its findings.
+            return {"state": "unchanged"}
+        if status.get("state") == "checking" and alive(status.get("bare_pid")):
+            # One check at a time: a second would deliver its findings out of
+            # order with the first's, on different versions of the Spec.
+            return {"state": "running"}
+        command = [sys.executable, str(Path(__file__).resolve()), "bare", "--name", args.name]
+        with open(directory / "bare.log", "ab") as log:
+            process = subprocess.Popen(command,
+                                       cwd=root, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                                       start_new_session=True)
+        status.update(state="checking", idle_at=now(), bare_pid=process.pid, bare_group=process.pid)
+        write_json(directory / "status.json", status)
     return {"state": "checking"}
 
 
@@ -592,7 +608,15 @@ def bare(args, root):
     """The bare check of the current Spec, started by `idle`; the latest run's
     result is what /adopt reads."""
     directory = run_path(root, args.name)
-    status = read_json(directory / "status.json")
+    with accepting_bare(directory):
+        status = read_json(directory / "status.json")
+        pid = status.get("bare_pid")
+        if pid != os.getpid():
+            if status.get("state") == "checking" and alive(pid):
+                raise Refused(f"bare check of {args.name} is already running")
+            status.pop("bare_group", None)
+            status.update(state="checking", bare_pid=os.getpid())
+            write_json(directory / "status.json", status)
     content = current_spec(worktree_of(status), args.name)
     record, findings = bare_check(directory, status["spec"], content,
                                   runtime=status.get("runtime", "claude"))

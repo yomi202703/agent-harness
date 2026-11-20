@@ -57,6 +57,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import investigation_lock  # noqa: E402
 import records  # noqa: E402
 
 RUNTIME = Path("_dev/farm/controller")
@@ -349,21 +350,42 @@ class Removal:
             for pid in stop(targets):
                 self.keep(f"pid {pid}", f"working for lane {lane} and did not stop")
 
-    def stop_investigation(self, directory: Path) -> subprocess.CompletedProcess[str] | None:
+    def stop_investigation(self, directory: Path) -> tuple[subprocess.CompletedProcess[str] | None, bool]:
         ledger = directory / "herdr" / "ledger.json"
         tab_cleanup = self.discard_tabs(ledger)
         name = directory.name
-        targets = set()
-        for pid, (_, args) in self.table.items():
+        review_pids = set()
+        # A detached child can have been accepted after the row's initial
+        # process snapshot. The ending marker now excludes further starts.
+        table = process_table()
+        for pid, (_, args) in table.items():
             words = args.split()
             if ("investigate.py" in args and "bare" in words and "--name" in words
                     and words[words.index("--name") + 1:][:1] == [name]):
-                targets |= {pid} | descendants(pid, self.table)
+                review_pids.add(pid)
+        targets = review_pids.copy()
+        for pid in review_pids:
+            targets.update(descendants(pid, table))
+        running = targets & self.own
         targets -= self.own
+        status = json.loads((directory / "status.json").read_text(encoding="utf-8"))
+        group = status.get("bare_group")
+        if isinstance(group, int) and group > 1:
+            # The detached launch owns a group, including children forked
+            # after the snapshot. A surviving group can outlive its leader.
+            if group in review_pids and not running and group != os.getpgrp() and alive(-group):
+                targets.remove(group)
+                targets.add(-group)
+            elif group not in table and status.get("state") == "checking" and alive(-group):
+                # Without its leader, keep its material while the group still
+                # exists. Signal only a group whose leader we can identify.
+                running.add(-group)
         if targets:
-            for pid in stop(targets):
-                self.keep(f"pid {pid}", f"bare check of {name} did not stop")
-        return tab_cleanup
+            running.update(stop(targets))
+        for pid in sorted(running):
+            label = f"process group {-pid}" if pid < 0 else f"pid {pid}"
+            self.keep(label, f"bare check of {name} did not stop")
+        return tab_cleanup, bool(running)
 
     # lanes
 
@@ -492,10 +514,14 @@ class Removal:
         scratch = directory / BARE_CODEX_SCRATCH
         has_scratch_index = scratch.is_file()
         ledger = directory / "herdr" / "ledger.json"
-        # The bare process can register its scratch while it is being stopped.
-        # Apply the tab result and decide what to retain using the same index check.
+        status_path = directory / "status.json"
+        try:
+            status = json.loads(status_path.read_text(encoding="utf-8"))
+            spec = status.get("spec")
+        except (OSError, ValueError, AttributeError):
+            status, spec = {}, None
         tab_pending = False
-        if tab_cleanup is not None and has_scratch_index:
+        if tab_cleanup is not None and (has_scratch_index or status.get("runtime") == "codex"):
             tab_pending = bool(tab_cleanup.returncode)
             if not tab_pending:
                 result = json.loads(tab_cleanup.stdout)["result"]
@@ -525,17 +551,11 @@ class Removal:
                 self.remove_path(config / "projects" / close_lane.claude_project_name(clone))
                 self.remove_path(close_lane.claude_temp_dir(clone))
         clones_kept = len(self.kept) > kept_before
-        status_path = directory / "status.json"
-        try:
-            status = json.loads(status_path.read_text(encoding="utf-8"))
-            spec = status.get("spec")
-        except (OSError, ValueError, AttributeError):
-            status, spec = {}, None
         # Keep the scratch index while tab closure is pending so a retry can
         # follow the same cleanup path even after the scratch itself is gone.
         partial_cleanup = scratch_kept or tab_pending
         if partial_cleanup:
-            retained = {status_path, scratch}
+            retained = {status_path, scratch, directory / investigation_lock.ENDING}
             if clones_kept:
                 retained.add(clones)
             if tab_pending:
@@ -557,7 +577,8 @@ class Removal:
             if path.is_file() and _git(self.main, "ls-files", "--error-unmatch", "--", spec).returncode:
                 self.remove_path(path)
         if not partial_cleanup:
-            self.remove_path(directory)
+            with investigation_lock.locked(directory):
+                self.remove_path(directory)
 
     def investigation_worktree(self, worktree: Path, branch, *, tab_pending: bool) -> bool:
         """Clean up the worktree and branch, pausing investigation cleanup if the holder check fails."""
@@ -594,6 +615,9 @@ class Removal:
     def run(self):
         lanes = self.lanes()
         investigations = self.investigations()
+        for directory in investigations:
+            with investigation_lock.locked(directory):
+                (directory / investigation_lock.ENDING).touch()
         for entry in lanes:
             self.stop_lane(entry["lane"])
         tab_cleanups = {directory: self.stop_investigation(directory) for directory in investigations}
@@ -604,8 +628,9 @@ class Removal:
         for entry in lanes:
             if entry["lane"] in closed:
                 self.lane_material(entry)
-        for directory, tab_cleanup in tab_cleanups.items():
-            self.investigation_material(directory, lanes, tab_cleanup=tab_cleanup)
+        for directory, (tab_cleanup, bare_running) in tab_cleanups.items():
+            if not bare_running:
+                self.investigation_material(directory, lanes, tab_cleanup=tab_cleanup)
         if self.removed and self.supervisor_ids:
             self.drop_supervisor_work()
         self.settle()
