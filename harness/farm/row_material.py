@@ -452,9 +452,9 @@ class Removal:
         if config["service"] == "local":
             try:
                 host = _load("integrate").hosting(self.main, config)
-                for pr in host.open_prs(branch):
-                    host.close_pr(pr["number"])
-                    self.removed.append(f"PR #{pr['number']} closed without merging")
+                for pr in host.prs(branch):
+                    if host.close_pr(pr["number"]):
+                        self.removed.append(f"PR #{pr['number']} closed without merging")
             except (ValueError, OSError, SystemExit) as exc:
                 self.keep(branch, f"local PR not closed: {exc}")
             return
@@ -548,15 +548,20 @@ class Removal:
 
     def run(self):
         lanes = self.lanes()
-        # The local after-merge close owns a landed lane, including material
-        # it keeps for a retry. The row's end can also bring in dropped lanes.
+        # The shared after-merge close owns the material it keeps for a retry.
         active = lanes
         if any(entry.get("closed_at") for entry in lanes):
             config = _settings(self.main)
+            integrate = _load("integrate")
             if config["service"] == "local":
-                host = _load("integrate").hosting(self.main, config)
+                host = integrate.hosting(self.main, config)
                 active = [entry for entry in lanes if not entry.get("closed_at") or not any(
                     pr["state"] == "merged" for pr in host.prs(f"lane/{entry['lane']}"))]
+            else:
+                pending = set(integrate.pending_landed_lanes(
+                    self.main, config, config["main_branch"],
+                    (entry["lane"] for entry in lanes if entry.get("closed_at"))))
+                active = [entry for entry in lanes if entry["lane"] not in pending]
         investigations = self.investigations()
         for entry in active:
             self.stop_lane(entry["lane"])
@@ -615,28 +620,36 @@ def remove_rows(repo: Path, rows) -> list[Removal]:
     return done
 
 
-def remove_completed_lanes(repo: Path, lanes) -> list[str]:
-    """Clear local lane runtime after the shared close removed its checkout and ref."""
-    common = records.common_dir(repo)
-    journals = common / "agent-harness-pr"
-    wanted = {lane for lane in lanes if (journals / f"{lane}.json").is_file()}
-    if not wanted:
+def remove_completed_lanes(repo: Path, lanes, close) -> list[str]:
+    """Stop landed lanes, then run the shared close and remove their runtime."""
+    if not lanes:
         return []
+    entries = {entry["lane"]: entry for entry in records.lanes(repo) if entry.get("closed_at")}
     problems = []
-    for entry in records.lanes(repo):
-        lane = entry['lane']
-        if lane not in wanted:
+    for lane in lanes:
+        entry = entries.get(lane)
+        if entry is None:
+            problems.extend(close(repo, [lane]))
             continue
+        removal = Removal(repo, entry.get("row_id") or lane)
+        removal.command = shlex.join(["bash", str(HERE / "integrate.sh"), lane,
+                                      "--repo", str(removal.main)])
+        removal.stop_lane(lane)
         worktree = Path(os.path.expanduser(entry['worktree']))
-        branch = f"refs/heads/lane/{lane}"
-        if worktree.exists() or not _git(repo, "show-ref", "--verify", "--quiet", branch).returncode:
-            problems.append(f"{lane}: after-merge close kept the worktree or branch")
-            continue
-        removal = Removal(repo, entry.get('row_id') or lane)
-        for ledger in removal.lane_ledgers(lane):
-            removal.read_worker_ids(ledger)
-        removal.lane_runtime(lane)
-        removal.drop_supervisor_work()
+        if worktree.is_dir() and (pid := removal.held(worktree)) is not None:
+            reason = f"open by a running process (pid {pid})" if pid else "cannot list open files"
+            removal.keep(worktree, reason)
+        if not removal.kept:
+            failed = close(repo, [lane])
+            problems.extend(failed)
+            if not failed:
+                branch = f"refs/heads/lane/{lane}"
+                if worktree.exists() or not _git(repo, "show-ref", "--verify", "--quiet", branch).returncode:
+                    removal.keep(lane, "after-merge close kept the worktree or branch")
+                else:
+                    removal.lane_runtime(lane)
+                    removal.drop_supervisor_work()
+        removal.report()
         problems.extend(f"{item['path']}: {item['reason']}" for item in removal.kept)
     return problems
 

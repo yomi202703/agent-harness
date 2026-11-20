@@ -878,9 +878,9 @@ def main(argv: list[str] | None = None) -> int:
           + (f" record={record.name} (uncommitted, in {registry})" if record else " (no record written)")
           + ("" if args.keep_worktree or not present else f" worktree removed: {worktree}")
           + (f" {branch_status}" if branch_status else ""))
-    if not args.abandon and not args.readmit:
+    if not args.abandon and not args.readmit and not args.after_merge:
         _trigger_controller(repo)
-    if runs_problem:
+    if runs_problem or (args.after_merge and claude_problem):
         return 1
     return 0
 

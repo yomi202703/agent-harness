@@ -127,10 +127,12 @@ lane PRs replaces the yolo-only rule in `d-ah-20261111-124815`.
   unrecorded merge candidate.
 - A ready local PR whose base has moved goes through readiness again before
   merging. The merge itself requires the base recorded by those checks.
-- Runtime cleanup waits for the shared close to succeed and remove the
-  worktree and branch. The lane journal keeps a blocked close eligible for
-  retry. Whole-row removal leaves merged local lanes to the shared close and
-  closes pending local PRs for dropped lanes.
+- After-merge cleanup stops the lane's workers, driver and round before
+  removing its worktree, branch and runtime. In all three settings, the
+  journal keeps a blocked close eligible for a later controller pass,
+  including when a live session holds the Claude project. The shared close
+  does not queue a controller pass. Closing a dropped lane's local PR
+  releases its candidate ref.
 - Session PRs use the configured route. Record carry uses the selected main's
   records together with the controller's stored records to determine lane
   eligibility.

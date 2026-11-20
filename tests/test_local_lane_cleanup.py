@@ -89,3 +89,24 @@ def test_local_follow_cleans_completed_lane_runtime_after_worktree_retry(landed_
     assert integrate.follow_remote(root, config) == []
     assert not runtime.exists()
     assert not journal.exists()
+
+
+def test_after_merge_close_does_not_schedule_itself_when_the_branch_is_kept(
+    landed_lane, monkeypatch
+):
+    repo, worktree, lane, _, integrate = landed_lane
+    write(worktree, "new.py", "value = 1\n")
+    tip = commit(worktree, "Keep new work")
+    git(repo, "worktree", "remove", str(worktree))
+
+    close = integrate._load("close_lane")
+    queued = []
+    monkeypatch.setattr(close, "_trigger_controller", queued.append)
+    monkeypatch.setattr(close, "herdr_cleanup_script", lambda path: None)
+    monkeypatch.setattr(close, "close_herdr_runs", lambda *args: "")
+    monkeypatch.setattr(close, "close_claude_project", lambda *args: "")
+
+    close.main([lane, "--repo", str(repo), "--after-merge"])
+
+    assert git(repo, "rev-parse", f"refs/heads/lane/{lane}") == tip
+    assert queued == []

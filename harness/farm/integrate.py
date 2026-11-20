@@ -667,8 +667,12 @@ class LocalGit:
     def close_pr(self, number):
         with self.lock():
             pr = self.read_pr(number)
+            if pr['state'] == 'merged':
+                return False
             if pr['state'] == 'open':
                 save_pr_journal(self.path(number), {**pr, 'state': 'closed'})
+            git(self.repo, 'update-ref', '-d', self.candidate_ref(number))
+            return pr['state'] == 'open'
 
     def open_prs(self, branch):
         return [pr for pr in self.prs(branch) if pr['state'] == 'open']
@@ -680,10 +684,14 @@ class LocalGit:
             raise ValueError(candidate)
         return self.record_pr(branch, title, body, head, base, candidate[1])
 
+    @staticmethod
+    def candidate_ref(number):
+        return f'refs/agent-harness/local-prs/{number}'
+
     def save_pr(self, pr):
         # Keep the candidate and its source commit reachable while the PR is open.
         number = pr['number']
-        git(self.repo, 'update-ref', f'refs/agent-harness/local-prs/{number}', pr['merge_commit'])
+        git(self.repo, 'update-ref', self.candidate_ref(number), pr['merge_commit'])
         save_pr_journal(self.path(number), pr)
 
     def record_pr(self, branch, title, body, head, base, candidate, *, number=None, evidence=None):
@@ -710,6 +718,7 @@ class LocalGit:
             if pr['source_commit'] != head or pr['state'] == 'closed':
                 raise ValueError(f'local PR #{number} is not open at {head}')
             if pr['state'] == 'merged':
+                git(self.repo, 'update-ref', '-d', self.candidate_ref(number))
                 return
             if git(self.repo, 'rev-parse', 'refs/heads/' + pr['source_branch']).strip() != pr.get('judged', head):
                 raise ValueError(f'local PR #{number} source branch moved after its checks')
@@ -724,6 +733,7 @@ class LocalGit:
                 raise ValueError('; '.join(problems))
             pr['state'] = 'merged'
             save_pr_journal(self.path(number), pr)
+            git(self.repo, 'update-ref', '-d', self.candidate_ref(number))
 
 
 def hosting(repo, config):
@@ -871,7 +881,7 @@ def remove_closed(repo, lanes):
             continue
         branch = subprocess.run(("git", "-C", str(repo), "rev-parse", "--verify", "-q",
                                  f"refs/heads/lane/{lane}"), capture_output=True).returncode == 0
-        pending = config['service'] == 'local' and pr_journal(repo, lane).is_file()
+        pending = pr_journal(repo, lane).is_file()
         if not entry.closed_at or not (branch or registry.worktree_path(entry).exists() or pending):
             continue
         argv = [sys.executable, str(HERE / "close_lane.py"), lane, "--repo", str(repo), "--after-merge",
@@ -880,6 +890,23 @@ def remove_closed(repo, lanes):
         if subprocess.run(argv).returncode:
             failed.append(f"{lane}: {shlex.join(argv)}")
     return failed
+
+
+def pending_landed_lanes(repo, config, main, lanes):
+    """Closed lanes whose merged PR still has a runtime journal."""
+    host = hosting(repo, config) if config['service'] == 'local' else None
+    for lane in lanes:
+        path = pr_journal(repo, lane)
+        if not path.is_file():
+            continue
+        journal = json.loads(path.read_text())
+        if host is not None:
+            merged = 'number' in journal and host.read_pr(journal['number'])['state'] == 'merged'
+        else:
+            head = journal.get('pr_head', journal.get('head'))
+            merged = bool(head) and is_landed(repo, main, head)
+        if merged:
+            yield lane
 
 
 def follow_remote(repo, config, also=()):
@@ -907,23 +934,14 @@ def follow_remote(repo, config, also=()):
                      'refs/heads/lane/').split())
     closed = committed_closed(repo, main)
     retry = [lane for lane in closed if lane in merged]
-    closing = list(dict.fromkeys([*lanes, *also, *retry]))
+    pending = pending_landed_lanes(repo, config, main, closed)
+    closing = list(dict.fromkeys([*lanes, *also, *retry, *pending]))
     # Every row whose ending state record this fast-forward brought in leaves
     # with its material (docs/specs/work-placement.md item 3); what is kept is
     # reported and retried by the controller, not a problem of the follow.
     material = _load("row_material")
     ended = material.ended_between(repo, old, main)
-    if config['service'] == 'local':
-        pending = [lane for lane in closed if pr_journal(repo, lane).is_file()]
-        problems, completed = [], []
-        for lane in dict.fromkeys([*closing, *pending]):
-            failed = remove_closed(repo, [lane])
-            problems.extend(failed)
-            if not failed:
-                completed.append(lane)
-        problems.extend(material.remove_completed_lanes(repo, completed))
-    else:
-        problems = remove_closed(repo, closing)
+    problems = material.remove_completed_lanes(repo, closing, remove_closed)
     material.remove_rows(repo, ended)
     record_followed(repo, main)
     return problems
