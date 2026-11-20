@@ -8,6 +8,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path[:0] = [str(ROOT / part) for part in ("scripts", "harness/workers/scripts", "harness/farm")]
+import cleanup as worker_cleanup
 import codex_client
 import investigate
 import row_material
@@ -34,6 +35,7 @@ import sys
 
 import pytest
 sys.path[:0] = ["scripts", "harness/workers/scripts"]
+import cleanup as worker_cleanup
 import codex_client
 import investigate
 
@@ -203,7 +205,8 @@ def test_row_cleanup_retries_tab_closure_for_investigation_with_codex_scratch(
         if argv[1:2] == [str(row_material.HERDR_OPS / "cleanup.py")]:
             closure_attempts.append(Path(argv[argv.index("--created-file") + 1]).read_text())
             failed = len(closure_attempts) < 3
-            return subprocess.CompletedProcess(argv, int(failed), "tab still live" if failed else "", "")
+            stdout = "tab still live" if failed else '{"result": {"refused_self": []}}'
+            return subprocess.CompletedProcess(argv, int(failed), stdout, "")
         return run(argv, *args, **kwargs)
 
     def drop_supervisor_work(removal):
@@ -237,5 +240,76 @@ def test_row_cleanup_retries_tab_closure_for_investigation_with_codex_scratch(
     assert "test-worker" in dropped_ids
     assert not retried.kept
     assert not scratch.exists()
+    assert not investigation.exists()
+    assert not (repo / row_material.LEFTOVER / f"{row}.json").exists()
+
+
+def test_row_cleanup_retries_investigation_tab_refused_as_self(tmp_path, monkeypatch, capsys):
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    row = "test-row"
+    investigation = repo / "_dev/explore/example"
+    ledger = investigation / "herdr/ledger.json"
+    ledger.parent.mkdir(parents=True)
+    tab = "investigate-tab"
+    ledger.write_text(json.dumps({"created": [{"tab_id": tab}]}))
+    status = investigation / "status.json"
+    status.write_text(json.dumps({"idea_row": row}))
+    unused = investigation / "bare-history.json"
+    unused.write_text("Unused")
+    scratch = tmp_path / "codex-scratch"
+    scratch.mkdir()
+    index = investigation / row_material.BARE_CODEX_SCRATCH
+    index.write_text(f"{scratch}\n")
+    held_paths = [(12345, str(scratch.resolve()))]
+    live = {tab: {}}
+    responses = []
+    run = subprocess.run
+
+    def close_tab(tab_id):
+        del live[tab_id]
+        return {"exit": 0, "json": {"result": {"type": "ok"}}}
+
+    def simulate_cleanup(argv, *args, **kwargs):
+        if argv[1:2] != [str(row_material.HERDR_OPS / "cleanup.py")]:
+            return run(argv, *args, **kwargs)
+        with pytest.raises(SystemExit) as exited:
+            worker_cleanup.main(argv[2:])
+        out = capsys.readouterr()
+        responses.append(json.loads(out.out)["result"])
+        return subprocess.CompletedProcess(argv, exited.value.code, out.out, out.err)
+
+    monkeypatch.setenv("HERDR_ENV", "1")
+    monkeypatch.setenv("HERDR_TAB_ID", tab)
+    monkeypatch.setattr(worker_cleanup.C, "set_trace_path", lambda path: None)
+    monkeypatch.setattr(worker_cleanup.C, "_output_trace", lambda *args: None)
+    monkeypatch.setattr(worker_cleanup.C, "write_ledger", worker_cleanup.C._write_ledger)
+    monkeypatch.setattr(worker_cleanup, "list_tabs", lambda workspace: (live, None))
+    monkeypatch.setattr(worker_cleanup, "owned_tab", lambda entry, observed: True)
+    monkeypatch.setattr(worker_cleanup, "close_tab", close_tab)
+    monkeypatch.setattr(worker_cleanup, "sweep_runs", lambda path: None)
+    monkeypatch.setattr(row_material.subprocess, "run", simulate_cleanup)
+    monkeypatch.setattr(row_material, "open_files", lambda: held_paths)
+    monkeypatch.setattr(row_material, "process_table", lambda: {})
+    monkeypatch.setattr(row_material, "row_status", lambda main, row_id: "done")
+
+    first = row_material.Removal(repo, row).run()
+    assert responses[-1]["refused_self"] == [tab]
+    assert ledger.is_file(), "cleanup lost the ledger of its still-live investigation tab"
+    assert {str(ledger), str(scratch)} <= {item["path"] for item in first.kept}
+    assert all(path.exists() for path in (status, index, scratch))
+    assert not unused.exists()
+
+    held_paths.clear()
+    retried, = row_material.retry(repo)
+    assert responses[-1]["refused_self"] == [tab]
+    assert ledger.is_file()
+    assert {str(ledger)} == {item["path"] for item in retried.kept}
+    assert not scratch.exists()
+
+    monkeypatch.setenv("HERDR_TAB_ID", "controller-tab")
+    retried, = row_material.retry(repo)
+    assert responses[-1]["closed"] == [tab]
+    assert not retried.kept
     assert not investigation.exists()
     assert not (repo / row_material.LEFTOVER / f"{row}.json").exists()
