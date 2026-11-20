@@ -876,6 +876,7 @@ def remove_closed(repo, lanes):
     """Remove the worktree and branch of each closed lane still holding them,
     committing nothing (`close_lane.py --after-merge`); returns the failures."""
     registry = _load("registry")
+    close_lane = _load("close_lane")
     tree = registry.registry_path(repo)
     config = repo_policy().settings(repo, required=True)
     target = config['main_branch']
@@ -888,7 +889,11 @@ def remove_closed(repo, lanes):
         branch = subprocess.run(("git", "-C", str(repo), "rev-parse", "--verify", "-q",
                                  f"refs/heads/lane/{lane}"), capture_output=True).returncode == 0
         pending = pr_journal(repo, lane).is_file()
-        if not entry.closed_at or not (branch or registry.worktree_path(entry).exists() or pending):
+        # A Claude project kept on an earlier pass is rechecked by the close.
+        worktree = registry.worktree_path(entry)
+        project = any(path.exists() for path in close_lane.claude_project_dirs(
+            close_lane.claude_projects(), Path(os.path.realpath(worktree))))
+        if not entry.closed_at or not (branch or worktree.exists() or pending or project):
             continue
         argv = [sys.executable, str(HERE / "close_lane.py"), lane, "--repo", str(repo), "--after-merge",
                 "--target", target]
@@ -949,7 +954,8 @@ def follow_remote(repo, config, also=()):
     ended = material.ended_between(repo, old, main)
     problems = material.remove_completed_lanes(
         repo, closing, remove_closed, hosted=config['service'] != 'local')
-    material.remove_rows(repo, ended, shared_lanes=set(pending))
+    # The shared close owns every landed lane it handled, journal or not.
+    material.remove_rows(repo, ended, shared_lanes=set(closing))
     record_followed(repo, main)
     return problems
 
@@ -1052,17 +1058,21 @@ def _row_tree(repo, row_id):
 
 
 def require_local_lane(repo, lane, host, pr):
-    """Apply the newest row state across main and the lane before merging."""
+    """Apply the newest row states across main and the lane, and the
+    replacement hold, before merging."""
     registry = _load('registry')
     entry = registry.find(registry.registry_path(repo), lane)
     material = _load('row_material')
     records = _records()
     row = entry.row_id
-    states = records.row_states(repo).get(row, [])
+    every = records.row_states(repo)
     tree = _row_tree(repo, row)
     if tree != repo:
-        states += records.row_states(tree).get(row, [])
-    _, current = max(states, key=lambda state: state[0], default=('', {}))
+        for identity, states in records.row_states(tree).items():
+            every[identity] = every.get(identity, []) + states
+    latest = {identity: max(states, key=lambda state: state[0])[1]
+              for identity, states in every.items()}
+    current = latest.get(row, {})
     status = current.get('status')
     if entry.closed_at or status in material.TERMINAL:
         if host.close_pr(pr['number']):
@@ -1070,6 +1080,10 @@ def require_local_lane(repo, lane, host, pr):
         raise ValueError(f'lane {lane} is closed or its row {row} has ended')
     if status != 'open':
         raise ValueError(f'row {row} is not open for lane {lane}')
+    # The controller's replacement hold: a replaced row stays open while its
+    # replacement question is unresolved, and is not landed then.
+    if row in _todo_v3().replacement_holds(repo, list(latest.values())):
+        raise ValueError(f'row {row} is held by its replacement for lane {lane}')
 
 
 def merge_local_lane(repo, config, lane, host, pr, journal):
@@ -1260,8 +1274,8 @@ def run_common_check(tree, commit):
         raise ValueError(f"the check `{command}` fails at {commit[:12]}:\n{tail}")
 
 
-def check_session_candidate(repo, candidate):
-    """Run the common check on the exact local session PR merge candidate."""
+def check_merge_candidate(repo, candidate):
+    """Run the common check on the exact local PR merge candidate."""
     with tempfile.TemporaryDirectory(prefix="session-pr-check-") as scratch:
         tree = Path(scratch) / "tree"
         git(repo, "worktree", "add", "--detach", "-q", str(tree), candidate)
@@ -1421,10 +1435,13 @@ def _publish_ready(repo, lane, record):
     title = pr_title(lane, contract)
     host = hosting(repo, config)
     if config['service'] == 'local':
+        # The farm merges this exact candidate, so the common check judges it
+        # with main's source changes; a failure refuses the clean merge.
+        check_merge_candidate(repo, combined[1])
         evidence = _shared_pr_record(dict(
             judged=head, verdict=record['verdict'], review_verdict=record['review_verdict'],
             acceptance=record['acceptance'], checks=record.get('checks', []),
-            common_check=dict(passed=True, commit=pr_head)))
+            common_check=dict(passed=True, commit=combined[1])))
         pr = host.record_pr(branch, title, body, pr_head, base, combined[1],
                             number=old.get('number'), evidence=evidence)
         return save_ready_pr(path, old, pr, lane, record, pr_head, head, chosen)

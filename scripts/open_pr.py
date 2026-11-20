@@ -92,7 +92,7 @@ def merge_pr(root: Path, number: int, head: str) -> dict:
     if pr["base_commit"] != integrate.fetch_main(root, config):
         raise ValueError(f"main moved after PR #{number} opened. Run open again on {pr['source_branch']}")
     candidate = pr["merge_commit"]
-    integrate.check_session_candidate(root, candidate)
+    integrate.check_merge_candidate(root, candidate)
     host.merge_pr(number, head, candidate=candidate)
     problems = integrate.follow_remote(root, config)
     return dict(merged=True, number=number, url=pr["url"], merge_commit=candidate,
