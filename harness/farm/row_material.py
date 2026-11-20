@@ -219,6 +219,8 @@ class Removal:
         self.supervisor_ids: list[str] = []
         self.command = shlex.join([sys.executable, str(HERE / "row_material.py"), "remove",
                                    "--repo", str(self.main), "--row", row])
+        self.retry_command = shlex.join([sys.executable, str(HERE / "row_material.py"), "retry",
+                                         "--repo", str(self.main)])
 
     # what is tied
 
@@ -599,14 +601,24 @@ class Removal:
         except Exception as exc:  # The registry is a view; the material is gone either way.
             print(f"row-material: {self.row}: Supervisor work records not dropped: {exc}", file=sys.stderr)
 
-    def settle(self):
+    def settle(self, *, completed_lane=None):
+        from todo_v3 import atomic_write
+
         leftover = self.main / LEFTOVER / f"{self.row}.json"
-        if self.kept:
-            leftover.parent.mkdir(parents=True, exist_ok=True)
-            leftover.write_text(json.dumps(dict(row=self.row, kept=self.kept, command=self.command),
-                                           indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        elif leftover.exists():
-            leftover.unlink()
+        try:
+            previous = json.loads(leftover.read_text(encoding="utf-8"))["kept"]
+        except FileNotFoundError:
+            previous = []
+        # A row can have both retryable landed lanes and other held material.
+        kept = [item for item in previous if item.get("completed_lane") != completed_lane]
+        kept.extend({**item, "completed_lane": completed_lane} if completed_lane else item
+                    for item in self.kept)
+        if kept:
+            command = self.retry_command if any("completed_lane" in item for item in kept) else self.command
+            atomic_write(leftover, json.dumps(dict(row=self.row, kept=kept, command=command),
+                                              indent=2, ensure_ascii=False) + "\n")
+        else:
+            leftover.unlink(missing_ok=True)
 
     def report(self, stream=sys.stderr):
         for item in self.removed:
@@ -641,43 +653,61 @@ def remove_completed_lanes(repo: Path, lanes, close, *, hosted: bool) -> list[st
         if entry is None:
             problems.extend(close(repo, [lane]))
             continue
-        removal = Removal(repo, entry.get("row_id") or lane)
-        removal.command = shlex.join(["bash", str(HERE / "integrate.sh"), lane,
-                                      "--repo", str(removal.main)])
-        removal.stop_lane(lane)
-        worktree = Path(os.path.expanduser(entry['worktree']))
-        if worktree.is_dir() and (pid := removal.held(worktree)) is not None:
-            reason = f"open by a running process (pid {pid})" if pid else "cannot list open files"
-            removal.keep(worktree, reason)
-        if not removal.kept:
-            failed = close(repo, [lane])
-            problems.extend(failed)
-            if not failed:
-                branch = f"refs/heads/lane/{lane}"
-                if worktree.exists() or not _git(repo, "show-ref", "--verify", "--quiet", branch).returncode:
-                    removal.keep(lane, "after-merge close kept the worktree or branch")
-                else:
-                    if hosted:
-                        removal.pr_material(lane, _settings(repo), landed=True)
-                    removal.lane_runtime(lane)
-                    removal.drop_supervisor_work()
-        removal.report()
+        removal = remove_completed_lane(repo, entry, close, hosted=hosted)
         problems.extend(f"{item['path']}: {item['reason']}" for item in removal.kept)
     return problems
 
 
+def remove_completed_lane(repo: Path, entry, close, *, hosted: bool) -> Removal:
+    lane = entry["lane"]
+    removal = Removal(repo, entry.get("row_id") or lane)
+    removal.command = removal.retry_command
+    removal.stop_lane(lane)
+    worktree = Path(os.path.expanduser(entry['worktree']))
+    if worktree.is_dir() and (pid := removal.held(worktree)) is not None:
+        reason = f"open by a running process (pid {pid})" if pid else "cannot list open files"
+        removal.keep(worktree, reason)
+    if not removal.kept:
+        for failure in close(repo, [lane]):
+            removal.keep(lane, failure)
+        if not removal.kept:
+            branch = f"refs/heads/lane/{lane}"
+            if worktree.exists() or not _git(repo, "show-ref", "--verify", "--quiet", branch).returncode:
+                removal.keep(lane, "after-merge close kept the worktree or branch")
+            else:
+                if hosted:
+                    removal.pr_material(lane, _settings(repo), landed=True)
+                removal.lane_runtime(lane)
+                removal.drop_supervisor_work()
+    removal.settle(completed_lane=lane)
+    removal.report()
+    return removal
+
+
 def retry(repo: Path) -> list[Removal]:
-    """Try again the material each leftover file names, for a row still ended."""
+    """Try landed lane cleanup and retry row cleanup for rows still ended."""
     main = records.main_checkout(Path(repo))
     rows = []
+    completed = set()
     for path in sorted((main / LEFTOVER).glob("*.json")):
         try:
-            row = json.loads(path.read_text(encoding="utf-8")).get("row")
+            record = json.loads(path.read_text(encoding="utf-8"))
+            row = record.get("row")
         except (OSError, ValueError, AttributeError):
             continue
-        if isinstance(row, str) and row_status(main, row) in TERMINAL:
+        kept = record["kept"]
+        completed.update(item["completed_lane"] for item in kept if "completed_lane" in item)
+        if (any("completed_lane" not in item for item in kept)
+                and isinstance(row, str) and row_status(main, row) in TERMINAL):
             rows.append(row)
-    return remove_rows(main, rows)
+    done = []
+    if completed:
+        integrate = _load("integrate")
+        hosted = _settings(main)["service"] != "local"
+        for entry in records.lanes(main):
+            if entry.get("closed_at") and entry["lane"] in completed:
+                done.append(remove_completed_lane(main, entry, integrate.remove_closed, hosted=hosted))
+    return done + remove_rows(main, rows, shared_lanes=completed)
 
 
 def main(argv=None) -> int:

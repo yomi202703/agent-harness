@@ -133,8 +133,8 @@ lane PRs replaces the yolo-only rule in `d-ah-20261111-124815`.
   The merge requires the recorded candidate and the main commit it was
   checked against.
 - After-merge cleanup stops the lane's workers, driver and round before
-  removing its worktree, branch and runtime. In all three settings, the
-  journal keeps a blocked close eligible for a later controller pass,
+  removing its worktree, branch and runtime. In all three settings, an
+  incomplete close is recorded in the row's leftover file for retry,
   including when a live session holds the Claude project. A foreign Claude
   project is kept while cleanup of the lane's own material proceeds. The
   shared close does not queue a controller pass. Closing a dropped lane's local PR
