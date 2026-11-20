@@ -70,9 +70,11 @@ replaced with the template text in both the review and admission commits.
 Admission requires an explicit Scope when the draft already has authored Spec
 sections such as Preconditions or Constraints. For a plain reply, rendering
 derives Scope and preserves the reply under Source text after applying the
-same path rewrite. Admission obtains its reason from the H1 title or an
-explicit `--why` passed to `todo_v3.py admit`. A disposable admission commit
-verified that the reply is preserved and the reviewed Constraints are present.
+same path rewrite. A standalone Execution notes heading is demoted in the
+derived Scope like any reply heading. Admission obtains its reason from the
+H1 title or an explicit `--why` passed to `todo_v3.py admit`. A disposable
+admission commit verified that the reply is preserved and the reviewed
+Constraints are present.
 When the draft has no Constraints heading, the renderer inserts the section
 before the first heading at the same level. A disposable check verified that
 a code fence open through the end of a plain reply closes in the derived
