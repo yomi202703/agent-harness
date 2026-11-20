@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-134248",
+  "premise": "A new admission commits the Scope read by the completed bare check.",
+  "source": "docs/specs/lane-decision-units.md, Execution notes",
+  "broke": "The round 4 reproduction saved an edited Scope immediately after digest verification and Git recorded the unreviewed Scope.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=fixing reviewer; model=codex; kind=observed; observed=2026-11-20; git=fb969f2ef@investigate-lane-decision-units; run=lane 182632-1 round 4 scratch/targeted-red.log"
+}

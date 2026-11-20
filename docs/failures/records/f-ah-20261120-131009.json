@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-131009",
+  "premise": "A reply without Scope is preserved under a separate Source text heading after Scope is derived from it.",
+  "source": "docs/specs/lane-decision-units.md, Execution notes",
+  "broke": "The round 3 reproduction supplied a reply ending in a fenced code example and the rendered Spec's parsed headings omitted Source text.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=fixing reviewer; model=codex; kind=observed; observed=2026-11-20; git=c342eaed8@investigate-lane-decision-units; run=lane 182632-1 round 3 scratch/reply-fence-red.log"
+}
