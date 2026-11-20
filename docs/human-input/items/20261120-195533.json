@@ -1,0 +1,21 @@
+{
+  "id": "d3a86ae54024d0550181",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261120-120038"
+  ],
+  "lane": "120038-1",
+  "decision": "Lane review: lane 120038-1 has run 15 cycles (rounds that handed their outside check on to be fixed). Read its round records in the directories listed and look for a loop: whether the same point is being raised again; if so, which choice is right; whether the point, or the implementation itself, is needed at all. Record your judgment with `controller.py answer --id ID --text W`; it reaches every later worker of the lane. If you want the owner's view, ask the owner yourself before you answer. The lane is stopped until this item is answered.",
+  "evidence": {
+    "kind": "lane-review",
+    "cycle": 15,
+    "round_dirs": [
+      "~/harness/agent-harness/_dev/farm/rounds/120038-1"
+    ]
+  },
+  "created_at": "2026-11-20T19:55:33.424902+09:00",
+  "origin_writer": true,
+  "session": "01a1f744-e72e-7e72-8e16-cc2abbc1b977",
+  "runtime": "codex"
+}
