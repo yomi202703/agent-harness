@@ -934,15 +934,16 @@ def follow_remote(repo, config, also=()):
                      'refs/heads/lane/').split())
     closed = committed_closed(repo, main)
     retry = [lane for lane in closed if lane in merged]
-    pending = pending_landed_lanes(repo, config, main, closed)
+    pending = list(pending_landed_lanes(repo, config, main, closed))
     closing = list(dict.fromkeys([*lanes, *also, *retry, *pending]))
     # Every row whose ending state record this fast-forward brought in leaves
     # with its material (docs/specs/work-placement.md item 3); what is kept is
     # reported and retried by the controller, not a problem of the follow.
     material = _load("row_material")
     ended = material.ended_between(repo, old, main)
-    problems = material.remove_completed_lanes(repo, closing, remove_closed)
-    material.remove_rows(repo, ended)
+    problems = material.remove_completed_lanes(
+        repo, closing, remove_closed, hosted=config['service'] != 'local')
+    material.remove_rows(repo, ended, shared_lanes=set(pending))
     record_followed(repo, main)
     return problems
 

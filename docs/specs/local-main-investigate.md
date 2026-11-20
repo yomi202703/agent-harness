@@ -132,7 +132,8 @@ lane PRs replaces the yolo-only rule in `d-ah-20261111-124815`.
   journal keeps a blocked close eligible for a later controller pass,
   including when a live session holds the Claude project. The shared close
   does not queue a controller pass. Closing a dropped lane's local PR
-  releases its candidate ref.
+  releases its candidate ref. Hosted cleanup deletes the remote lane
+  branch only when its advertised tip is in local main.
 - Session PRs use the configured route. Record carry uses the selected main's
   records together with the controller's stored records to determine lane
   eligibility.

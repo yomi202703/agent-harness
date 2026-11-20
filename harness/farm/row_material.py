@@ -446,14 +446,14 @@ class Removal:
                 self.remove_path(self.common / "agent-harness-pr" / f"{lane}.json")
         self.supervisor_ids.append(f"lane:{lane}")
 
-    def pr_material(self, lane: str):
+    def pr_material(self, lane: str, *, landed: bool = False):
         config = _settings(self.main)
         branch = f"lane/{lane}"
         if config["service"] == "local":
             try:
                 host = _load("integrate").hosting(self.main, config)
                 for pr in host.prs(branch):
-                    if host.close_pr(pr["number"]):
+                    if pr["state"] != "merged" and host.close_pr(pr["number"]):
                         self.removed.append(f"PR #{pr['number']} closed without merging")
             except (ValueError, OSError, SystemExit) as exc:
                 self.keep(branch, f"local PR not closed: {exc}")
@@ -464,6 +464,14 @@ class Removal:
         if listed.returncode:
             self.keep(f"{config['remote']} {branch}", f"remote not readable: {listed.stderr.strip()[:300]}")
             return
+        lease = []
+        if landed:
+            tip = listed.stdout.split()[0]
+            target = f"refs/heads/{config['main_branch']}"
+            if _git(self.main, "merge-base", "--is-ancestor", tip, target).returncode:
+                self.keep(f"{config['remote']} {branch}", "tip is outside local main")
+                return
+            lease = [f"--force-with-lease=refs/heads/{branch}:{tip}"]
         # The configured service's open PRs from the lane's branch, closed
         # without merging (declined on Bitbucket).
         try:
@@ -479,7 +487,7 @@ class Removal:
                 self.keep(f"PR #{number}", f"not closed: {str(exc).strip()[:300]}")
                 return
             self.removed.append(f"PR #{number} closed without merging")
-        pushed = _git(self.main, "push", "--quiet", config["remote"], "--delete", branch)
+        pushed = _git(self.main, "push", "--quiet", *lease, config["remote"], "--delete", branch)
         if pushed.returncode:
             self.keep(f"{config['remote']} {branch}", f"not deleted: {pushed.stderr.strip()[:300]}")
         else:
@@ -546,22 +554,22 @@ class Removal:
 
     # the whole row
 
-    def run(self):
+    def run(self, shared_lanes=()):
         lanes = self.lanes()
         # The shared after-merge close owns the material it keeps for a retry.
-        active = lanes
-        if any(entry.get("closed_at") for entry in lanes):
+        active = [entry for entry in lanes if entry["lane"] not in shared_lanes]
+        if any(entry.get("closed_at") for entry in active):
             config = _settings(self.main)
             integrate = _load("integrate")
             if config["service"] == "local":
                 host = integrate.hosting(self.main, config)
-                active = [entry for entry in lanes if not entry.get("closed_at") or not any(
+                active = [entry for entry in active if not entry.get("closed_at") or not any(
                     pr["state"] == "merged" for pr in host.prs(f"lane/{entry['lane']}"))]
             else:
                 pending = set(integrate.pending_landed_lanes(
                     self.main, config, config["main_branch"],
-                    (entry["lane"] for entry in lanes if entry.get("closed_at"))))
-                active = [entry for entry in lanes if entry["lane"] not in pending]
+                    (entry["lane"] for entry in active if entry.get("closed_at"))))
+                active = [entry for entry in active if entry["lane"] not in pending]
         investigations = self.investigations()
         for entry in active:
             self.stop_lane(entry["lane"])
@@ -606,12 +614,12 @@ class Removal:
                   f"remove it with: {self.command}", file=stream)
 
 
-def remove_rows(repo: Path, rows) -> list[Removal]:
+def remove_rows(repo: Path, rows, *, shared_lanes=()) -> list[Removal]:
     """Remove the material of each ended row and report it; never raises."""
     done = []
     for row in dict.fromkeys(rows):
         try:
-            removal = Removal(repo, row).run()
+            removal = Removal(repo, row).run(shared_lanes)
         except Exception as exc:
             print(f"row-material: {row}: removal stopped: {exc}", file=sys.stderr)
             continue
@@ -620,7 +628,7 @@ def remove_rows(repo: Path, rows) -> list[Removal]:
     return done
 
 
-def remove_completed_lanes(repo: Path, lanes, close) -> list[str]:
+def remove_completed_lanes(repo: Path, lanes, close, *, hosted: bool) -> list[str]:
     """Stop landed lanes, then run the shared close and remove their runtime."""
     if not lanes:
         return []
@@ -647,6 +655,8 @@ def remove_completed_lanes(repo: Path, lanes, close) -> list[str]:
                 if worktree.exists() or not _git(repo, "show-ref", "--verify", "--quiet", branch).returncode:
                     removal.keep(lane, "after-merge close kept the worktree or branch")
                 else:
+                    if hosted:
+                        removal.pr_material(lane, landed=True)
                     removal.lane_runtime(lane)
                     removal.drop_supervisor_work()
         removal.report()
