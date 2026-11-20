@@ -204,12 +204,11 @@ def _todo_v3():
     return todo_v3
 
 
-def gather_issues(repo: Path, lane: str, main: str | None = None
+def gather_issues(repo: Path, lane: str, main: str
                   ) -> tuple[list[str], str | None]:
     """Return (issues, head commit). Head is None when it could not be resolved.
 
-    `main` is the main commit the caller judges against. When omitted, resolve
-    the repository's selected main here.
+    `main` is the selected commit the caller judges against.
     """
     contract_mod = _load("contract")
     registry_mod = _load("registry")
@@ -273,8 +272,6 @@ def gather_issues(repo: Path, lane: str, main: str | None = None
     # and (f) from where the lane last joined main, when that is at or after
     # the anchored base.
     base = entry.base_commit
-    if main is None:
-        main = fetch_main(repo, repo_policy().settings(repo, required=True))
     joined = subprocess.run(("git", "-C", str(repo), "merge-base", head, main),
                             capture_output=True, text=True)
     if joined.returncode == 0 and _is_ancestor(repo, base, joined.stdout.strip()):
@@ -699,12 +696,7 @@ class LocalGit:
                 raise ValueError(f'local PR #{number} source branch moved after its checks')
             main = git(self.repo, 'rev-parse', self.main_ref).strip()
             if main != pr['base_commit']:
-                candidate = build_candidate(self.repo, pr['source_branch'], main, head,
-                                            message=f'Merge local PR #{number}')
-                if isinstance(candidate, str):
-                    raise ValueError(candidate)
-                pr.update(base_commit=main, merge_commit=candidate[1])
-                self.save_pr(pr)
+                raise ValueError(f'local PR #{number} needs merge checks against current main {main}')
             repo = _records().main_checkout(self.repo)
             if not followed_base(repo):
                 record_followed(repo, main)
@@ -1017,6 +1009,13 @@ def finish_merged(repo, lane, args):
         pr = host.read_pr(number)
         # The PR head must be the record commit the farm prepared.
         pr_identity(pr, config, lane, pushed, number)
+        if (config['service'] == 'local' and pr['state'] == 'open'
+                and pr['base_commit'] != fetch_main(repo, config)):
+            record = json.loads(Path(journal['record']).read_text())
+            refreshed = publish_ready(repo, lane, record)
+            if refreshed is None:
+                return EXIT_CANDIDATE
+            pushed = refreshed['pr_head']
         if pr['state'] != 'merged' and (config['service'] == 'local' or yolo_row(repo, lane)):
             host.merge_pr(number, pushed)
             pr = host.read_pr(number)
@@ -1231,6 +1230,30 @@ def record_commit(repo, lane, entry, contract, head, main, outcome):
         shutil.rmtree(scratch, ignore_errors=True)
 
 
+def check_candidate(repo, lane, main, head):
+    if is_landed(repo, main, head):
+        return already_landed(lane, head, main)
+    # Trial-merge the prepared record commit when it belongs to this head.
+    target = head
+    try:
+        journal = json.loads(pr_journal(repo, lane).read_text())
+    except (OSError, ValueError):
+        journal = {}
+    trial = journal.get('trial') or {}
+    if trial.get('judged') == head and trial.get('commit'):
+        target = trial['commit']
+    elif journal.get('judged') == head and journal.get('pr_head'):
+        target = journal['pr_head']
+    try:
+        built = build_candidate(repo, lane, main, target)
+    except ValueError as exc:
+        return refuse(lane, [str(exc)])
+    if isinstance(built, str):
+        return combine_refused(lane, built)
+    print(f'integrate: {lane} {head} passes candidate checks against current main {main}')
+    return EXIT_READY
+
+
 def _publish_ready(repo, lane, record):
     policy = repo_policy()
     config = policy.settings(repo, required=True)
@@ -1239,16 +1262,15 @@ def _publish_ready(repo, lane, record):
             or not record.get('acceptance', {}).get('passed')
             or record['acceptance'].get('commit') != head):
         raise ValueError('PR readiness requires reviewer ok and passing acceptance at the judged head')
-    issues, actual = gather_issues(repo, lane)
+    base = fetch_main(repo, config)
+    issues, actual = gather_issues(repo, lane, base)
     if issues or actual != head:
         raise ValueError(f'lane is not ready at the checked head: {issues}')
-    checked = main([lane, '--repo', str(repo), '--check-only'])
+    checked = check_candidate(repo, lane, base, head)
     if checked == EXIT_CANDIDATE:
         # No PR: the round completes and the controller's own check-only
         # sends the lane back to rejoin main (docs/specs/controller.md item 3).
         return None
-    if checked == EXIT_FETCH:
-        raise ValueError('selected main could not be read; no PR is ready')
     if checked != 0:
         raise ValueError('integrate --check-only must succeed against current main')
     publication_ready(repo, config, head)
@@ -1269,7 +1291,6 @@ def _publish_ready(repo, lane, record):
     outcome = argparse.Namespace(
         outcome=chosen.get('outcome') or 'DONE',
         note=chosen.get('note') or f'Landed lane {lane} at judged head {head}')
-    base = fetch_main(repo, config)
     pr_head = record_commit(repo, lane, entry, contract, head, base, outcome)
     combined = build_candidate(repo, lane, base, pr_head)
     if isinstance(combined, str):
@@ -1373,29 +1394,7 @@ def main(argv: list[str] | None = None) -> int:
     if issues:
         return refuse(args.lane, issues)
     assert head is not None
-    if is_landed(repo, main, head):
-        return already_landed(args.lane, head, main)
-    # The PR head is the lane's record commit on the judged head, so the
-    # trial merge is of that commit once it is pushed (item 4).
-    target = head
-    try:
-        journal = json.loads(pr_journal(repo, args.lane).read_text())
-    except (OSError, ValueError):
-        journal = {}
-    trial = journal.get('trial') or {}
-    if trial.get('judged') == head and trial.get('commit'):
-        # The record commit last built at this head did not combine.
-        target = trial['commit']
-    elif journal.get('judged') == head and journal.get('pr_head'):
-        target = journal['pr_head']
-    try:
-        built = build_candidate(repo, args.lane, main, target)
-    except ValueError as exc:
-        return refuse(args.lane, [str(exc)])
-    if isinstance(built, str):
-        return combine_refused(args.lane, built)
-    print(f'integrate: {args.lane} {head} passes candidate checks against current main {main}')
-    return EXIT_READY
+    return check_candidate(repo, args.lane, main, head)
 
 
 if __name__ == "__main__":
