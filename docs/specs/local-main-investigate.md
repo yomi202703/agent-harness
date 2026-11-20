@@ -148,3 +148,9 @@ lane PRs replaces the yolo-only rule in `d-ah-20261111-124815`.
   Record carry uses the selected main's
   records together with the controller's stored records to determine lane
   eligibility.
+- The local route runs the common check on the exact trial-merge candidate
+  before recording it, and local auto-merge applies the controller's
+  replacement hold. The records route refuses `investigate/` and `lane/`
+  branches. Ended-row cleanup leaves every lane the shared close handled to
+  it, the close reruns while the lane's Claude project remains, and a
+  project another cwd owns is kept without its live session holding cleanup.
