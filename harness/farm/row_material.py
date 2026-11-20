@@ -42,6 +42,7 @@ Usage: row_material.py remove --repo REPO --row ROW [--row ROW ...]
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack, contextmanager
 import importlib.util
 import json
 import os
@@ -356,7 +357,9 @@ class Removal:
             for pid in stop(targets):
                 self.keep(f"pid {pid}", f"working for lane {lane} and did not stop")
 
-    def stop_investigation(self, directory: Path) -> tuple[subprocess.CompletedProcess[str] | None, bool, bool]:
+    def stop_investigation(
+        self, directory: Path, status: dict,
+    ) -> tuple[subprocess.CompletedProcess[str] | None, bool, bool]:
         ledger = directory / "herdr" / "ledger.json"
         tab_cleanup = self.discard_tabs(ledger)
         name = directory.name
@@ -374,7 +377,6 @@ class Removal:
             targets.update(descendants(pid, table))
         running = targets & self.own
         targets -= self.own
-        status = json.loads((directory / "status.json").read_text(encoding="utf-8"))
         group = status.get("bare_group")
         leader_exited = False
         if isinstance(group, int) and group > 1:
@@ -530,6 +532,17 @@ class Removal:
 
     # investigations
 
+    @contextmanager
+    def lock_investigation(self, directory: Path, *, expected=None):
+        with ExitStack() as lock:
+            try:
+                identity = lock.enter_context(
+                    investigation_lock.locked(directory, missing_ok=True, expected=expected))
+            except OSError as exc:
+                self.keep(directory, str(exc))
+                identity = None
+            yield identity
+
     def investigation_material(self, directory: Path, lanes=(), *,
                                tab_cleanup: subprocess.CompletedProcess[str] | None = None,
                                orphaned_codex: bool = False):
@@ -605,8 +618,7 @@ class Removal:
             if path.is_file() and _git(self.main, "ls-files", "--error-unmatch", "--", spec).returncode:
                 self.remove_path(path)
         if not partial_cleanup:
-            with investigation_lock.locked(directory):
-                self.remove_path(directory)
+            self.remove_path(directory)
 
     def investigation_worktree(self, worktree: Path, branch, *, tab_pending: bool) -> bool:
         """Clean up the worktree and branch, pausing investigation cleanup if the holder check fails."""
@@ -642,13 +654,22 @@ class Removal:
 
     def run(self):
         lanes = self.lanes()
-        investigations = self.investigations()
-        for directory in investigations:
-            with investigation_lock.locked(directory):
+        ending = {}
+        for directory in self.investigations():
+            with self.lock_investigation(directory) as identity:
+                if identity is None:
+                    continue
+                # Read under the lock because another cleanup can remove the
+                # status file once we release it to stop the bare check.
+                status = json.loads((directory / "status.json").read_text(encoding="utf-8"))
+                if status.get("idea_row") != self.row:
+                    continue
                 (directory / investigation_lock.ENDING).touch()
+                ending[directory] = (identity, status)
         for entry in lanes:
             self.stop_lane(entry["lane"])
-        tab_cleanups = {directory: self.stop_investigation(directory) for directory in investigations}
+        tab_cleanups = {directory: self.stop_investigation(directory, status)
+                        for directory, (_, status) in ending.items()}
         closed = set()
         for entry in lanes:
             if entry.get("closed_at") or self.close_open(entry):
@@ -658,8 +679,11 @@ class Removal:
                 self.lane_material(entry)
         for directory, (tab_cleanup, bare_running, orphaned_codex) in tab_cleanups.items():
             if not bare_running:
-                self.investigation_material(directory, lanes, tab_cleanup=tab_cleanup,
-                                            orphaned_codex=orphaned_codex)
+                expected, _ = ending[directory]
+                with self.lock_investigation(directory, expected=expected) as identity:
+                    if identity is not None:
+                        self.investigation_material(directory, lanes, tab_cleanup=tab_cleanup,
+                                                    orphaned_codex=orphaned_codex)
         if self.removed and self.supervisor_ids:
             self.drop_supervisor_work()
         self.settle()
@@ -679,8 +703,8 @@ class Removal:
             leftover.parent.mkdir(parents=True, exist_ok=True)
             leftover.write_text(json.dumps(dict(row=self.row, kept=self.kept, command=self.command),
                                            indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        elif leftover.exists():
-            leftover.unlink()
+        else:
+            leftover.unlink(missing_ok=True)
 
     def report(self, stream=sys.stderr):
         for item in self.removed:
