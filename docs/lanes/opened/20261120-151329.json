@@ -1,0 +1,11 @@
+{
+  "lane": "171521-1",
+  "worktree": "~/harness/investigate-test-repo-isolation",
+  "contract": "contracts/171521-1.toml",
+  "contract_sha256": "95e529cdd74c62fe9b72a85a79d5e31cbc516b6fd8f2c4c774fdc543c06b87e1",
+  "base_commit": "2c77e47bc838e667998ea278b7d44a818c039daa",
+  "opened_at": "2026-11-20T06:13:28Z",
+  "row_id": "t-ah-20261117-171521",
+  "spec": "docs/specs/test-repo-isolation.md",
+  "admitted": "c7f5d7a1cf41385f0d31a12f75c90077b3e6c0fe"
+}
