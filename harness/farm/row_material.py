@@ -161,6 +161,12 @@ def alive(pid: int) -> bool:
     return True
 
 
+def exited(pid: int) -> bool:
+    # A zombie still answers kill(pid, 0) until its parent reaps it.
+    state = subprocess.run(["ps", "-p", str(pid), "-o", "stat="], capture_output=True, text=True)
+    return state.stdout.lstrip().startswith("Z") or not alive(pid)
+
+
 def stop(pids: set[int]) -> list[int]:
     """SIGTERM, then SIGKILL after a grace; the pids still alive."""
     for pid in pids:
@@ -370,6 +376,7 @@ class Removal:
         targets -= self.own
         status = json.loads((directory / "status.json").read_text(encoding="utf-8"))
         group = status.get("bare_group")
+        leader_exited = False
         if isinstance(group, int) and group > 1:
             # The detached launch owns a group, including children forked
             # after the snapshot. A surviving group can outlive its leader.
@@ -384,9 +391,10 @@ class Removal:
                     except ProcessLookupError:
                         targets.remove(pid)
                 targets.add(-group)
-            elif group not in table and alive(-group):
+            elif alive(-group) and (group not in table or exited(group)):
                 # Without its leader, keep its material while the group still
                 # exists. Signal only a group whose leader we can identify.
+                leader_exited = True
                 running.add(-group)
         if targets:
             running.update(stop(targets))
@@ -394,7 +402,7 @@ class Removal:
             label = f"process group {-pid}" if pid < 0 else f"pid {pid}"
             self.keep(label, f"bare check of {name} did not stop")
         orphaned_codex = (status.get("runtime") == "codex" and isinstance(group, int)
-                          and -group in running and not alive(group))
+                          and -group in running and (leader_exited or exited(group)))
         if orphaned_codex:
             # Keep the group's scratch and apply holder checks to other material.
             running.remove(-group)
