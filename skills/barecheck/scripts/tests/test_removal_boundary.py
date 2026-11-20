@@ -11,6 +11,9 @@ sys.path[:0] = [str(ROOT / part) for part in ("scripts", "harness/farm")]
 import investigate
 import row_material
 
+# Rendering the reviewed Spec runs Git; only the review launch is replaced.
+REAL_POPEN = subprocess.Popen
+
 
 @pytest.fixture
 def investigation(tmp_path, monkeypatch):
@@ -41,6 +44,8 @@ def test_bare_launch_is_refused_after_removal_starts(investigation, monkeypatch)
 
     def discard_tabs(self, ledger):
         def launch(argv, **kwargs):
+            if argv[0] == "git":
+                return REAL_POPEN(argv, **kwargs)
             launches.append(argv)
             return SimpleNamespace(pid=34567)
 
@@ -79,6 +84,8 @@ def test_removal_accounts_for_a_child_accepted_after_its_initial_process_snapsho
     stopped = []
 
     def launch(argv, **kwargs):
+        if argv[0] == "git":
+            return REAL_POPEN(argv, **kwargs)
         assert kwargs["start_new_session"]
         processes[pid] = (1, " ".join(argv))
         return SimpleNamespace(pid=pid)
@@ -133,6 +140,8 @@ def test_removal_retries_the_detached_group_after_its_launcher_exits(investigati
     live_groups = {-pid}
 
     def launch(argv, **kwargs):
+        if argv[0] == "git":
+            return REAL_POPEN(argv, **kwargs)
         processes[pid] = (1, " ".join(argv))
         return SimpleNamespace(pid=pid)
 

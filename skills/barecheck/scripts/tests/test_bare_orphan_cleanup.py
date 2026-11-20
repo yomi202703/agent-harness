@@ -11,6 +11,9 @@ sys.path[:0] = [str(ROOT / part) for part in ("scripts", "harness/farm")]
 import investigate
 import row_material
 
+# Rendering the reviewed Spec runs Git; only the review launch is replaced.
+REAL_POPEN = subprocess.Popen
+
 
 ROW = "test-row"
 NAME = "example"
@@ -53,6 +56,8 @@ def test_retry_waits_for_the_previous_detached_group(investigation, monkeypatch,
     launches = []
 
     def launch(*args, **kwargs):
+        if args[0][0] == "git":
+            return REAL_POPEN(*args, **kwargs)
         launches.append("idle")
         return SimpleNamespace(pid=PID + 1)
 
@@ -88,6 +93,8 @@ def test_detached_child_records_its_group_if_the_idle_command_is_interrupted(inv
     launches = []
 
     def launch(*args, **kwargs):
+        if args[0][0] == "git":
+            return REAL_POPEN(*args, **kwargs)
         assert kwargs["start_new_session"]
         launches.append(PID)
         return SimpleNamespace(pid=PID)
