@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261120-151306",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/test-repo-isolation.md as the implementation authority; SHA-256 5a7933f0e23aaa82e40c3f46e462f3acd53063df24a74d04688ff5f43d784948.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-11-20; actor=owner; model=UNKNOWN; basis=/adopt test-repo-isolation; note=Disposable test repositories and fleets are isolated from the host checkout; kind=spec"
+}

@@ -905,9 +905,10 @@ def test_reconciliation_after_a_restart_takes_up_the_status_subscription(engine,
     and is not asked again while that set is unchanged (supervisor-stall item 19)."""
     import socket as socketlib
     import threading
-    path = Path('/tmp') / f'sv-sub-{os.getpid()}-{time.time_ns()}.sock'
+    monkeypatch.chdir(tmp_path)
+    path = 'herdr.sock'
     server = socketlib.socket(socketlib.AF_UNIX, socketlib.SOCK_STREAM)
-    server.bind(str(path))
+    server.bind(path)
     server.listen(4)
     requests = []
     def accept():
@@ -924,7 +925,7 @@ def test_reconciliation_after_a_restart_takes_up_the_status_subscription(engine,
                 stream.read()  # Held open until the Supervisor lets it go.
     thread = threading.Thread(target=accept, daemon=True)
     thread.start()
-    monkeypatch.setenv('HERDR_SOCKET_PATH', str(path))
+    monkeypatch.setenv('HERDR_SOCKET_PATH', path)
     key = session(engine)
     s = engine.s['sessions'][key]
     seen = [dict(agent='agent-one', pane='pane-1', runtime='claude', native='one', status='idle',
@@ -958,7 +959,7 @@ def test_reconciliation_after_a_restart_takes_up_the_status_subscription(engine,
                                                      at=engine.test_clock())
     finally:
         server.close()
-        path.unlink(missing_ok=True)
+        (tmp_path / path).unlink(missing_ok=True)
 
 
 def registry_bytes(directory):
@@ -1151,12 +1152,13 @@ HERDR_PIN_STATUS = dict(
 
 
 @pytest.fixture
-def herdr_pin(monkeypatch):
+def herdr_pin(monkeypatch, tmp_path):
     import socket
-    import tempfile
     import threading
-    directory = tempfile.mkdtemp(prefix='hp')  # short: AF_UNIX paths are limited
-    path = os.path.join(directory, 's')
+    # The real spawn subprocess inherits this cwd and can connect with the
+    # same short address even when the fixture's absolute path exceeds sun_path.
+    monkeypatch.chdir(tmp_path)
+    path = 'herdr.sock'
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     server.bind(path)
     server.listen()
@@ -1172,10 +1174,11 @@ def herdr_pin(monkeypatch):
                 connection.sendall((json.dumps(pong) + '\n').encode())
     threading.Thread(target=answer, daemon=True).start()
     monkeypatch.setenv('HERDR_SOCKET_PATH', path)
-    yield path
-    server.close()
-    os.unlink(path)
-    os.rmdir(directory)
+    try:
+        yield
+    finally:
+        server.close()
+        (tmp_path / path).unlink()
 
 
 def test_herdr_ops_start_path_stores_worker_run_and_origin(engine, tmp_path, monkeypatch, herdr_pin):
@@ -1188,7 +1191,6 @@ def test_herdr_ops_start_path_stores_worker_run_and_origin(engine, tmp_path, mon
     root.mkdir()
     run = lambda *a, cwd=root: subprocess.run(['git', '-C', str(cwd), *a], check=True, capture_output=True)
     run('init', '-b', 'main')
-    run('config', 'core.hooksPath', '/dev/null')
     (root / 'seed').write_text('fixture')
     run('add', '.')
     run('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-m', 'Fixture')

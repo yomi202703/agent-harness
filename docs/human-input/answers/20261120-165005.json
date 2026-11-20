@@ -1,0 +1,5 @@
+{
+  "input": "ac5fdd513c6481bae38f",
+  "answer": "Accept round 3's finding. It is a separate caller-dependence from the bytecode and discovery issues fixed in rounds 1 and 2. The adopted Scope requires fixture Git settings from repository creation. A disposable reproduction against the current shared helper set XDG_CONFIG_HOME to a directory containing git/ignore with docs/ and ran git add . after git init. No file was staged despite GIT_CONFIG_GLOBAL=/dev/null. With core.excludesFile explicitly set to /dev/null, the same git add staged docs/sample.txt. Set that override in the shared fixture Git environment before the first operation, preserving intentional repository-local ignores and explicit configuration of scenarios that exercise them. Verify with a hostile synthetic XDG ignore and the Supervisor admission fixture.",
+  "closed_at": "2026-11-20T16:50:05.792185+09:00"
+}

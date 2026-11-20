@@ -35,6 +35,8 @@ def test_launch_agent_bootstrap_restart_and_audit(tmp_path):
     assert 'AGENT_SUPERVISOR_STATE_DIR' not in job['EnvironmentVariables']
     job['ProgramArguments'] += ['--config', str(config)]
     # Isolated from the real store the way the hooks would be, by environment.
+    # launchd starts the process outside pytest's environment.
+    job['EnvironmentVariables'].update({key: value for key, value in os.environ.items() if key.startswith('GIT_')})
     job['EnvironmentVariables']['AGENT_SUPERVISOR_STATE_DIR'] = str(directory)
     job['EnvironmentVariables']['AGENT_HARNESS_INFRA_STATE_DIR'] = str(tmp_path / 'infrastructure')
     job['StandardOutPath'] = str(tmp_path / 'launchd.stdout')

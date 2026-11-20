@@ -72,7 +72,6 @@ def test_codex_workflow_keeps_all_roles_on_codex(tmp_path, monkeypatch):
         return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
 
     git("init", "--initial-branch=main", "--quiet")
-    git("config", "core.hooksPath", str(tmp_path / "empty-hooks"))
     git("config", "user.name", "Test")
     git("config", "user.email", "test@example.invalid")
     (repo / ".agent-harness.json").write_text(

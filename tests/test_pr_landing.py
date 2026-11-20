@@ -18,6 +18,9 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import repo_policy as P
 
 
+REPOSITORY = 'example/repo'
+
+
 def run(root, *args, check=True, env=None, input=None):
     p = subprocess.run(list(args), cwd=root, capture_output=True, text=True,
                        env=env, input=input)
@@ -38,7 +41,7 @@ def write(root, path, content):
 
 def commit(root, message='Fixture'):
     git(root, 'add', '-A')
-    git(root, '-c', 'core.hooksPath=/dev/null', 'commit', '-qm', message)
+    git(root, 'commit', '-qm', message)
     return git(root, 'rev-parse', 'HEAD')
 
 
@@ -59,13 +62,13 @@ def lines(*rows):
 def repo(tmp_path):
     root = tmp_path / 'repo'
     root.mkdir()
-    git(root, '-c', 'core.hooksPath=/dev/null', 'init', '-qb', 'main')
+    git(root, 'init', '-qb', 'main')
     git(root, 'config', 'user.name', 'Policy Test')
     git(root, 'config', 'user.email', 'policy@example.invalid')
     git(root, 'config', 'commit.gpgsign', 'false')
-    git(root, 'config', 'core.hooksPath', '/dev/null')
     write(root, '.gitignore', '_dev/farm/\n')
-    write(root, P.CONFIG, (ROOT / P.CONFIG).read_bytes())
+    write(root, P.CONFIG, json.dumps(dict(service='github', repository=REPOSITORY,
+                                          remote='origin', main_branch='main')) + '\n')
     write(root, 'docs/human-input.jsonl', lines(human(), human('two')))
     write(root, 'docs/TODO.done.jsonl', lines(done()))
     commit(root)
@@ -186,10 +189,9 @@ print(json.dumps(result))
 def pr_env(repo, tmp_path, monkeypatch):
     I = load_integrate()
     bare = tmp_path / 'remote.git'
-    run(tmp_path, 'git', '-c', 'core.hooksPath=/dev/null', 'init', '--bare', '-q', str(bare))
+    git(tmp_path, 'init', '--bare', '-q', str(bare))
     git(bare, 'config', 'user.name', 'Fake GitHub')
     git(bare, 'config', 'user.email', 'github@example.invalid')
-    git(bare, 'config', 'core.hooksPath', '/dev/null')
     git(repo, 'remote', 'add', 'origin', str(bare))
     git(repo, 'push', '-q', 'origin', 'main')
     git(repo, 'switch', '-qc', 'lane/demo')
@@ -197,9 +199,9 @@ def pr_env(repo, tmp_path, monkeypatch):
     head = commit(repo)
     git(repo, 'push', '-q', 'origin', 'lane/demo')
     git(repo, 'switch', 'main')
-    pr = dict(number=42, html_url='https://github.com/example/repo/pull/42', state='open', merged=False,
-              base=dict(ref='main', repo=dict(full_name='yomi202703/agent-harness')),
-              head=dict(ref='lane/demo', sha=head, repo=dict(full_name='yomi202703/agent-harness')))
+    pr = dict(number=42, html_url=f'https://github.com/{REPOSITORY}/pull/42', state='open', merged=False,
+              base=dict(ref='main', repo=dict(full_name=REPOSITORY)),
+              head=dict(ref='lane/demo', sha=head, repo=dict(full_name=REPOSITORY)))
     state_path = tmp_path / 'gh-state.json'
     state_path.write_text(json.dumps(dict(pr=pr, bare=str(bare))))
     fake = tmp_path / 'bin/gh'
@@ -227,7 +229,7 @@ def pr_env(repo, tmp_path, monkeypatch):
     # The lane's removal after the fast-forward (close_lane.py --after-merge).
     monkeypatch.setattr(I, 'remove_closed', lambda root, lanes: closed.append(
         (lanes, git(root, 'rev-parse', 'HEAD'))) or [])
-    I.save_pr_journal(I.pr_journal(repo, 'demo'), dict(repository='yomi202703/agent-harness',
+    I.save_pr_journal(I.pr_journal(repo, 'demo'), dict(repository=REPOSITORY,
         lane='demo', number=42, head=head, stage='ready'))
     args = SimpleNamespace(owner_input='one', pr=42, outcome=None, note=None)
     return SimpleNamespace(I=I, repo=repo, bare=bare, path=state_path, args=args, head=head,
@@ -305,7 +307,7 @@ def test_publication_scan_drops_only_the_pushers_own_identity(repo):
     own = commit(repo)
     P.publication_scan(repo, [own])
     stage(repo, 'b.txt', 'plain content\n')
-    git(repo, '-c', 'core.hooksPath=/dev/null', '-c', 'user.email=someone.else.real@gmail.com',  # leak-ok
+    git(repo, '-c', 'user.email=someone.else.real@gmail.com',  # leak-ok
         'commit', '-qm', 'Other author')
     with pytest.raises(P.PolicyError, match='leak scan'):
         P.publication_scan(repo, ['HEAD'])

@@ -194,26 +194,51 @@ def test_live_ipc_show_and_whoami_authenticate_the_kernel_peer(tmp_path, monkeyp
         assert state['show_uses'][-1]['session'] == 'codex:fixture'
 
 
-def private_clone(tmp_path):
-    root = tmp_path / 'clone'
-    subprocess.run(['git', 'clone', '-q', '--shared', str(ROOT), str(root)], check=True)
-    subprocess.run(['git', '-C', str(root), 'config', 'core.hooksPath', '/dev/null'], check=True)
-    subprocess.run(['git', '-C', str(root), 'checkout', '-q', '-B', 'main'], check=True)
+def git(root, *args):
+    subprocess.run(['git', '-C', str(root), *args], check=True, capture_output=True, text=True)
+
+
+def seeded_repo(tmp_path, files):
+    root = tmp_path / 'project'
+    root.mkdir()
+    git(root, 'init', '-qb', 'main')
+    git(root, 'config', 'user.name', 'Fixture')
+    git(root, 'config', 'user.email', 'fixture@example.invalid')
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding='utf-8')
+    git(root, 'add', '.')
+    git(root, 'commit', '-qm', 'Seed fixture', '--allow-empty')
     return root
+
+
+FARM_FILES = {
+    '.agent-harness.json': json.dumps(dict(service='github', repository='example/project',
+                                          remote='origin', main_branch='main')) + '\n',
+    '.gitignore': '/_dev/explore/\n/_dev/farm/\n',
+}
 
 
 def test_admit_and_request_writers_keep_runtime_qualified_origin(tmp_path, monkeypatch):
     directory, repo, facts, calls, config = environment(tmp_path)
-    root = private_clone(tmp_path)
+    # Admission infers the decision namespace from an existing unit.
+    decision = dict(
+        id='d-sv-20260101-000000', question='Which project is used here?', choice='Use the fixture project.',
+        rejected=['No other project was proposed.'], unknown_then='UNKNOWN', retrigger='The fixture changes.',
+        confirmation='Read the fixture project.', provenance='date=2026-01-01; actor=owner; model=UNKNOWN')
+    root = seeded_repo(tmp_path, {**FARM_FILES,
+        f'docs/decisions/units/{decision["id"]}.json': json.dumps(decision) + '\n'})
     # Admission commits its rows on the session's own branch, never in the
     # main checkout (docs/specs/controller-no-main.md items 1 and 2).
     session = tmp_path / 'session'
-    subprocess.run(['git', '-C', str(root), 'worktree', 'add', '-q', '-b', 'fixture-session', str(session)],
-                   check=True)
+    git(root, 'worktree', 'add', '-qb', 'fixture-session', str(session))
     sys.path.insert(0, str(ROOT / 'scripts'))
     import investigate
     import todo_v3 as V
+    assert V.record_rows(session) == []
     spec = session / 'docs/specs/supervisor-fixture.md'
+    spec.parent.mkdir(parents=True)
     spec.write_text('# Supervisor fixture\n\n## Scope\n\nObserve `scripts/todo_v3.py`.\n\n'
                     '## Owned paths\n\n- `scripts/todo_v3.py`\n\n'
                     '## Acceptance\n\n`python3 scripts/todo_v3.py validate`\n')
@@ -234,7 +259,7 @@ def test_admit_and_request_writers_keep_runtime_qualified_origin(tmp_path, monke
                       investigation='supervisor-fixture')
         assert row['runtime'] == 'codex' and row['session'] == 'fixture'
         # Main holds the row once the session's records PR merges.
-        subprocess.run(['git', '-C', str(root), 'merge', '-q', '--ff-only', 'fixture-session'], check=True)
+        git(root, 'merge', '-q', '--ff-only', 'fixture-session')
         from harness.farm.controller import Controller
         Controller(root).escalate(row['id'], 'fixture-lane', ['fixture'], 'Inspect fixture', {})
         records = V.input_records(root)
@@ -255,7 +280,7 @@ def test_admit_and_request_writers_keep_runtime_qualified_origin(tmp_path, monke
 def test_controller_registers_lane_before_driver_and_refuses_when_unavailable(tmp_path, monkeypatch):
     from harness.farm import controller as C
     directory, repo, facts, calls, config = environment(tmp_path)
-    root = private_clone(tmp_path)
+    root = seeded_repo(tmp_path, FARM_FILES)
     sys.path.insert(0, str(ROOT / 'scripts'))
     import records as R
     R.write(root, R.ROWS, dict(id='fixture-row', runtime='codex', session='fixture'))
@@ -284,7 +309,7 @@ def test_open_session_records_opener_and_incomplete_launch_without_guessing(tmp_
     sys.path.insert(0, str(ROOT / 'scripts'))
     import open_session as O
     directory, repo, facts, calls, config = environment(tmp_path)
-    root = private_clone(tmp_path)
+    root = seeded_repo(tmp_path, {})
     fake = tmp_path / 'herdr'
     fake.write_text('#!' + sys.executable + '''
 import json
