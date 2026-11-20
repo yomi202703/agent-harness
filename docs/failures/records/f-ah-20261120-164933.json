@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-164933",
+  "premise": "The Supervisor identifies the Codex conversation that invokes adoption, so the admitted row carries that conversation's session ID.",
+  "source": "scripts/todo_v3.py, admit, the comment preceding caller_identity()",
+  "broke": "The Codex log for the conversation reported by Supervisor whoami shows it invoked both adoptions at 15:05 and 15:13 JST. The admission commits for lanes 120038-1 and 171521-1 instead carry a different Codex session ID. The Supervisor audit showed both lanes waiting after round three, with both review requests pending for that other session, which the registry marked closed.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=codex; model=GPT-6.2-Sol; kind=observed; observed=2026-11-20; git=8bd517e3e; run=Supervisor whoami and audit compared with the Codex adoption log and admission commits for lanes 120038-1 and 171521-1"
+}
