@@ -14,7 +14,8 @@ are not worth investigating (docs/specs/october-failures.md item 2), run in a
 checkout whose HEAD is main or detached, commit the record on a new branch of
 their own and land it from there;
 `records.py carry` lands the stored records it carries the same way
-(docs/specs/hands-off.md items 5-7). A branch whose diff against
+(docs/specs/hands-off.md items 5-7). An `investigate/` or `lane/` branch is
+refused: it lands through the farm's lane PR. A branch whose diff against
 that main touches any path outside the record directories is left for the
 owner's merge, as every other PR is, except the PR
 `scripts/setup_repo.py` opens of the setup files it writes, which setup merges
@@ -44,6 +45,9 @@ import repo_policy  # noqa: E402
 # `records.py carry` brings in (docs/specs/hands-off.md item 7).
 RECORD_PREFIXES = ("docs/rows/", "docs/decisions/", "docs/specs/", "docs/failures/", "docs/lanes/",
                    "docs/human-input/", "contracts/")
+# An investigation's admission and a lane's work reach main only through the
+# farm's reviewed lane PR, even when every path they change is a record.
+LANDED_BY_LANE = ("investigate/", "lane/")
 
 
 def _integrate():
@@ -82,6 +86,8 @@ def land(root: Path) -> dict:
     branch = git(root, "symbolic-ref", "-q", "--short", "HEAD")
     if "refs/heads/" + branch == repo_policy.main_ref(root):
         return dict(landed=False, reason="the checkout is on main; records land from a session branch")
+    if branch.startswith(LANDED_BY_LANE):
+        return dict(landed=False, reason=f"{branch} reaches main through its reviewed lane PR")
     integrate = _integrate()
     base = integrate.fetch_main(root, config)
     paths = [p for p in git(root, "diff", "--name-only", f"{base}...HEAD").splitlines() if p]
