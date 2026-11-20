@@ -34,9 +34,7 @@ import os
 from pathlib import Path
 import sys
 
-import pytest
 sys.path[:0] = ["scripts", "harness/workers/scripts"]
-import cleanup as worker_cleanup
 import codex_client
 import investigate
 
