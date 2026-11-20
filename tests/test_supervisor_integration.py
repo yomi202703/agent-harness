@@ -1,5 +1,6 @@
 """Real resident subprocesses; local stand-ins perform no model calls."""
 from contextlib import contextmanager
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -210,16 +211,22 @@ def test_admit_and_request_writers_keep_runtime_qualified_origin(tmp_path, monke
     subprocess.run(['git', '-C', str(root), 'worktree', 'add', '-q', '-b', 'fixture-session', str(session)],
                    check=True)
     sys.path.insert(0, str(ROOT / 'scripts'))
+    import investigate
     import todo_v3 as V
     spec = session / 'docs/specs/supervisor-fixture.md'
     spec.write_text('# Supervisor fixture\n\n## Scope\n\nObserve `scripts/todo_v3.py`.\n\n'
                     '## Owned paths\n\n- `scripts/todo_v3.py`\n\n'
                     '## Acceptance\n\n`python3 scripts/todo_v3.py validate`\n')
-    # A new row is admitted only from a completed investigation, which runs
-    # in the main checkout.
-    investigation = root / '_dev/explore/supervisor-fixture'
-    investigation.mkdir(parents=True)
-    (investigation / 'status.json').write_text('{"state": "completed"}')
+    def complete_review(name):
+        directory = investigate.run_path(root, name)
+        directory.mkdir(parents=True)
+        content = investigate.review_spec(session, name)
+        investigate.write_json(directory / 'status.json', {
+            'state': 'completed',
+            'bare': {'state': 'completed', 'spec_sha256': hashlib.sha256(content).hexdigest()},
+        })
+
+    complete_review('supervisor-fixture')
     monkeypatch.setenv('AGENT_SUPERVISOR_STATE_DIR', str(directory))
     monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 'inherited-and-wrong')
     with daemon(directory, config, tmp_path):
@@ -235,10 +242,11 @@ def test_admit_and_request_writers_keep_runtime_qualified_origin(tmp_path, monke
     # A new row without an established session is refused and nothing is written.
     other = session / 'docs/specs/supervisor-fixture-new.md'
     other.write_text(spec.read_text().replace('# Supervisor fixture', '# Supervisor fixture new'))
+    complete_review('supervisor-fixture-new')
     before = sorted((session / V.records.ROWS).iterdir())
     with pytest.raises(V.V3Error, match='cannot establish admitting session'):
         V.admit(session, 'docs/specs/supervisor-fixture-new.md', basis='/adopt supervisor-fixture', why='fixture',
-                investigation='supervisor-fixture')
+                investigation='supervisor-fixture-new')
     assert sorted((session / V.records.ROWS).iterdir()) == before
     # A readmission writes no origin, so it needs no Supervisor.
     assert V.admit(session, 'docs/specs/supervisor-fixture.md', basis='', why='fixture')['id'] == row['id']

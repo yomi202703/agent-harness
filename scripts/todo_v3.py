@@ -1707,7 +1707,7 @@ def land_row(root: Path, tree: Path, kind: str = "idea") -> dict:
     return land_records.land_quietly(tree)
 
 
-def completed_investigation(root: Path, name: str | None):
+def require_completed_review(root: Path, name: str | None, path: str, prepared: str):
     from investigate import run_path
     if not name:
         raise V3Error("a new Spec requires --investigation NAME")
@@ -1723,7 +1723,7 @@ def completed_investigation(root: Path, name: str | None):
         raise V3Error(f"investigation {name!r} has a malformed bare check")
     if bare.get("state") == "failed":
         raise V3Error(f"investigation {name!r} has a failed bare check")
-    return bare
+    require_reviewed_spec(prepared.encode("utf-8"), bare, path, name)
 
 
 def require_reviewed_spec(content: bytes, bare: dict, path: str, name: str):
@@ -1784,8 +1784,6 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
         target = next((r for r in record_rows(root) if r["id"] == idea_row), None)
         if target is None or target.get("status") != IDEA:
             raise V3Error(f"{idea_row} is not an idea row")
-    if not registered:
-        bare = completed_investigation(root, investigation)
     original = file_text(root, path)
     # The default is prepared in memory; only the allocated id is published.
     if registered:
@@ -1793,10 +1791,8 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
     else:
         from investigate import render_spec
         prepared = render_spec(original)
-        # Verify the draft read for admission, after the investigation branch
-        # took main. Commit the same rendered Scope and Constraints.
-        if "spec_sha256" in bare:
-            require_reviewed_spec(prepared.encode("utf-8"), bare, path, investigation)
+        # Verify the draft read for admission, after the investigation branch took main.
+        require_completed_review(root, investigation, path, prepared)
     # A readmission whose Spec changed since its last admission is a corrected
     # hand-off: it closes the lane that holds the row (section 5.4).
     revised = False
@@ -1917,7 +1913,7 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
             admitting = caller_identity()
         except (OSError, ValueError) as error:
             raise V3Error(f"cannot establish admitting session: {error}") from error
-        completed_investigation(root, investigation)
+        require_completed_review(root, investigation, path, prepared)
         if not basis.strip():
             raise V3Error("a new row requires --investigation NAME with --adopt-args TEXT")
         idea = None
