@@ -11,7 +11,8 @@ investigation whose `status.json` names the row as `idea_row`, with its
 branch `investigate/NAME` and worktree with that worktree's Claude Code
 project directory when it was never adopted (docs/specs/branch-lanes.md item
 7), its untracked Spec, its bare checks' Claude Code project directories and
-temporary trees (listed in its `bare-clones.txt`) and its herdr-ops run.
+temporary trees (listed in its `bare-clones.txt`), their Codex scratch
+directories (listed in `bare-codex-scratch.txt`), and its herdr-ops run.
 
 When a row's status becomes `done` or `dropped` and the main checkout holds
 that ending state record, the process that put it there removes all of it:
@@ -477,14 +478,12 @@ class Removal:
 
     def investigation_material(self, directory: Path, lanes=()):
         scratch = directory / BARE_CODEX_SCRATCH
+        kept_before = len(self.kept)
         if scratch.is_file():
-            kept_before = len(self.kept)
             for line in dict.fromkeys(scratch.read_text(encoding="utf-8").splitlines()):
                 if line:
                     self.remove_path(Path(line))
-            if len(self.kept) > kept_before:
-                # Keep the record so the next pass can retry removal.
-                return
+        scratch_kept = len(self.kept) > kept_before
         close_lane = _load("close_lane")
         config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
         clones = directory / BARE_CLONES
@@ -514,7 +513,9 @@ class Removal:
             path = self.main / spec
             if path.is_file() and _git(self.main, "ls-files", "--error-unmatch", "--", spec).returncode:
                 self.remove_path(path)
-        self.remove_path(directory)
+        # The next pass needs the scratch paths and the investigation's row ID.
+        if not scratch_kept:
+            self.remove_path(directory)
 
     def investigation_worktree(self, worktree: Path, branch) -> bool:
         """Remove an investigation's worktree, its Claude Code project
