@@ -78,3 +78,10 @@ before the first heading at the same level. A disposable check verified that
 a code fence open through the end of a plain reply closes in the derived
 Scope so Source text remains a separate section, including when an interior
 fence marker carries an info string.
+
+New drafts leave the H1 for the investigator to write. Bare-check
+notifications identify Spec line numbers as locations in the rendered
+snapshot and include the passages for locating them in the draft. Rendering
+applies the destination's Git line-ending conversion to CRLF drafts. A
+disposable admission verified that the reviewed bytes match the committed
+Spec under this repository's LF attributes.
