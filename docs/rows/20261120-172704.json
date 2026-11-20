@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261120-152936",
+  "spec": "docs/specs/local-main-investigate.md",
+  "status": "open",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Support starting an investigation from the local main checkout of a Git repository prepared with setup_repo.py --hosting local. The current start path requires hosting configuration to fetch a remote main, so a local-only repository with a committed main and a registered idea cannot open an investigation tab. Demonstrate completion in a repository with no Git remote by running $investigate for one of its ideas and observing a live investigation tab, a separate investigation worktree based on that repository’s local main commit, and the Spec draft in that worktree.",
+  "summary_date": "2026-11-20",
+  "session": "01a1f2bc-0e5e-7221-99ac-37c78d536e12",
+  "runtime": "codex"
+}

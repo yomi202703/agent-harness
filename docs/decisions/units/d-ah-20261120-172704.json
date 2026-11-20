@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261120-172704",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/local-main-investigate.md as the implementation authority; SHA-256 dc10294ba470abbcdcce41b5e39ce863311d571eb2c5069918e4a218ee0a9bb8.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-11-20; actor=owner; model=UNKNOWN; basis=/adopt local-main-investigate; note=Configure the investigation and landing workflow per repository; kind=spec"
+}
