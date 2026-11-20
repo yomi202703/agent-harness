@@ -12,7 +12,8 @@ import cleanup as worker_cleanup
 import codex_client
 import investigate
 import row_material
-from test_supervisor import S, engine, session
+from test_supervisor import S, session
+from test_supervisor import engine as engine  # pytest discovers the imported fixture by name.
 
 
 def test_row_cleanup_removes_interrupted_codex_review(tmp_path, monkeypatch):
@@ -244,9 +245,13 @@ def test_row_cleanup_retries_tab_closure_for_investigation_with_codex_scratch(
 
 
 @pytest.mark.parametrize("release_scratch_first", [True, False])
-@pytest.mark.parametrize("pending_result", ["refused_self", "predates_reboot"])
+@pytest.mark.parametrize(("pending_result", "late_scratch"), [
+    pytest.param("refused_self", False, id="refused_self"),
+    pytest.param("predates_reboot", False, id="predates_reboot"),
+    pytest.param("refused_self", True, id="refused_self_late_scratch"),
+])
 def test_row_cleanup_retries_investigation_until_tab_is_closed_or_absent(
-    tmp_path, monkeypatch, capsys, engine, release_scratch_first, pending_result
+    tmp_path, monkeypatch, capsys, engine, release_scratch_first, pending_result, late_scratch
 ):
     repo = tmp_path / "repo"
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
@@ -276,10 +281,27 @@ def test_row_cleanup_retries_investigation_until_tab_is_closed_or_absent(
     unused = investigation / "bare-history.json"
     unused.write_text("Unused")
     scratch = tmp_path / "codex-scratch"
-    scratch.mkdir()
     index = investigation / row_material.BARE_CODEX_SCRATCH
-    index.write_text(f"{scratch}\n")
+
+    def register_scratch():
+        index.write_text(f"{scratch}\n")
+        scratch.mkdir()
+
+    if not late_scratch:
+        register_scratch()
     tab_pid, review_pid = 12345, 23456
+    processes = {os.getpid(): (tab_pid, "cleanup"), tab_pid: (1, "investigate agent")}
+    if late_scratch:
+        processes[review_pid] = (1, "python3 scripts/investigate.py bare --name example")
+
+        def stop_review(pids):
+            assert pids == {review_pid}
+            register_scratch()
+            del processes[review_pid]
+            return []
+
+        monkeypatch.setattr(row_material, "stop", stop_review)
+
     held_paths = [(tab_pid, str(worktree.resolve())), (review_pid, str(scratch.resolve()))]
     live = {tab: {}}
     responses = []
@@ -313,9 +335,7 @@ def test_row_cleanup_retries_investigation_until_tab_is_closed_or_absent(
     monkeypatch.setattr(worker_cleanup, "sweep_runs", lambda path: None)
     monkeypatch.setattr(row_material.subprocess, "run", simulate_cleanup)
     monkeypatch.setattr(row_material, "open_files", lambda: held_paths)
-    monkeypatch.setattr(row_material, "process_table", lambda: {
-        os.getpid(): (tab_pid, "cleanup"), tab_pid: (1, "investigate agent"),
-    })
+    monkeypatch.setattr(row_material, "process_table", lambda: processes)
     monkeypatch.setattr(row_material, "row_status", lambda main, row_id: "done")
     monkeypatch.setattr(S, "submit", lambda message: engine.handle(message))
 
