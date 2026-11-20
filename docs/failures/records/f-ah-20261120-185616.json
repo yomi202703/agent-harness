@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-185616",
+  "premise": "Row cleanup keeps the status and scratch index while an accepted detached bare review group is still live.",
+  "source": "Work Placement, Finished behaviour item 3, and the cycle 9 lane review judgment.",
+  "broke": "The reproduction observed the exited group launcher in zombie state and a live member in its group, then row cleanup removed status.json.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=Codex; model=GPT-6; kind=test; observed=2026-11-20; git=ce8e1d640@investigate-bare-check-authority; run=120038-1 round 12: test_row_cleanup_preserves_scratch_when_the_detached_launcher_is_a_zombie"
+}
