@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-114454",
+  "premise": "A second Codex investigation can launch alongside an existing Codex investigation through the normal worker startup.",
+  "source": "scripts/investigate.py start and harness/workers/scripts/spawn.py",
+  "broke": "The new test-repo-isolation pane returned to its shell after Codex CLI 0.171.0 reported that its local state database was locked during migration 63. The existing lane-decision-units pane was still running Codex. The new launch remained submitted in its worker ledger.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=codex; model=UNKNOWN; kind=live-start; observed=2026-11-20; git=6f895c4d4; run=test-repo-isolation investigation start on Codex CLI 0.171.0"
+}
