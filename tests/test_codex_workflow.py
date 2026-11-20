@@ -94,7 +94,7 @@ def test_codex_workflow_keeps_all_roles_on_codex(tmp_path, monkeypatch):
 
     idea = {"id": "idea", "status": "idea", "summary": "Review the Spec."}
     monkeypatch.setattr(investigate.records, "current_rows", lambda root: [idea])
-    monkeypatch.setattr(investigate, "fetched_main", lambda root: ("main", base))
+    monkeypatch.setattr(investigate, "selected_main", lambda root: base)
     monkeypatch.setattr(investigate, "row_failures", lambda root, row: [])
     monkeypatch.setattr(investigate, "herdr_call", dispatch)
     monkeypatch.setattr(investigate, "bind_session", lambda *args, **kwargs: None)

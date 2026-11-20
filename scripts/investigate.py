@@ -348,12 +348,12 @@ def git(cwd, *args):
     return result.stdout.strip()
 
 
-def fetched_main(root):
-    """The selected main ref and its resolved commit."""
+def selected_main(root):
+    """Resolve the repository's selected main to a commit."""
     import repo_policy
     try:
         config = repo_policy.settings(root, required=True)
-        return repo_policy.selected_main_ref(config), repo_policy.selected_main(root, config)
+        return repo_policy.selected_main(root, config)
     except repo_policy.PolicyError as exc:
         raise Refused(str(exc)) from exc
 
@@ -477,7 +477,7 @@ def start(args, root):
         raise Refused(f"{args.idea_row} is not an idea row")
     failures = row_failures(root, idea)
     # Pin the selected main commit before creating the investigation worktree.
-    _, main = fetched_main(root)
+    main = selected_main(root)
     spec = f"docs/specs/{name}.md"
     branch, worktree = f"investigate/{name}", root.parent / f"investigate-{name}"
     git(root, "worktree", "add", "--quiet", "--no-track", "-b", branch, str(worktree), main)
@@ -765,7 +765,7 @@ def adopt(args, root):
     require_reviewed_spec(review_spec(worktree, name), status.get("bare") or {}, spec, name)
     # The branch takes main's current rows and their states before the
     # admission is committed on it (docs/specs/branch-lanes.md item 3).
-    _, main = fetched_main(root)
+    main = selected_main(root)
     git(worktree, "merge", "--quiet", "--no-edit", main)
     unfinished = unfinished_dependencies(worktree, status["idea_row"])
     if unfinished:
