@@ -161,7 +161,7 @@ finds nothing; the owner then types `/adopt {name}`."""
 REPORT = """# investigation {name}
 
 - Spec: {spec}
-- Bare check: {state}, {count} findings, at {at}.
+- Bare check: {state}, {summary}, at {at}.
 """
 
 BARE_ATTEMPTS = 3
@@ -549,9 +549,11 @@ def notify(directory, root, name, status, findings):
     herdr = status["herdr"]
     record = status["bare"]
     report = Path(herdr["report"])
+    open_choices = sum(finding["kind"] == "open-design-choice" for finding in findings)
+    summary = f"{open_choices} open design choices, {len(findings) - open_choices} concrete findings"
     Path(f"{report}.tmp").write_text(REPORT.replace("{name}", name).replace("{spec}", status["spec"])
                                      .replace("{state}", record["state"])
-                                     .replace("{count}", str(len(findings)))
+                                     .replace("{summary}", summary)
                                      .replace("{at}", now()), encoding="utf-8")
     # publish_report.py prints nothing; its exit code is the result.
     subprocess.run([sys.executable, str(HERDR_OPS / "publish_report.py"), "--report", str(report),
@@ -560,7 +562,7 @@ def notify(directory, root, name, status, findings):
     if record["state"] == "failed":
         body = "the bare check failed: " + json.dumps(record["failed"], ensure_ascii=False)
     else:
-        body = f"{len(findings)} findings:\n" + json.dumps(findings, ensure_ascii=False, indent=1)
+        body = summary + ":\n" + json.dumps(findings, ensure_ascii=False, indent=1)
     if hashlib.sha256(current_spec(worktree_of(status), name)).hexdigest() != record.get("spec_sha256"):
         # The Spec (in the investigation's worktree, item 2 of
         # docs/specs/branch-lanes.md) was edited while the check ran; say so rather than let a
