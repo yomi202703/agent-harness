@@ -189,6 +189,21 @@ def stop(pids: set[int]) -> list[int]:
     return [p for p in pids if alive(p)]
 
 
+def working_directories(pids) -> dict[int, str]:
+    """The working directory of each listed process lsof can see."""
+    if not pids:
+        return {}
+    done = subprocess.run(["lsof", "-a", "-d", "cwd", "-p", ",".join(map(str, sorted(pids))), "-Fpn"],
+                          capture_output=True, text=True, errors="replace")
+    found, pid = {}, 0
+    for line in done.stdout.splitlines():
+        if line.startswith("p") and line[1:].isdigit():
+            pid = int(line[1:])
+        elif line.startswith("n/"):
+            found[pid] = line[1:]
+    return found
+
+
 def file_holders(path: Path) -> set[int]:
     if not path.exists():
         return set()
@@ -366,6 +381,11 @@ class Removal:
             if ("investigate.py" in args and "bare" in words and "--name" in words
                     and words[words.index("--name") + 1:][:1] == [name]):
                 review_pids.add(pid)
+        # One agent-harness script serves every repository, so the name also
+        # matches another repository's review; its root comes from its directory.
+        for pid, cwd in working_directories(review_pids).items():
+            if records.main_checkout(Path(cwd).resolve()).resolve() != self.main:
+                review_pids.discard(pid)
         targets = review_pids.copy()
         for pid in review_pids:
             targets.update(descendants(pid, table))
