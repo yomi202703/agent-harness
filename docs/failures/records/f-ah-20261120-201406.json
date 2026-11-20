@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-201406",
+  "premise": "The agent-harness repository used the usual runtime selection, so the owner's `/investigate` in a Claude main session starts a Claude investigate agent.",
+  "source": "UNKNOWN",
+  "broke": "`investigate.py start --args gpt-1111` on 2026-11-20 recorded the agent in `_dev/explore/gpt-1111/herdr/ledger.json` as kind `codex`, model `gpt-6.2-sol`, effort `high`; the owner saw the investigation run as Codex. `git config --show-origin --get-all agent-harness.workflowruntime` in the main checkout printed `file:.git/config\tcodex`.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=main session; model=claude-opus-5-5; kind=unwritten expectation; observed=2026-11-20; git=348028b9e; run=investigate.py start gpt-1111 2026-11-20"
+}

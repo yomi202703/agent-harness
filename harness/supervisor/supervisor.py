@@ -10,7 +10,7 @@ import argparse
 import collections.abc
 import ctypes
 import asyncio
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import datetime
 import fcntl
 import functools
@@ -950,7 +950,13 @@ class Supervisor:
         # records present at install, kept under its own writer rule (item 6).
         legacy_writer = options.get('legacy_writer', legacy_writer)
         install = install or repository in self.install_queues
-        with queue_read_lock(Path(repository), V) as acquired:
+        with ExitStack() as lock:
+            try:
+                acquired = lock.enter_context(queue_read_lock(Path(repository), V))
+            except OSError as error:
+                self.fault(repository, 'queue', str(error))
+                self.registry.save()
+                return
             if not acquired:
                 self.fault(repository, 'queue', 'queue writer holds migration/read lock')
                 self.registry.save()

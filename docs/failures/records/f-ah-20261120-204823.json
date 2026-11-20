@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-204823",
+  "premise": "The resident Supervisor records a read failure for an unavailable queue and continues serving the other registered queues.",
+  "source": "harness/supervisor/supervisor.py, read_queue and Resident.read_files",
+  "broke": "On 2026-11-20 the registered claude-account-router checkout was absent from its recorded path. The Supervisor stderr showed repeated exits from FileNotFoundError while opening that queue's docs directory in queue_read_lock. Launchd reported repeated exit code 1 and the Supervisor audit reported stopped. The answer to the agent-harness lane 152936-1 escalation failed with connection refused.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=codex; model=GPT-6.2-Sol; kind=observed; observed=2026-11-20; git=271d86715; run=Supervisor launchd stderr and recovery attempt for lane 152936-1"
+}
