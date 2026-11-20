@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-204643",
+  "premise": "A terminal WORKER_GONE event means that worker attempt can no longer finish and publish its round report.",
+  "source": "harness/workers/scripts/wait_any.py, detection of a terminal died event with failure_event WORKER_GONE",
+  "broke": "At 20:22 JST the controller recorded WORKER_GONE for the Claude reviewer in pane w18:p2 and stopped lane 152936-1 in wait_reviewer. At 20:42 the same attempt published a report with a matching attempt identity and report SHA-256. The same pane still appeared as an idle Claude agent when the controller's escalation was inspected at 20:46.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=codex; model=GPT-6.2-Sol; kind=observed; observed=2026-11-20; git=ee8c4538b; run=local-main-investigate lane 152936-1 round 7 worker events and sealed report"
+}

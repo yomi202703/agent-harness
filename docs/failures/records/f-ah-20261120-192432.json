@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-192432",
+  "premise": "A Codex runtime process holds one live conversation, so registering a new conversation ID for the same process means the previous conversation has ended.",
+  "source": "harness/supervisor/supervisor.py, end_other_bindings docstring",
+  "broke": "Lane 152936-1 was registered to the Codex conversation that ran its adoption. Supervisor audit later marked that conversation closed and named another conversation for the same process ID and start time. The original conversation log still recorded tool executions after the reassignment, including inspection of the lane at 19:24 JST. The round-three escalation for that conversation was pending with no confirmed delivery.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=codex; model=GPT-6.2-Sol; kind=observed; observed=2026-11-20; git=ab19062ef; run=Supervisor audit compared with Codex conversation activity after the third review of local-main-investigate"
+}

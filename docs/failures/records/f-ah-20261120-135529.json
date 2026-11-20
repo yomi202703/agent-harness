@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-135529",
+  "premise": "Admission commits the same Spec snapshot that the bare check reviewed.",
+  "source": "docs/specs/lane-decision-units.md, Execution notes",
+  "broke": "A disposable admission with this repository's Git attributes committed LF line endings where the reviewed Spec contained CRLF line endings.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=fixing reviewer; model=codex; kind=observed; observed=2026-11-20; git=55228ffd1@investigate-lane-decision-units; run=lane 182632-1 round 5 scratch/line-endings-red.log"
+}

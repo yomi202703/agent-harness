@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261120-123919",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261119-182632"
+  ],
+  "reason": "",
+  "summary": "Define separate roles for the investigation bare check and the lane bare check. Give the investigation check the Spec under review and use general practice, supported by web research, to ask about assumptions or choices it leaves open. Both checks use their supplied review material without looking up past decisions or browsing other files under `docs/`. Decide whether the lane check can retain its current review criteria.",
+  "summary_date": "2026-11-20"
+}

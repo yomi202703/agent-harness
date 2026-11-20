@@ -72,7 +72,6 @@ def test_codex_workflow_keeps_all_roles_on_codex(tmp_path, monkeypatch):
         return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
 
     git("init", "--initial-branch=main", "--quiet")
-    git("config", "core.hooksPath", str(tmp_path / "empty-hooks"))
     git("config", "user.name", "Test")
     git("config", "user.email", "test@example.invalid")
     (repo / ".agent-harness.json").write_text(
@@ -107,7 +106,7 @@ def test_codex_workflow_keeps_all_roles_on_codex(tmp_path, monkeypatch):
     assert calls[1][0] == "deliver.py"
     relative_spec = Path("docs/specs/example.md")
     spec = Path(started["worktree"]) / relative_spec
-    spec.write_text("## Scope\n\nFirst version.\n")
+    spec.write_text(spec.read_text().replace("## Scope\n\n", "## Scope\n\nFirst version.\n\n"))
 
     owner_home = tmp_path / "owner-codex"
     owner_home.mkdir()
@@ -136,7 +135,7 @@ def test_codex_workflow_keeps_all_roles_on_codex(tmp_path, monkeypatch):
     monkeypatch.setattr(investigate, "notify", lambda *args: notifications.append(args[-1]))
     record = investigate.bare(SimpleNamespace(name="example"), repo)["bare"]
     assert record["state"] == "completed", record
-    spec.write_text("## Scope\n\nSecond version.\n")
+    spec.write_text(spec.read_text().replace("First version.", "Second version."))
     assert investigate.bare(SimpleNamespace(name="example"), repo)["bare"]["state"] == "completed"
     assert len(set(turns)) == 2
     assert notifications == [[], []]

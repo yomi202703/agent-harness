@@ -42,8 +42,6 @@ def repo(tmp_path):
     (root / "src").mkdir(parents=True)
     (root / "tests").mkdir()
     git(tmp_path, "init", "-q", str(root))
-    (tmp_path / "hooks").mkdir()
-    git(root, "config", "core.hooksPath", str(tmp_path / "hooks"))
     (root / "src/__init__.py").write_text("")
     (root / "tests/EVIDENCE.jsonl").write_text(
         json.dumps({"base": "4b825dc642cb6eb9a060e54bf8d69288fbee4904"}) + "\n")

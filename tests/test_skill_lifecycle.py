@@ -12,6 +12,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from git_fixtures import git_environment
+
 # The evidence runner collects registered guards only; this fixture module has
 # no guards of its own and is therefore loaded explicitly by path.
 fixture_spec = importlib.util.spec_from_file_location(
@@ -31,6 +33,9 @@ class SkillLifecycleTests(unittest.TestCase):
         fixture.setUp()
         self.addCleanup(fixture.tearDown)
         self.repo, self.home, self.state = fixture.repo, fixture.home, fixture.state
+        env = git_environment(fixture.root.parent)
+        env['GIT_CONFIG_GLOBAL'] = os.environ['GIT_CONFIG_GLOBAL']
+        self.enterContext(mock.patch.dict(os.environ, env, clear=True))
         registry = self.repo / "registry.toml"
         text = registry.read_text().replace('targets = ["claude", "codex"]\n', '')
         text = text.replace('[inventory_roots]',

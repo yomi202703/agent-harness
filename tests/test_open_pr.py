@@ -4,6 +4,7 @@ Ground: failure f-ah-20261116-145326. On a repository whose
 `.agent-harness.json` names Bitbucket, `open_pr.py open` pushed the branch and
 then asked GitHub's API for its PRs, so no PR was opened.
 """
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -20,7 +21,7 @@ CONFIG = dict(service='bitbucket', repository='workspace/demo', remote='bitbucke
 
 
 def git(root, *args):
-    done = subprocess.run(['git', '-c', 'core.hooksPath=/dev/null', '-C', str(root), *args],
+    done = subprocess.run(['git', '-C', str(root), *args],
                           capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
     return done.stdout.strip()
@@ -45,12 +46,12 @@ def session(tmp_path, monkeypatch):
     git(repo, 'config', 'user.name', 'Test')
     git(repo, 'config', 'user.email', 'test@example.invalid')
     (repo / 'a.txt').write_text('a\n')
-    git(repo, 'add', 'a.txt')
+    (repo / '.agent-harness.json').write_text(json.dumps(CONFIG) + '\n')
+    git(repo, 'add', 'a.txt', '.agent-harness.json')
     git(repo, 'commit', '-q', '-m', 'Fixture')
     git(repo, 'switch', '-q', '-c', BRANCH)
     git(repo, 'remote', 'add', 'bitbucket', str(bare))
     O.draft(repo).write_text('## What\n\nDemo.\n\n## Check\n\n## Left out\n\n')
-    monkeypatch.setattr(O.repo_policy, 'settings', lambda root, required=False: CONFIG)
 
     integrate = O._integrate()
     def no_gh(*args, **kwargs):

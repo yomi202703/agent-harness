@@ -1,0 +1,11 @@
+{
+  "lane": "182632-1",
+  "worktree": "~/harness/investigate-lane-decision-units",
+  "contract": "contracts/182632-1.toml",
+  "contract_sha256": "adec0650a609992acb18083a6d66fb8e428d003fa5dd554128c771c9be4aa71e",
+  "base_commit": "e93e0118531b60f069eee7f2b51473915007c7f0",
+  "opened_at": "2026-11-20T03:39:33Z",
+  "row_id": "t-ah-20261119-182632",
+  "spec": "docs/specs/lane-decision-units.md",
+  "admitted": "060c707bb4012f6f0ed6b9e59d194dd2a01fc497"
+}

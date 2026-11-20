@@ -156,8 +156,8 @@ def file_text(root: Path, name: str) -> str:
     return read_utf8(path)
 
 
-def header_positions(text: str):
-    """Exact level-two headings outside fences, stopping at opaque source."""
+def scan_spec_headings(text: str):
+    """Find level-two headings and track the open fence, stopping at opaque source."""
     headers, fence, offset = [], None, 0
     for raw in text.splitlines(keepends=True):
         line = raw.rstrip("\r\n")
@@ -166,7 +166,8 @@ def header_positions(text: str):
             token = marker.group(1)
             if fence is None:
                 fence = token
-            elif token[0] == fence[0] and len(token) >= len(fence):
+            elif (token[0] == fence[0] and len(token) >= len(fence)
+                  and not line[marker.end():].strip(" \t")):
                 fence = None
         heading = re.fullmatch(r"## ([^\r\n]+)", line) if fence is None else None
         if heading:
@@ -175,7 +176,12 @@ def header_positions(text: str):
             if name == "Source text":
                 break
         offset += len(raw)
-    return headers
+    return headers, fence
+
+
+def header_positions(text: str):
+    """Exact level-two headings outside fences, stopping at opaque source."""
+    return scan_spec_headings(text)[0]
 
 
 def sections(text: str) -> dict[str, str]:
@@ -1388,26 +1394,25 @@ def add_note(text: str, note: str) -> str:
 
 
 def reply_scope(text: str) -> str:
-    """Scope of a reply; a reply without one supplies its own words, with its
-    level-two headings demoted so they cannot collide with execution headings."""
-    parts = sections(text)
-    if parts.get("Scope"):
-        return parts["Scope"]
-    # Only a reply without Scope is headerless; an empty Scope, or
-    # exclusions beside no Scope, is no Scope.
-    if {"Scope", "Non-goals"} & parts.keys():
-        raise V3Error("reply has execution headings but no nonempty ## Scope")
-    # header_positions stops after a Source text heading; demoting it exposes
-    # the headings that follow.
-    while headers := header_positions(text):
+    """Demote a reply's headings so they cannot collide with execution headings."""
+    text = text.strip()
+    headers, fence = scan_spec_headings(text)
+    while headers:
         for _, start, _ in reversed(headers):
             text = text[:start] + "#" + text[start:]
-    return text.strip()
+        # Demoting Source text exposes the headings that follow.
+        headers, fence = scan_spec_headings(text)
+    # The copy in Scope ends before the opaque original reply.
+    return text + "\n" + fence if fence else text
 
 
 def execution_header(text: str) -> str:
     """Supply a Scope to a headerless reply while preserving the entire original reply."""
-    if sections(text).get("Scope", "").strip():
+    # Leave authored execution headings visible to review. Admission validates
+    # that these Specs have a nonempty Scope.
+    authored = {"Scope", "Preconditions", "Constraints", "Non-goals", "Follow-ups",
+                "Next step of", "Replaces"}
+    if any(name in authored for name, _, _ in header_positions(text)):
         return text
     return "## Scope\n\n" + reply_scope(text) + "\n\n## Source text\n\n" + text
 
@@ -1703,7 +1708,7 @@ def land_row(root: Path, tree: Path, kind: str = "idea") -> dict:
     return land_records.land_quietly(tree)
 
 
-def completed_investigation(root: Path, name: str | None):
+def require_completed_review(root: Path, name: str | None, path: str, prepared: str):
     from investigate import run_path
     if not name:
         raise V3Error("a new Spec requires --investigation NAME")
@@ -1719,6 +1724,13 @@ def completed_investigation(root: Path, name: str | None):
         raise V3Error(f"investigation {name!r} has a malformed bare check")
     if bare.get("state") == "failed":
         raise V3Error(f"investigation {name!r} has a failed bare check")
+    require_reviewed_spec(prepared.encode("utf-8"), bare, path, name)
+
+
+def require_reviewed_spec(content: bytes, bare: dict, path: str, name: str):
+    if hashlib.sha256(content).hexdigest() != bare.get("spec_sha256"):
+        raise V3Error(f"{path} differs from the Spec the bare check read; run "
+                      f"`/barecheck {name}` and adopt after it completes")
 
 
 def investigated_spec(root: Path, name: str) -> str:
@@ -1752,7 +1764,7 @@ def relativize_own_home(text: str, root: Path) -> str:
 
 def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
           after=(), investigation=None, idea_row=None, yolo=False):
-    """Register an owner-adopted spec; no review or Design prerequisite.
+    """Register an owner-adopted Spec or readmit its existing row.
 
     `basis` is what the admission decision rests on: `/adopt TEXT`, the
     arguments of the owner's `/adopt` as the session passed them.
@@ -1773,11 +1785,15 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
         target = next((r for r in record_rows(root) if r["id"] == idea_row), None)
         if target is None or target.get("status") != IDEA:
             raise V3Error(f"{idea_row} is not an idea row")
-    if not registered:
-        completed_investigation(root, investigation)
     original = file_text(root, path)
     # The default is prepared in memory; only the allocated id is published.
-    prepared = execution_header(original)
+    if registered:
+        prepared = execution_header(original)
+    else:
+        from investigate import render_spec
+        prepared = render_spec(original, root, path)
+        # Verify the draft read for admission, after the investigation branch took main.
+        require_completed_review(root, investigation, path, prepared)
     # A readmission whose Spec changed since its last admission is a corrected
     # hand-off: it closes the lane that holds the row (section 5.4).
     revised = False
@@ -1898,7 +1914,7 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
             admitting = caller_identity()
         except (OSError, ValueError) as error:
             raise V3Error(f"cannot establish admitting session: {error}") from error
-        completed_investigation(root, investigation)
+        require_completed_review(root, investigation, path, prepared)
         if not basis.strip():
             raise V3Error("a new row requires --investigation NAME with --adopt-args TEXT")
         idea = None
@@ -1922,11 +1938,6 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
             # dependency that would now reach it.
             identity = idea["id"]
             row = dict(idea, spec=path, status="open", reason="")
-        # The leak-check commit gate relativizes own-home paths in the Spec it
-        # commits; apply the same rewrite first, so the SHA-256 recorded below
-        # is the SHA-256 of the Spec as committed.
-        prepared = relativize_own_home(prepared, root)
-        spec = read_spec(root, path, {path: prepared})
         row["depends_on"] = dependencies
         # The adopting session, as for a new row: the controller starts an
         # assigned row only in its own session (section 3.2).
@@ -1965,8 +1976,9 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
         raw = (root / path).read_bytes()
         written = []
         try:
-            if prepared != original:
-                atomic_write(root / path, prepared)
+            # The commit reads the worktree, so write the verified snapshot
+            # even when rendering did not change the draft we read.
+            atomic_write(root / path, prepared)
             written = publish(root, before, [*rows, row, *later])
             # Committed on the branch this checkout names, the session's own:
             # the row is ready only after its records PR merges and local
@@ -1980,8 +1992,7 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
             unit.unlink(missing_ok=True)
             for name in written:
                 (root / name).unlink(missing_ok=True)
-            if prepared != original:
-                atomic_write(root / path, raw)
+            atomic_write(root / path, raw)
             raise
         return row
 

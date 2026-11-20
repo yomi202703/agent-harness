@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261120-195828",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "After bare-check-authority lands, analyze findings produced by the revised investigation bare check on real Specs. For investigations with retained evidence, compare the findings with the Spec revision under review, the owner decisions and Spec changes that followed, and the corresponding lane review where available. Identify concrete Spec defects and open design choices the check surfaced, repeated or already settled findings, and questions first raised during implementation. For each downstream question, identify what evidence was available in the pre-adoption Spec and what appeared only in the implementation. Use the review lifecycle and cleanup questions raised by the bare-check-authority lane as a comparison case. Completion is a short analysis with the investigations and evidence examined, counts by outcome, and examples that show which material questions the revised check surfaced or missed.",
+  "summary_date": "2026-11-20"
+}
