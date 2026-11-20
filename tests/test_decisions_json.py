@@ -6,7 +6,6 @@ disposable repository, never the ledger itself.
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -67,17 +66,13 @@ def put(repo, kind, record):
 
 
 @pytest.fixture
-def repo(tmp_path, monkeypatch):
-    for key in list(os.environ):
-        if key.startswith("GIT_"):
-            monkeypatch.delenv(key)
+def repo(tmp_path):
     path = tmp_path / "repo"
     (path / "docs/decisions/units").mkdir(parents=True)
     (path / "docs/decisions/relations").mkdir()
     git(path, "init", "-q", "-b", "main")
     git(path, "config", "user.name", "fixture")
     git(path, "config", "user.email", "fixture@invalid")
-    git(path, "config", "core.hooksPath", str(tmp_path / "no-hooks"))
     git(path, "config", "commit.gpgsign", "false")
     # The checks read main as the configured remote's main
     # (check_decision_records.main_base); here it follows the local main.

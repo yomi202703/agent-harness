@@ -11,7 +11,7 @@ PUSH_HOOK = SKILL / 'hooks/pre-push'
 
 
 def git(repo, *args):
-    return subprocess.run(['git', '-C', str(repo), '-c', 'core.hooksPath=/dev/null',
+    return subprocess.run(['git', '-C', str(repo),
         '-c', 'user.name=Guard', '-c', 'user.email=guard@example.invalid', *args],
         capture_output=True, text=True, check=True).stdout.strip()
 

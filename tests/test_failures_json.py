@@ -6,7 +6,6 @@ Every test uses a disposable repository, never the historical records.
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -54,16 +53,12 @@ def read(repo):
 
 
 @pytest.fixture
-def repo(tmp_path, monkeypatch):
-    for key in list(os.environ):
-        if key.startswith("GIT_"):
-            monkeypatch.delenv(key)
+def repo(tmp_path):
     path = tmp_path / "repo"
     path.mkdir()
     git(path, "init", "-q")
     git(path, "config", "user.name", "fixture")
     git(path, "config", "user.email", "fixture@invalid")
-    git(path, "config", "core.hooksPath", str(tmp_path / "no-hooks"))
     git(path, "config", "commit.gpgsign", "false")
     (path / "README.md").write_text("fixture\n")
     write(path, record())

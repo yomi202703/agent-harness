@@ -12,7 +12,9 @@ from pathlib import Path
 import pytest
 
 SCRIPTS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SCRIPTS.parents[2] / 'tests'))
 sys.path.insert(0, str(SCRIPTS))
+from git_fixtures import isolate_git
 import _common
 import spawn
 
@@ -49,6 +51,11 @@ def spawn_pin_check():
 
 
 SPAWN_PIN_CHECK = spawn_pin_check()
+
+
+@pytest.fixture(autouse=True)
+def isolated_git(monkeypatch, tmp_path_factory):
+    isolate_git(monkeypatch, tmp_path_factory.getbasetemp())
 
 
 @pytest.fixture(autouse=True)

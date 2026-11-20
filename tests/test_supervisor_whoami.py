@@ -94,7 +94,8 @@ def test_round_passes_metadata_through_real_spawn_ledger(tmp_path, monkeypatch, 
     root, lane = tmp_path / 'repo', tmp_path / 'lane'
     root.mkdir()
     git(root, 'init', '-b', 'main')
-    git(root, 'config', 'core.hooksPath', '/dev/null')
+    git(root, 'config', 'user.name', 'Fixture')
+    git(root, 'config', 'user.email', 'fixture@example.invalid')
     (root / 'seed').write_text('fixture')
     git(root, 'add', '.')
     git(root, 'commit', '-m', 'Fixture')

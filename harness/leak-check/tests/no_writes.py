@@ -10,7 +10,7 @@ Both allow-default and deny-default outer profiles are exercised.
 The sandbox applies to every descendant; controls prove denied creation, write
 opens, truncation, rename, deletion and network access. stdout and
 stderr are inherited pipes. No file descriptor aliases receive exemptions.
-Fixtures and evidence files live in a temporary directory beside this test and
+Fixtures and evidence files live in a temporary directory and
 are removed on success or failure; the evidence rows are also printed to stdout.
 """
 import argparse
@@ -26,6 +26,9 @@ import time
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / 'tests'))
+from git_fixtures import git_environment
+
 SCAN = ROOT / 'harness/leak-check/leak_scan.sh'
 BASE = '0b8044362ad291c316f4b22b988fb6e4c1faeb9c'
 SPEC_HASH = '81d4ad385f2e5831360dacc4b140a883c05b919b032819f5d1de71b2d654c2a5'
@@ -51,11 +54,7 @@ DENY_DEFAULT_PROFILE = '''(version 1)
 BOUNDARIES = (False, True, 'deny-default')
 PYTHON = shutil.which('python3')
 LEAK_EMAIL = 'person@' + 'fixture-mail.org\n'
-ENV = dict(os.environ, GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL='/dev/null',
-           GIT_TERMINAL_PROMPT='0')
-for key in tuple(ENV):
-    if key.startswith('GIT_TRACE'):
-        ENV.pop(key)
+ENV = dict(git_environment(tempfile.gettempdir()), GIT_TERMINAL_PROMPT='0')
 
 
 def run(cmd, cwd, *, input=None, env=None, timeout=600):
@@ -72,8 +71,7 @@ def git(repo, *args, input=None):
 def repo(path):
     path.mkdir(parents=True)
     git(path, 'init', '-q')
-    for key, value in [('core.hooksPath', '/dev/null'), ('user.name', 'fixture'),
-                       ('user.email', 'fixture@example.invalid')]:
+    for key, value in [('user.name', 'fixture'), ('user.email', 'fixture@example.invalid')]:
         git(path, 'config', key, value)
     return path
 
@@ -493,8 +491,8 @@ def main():
     assert sys.platform == 'darwin', 'macOS Seatbelt is required for this evidence'
     assert hashlib.sha256((ROOT / 'docs/specs/leak-scan-no-writes.json').read_bytes()).hexdigest() == SPEC_HASH
     # Keep even interrupted setup and evidence-save failures inside the cleanup
-    # boundary. No verification run leaves files outside the admitted test path.
-    with tempfile.TemporaryDirectory(prefix='verify-', dir=Path(__file__).resolve().parent) as directory:
+    # boundary. No verification run leaves files outside the fixture directory.
+    with tempfile.TemporaryDirectory(prefix='verify-') as directory:
         count = verify(Path(directory), include_large=args.large)
     print(f'PASS: {count} scans; temporary evidence cleaned', flush=True)
 

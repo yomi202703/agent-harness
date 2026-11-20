@@ -8,3 +8,8 @@
 - The repository fixture in `tests/test_supervisor_integration.py` uses a repository seeded with the files, refs and records required by the scenario. The shared clone of the live checkout in that fixture is removed. Queue and fleet fixtures supply their own records, including any idea rows in `docs/rows/`. An empty fixture queue stays empty regardless of the live checkout's committed rows.
 - The PR landing fixture in `tests/test_pr_landing.py` supplies its own `.agent-harness.json` with `main` as the main branch, `origin` as the remote and the repository identity used by its GitHub stand-in. The copy of the live checkout's `.agent-harness.json` is removed.
 - The stand-in herdr socket in `tests/test_supervisor.py` binds in fixture-owned temporary storage and is reachable by the worker subprocess when `TMPDIR` is the nested worker `scratch/tmp` directory on macOS. The fixture's absolute socket address constructed from `TMPDIR` is removed.
+
+## Execution notes
+
+- Shared test setup sets a Git discovery ceiling above the fixture directories and supplies Git configuration and hooks before repository creation. The Supervisor tests seed their own repository and queue data. The open and land PR tests write their own policy, and the real spawn subprocess uses a relative address for the fixture herdr socket.
+- On macOS, the combined pytest run for the three scoped suites returned 176 passed and one opt-in launchd skip in each location, system temp and the worker's checkout-local `scratch/tmp`. Both runs supplied conflicting caller Git configuration, repository selectors, and a sentinel hook. A separate probe verified Git discovery and policy for a plain directory, a fixture repository, and its linked worktree.
