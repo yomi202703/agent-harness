@@ -1791,7 +1791,7 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
         prepared = execution_header(original)
     else:
         from investigate import render_spec
-        prepared = render_spec(original, root)
+        prepared = render_spec(original, root, path)
         # Verify the draft read for admission, after the investigation branch took main.
         require_completed_review(root, investigation, path, prepared)
     # A readmission whose Spec changed since its last admission is a corrected

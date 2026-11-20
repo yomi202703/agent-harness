@@ -231,9 +231,16 @@ def current_spec(root, name):
     return path.read_bytes() if path.exists() else b""
 
 
-def render_spec(text, root):
+def render_spec(text, root, path):
     """Prepare the same Scope and fixed Constraints for review and admission."""
     from todo_v3 import execution_header, header_positions, relativize_own_home
+    from todo_v3 import git as git_bytes
+
+    if "\r\n" in text:
+        # Use the destination's Git attributes before inserting template lines.
+        blob = git_bytes(root, "hash-object", "-w", f"--path={path}", "--stdin",
+                         input=text.encode("utf-8")).stdout.decode().strip()
+        text = git_bytes(root, "cat-file", "blob", blob).stdout.decode("utf-8")
 
     # Apply the commit gate's path rewrite before the bare check reads the Spec.
     text = execution_header(relativize_own_home(text, root))
@@ -251,7 +258,8 @@ def render_spec(text, root):
 
 
 def review_spec(root, name):
-    return render_spec(current_spec(root, name).decode("utf-8"), root).encode("utf-8")
+    path = spec_path(root, name).relative_to(root).as_posix()
+    return render_spec(current_spec(root, name).decode("utf-8"), root, path).encode("utf-8")
 
 
 def snapshot(root, commit, clone):
