@@ -394,7 +394,7 @@ class Removal:
                 self.keep(worktree, line.strip())
         return True
 
-    def lane_material(self, entry: dict):
+    def lane_material(self, entry: dict, config: dict):
         lane = entry["lane"]
         worktree = Path(os.path.expanduser(entry.get("worktree", "")))
         if worktree.is_dir():
@@ -418,7 +418,8 @@ class Removal:
         problem = close_lane.close_claude_project(worktree, self.command)
         if problem:
             self.keep(worktree, problem)
-        self.pr_material(lane)
+        if config["service"] != "local":
+            self.pr_material(lane, config)
         self.lane_runtime(lane)
 
     def lane_runtime(self, lane: str):
@@ -446,8 +447,7 @@ class Removal:
                 self.remove_path(self.common / "agent-harness-pr" / f"{lane}.json")
         self.supervisor_ids.append(f"lane:{lane}")
 
-    def pr_material(self, lane: str, *, landed: bool = False):
-        config = _settings(self.main)
+    def pr_material(self, lane: str, config: dict, *, landed: bool = False):
         branch = f"lane/{lane}"
         if config["service"] == "local":
             try:
@@ -558,8 +558,8 @@ class Removal:
         lanes = self.lanes()
         # The shared after-merge close owns the material it keeps for a retry.
         active = [entry for entry in lanes if entry["lane"] not in shared_lanes]
+        config = _settings(self.main) if active else {}
         if any(entry.get("closed_at") for entry in active):
-            config = _settings(self.main)
             integrate = _load("integrate")
             if config["service"] == "local":
                 host = integrate.hosting(self.main, config)
@@ -577,11 +577,13 @@ class Removal:
             self.stop_investigation(directory)
         closed = set()
         for entry in active:
+            if config["service"] == "local":
+                self.pr_material(entry["lane"], config)
             if entry.get("closed_at") or self.close_open(entry):
                 closed.add(entry["lane"])
         for entry in active:
             if entry["lane"] in closed:
-                self.lane_material(entry)
+                self.lane_material(entry, config)
         for directory in investigations:
             self.investigation_material(directory, lanes)
         if self.removed and self.supervisor_ids:
@@ -656,7 +658,7 @@ def remove_completed_lanes(repo: Path, lanes, close, *, hosted: bool) -> list[st
                     removal.keep(lane, "after-merge close kept the worktree or branch")
                 else:
                     if hosted:
-                        removal.pr_material(lane, landed=True)
+                        removal.pr_material(lane, _settings(repo), landed=True)
                     removal.lane_runtime(lane)
                     removal.drop_supervisor_work()
         removal.report()
