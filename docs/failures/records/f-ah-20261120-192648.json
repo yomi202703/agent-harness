@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-192648",
+  "premise": "An investigation already removed by another cleanup is skipped and the row pass still settles its retry record.",
+  "source": "docs/specs/work-placement.md, Finished behaviour item 3, and lane review judgment 12:1.",
+  "broke": "The overlap test removed the investigation at each directory lock and remove_rows reported ENOENT, returned no completed pass and left the retry record. The identity test also observed deletion of a replacement opened at the final lock.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=Codex; model=GPT-6; kind=test; observed=2026-11-20; git=f1e2da8c0@investigate-bare-check-authority; run=120038-1 round 13: _dev/explore/test_row_cleanup_overlap.py"
+}
