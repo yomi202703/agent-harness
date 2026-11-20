@@ -166,7 +166,8 @@ def scan_spec_headings(text: str):
             token = marker.group(1)
             if fence is None:
                 fence = token
-            elif token[0] == fence[0] and len(token) >= len(fence):
+            elif (token[0] == fence[0] and len(token) >= len(fence)
+                  and not line[marker.end():].strip(" \t")):
                 fence = None
         heading = re.fullmatch(r"## ([^\r\n]+)", line) if fence is None else None
         if heading:
