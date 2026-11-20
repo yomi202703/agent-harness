@@ -1,0 +1,22 @@
+{
+  "id": "t-ah-20261120-132908",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-11-14: やっぱいいや。そもそも違反検知しているのにあのinvestigateに届いていないのが原因だ.\n\n2026-11-20: When an investigation result or notification fails to reach its intended tab or lane, deliver it to the main session that started the investigation without waiting for the owner to enter another prompt. The owner raised this after a test-repo-isolation bare check left its result in a shared Codex queue while its investigation used a private queue. Gather other observed stops with it: a saved report whose publication stops before delivery, a delivery that reports launch confirmation without sending the result, and a main-session notice that arrives only at the next owner prompt. The observation showing completion is that a saved result whose normal delivery fails reaches the originating main session while it is idle, with the investigation identified.",
+  "summary_date": "2026-11-14",
+  "merged_from": [
+    "t-ah-20261114-010251"
+  ],
+  "failures": [
+    "f-ah-20261120-130408",
+    "f-ah-20261120-130531",
+    "f-ah-20261120-131940",
+    "f-ah-20261120-132825",
+    "f-ah-20261110-154737",
+    "f-ah-20261117-151026",
+    "f-ah-20261119-155706"
+  ]
+}
