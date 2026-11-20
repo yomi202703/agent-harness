@@ -536,7 +536,7 @@ def idle(args, root):
                 and checked.get("spec_sha256") == hashlib.sha256(content).hexdigest()):
             # The bare check already read this Spec; another run would only redraw its findings.
             return {"state": "unchanged"}
-        if status.get("state") == "checking" and alive(status.get("bare_pid")):
+        if bare_running(status):
             # One check at a time: a second would deliver its findings out of
             # order with the first's, on different versions of the Spec.
             return {"state": "running"}
@@ -550,8 +550,16 @@ def idle(args, root):
     return {"state": "checking"}
 
 
+def bare_running(status):
+    group = status.get("bare_group")
+    # The detached group can outlive its launcher, including during delivery
+    # after the review result has been written.
+    return ((group and alive(-group))
+            or (status.get("state") == "checking" and alive(status.get("bare_pid"))))
+
+
 def alive(pid):
-    """Whether the process PID still runs."""
+    """Whether a process (positive PID) or process group (negative PID) lives."""
     if not pid:
         return False
     try:
@@ -610,12 +618,17 @@ def bare(args, root):
     directory = run_path(root, args.name)
     with accepting_bare(directory):
         status = read_json(directory / "status.json")
-        pid = status.get("bare_pid")
-        if pid != os.getpid():
-            if status.get("state") == "checking" and alive(pid):
+        pid = os.getpid()
+        if status.get("bare_pid") != pid:
+            if bare_running(status):
                 raise Refused(f"bare check of {args.name} is already running")
-            status.pop("bare_group", None)
-            status.update(state="checking", bare_pid=os.getpid())
+            if os.getpgrp() == pid:
+                # A detached child can start even if idle was interrupted
+                # before recording the new process group.
+                status["bare_group"] = pid
+            else:
+                status.pop("bare_group", None)
+            status.update(state="checking", bare_pid=pid)
             write_json(directory / "status.json", status)
     content = current_spec(worktree_of(status), args.name)
     record, findings = bare_check(directory, status["spec"], content,
