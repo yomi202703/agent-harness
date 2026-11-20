@@ -26,6 +26,8 @@ import time
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[3]
+# Import the fixture helper without leaving a cache in the checkout.
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / 'tests'))
 from git_fixtures import git_environment
 
