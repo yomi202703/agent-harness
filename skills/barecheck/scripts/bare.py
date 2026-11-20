@@ -234,7 +234,8 @@ def codex_check(tree, prompt, earlier, timeout, record_dir, *, investigation):
             (record_dir / f"{name}-prompt.txt").write_text(text, encoding="utf-8")
         try:
             run = cx.run_exec(text, access=access, cwd=tree, schema=schema,
-                              resume=thread, timeout=timeout, load_user_config=False, review=True)
+                              resume=thread, timeout=timeout, load_user_config=False, review=True,
+                              scratch_dir=Path(tree).parent if investigation else None)
         except cx.CodexOpsError as exc:
             raise Failed(f"Codex {exc}. {exc.next}") from exc
         except OSError as exc:

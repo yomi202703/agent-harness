@@ -576,7 +576,8 @@ def _subprocess_runner(argv, *, cwd, env, timeout, input):
 
 
 def run_exec(prompt, *, access, cwd, schema=None, resume=None, timeout=TIMEOUT,
-             bin="codex", env=None, runner=None, load_user_config=True, review=False):
+             bin="codex", env=None, runner=None, load_user_config=True, review=False,
+             scratch_dir=None):
     """Run one codex exec and return its Run, or raise CodexOpsError.
 
     schema is a plain JSON Schema dict; it goes through strict_schema() and
@@ -585,6 +586,7 @@ def run_exec(prompt, *, access, cwd, schema=None, resume=None, timeout=TIMEOUT,
     runner(argv, cwd=, env=, timeout=, input=) -> (code, stdout, stderr) is for
     tests; input is the encoded prompt and stdout/stderr are strings.
     WEB_ONLY uses disposable homes holding only the caller's login at startup.
+    The caller can supply a scratch_dir to own the placement of temporary files.
 
     A Run means the turn completed and wrote its answer. It does not mean the
     task succeeded: a command the sandbox refused still ends in exit 0, so the
@@ -596,7 +598,7 @@ def run_exec(prompt, *, access, cwd, schema=None, resume=None, timeout=TIMEOUT,
         # isolated_profile() + exec_argv(..., home=) + outcome().
         raise CodexOpsError("argument", "run_exec does not take access=ISOLATED; use exec_argv with a profile")
     runner = runner or _subprocess_runner
-    with tempfile.TemporaryDirectory(prefix="codex-ops-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="codex-ops-", dir=scratch_dir) as tmp:
         root = Path(tmp)
         schema_path = None
         if schema is not None:

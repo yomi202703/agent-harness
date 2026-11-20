@@ -42,15 +42,18 @@ in `_dev/explore/NAME/status.json`. Only `adopt` closes the agent's tab
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 import hashlib
 from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/barecheck/scripts"))
@@ -168,6 +171,7 @@ BARE_TIMEOUT = 1800
 
 # One line per Claude check's working directory; harness/farm/row_material.py reads it.
 BARE_CLONES = "bare-clones.txt"
+BARE_CODEX_SCRATCH = "bare-codex-scratch.txt"
 
 
 class Refused(ValueError):
@@ -453,6 +457,19 @@ def start(args, root):
     return {"directory": str(directory), "name": name, "branch": branch, "worktree": str(worktree), **herdr}
 
 
+@contextmanager
+def codex_review_directory(directory):
+    """Register the external scratch before starting the review."""
+    path = Path(tempfile.gettempdir()).resolve() / f"investigate-bare-{uuid.uuid4().hex}"
+    with (directory / BARE_CODEX_SCRATCH).open("a", encoding="utf-8") as scratch:
+        scratch.write(f"{path}\n")
+    path.mkdir(mode=0o700)
+    try:
+        yield path
+    finally:
+        shutil.rmtree(path)
+
+
 def bare_check(directory, spec, content, *, runtime="claude"):
     """Review this Spec with the writing rules given to the investigate agent."""
     prompt = barecheck.investigation_prompt(spec, content.decode("utf-8"), SPEC_RULES)
@@ -464,8 +481,9 @@ def bare_check(directory, spec, content, *, runtime="claude"):
         try:
             # Keep Claude's cleanup placement. Codex starts outside the
             # checkout so repository skills cannot enter the review context.
-            parent = directory if runtime == "claude" else None
-            with tempfile.TemporaryDirectory(prefix=f"bare-{attempt}-", dir=parent) as temporary:
+            scratch = (codex_review_directory(directory) if runtime == "codex" else
+                       tempfile.TemporaryDirectory(prefix=f"bare-{attempt}-", dir=directory))
+            with scratch as temporary:
                 work = Path(temporary) / runtime
                 work.mkdir()
                 # Claude Code keeps a project directory and a temporary tree

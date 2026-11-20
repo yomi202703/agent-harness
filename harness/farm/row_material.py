@@ -65,6 +65,7 @@ LEFTOVER = RUNTIME / "leftover"
 LANE_INDEX = Path("herdr-ops") / "lane-runs"
 HERDR_OPS = ROOT / "harness" / "workers" / "scripts"
 BARE_CLONES = "bare-clones.txt"
+BARE_CODEX_SCRATCH = "bare-codex-scratch.txt"
 TERMINAL = ("done", "dropped")
 STOP_GRACE_S = 10.0
 
@@ -475,6 +476,15 @@ class Removal:
     # investigations
 
     def investigation_material(self, directory: Path, lanes=()):
+        scratch = directory / BARE_CODEX_SCRATCH
+        if scratch.is_file():
+            kept_before = len(self.kept)
+            for line in dict.fromkeys(scratch.read_text(encoding="utf-8").splitlines()):
+                if line:
+                    self.remove_path(Path(line))
+            if len(self.kept) > kept_before:
+                # Keep the record so the next pass can retry removal.
+                return
         close_lane = _load("close_lane")
         config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
         clones = directory / BARE_CLONES

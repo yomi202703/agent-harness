@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-153056",
+  "premise": "Material belonging to an investigation bare check leaves when its row ends, including when the review is stopped before cleanup.",
+  "source": "docs/specs/work-placement.md, Finished behaviour items 2–3",
+  "broke": "A synthetic Codex review exited in its runner before Python cleanup. Row material removal removed the investigation directory but left the external working directory and the Codex home containing the synthetic Spec transcript.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=agent; model=codex; kind=test; observed=2026-11-20; git=e83516b4e@investigate-bare-check-authority; run=round 2: test_codex_bare_scratch_removed_when_review_cannot_unwind"
+}
