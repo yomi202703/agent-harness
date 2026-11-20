@@ -50,10 +50,13 @@ TOOLS = ["Read", "Glob", *WEB_TOOLS]
 KINDS = ["contradiction", "unworkable", "design-gap", "over-built"]
 INVESTIGATION_KINDS = ["contradiction", "unworkable", "spec-rule", "open-design-choice"]
 WEB_URL = r"^https?://[^/\s]+"
-FILE = {"type": "object", "additionalProperties": False, "required": ["path", "line", "text"],
-        "properties": {"path": {"type": "string", "description": "path relative to the tree to check"},
-                       "line": {"type": "integer", "minimum": 1, "description": "one-based line"},
-                       "text": {"type": "string", "description": "the literal text at that line"}}}
+
+
+def file_source(path):
+    return {"type": "object", "additionalProperties": False, "required": ["path", "line", "text"],
+            "properties": {"path": {"type": "string", "description": path},
+                           "line": {"type": "integer", "minimum": 1, "description": "one-based line"},
+                           "text": {"type": "string", "description": "the literal text at that line"}}}
 
 
 def web_source(page):
@@ -63,7 +66,7 @@ def web_source(page):
                            "quote": {"type": "string", "description": "the text relied on"}}}
 
 
-def answer_schema(kinds, web, subject, passage):
+def answer_schema(kinds, file, web, subject, passage):
     return {"type": "object", "additionalProperties": False, "required": ["findings"], "properties": {
         "findings": {"type": "array", "items": {
             "type": "object", "additionalProperties": False,
@@ -71,15 +74,18 @@ def answer_schema(kinds, web, subject, passage):
             "properties": {
                 "kind": {"type": "string", "enum": kinds},
                 "finding": {"type": "string", "description": f"one sentence stating the {subject}"},
-                "passage": {**FILE, "description": passage},
-                "sources": {"type": "array", "items": {"anyOf": [FILE, web]},
+                "passage": {**file, "description": passage},
+                "sources": {"type": "array", "items": {"anyOf": [file, web]},
                             "description": "every source the finding rests on"}}}}}}
 
 
-ANSWER_SCHEMA = answer_schema(KINDS, web_source("official"), "defect",
+ANSWER_SCHEMA = answer_schema(KINDS, file_source("path relative to the tree to check"),
+                              web_source("official"), "defect",
                               "where the defect is in the tree to check or, for "
                               "something missing, the place it belongs")
-INVESTIGATION_SCHEMA = answer_schema(INVESTIGATION_KINDS, web_source("source"), "finding",
+INVESTIGATION_SCHEMA = answer_schema(INVESTIGATION_KINDS,
+                                     file_source("the Spec's supplied path"),
+                                     web_source("source"), "finding",
                                      "where the finding applies or, for something missing, "
                                      "the place it belongs")
 
