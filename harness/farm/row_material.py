@@ -548,10 +548,14 @@ class Removal:
         if tab_cleanup is not None and not tab_pending:
             self.read_worker_ids(ledger)
         kept_before = len(self.kept)
-        if has_scratch_index and not orphaned_codex:
-            for line in dict.fromkeys(scratch.read_text(encoding="utf-8").splitlines()):
-                if line:
-                    self.remove_path(Path(line))
+        if has_scratch_index:
+            paths = list(dict.fromkeys(filter(None, scratch.read_text(encoding="utf-8").splitlines())))
+            if orphaned_codex and paths:
+                # Reviews register one scratch directory at a time. Only
+                # the last registration can belong to the surviving group.
+                paths.pop()
+            for path in paths:
+                self.remove_path(Path(path))
         scratch_kept = orphaned_codex or len(self.kept) > kept_before
         close_lane = _load("close_lane")
         config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-184622",
+  "premise": "Cleanup can remove unused scratch from a previous review while retaining scratch used by the orphaned review group.",
+  "source": "docs/specs/work-placement.md, Finished behaviour item 3, and the cycle 3 lane review judgment.",
+  "broke": "In all four orphan-group cases, cleanup removed the unused worktree and investigation files and left the unused scratch directory from an earlier review in place.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=agent; model=Codex (GPT-6); kind=test; observed=2026-11-20; git=e3f7f1631@investigate-bare-check-authority; run=120038-1 round 11: test_bare_orphan_cleanup.py with an earlier scratch entry"
+}
