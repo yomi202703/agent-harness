@@ -350,7 +350,7 @@ class Removal:
             for pid in stop(targets):
                 self.keep(f"pid {pid}", f"working for lane {lane} and did not stop")
 
-    def stop_investigation(self, directory: Path) -> tuple[subprocess.CompletedProcess[str] | None, bool]:
+    def stop_investigation(self, directory: Path) -> tuple[subprocess.CompletedProcess[str] | None, bool, bool]:
         ledger = directory / "herdr" / "ledger.json"
         tab_cleanup = self.discard_tabs(ledger)
         name = directory.name
@@ -375,8 +375,16 @@ class Removal:
             # after the snapshot. A surviving group can outlive its leader.
             if group in review_pids and not running and group != os.getpgrp() and alive(-group):
                 targets.remove(group)
+                # Stop each group member through the group target, so a
+                # surviving member is counted only once after the stop.
+                for pid in targets.copy():
+                    try:
+                        if os.getpgid(pid) == group:
+                            targets.remove(pid)
+                    except ProcessLookupError:
+                        targets.remove(pid)
                 targets.add(-group)
-            elif group not in table and status.get("state") == "checking" and alive(-group):
+            elif group not in table and alive(-group):
                 # Without its leader, keep its material while the group still
                 # exists. Signal only a group whose leader we can identify.
                 running.add(-group)
@@ -385,7 +393,12 @@ class Removal:
         for pid in sorted(running):
             label = f"process group {-pid}" if pid < 0 else f"pid {pid}"
             self.keep(label, f"bare check of {name} did not stop")
-        return tab_cleanup, bool(running)
+        orphaned_codex = (status.get("runtime") == "codex" and isinstance(group, int)
+                          and -group in running and not alive(group))
+        if orphaned_codex:
+            # Keep the group's scratch and apply holder checks to other material.
+            running.remove(-group)
+        return tab_cleanup, bool(running), orphaned_codex
 
     # lanes
 
@@ -510,7 +523,8 @@ class Removal:
     # investigations
 
     def investigation_material(self, directory: Path, lanes=(), *,
-                               tab_cleanup: subprocess.CompletedProcess[str] | None = None):
+                               tab_cleanup: subprocess.CompletedProcess[str] | None = None,
+                               orphaned_codex: bool = False):
         scratch = directory / BARE_CODEX_SCRATCH
         has_scratch_index = scratch.is_file()
         ledger = directory / "herdr" / "ledger.json"
@@ -534,11 +548,11 @@ class Removal:
         if tab_cleanup is not None and not tab_pending:
             self.read_worker_ids(ledger)
         kept_before = len(self.kept)
-        if has_scratch_index:
+        if has_scratch_index and not orphaned_codex:
             for line in dict.fromkeys(scratch.read_text(encoding="utf-8").splitlines()):
                 if line:
                     self.remove_path(Path(line))
-        scratch_kept = len(self.kept) > kept_before
+        scratch_kept = orphaned_codex or len(self.kept) > kept_before
         close_lane = _load("close_lane")
         config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
         clones = directory / BARE_CLONES
@@ -628,9 +642,10 @@ class Removal:
         for entry in lanes:
             if entry["lane"] in closed:
                 self.lane_material(entry)
-        for directory, (tab_cleanup, bare_running) in tab_cleanups.items():
+        for directory, (tab_cleanup, bare_running, orphaned_codex) in tab_cleanups.items():
             if not bare_running:
-                self.investigation_material(directory, lanes, tab_cleanup=tab_cleanup)
+                self.investigation_material(directory, lanes, tab_cleanup=tab_cleanup,
+                                            orphaned_codex=orphaned_codex)
         if self.removed and self.supervisor_ids:
             self.drop_supervisor_work()
         self.settle()
