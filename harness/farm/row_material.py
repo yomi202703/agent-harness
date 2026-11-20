@@ -309,7 +309,7 @@ class Removal:
 
     # stops
 
-    def discard_tabs(self, ledger: Path) -> bool:
+    def discard_tabs(self, ledger: Path, *, keep_self: bool = False) -> bool:
         if not ledger.is_file():
             return True
         done = subprocess.run([sys.executable, str(HERDR_OPS / "cleanup.py"), "--created-file",
@@ -318,7 +318,13 @@ class Removal:
         if done.returncode:
             self.keep(ledger, "herdr worker tabs not closed: "
                       + ((done.stdout or done.stderr).strip().splitlines() or [""])[-1][:300])
-        return done.returncode == 0
+            return False
+        if keep_self:
+            result = json.loads(done.stdout)["result"]
+            if result.get("refused_self"):
+                self.keep(ledger, "herdr cleanup cannot close its own tab")
+                return False
+        return True
 
     def read_worker_ids(self, ledger: Path):
         try:
@@ -352,7 +358,7 @@ class Removal:
     def stop_investigation(self, directory: Path) -> Path | None:
         ledger = directory / "herdr" / "ledger.json"
         self.read_worker_ids(ledger)
-        tabs_closed = self.discard_tabs(ledger)
+        tabs_closed = self.discard_tabs(ledger, keep_self=(directory / BARE_CODEX_SCRATCH).is_file())
         name = directory.name
         targets = set()
         for pid, (_, args) in self.table.items():
