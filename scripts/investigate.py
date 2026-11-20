@@ -462,7 +462,10 @@ def bare_check(directory, spec, content, *, runtime="claude"):
     failed = []
     for attempt in range(1, BARE_ATTEMPTS + 1):
         try:
-            with tempfile.TemporaryDirectory(prefix=f"bare-{attempt}-", dir=directory) as temporary:
+            # Keep Claude's cleanup placement. Codex starts outside the
+            # checkout so repository skills cannot enter the review context.
+            parent = directory if runtime == "claude" else None
+            with tempfile.TemporaryDirectory(prefix=f"bare-{attempt}-", dir=parent) as temporary:
                 work = Path(temporary) / runtime
                 work.mkdir()
                 # Claude Code keeps a project directory and a temporary tree

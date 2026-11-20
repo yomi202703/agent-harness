@@ -25,8 +25,9 @@ whose result is not that shape is a `protocol` failure naming the build.
 
 Access modes (the allowed values are in ACCESS): READ_ONLY disables network;
 READ_ONLY_NETWORK permits outbound network and live native web search with
-no writable filesystem roots; WEB_NO_SHELL adds removal of the shell command
-tool to that policy. WORKSPACE_WRITE permits edits inside cwd;
+no writable filesystem roots; WEB_NO_SHELL removes the shell command tool.
+WEB_ONLY also disables local image reads and runs with isolated homes through
+run_exec(). WORKSPACE_WRITE permits edits inside cwd;
 BYPASS relies on containment outside Codex. These modes leave reads open to the
 whole disk. ISOLATED restricts reads too: isolated_profile(name, home=,
 writable=, readable=) writes a profile in the home the run loads, selected by
@@ -71,6 +72,7 @@ COMPACT_PERCENT = 90
 READ_ONLY = "read-only"
 READ_ONLY_NETWORK = "read-only-network"
 WEB_NO_SHELL = "web-no-shell"
+WEB_ONLY = "web-only"
 WORKSPACE_WRITE = "workspace-write"
 BYPASS = "bypass"
 # ISOLATED is not a --sandbox level. The legacy levels leave reads open to
@@ -86,7 +88,7 @@ BYPASS = "bypass"
 # `codex exec -p` on the same day: the three read probes denied, the cwd
 # readable and writable, writes outside and DNS denied.
 ISOLATED = "isolated"
-ACCESS = (READ_ONLY, READ_ONLY_NETWORK, WEB_NO_SHELL, WORKSPACE_WRITE, BYPASS, ISOLATED)
+ACCESS = (READ_ONLY, READ_ONLY_NETWORK, WEB_NO_SHELL, WEB_ONLY, WORKSPACE_WRITE, BYPASS, ISOLATED)
 # A named permissions policy separates filesystem and network access
 # without selecting a legacy sandbox level (measured on 0.161.0;
 # see the manual §6). Pin the whole policy, including temp roots, so the
@@ -100,6 +102,7 @@ READ_ONLY_NETWORK_ARGS = (
 )
 # Removes the command tool, including unified exec (remeasure.py --live).
 NO_SHELL_ARGS = ("--disable", "shell_tool")
+NO_IMAGE_ARGS = ("--disable", "view_image")
 BYPASS_FLAG = "--dangerously-bypass-approvals-and-sandbox"
 PROFILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 # What every isolated profile reads besides the caller's paths. Without the
@@ -432,7 +435,8 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
     READ_ONLY_NETWORK selects the client's named read-only filesystem policy
     with outbound network and live native search; no legacy sandbox flag may
     override that policy. WEB_NO_SHELL adds NO_SHELL_ARGS to remove the shell
-    command tool. Both work on fresh and resumed turns.
+    command tool. WEB_ONLY also disables the local image tool and user
+    configuration. Its caller supplies an isolated home, as run_exec() does.
     """
     if access not in ACCESS:
         raise CodexOpsError("argument", f"access must be one of {ACCESS}, got {access!r}")
@@ -458,10 +462,13 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
         cmd += ["resume", str(resume)]
     if access == BYPASS:
         cmd.append(BYPASS_FLAG)
-    elif access in (READ_ONLY_NETWORK, WEB_NO_SHELL):
+    elif access in (READ_ONLY_NETWORK, WEB_NO_SHELL, WEB_ONLY):
         cmd += list(READ_ONLY_NETWORK_ARGS)
-        if access == WEB_NO_SHELL:
+        if access in (WEB_NO_SHELL, WEB_ONLY):
             cmd += list(NO_SHELL_ARGS)
+        if access == WEB_ONLY:
+            cmd += list(NO_IMAGE_ARGS)
+            load_user_config = False
     elif access == ISOLATED:
         cmd += ["-p", profile]
     elif resume:
@@ -576,6 +583,7 @@ def run_exec(prompt, *, access, cwd, schema=None, resume=None, timeout=TIMEOUT,
     text. The prompt is sent as UTF-8 bytes on stdin, which is then closed.
     runner(argv, cwd=, env=, timeout=, input=) -> (code, stdout, stderr) is for
     tests; input is the encoded prompt and stdout/stderr are strings.
+    WEB_ONLY uses disposable homes holding only the caller's login at startup.
 
     A Run means the turn completed and wrote its answer. It does not mean the
     task succeeded: a command the sandbox refused still ends in exit 0, so the
@@ -588,19 +596,27 @@ def run_exec(prompt, *, access, cwd, schema=None, resume=None, timeout=TIMEOUT,
         raise CodexOpsError("argument", "run_exec does not take access=ISOLATED; use exec_argv with a profile")
     runner = runner or _subprocess_runner
     with tempfile.TemporaryDirectory(prefix="codex-ops-") as tmp:
+        root = Path(tmp)
         schema_path = None
         if schema is not None:
-            schema_path = Path(tmp) / "schema.json"
+            schema_path = root / "schema.json"
             schema_path.write_text(json.dumps(strict_schema(schema)), encoding="utf-8")
-        answer = Path(tmp) / "answer.out"
+        answer = root / "answer.out"
+        run_env = auth_env(env or os.environ)
+        if access == WEB_ONLY:
+            owner_auth = Path(run_env["CODEX_HOME"]) / "auth.json"
+            run_env = _prompt_environment(root, owner_auth, run_env)
         argv = exec_argv(prompt, access=access, cwd=cwd, schema_path=schema_path,
                          last_message_path=answer, resume=resume, bin=bin, prompt_stdin=True,
                          load_user_config=load_user_config, review=review)
         try:
-            code, out, err = runner(argv, cwd=str(Path(cwd).resolve()), env=auth_env(env or os.environ),
+            code, out, err = runner(argv, cwd=str(Path(cwd).resolve()), env=run_env,
                                     timeout=timeout, input=str(prompt).encode("utf-8"))
         except subprocess.TimeoutExpired as exc:
             raise CodexOpsError("timeout", f"no exit after {timeout}s") from exc
+        finally:
+            if access == WEB_ONLY:
+                _keep_refreshed_login(Path(run_env["CODEX_HOME"]) / "auth.json", owner_auth)
         return _judged(code, out, err, answer, schema is not None, bin)
 
 
@@ -623,8 +639,16 @@ def _judged(code, out, err, answer, structured, bin):
 # by default (features.view_image). apply_patch stays, confined by the
 # profile to the call's empty working directory, and so do the MCP-resource
 # tools, with no MCP server configured behind them (manual §12).
-PROMPT_ONLY_ARGS = (*NO_SHELL_ARGS, "-c", 'web_search="disabled"', "--disable", "view_image")
+PROMPT_ONLY_ARGS = (*NO_SHELL_ARGS, "-c", 'web_search="disabled"', *NO_IMAGE_ARGS)
 PROMPT_ONLY_PROFILE = "codex_ops_prompt_only"
+
+
+def _prompt_environment(root, owner_auth, env):
+    home, codex = root / "home", root / "codex-home"
+    home.mkdir()
+    codex.mkdir()
+    (codex / "auth.json").symlink_to(owner_auth)
+    return dict(env, HOME=str(home), CODEX_HOME=str(codex))
 
 
 def prompt_only(prompt, schema=None, *, timeout=TIMEOUT, bin="codex", runner=None):
@@ -650,10 +674,9 @@ def prompt_only(prompt, schema=None, *, timeout=TIMEOUT, bin="codex", runner=Non
     owner_auth = codex_home() / "auth.json"
     root = Path(tempfile.mkdtemp(prefix="codex-ops-prompt-"))
     try:
-        home, chome, work = root / "home", root / "codex-home", root / "work"
-        for d in (home, chome, work):
-            d.mkdir()
-        (chome / "auth.json").symlink_to(owner_auth)
+        env = _prompt_environment(root, owner_auth, os.environ)
+        chome, work = Path(env["CODEX_HOME"]), root / "work"
+        work.mkdir()
         isolated_profile(PROMPT_ONLY_PROFILE, home=chome, writable=[work.resolve()], bin=bin)
         schema_path = None
         if schema is not None:
@@ -664,7 +687,6 @@ def prompt_only(prompt, schema=None, *, timeout=TIMEOUT, bin="codex", runner=Non
                          last_message_path=answer, bin=bin, home=chome,
                          profile=PROMPT_ONLY_PROFILE, prompt_stdin=True)
         argv[-1:-1] = list(PROMPT_ONLY_ARGS)
-        env = dict(os.environ, HOME=str(home), CODEX_HOME=str(chome))
         try:
             code, out, err = runner(argv, cwd=str(work.resolve()), env=env, timeout=timeout,
                                     input=str(prompt).encode("utf-8"))

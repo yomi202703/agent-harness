@@ -24,3 +24,4 @@
 - Decision `d-ah-20261120-151115` retires the repository-wide exceptional-case rule. Relation `r-ah-20261120-151120` records the whole supersession.
 - The updated Codex workflow guard failed against the previous review path and passed after the change. A disposable Claude probe verified fresh sessions, web-only tools and the structured finding kinds.
 - The row acceptance command passed all 29 checks with a short temporary directory. Failure record `f-ah-20261120-151345` captures the first run's socket path limit.
+- Codex investigation reviews use disposable homes and an empty working directory outside the checkout. The review keeps live web search and disables local image reads. The fixing review reproduced global `AGENTS.md` loading on the previous path and verified its removal with Codex's prompt inspection. Failure record `f-ah-20261120-151837` and the updated Codex workflow guard record the result.

@@ -26,8 +26,8 @@ Claude runs Opus at high effort with settings, MCP servers, instruction
 discovery and slash commands off. Both reviews use WebSearch and WebFetch.
 Implementation verification also uses Read and Glob. The session's transcript
 under ~/.claude/projects is removed when the check ends. Codex uses the
-shared read-only client with live web search and disables the shell for
-investigation review.
+shared read-only client with live web search. Investigation review also
+isolates the Codex home and disables the shell and local image reads.
 
 A call that does not complete raises Failed. An answer that does not match
 its review's answer form raises Unreadable. The CLI prints the findings as JSON.
@@ -136,7 +136,7 @@ def argv(claude, session, schema, tools):
             "--disable-slash-commands", *session]
 
 
-def findings_of(answer, kinds=KINDS):
+def findings_of(answer, kinds):
     """The answer's findings, or Unreadable when it is not the answer form."""
     def file(source):
         return (isinstance(source, dict) and set(source) == {"path", "line", "text"}
@@ -223,7 +223,7 @@ def codex_check(tree, prompt, earlier, timeout, record_dir, *, investigation):
         import codex_client as cx
     finally:
         sys.path.pop(0)
-    access, schema, kinds = ((cx.WEB_NO_SHELL, INVESTIGATION_SCHEMA, INVESTIGATION_KINDS) if investigation
+    access, schema, kinds = ((cx.WEB_ONLY, INVESTIGATION_SCHEMA, INVESTIGATION_KINDS) if investigation
                              else (cx.READ_ONLY_NETWORK, ANSWER_SCHEMA, KINDS))
     thread = None
     turns = [("first", prompt)]
