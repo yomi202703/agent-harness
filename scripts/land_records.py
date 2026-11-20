@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Land a session branch that carries only records, without the owner's merge.
 
-The session opens and merges records PRs through the configured route
+An idea row is the session's record of a topic. The session opens and
+merges records PRs through the configured route
 (d-ah-20261115-025426). GitHub and Bitbucket merge on the remote, then local
 main follows it. Local Git records the PR in the repository and merges it
 into local main. The owner's `/adopt NAME` admits the Spec and row on the
@@ -63,7 +64,8 @@ def records_body(subjects: str, local: bool) -> str:
     check = ("Git trial-merged the records branch with local main." if local
              else "The pre-push hook ran the leak scan on what was pushed.")
     return (f"## What\n\nRecords only ({', '.join(RECORD_PREFIXES)}), landed by `scripts/land_records.py` "
-            "without the owner's merge. The script that writes or carries a record commits it. "
+            "without the owner's merge. An idea row is the session's record of a topic. "
+            "Admission follows the owner's `/adopt`. The script that writes or carries a record commits it. "
             "The owner's word authorizes each discard of failures.\n\n"
             f"{subjects}\n\n"
             f"## Check\n\n{check}\n\n"
