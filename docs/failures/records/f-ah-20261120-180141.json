@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-180141",
+  "premise": "During partial Codex investigation cleanup, a tab still open keeps its Supervisor work record until its closure or absence is confirmed.",
+  "source": "docs/specs/work-placement.md, Finished behaviour items 2–3.",
+  "broke": "The reproduction received refused_self from cleanup.py and removed unused history and released scratch, then Supervisor whoami on the open investigation session returned neither its role nor its row.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=agent; model=Codex; kind=test; observed=2026-11-20; git=7f106c242@investigate-bare-check-authority; run=120038-1 round 8: test_partial_cleanup_preserves_pending_tab_whoami"
+}

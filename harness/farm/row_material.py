@@ -357,8 +357,12 @@ class Removal:
 
     def stop_investigation(self, directory: Path) -> Path | None:
         ledger = directory / "herdr" / "ledger.json"
-        self.read_worker_ids(ledger)
-        tabs_closed = self.discard_tabs(ledger, keep_self=(directory / BARE_CODEX_SCRATCH).is_file())
+        has_codex_scratch = (directory / BARE_CODEX_SCRATCH).is_file()
+        tabs_closed = self.discard_tabs(ledger, keep_self=has_codex_scratch)
+        # Removing unused files during partial cleanup must keep the live
+        # worker's Supervisor identity until a later tab closure succeeds.
+        if tabs_closed or not has_codex_scratch:
+            self.read_worker_ids(ledger)
         name = directory.name
         targets = set()
         for pid, (_, args) in self.table.items():
