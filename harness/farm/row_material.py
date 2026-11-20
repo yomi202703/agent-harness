@@ -309,7 +309,7 @@ class Removal:
 
     # stops
 
-    def discard_tabs(self, ledger: Path, *, keep_self: bool = False) -> bool:
+    def discard_tabs(self, ledger: Path, *, confirm_closure: bool = False) -> bool:
         if not ledger.is_file():
             return True
         done = subprocess.run([sys.executable, str(HERDR_OPS / "cleanup.py"), "--created-file",
@@ -319,10 +319,13 @@ class Removal:
             self.keep(ledger, "herdr worker tabs not closed: "
                       + ((done.stdout or done.stderr).strip().splitlines() or [""])[-1][:300])
             return False
-        if keep_self:
+        if confirm_closure:
             result = json.loads(done.stdout)["result"]
             if result.get("refused_self"):
                 self.keep(ledger, "herdr cleanup cannot close its own tab")
+                return False
+            if result.get("predates_reboot"):
+                self.keep(ledger, "herdr cleanup left the pre-reboot tab open")
                 return False
         return True
 
@@ -358,7 +361,7 @@ class Removal:
     def stop_investigation(self, directory: Path) -> Path | None:
         ledger = directory / "herdr" / "ledger.json"
         has_codex_scratch = (directory / BARE_CODEX_SCRATCH).is_file()
-        tabs_closed = self.discard_tabs(ledger, keep_self=has_codex_scratch)
+        tabs_closed = self.discard_tabs(ledger, confirm_closure=has_codex_scratch)
         # Removing unused files during partial cleanup must keep the live
         # worker's Supervisor identity until a later tab closure succeeds.
         if tabs_closed or not has_codex_scratch:

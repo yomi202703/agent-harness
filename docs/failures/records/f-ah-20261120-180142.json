@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-180142",
+  "premise": "An unadopted investigation with Codex scratch keeps its ledger and worktree while its tab is still open.",
+  "source": "docs/specs/work-placement.md, Finished behaviour item 3, and the cycle 6 review judgment.",
+  "broke": "The reproduction received an exit-zero predates_reboot result with the investigation tab still listed, and then found that the ledger was gone.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=agent; model=Codex; kind=test; observed=2026-11-20; git=7f106c242@investigate-bare-check-authority; run=120038-1 round 8: test_cleanup_retries_tab_left_open_after_reboot"
+}
