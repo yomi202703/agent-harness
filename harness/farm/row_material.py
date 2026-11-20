@@ -561,7 +561,9 @@ class Removal:
             if orphaned_codex and paths:
                 # Reviews register one scratch directory at a time. Only
                 # the last registration can belong to the surviving group.
-                paths.pop()
+                review_scratch = Path(paths.pop())
+                if review_scratch.exists():
+                    self.keep(review_scratch, "detached Codex bare check is still running")
             for path in paths:
                 self.remove_path(Path(path))
         scratch_kept = orphaned_codex or len(self.kept) > kept_before
