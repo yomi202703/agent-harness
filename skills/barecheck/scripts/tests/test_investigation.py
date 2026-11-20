@@ -244,9 +244,22 @@ def test_row_cleanup_retries_tab_closure_for_investigation_with_codex_scratch(
     assert not (repo / row_material.LEFTOVER / f"{row}.json").exists()
 
 
-def test_row_cleanup_retries_investigation_tab_refused_as_self(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("release_scratch_first", [True, False])
+def test_row_cleanup_retries_investigation_tab_refused_as_self(
+    tmp_path, monkeypatch, capsys, release_scratch_first
+):
     repo = tmp_path / "repo"
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
+
+    def git(*args):
+        return subprocess.run(["git", "-C", str(repo), *args], check=True)
+
+    git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+        "commit", "-qm", "Initial", "--allow-empty")
+    branch = "investigate/example"
+    worktree = tmp_path / "worktree"
+    git("worktree", "add", "-qb", branch, str(worktree))
+    branch_ref = f"refs/heads/{branch}"
     row = "test-row"
     investigation = repo / "_dev/explore/example"
     ledger = investigation / "herdr/ledger.json"
@@ -254,20 +267,22 @@ def test_row_cleanup_retries_investigation_tab_refused_as_self(tmp_path, monkeyp
     tab = "investigate-tab"
     ledger.write_text(json.dumps({"created": [{"tab_id": tab}]}))
     status = investigation / "status.json"
-    status.write_text(json.dumps({"idea_row": row}))
+    status.write_text(json.dumps({"idea_row": row, "worktree": str(worktree), "branch": branch}))
     unused = investigation / "bare-history.json"
     unused.write_text("Unused")
     scratch = tmp_path / "codex-scratch"
     scratch.mkdir()
     index = investigation / row_material.BARE_CODEX_SCRATCH
     index.write_text(f"{scratch}\n")
-    held_paths = [(12345, str(scratch.resolve()))]
+    tab_pid, review_pid = 12345, 23456
+    held_paths = [(tab_pid, str(worktree.resolve())), (review_pid, str(scratch.resolve()))]
     live = {tab: {}}
     responses = []
     run = subprocess.run
 
     def close_tab(tab_id):
         del live[tab_id]
+        held_paths.remove((tab_pid, str(worktree.resolve())))
         return {"exit": 0, "json": {"result": {"type": "ok"}}}
 
     def simulate_cleanup(argv, *args, **kwargs):
@@ -290,26 +305,44 @@ def test_row_cleanup_retries_investigation_tab_refused_as_self(tmp_path, monkeyp
     monkeypatch.setattr(worker_cleanup, "sweep_runs", lambda path: None)
     monkeypatch.setattr(row_material.subprocess, "run", simulate_cleanup)
     monkeypatch.setattr(row_material, "open_files", lambda: held_paths)
-    monkeypatch.setattr(row_material, "process_table", lambda: {})
+    monkeypatch.setattr(row_material, "process_table", lambda: {
+        os.getpid(): (tab_pid, "cleanup"), tab_pid: (1, "investigate agent"),
+    })
     monkeypatch.setattr(row_material, "row_status", lambda main, row_id: "done")
 
     first = row_material.Removal(repo, row).run()
     assert responses[-1]["refused_self"] == [tab]
     assert ledger.is_file(), "cleanup lost the ledger of its still-live investigation tab"
-    assert {str(ledger), str(scratch)} <= {item["path"] for item in first.kept}
+    assert worktree.is_dir(), "cleanup removed its still-live investigation tab's worktree"
+    git("show-ref", "--verify", "--quiet", branch_ref)
+    assert {str(ledger), str(scratch), str(worktree), f"branch {branch}"} <= {
+        item["path"] for item in first.kept
+    }
     assert all(path.exists() for path in (status, index, scratch))
     assert not unused.exists()
 
-    held_paths.clear()
-    retried, = row_material.retry(repo)
-    assert responses[-1]["refused_self"] == [tab]
-    assert ledger.is_file()
-    assert {str(ledger)} == {item["path"] for item in retried.kept}
-    assert not scratch.exists()
+    if release_scratch_first:
+        held_paths.remove((review_pid, str(scratch.resolve())))
+        retried, = row_material.retry(repo)
+        assert responses[-1]["refused_self"] == [tab]
+        assert all(path.exists() for path in (ledger, status, index, worktree))
+        git("show-ref", "--verify", "--quiet", branch_ref)
+        assert {str(ledger), str(worktree), f"branch {branch}"} <= {
+            item["path"] for item in retried.kept
+        }
+        assert not scratch.exists()
 
     monkeypatch.setenv("HERDR_TAB_ID", "controller-tab")
     retried, = row_material.retry(repo)
     assert responses[-1]["closed"] == [tab]
+    assert not worktree.exists()
+    assert run(["git", "-C", str(repo), "show-ref", "--verify", "--quiet", branch_ref]).returncode == 1
+    if not release_scratch_first:
+        assert str(scratch) in {item["path"] for item in retried.kept}
+        assert all(path.exists() for path in (status, index, scratch))
+        held_paths.clear()
+        retried, = row_material.retry(repo)
     assert not retried.kept
+    assert not scratch.exists()
     assert not investigation.exists()
     assert not (repo / row_material.LEFTOVER / f"{row}.json").exists()
