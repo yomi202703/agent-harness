@@ -278,19 +278,25 @@ class Removal:
                 return pid
         return None
 
-    def remove_path(self, path: Path, label: str = "", *, partial: bool = False):
+    def remove_path(self, path: Path, label: str = "", *, retain: set[Path] | None = None):
+        if retain is not None and path in retain:
+            return
         if not path.exists() and not path.is_symlink():
             return
         tree = path.is_dir() and not path.is_symlink()
-        if tree or partial:
+        pid = None
+        if tree or retain is not None:
             pid = self.held(path)
             if pid is not None:
                 self.keep(path, "open by a running process" + (f" (pid {pid})" if pid else
                                                                " (cannot list open files)"))
-                if partial and tree and pid:
-                    for child in path.iterdir():
-                        self.remove_path(child, partial=True)
+        if retain is not None and tree and pid != 0:
+            if pid or any(path in retained.parents for retained in retain):
+                for child in path.iterdir():
+                    self.remove_path(child, retain=retain)
                 return
+        if pid is not None:
+            return
         try:
             if tree:
                 shutil.rmtree(path)
@@ -303,15 +309,16 @@ class Removal:
 
     # stops
 
-    def discard_tabs(self, ledger: Path):
+    def discard_tabs(self, ledger: Path) -> bool:
         if not ledger.is_file():
-            return
+            return True
         done = subprocess.run([sys.executable, str(HERDR_OPS / "cleanup.py"), "--created-file",
                                str(ledger), "--discard-unfinished"], capture_output=True, text=True,
                               stdin=subprocess.DEVNULL)
         if done.returncode:
             self.keep(ledger, "herdr worker tabs not closed: "
                       + ((done.stdout or done.stderr).strip().splitlines() or [""])[-1][:300])
+        return done.returncode == 0
 
     def read_worker_ids(self, ledger: Path):
         try:
@@ -342,10 +349,10 @@ class Removal:
             for pid in stop(targets):
                 self.keep(f"pid {pid}", f"working for lane {lane} and did not stop")
 
-    def stop_investigation(self, directory: Path):
+    def stop_investigation(self, directory: Path) -> Path | None:
         ledger = directory / "herdr" / "ledger.json"
         self.read_worker_ids(ledger)
-        self.discard_tabs(ledger)
+        tabs_closed = self.discard_tabs(ledger)
         name = directory.name
         targets = set()
         for pid, (_, args) in self.table.items():
@@ -357,6 +364,7 @@ class Removal:
         if targets:
             for pid in stop(targets):
                 self.keep(f"pid {pid}", f"bare check of {name} did not stop")
+        return None if tabs_closed else ledger
 
     # lanes
 
@@ -480,10 +488,11 @@ class Removal:
 
     # investigations
 
-    def investigation_material(self, directory: Path, lanes=()):
+    def investigation_material(self, directory: Path, lanes=(), *, pending_ledger: Path | None = None):
         scratch = directory / BARE_CODEX_SCRATCH
         kept_before = len(self.kept)
-        if scratch.is_file():
+        has_scratch_index = scratch.is_file()
+        if has_scratch_index:
             for line in dict.fromkeys(scratch.read_text(encoding="utf-8").splitlines()):
                 if line:
                     self.remove_path(Path(line))
@@ -506,14 +515,16 @@ class Removal:
             spec = status.get("spec")
         except (OSError, ValueError, AttributeError):
             status, spec = {}, None
-        if scratch_kept:
-            # Retry discovers the row through status.json and follows the scratch index.
+        # Keep the scratch index while tab closure is pending so a retry can
+        # follow the same cleanup path even after the scratch itself is gone.
+        partial_cleanup = scratch_kept or (has_scratch_index and pending_ledger is not None)
+        if partial_cleanup:
             retained = {status_path, scratch}
             if clones_kept:
                 retained.add(clones)
-            for child in directory.iterdir():
-                if child not in retained:
-                    self.remove_path(child, partial=True)
+            if pending_ledger is not None:
+                retained.add(pending_ledger)
+            self.remove_path(directory, retain=retained)
         # An investigation never adopted keeps its own branch and worktree
         # (docs/specs/branch-lanes.md item 7); an adopted one's became its
         # lane's, which the lane's open record names, removed with the lane's
@@ -528,7 +539,7 @@ class Removal:
             path = self.main / spec
             if path.is_file() and _git(self.main, "ls-files", "--error-unmatch", "--", spec).returncode:
                 self.remove_path(path)
-        if not scratch_kept:
+        if not partial_cleanup:
             self.remove_path(directory)
 
     def investigation_worktree(self, worktree: Path, branch) -> bool:
@@ -563,8 +574,7 @@ class Removal:
         investigations = self.investigations()
         for entry in lanes:
             self.stop_lane(entry["lane"])
-        for directory in investigations:
-            self.stop_investigation(directory)
+        pending_ledgers = {directory: self.stop_investigation(directory) for directory in investigations}
         closed = set()
         for entry in lanes:
             if entry.get("closed_at") or self.close_open(entry):
@@ -572,8 +582,8 @@ class Removal:
         for entry in lanes:
             if entry["lane"] in closed:
                 self.lane_material(entry)
-        for directory in investigations:
-            self.investigation_material(directory, lanes)
+        for directory, pending_ledger in pending_ledgers.items():
+            self.investigation_material(directory, lanes, pending_ledger=pending_ledger)
         if self.removed and self.supervisor_ids:
             self.drop_supervisor_work()
         self.settle()
