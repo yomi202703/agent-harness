@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-134000",
+  "premise": "A review escalation from the Codex-only lane wakes the Codex main session that admitted the row, allowing the session to continue the lane while the owner is idle.",
+  "source": "The review handoff in docs/specs/lane-review.md and the main-session wake behaviour in docs/specs/escalation.md item 8, as relied on for the first Codex-only lane in this session.",
+  "broke": "Lane 182632-1 entered lane-review waiting at 13:16 JST and was still waiting when the owner asked for its status. The escalation appeared in this Codex main session during the owner-initiated exchange. The live supervisor.py audit classified this session's wake route as unsupported.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=codex main session; model=gpt-6.2-sol; kind=live-delivery; observed=2026-11-20; git=da47eecf3; run=lane 182632-1, round 3 review delivery"
+}
