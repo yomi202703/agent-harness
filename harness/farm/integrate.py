@@ -712,11 +712,13 @@ class LocalGit:
             self.save_pr(pr)
             return pr
 
-    def merge_pr(self, number, head):
+    def merge_pr(self, number, head, *, candidate=None):
         with self.lock():
             pr = self.read_pr(number)
             if pr['source_commit'] != head or pr['state'] == 'closed':
                 raise ValueError(f'local PR #{number} is not open at {head}')
+            if candidate is not None and pr['merge_commit'] != candidate:
+                raise ValueError(f'local PR #{number} changed after its checks')
             if pr['state'] == 'merged':
                 git(self.repo, 'update-ref', '-d', self.candidate_ref(number))
                 return
@@ -1045,6 +1047,43 @@ def _row_tree(repo, row_id):
     return _todo_v3().row_tree(Path(repo), row_id)
 
 
+def require_local_lane(repo, lane, host, pr):
+    """Check the row in main and in its branch lane before merging its PR."""
+    registry = _load('registry')
+    entry = registry.find(registry.registry_path(repo), lane)
+    material = _load('row_material')
+    row = entry.row_id
+    main_status = material.row_status(repo, row)
+    lane_status = material.row_status(_row_tree(repo, row), row)
+    if entry.closed_at or main_status in material.TERMINAL or lane_status in material.TERMINAL:
+        if host.close_pr(pr['number']):
+            print(f"integrate: PR #{pr['number']} for {lane} closed without merging")
+        raise ValueError(f'lane {lane} is closed or its row {row} has ended')
+    if lane_status != 'open':
+        raise ValueError(f'row {row} is not open for lane {lane}')
+
+
+def merge_local_lane(repo, config, lane, host, pr, journal):
+    repo = _records().main_checkout(repo)
+    todo = _todo_v3()
+    number = pr['number']
+    if pr['base_commit'] != fetch_main(repo, config):
+        with todo.queue_lock(repo):
+            require_local_lane(repo, lane, host, pr)
+        record = json.loads(Path(journal['record']).read_text())
+        journal = publish_ready(repo, lane, record)
+        if journal is None:
+            return False
+        pr = host.read_pr(number)
+    pr_identity(pr, config, lane, journal['pr_head'], number)
+    if pr.get('judged') != journal['judged']:
+        raise ValueError('local PR judged head differs from the ready lane')
+    with todo.queue_lock(repo):
+        require_local_lane(repo, lane, host, pr)
+        host.merge_pr(number, journal['pr_head'], candidate=pr['merge_commit'])
+    return True
+
+
 def finish_merged(repo, lane, args):
     """Merge a ready local or hosted yolo PR and finish merged lanes."""
     try:
@@ -1056,14 +1095,11 @@ def finish_merged(repo, lane, args):
         pr = host.read_pr(number)
         # The PR head must be the record commit the farm prepared.
         pr_identity(pr, config, lane, pushed, number)
-        if (config['service'] == 'local' and pr['state'] == 'open'
-                and pr['base_commit'] != fetch_main(repo, config)):
-            record = json.loads(Path(journal['record']).read_text())
-            refreshed = publish_ready(repo, lane, record)
-            if refreshed is None:
+        if pr['state'] == 'open' and config['service'] == 'local':
+            if not merge_local_lane(repo, config, lane, host, pr, journal):
                 return EXIT_CANDIDATE
-            pushed = refreshed['pr_head']
-        if pr['state'] != 'merged' and (config['service'] == 'local' or yolo_row(repo, lane)):
+            pr = host.read_pr(number)
+        elif pr['state'] != 'merged' and yolo_row(repo, lane):
             host.merge_pr(number, pushed)
             pr = host.read_pr(number)
         if pr['state'] != 'merged':
