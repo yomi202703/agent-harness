@@ -241,6 +241,30 @@ def test_only_queue_answer_or_withdrawal_resolves_and_bad_reads_keep_last_state(
     assert not [d for d in engine.s['deliveries'].values() if d['notice'] == n]
 
 
+def test_unavailable_queue_keeps_notices_and_other_queues_readable(engine, tmp_path):
+    key = session(engine)
+    pending = notice(engine, tmp_path, key)
+    repo = tmp_path / 'queue'
+    moved = tmp_path / 'moved'
+    repo.rename(moved)
+
+    engine.read_queue(repo)
+
+    fault = json.dumps([str(repo), 'queue'])
+    assert engine.s['faults'][fault]['active']
+    assert pending in engine.s['notices']
+    other = tmp_path / 'other'
+    other.mkdir()
+    other_queue = queue(other, [dict(id='other', type='LANDING', status='pending')])
+    engine.read_queue(other_queue)
+    assert str(other_queue) + '#other' in engine.s['notices']
+
+    moved.rename(repo)
+    engine.read_queue(repo)
+    assert not engine.s['faults'].get(fault, {}).get('active')
+    assert pending in engine.s['notices']
+
+
 @pytest.mark.parametrize('runtime,pid', [('claude', 10), ('codex', 20)])
 def test_show_alone_confirms_live_matching_peer_after_dispatch(engine, tmp_path, runtime, pid):
     key = session(engine, runtime, 'one', pid)
