@@ -617,7 +617,11 @@ def notify(directory, root, name, status, findings):
     if record["state"] == "failed":
         body = "the bare check failed: " + json.dumps(record["failed"], ensure_ascii=False)
     else:
-        body = f"{len(findings)} findings:\n" + json.dumps(findings, ensure_ascii=False, indent=1)
+        body = f"{len(findings)} findings."
+        if findings:
+            body += (f" Line numbers for {status['spec']} refer to the rendered Spec reviewed by the check."
+                     " Use the quoted passages to locate the corresponding text in your draft.\n"
+                     + json.dumps(findings, ensure_ascii=False, indent=1))
     if hashlib.sha256(review_spec(worktree_of(status), name)).hexdigest() != record.get("spec_sha256"):
         # The Spec (in the investigation's worktree, item 2 of
         # docs/specs/branch-lanes.md) was edited while the check ran; say so rather than let a
