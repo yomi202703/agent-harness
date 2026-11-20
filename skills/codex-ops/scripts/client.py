@@ -435,8 +435,8 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
     READ_ONLY_NETWORK selects the client's named read-only filesystem policy
     with outbound network and live native search; no legacy sandbox flag may
     override that policy. WEB_NO_SHELL adds NO_SHELL_ARGS to remove the shell
-    command tool. WEB_ONLY also disables the local image tool and user
-    configuration. Its caller supplies an isolated home, as run_exec() does.
+    command tool. WEB_ONLY also disables the local image tool. Its caller
+    supplies an isolated home, as run_exec() does.
     """
     if access not in ACCESS:
         raise CodexOpsError("argument", f"access must be one of {ACCESS}, got {access!r}")
@@ -468,7 +468,6 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
             cmd += list(NO_SHELL_ARGS)
         if access == WEB_ONLY:
             cmd += list(NO_IMAGE_ARGS)
-            load_user_config = False
     elif access == ISOLATED:
         cmd += ["-p", profile]
     elif resume:
@@ -483,11 +482,13 @@ def exec_argv(prompt, *, access, cwd, schema_path=None, last_message_path=None,
     if last_message_path:
         cmd += ["-o", str(last_message_path)]
     cmd += _pins(REVIEW_EFFORT if review else EFFORT) + list(DEPTH0_ARGS)
-    if load_user_config:
+    if load_user_config and access != WEB_ONLY:
         cmd += tool_args(home)
     else:
-        cmd += [*TOOL_ARGS, "--ignore-user-config", "--ignore-rules", "--disable", "hooks",
+        cmd += [*TOOL_ARGS, "--ignore-rules", "--disable", "hooks",
                 "-c", "project_doc_max_bytes=0"]
+        if access != WEB_ONLY:
+            cmd += ["--ignore-user-config"]
     if not resume:
         cmd += ["-C", str(cwd)]
     cmd.append("-" if prompt_stdin else str(prompt))

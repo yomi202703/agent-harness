@@ -122,7 +122,7 @@ def test_codex_workflow_keeps_all_roles_on_codex(tmp_path, monkeypatch):
         assert (review_home / "auth.json").resolve() == owner_home / "auth.json"
         assert not list(Path(cwd).iterdir())
         assert input.decode().endswith(spec.read_text())
-        assert {"--ignore-user-config", 'web_search="live"'} <= set(argv)
+        assert {"--ignore-rules", 'web_search="live"'} <= set(argv)
         assert {("--disable", "shell_tool"), ("--disable", "view_image")} <= set(zip(argv, argv[1:]))
         assert "resume" not in argv
         turns.append(review_home)
