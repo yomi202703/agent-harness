@@ -4,8 +4,8 @@
 `start` runs in the main session after the owner's `/investigate NAME`, whose
 arguments as typed the session passes with `--args`: it creates the branch `investigate/NAME` from the configured remote's main,
 fetched now, in the worktree `investigate-NAME` beside the main checkout,
-prepares `docs/specs/NAME.md` there, writes `_dev/explore/NAME/status.json`
-and `brief.md` in the main checkout, and starts the investigate agent the
+seeds a new `docs/specs/NAME.md` from the Spec template there, writes
+`_dev/explore/NAME/status.json` and `brief.md` in the main checkout, and starts the investigate agent the
 harness/workers way (`spawn.py` with that worktree as its working directory, then
 the first `deliver.py`) (docs/specs/branch-lanes.md item 1). The owner then
 talks to that agent in its tab; the agent edits the Spec in its worktree. The
@@ -63,6 +63,7 @@ import records  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 HERDR_OPS = ROOT / "harness/workers/scripts"
+SPEC_TEMPLATE = Path(__file__).with_name("investigation-spec.md")
 PROHIBITIONS = """Write and refine the Spec only by editing the prepared file {spec}.
 Put in the Spec only what the owner's words, a source you read or existing behaviour leads to.
 Write into it no behaviour that these do not lead to: no unrequested exception
@@ -79,6 +80,8 @@ steps; their order is the implementing agent's plan unless the order is itself
 a contract of the finished work.
 The Spec has no Phase, Forbidden changes, Verification, Authority or ownership
 section.
+The template supplies `## Constraints`. Edit the sections for this work and
+leave the fixed Constraints text to the template.
 When the work must be done by an existing row's lane as its next step, the Spec
 has `## Next step of` naming that row.
 When the owner says the work replaces an existing row, the Spec has
@@ -91,33 +94,29 @@ work has no `## Follow-ups`. Its items are not the work of the lane that
 implements the Spec: neither that lane's worker nor any check of it judges
 the lane by them. Adoption makes each item an `after` row.
 `## Non-goals` holds exclusions only: what the work does not do.
-When an owner decision changes, the Spec states the current decision only.
+When a decision changes, Scope states the new behaviour.
 A Spec that replaces existing code, text or behaviour states in its Scope that
 the old version is removed, naming it, and names every `.md` file outside
 `docs/decisions/`, `docs/specs/` and `_dev/` that describes the old version,
 to be rewritten or removed in the same work. A Spec under `docs/specs/` is
 never named for rewriting: admitted Specs stay as they were adopted.
-`## Scope` holds only work that the lane's worker can finish in the lane's
-worktree without anyone acting while the lane runs. Work that needs a person's
-act or choice, or that reaches outside the lane's worktree (another repository,
-a push, a pull request, another worktree or the machine's shared setup; running
-or measuring on a real outside service, deploying, and an outside service's
-permissions; anything that arrives from outside; something that has to happen
-first on main or in another lane), is a Scope item only when everything it
-needs from a person or from outside is in place before the lane starts. A
-person's act or choice, such as the owner choosing between ways, allowing a
-push or a change in another repository, or providing a permission or an input,
-is done during the investigation, and the Spec states it as done. Another row's
-work that has to land first is done on main before the investigation ends, and
-the Spec states it as done there.
-What the work needs that can only be done after the work lands, such as the
-owner running the built thing on a real outside service, is a `## Follow-ups`
-item, never a Scope item, and no Scope item states its result as part of the
-finished work. An `after` row made from that item is never handed to a lane: it
-becomes an `idea` row once this Spec's row is done, and reaches a lane only
-through an investigation of its own, under these same rules. Anything else out
-of the worker's reach that the Spec speaks of is stated in `## Non-goals` as
-work the Spec does not do.
+Each `## Scope` item is deliverable by the worker in the lane's worktree
+without anyone acting while the lane runs, under the lane contract and the
+worker instructions in `scripts/todo_v3.py` and
+`harness/workers/scripts/_common.py`. Scope respects Constraints and excludes
+outcomes assigned to Non-goals or Follow-ups.
+`## Preconditions` is optional and identifies the completed outside work
+Scope relies on. It records completed human actions and other prerequisites
+outside the lane, such as a choice the owner has made, a permission or input
+already available, or another row's work that has already landed on main.
+A decision record the lane relies on belongs in Preconditions once it is
+available for the lane to use.
+Work that can only happen after landing, such as the owner running the built
+thing on a real outside service, belongs in `## Follow-ups`. Scope excludes
+its results. An `after` row made from that item becomes an `idea` row once
+this Spec's row is done and reaches a lane through its own investigation.
+Other work outside the worker's reach that the Spec mentions belongs in
+`## Non-goals`.
 A premise of the work that you can confirm during the investigation, by reading
 or running something without changing anything, is confirmed then, before the
 Spec rests on it, and is not left for the lane to find out: among them what an
@@ -227,11 +226,32 @@ def spec_path(root, name):
 
 
 def current_spec(root, name):
-    """The current Spec, or an empty prepared file when the working tree has none."""
+    """The draft as written in the investigation worktree."""
     path = spec_path(root, name)
     if path.is_symlink() or (path.exists() and not path.is_file()):
         raise Refused("the investigation Spec must be a regular file")
     return path.read_bytes() if path.exists() else b""
+
+
+def with_spec_constraints(text):
+    """Render the fixed section without changing the author's other sections."""
+    from todo_v3 import header_positions
+
+    template = SPEC_TEMPLATE.read_text(encoding="utf-8")
+    # The fixed Constraints section ends the template.
+    constraints = template[template.index("## Constraints\n"):]
+    headers = header_positions(text)
+    for index, (name, start, _) in enumerate(headers):
+        if name == "Constraints":
+            end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
+            return text[:start] + constraints + ("\n" + text[end:] if end < len(text) else "")
+    source = next((start for name, start, _ in headers if name == "Source text"), len(text))
+    prefix = text[:source].rstrip("\r\n")
+    return (prefix + "\n\n" if prefix else "") + constraints + ("\n" + text[source:] if source < len(text) else "")
+
+
+def review_spec(root, name):
+    return with_spec_constraints(current_spec(root, name).decode("utf-8")).encode("utf-8")
 
 
 def snapshot(root, commit, clone):
@@ -454,7 +474,7 @@ def start(args, root):
     path = spec_path(worktree, name)
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(b"")
+        path.write_bytes(SPEC_TEMPLATE.read_bytes())
     # deliver.py writes the start brief beside the report, in a private directory.
     directory.mkdir(parents=True, mode=0o700)
     (directory / "herdr").mkdir(mode=0o700)
@@ -548,7 +568,7 @@ def idle(args, root):
     directory = run_path(root, args.name)
     status = read_json(directory / "status.json")
     checked = status.get("bare") or {}
-    content = current_spec(worktree_of(status), args.name)
+    content = review_spec(worktree_of(status), args.name)
     if (checked.get("state") == "completed"
             and checked.get("spec_sha256") == hashlib.sha256(content).hexdigest()):
         # The bare check already read this Spec; another run would only redraw its findings.
@@ -599,7 +619,7 @@ def notify(directory, root, name, status, findings):
         body = "the bare check failed: " + json.dumps(record["failed"], ensure_ascii=False)
     else:
         body = f"{len(findings)} findings:\n" + json.dumps(findings, ensure_ascii=False, indent=1)
-    if hashlib.sha256(current_spec(worktree_of(status), name)).hexdigest() != record.get("spec_sha256"):
+    if hashlib.sha256(review_spec(worktree_of(status), name)).hexdigest() != record.get("spec_sha256"):
         # The Spec (in the investigation's worktree, item 2 of
         # docs/specs/branch-lanes.md) was edited while the check ran; say so rather than let a
         # file time stand for which version was read.
@@ -629,7 +649,7 @@ def bare(args, root):
     # The Spec against the investigation branch's tree at the time of the
     # check (docs/specs/branch-lanes.md item 2).
     tree = worktree_of(status)
-    content = current_spec(tree, args.name)
+    content = review_spec(tree, args.name)
     files = visible_files(root, tree)
     files[spec] = content
     commit = snapshot_commit(tree, args.name, files, directory)
@@ -712,6 +732,8 @@ def adopt(args, root):
     lane from that branch."""
     if os.environ.get("HERDR_ENV") != "1":
         raise Refused("adopt must run inside a herdr pane (HERDR_ENV=1), as the harness/workers scripts do")
+    from todo_v3 import require_reviewed_spec
+
     words = args.args.split()
     name = component(words[0] if words else "")
     # Asked before anything is done, so no admitted row is left that no pass
@@ -722,12 +744,9 @@ def adopt(args, root):
         raise Refused(f"no controller pass would start: {refusal}; /adopt {name} again once that is fixed")
     status = read_json(run_path(root, name) / "status.json")
     spec, worktree = status["spec"], worktree_of(status)
-    content = current_spec(worktree, name)
     # Only the Spec the bare check read is adopted; an edit after it waits for
     # the next bare check, which `idle` starts.
-    if hashlib.sha256(content).hexdigest() != (status.get("bare") or {}).get("spec_sha256"):
-        raise Refused(f"{spec} differs from the Spec the bare check read; run "
-                      f"`/barecheck {name}` and adopt after it completes")
+    require_reviewed_spec(review_spec(worktree, name), status.get("bare") or {}, spec, name)
     # The branch takes main's current rows and their states before the
     # admission is committed on it (docs/specs/branch-lanes.md item 3).
     tracking, _ = fetched_main(root)

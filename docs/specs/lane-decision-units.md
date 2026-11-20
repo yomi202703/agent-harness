@@ -52,3 +52,14 @@ available for the lane to use.
   who records relations and when, and how readers discover them, so that
   finding either decision gives the reader a way to reach the other while
   preserving the earlier record as written.
+
+## Execution notes
+
+New investigation drafts use `scripts/investigation-spec.md`. The bare
+check and new admission use the same template Constraints section. The
+review digest covers the rendered draft, so changes to Scope or Preconditions
+require a fresh bare check.
+
+A disposable Git rehearsal verified that a new draft uses the template, an
+existing draft can still be refined, and edited draft Constraints are
+replaced with the template text in both the review and admission commits.

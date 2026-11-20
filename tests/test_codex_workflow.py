@@ -107,7 +107,7 @@ def test_codex_workflow_keeps_all_roles_on_codex(tmp_path, monkeypatch):
     assert calls[1][0] == "deliver.py"
     relative_spec = Path("docs/specs/example.md")
     spec = Path(started["worktree"]) / relative_spec
-    spec.write_text("## Scope\n\nFirst version.\n")
+    spec.write_text(spec.read_text().replace("## Scope\n\n", "## Scope\n\nFirst version.\n\n"))
 
     turns = []
 
@@ -122,7 +122,7 @@ def test_codex_workflow_keeps_all_roles_on_codex(tmp_path, monkeypatch):
     monkeypatch.setattr(codex_client, "run_exec", check)
     monkeypatch.setattr(investigate, "notify", lambda *args: notifications.append(args[-1]))
     assert investigate.bare(SimpleNamespace(name="example"), repo)["bare"]["state"] == "completed"
-    spec.write_text("## Scope\n\nSecond version.\n")
+    spec.write_text(spec.read_text().replace("First version.", "Second version."))
     assert investigate.bare(SimpleNamespace(name="example"), repo)["bare"]["state"] == "completed"
     assert turns == [None, None, "bare-thread"]
     assert notifications == [[], []]
