@@ -80,6 +80,7 @@ steps; their order is the implementing agent's plan unless the order is itself
 a contract of the finished work.
 The Spec has no Phase, Forbidden changes, Verification, Authority or ownership
 section.
+Give a new draft a descriptive H1 title for ordinary adoption.
 The template supplies `## Constraints`. Edit the sections for this work and
 leave the fixed Constraints text to the template.
 When the work must be done by an existing row's lane as its next step, the Spec

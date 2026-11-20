@@ -1,5 +1,3 @@
-# Spec title
-
 ## Scope
 
 ## Constraints
