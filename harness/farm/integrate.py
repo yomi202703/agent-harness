@@ -1231,6 +1231,26 @@ def lane_input_files(home, lane):
     return found
 
 
+def run_common_check(tree, commit):
+    """Judge a checkout with the repository's common check."""
+    command = _todo_v3().check_command(tree)
+    checked = subprocess.run(command, shell=True, cwd=tree, capture_output=True, text=True)
+    if checked.returncode:
+        tail = "\n".join((checked.stdout + checked.stderr).strip().splitlines()[-20:])
+        raise ValueError(f"the check `{command}` fails at {commit[:12]}:\n{tail}")
+
+
+def check_session_candidate(repo, candidate):
+    """Run the common check on the exact local session PR merge candidate."""
+    with tempfile.TemporaryDirectory(prefix="session-pr-check-") as scratch:
+        tree = Path(scratch) / "tree"
+        git(repo, "worktree", "add", "--detach", "-q", str(tree), candidate)
+        try:
+            run_common_check(tree, candidate)
+        finally:
+            git(repo, "worktree", "remove", "--force", str(tree))
+
+
 def record_commit(repo, lane, entry, contract, head, main, outcome):
     """Build the lane's record commit, whose only parent is the judged head
     (local-main-pr-only item 4); returns its id.
@@ -1298,14 +1318,7 @@ def record_commit(repo, lane, entry, contract, head, main, outcome):
         for path, shown in kept_out.items():
             (tree / path).parent.mkdir(parents=True, exist_ok=True)
             (tree / path).write_bytes(shown)
-        # The tree's own check: its `.agent-harness-check`, else the common
-        # check (docs/specs/farm-any-repo.md item 5).
-        command = _todo_v3().check_command(tree)
-        checked = subprocess.run(command, shell=True, cwd=tree, capture_output=True, text=True)
-        if checked.returncode:
-            tail = "\n".join((checked.stdout + checked.stderr).strip().splitlines()[-20:])
-            raise ValueError(f"the check `{command}` fails at the record commit {commit[:12]}; "
-                             f"the PR is unchanged:\n{tail}")
+        run_common_check(tree, commit)
         return commit
     finally:
         subprocess.run(("git", "-C", str(repo), "worktree", "remove", "--force", str(tree)),
