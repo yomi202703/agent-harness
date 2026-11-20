@@ -309,25 +309,16 @@ class Removal:
 
     # stops
 
-    def discard_tabs(self, ledger: Path, *, confirm_closure: bool = False) -> bool:
+    def discard_tabs(self, ledger: Path) -> subprocess.CompletedProcess[str] | None:
         if not ledger.is_file():
-            return True
+            return None
         done = subprocess.run([sys.executable, str(HERDR_OPS / "cleanup.py"), "--created-file",
                                str(ledger), "--discard-unfinished"], capture_output=True, text=True,
                               stdin=subprocess.DEVNULL)
         if done.returncode:
             self.keep(ledger, "herdr worker tabs not closed: "
                       + ((done.stdout or done.stderr).strip().splitlines() or [""])[-1][:300])
-            return False
-        if confirm_closure:
-            result = json.loads(done.stdout)["result"]
-            if result.get("refused_self"):
-                self.keep(ledger, "herdr cleanup cannot close its own tab")
-                return False
-            if result.get("predates_reboot"):
-                self.keep(ledger, "herdr cleanup left the pre-reboot tab open")
-                return False
-        return True
+        return done
 
     def read_worker_ids(self, ledger: Path):
         try:
@@ -358,14 +349,9 @@ class Removal:
             for pid in stop(targets):
                 self.keep(f"pid {pid}", f"working for lane {lane} and did not stop")
 
-    def stop_investigation(self, directory: Path) -> Path | None:
+    def stop_investigation(self, directory: Path) -> subprocess.CompletedProcess[str] | None:
         ledger = directory / "herdr" / "ledger.json"
-        has_codex_scratch = (directory / BARE_CODEX_SCRATCH).is_file()
-        tabs_closed = self.discard_tabs(ledger, confirm_closure=has_codex_scratch)
-        # Removing unused files during partial cleanup must keep the live
-        # worker's Supervisor identity until a later tab closure succeeds.
-        if tabs_closed or not has_codex_scratch:
-            self.read_worker_ids(ledger)
+        tab_cleanup = self.discard_tabs(ledger)
         name = directory.name
         targets = set()
         for pid, (_, args) in self.table.items():
@@ -377,7 +363,7 @@ class Removal:
         if targets:
             for pid in stop(targets):
                 self.keep(f"pid {pid}", f"bare check of {name} did not stop")
-        return None if tabs_closed else ledger
+        return tab_cleanup
 
     # lanes
 
@@ -501,10 +487,27 @@ class Removal:
 
     # investigations
 
-    def investigation_material(self, directory: Path, lanes=(), *, pending_ledger: Path | None = None):
+    def investigation_material(self, directory: Path, lanes=(), *,
+                               tab_cleanup: subprocess.CompletedProcess[str] | None = None):
         scratch = directory / BARE_CODEX_SCRATCH
-        kept_before = len(self.kept)
         has_scratch_index = scratch.is_file()
+        ledger = directory / "herdr" / "ledger.json"
+        # The bare process can register its scratch while it is being stopped.
+        # Apply the tab result and decide what to retain using the same index check.
+        tab_pending = False
+        if tab_cleanup is not None and has_scratch_index:
+            tab_pending = bool(tab_cleanup.returncode)
+            if not tab_pending:
+                result = json.loads(tab_cleanup.stdout)["result"]
+                if result.get("refused_self"):
+                    self.keep(ledger, "herdr cleanup cannot close its own tab")
+                    tab_pending = True
+                elif result.get("predates_reboot"):
+                    self.keep(ledger, "herdr cleanup left the pre-reboot tab open")
+                    tab_pending = True
+        if tab_cleanup is not None and not tab_pending:
+            self.read_worker_ids(ledger)
+        kept_before = len(self.kept)
         if has_scratch_index:
             for line in dict.fromkeys(scratch.read_text(encoding="utf-8").splitlines()):
                 if line:
@@ -530,14 +533,13 @@ class Removal:
             status, spec = {}, None
         # Keep the scratch index while tab closure is pending so a retry can
         # follow the same cleanup path even after the scratch itself is gone.
-        tab_pending = has_scratch_index and pending_ledger is not None
         partial_cleanup = scratch_kept or tab_pending
         if partial_cleanup:
             retained = {status_path, scratch}
             if clones_kept:
                 retained.add(clones)
-            if pending_ledger is not None:
-                retained.add(pending_ledger)
+            if tab_pending:
+                retained.add(ledger)
             self.remove_path(directory, retain=retained)
         # An investigation never adopted keeps its own branch and worktree
         # (docs/specs/branch-lanes.md item 7); an adopted one's became its
@@ -594,7 +596,7 @@ class Removal:
         investigations = self.investigations()
         for entry in lanes:
             self.stop_lane(entry["lane"])
-        pending_ledgers = {directory: self.stop_investigation(directory) for directory in investigations}
+        tab_cleanups = {directory: self.stop_investigation(directory) for directory in investigations}
         closed = set()
         for entry in lanes:
             if entry.get("closed_at") or self.close_open(entry):
@@ -602,8 +604,8 @@ class Removal:
         for entry in lanes:
             if entry["lane"] in closed:
                 self.lane_material(entry)
-        for directory, pending_ledger in pending_ledgers.items():
-            self.investigation_material(directory, lanes, pending_ledger=pending_ledger)
+        for directory, tab_cleanup in tab_cleanups.items():
+            self.investigation_material(directory, lanes, tab_cleanup=tab_cleanup)
         if self.removed and self.supervisor_ids:
             self.drop_supervisor_work()
         self.settle()
