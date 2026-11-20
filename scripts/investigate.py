@@ -230,10 +230,11 @@ def current_spec(root, name):
     return path.read_bytes() if path.exists() else b""
 
 
-def with_spec_constraints(text):
-    """Render the fixed section without changing the author's other sections."""
-    from todo_v3 import header_positions
+def render_spec(text):
+    """Prepare the same Scope and fixed Constraints for review and admission."""
+    from todo_v3 import execution_header, header_positions
 
+    text = execution_header(text)
     template = SPEC_TEMPLATE.read_text(encoding="utf-8")
     # The fixed Constraints section ends the template.
     constraints = template[template.index("## Constraints\n"):]
@@ -248,7 +249,7 @@ def with_spec_constraints(text):
 
 
 def review_spec(root, name):
-    return with_spec_constraints(current_spec(root, name).decode("utf-8")).encode("utf-8")
+    return render_spec(current_spec(root, name).decode("utf-8")).encode("utf-8")
 
 
 def snapshot(root, commit, clone):

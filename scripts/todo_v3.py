@@ -1388,15 +1388,7 @@ def add_note(text: str, note: str) -> str:
 
 
 def reply_scope(text: str) -> str:
-    """Scope of a reply; a reply without one supplies its own words, with its
-    level-two headings demoted so they cannot collide with execution headings."""
-    parts = sections(text)
-    if parts.get("Scope"):
-        return parts["Scope"]
-    # Only a reply without Scope is headerless; an empty Scope, or
-    # exclusions beside no Scope, is no Scope.
-    if {"Scope", "Non-goals"} & parts.keys():
-        raise V3Error("reply has execution headings but no nonempty ## Scope")
+    """Demote a reply's headings so they cannot collide with execution headings."""
     # header_positions stops after a Source text heading; demoting it exposes
     # the headings that follow.
     while headers := header_positions(text):
@@ -1407,7 +1399,9 @@ def reply_scope(text: str) -> str:
 
 def execution_header(text: str) -> str:
     """Supply a Scope to a headerless reply while preserving the entire original reply."""
-    if sections(text).get("Scope", "").strip():
+    # Leave authored execution headings visible to review. Admission validates
+    # that these Specs have a nonempty Scope.
+    if any(name in {"Scope", "Non-goals"} for name, _, _ in header_positions(text)):
         return text
     return "## Scope\n\n" + reply_scope(text) + "\n\n## Source text\n\n" + text
 
@@ -1759,7 +1753,7 @@ def relativize_own_home(text: str, root: Path) -> str:
 
 def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
           after=(), investigation=None, idea_row=None, yolo=False):
-    """Register an owner-adopted spec; no review or Design prerequisite.
+    """Register an owner-adopted Spec or readmit its existing row.
 
     `basis` is what the admission decision rests on: `/adopt TEXT`, the
     arguments of the owner's `/adopt` as the session passed them.
@@ -1784,16 +1778,15 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
         bare = completed_investigation(root, investigation)
     original = file_text(root, path)
     # The default is prepared in memory; only the allocated id is published.
-    prepared = execution_header(original)
-    if not registered:
-        from investigate import with_spec_constraints
-        reviewed = with_spec_constraints(original)
+    if registered:
+        prepared = execution_header(original)
+    else:
+        from investigate import render_spec
+        prepared = render_spec(original)
         # Verify the draft read for admission, after the investigation branch
-        # took main. Publish its Constraints with the normal admission commit.
+        # took main. Commit the same rendered Scope and Constraints.
         if "spec_sha256" in bare:
-            require_reviewed_spec(reviewed.encode("utf-8"), bare, path, investigation)
-        # A headerless reply supplies Scope and Source text from the original.
-        prepared = reviewed if prepared == original else with_spec_constraints(prepared)
+            require_reviewed_spec(prepared.encode("utf-8"), bare, path, investigation)
     # A readmission whose Spec changed since its last admission is a corrected
     # hand-off: it closes the lane that holds the row (section 5.4).
     revised = False
