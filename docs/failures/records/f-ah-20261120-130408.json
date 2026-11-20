@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-130408",
+  "premise": "The bare-check result for a Codex investigation is queued where its running Codex thread can receive it.",
+  "source": "scripts/investigate.py notify and harness/workers/scripts/deliver.py",
+  "broke": "The bare check of test-repo-isolation completed for the current Spec, but deliver.py gave agent_prompt_stalled. The target thread had two queued items in the shared Codex queue database and none in the investigation's private queue database. Its rollout contained no copy of the delivered result.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=codex; model=UNKNOWN; kind=live-delivery; observed=2026-11-20; git=e93e01185; run=test-repo-isolation bare check result delivery"
+}
