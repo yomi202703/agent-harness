@@ -1,0 +1,24 @@
+{
+  "id": "t-ah-20261117-171521",
+  "spec": "docs/specs/test-repo-isolation.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 11ea52375d27da1adb7298eae79854fab110c8d3 t-ah-20261117-171521 DONE: Landed lane 171521-1 at judged head 11ea52375d27da1adb7298eae79854fab110c8d3 (lane 171521-1)",
+  "summary": "2026-11-17: Tests that build temporary repositories or fleets keep the behaviour they have under the system temp directory when that directory is inside a checkout or under the real home: the repository policy, installed Git hooks and the idea rows of the surrounding checkout do not leak into them. Seen 2026-11-04 to 2026-11-07 in fixtures moved into the in-repository scratch directory and clones used by idea-row tests.",
+  "summary_date": "2026-11-17",
+  "merged_from": [
+    "t-ah-20261117-171504"
+  ],
+  "failures": [
+    "f-ah-20261104-152620",
+    "f-ah-20261104-153316",
+    "f-ah-20261104-153918",
+    "f-ah-20261107-154850",
+    "f-ah-20261107-172909",
+    "f-ah-20261107-174045"
+  ],
+  "session": "01a1f744-e72e-7e72-8e16-cc2abbc1b977",
+  "runtime": "codex",
+  "note": "Reconciliation 11ea52375d27da1adb7298eae79854fab110c8d3 t-ah-20261117-171521 DONE: Landed lane 171521-1 at judged head 11ea52375d27da1adb7298eae79854fab110c8d3 (lane 171521-1)"
+}
