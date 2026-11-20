@@ -64,6 +64,9 @@ A disposable Git rehearsal verified that a new draft uses the template, an
 existing draft can still be refined, and edited draft Constraints are
 replaced with the template text in both the review and admission commits.
 
-Admission derives a missing Scope from the original reply, preserves the
-reply verbatim under Source text, and inserts the template Constraints as a
-separate section. A disposable admission commit verified all three results.
+For a reply without Scope, review and admission both derive Scope from the
+original reply and preserve it verbatim under Source text. The digest covers
+the derived Scope. A disposable admission commit verified that the reply is
+preserved and the reviewed Constraints are present. When the draft has no
+Constraints heading, the renderer inserts the section before the first
+heading at the same level so it remains visible above trailing code examples.

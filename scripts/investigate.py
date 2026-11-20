@@ -243,9 +243,9 @@ def render_spec(text):
         if name == "Constraints":
             end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
             return text[:start] + constraints + ("\n" + text[end:] if end < len(text) else "")
-    source = next((start for name, start, _ in headers if name == "Source text"), len(text))
-    prefix = text[:source].rstrip("\r\n")
-    return (prefix + "\n\n" if prefix else "") + constraints + ("\n" + text[source:] if source < len(text) else "")
+    # Insert before the first section so a trailing code fence cannot hide it.
+    start = headers[0][1]
+    return text[:start] + constraints + "\n" + text[start:]
 
 
 def review_spec(root, name):
