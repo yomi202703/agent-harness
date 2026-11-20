@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-175030",
+  "premise": "Cleanup of an ended investigation preserves the worktree and branch of its still-live tab while the tab closure awaits retry during Codex scratch cleanup.",
+  "source": "docs/specs/work-placement.md, Finished behaviour item 3, and the round 6 lane review judgment.",
+  "broke": "Both round 7 cases returned refused_self and kept the retry ledger, then failed the assertion that the investigation tab's Git worktree still existed.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=agent; model=Codex (GPT-6); kind=test; observed=2026-11-20; git=fb9fce2c4@investigate-bare-check-authority; run=120038-1 round 7: test_row_cleanup_retries_investigation_tab_refused_as_self"
+}
