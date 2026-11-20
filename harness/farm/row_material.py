@@ -278,17 +278,21 @@ class Removal:
                 return pid
         return None
 
-    def remove_path(self, path: Path, label: str = ""):
+    def remove_path(self, path: Path, label: str = "", *, partial: bool = False):
         if not path.exists() and not path.is_symlink():
             return
-        if path.is_dir() and not path.is_symlink():
+        tree = path.is_dir() and not path.is_symlink()
+        if tree or partial:
             pid = self.held(path)
             if pid is not None:
                 self.keep(path, "open by a running process" + (f" (pid {pid})" if pid else
                                                                " (cannot list open files)"))
+                if partial and tree and pid:
+                    for child in path.iterdir():
+                        self.remove_path(child, partial=True)
                 return
         try:
-            if path.is_dir() and not path.is_symlink():
+            if tree:
                 shutil.rmtree(path)
             else:
                 path.unlink()
@@ -487,6 +491,7 @@ class Removal:
         close_lane = _load("close_lane")
         config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
         clones = directory / BARE_CLONES
+        kept_before = len(self.kept)
         if clones.is_file():
             for line in dict.fromkeys(clones.read_text(encoding="utf-8").splitlines()):
                 if not line.strip():
@@ -494,11 +499,21 @@ class Removal:
                 clone = Path(line.strip())
                 self.remove_path(config / "projects" / close_lane.claude_project_name(clone))
                 self.remove_path(close_lane.claude_temp_dir(clone))
+        clones_kept = len(self.kept) > kept_before
+        status_path = directory / "status.json"
         try:
-            status = json.loads((directory / "status.json").read_text(encoding="utf-8"))
+            status = json.loads(status_path.read_text(encoding="utf-8"))
             spec = status.get("spec")
         except (OSError, ValueError, AttributeError):
             status, spec = {}, None
+        if scratch_kept:
+            # Retry discovers the row through status.json and follows the scratch index.
+            retained = {status_path, scratch}
+            if clones_kept:
+                retained.add(clones)
+            for child in directory.iterdir():
+                if child not in retained:
+                    self.remove_path(child, partial=True)
         # An investigation never adopted keeps its own branch and worktree
         # (docs/specs/branch-lanes.md item 7); an adopted one's became its
         # lane's, which the lane's open record names, removed with the lane's
@@ -513,7 +528,6 @@ class Removal:
             path = self.main / spec
             if path.is_file() and _git(self.main, "ls-files", "--error-unmatch", "--", spec).returncode:
                 self.remove_path(path)
-        # The next pass needs the scratch paths and the investigation's row ID.
         if not scratch_kept:
             self.remove_path(directory)
 

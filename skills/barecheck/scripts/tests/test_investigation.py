@@ -101,3 +101,72 @@ def test_codex_review_omits_checkout_skills_with_project_tmpdir(tmp_path, monkey
         investigation, "docs/specs/example.md", b"## Scope\n", runtime="codex"
     )
     assert record["state"] == "completed", record
+
+
+def test_row_cleanup_prunes_unused_investigation_files_and_retries_held_codex_scratch(
+    tmp_path, monkeypatch
+):
+    repo = tmp_path / "repo"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+         "commit", "-qm", "Initial", "--allow-empty"],
+        check=True,
+    )
+    branch = "investigate/example"
+    worktree = tmp_path / "worktree"
+    subprocess.run(
+        ["git", "-C", str(repo), "worktree", "add", "-qb", branch, str(worktree)], check=True
+    )
+
+    row = "test-row"
+    investigation = repo / "_dev/explore/example"
+    investigation.mkdir(parents=True)
+    status = investigation / "status.json"
+    status.write_text(json.dumps({"idea_row": row, "worktree": str(worktree), "branch": branch}))
+    scratch, unused_scratch = tmp_path / "held-scratch", tmp_path / "unused-scratch"
+    scratch.mkdir()
+    unused_scratch.mkdir()
+    transcript = scratch / "transcript.jsonl"
+    transcript.write_text("Review transcript")
+    index = investigation / "bare-codex-scratch.txt"
+    index.write_text(f"{scratch}\n{unused_scratch}\n")
+    nested = investigation / "logs"
+    nested.mkdir()
+    held_log = nested / "active.log"
+    held_log.write_text("Live log")
+    held_report = investigation / "report.md"
+    held_report.write_text("Live report")
+    disposable = [
+        investigation / "bare-brief.md",
+        investigation / "bare-history.json",
+        investigation / "bare-findings.json",
+        nested / "old.log",
+    ]
+    for path in disposable:
+        path.write_text("Unused investigation material")
+
+    open_paths = [transcript, held_log, held_report]
+    monkeypatch.setattr(row_material, "open_files",
+                        lambda: [(12345, str(path.resolve())) for path in open_paths])
+    monkeypatch.setattr(row_material, "process_table", lambda: {})
+    monkeypatch.setattr(row_material, "row_status", lambda main, row_id: "done")
+
+    cleanup = row_material.Removal(repo, row).run()
+
+    assert not worktree.exists()
+    assert subprocess.run(
+        ["git", "-C", str(repo), "show-ref", "--verify", "--quiet", f"refs/heads/{branch}"]
+    ).returncode == 1
+    assert all(path.exists() for path in (status, index, transcript, held_log, held_report))
+    assert not unused_scratch.exists()
+    assert not any(path.exists() for path in disposable), "cleanup left unused investigation files"
+    assert {str(scratch), str(held_log), str(held_report)} <= {item["path"] for item in cleanup.kept}
+    assert (repo / row_material.LEFTOVER / f"{row}.json").is_file()
+
+    open_paths.clear()
+    retried, = row_material.retry(repo)
+    assert not retried.kept
+    assert not scratch.exists()
+    assert not investigation.exists()
+    assert not (repo / row_material.LEFTOVER / f"{row}.json").exists()

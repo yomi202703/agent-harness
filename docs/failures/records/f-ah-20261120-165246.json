@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-165246",
+  "premise": "Cleanup of an ended row removes unused investigation files while retaining external Codex scratch still held by a process.",
+  "source": "docs/specs/work-placement.md, Finished behaviour item 3, and the round 3 lane review judgment.",
+  "broke": "The round 4 reproduction removed an unused scratch directory and the investigation worktree and branch, but failed the assertion that unused investigation files were gone while a process still held a Codex transcript.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=agent; model=Codex (GPT-6); kind=test; observed=2026-11-20; git=4e951a8a5@investigate-bare-check-authority; run=120038-1 round 4: test_row_cleanup_prunes_unused_investigation_files_and_retries_held_codex_scratch"
+}
