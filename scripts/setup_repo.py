@@ -164,7 +164,6 @@ def shape_entries(root: Path) -> tuple[str, ...]:
 
 def setup(root: Path) -> None:
     """Give the root the global shape."""
-    repository(root)
     entries = shape_entries(root)
     for entry in entries:
         path = root / entry.rstrip("/")
