@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-120010",
+  "premise": "A bare check judges the current Spec against a scope change the owner settled during the investigation and recorded in the Spec's Non-goals.",
+  "source": "lane-decision-units investigation, the current Spec's Non-goals and the delivered bare-check results",
+  "broke": "Bare checks 4 and 5 both reported a contradiction over the Non-goals exclusion of a first-PR decision-record requirement. Both cited the initial idea's first-PR requirement as the authority even though the investigation had explicitly excluded that requirement from the current scope.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=codex; model=UNKNOWN; kind=live-review; observed=2026-11-20; git=b06fcdc8f; run=lane-decision-units investigation bare checks 4 and 5"
+}
