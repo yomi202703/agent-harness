@@ -28,7 +28,7 @@ def cleanup(tmp_path, monkeypatch):
     return repo, explore / "example", explore / "unrelated", leftover
 
 
-@pytest.mark.parametrize("acquisition", [1, 2], ids=["ending", "final"])
+@pytest.mark.parametrize("acquisition", [1, 2, 3], ids=["ending", "stop", "final"])
 @pytest.mark.parametrize("disappearance", ["before-open", "after-open"])
 def test_missing_investigation_does_not_interrupt_row_cleanup(
     cleanup, monkeypatch, acquisition, disappearance
@@ -61,7 +61,7 @@ def test_missing_investigation_does_not_interrupt_row_cleanup(
     assert not leftover.exists()
 
 
-@pytest.mark.parametrize("acquisition", [1, 2], ids=["ending", "final"])
+@pytest.mark.parametrize("acquisition", [1, 2, 3], ids=["ending", "stop", "final"])
 def test_replaced_investigation_is_preserved_and_reported(cleanup, monkeypatch, acquisition):
     repo, directory, unrelated, leftover = cleanup
     lock = row_material.investigation_lock
@@ -94,7 +94,7 @@ def test_replaced_investigation_is_preserved_and_reported(cleanup, monkeypatch, 
                for item in json.loads(leftover.read_text())["kept"])
 
 
-@pytest.mark.parametrize("acquisition", [1, 2], ids=["ending", "final"])
+@pytest.mark.parametrize("acquisition", [1, 2, 3], ids=["ending", "stop", "final"])
 def test_lock_error_is_reported_and_kept_for_retry(cleanup, monkeypatch, acquisition):
     repo, directory, unrelated, leftover = cleanup
     lock = row_material.investigation_lock
