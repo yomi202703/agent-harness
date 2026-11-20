@@ -861,6 +861,8 @@ def remove_closed(repo, lanes):
     committing nothing (`close_lane.py --after-merge`); returns the failures."""
     registry = _load("registry")
     tree = registry.registry_path(repo)
+    config = repo_policy().settings(repo, required=True)
+    target = config['main_branch']
     failed = []
     for lane in lanes:
         try:
@@ -869,10 +871,11 @@ def remove_closed(repo, lanes):
             continue
         branch = subprocess.run(("git", "-C", str(repo), "rev-parse", "--verify", "-q",
                                  f"refs/heads/lane/{lane}"), capture_output=True).returncode == 0
-        if not entry.closed_at or not (branch or registry.worktree_path(entry).exists()):
+        pending = config['service'] == 'local' and pr_journal(repo, lane).is_file()
+        if not entry.closed_at or not (branch or registry.worktree_path(entry).exists() or pending):
             continue
         argv = [sys.executable, str(HERE / "close_lane.py"), lane, "--repo", str(repo), "--after-merge",
-                "--target", repo_policy().main_ref(repo).removeprefix("refs/heads/")]
+                "--target", target]
         sys.stdout.flush()
         if subprocess.run(argv).returncode:
             failed.append(f"{lane}: {shlex.join(argv)}")
@@ -904,15 +907,24 @@ def follow_remote(repo, config, also=()):
                      'refs/heads/lane/').split())
     closed = committed_closed(repo, main)
     retry = [lane for lane in closed if lane in merged]
-    problems = remove_closed(repo, list(dict.fromkeys([*lanes, *also, *retry])))
+    closing = list(dict.fromkeys([*lanes, *also, *retry]))
     # Every row whose ending state record this fast-forward brought in leaves
     # with its material (docs/specs/work-placement.md item 3); what is kept is
     # reported and retried by the controller, not a problem of the follow.
     material = _load("row_material")
     ended = material.ended_between(repo, old, main)
-    material.remove_rows(repo, ended)
     if config['service'] == 'local':
-        problems.extend(material.remove_completed_lanes(repo, closed, ended))
+        pending = [lane for lane in closed if pr_journal(repo, lane).is_file()]
+        problems, completed = [], []
+        for lane in dict.fromkeys([*closing, *pending]):
+            failed = remove_closed(repo, [lane])
+            problems.extend(failed)
+            if not failed:
+                completed.append(lane)
+        problems.extend(material.remove_completed_lanes(repo, completed))
+    else:
+        problems = remove_closed(repo, closing)
+    material.remove_rows(repo, ended)
     record_followed(repo, main)
     return problems
 
@@ -994,10 +1006,7 @@ def committed_closed(repo, rev):
                     _records().LANES_CLOSED).split("\0"):
         if not path:
             continue
-        try:
-            lane = json.loads((Path(repo) / path).read_text(encoding="utf-8")).get("lane")
-        except (OSError, ValueError):
-            lane = json.loads(git(repo, "show", f"{rev}:{path}")).get("lane")
+        lane = json.loads(git(repo, "show", f"{rev}:{path}")).get("lane")
         if isinstance(lane, str):
             out.append(lane)
     return out

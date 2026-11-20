@@ -418,8 +418,8 @@ class Removal:
         problem = close_lane.close_claude_project(worktree, self.command)
         if problem:
             self.keep(worktree, problem)
+        self.pr_material(lane)
         self.lane_runtime(lane)
-        self.remote(lane)
 
     def lane_runtime(self, lane: str):
         for directory in self.round_dirs(lane):
@@ -446,11 +446,18 @@ class Removal:
                 self.remove_path(self.common / "agent-harness-pr" / f"{lane}.json")
         self.supervisor_ids.append(f"lane:{lane}")
 
-    def remote(self, lane: str):
+    def pr_material(self, lane: str):
         config = _settings(self.main)
-        if config["service"] == "local":
-            return
         branch = f"lane/{lane}"
+        if config["service"] == "local":
+            try:
+                host = _load("integrate").hosting(self.main, config)
+                for pr in host.open_prs(branch):
+                    host.close_pr(pr["number"])
+                    self.removed.append(f"PR #{pr['number']} closed without merging")
+            except (ValueError, OSError, SystemExit) as exc:
+                self.keep(branch, f"local PR not closed: {exc}")
+            return
         listed = _git(self.main, "ls-remote", "--exit-code", config["remote"], f"refs/heads/{branch}")
         if listed.returncode == 2 or (not listed.returncode and not listed.stdout.strip()):
             return  # gone from the remote
@@ -541,16 +548,25 @@ class Removal:
 
     def run(self):
         lanes = self.lanes()
+        # The local after-merge close owns a landed lane, including material
+        # it keeps for a retry. The row's end can also bring in dropped lanes.
+        active = lanes
+        if any(entry.get("closed_at") for entry in lanes):
+            config = _settings(self.main)
+            if config["service"] == "local":
+                host = _load("integrate").hosting(self.main, config)
+                active = [entry for entry in lanes if not entry.get("closed_at") or not any(
+                    pr["state"] == "merged" for pr in host.prs(f"lane/{entry['lane']}"))]
         investigations = self.investigations()
-        for entry in lanes:
+        for entry in active:
             self.stop_lane(entry["lane"])
         for directory in investigations:
             self.stop_investigation(directory)
         closed = set()
-        for entry in lanes:
+        for entry in active:
             if entry.get("closed_at") or self.close_open(entry):
                 closed.add(entry["lane"])
-        for entry in lanes:
+        for entry in active:
             if entry["lane"] in closed:
                 self.lane_material(entry)
         for directory in investigations:
@@ -599,7 +615,7 @@ def remove_rows(repo: Path, rows) -> list[Removal]:
     return done
 
 
-def remove_completed_lanes(repo: Path, lanes, ended) -> list[str]:
+def remove_completed_lanes(repo: Path, lanes) -> list[str]:
     """Clear local lane runtime after the shared close removed its checkout and ref."""
     common = records.common_dir(repo)
     journals = common / "agent-harness-pr"
@@ -609,7 +625,7 @@ def remove_completed_lanes(repo: Path, lanes, ended) -> list[str]:
     problems = []
     for entry in records.lanes(repo):
         lane = entry['lane']
-        if lane not in wanted or entry.get('row_id') in ended:
+        if lane not in wanted:
             continue
         worktree = Path(os.path.expanduser(entry['worktree']))
         branch = f"refs/heads/lane/{lane}"
@@ -617,6 +633,8 @@ def remove_completed_lanes(repo: Path, lanes, ended) -> list[str]:
             problems.append(f"{lane}: after-merge close kept the worktree or branch")
             continue
         removal = Removal(repo, entry.get('row_id') or lane)
+        for ledger in removal.lane_ledgers(lane):
+            removal.read_worker_ids(ledger)
         removal.lane_runtime(lane)
         removal.drop_supervisor_work()
         problems.extend(f"{item['path']}: {item['reason']}" for item in removal.kept)
