@@ -24,7 +24,7 @@ controller's records and contracts are written under `_dev/farm/records/`
 (STORE), which git ignores, each at its repository path below it; readers
 given the main checkout take the committed file when it exists and otherwise
 the stored one (docs/specs/controller-no-main.md items 3 and 4). `carry`, run
-in the main checkout, commits and lands the stored files GitHub's main does
+in the main checkout, commits and lands the stored files the selected main does
 not hold, except the input records of no lane and the records of a lane
 still open: it copies them into a worktree of its own at the main checkout's
 HEAD, commits them on a new branch of its own there and lands them with
@@ -367,7 +367,7 @@ def _carried_lane(rel: str, record: dict | None, item_lanes: dict) -> str | None
     return None
 
 
-def carry_plan(main: Path, held: set[str]) -> list[str]:
+def carry_plan(main: Path, base: str, held: set[str]) -> list[str]:
     """The repository paths under STORE `carry` commits and lands
     (controller-no-main item 6), given the paths the selected main holds."""
     store = main / STORE
@@ -377,10 +377,21 @@ def carry_plan(main: Path, held: set[str]) -> list[str]:
     for directory in ALL_DIRS:
         if (store / directory).is_dir():
             candidates += sorted((store / directory).glob("*.json"))
-    item_lanes = {r.get("id"): r.get("lane") for _, r in listing(main, INPUT_ITEMS)}
+    def selected_records(directory):
+        paths = {rel for rel in held if rel.rsplit("/", 1)[0] == directory and rel.endswith(".json")}
+        for rel in sorted(paths):
+            shown = _git(main, "show", f"{base}:{rel}")
+            if shown.returncode:
+                raise RecordError(shown.stderr.strip())
+            yield json.loads(shown.stdout)
+        for path in sorted((store / directory).glob("*.json")):
+            if repo_path(main, path) not in paths:
+                yield read(path)
+
+    item_lanes = {r.get("id"): r.get("lane") for r in selected_records(INPUT_ITEMS)}
     # Open: an open record and no close record.
-    closed = {r.get("lane") for _, r in listing(main, LANES_CLOSED)}
-    open_lanes = {r.get("lane") for _, r in listing(main, LANES_OPENED)} - closed
+    closed = {r.get("lane") for r in selected_records(LANES_CLOSED)}
+    open_lanes = {r.get("lane") for r in selected_records(LANES_OPENED)} - closed
     out = []
     for found in candidates:
         rel = repo_path(main, found)
@@ -415,7 +426,7 @@ def carry(root: Path) -> tuple[list[str], dict]:
     if listed.returncode:
         raise RecordError(listed.stderr.strip())
     held = {p for p in listed.stdout.split("\0") if p}
-    plan = carry_plan(main, held)
+    plan = carry_plan(main, base, held)
     if not plan:
         return [], dict(landed=False, reason="selected main holds every stored record carry names")
     with todo_v3.record_checkout(main) as tree:
