@@ -464,8 +464,12 @@ def start(args, root):
 
 @contextmanager
 def accepting_bare(directory):
+    ending = directory / investigation_lock.ENDING
+    # Refuse starts while tab closure holds the directory lock.
+    if ending.exists():
+        raise InvestigationEnding(f"investigation {directory.name} is ending")
     with investigation_lock.locked(directory):
-        if (directory / investigation_lock.ENDING).exists():
+        if ending.exists():
             raise InvestigationEnding(f"investigation {directory.name} is ending")
         yield
 

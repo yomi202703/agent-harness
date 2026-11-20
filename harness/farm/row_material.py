@@ -357,16 +357,9 @@ class Removal:
             for pid in stop(targets):
                 self.keep(f"pid {pid}", f"working for lane {lane} and did not stop")
 
-    def stop_investigation(
-        self, directory: Path, status: dict,
-    ) -> tuple[subprocess.CompletedProcess[str] | None, bool, bool]:
-        ledger = directory / "herdr" / "ledger.json"
-        tab_cleanup = self.discard_tabs(ledger)
+    def stop_investigation(self, directory: Path, status: dict, table) -> tuple[bool, bool]:
         name = directory.name
         review_pids = set()
-        # A detached child can have been accepted after the row's initial
-        # process snapshot. The ending marker now excludes further starts.
-        table = process_table()
         for pid, (_, args) in table.items():
             words = args.split()
             if ("investigate.py" in args and "bare" in words and "--name" in words
@@ -408,7 +401,7 @@ class Removal:
         if orphaned_codex:
             # Keep the group's scratch and apply holder checks to other material.
             running.remove(-group)
-        return tab_cleanup, bool(running), orphaned_codex
+        return bool(running), orphaned_codex
 
     # lanes
 
@@ -668,8 +661,18 @@ class Removal:
                 ending[directory] = (identity, status)
         for entry in lanes:
             self.stop_lane(entry["lane"])
-        tab_cleanups = {directory: self.stop_investigation(directory, status)
-                        for directory, (_, status) in ending.items()}
+        stopped = {}
+        for directory, (expected, status) in ending.items():
+            with self.lock_investigation(directory, expected=expected) as identity:
+                if identity is None:
+                    continue
+                tab_cleanup = self.discard_tabs(directory / "herdr" / "ledger.json")
+                # A review may have started after the initial process snapshot.
+                # Capture it while the name still identifies this investigation.
+                table = process_table()
+            bare_running, orphaned_codex = self.stop_investigation(directory, status, table)
+            if not bare_running:
+                stopped[directory] = (expected, tab_cleanup, orphaned_codex)
         closed = set()
         for entry in lanes:
             if entry.get("closed_at") or self.close_open(entry):
@@ -677,13 +680,11 @@ class Removal:
         for entry in lanes:
             if entry["lane"] in closed:
                 self.lane_material(entry)
-        for directory, (tab_cleanup, bare_running, orphaned_codex) in tab_cleanups.items():
-            if not bare_running:
-                expected, _ = ending[directory]
-                with self.lock_investigation(directory, expected=expected) as identity:
-                    if identity is not None:
-                        self.investigation_material(directory, lanes, tab_cleanup=tab_cleanup,
-                                                    orphaned_codex=orphaned_codex)
+        for directory, (expected, tab_cleanup, orphaned_codex) in stopped.items():
+            with self.lock_investigation(directory, expected=expected) as identity:
+                if identity is not None:
+                    self.investigation_material(directory, lanes, tab_cleanup=tab_cleanup,
+                                                orphaned_codex=orphaned_codex)
         if self.removed and self.supervisor_ids:
             self.drop_supervisor_work()
         self.settle()
