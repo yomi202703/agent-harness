@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261120-123920",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261119-182632"
+  ],
+  "reason": "",
+  "summary": "Check past changes to recorded decisions to see whether the relation was written and whether a reader can find both the earlier decision and the current one by following a live citation, looking up either ID, or starting with a keyword search that finds either unit. Use those findings to refine who records relations and when, and how readers discover them, so that finding either decision gives the reader a way to reach the other while preserving the earlier record as written.",
+  "summary_date": "2026-11-20"
+}

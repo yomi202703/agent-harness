@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261120-123920",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/lane-decision-units.md as the implementation authority; SHA-256 e17211908455f1b01e1bf631dc6969b72506a7efd9803363594afa593b67b88b.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-11-20; actor=owner; model=UNKNOWN; basis=/adopt lane-decision-units; note=Preconditions and constraints in a Spec; kind=spec"
+}

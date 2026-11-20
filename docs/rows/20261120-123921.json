@@ -1,0 +1,18 @@
+{
+  "id": "t-ah-20261119-182632",
+  "spec": "docs/specs/lane-decision-units.md",
+  "status": "open",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-11-19: Clarify responsibility for a decision unit or relation explicitly required by an adopted Spec's Scope. In the drive-inputs lane, three outside reviews found a missing superseding decision unit. The worker judged it out of scope because the lane brief assigned decisions to the controller, and the branch carried the adoption unit without the requested superseding unit. Determine how the Scope and both lane briefs assign these records and how the implementation and review see the same assignment. In a lane with such a Scope, the required unit is present in the first PR.",
+  "summary_date": "2026-11-19",
+  "merged_from": [
+    "t-ah-20261119-182629"
+  ],
+  "failures": [
+    "f-ah-20261119-153607"
+  ],
+  "session": "01a1f2bc-0e5e-7221-99ac-37c78d536e12",
+  "runtime": "codex"
+}
