@@ -11,7 +11,8 @@ investigation whose `status.json` names the row as `idea_row`, with its
 branch `investigate/NAME` and worktree with that worktree's Claude Code
 project directory when it was never adopted (docs/specs/branch-lanes.md item
 7), its untracked Spec, its bare checks' Claude Code project directories and
-temporary trees (listed in its `bare-clones.txt`) and its herdr-ops run.
+temporary trees (listed in its `bare-clones.txt`), their Codex scratch
+directories (listed in `bare-codex-scratch.txt`), and its herdr-ops run.
 
 When a row's status becomes `done` or `dropped` and the main checkout holds
 that ending state record, the process that put it there removes all of it:
@@ -41,6 +42,7 @@ Usage: row_material.py remove --repo REPO --row ROW [--row ROW ...]
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack, contextmanager
 import importlib.util
 import json
 import os
@@ -56,6 +58,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+import investigation_lock  # noqa: E402
+from mutation_guard import atomic_write_json  # noqa: E402
 import records  # noqa: E402
 
 RUNTIME = Path("_dev/farm/controller")
@@ -65,6 +69,7 @@ LEFTOVER = RUNTIME / "leftover"
 LANE_INDEX = Path("herdr-ops") / "lane-runs"
 HERDR_OPS = ROOT / "harness" / "workers" / "scripts"
 BARE_CLONES = "bare-clones.txt"
+BARE_CODEX_SCRATCH = "bare-codex-scratch.txt"
 TERMINAL = ("done", "dropped")
 STOP_GRACE_S = 10.0
 
@@ -158,6 +163,12 @@ def alive(pid: int) -> bool:
     return True
 
 
+def exited(pid: int) -> bool:
+    # A zombie still answers kill(pid, 0) until its parent reaps it.
+    state = subprocess.run(["ps", "-p", str(pid), "-o", "stat="], capture_output=True, text=True)
+    return state.stdout.lstrip().startswith("Z") or not alive(pid)
+
+
 def stop(pids: set[int]) -> list[int]:
     """SIGTERM, then SIGKILL after a grace; the pids still alive."""
     for pid in pids:
@@ -176,6 +187,21 @@ def stop(pids: set[int]) -> list[int]:
                 pass
     time.sleep(0.2)
     return [p for p in pids if alive(p)]
+
+
+def working_directories(pids) -> dict[int, str]:
+    """The working directory of each listed process lsof can see."""
+    if not pids:
+        return {}
+    done = subprocess.run(["lsof", "-a", "-d", "cwd", "-p", ",".join(map(str, sorted(pids))), "-Fpn"],
+                          capture_output=True, text=True, errors="replace")
+    found, pid = {}, 0
+    for line in done.stdout.splitlines():
+        if line.startswith("p") and line[1:].isdigit():
+            pid = int(line[1:])
+        elif line.startswith("n/"):
+            found[pid] = line[1:]
+    return found
 
 
 def file_holders(path: Path) -> set[int]:
@@ -276,17 +302,27 @@ class Removal:
                 return pid
         return None
 
-    def remove_path(self, path: Path, label: str = ""):
+    def remove_path(self, path: Path, label: str = "", *, retain: set[Path] | None = None):
+        if retain is not None and path in retain:
+            return
         if not path.exists() and not path.is_symlink():
             return
-        if path.is_dir() and not path.is_symlink():
+        tree = path.is_dir() and not path.is_symlink()
+        pid = None
+        if tree or retain is not None:
             pid = self.held(path)
             if pid is not None:
                 self.keep(path, "open by a running process" + (f" (pid {pid})" if pid else
                                                                " (cannot list open files)"))
+        if retain is not None and tree and pid != 0:
+            if pid or any(path in retained.parents for retained in retain):
+                for child in path.iterdir():
+                    self.remove_path(child, retain=retain)
                 return
+        if pid is not None:
+            return
         try:
-            if path.is_dir() and not path.is_symlink():
+            if tree:
                 shutil.rmtree(path)
             else:
                 path.unlink()
@@ -297,15 +333,16 @@ class Removal:
 
     # stops
 
-    def discard_tabs(self, ledger: Path):
+    def discard_tabs(self, ledger: Path) -> subprocess.CompletedProcess[str] | None:
         if not ledger.is_file():
-            return
+            return None
         done = subprocess.run([sys.executable, str(HERDR_OPS / "cleanup.py"), "--created-file",
                                str(ledger), "--discard-unfinished"], capture_output=True, text=True,
                               stdin=subprocess.DEVNULL)
         if done.returncode:
             self.keep(ledger, "herdr worker tabs not closed: "
                       + ((done.stdout or done.stderr).strip().splitlines() or [""])[-1][:300])
+        return done
 
     def read_worker_ids(self, ledger: Path):
         try:
@@ -336,21 +373,56 @@ class Removal:
             for pid in stop(targets):
                 self.keep(f"pid {pid}", f"working for lane {lane} and did not stop")
 
-    def stop_investigation(self, directory: Path):
-        ledger = directory / "herdr" / "ledger.json"
-        self.read_worker_ids(ledger)
-        self.discard_tabs(ledger)
+    def stop_investigation(self, directory: Path, status: dict, table) -> tuple[bool, bool]:
         name = directory.name
-        targets = set()
-        for pid, (_, args) in self.table.items():
+        review_pids = set()
+        for pid, (_, args) in table.items():
             words = args.split()
             if ("investigate.py" in args and "bare" in words and "--name" in words
                     and words[words.index("--name") + 1:][:1] == [name]):
-                targets |= {pid} | descendants(pid, self.table)
+                review_pids.add(pid)
+        # One agent-harness script serves every repository, so the name also
+        # matches another repository's review; its root comes from its directory.
+        for pid, cwd in working_directories(review_pids).items():
+            if records.main_checkout(Path(cwd).resolve()).resolve() != self.main:
+                review_pids.discard(pid)
+        targets = review_pids.copy()
+        for pid in review_pids:
+            targets.update(descendants(pid, table))
+        running = targets & self.own
         targets -= self.own
+        group = status.get("bare_group")
+        leader_exited = False
+        if isinstance(group, int) and group > 1:
+            # The detached launch owns a group, including children forked
+            # after the snapshot. A surviving group can outlive its leader.
+            if group in review_pids and not running and group != os.getpgrp() and alive(-group):
+                targets.remove(group)
+                # Stop each group member through the group target, so a
+                # surviving member is counted only once after the stop.
+                for pid in targets.copy():
+                    try:
+                        if os.getpgid(pid) == group:
+                            targets.remove(pid)
+                    except ProcessLookupError:
+                        targets.remove(pid)
+                targets.add(-group)
+            elif alive(-group) and (group not in table or exited(group)):
+                # Without its leader, keep its material while the group still
+                # exists. Signal only a group whose leader we can identify.
+                leader_exited = True
+                running.add(-group)
         if targets:
-            for pid in stop(targets):
-                self.keep(f"pid {pid}", f"bare check of {name} did not stop")
+            running.update(stop(targets))
+        for pid in sorted(running):
+            label = f"process group {-pid}" if pid < 0 else f"pid {pid}"
+            self.keep(label, f"bare check of {name} did not stop")
+        orphaned_codex = (status.get("runtime") == "codex" and isinstance(group, int)
+                          and -group in running and (leader_exited or exited(group)))
+        if orphaned_codex:
+            # Keep the group's scratch and apply holder checks to other material.
+            running.remove(-group)
+        return bool(running), orphaned_codex
 
     # lanes
 
@@ -474,10 +546,58 @@ class Removal:
 
     # investigations
 
-    def investigation_material(self, directory: Path, lanes=()):
+    @contextmanager
+    def lock_investigation(self, directory: Path, *, expected=None):
+        with ExitStack() as lock:
+            try:
+                identity = lock.enter_context(
+                    investigation_lock.locked(directory, missing_ok=True, expected=expected))
+            except OSError as exc:
+                self.keep(directory, str(exc))
+                identity = None
+            yield identity
+
+    def investigation_material(self, directory: Path, lanes=(), *,
+                               tab_cleanup: subprocess.CompletedProcess[str] | None = None,
+                               orphaned_codex: bool = False):
+        scratch = directory / BARE_CODEX_SCRATCH
+        has_scratch_index = scratch.is_file()
+        ledger = directory / "herdr" / "ledger.json"
+        status_path = directory / "status.json"
+        try:
+            status = json.loads(status_path.read_text(encoding="utf-8"))
+            spec = status.get("spec")
+        except (OSError, ValueError, AttributeError):
+            status, spec = {}, None
+        tab_pending = False
+        if tab_cleanup is not None and (has_scratch_index or status.get("runtime") == "codex"):
+            tab_pending = bool(tab_cleanup.returncode)
+            if not tab_pending:
+                result = json.loads(tab_cleanup.stdout)["result"]
+                if result.get("refused_self"):
+                    self.keep(ledger, "herdr cleanup cannot close its own tab")
+                    tab_pending = True
+                elif result.get("predates_reboot"):
+                    self.keep(ledger, "herdr cleanup left the pre-reboot tab open")
+                    tab_pending = True
+        if tab_cleanup is not None and not tab_pending:
+            self.read_worker_ids(ledger)
+        kept_before = len(self.kept)
+        if has_scratch_index:
+            paths = list(dict.fromkeys(filter(None, scratch.read_text(encoding="utf-8").splitlines())))
+            if orphaned_codex and paths:
+                # Reviews register one scratch directory at a time. Only
+                # the last registration can belong to the surviving group.
+                review_scratch = Path(paths.pop())
+                if review_scratch.exists():
+                    self.keep(review_scratch, "detached Codex bare check is still running")
+            for path in paths:
+                self.remove_path(Path(path))
+        scratch_kept = orphaned_codex or len(self.kept) > kept_before
         close_lane = _load("close_lane")
         config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude").expanduser()
         clones = directory / BARE_CLONES
+        kept_before = len(self.kept)
         if clones.is_file():
             for line in dict.fromkeys(clones.read_text(encoding="utf-8").splitlines()):
                 if not line.strip():
@@ -485,11 +605,20 @@ class Removal:
                 clone = Path(line.strip())
                 self.remove_path(config / "projects" / close_lane.claude_project_name(clone))
                 self.remove_path(close_lane.claude_temp_dir(clone))
-        try:
-            status = json.loads((directory / "status.json").read_text(encoding="utf-8"))
-            spec = status.get("spec")
-        except (OSError, ValueError, AttributeError):
-            status, spec = {}, None
+        clones_kept = len(self.kept) > kept_before
+        # Keep the scratch index while tab closure is pending so a retry can
+        # follow the same cleanup path even after the scratch itself is gone.
+        # A retry can release the scratch and still find local files open.
+        # Keep pruning their unused siblings until the whole directory is free.
+        partial_cleanup = (scratch_kept or tab_pending
+                           or (has_scratch_index and self.held(directory) is not None))
+        if partial_cleanup:
+            retained = {status_path, scratch, directory / investigation_lock.ENDING}
+            if clones_kept:
+                retained.add(clones)
+            if tab_pending:
+                retained.add(ledger)
+            self.remove_path(directory, retain=retained)
         # An investigation never adopted keeps its own branch and worktree
         # (docs/specs/branch-lanes.md item 7); an adopted one's became its
         # lane's, which the lane's open record names, removed with the lane's
@@ -498,18 +627,22 @@ class Removal:
             worktree = Path(os.path.expanduser(status["worktree"]))
             adopted = any(os.path.realpath(os.path.expanduser(entry.get("worktree") or ""))
                           == os.path.realpath(worktree) for entry in lanes if entry.get("worktree"))
-            if not adopted and not self.investigation_worktree(worktree, status.get("branch")):
+            if not adopted and not self.investigation_worktree(
+                    worktree, status.get("branch"), tab_pending=tab_pending):
                 return
         if isinstance(spec, str) and spec.startswith("docs/specs/"):
             path = self.main / spec
             if path.is_file() and _git(self.main, "ls-files", "--error-unmatch", "--", spec).returncode:
                 self.remove_path(path)
-        self.remove_path(directory)
+        if not partial_cleanup:
+            self.remove_path(directory)
 
-    def investigation_worktree(self, worktree: Path, branch) -> bool:
-        """Remove an investigation's worktree, its Claude Code project
-        directory and its branch; False when the worktree is kept."""
-        if worktree.is_dir():
+    def investigation_worktree(self, worktree: Path, branch, *, tab_pending: bool) -> bool:
+        """Clean up the worktree and branch, pausing investigation cleanup if the holder check fails."""
+        pending_reason = "investigation tab closure pending"
+        if tab_pending and worktree.is_dir():
+            self.keep(worktree, pending_reason)
+        elif worktree.is_dir():
             pid = self.held(worktree)
             if pid is not None:
                 self.keep(worktree, "open by a running process" + (f" (pid {pid})" if pid else ""))
@@ -524,6 +657,9 @@ class Removal:
                 self.keep(worktree, problem)
         if isinstance(branch, str) and branch.startswith("investigate/") and not _git(
                 self.main, "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}").returncode:
+            if tab_pending:
+                self.keep(f"branch {branch}", pending_reason)
+                return True
             done = _git(self.main, "branch", "-D", "--", branch)
             if done.returncode:
                 self.keep(f"branch {branch}", done.stderr.strip())
@@ -534,12 +670,45 @@ class Removal:
     # the whole row
 
     def run(self):
+        with ExitStack() as pins:
+            self.remove_material(pins)
+        if self.removed and self.supervisor_ids:
+            self.drop_supervisor_work()
+        self.settle()
+        return self
+
+    def remove_material(self, pins: ExitStack):
         lanes = self.lanes()
-        investigations = self.investigations()
+        ending = {}
+        for directory in self.investigations():
+            with self.lock_investigation(directory) as identity:
+                if identity is None:
+                    continue
+                # Read under the lock because another cleanup can remove the
+                # status file once we release it to stop the bare check.
+                status = json.loads((directory / "status.json").read_text(encoding="utf-8"))
+                if status.get("idea_row") != self.row:
+                    continue
+                (directory / investigation_lock.ENDING).touch()
+                # Keep the inode allocated between locks, even if another
+                # cleanup unlinks the directory and its name is reused.
+                pinned = os.dup(identity)
+                pins.callback(os.close, pinned)
+                ending[directory] = (pinned, status)
         for entry in lanes:
             self.stop_lane(entry["lane"])
-        for directory in investigations:
-            self.stop_investigation(directory)
+        stopped = {}
+        for directory, (expected, status) in ending.items():
+            with self.lock_investigation(directory, expected=expected) as identity:
+                if identity is None:
+                    continue
+                tab_cleanup = self.discard_tabs(directory / "herdr" / "ledger.json")
+                # A review may have started after the initial process snapshot.
+                # Capture it while the name still identifies this investigation.
+                table = process_table()
+            bare_running, orphaned_codex = self.stop_investigation(directory, status, table)
+            if not bare_running:
+                stopped[directory] = (expected, tab_cleanup, orphaned_codex)
         closed = set()
         for entry in lanes:
             if entry.get("closed_at") or self.close_open(entry):
@@ -547,12 +716,11 @@ class Removal:
         for entry in lanes:
             if entry["lane"] in closed:
                 self.lane_material(entry)
-        for directory in investigations:
-            self.investigation_material(directory, lanes)
-        if self.removed and self.supervisor_ids:
-            self.drop_supervisor_work()
-        self.settle()
-        return self
+        for directory, (expected, tab_cleanup, orphaned_codex) in stopped.items():
+            with self.lock_investigation(directory, expected=expected) as identity:
+                if identity is not None:
+                    self.investigation_material(directory, lanes, tab_cleanup=tab_cleanup,
+                                                orphaned_codex=orphaned_codex)
 
     def drop_supervisor_work(self):
         try:
@@ -565,11 +733,9 @@ class Removal:
     def settle(self):
         leftover = self.main / LEFTOVER / f"{self.row}.json"
         if self.kept:
-            leftover.parent.mkdir(parents=True, exist_ok=True)
-            leftover.write_text(json.dumps(dict(row=self.row, kept=self.kept, command=self.command),
-                                           indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        elif leftover.exists():
-            leftover.unlink()
+            atomic_write_json(leftover, dict(row=self.row, kept=self.kept, command=self.command))
+        else:
+            leftover.unlink(missing_ok=True)
 
     def report(self, stream=sys.stderr):
         for item in self.removed:

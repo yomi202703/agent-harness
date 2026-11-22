@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-170051",
+  "premise": "Cleanup of an ended investigation retains the metadata needed to retry while a process still holds its Codex review scratch.",
+  "source": "docs/specs/work-placement.md, Finished behaviour item 3, and the round 3 lane review judgment.",
+  "broke": "Both round 5 reproductions reported the Codex scratch and failed tab closure as kept, then failed the assertion that the tab ledger still existed.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=agent; model=Codex (GPT-6); kind=test; observed=2026-11-20; git=bde857395@investigate-bare-check-authority; run=120038-1 round 5: test_row_cleanup_retries_tab_closure_for_investigation_with_codex_scratch"
+}

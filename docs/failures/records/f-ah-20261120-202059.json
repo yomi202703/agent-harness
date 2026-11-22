@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-202059",
+  "premise": "Row cleanup stops only the ending row's investigation review when it matches review processes by investigation name.",
+  "source": "docs/specs/work-placement.md, Scope items 2-4; harness/farm/row_material.py stop_investigation",
+  "broke": "Two repositories held an investigation named example and the agent-harness script ran a live review for the other repository. Cleanup of the ended row in the first repository sent SIGTERM to that review.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=lane fixing reviewer; model=Claude Opus 5.5; kind=observed; observed=2026-11-20; git=63de40118@investigate-bare-check-authority; run=python3 -m pytest -q -p no:cacheprovider _dev/explore/round-17/test_foreign_review_cleanup.py"
+}

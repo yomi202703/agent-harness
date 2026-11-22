@@ -1,0 +1,10 @@
+{
+  "id": "d-ah-20261120-151115",
+  "question": "Should agent-harness retain a repository-wide rule on exceptional cases for Specs, tools and checks?",
+  "choice": "Retire the repository-wide rule on exceptional cases and remove it from AGENTS.md.",
+  "rejected": "UNKNOWN",
+  "unknown-then": "UNKNOWN",
+  "retrigger": "A proposal to establish a new repository-wide rule on exceptional cases.",
+  "confirmation": "`grep -n '^## First principle$' AGENTS.md` exits 1.",
+  "provenance": "date=2026-11-20; actor=owner; model=Codex (GPT-6); basis=docs/specs/bare-check-authority.md; kind=policy"
+}

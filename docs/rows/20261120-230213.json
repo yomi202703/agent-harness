@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261120-150547",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261120-120038"
+  ],
+  "reason": "",
+  "summary": "Measure which actionable findings the lane outside check adds beyond the other lane checks, whether it cites the starting idea to reopen exclusions settled in the adopted Spec, and how much time it adds, to decide whether the lane needs it.",
+  "summary_date": "2026-11-20"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-192934",
+  "premise": "An overlapping cleanup that has already removed the row's retry record does not make a fully cleaned row fail.",
+  "source": "docs/specs/work-placement.md, Finished behaviour item 3.",
+  "broke": "The test removed the retry file between its existence check and unlink. Row cleanup reported ENOENT and returned no completed pass.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=Codex; model=GPT-6; kind=test; observed=2026-11-20; git=f1e2da8c0@investigate-bare-check-authority; run=120038-1 round 13: test_retry_record_removed_by_overlapping_cleanup_is_skipped"
+}

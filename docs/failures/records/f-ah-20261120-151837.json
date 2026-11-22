@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-151837",
+  "premise": "The investigation bare check receives the current Spec as its sole repository material in Codex mode.",
+  "source": "docs/specs/bare-check-authority.md Scope and the lane implementation's fresh Codex review path.",
+  "broke": "Codex CLI 0.171.0 injected a synthetic global AGENTS.md into the model-visible prompt with project_doc_max_bytes=0 and an empty working directory. This machine's global Codex AGENTS.md links to harness/generated/AGENTS.md in the agent-harness repository.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=Codex; model=GPT-6; kind=verification; observed=2026-11-20; git=4bb268154@investigate-bare-check-authority; run=120038-1 fixing review: codex debug prompt-input with project_doc_max_bytes=0"
+}

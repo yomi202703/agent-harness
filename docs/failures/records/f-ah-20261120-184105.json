@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-184105",
+  "premise": "A new bare check preserves the group record of any earlier accepted review that is still running.",
+  "source": "docs/specs/work-placement.md, Finished behaviour item 3, and the cycle 9 lane review judgment.",
+  "broke": "With the launcher gone and its detached group still live, idle returned checking and bare ran a replacement review in all four cases.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=agent; model=Codex (GPT-6); kind=test; observed=2026-11-20; git=ed17e579c@investigate-bare-check-authority; run=120038-1 round 11: test_bare_orphan_cleanup.py::test_retry_waits_for_the_previous_detached_group"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-194740",
+  "premise": "Row cleanup keeps a replacement investigation untouched even when the filesystem reassigns the previous directory's inode.",
+  "source": "docs/specs/work-placement.md, Finished behaviour item 4, and the cycle 12 lane review judgment.",
+  "broke": "The inode-reuse reproduction recorded a tab closure, review signal and directory removal when replacement occurred before the stop lock. It recorded directory removal when replacement occurred before the final lock.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=agent; model=Codex; kind=test; observed=2026-11-20; git=c9d672390@investigate-bare-check-authority; run=120038-1 round 15: test_reused_inode_cannot_redirect_cleanup"
+}
