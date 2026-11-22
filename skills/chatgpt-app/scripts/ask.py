@@ -434,7 +434,8 @@ def timed_out(clock, left, port=PORT):
     return TIMED_OUT_EXIT.get(left, 5)
 
 
-# The menu item switched the page within a second (2026-10-13).
+# The menu item switched the page within a second (2026-10-13), and its mode
+# button read ChatGPT within a second on 26.1111.71704 (2026-11-22).
 MODE_SWITCH_S = 15
 # Opening the mode menu and finding its item, before MODE_SWITCH_S starts.
 MODE_MENU_S = 3
@@ -1136,27 +1137,55 @@ def switch_to_chatgpt(ws, wait_s=MODE_SWITCH_S):
     click does not), and the menu item named MODE_CHATGPT is clicked, as
     measured 2026-10-13 on a managed instance. The mode is app-wide, so
     every window of that instance changes with it, and the app writes it to
-    the home's config.toml. Done only once the page reads ChatGPT mode with
-    a live picker; `why` is None then and names what failed otherwise. The
-    owner's app is never passed here.
+    the home's config.toml. Once the mode button reads ChatGPT, the same
+    target is navigated to the bare index (navigate), and the switch is done
+    only when that new document is a clean ChatGPT chat whose send composer
+    sits in the form holding its live picker (_composer_in_picker_form);
+    `why` is None then and names what failed otherwise. The owner's app is
+    never passed here.
+
+    The menu choice alone is not that page on 26.1111.71704: on 2026-11-20
+    it left a managed window reading ChatGPT mode with a form-less composer
+    and no picker for the whole wait, and a send from the page the app's
+    own `ChatGPT に戻る` control then showed found no enabled send button
+    in its composer's form. A fresh document in ChatGPT mode, whether by
+    relaunch then or by this navigation (2026-11-22), had the composer, the
+    picker and a send control in one form (reference/ui-contract.md, Drafts,
+    mode and reasoning picker). The mode survives the navigation: the app
+    reads it back from the home.
 
     Bounded by the clock, not only by counts: the whole switch ends within
-    MODE_MENU_S + wait_s seconds, every CDP send and read included (WS.until),
-    since a page that stops answering would otherwise hold the claim on one
-    read forever. A connection that drops or does not answer ends it with a
-    `why` that says so, and the caller refuses the page by its mode.
+    MODE_MENU_S + wait_s + NAVIGATION_WAIT_S seconds, every CDP send and
+    read included (WS.until), since a page that stops answering would
+    otherwise hold the claim on one read forever. A connection that drops
+    or does not answer ends it with a `why` that says so, and the caller
+    refuses the page by its mode.
     """
-    deadline = time.monotonic() + MODE_MENU_S + wait_s
+    total = MODE_MENU_S + wait_s + NAVIGATION_WAIT_S
+    deadline = time.monotonic() + total
     until = getattr(ws, "until", None)
     try:
         with until(deadline) if until else contextlib.nullcontext():
             return _switch_to_chatgpt(ws, wait_s, deadline)
     except TimeoutError:
         return {}, (f"the page did not answer within "
-                    f"{MODE_MENU_S + wait_s}s of the switch starting")
+                    f"{total}s of the switch starting")
     except OSError as exc:
         return {}, (f"its connection to the page failed during the switch "
                     f"({type(exc).__name__}: {exc})")
+
+
+def _composer_in_picker_form(ws):
+    """True if the composer a send writes to (the document's first COMPOSER,
+    as the guarded steps take it) sits in a form that also holds the model
+    picker, the form whose send button the click step uses."""
+    return ws.evaluate(r"""(() => {
+      const e = document.querySelector('%s');
+      const f = e && e.closest('form');
+      return !!f && [...f.querySelectorAll('button')].some(b =>
+        new RegExp(%s).test(b.getAttribute('aria-label') || '')
+        && (b.innerText || '').trim() !== '');
+    })()""" % (COMPOSER, json.dumps(MODEL_BUTTON_LABEL))) is True
 
 
 def _switch_to_chatgpt(ws, wait_s, deadline):
@@ -1188,15 +1217,35 @@ def _switch_to_chatgpt(ws, wait_s, deadline):
     if picked != "picked":
         return {}, f"its mode menu showed {picked}"
     state = {}
-    for _ in range(wait_s * 2):
-        if time.monotonic() >= deadline:
-            break
+    chosen = time.monotonic() + wait_s
+    while time.monotonic() < min(chosen, deadline) and not late():
         pause(0.5)
         state = read_state(ws)
-        if state.get("app_mode") == "chatgpt" and window_live(state):
+        if state.get("app_mode") == "chatgpt":
+            break
+    else:
+        return state, (f"its mode button did not read ChatGPT within "
+                       f"{wait_s}s of choosing it")
+    navigate(ws, MAIN_URL)
+    while time.monotonic() < deadline and not late():
+        pause(0.5)
+        try:
+            state = read_state(ws)
+            ready = (state.get("app_mode") == "chatgpt" and window_live(state)
+                     and not state.get("user_turns")
+                     and not state.get("assistant_turns")
+                     and _composer_in_picker_form(ws))
+        except (OSError, ValueError):
+            # The document is being replaced; a connection that met its
+            # deadline is not, and ends the switch.
+            if getattr(ws, "timed_out", False):
+                raise
+            continue
+        if ready:
             return state, None
-    return state, (f"it did not read ChatGPT mode with a model picker "
-                   f"within {wait_s}s of choosing it")
+    return state, (f"after choosing it, the index page did not come back "
+                   f"as a clean ChatGPT chat with its composer and model "
+                   f"picker in one form within {NAVIGATION_WAIT_S}s")
 
 
 def exclusive_lock(handle):
