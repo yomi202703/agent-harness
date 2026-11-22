@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261122-223440",
+  "premise": "A lane whose row on the lane branch carries a Codex session (lane 152936-1, row t-ah-20261120-152936, session 01a1f2bc-0e5e-7221-99ac-37c78d536e12) does not start its next round from a controller pass started by a Claude session's `controller.py answer`.",
+  "source": "the main session's report to the owner on 2026-11-22, read from harness/farm/controller.py session_matches and its call at line 634",
+  "broke": "`controller.py answer --id eee4ac846b857497160a` from Claude session 21e5c073-cac8-42a2-95ed-ee5ce2ef50c5 on 2026-11-22 22:34 JST was followed by drive log drive-20261122T133422.617168Z-92154.log running round.py for lane 152936-1, and `_dev/farm/rounds/152936-1/round-10.json` recorded stage deliver_reviewer with writer and reviewer kind claude.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-22; actor=main session; model=claude-opus-5-5; kind=own report; observed=2026-11-22; git=e7450fdc3; run=controller.py answer eee4ac846b857497160a 2026-11-22"
+}
