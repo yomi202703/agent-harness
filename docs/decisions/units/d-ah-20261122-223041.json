@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261122-223041",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/gpt-1111.md as the implementation authority; SHA-256 7ddcec6a7b4b085a2aedb0ad9c9c9282e8a5aa0bb2a2ae9277bbc3dda5e04eba.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-11-22; actor=owner; model=UNKNOWN; basis=/adopt gpt-1111; note=ChatGPT desktop skill compatibility with build 26.1111.71704; kind=spec"
+}
