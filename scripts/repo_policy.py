@@ -489,17 +489,6 @@ def hook(root, event, arguments):
                 and any(len(l.split()) == 3 and l.split()[2].startswith('refs/heads/')
                         for l in updates.splitlines())):
             config = settings(root)
-            # An existing, unconfigured main can acquire its first setting
-            # through setup's local PR.
-            if config is None and git(root, 'config', '--get', 'agent-harness.localPR',
-                                      check=False).returncode == 0:
-                for line in updates.splitlines():
-                    fields = line.split()
-                    if len(fields) == 3 and fields[2] == 'refs/heads/main' and fields[1] != ZERO:
-                        raw = blob(root, fields[1], CONFIG)
-                        incoming = parse_config(raw) if raw is not None else None
-                        if incoming and incoming['service'] == 'local':
-                            config = incoming
             if config:
                 main_moves(root, config, updates)
         return
