@@ -82,7 +82,7 @@ ATTESTATION_TEXT = "attestation_challenge"
 # data-testid on the composer, so every hook here is an aria-label or a data-*
 # attribute. Re-probe these first when a run misbehaves.
 COMPOSER = '.ProseMirror[role="textbox"]'
-SEND_LABEL = r"^(送信|Send)$"                 # appears only once text is typed
+SEND_LABEL = r"^(送信|Send)$"  # typed text only on 26.1007; disabled when empty on 26.1111
 STOP_LABEL = r"停止|Stop"                      # visible while generating
 # 26.924 wraps each exchange - the user bubble and everything the assistant
 # renders for it - in one [data-turn-key] element. While a turn generates it
@@ -1140,7 +1140,8 @@ def switch_to_chatgpt(ws, wait_s=MODE_SWITCH_S):
     the home's config.toml. Once the mode button reads ChatGPT, the same
     target is navigated to the bare index (navigate), and the switch is done
     only when that new document is a clean ChatGPT chat whose send composer
-    sits in the form holding its live picker (_composer_in_picker_form);
+    sits in the form holding its live picker and its own send control
+    (_composer_in_picker_form);
     `why` is None then and names what failed otherwise. The owner's app is
     never passed here.
 
@@ -1178,14 +1179,20 @@ def switch_to_chatgpt(ws, wait_s=MODE_SWITCH_S):
 def _composer_in_picker_form(ws):
     """True if the composer a send writes to (the document's first COMPOSER,
     as the guarded steps take it) sits in a form that also holds the model
-    picker, the form whose send button the click step uses."""
+    picker and its own send control, the button the click step looks up in
+    that form. The control is disabled while the composer is empty on
+    26.1111.71704; the click step proves it enabled after insertion."""
     return ws.evaluate(r"""(() => {
       const e = document.querySelector('%s');
       const f = e && e.closest('form');
-      return !!f && [...f.querySelectorAll('button')].some(b =>
-        new RegExp(%s).test(b.getAttribute('aria-label') || '')
-        && (b.innerText || '').trim() !== '');
-    })()""" % (COMPOSER, json.dumps(MODEL_BUTTON_LABEL))) is True
+      if (!f) return false;
+      const buttons = [...f.querySelectorAll('button')];
+      const label = b => b.getAttribute('aria-label') || '';
+      return buttons.some(b => new RegExp(%s).test(label(b))
+                               && (b.innerText || '').trim() !== '')
+        && buttons.some(b => new RegExp(%s).test(label(b)));
+    })()""" % (COMPOSER, json.dumps(MODEL_BUTTON_LABEL),
+               json.dumps(SEND_LABEL))) is True
 
 
 def _switch_to_chatgpt(ws, wait_s, deadline):
@@ -1240,7 +1247,8 @@ def _switch_to_chatgpt(ws, wait_s, deadline):
             return state, None
     return state, (f"after choosing it, the index page did not come back "
                    f"as a clean ChatGPT chat with its composer and model "
-                   f"picker in one form within {NAVIGATION_WAIT_S}s")
+                   f"picker and send control in one form within "
+                   f"{NAVIGATION_WAIT_S}s")
 
 
 def exclusive_lock(handle):
