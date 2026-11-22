@@ -1,0 +1,11 @@
+{
+  "lane": "200851-1",
+  "worktree": "~/harness/investigate-gpt-1111",
+  "contract": "contracts/200851-1.toml",
+  "contract_sha256": "1586ed0aa761c22df04579ecd7167669c69fc93690ac475f7bc56d925992ac0e",
+  "base_commit": "33e3db4bbef788c932148f482dc0117cd149daed",
+  "opened_at": "2026-11-22T13:31:18Z",
+  "row_id": "t-ah-20261120-200851",
+  "spec": "docs/specs/gpt-1111.md",
+  "admitted": "b0c431c2c6c8a0bd62f8de65ab327133e7afa27c"
+}
