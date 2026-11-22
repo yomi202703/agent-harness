@@ -62,12 +62,13 @@ the initial commit on `main` or merges a setup PR into the existing `main`.
 The farm automatically merges ready local lane PRs. It keeps their checks
 and merge results under `agent-harness-local-prs/` in the common Git directory.
 
-For a local session PR, run `python3 scripts/open_pr.py open` from the
-source branch after preparing its body with `open_pr.py draft`. The owner
-reviews the reported head and, with main checked out in the main worktree,
-runs `python3 scripts/open_pr.py merge NUMBER --head COMMIT`. The merge runs
-the repository's common check on the local PR candidate. If main has advanced,
-run `open` again from the source branch.
+For a local session PR, run `python3 AGENT_HARNESS/scripts/open_pr.py open`
+in the repository's worktree on the source branch after preparing its body
+with `open_pr.py draft` there. The owner reviews the reported head and, with
+main checked out in the main worktree, runs
+`python3 AGENT_HARNESS/scripts/open_pr.py merge NUMBER --head COMMIT` in the
+repository. The merge runs the repository's common check on the local PR
+candidate. If main has advanced, run `open` again from the source branch.
 
 ## Commands
 
