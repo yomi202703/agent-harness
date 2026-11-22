@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-181236",
+  "premise": "An ended investigation that registers Codex scratch during bare-process shutdown retains the material needed by a pending tab closure.",
+  "source": "docs/specs/work-placement.md, Finished behaviour item 3, and the cycle 6 lane review judgment.",
+  "broke": "Both release-order reproductions registered the scratch index during the stop and saw an exit-zero refused_self result, then failed the assertion that the still-open investigation tab's ledger remained.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=agent; model=Codex (GPT-6); kind=test; observed=2026-11-20; git=de89830ae@investigate-bare-check-authority; run=120038-1 round 9 late scratch registration reproduction"
+}

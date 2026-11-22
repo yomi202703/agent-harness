@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-151345",
+  "premise": "The common acceptance route can run the Supervisor suites with TMPDIR set to the worker attempt's scratch directory.",
+  "source": "The first acceptance invocation for lane 120038-1.",
+  "broke": "Acceptance reported 26 of 29 checks passed. The Supervisor and whoami suites reported OSError: AF_UNIX path too long while binding UNIX sockets under that TMPDIR, and the Supervisor integration suite timed out waiting for its socket.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=Codex; model=GPT-6; kind=verification; observed=2026-11-20; git=ceb41f138@investigate-bare-check-authority; run=120038-1 first Spec acceptance"
+}

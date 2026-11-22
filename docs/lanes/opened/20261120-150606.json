@@ -1,0 +1,11 @@
+{
+  "lane": "120038-1",
+  "worktree": "~/harness/investigate-bare-check-authority",
+  "contract": "contracts/120038-1.toml",
+  "contract_sha256": "b070d503231bba56bc67c43c52e7e03587e5e8e2e551a93003f923e01aa17439",
+  "base_commit": "2c77e47bc838e667998ea278b7d44a818c039daa",
+  "opened_at": "2026-11-20T06:06:05Z",
+  "row_id": "t-ah-20261120-120038",
+  "spec": "docs/specs/bare-check-authority.md",
+  "admitted": "8b585bd6410ae77f7f0b0fdc4a5c8da5d2b20535"
+}

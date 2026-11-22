@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261120-150548",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261120-120038"
+  ],
+  "reason": "",
+  "summary": "Decide whether to keep yolo investigations and, if retained, how open design questions affect when they end.",
+  "summary_date": "2026-11-20"
+}

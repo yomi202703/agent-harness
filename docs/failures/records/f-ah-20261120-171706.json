@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-171706",
+  "premise": "Cleanup of an ended investigation preserves the metadata needed to retry tab closure when a live investigation tab cannot close itself during Codex scratch cleanup.",
+  "source": "docs/specs/work-placement.md, Finished behaviour item 3, and the round 3 lane review judgment.",
+  "broke": "In the round 6 reproduction, cleanup returned success with the investigation tab in refused_self, then the assertion that its ledger was still present failed while Codex scratch was held.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=agent; model=Codex (GPT-6); kind=test; observed=2026-11-20; git=43098da55@investigate-bare-check-authority; run=120038-1 round 6 test_row_cleanup_retries_investigation_tab_refused_as_self"
+}

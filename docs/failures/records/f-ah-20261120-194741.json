@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-194741",
+  "premise": "Each row-removal retry prunes unused investigation files while preserving files still held open.",
+  "source": "docs/specs/work-placement.md, Finished behaviour item 3, and the cycle 3 lane review judgment.",
+  "broke": "A retry removed released Codex scratch but left a released investigation log beside a log still open, and the test failed its assertion that the released log was removed.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=agent; model=Codex; kind=test; observed=2026-11-20; git=c9d672390@investigate-bare-check-authority; run=120038-1 round 15: test_retry_prunes_released_files_while_another_log_is_open"
+}

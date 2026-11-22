@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-200838",
+  "premise": "Overlapping investigation cleanup passes preserve a readable leftover record so the next controller pass can retry held material.",
+  "source": "docs/specs/work-placement.md, Finished behaviour item 3, and lane review judgment 15:1",
+  "broke": "The regression overlapped a shorter leftover write with a longer write for the same ended row. The retry reader returned zero removals while the Codex scratch was still held.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=lane fixing reviewer; model=Codex; kind=observed; observed=2026-11-20; git=ec3ca18bc@investigate-bare-check-authority; run=python3 -m pytest -q -p no:cacheprovider _dev/explore/kept-tests/test_leftover_record_overlap.py"
+}

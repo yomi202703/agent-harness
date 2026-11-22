@@ -108,22 +108,36 @@ def test_codex_workflow_keeps_all_roles_on_codex(tmp_path, monkeypatch):
     spec = Path(started["worktree"]) / relative_spec
     spec.write_text(spec.read_text().replace("## Scope\n\n", "## Scope\n\nFirst version.\n\n"))
 
+    owner_home = tmp_path / "owner-codex"
+    owner_home.mkdir()
+    (owner_home / "AGENTS.md").write_text("Other repository material.")
+    (owner_home / "auth.json").write_text("{}")
+    monkeypatch.setenv("CODEX_HOME", str(owner_home))
     turns = []
 
-    def check(prompt, *, access, cwd, schema, resume, timeout, load_user_config, review=False):
-        assert access == codex_client.READ_ONLY_NETWORK
-        assert not load_user_config
-        assert (Path(cwd) / relative_spec).read_text() == spec.read_text()
-        turns.append(resume)
-        return codex_client.Run(thread_id="bare-thread", payload={"findings": []})
+    def check(argv, *, cwd, env, timeout, input):
+        review_home = Path(env["CODEX_HOME"])
+        assert not (review_home / "AGENTS.md").exists(), "review discovers global AGENTS.md"
+        assert (review_home / "auth.json").resolve() == owner_home / "auth.json"
+        assert not list(Path(cwd).iterdir())
+        assert input.decode().endswith(spec.read_text())
+        assert {"--ignore-rules", 'web_search="live"'} <= set(argv)
+        assert {("--disable", "shell_tool"), ("--disable", "view_image")} <= set(zip(argv, argv[1:]))
+        assert "resume" not in argv
+        turns.append(review_home)
+        Path(argv[argv.index("-o") + 1]).write_text('{"findings": []}')
+        events = [{"type": "thread.started", "thread_id": "bare-thread"}, {"type": "turn.completed"}]
+        return 0, "\n".join(map(json.dumps, events)), ""
 
     notifications = []
-    monkeypatch.setattr(codex_client, "run_exec", check)
+    monkeypatch.setattr(codex_client, "check_version", lambda bin: None)
+    monkeypatch.setattr(codex_client, "_subprocess_runner", check)
     monkeypatch.setattr(investigate, "notify", lambda *args: notifications.append(args[-1]))
-    assert investigate.bare(SimpleNamespace(name="example"), repo)["bare"]["state"] == "completed"
+    record = investigate.bare(SimpleNamespace(name="example"), repo)["bare"]
+    assert record["state"] == "completed", record
     spec.write_text(spec.read_text().replace("First version.", "Second version."))
     assert investigate.bare(SimpleNamespace(name="example"), repo)["bare"]["state"] == "completed"
-    assert turns == [None, None, "bare-thread"]
+    assert len(set(turns)) == 2
     assert notifications == [[], []]
 
     def worker_call(script, *argv):

@@ -1,0 +1,5 @@
+{
+  "input": "d3a86ae54024d0550181",
+  "answer": "Accept finding 15:1 as a narrow correctness fix. The same-row cleanup overlap from cycle 12 reaches the shared retry record as well as the investigation directories. Publish the complete leftover JSON atomically using the existing atomic write helper or the equivalent same-directory replace pattern already in the repo, so an overlapping retry sees a complete prior or new record. Keep the record format and discovery path. Preserve clearing of the retry record after a pass verifies that no material remains, and preserve retry from a report that retains held material. Verify an overlapping write of different lengths and exercise the existing retry reader. The adopted bare-check workflow does not need a broader cleanup redesign for this finding. Keep the change and verification focused on valid retry records under overlap.",
+  "closed_at": "2026-11-20T20:06:18.911067+09:00"
+}

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-192933",
+  "premise": "Row cleanup acts only on investigations still tied to the ending row.",
+  "source": "docs/specs/work-placement.md, Finished behaviour item 4.",
+  "broke": "After enumeration, the test replaced an investigation with another row's investigation at the same name. The pass removed that replacement.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=Codex; model=GPT-6; kind=test; observed=2026-11-20; git=f1e2da8c0@investigate-bare-check-authority; run=120038-1 round 13: test_first_lock_does_not_mark_another_rows_replacement"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261120-151120",
+  "subject": "d-ah-20261120-151115",
+  "type": "supersedes",
+  "object": "d-ah-20261109-030817",
+  "description": "The retirement removes the repository-wide exceptional-case rule in full.",
+  "extent": "whole",
+  "provenance": "date=2026-11-20; actor=owner; model=Codex (GPT-6); basis=docs/specs/bare-check-authority.md; kind=policy"
+}

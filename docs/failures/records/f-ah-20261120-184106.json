@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-184106",
+  "premise": "Once the investigation tab closes, row cleanup removes the unused worktree, branch and investigation files even while a Codex review holds external scratch.",
+  "source": "docs/specs/work-placement.md, Finished behaviour item 3, and the cycle 3 and cycle 6 lane review judgments.",
+  "broke": "With tab cleanup reporting closure and a surviving detached group holding external scratch, the removal returned with the unused investigation worktree still present.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=agent; model=Codex (GPT-6); kind=test; observed=2026-11-20; git=ed17e579c@investigate-bare-check-authority; run=120038-1 round 11: test_bare_orphan_cleanup.py::test_cleanup_prunes_unused_material_while_an_orphaned_group_holds_scratch"
+}

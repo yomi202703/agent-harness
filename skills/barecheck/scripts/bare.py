@@ -5,11 +5,10 @@
                     [--read PATH ...] [--earlier-file FILE] [--timeout S] [--record-dir DIR]
                     [--runtime claude|codex]
 
-It knows nothing of who calls it (docs/specs/check-skill2.md item 2). The
-caller prepares the tree to check, a read-only copy of the repository the
-target changes, and hands a statement of the target, the authority (text and
-the tree's files to read), a timeout and, when there are any, the findings of
-earlier checks, as groups `[{"check": LABEL, "findings": [...]}]`.
+For implementation verification, the caller prepares a read-only copy of the
+repository the target changes and hands a statement of the target, the
+authority (text and the tree's files to read), a timeout and any earlier
+findings, as groups `[{"check": LABEL, "findings": [...]}]`.
 
 The first prompt is the "Checking" part of skills/barecheck/reference/check.md
 followed by the target and authority, sent to a new session. With earlier
@@ -17,15 +16,21 @@ findings, that session is resumed once with the
 "Reconsidering" part followed by those findings, verbatim and grouped by
 check; the second answer is the check's answer. Each call gets the whole
 timeout; a timeout of None runs each call until it ends (the outside check
-passes None, docs/specs/escalation.md item 10). Claude runs on Opus at high effort with settings, MCP servers,
-instruction discovery and slash commands off, and only Read, Glob, WebSearch
-and WebFetch. The session's transcript under ~/.claude/projects is removed
-when the check ends. Codex uses the shared read-only client with live web
-search and the same answer schema.
+passes None, docs/specs/escalation.md item 10).
 
-The answer form, ANSWER_SCHEMA, is this script's for every caller. A call
-that does not complete raises Failed; an answer that is not that form raises
-Unreadable. The CLI prints the findings as JSON.
+An investigation review sends the "Investigation review" part followed by
+the Spec writing rules and the current Spec, in one fresh turn with web
+tools and an answer form that identifies open design choices.
+
+Claude runs Opus at high effort with settings, MCP servers, instruction
+discovery and slash commands off. Both reviews use WebSearch and WebFetch.
+Implementation verification also uses Read and Glob. The session's transcript
+under ~/.claude/projects is removed when the check ends. Codex uses the
+shared read-only client with live web search. Investigation review also
+isolates the Codex home and disables the shell and local image reads.
+
+A call that does not complete raises Failed. An answer that does not match
+its review's answer form raises Unreadable. The CLI prints the findings as JSON.
 """
 from __future__ import annotations
 
@@ -40,28 +45,49 @@ import sys
 import uuid
 
 CHECK = Path(__file__).resolve().parents[1] / "reference/check.md"
-TOOLS = ["Read", "Glob", "WebSearch", "WebFetch"]
+WEB_TOOLS = ["WebSearch", "WebFetch"]
+TOOLS = ["Read", "Glob", *WEB_TOOLS]
 KINDS = ["contradiction", "unworkable", "design-gap", "over-built"]
+INVESTIGATION_KINDS = ["contradiction", "unworkable", "spec-rule", "open-design-choice"]
 WEB_URL = r"^https?://[^/\s]+"
-FILE = {"type": "object", "additionalProperties": False, "required": ["path", "line", "text"],
-        "properties": {"path": {"type": "string", "description": "path relative to the tree to check"},
-                       "line": {"type": "integer", "minimum": 1, "description": "one-based line"},
-                       "text": {"type": "string", "description": "the literal text at that line"}}}
-WEB = {"type": "object", "additionalProperties": False, "required": ["url", "quote"],
-       "properties": {"url": {"type": "string", "pattern": WEB_URL,
-                              "description": "the official page's http or https URL"},
-                      "quote": {"type": "string", "description": "the text relied on"}}}
-ANSWER_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["findings"], "properties": {
-    "findings": {"type": "array", "items": {
-        "type": "object", "additionalProperties": False,
-        "required": ["kind", "finding", "passage", "sources"],
-        "properties": {
-            "kind": {"type": "string", "enum": KINDS},
-            "finding": {"type": "string", "description": "one sentence stating the defect"},
-            "passage": {**FILE, "description": "where the defect is in the tree to check or, for "
-                                               "something missing, the place it belongs"},
-            "sources": {"type": "array", "items": {"anyOf": [FILE, WEB]},
-                        "description": "every source the finding rests on"}}}}}}
+
+
+def file_source(path):
+    return {"type": "object", "additionalProperties": False, "required": ["path", "line", "text"],
+            "properties": {"path": {"type": "string", "description": path},
+                           "line": {"type": "integer", "minimum": 1, "description": "one-based line"},
+                           "text": {"type": "string", "description": "the literal text at that line"}}}
+
+
+def web_source(page):
+    return {"type": "object", "additionalProperties": False, "required": ["url", "quote"],
+            "properties": {"url": {"type": "string", "pattern": WEB_URL,
+                                   "description": f"the {page} page's http or https URL"},
+                           "quote": {"type": "string", "description": "the text relied on"}}}
+
+
+def answer_schema(kinds, file, web, subject, passage):
+    return {"type": "object", "additionalProperties": False, "required": ["findings"], "properties": {
+        "findings": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False,
+            "required": ["kind", "finding", "passage", "sources"],
+            "properties": {
+                "kind": {"type": "string", "enum": kinds},
+                "finding": {"type": "string", "description": f"one sentence stating the {subject}"},
+                "passage": {**file, "description": passage},
+                "sources": {"type": "array", "items": {"anyOf": [file, web]},
+                            "description": "every source the finding rests on"}}}}}}
+
+
+ANSWER_SCHEMA = answer_schema(KINDS, file_source("path relative to the tree to check"),
+                              web_source("official"), "defect",
+                              "where the defect is in the tree to check or, for "
+                              "something missing, the place it belongs")
+INVESTIGATION_SCHEMA = answer_schema(INVESTIGATION_KINDS,
+                                     file_source("the Spec's supplied path"),
+                                     web_source("source"), "finding",
+                                     "where the finding applies or, for something missing, "
+                                     "the place it belongs")
 
 
 class Failed(Exception):
@@ -78,11 +104,12 @@ class Unreadable(Exception):
 
 
 def parts():
-    """The reference's checking text and reconsider message."""
+    """Implementation checking, reconsideration and investigation review text."""
     text = CHECK.read_text(encoding="utf-8")
     checking = text.split("\n## Checking\n", 1)[1]
-    checking, reconsidering = checking.split("\n## Reconsidering\n", 1)
-    return checking.strip() + "\n", reconsidering.strip() + "\n"
+    checking, rest = checking.split("\n## Reconsidering\n", 1)
+    reconsidering, investigation = rest.split("\n## Investigation review\n", 1)
+    return tuple(part.strip() + "\n" for part in (checking, reconsidering, investigation))
 
 
 def first_prompt(target, authority, files=()):
@@ -91,6 +118,12 @@ def first_prompt(target, authority, files=()):
     if files:
         text += "\nFiles of the authority to read in the tree:\n" + "".join(f"- {path}\n" for path in files)
     return text
+
+
+def investigation_prompt(spec, content, rules):
+    """The investigation review text, Spec rules and complete current Spec."""
+    return (parts()[2] + "\n# The Spec writing rules\n\n" + rules
+            + f"\n\n# The current Spec at {spec}\n\n" + content)
 
 
 def reconsider_prompt(earlier):
@@ -103,19 +136,19 @@ def reconsider_prompt(earlier):
     return text
 
 
-def argv(claude, session):
+def argv(claude, session, schema, tools):
     # Settings are off, so the owner's effortLevel does not reach this call;
     # it names its effort (owner, 2026-11-13). --safe-mode keeps CLAUDE.md,
     # skills, plugins, hooks and MCP servers from loading
     # (https://code.claude.com/docs/en/cli-reference).
     return [claude, "-p", "--safe-mode", "--output-format", "json",
-            "--json-schema", json.dumps(ANSWER_SCHEMA, separators=(",", ":")),
-            "--model", "opus", "--effort", "high", "--tools", ",".join(TOOLS), "--allowedTools", *TOOLS,
+            "--json-schema", json.dumps(schema, separators=(",", ":")),
+            "--model", "opus", "--effort", "high", "--tools", ",".join(tools), "--allowedTools", *tools,
             "--permission-mode", "dontAsk", "--setting-sources", "", "--strict-mcp-config",
             "--disable-slash-commands", *session]
 
 
-def findings_of(answer):
+def findings_of(answer, kinds):
     """The answer's findings, or Unreadable when it is not the answer form."""
     def file(source):
         return (isinstance(source, dict) and set(source) == {"path", "line", "text"}
@@ -130,17 +163,22 @@ def findings_of(answer):
         raise Unreadable("the answer must hold only a findings list")
     for finding in answer["findings"]:
         if (not isinstance(finding, dict) or set(finding) != {"kind", "finding", "passage", "sources"}
-                or finding["kind"] not in KINDS
+                or finding["kind"] not in kinds
                 or not isinstance(finding["finding"], str) or not finding["finding"].strip()
                 or not file(finding["passage"]) or not isinstance(finding["sources"], list)
                 or not all(file(source) or web(source) for source in finding["sources"])):
             raise Unreadable("a finding lacks its kind, sentence, passage or file or web sources")
+        if finding["kind"] == "open-design-choice" and not any(
+                web(source) and source["quote"].strip() for source in finding["sources"]):
+            raise Unreadable("an open design choice must cite text from a web source")
     return answer["findings"]
 
 
-def call(text, tree, claude, session, timeout, record_dir, name):
+def call(text, tree, claude, session, timeout, record_dir, name, *, investigation=False):
     """One `claude -p` turn; its findings."""
-    command = argv(claude, session)
+    schema, tools, kinds = ((INVESTIGATION_SCHEMA, WEB_TOOLS, INVESTIGATION_KINDS) if investigation
+                            else (ANSWER_SCHEMA, TOOLS, KINDS))
+    command = argv(claude, session, schema, tools)
     # The tree may sit inside another repository; git stops at it.
     env = {**os.environ, "GIT_CEILING_DIRECTORIES": str(Path(tree).resolve().parent)}
     if record_dir:
@@ -178,7 +216,7 @@ def call(text, tree, claude, session, timeout, record_dir, name):
     if record_dir:
         (record_dir / f"{name}-answer.json").write_text(json.dumps(answer, ensure_ascii=False, indent=1),
                                                        encoding="utf-8")
-    return findings_of(answer)
+    return findings_of(answer, kinds)
 
 
 def forget(session_id):
@@ -193,13 +231,15 @@ def forget(session_id):
             pass
 
 
-def codex_check(tree, prompt, earlier, timeout, record_dir):
+def codex_check(tree, prompt, earlier, timeout, record_dir, *, investigation):
     workers = Path(__file__).resolve().parents[3] / "harness/workers/scripts"
     sys.path.insert(0, str(workers))
     try:
         import codex_client as cx
     finally:
         sys.path.pop(0)
+    access, schema, kinds = ((cx.WEB_ONLY, INVESTIGATION_SCHEMA, INVESTIGATION_KINDS) if investigation
+                             else (cx.READ_ONLY_NETWORK, ANSWER_SCHEMA, KINDS))
     thread = None
     turns = [("first", prompt)]
     if earlier:
@@ -208,8 +248,9 @@ def codex_check(tree, prompt, earlier, timeout, record_dir):
         if record_dir:
             (record_dir / f"{name}-prompt.txt").write_text(text, encoding="utf-8")
         try:
-            run = cx.run_exec(text, access=cx.READ_ONLY_NETWORK, cwd=tree, schema=ANSWER_SCHEMA,
-                              resume=thread, timeout=timeout, load_user_config=False, review=True)
+            run = cx.run_exec(text, access=access, cwd=tree, schema=schema,
+                              resume=thread, timeout=timeout, load_user_config=False, review=True,
+                              scratch_dir=Path(tree).parent if investigation else None)
         except cx.CodexOpsError as exc:
             raise Failed(f"Codex {exc}. {exc.next}") from exc
         except OSError as exc:
@@ -224,20 +265,29 @@ def codex_check(tree, prompt, earlier, timeout, record_dir):
             (record_dir / f"{name}-stderr.txt").write_text(run.stderr, encoding="utf-8")
             (record_dir / f"{name}-answer.json").write_text(
                 json.dumps(run.payload, ensure_ascii=False, indent=1), encoding="utf-8")
-        findings = findings_of(run.payload)
+        findings = findings_of(run.payload, kinds)
     return findings
 
 
 def check(tree, target, authority, timeout, *, files=(), earlier=(), record_dir=None, claude="claude",
           runtime="claude"):
-    """The bare check's findings: the first answer, or with `earlier` findings
-    the resumed session's reconsidered answer."""
+    """Implementation findings, reconsidered in the same session when given earlier findings."""
+    return run_check(tree, first_prompt(target, authority, files), timeout, earlier=earlier,
+                     record_dir=record_dir, claude=claude, runtime=runtime)
+
+
+def check_investigation(work, prompt, timeout, *, runtime):
+    """Review the current Spec in one fresh turn."""
+    return run_check(work, prompt, timeout, runtime=runtime, investigation=True)
+
+
+def run_check(tree, prompt, timeout, *, earlier=(), record_dir=None, claude="claude",
+              runtime="claude", investigation=False):
     record_dir = Path(record_dir) if record_dir else None
     if record_dir:
         record_dir.mkdir(parents=True, exist_ok=True)
-    prompt = first_prompt(target, authority, files)
     if runtime == "codex":
-        return codex_check(tree, prompt, earlier, timeout, record_dir)
+        return codex_check(tree, prompt, earlier, timeout, record_dir, investigation=investigation)
     if runtime != "claude":
         raise Failed(f"Unsupported bare-check runtime: {runtime!r}")
     session = str(uuid.uuid4())
@@ -245,7 +295,7 @@ def check(tree, target, authority, timeout, *, files=(), earlier=(), record_dir=
         (record_dir / "session.json").write_text(json.dumps({"id": session}), encoding="utf-8")
     try:
         findings = call(prompt, tree, claude, ("--session-id", session),
-                        timeout, record_dir, "first")
+                        timeout, record_dir, "first", investigation=investigation)
         if earlier:
             findings = call(reconsider_prompt(earlier), tree, claude, ("--resume", session),
                             timeout, record_dir, "reconsider")

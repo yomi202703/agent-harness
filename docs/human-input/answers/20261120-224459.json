@@ -1,0 +1,5 @@
+{
+  "input": "18fda32eabf66a1bf4bb",
+  "answer": "Accept finding 19:1 as a narrow investigation answer-form correction. Investigation citations use the supplied Spec path, as its prompt specifies. Implementation verification cites a path in the tree it reads. Give the investigation form the appropriate file path description and keep the existing implementation-verification form contract. Verify the generated forms for both routes and preserve the shared file-source fields. The review identifies no additional cleanup change here.",
+  "closed_at": "2026-11-20T22:44:59.076572+09:00"
+}

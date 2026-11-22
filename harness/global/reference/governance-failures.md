@@ -59,7 +59,7 @@ python3 ~/harness/agent-harness/scripts/todo_v3.py merge --root <repo> \
 
 A merge takes at least one `--row`: failures are always gathered into idea rows, never into a row of their own. One `--row` with one or more `--failure` needs no `--summary`. The new idea row's `failures` names the given ids in order, followed by those of the merged rows; its `summary` holds only the merged rows' texts and the new summary, never a failure. An id not committed on main is refused before any write. A failure may be named by more than one row; a failure of a row dropped other than by `merge` is listed again, unless a discard record names it.
 
-The idea row is then started and adopted like any idea row. `scripts/investigate.py` hands the investigate agent's start brief and the bare check each named failure's id, `premise` and `broke`, as the failure records the work started from.
+The idea row is then started and adopted like any idea row. `scripts/investigate.py` includes each named failure's id, `premise` and `broke` in the investigate agent's start brief as the failure records the work started from.
 
 ## Discarding failures
 
@@ -70,6 +70,6 @@ python3 ~/harness/agent-harness/scripts/todo_v3.py discard --root <repo> \
     --failure <id> [--failure ...] --reason "<the owner's words>"
 ```
 
-It writes one discard record, `docs/failures/discarded/<clock id>.json`, holding `failures` (the ids in the order given), `reason` and `date`, and commits and lands it as `merge` does, without the owner's merge. An id not committed on main is refused before any write, and `--reason` must not be empty. The failure record itself is kept, unchanged; the discard takes it off the `todo_v3.py failures` list for good, whatever later happens to the rows that name it. There is no way to put a discarded failure back on the list. A discard writes no row: a row that names a discarded failure keeps naming it, `merge --failure` still accepts it, and `scripts/investigate.py` still hands it to the start brief and the bare check.
+It writes one discard record, `docs/failures/discarded/<clock id>.json`, holding `failures` (the ids in the order given), `reason` and `date`, and commits and lands it as `merge` does, without the owner's merge. An id not committed on main is refused before any write, and `--reason` must not be empty. The failure record itself is kept, unchanged; the discard takes it off the `todo_v3.py failures` list for good, whatever later happens to the rows that name it. There is no way to put a discarded failure back on the list. A discard writes no row: a row that names a discarded failure keeps naming it, `merge --failure` still accepts it, and `scripts/investigate.py` still includes it in the investigate agent's start brief.
 
 The main session and agents discard only failures the owner has said to discard, by id, never by date or any other rule, with the owner's words as the `--reason`.

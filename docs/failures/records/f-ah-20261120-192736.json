@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-192736",
+  "premise": "Once row removal has marked an investigation as ending, an overlapping cleanup that removes it during shutdown is skipped without interrupting the rest of the row.",
+  "source": "docs/specs/work-placement.md, Finished behaviour item 3, and lane review judgment 12:1.",
+  "broke": "The test removed the directory during the tab stop. The first pass then reported ENOENT opening status.json, returned no completed removal and left the other investigation and retry record.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=Codex; model=GPT-6; kind=test; observed=2026-11-20; git=f1e2da8c0@investigate-bare-check-authority; run=120038-1 round 13: test_investigation_removed_during_stops_does_not_interrupt_row_cleanup"
+}
