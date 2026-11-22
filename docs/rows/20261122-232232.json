@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261120-200851",
+  "spec": "docs/specs/gpt-1111.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 91e9cef656f29b0983866824aa963770e9785388 t-ah-20261120-200851 DONE: Landed lane 200851-1 at judged head 91e9cef656f29b0983866824aa963770e9785388 (lane 200851-1)",
+  "summary": "The ChatGPT desktop app was updated; the installed build is now 26.1111.71704, while skills/chatgpt-app/reference/ui-contract.md last records measurements on builds up to 26.1027.61615 and the rspack bundle update of 2026-11-09. Check whether the chatgpt-app skill still holds against the installed build: run agent.py verify for each area (prompt-loading, insertion, sending, verification, other), send one real prompt with agent.py send and capture the reply, and compare the UI assumptions in ui-contract.md (main target selection, ChatGPT/Codex mode switch, model picker, send button, sidebar conversation keys and issuance, draft and account atoms in .codex-global-state.json, the rspack module reader for Request/streamPost/httpFetch, render-check markers) with what the build shows. Where an assumption no longer holds, fix the scripts or reference so the skill works on the new build, and record the measured build in ui-contract.md. Completion is a report naming the build checked, each assumption as holding or changed with its evidence, the verify results, a successful send and reply on the installed build, and any fix merged.",
+  "summary_date": "2026-11-20",
+  "session": "21e5c073-cac8-42a2-95ed-ee5ce2ef50c5",
+  "runtime": "claude",
+  "note": "Reconciliation 91e9cef656f29b0983866824aa963770e9785388 t-ah-20261120-200851 DONE: Landed lane 200851-1 at judged head 91e9cef656f29b0983866824aa963770e9785388 (lane 200851-1)"
+}
