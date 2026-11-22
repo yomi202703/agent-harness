@@ -23,7 +23,7 @@ def cleanup(tmp_path, monkeypatch):
         (directory / "status.json").write_text(json.dumps({"idea_row": "test-row"}))
     leftover = repo / row_material.LEFTOVER / "test-row.json"
     leftover.parent.mkdir(parents=True)
-    leftover.write_text('{"row": "test-row"}')
+    leftover.write_text(json.dumps({"row": "test-row", "kept": [{"path": "earlier", "reason": "held"}]}))
     monkeypatch.setattr(row_material, "open_files", lambda: [])
     return repo, explore / "example", explore / "unrelated", leftover
 
