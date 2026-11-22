@@ -1229,19 +1229,13 @@ def _switch_to_chatgpt(ws, wait_s, deadline):
     navigate(ws, MAIN_URL)
     while time.monotonic() < deadline and not late():
         pause(0.5)
-        try:
-            state = read_state(ws)
-            ready = (state.get("app_mode") == "chatgpt" and window_live(state)
-                     and not state.get("user_turns")
-                     and not state.get("assistant_turns")
-                     and _composer_in_picker_form(ws))
-        except (OSError, ValueError):
-            # The document is being replaced; a connection that met its
-            # deadline is not, and ends the switch.
-            if getattr(ws, "timed_out", False):
-                raise
-            continue
-        if ready:
+        # A page between documents answers with no value (read_state reads
+        # it as {}); only the connection itself raises, and that ends it.
+        state = read_state(ws)
+        if (state.get("app_mode") == "chatgpt" and window_live(state)
+                and not state.get("user_turns")
+                and not state.get("assistant_turns")
+                and _composer_in_picker_form(ws)):
             return state, None
     return state, (f"after choosing it, the index page did not come back "
                    f"as a clean ChatGPT chat with its composer and model "
