@@ -1227,7 +1227,8 @@ def _switch_to_chatgpt(ws, wait_s, deadline):
         return state, (f"its mode button did not read ChatGPT within "
                        f"{wait_s}s of choosing it")
     navigate(ws, MAIN_URL)
-    while time.monotonic() < deadline and not late():
+    back = min(deadline, time.monotonic() + NAVIGATION_WAIT_S)
+    while time.monotonic() < back and not late():
         pause(0.5)
         # A page between documents answers with no value (read_state reads
         # it as {}); only the connection itself raises, and that ends it.
