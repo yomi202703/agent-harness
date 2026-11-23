@@ -26,29 +26,22 @@ import _reports as P
 sys.path.insert(0, str(HERE.parents[1]))
 from harness.supervisor.supervisor import caller_identity, row_origin, rpc, submit
 
-# integrate.py --check-only: the configured remote's main could not be fetched.
+# integrate.py exit statuses for stops during landing preparation.
 INTEGRATE_FETCH_FAILED = 8
+INTEGRATE_PREPARATION_FAILED = 10
 
 
 class MainFetchFailed(RuntimeError):
-    """The configured remote's main could not be fetched or read."""
+    """The selected main could not be refreshed or read."""
 
 
 def fetched_main(root: Path) -> str:
-    """The main commit a send-back saves: the configured remote's, fetched now
-    (docs/specs/main-sync.md item 6)."""
+    """The selected main commit a send-back saves."""
     import repo_policy
-    config = repo_policy.settings(root, required=True)
-    remote, branch = config["remote"], config["main_branch"]
-    tracking = f"refs/remotes/{remote}/{branch}"
-    fetched = V.git(root, "fetch", "--no-tags", remote, f"+refs/heads/{branch}:{tracking}", check=False)
-    if fetched.returncode:
-        raise MainFetchFailed(f"git fetch {remote} {branch}: {fetched.stderr.decode(errors='replace').strip()}")
-    read = V.git(root, "rev-parse", "--verify", tracking + "^{commit}", check=False)
-    commit = read.stdout.decode().strip()
-    if read.returncode or len(commit) != 40:
-        raise MainFetchFailed(f"{tracking} cannot be read after the fetch")
-    return commit
+    try:
+        return repo_policy.selected_main(root, repo_policy.settings(root, required=True))
+    except repo_policy.PolicyError as exc:
+        raise MainFetchFailed(str(exc)) from exc
 
 
 LANE = re.compile(r"[a-z0-9]+(?:[-.][a-z0-9]+)*\Z")
@@ -125,7 +118,7 @@ def setup_refusal(root: Path) -> str | None:
         return f"{root}: {exc}"
     if not config:
         return (f"{root} has no .agent-harness.json; set the repository up with "
-                f"`python3 {home}/scripts/setup_repo.py --root {shlex.quote(str(root))} --hosting github|bitbucket`")
+                f"`python3 {home}/scripts/setup_repo.py --root {shlex.quote(str(root))} --hosting github|bitbucket|local`")
     missing = []
     for line in FARM_IGNORED:
         probe = line.strip("/") + "/probe"
@@ -587,8 +580,7 @@ class Controller:
             return free
 
     def follow_main(self):
-        """Fast-forward local main to the configured remote's main when it has advanced, and
-        remove the lanes that brought their close records (item 6)."""
+        """Sync hosted main and remove lanes whose close records reached local main."""
         import repo_policy
         import importlib.util
         source = Path(__file__).resolve().parent / "integrate.py"
@@ -601,7 +593,7 @@ class Controller:
         except (SystemExit, ValueError, OSError, subprocess.SubprocessError) as exc:
             problems = [str(exc)]
         for line in problems:
-            logging.error("local main was not fast-forwarded to the configured remote's main: %s", line)
+            logging.error("could not finish following main: %s", line)
 
     def adopted_row(self, adopted, unreachable):
         """The row `investigate.py adopt` admitted on its investigation's
@@ -635,7 +627,7 @@ class Controller:
                     self.starting(lane, state)
             elif state["state"] == "landing":
                 with lock(self.directory / f"{lane}.lock") as free:
-                    sent_back = free and not self.finished(lane) and self.recheck(lane, state)
+                    sent_back = free and self.finish_landing(lane, state)
                 if sent_back:
                     detach(self.root, "drive", lane)
             elif self.actionable(state) and self.idle(lane):
@@ -843,7 +835,7 @@ class Controller:
         # which it would find idle and drive again at once, and still serves
         # the other lanes and ready rows. A later retry is deliberately left open.
         self.fetch_stops.add(lane)
-        logging.error("lane %s: the configured remote's main could not be fetched; stopped without a verdict: %s",
+        logging.error("lane %s: selected main could not be read; stopped without a verdict: %s",
                       lane, detail)
 
     def landing(self, lane, state, record, entry):
@@ -863,10 +855,13 @@ class Controller:
         if result.returncode == 5:
             # Sent back to rejoin main unless main could not be fetched.
             return state["flags"] if self.rejoin(lane, state, failure) else None
-        self.withdraw_landing(state, failure)
-        self.waiting(lane, state, result.returncode, None, None,
-                     dict(code="landing-preparation", message=shared(failure)))
+        self.landing_failed(lane, state, result.returncode, failure)
         return None
+
+    def landing_failed(self, lane, state, code, failure):
+        self.withdraw_landing(state, failure)
+        self.waiting(lane, state, code, None, None,
+                     dict(code="landing-preparation", message=shared(failure)))
 
     def withdraw_landing(self, state, failure):
         items = [i for i in V.input_records(self.root) if i.get("type") == "LANDING"
@@ -877,7 +872,7 @@ class Controller:
     def rejoin(self, lane, state, failure):
         """Send the lane back to rejoin main; False when main cannot be fetched."""
         # Save a commit, never a moving branch name, for the next round: the
-        # remote's main as fetched now, which the lane's landing is judged on.
+        # selected main, which the lane's landing is judged on.
         try:
             main = fetched_main(self.root)
         except MainFetchFailed as exc:
@@ -890,10 +885,20 @@ class Controller:
         self.save(lane, state)
         return True
 
-    def finished(self, lane):
-        """Finish a landing lane whose PR the owner merged on the configured service; True once closed."""
+    def finish_landing(self, lane, state):
+        """Try to finish an idle landing lane; True means restart its driver."""
         result = self.call(["bash", TOOLS / "harness/farm/integrate.sh", lane, "--repo", self.root])
-        return result.returncode == 0
+        if result.returncode == 0:
+            return False
+        detail = f"{result.stdout} {result.stderr}"
+        if result.returncode == INTEGRATE_FETCH_FAILED:
+            self.fetch_stopped(lane, detail)
+            return False
+        if result.returncode == INTEGRATE_PREPARATION_FAILED:
+            self.landing_failed(lane, state, result.returncode,
+                                f"Controller landing preparation failed: {detail}")
+            return False
+        return self.recheck(lane, state)
 
     def recheck(self, lane, state):
         """Recheck an idle landing lane; True means its driver must restart."""

@@ -44,6 +44,32 @@ asynchronous coordination. Historical documents and views live under
 `_dev/archive/`; [the freeze pointer](docs/decisions/README.md) resolves their
 former `docs/` paths.
 
+## Repository setup
+
+Run `python3 scripts/setup_repo.py --root PATH --hosting github` before
+starting an investigation. GitHub is the standard choice. Consider
+`--hosting bitbucket` or `--hosting local` on an explicit request or when
+the repository's circumstances make GitHub difficult to use.
+
+When local Git is chosen for a repository meant to stay without a Git
+remote, run `python3 scripts/setup_repo.py --root PATH --hosting local`.
+Prepare the first-commit audit before running setup on a new repository.
+[First-commit guide](harness/leak-check/reference/new-repository.md)
+
+Setup records the choice in `.agent-harness.json` and registers the main
+checkout with the farm once the setup files are on main. Local setup creates
+the initial commit on `main` or merges a setup PR into the existing `main`.
+The farm automatically merges ready local lane PRs. It keeps their checks
+and merge results under `agent-harness-local-prs/` in the common Git directory.
+
+For a local session PR, run `python3 AGENT_HARNESS/scripts/open_pr.py open`
+in the repository's worktree on the source branch after preparing its body
+with `open_pr.py draft` there. The owner reviews the reported head and, with
+main checked out in the main worktree, runs
+`python3 AGENT_HARNESS/scripts/open_pr.py merge NUMBER --head COMMIT` in the
+repository. The merge runs the repository's common check on the local PR
+candidate. If main has advanced, run `open` again from the source branch.
+
 ## Commands
 
 ```sh

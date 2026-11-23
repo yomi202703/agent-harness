@@ -1,38 +1,38 @@
 # A new repository's first commit
 
-Read this when a new repository is about to take its first commit. It used to be
-the `git-init` skill; that skill was retired on 2026-09-19 (d-ah-20260919-009)
-because the hooks below enforce the parts that matter.
+Prepare this audit before running local setup, which creates the repository's
+first commit on `main`.
 
 ## .gitignore
 
-`~/harness/agent-harness/scripts/setup_repo.py --root PATH --hosting
-local|github|bitbucket` writes it: the common block of
-`harness/global/gitignore.common` first, which lists what git ignores (`.env`,
-`data/`, `_dev/explore/` and caches), and for a repository the farm drives the
-farm's runtime paths after it (docs/specs/setup.md). Real data goes under the
-ignored `data/`; a path that must stay out is added to that list. The second
-layer, `leak_scan.sh`, kills PII that slips into what git tracks.
+`setup_repo.py` writes the common ignore block from
+`harness/global/gitignore.common` and the farm's runtime paths into
+`.gitignore`. Keep real data in the ignored `data/` directory. Add any
+project-specific paths to `.gitignore` before staging existing files.
 
 ## The rest of a safe first commit
 
-1. `git rev-parse --git-dir` first; an existing repository is not re-initialised.
-2. Identity: `git config user.name '<handle>'` and
+1. Run `git rev-parse --git-dir` in the target directory. If it has no Git
+   repository, run `git init -b main`.
+2. Set the commit identity with `git config user.name '<handle>'` and
    `git config user.email '<handle>@users.noreply.github.com'`. The pre-commit
    hook refuses any other author email unless the repository sets
    `git config leak-check.allowEmail true` once.
-3. Gate: `sh <leak-check>/leak_scan.sh install` sets `core.hooksPath` to the
+3. Run `sh <leak-check>/leak_scan.sh install`. It sets `core.hooksPath` to the
    skill's `hooks/` (`install --copy` copies both hooks into `.git/hooks/` with
    `chmod +x` when another tool already owns `hooksPath`), initialises the
    global denylist from `.leak-denylist.example` if it is missing, and ends
    with `doctor`, which prints one ok / warn / FAIL line per wiring fact. The
    `git-gate` PreToolUse hook blocks an agent's commit or push in a repository
    whose `doctor` would show the hooks missing.
-4. Denylist: words that matter only in this repository (a client name, an id
-   shape as `re:\b[0-9]{13}\b`) go in `$(git rev-parse --git-common-dir)/leak-denylist`;
-   words that matter everywhere go in the global file `install` created beside
-   `leak_scan.sh`. A tracked `.leak-denylist` stops `leak_scan.sh` with
-   `GATE: error`, and `doctor` names it.
-5. Audit before the first commit: `sh <leak-check>/leak_scan.sh --tracked`, and
-   redact or ignore whatever fails.
-6. Commit. A remote defaults to private; public only after `--tracked` passes.
+4. Put repository-specific private terms in
+   `$(git rev-parse --git-common-dir)/leak-denylist`. Put shared private terms
+   in the global denylist that `install` creates beside `leak_scan.sh`.
+5. Stage any existing setup files intended for the first commit and run
+   `sh <leak-check>/leak_scan.sh --tracked`. Redact or ignore any findings.
+   The installed pre-commit hook scans the staged setup files, including the
+   files setup generates.
+6. Run `~/harness/agent-harness/scripts/setup_repo.py --root PATH --hosting local`.
+   Setup creates the initial commit. For hosted setup, use the chosen hosting
+   option. Set up hosted repositories as private and run the tracked audit
+   before making them public.

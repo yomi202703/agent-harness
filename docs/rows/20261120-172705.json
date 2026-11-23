@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261120-172703",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261120-152936"
+  ],
+  "reason": "",
+  "summary": "After the workflow changes land, have the owner start an investigation for a recorded idea in an already configured local Git repository with no Git remote and confirm that its herdr tab opens, its separate worktree starts at the repository's local `main` commit, and the Spec draft is in that worktree.",
+  "summary_date": "2026-11-20"
+}

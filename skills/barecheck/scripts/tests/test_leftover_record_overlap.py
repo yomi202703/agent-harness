@@ -44,7 +44,7 @@ def test_overlapping_cleanup_publishes_complete_retry_records(tmp_path, monkeypa
         if publishing and not overlapped:
             overlapped = True
             with monkeypatch.context() as reader:
-                reader.setattr(row_material, "remove_rows", lambda main, rows: rows)
+                reader.setattr(row_material, "remove_rows", lambda main, rows, **_: rows)
                 discovered_during_write = row_material.retry(repo)
             longer.settle()
         return stream

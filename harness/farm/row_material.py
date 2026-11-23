@@ -245,6 +245,8 @@ class Removal:
         self.supervisor_ids: list[str] = []
         self.command = shlex.join([sys.executable, str(HERE / "row_material.py"), "remove",
                                    "--repo", str(self.main), "--row", row])
+        self.retry_command = shlex.join([sys.executable, str(HERE / "row_material.py"), "retry",
+                                         "--repo", str(self.main)])
 
     # what is tied
 
@@ -466,7 +468,7 @@ class Removal:
                 self.keep(worktree, line.strip())
         return True
 
-    def lane_material(self, entry: dict):
+    def lane_material(self, entry: dict, config: dict):
         lane = entry["lane"]
         worktree = Path(os.path.expanduser(entry.get("worktree", "")))
         if worktree.is_dir():
@@ -490,6 +492,11 @@ class Removal:
         problem = close_lane.close_claude_project(worktree, self.command)
         if problem:
             self.keep(worktree, problem)
+        if config["service"] != "local":
+            self.pr_material(lane, config)
+        self.lane_runtime(lane)
+
+    def lane_runtime(self, lane: str):
         for directory in self.round_dirs(lane):
             self.remove_path(directory)
         runtime = self.main / RUNTIME
@@ -504,25 +511,41 @@ class Removal:
             for suffix in (".txt", ".owner"):
                 self.remove_path(runtime / "answers" / f"{item.get('id')}{suffix}")
         if self.common is not None:
-            self.remove_path(self.common / "agent-harness-pr" / f"{lane}.json")
             ledgers = self.lane_ledgers(lane)
             for ledger in ledgers:
                 self.remove_path(ledger.parent)
             index = self.common / LANE_INDEX / f"{lane}.txt"
             if not any(ledger.parent.exists() for ledger in ledgers):
                 self.remove_path(index)
-        self.remote(lane)
+            if not self.kept:
+                self.remove_path(self.common / "agent-harness-pr" / f"{lane}.json")
         self.supervisor_ids.append(f"lane:{lane}")
 
-    def remote(self, lane: str):
-        config = _settings(self.main)
+    def pr_material(self, lane: str, config: dict, *, landed: bool = False):
         branch = f"lane/{lane}"
+        if config["service"] == "local":
+            try:
+                host = _load("integrate").hosting(self.main, config)
+                for pr in host.prs(branch):
+                    if pr["state"] != "merged" and host.close_pr(pr["number"]):
+                        self.removed.append(f"PR #{pr['number']} closed without merging")
+            except (ValueError, OSError, SystemExit) as exc:
+                self.keep(branch, f"local PR not closed: {exc}")
+            return
         listed = _git(self.main, "ls-remote", "--exit-code", config["remote"], f"refs/heads/{branch}")
         if listed.returncode == 2 or (not listed.returncode and not listed.stdout.strip()):
             return  # gone from the remote
         if listed.returncode:
             self.keep(f"{config['remote']} {branch}", f"remote not readable: {listed.stderr.strip()[:300]}")
             return
+        lease = []
+        if landed:
+            tip = listed.stdout.split()[0]
+            target = f"refs/heads/{config['main_branch']}"
+            if _git(self.main, "merge-base", "--is-ancestor", tip, target).returncode:
+                self.keep(f"{config['remote']} {branch}", "tip is outside local main")
+                return
+            lease = [f"--force-with-lease=refs/heads/{branch}:{tip}"]
         # The configured service's open PRs from the lane's branch, closed
         # without merging (declined on Bitbucket).
         try:
@@ -538,7 +561,7 @@ class Removal:
                 self.keep(f"PR #{number}", f"not closed: {str(exc).strip()[:300]}")
                 return
             self.removed.append(f"PR #{number} closed without merging")
-        pushed = _git(self.main, "push", "--quiet", config["remote"], "--delete", branch)
+        pushed = _git(self.main, "push", "--quiet", *lease, config["remote"], "--delete", branch)
         if pushed.returncode:
             self.keep(f"{config['remote']} {branch}", f"not deleted: {pushed.stderr.strip()[:300]}")
         else:
@@ -669,16 +692,30 @@ class Removal:
 
     # the whole row
 
-    def run(self):
+    def run(self, shared_lanes=()):
         with ExitStack() as pins:
-            self.remove_material(pins)
+            self.remove_material(pins, shared_lanes)
         if self.removed and self.supervisor_ids:
             self.drop_supervisor_work()
         self.settle()
         return self
 
-    def remove_material(self, pins: ExitStack):
+    def remove_material(self, pins: ExitStack, shared_lanes=()):
         lanes = self.lanes()
+        # The shared after-merge close owns the material it keeps for a retry.
+        active = [entry for entry in lanes if entry["lane"] not in shared_lanes]
+        config = _settings(self.main) if active else {}
+        if any(entry.get("closed_at") for entry in active):
+            integrate = _load("integrate")
+            if config["service"] == "local":
+                host = integrate.hosting(self.main, config)
+                active = [entry for entry in active if not entry.get("closed_at") or not any(
+                    pr["state"] == "merged" for pr in host.prs(f"lane/{entry['lane']}"))]
+            else:
+                pending = set(integrate.pending_landed_lanes(
+                    self.main, config, config["main_branch"],
+                    (entry["lane"] for entry in active if entry.get("closed_at"))))
+                active = [entry for entry in active if entry["lane"] not in pending]
         ending = {}
         for directory in self.investigations():
             with self.lock_investigation(directory) as identity:
@@ -695,7 +732,7 @@ class Removal:
                 pinned = os.dup(identity)
                 pins.callback(os.close, pinned)
                 ending[directory] = (pinned, status)
-        for entry in lanes:
+        for entry in active:
             self.stop_lane(entry["lane"])
         stopped = {}
         for directory, (expected, status) in ending.items():
@@ -710,12 +747,14 @@ class Removal:
             if not bare_running:
                 stopped[directory] = (expected, tab_cleanup, orphaned_codex)
         closed = set()
-        for entry in lanes:
+        for entry in active:
+            if config["service"] == "local":
+                self.pr_material(entry["lane"], config)
             if entry.get("closed_at") or self.close_open(entry):
                 closed.add(entry["lane"])
-        for entry in lanes:
+        for entry in active:
             if entry["lane"] in closed:
-                self.lane_material(entry)
+                self.lane_material(entry, config)
         for directory, (expected, tab_cleanup, orphaned_codex) in stopped.items():
             with self.lock_investigation(directory, expected=expected) as identity:
                 if identity is not None:
@@ -730,10 +769,19 @@ class Removal:
         except Exception as exc:  # The registry is a view; the material is gone either way.
             print(f"row-material: {self.row}: Supervisor work records not dropped: {exc}", file=sys.stderr)
 
-    def settle(self):
+    def settle(self, *, completed_lane=None):
         leftover = self.main / LEFTOVER / f"{self.row}.json"
-        if self.kept:
-            atomic_write_json(leftover, dict(row=self.row, kept=self.kept, command=self.command))
+        try:
+            previous = json.loads(leftover.read_text(encoding="utf-8"))["kept"]
+        except FileNotFoundError:
+            previous = []
+        # A row can have both retryable landed lanes and other held material.
+        kept = [item for item in previous if item.get("completed_lane") != completed_lane]
+        kept.extend({**item, "completed_lane": completed_lane} if completed_lane else item
+                    for item in self.kept)
+        if kept:
+            command = self.retry_command if any("completed_lane" in item for item in kept) else self.command
+            atomic_write_json(leftover, dict(row=self.row, kept=kept, command=command))
         else:
             leftover.unlink(missing_ok=True)
 
@@ -745,12 +793,12 @@ class Removal:
                   f"remove it with: {self.command}", file=stream)
 
 
-def remove_rows(repo: Path, rows) -> list[Removal]:
+def remove_rows(repo: Path, rows, *, shared_lanes=()) -> list[Removal]:
     """Remove the material of each ended row and report it; never raises."""
     done = []
     for row in dict.fromkeys(rows):
         try:
-            removal = Removal(repo, row).run()
+            removal = Removal(repo, row).run(shared_lanes)
         except Exception as exc:
             print(f"row-material: {row}: removal stopped: {exc}", file=sys.stderr)
             continue
@@ -759,18 +807,72 @@ def remove_rows(repo: Path, rows) -> list[Removal]:
     return done
 
 
+def remove_completed_lanes(repo: Path, lanes, close, *, hosted: bool) -> list[str]:
+    """Stop landed lanes, then run the shared close and remove their runtime."""
+    if not lanes:
+        return []
+    entries = {entry["lane"]: entry for entry in records.lanes(repo) if entry.get("closed_at")}
+    problems = []
+    for lane in lanes:
+        entry = entries.get(lane)
+        if entry is None:
+            problems.extend(close(repo, [lane]))
+            continue
+        removal = remove_completed_lane(repo, entry, close, hosted=hosted)
+        problems.extend(f"{item['path']}: {item['reason']}" for item in removal.kept)
+    return problems
+
+
+def remove_completed_lane(repo: Path, entry, close, *, hosted: bool) -> Removal:
+    lane = entry["lane"]
+    removal = Removal(repo, entry.get("row_id") or lane)
+    removal.command = removal.retry_command
+    removal.stop_lane(lane)
+    worktree = Path(os.path.expanduser(entry['worktree']))
+    if worktree.is_dir() and (pid := removal.held(worktree)) is not None:
+        reason = f"open by a running process (pid {pid})" if pid else "cannot list open files"
+        removal.keep(worktree, reason)
+    if not removal.kept:
+        for failure in close(repo, [lane]):
+            removal.keep(lane, failure)
+        if not removal.kept:
+            branch = f"refs/heads/lane/{lane}"
+            if worktree.exists() or not _git(repo, "show-ref", "--verify", "--quiet", branch).returncode:
+                removal.keep(lane, "after-merge close kept the worktree or branch")
+            else:
+                if hosted:
+                    removal.pr_material(lane, _settings(repo), landed=True)
+                removal.lane_runtime(lane)
+                removal.drop_supervisor_work()
+    removal.settle(completed_lane=lane)
+    removal.report()
+    return removal
+
+
 def retry(repo: Path) -> list[Removal]:
-    """Try again the material each leftover file names, for a row still ended."""
+    """Try landed lane cleanup and retry row cleanup for rows still ended."""
     main = records.main_checkout(Path(repo))
     rows = []
+    completed = set()
     for path in sorted((main / LEFTOVER).glob("*.json")):
         try:
-            row = json.loads(path.read_text(encoding="utf-8")).get("row")
+            record = json.loads(path.read_text(encoding="utf-8"))
+            row = record.get("row")
         except (OSError, ValueError, AttributeError):
             continue
-        if isinstance(row, str) and row_status(main, row) in TERMINAL:
+        kept = record["kept"]
+        completed.update(item["completed_lane"] for item in kept if "completed_lane" in item)
+        if (any("completed_lane" not in item for item in kept)
+                and isinstance(row, str) and row_status(main, row) in TERMINAL):
             rows.append(row)
-    return remove_rows(main, rows)
+    done = []
+    if completed:
+        integrate = _load("integrate")
+        hosted = _settings(main)["service"] != "local"
+        for entry in records.lanes(main):
+            if entry.get("closed_at") and entry["lane"] in completed:
+                done.append(remove_completed_lane(main, entry, integrate.remove_closed, hosted=hosted))
+    return done + remove_rows(main, rows, shared_lanes=completed)
 
 
 def main(argv=None) -> int:

@@ -1,0 +1,11 @@
+{
+  "lane": "152936-1",
+  "worktree": "~/harness/investigate-local-main-investigate",
+  "contract": "contracts/152936-1.toml",
+  "contract_sha256": "935d31fe50a03450161d3e5d731f8fac58c5ce0402fbfa3947632f0eec986325",
+  "base_commit": "4767c8d1655c1b8fd7f9818bf3a98c08e491ff35",
+  "opened_at": "2026-11-20T08:27:17Z",
+  "row_id": "t-ah-20261120-152936",
+  "spec": "docs/specs/local-main-investigate.md",
+  "admitted": "326f613f17d1d98e16f19c9b0cbbc7b14d9c25d9"
+}

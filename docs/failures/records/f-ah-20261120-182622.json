@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261120-182622",
+  "premise": "A merged lane whose branch is kept waits for a later controller pass before the farm retries its close.",
+  "source": "harness/farm/integrate.py follow_remote and docs/specs/work-placement.md item 3",
+  "broke": "The pytest reproduction observed an after-merge close keep a branch with unmerged commits and queue a controller pass immediately.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-20; actor=lane reviewer; model=Codex; kind=pytest reproduction; observed=2026-11-20; git=70dcc9ca3@investigate-local-main-investigate; run=_dev/explore/kept-tests/test_after_merge_trigger.py::test_after_merge_close_does_not_schedule_itself_when_the_branch_is_kept"
+}

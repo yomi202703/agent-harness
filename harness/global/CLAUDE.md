@@ -59,7 +59,7 @@ Make a new repository, or one set up only in part, ready with `~/harness/agent-h
 
 ## Authority
 
-- The owner decides landing on main (merge, farm integrate, fast-forward, pushing main) and irreversible acts: deleting data, branches or refs, force-pushing, killing processes, abandoning a lane with `close_lane --abandon`, and non-refundable spending. `setup_repo.py` merges the PR it opens of its own setup files and fast-forwards local main to the remote's main. The session decides and reports everything else. (d-ah-20261108-070047)
+- The owner decides landing on main (merge, farm integrate, fast-forward, pushing main) and irreversible acts (deleting data, branches or refs, force-pushing, killing processes, abandoning a lane with `close_lane --abandon`, and non-refundable spending). `setup_repo.py` creates a new local repository's initial commit on main or merges a setup PR into existing local main. For hosted repositories, it merges the setup PR on the configured service and fast-forwards local main. The session decides and reports everything else. (d-ah-20261108-070047)
 
 ## When the always-loaded layer is full
 

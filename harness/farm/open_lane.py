@@ -213,18 +213,16 @@ def undo_open(repo: Path, record: Path | None,
 
 
 def joined_main(repo: Path, head: str) -> str:
-    """The main commit `head` last joined: its merge-base with the configured
-    remote's main as last fetched, else with local main."""
+    """The main commit `head` last joined, using the repository's setting."""
     scripts = HERE.parents[1] / "scripts"
     if str(scripts) not in sys.path:
         sys.path.insert(0, str(scripts))
     import repo_policy
-    import todo_v3
     config = repo_policy.settings(repo, required=True)
-    for main in [f"refs/remotes/{config['remote']}/{config['main_branch']}", todo_v3.main_ref(repo)]:
-        joined = _git(repo, "merge-base", head, main)
-        if joined.returncode == 0 and joined.stdout.strip():
-            return joined.stdout.strip()
+    main = repo_policy.selected_main(repo, config)
+    joined = _git(repo, "merge-base", head, main)
+    if joined.returncode == 0 and joined.stdout.strip():
+        return joined.stdout.strip()
     raise ValueError(f"{head[:12]} shares no commit with main")
 
 
