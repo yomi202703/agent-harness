@@ -1,0 +1,23 @@
+{
+  "id": "t-ah-20261124-165434",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-11-17: A session waiting on background work (an investigate round, a controller wait, a finished task) has one allowed way to wait and to stop what it started: foreground sleep and short until-loops were refused, a detached wait was started with & and later stopped with pkill. Seen 2026-11-06 to 2026-11-09.",
+  "summary_date": "2026-11-17",
+  "merged_from": [
+    "t-ah-20261117-171556"
+  ],
+  "failures": [
+    "f-ah-20261109-190807",
+    "f-ah-20261106-142749",
+    "f-ah-20261106-191828",
+    "f-ah-20261107-210053",
+    "f-ah-20261107-225511",
+    "f-ah-20261109-033532",
+    "f-ah-20261109-145436",
+    "f-ah-20261109-180534"
+  ]
+}
