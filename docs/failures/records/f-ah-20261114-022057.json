@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261114-022057",
+  "premise": "Adding \"hold\": true to a row's line in docs/TODO.jsonl keeps the farm controller from opening a lane for that row.",
+  "source": "the main session's own report to the owner on 2026-11-14 about Bitbucket PR #7 of the farm repository",
+  "broke": "After PR #7 (commit d3dcb7e) put the hold in docs/TODO.jsonl, todo_v3.load on that main still returned row t-ah-20261021-211145 with no hold, because its latest record in docs/rows/ has none. At 02:10 on 2026-11-14 a controller pass opened lane 211145-3 for the row.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-14; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-11-14; git=8bebea954; run=farm repository controller pass 2026-11-14 02:09"
+}

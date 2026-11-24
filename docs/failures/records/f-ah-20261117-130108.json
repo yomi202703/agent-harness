@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261117-130108",
+  "premise": "The `.gitignore` that `setup_repo.py --root` writes into a new repository is the form leak-check accepts for a root commit.",
+  "source": "scripts/setup_repo.py (common ignore block from check_repo_shape.py)",
+  "broke": "The root commit of ~/Projects/claude-account-router, whose .gitignore was written by setup_repo.py on 2026-11-17 and not edited, printed \"leak-check: warn ── この root commit の .gitignore が allow-list 形ではない(commit は通す)\".",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-17; actor=main session; model=claude-opus-5-5; kind=tool-output; observed=2026-11-17; git=e8d25fc52; run=claude-account-router root commit 2026-11-17"
+}
