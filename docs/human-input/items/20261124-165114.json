@@ -1,0 +1,18 @@
+{
+  "id": "729a766cb1849dda2b54",
+  "type": "LANDED",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261120-152936"
+  ],
+  "lane": "152936-1",
+  "decision": "Lane 152936-1 of row t-ah-20261120-152936 landed on main in merge 2350e0980075fc3d18f9fc555eae48bee465f141. Nothing waits on this item; answer it with `cd ~/harness/agent-harness && python3 ~/harness/agent-harness/harness/farm/controller.py answer --id 729a766cb1849dda2b54 --text W`, which resumes no lane.",
+  "evidence": {
+    "kind": "landed",
+    "merge": "2350e0980075fc3d18f9fc555eae48bee465f141"
+  },
+  "created_at": "2026-11-24T16:51:14.095505+09:00",
+  "origin_writer": true,
+  "session": "01a1f2bc-0e5e-7221-99ac-37c78d536e12",
+  "runtime": "codex"
+}
