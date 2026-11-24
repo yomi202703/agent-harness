@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261124-165322",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Farm landing of a lane's PR: integrate.sh, LANDING inputs and the owner's approval words, the PR body built from the lane's records, and the GitHub calls and hooks the landing waits on.",
+  "summary_date": "2026-11-24"
+}
