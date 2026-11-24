@@ -1,0 +1,40 @@
+{
+  "id": "t-ah-20261124-165419",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-11-24: Cleanup when a row ends: removing an investigation's worktree, branch, tab, ledger and Codex review scratch while processes or tabs still hold them, retries across controller passes, and what under _dev/explore/ tools still read. Most were observed by one lane's reviews on 2026-11-20.",
+  "summary_date": "2026-11-24",
+  "merged_from": [
+    "t-ah-20261124-165415"
+  ],
+  "failures": [
+    "f-ah-20261104-203317",
+    "f-ah-20261120-153056",
+    "f-ah-20261120-165246",
+    "f-ah-20261120-170051",
+    "f-ah-20261120-171706",
+    "f-ah-20261120-175030",
+    "f-ah-20261120-180141",
+    "f-ah-20261120-180142",
+    "f-ah-20261120-181236",
+    "f-ah-20261120-182623",
+    "f-ah-20261120-183110",
+    "f-ah-20261120-184105",
+    "f-ah-20261120-184106",
+    "f-ah-20261120-184510",
+    "f-ah-20261120-184622",
+    "f-ah-20261120-185616",
+    "f-ah-20261120-192648",
+    "f-ah-20261120-192736",
+    "f-ah-20261120-192933",
+    "f-ah-20261120-192934",
+    "f-ah-20261120-193816",
+    "f-ah-20261120-194740",
+    "f-ah-20261120-194741",
+    "f-ah-20261120-200838",
+    "f-ah-20261120-202059"
+  ]
+}
