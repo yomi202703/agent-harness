@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261124-165349",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Checking the owner's words: whether words the session quotes are verbatim in the transcript, whether a given reply approves the act it is used for, and how long investigate.py and admit take to check them.",
+  "summary_date": "2026-11-24"
+}
