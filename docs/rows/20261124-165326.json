@@ -1,0 +1,27 @@
+{
+  "id": "t-ah-20261124-165325",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-11-24: Farm landing of a lane's PR: integrate.sh, LANDING inputs and the owner's approval words, the PR body built from the lane's records, and the GitHub calls and hooks the landing waits on.",
+  "summary_date": "2026-11-24",
+  "merged_from": [
+    "t-ah-20261124-165322"
+  ],
+  "failures": [
+    "f-ah-20261104-204419",
+    "f-ah-20261105-135632",
+    "f-ah-20261105-142423",
+    "f-ah-20261105-190804",
+    "f-ah-20261105-201323",
+    "f-ah-20261106-011112",
+    "f-ah-20261106-011152",
+    "f-ah-20261107-204911",
+    "f-ah-20261109-022353",
+    "f-ah-20261109-143351",
+    "f-ah-20261110-164701",
+    "f-ah-20261116-192444"
+  ]
+}
