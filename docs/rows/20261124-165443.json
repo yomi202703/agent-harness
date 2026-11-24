@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261124-165442",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "The session's statements to the owner about this machine and outside services, made without checking: publication on GitHub, what a brew package is used by, how the keychain stores a pasted token, which repositories have remotes, and what Bitbucket Cloud still offers.",
+  "summary_date": "2026-11-24"
+}
