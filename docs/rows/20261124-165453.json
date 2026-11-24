@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261124-165452",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "The queue and registry tools: merge and its dependents and summary, resolve-input waiting on index.lock, docs/TODO.jsonl left beside docs/rows/, an idea row whose words cannot be understood later, and harnessctl register after a hand-edited registry.",
+  "summary_date": "2026-11-24"
+}

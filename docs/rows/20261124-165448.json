@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261124-165447",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "A new repository set up by setup_repo.py: the .gitignore it writes, the failure-prefix example new_decision.py gives, and what a team member without agent-harness needs to keep the records.",
+  "summary_date": "2026-11-24"
+}

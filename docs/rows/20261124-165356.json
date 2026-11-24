@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261124-165356",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "The investigate tool's rounds and the Spec it yields: question quality, round start, the skill's described interface, flags, the Spec's Scope and Source text, and whether admission commits the snapshot the bare check reviewed.",
+  "summary_date": "2026-11-24"
+}

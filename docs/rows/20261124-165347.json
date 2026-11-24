@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261124-165344",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261124-165347",
+  "summary": "Refining an existing or already admitted Spec with /investigate: investigate.py brief refuses a name whose Spec exists, answer on a completed investigation of an admitted Spec, and the main checkout left unable to commit while such a Spec sits in the working tree.",
+  "summary_date": "2026-11-24"
+}

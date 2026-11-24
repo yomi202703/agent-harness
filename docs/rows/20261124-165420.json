@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261124-165415",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261124-165419",
+  "summary": "Cleanup when a row ends: removing an investigation's worktree, branch, tab, ledger and Codex review scratch while processes or tabs still hold them, retries across controller passes, and what under _dev/explore/ tools still read. Most were observed by one lane's reviews on 2026-11-20.",
+  "summary_date": "2026-11-24"
+}
