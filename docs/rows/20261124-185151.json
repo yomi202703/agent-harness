@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261118-193742",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261124-185150",
+  "summary": "A place for credential files in every repository. The owner, 2026-11-18, on the drive-inputs investigation asking whether data/raw/20261019/senri_primarylife_test_postgres.txt (a test Postgres connection) should move to .secrets/: 「.secretをglobalmdに追加した方が良いかもな？」, and agreed (「OK」) to recording it. Facts: the global CLAUDE.md repository shape names only .env (\"secrets; gitignored; never committed\"), which holds KEY=value environment variables, not credential files such as keys, JSON or a connection note; harness/global/gitignore.common, which setup_repo.py writes, holds /.env but no /.secrets/; .secrets/ is TDF's own rule (TDF README: \"Credentials belong in .secrets/\"; TDF .gitignore /.secrets/; the directory holds key and JSON files), also present in TDF-nishimura-docs. Without a named place, the credential file sat under data/raw/ and was about to go to the shared Drive and the ZIP.",
+  "summary_date": "2026-11-18"
+}

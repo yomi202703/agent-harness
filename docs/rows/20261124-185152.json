@@ -1,0 +1,18 @@
+{
+  "id": "t-ah-20261124-165450",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261124-185150",
+  "summary": "2026-11-24: A new repository set up by setup_repo.py: the .gitignore it writes, the failure-prefix example new_decision.py gives, and what a team member without agent-harness needs to keep the records.",
+  "summary_date": "2026-11-24",
+  "merged_from": [
+    "t-ah-20261124-165447"
+  ],
+  "failures": [
+    "f-ah-20261117-124933",
+    "f-ah-20261117-130108",
+    "f-ah-20261107-213449"
+  ]
+}
