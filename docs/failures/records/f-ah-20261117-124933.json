@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261117-124933",
+  "premise": "The example in `new_decision.py failure`'s missing-namespace error (\"pass --prefix (for example --prefix d-ah-)\") is a prefix that the failure command accepts.",
+  "source": "scripts/new_decision.py, the error printed when docs/failures holds no record to read a namespace prefix from",
+  "broke": "In the fresh repository ~/Projects/claude-account-router, the same command rerun with `--prefix d-car-` (following the example's shape) was refused with \"id 'd-car-20261117-124919' is outside the pattern ^f-[a-z][a-z0-9]*-\\d{8}-\\d{3,}$\"; `--prefix f-car-` was accepted.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-17; actor=main session; model=claude-opus-5-5; kind=tool-output; observed=2026-11-17; git=e8d25fc52; run=claude-account-router first failure filing 2026-11-17"
+}

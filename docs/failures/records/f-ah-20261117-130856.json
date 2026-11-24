@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261117-130856",
+  "premise": "`investigate.py start` launches the investigate agent in the new worktree `investigate-NAME` and delivers its brief without a human answering anything in the agent's tab.",
+  "source": "scripts/investigate.py, start (spawn.py then the first deliver.py)",
+  "broke": "`investigate.py start --args account-router` in ~/Projects/claude-account-router on 2026-11-17 was refused with \"deliver.py exited 1 ... the launched worker is blocked\"; `herdr pane read wR:p2` showed Claude Code's \"Quick safety check: Is this a project you created or one you trust?\" prompt for ~/Projects/investigate-account-router, and status.json was left in state \"failed\".",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-17; actor=main session; model=claude-opus-5-5; kind=tool-output; observed=2026-11-17; git=e8d25fc52; run=investigate.py start account-router 2026-11-17"
+}
