@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261124-165437",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Experiment workers launching outside tools and child agents: the auto-mode classifier refused running downloaded tools and some headless claude -p arms, and npm installed outside the intended directory.",
+  "summary_date": "2026-11-24"
+}
