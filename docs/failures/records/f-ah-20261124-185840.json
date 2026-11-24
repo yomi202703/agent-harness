@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261124-185840",
+  "premise": "`new_decision.py`, writing a repository's first unit or relation, works in a worktree made from a main that never held a file under `docs/decisions/relations/`, because it creates the missing directory.",
+  "source": "docs/specs/setup.md item 6",
+  "broke": "In a scratch repository set up by `setup_repo.py --root PATH --hosting local` on 2026-11-24 (git 4c57d9695), a worktree made from its main holds `docs/decisions/units/` (the first unit is committed) but no `docs/decisions/relations/` (empty, never committed); `new_decision.py unit` and `new_decision.py failure` run there both stopped with \"no decisions root at or above the working directory (looked for units/ and relations/ under docs/decisions, report/decisions, decisions); pass --root\" before reaching the directory creation.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-24; actor=investigate agent; model=claude-opus-5-5; kind=tool-output; observed=2026-11-24; git=4c57d9695; run=new-repo-shape scratch setup 2026-11-24"
+}
