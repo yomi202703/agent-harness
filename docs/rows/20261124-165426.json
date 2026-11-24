@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261122-223206",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261124-165425",
+  "summary": "Owner, 2026-11-22: 「途中でプロバイダーのやつが利用制限にきた時に自由に切り替えられる機能を作る」 (build a way to switch freely when a provider hits its usage limit partway through). Work in flight is bound to the runtime that started it, and nothing moves it when that provider stops answering. Observed 2026-11-20 to 2026-11-22 after Codex hit its usage limit (and the Codex subscription was later cancelled): investigation gpt-1111 recorded runtime codex in _dev/explore/gpt-1111/status.json, so its bare check would run on Codex and its Codex agent could not answer the bare check's finding; the runtime was switched only by hand-editing that file. Lane 152936-1's row t-ah-20261120-152936 carries session 01a1f2bc-0e5e-7221-99ac-37c78d536e12 and runtime codex; the controller only advances rows whose session matches (harness/farm/controller.py session_matches), so ESCALATION eee4ac846b857497160a has held the lane since 2026-11-21 06:10 with no session able to resume it. Rows t-ah-20261119-182632 and t-ah-20261117-171521 are open with runtime codex and wait on LANDED items addressed to Codex sessions. Lane rounds default their writer to codex and rely on _dev/farm/codex-paused to start Claude instead. Completion is a supported command that moves an investigation, an admitted row and its lane, and their pending human-input items from one provider's session to another's (Claude to Codex and Codex to Claude), demonstrated by resuming lane 152936-1 and the two rows above from a Claude session without hand-editing any record.",
+  "summary_date": "2026-11-22"
+}
