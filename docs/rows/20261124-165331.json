@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261124-165330",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Farm lane lifecycle outside rounds and landing: opening a lane while main or the index is being written, answering an escalation through the right route, readmitting a Spec while its lane is open, holding a row off lanes, and closing a lane after its PR merged.",
+  "summary_date": "2026-11-24"
+}
