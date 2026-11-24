@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261118-182442",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261124-171211",
+  "summary": "Owner, 2026-11-18: 「残しましょう」, on long-running harness processes keeping the code they started with after main changes. Facts: the controller drive of lane 171131-1 started at 14:49 JST on 2026-11-18; PR #326 (escalation) landed at 15:59, changing REVIEW_PERIOD from 5 to 3 and removing outside_check.py's --timeout-ms. The drive still asked for a lane review at cycle 5, and its round 7 ended terminal with \"unrecognized arguments: --timeout-ms 1800000\" when it passed the removed argument to the new outside_check.py; a drive started after the answer at 17:58 ran the new code. The Supervisor imports scripts/todo_v3.py and scripts/records.py in its own process (harness/supervisor/supervisor.py:147, 944, 1930); it had run since 2026-11-15 03:00 across changes to both until the owner restarted it on 2026-11-18.",
+  "summary_date": "2026-11-18"
+}
