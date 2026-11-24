@@ -1,0 +1,39 @@
+{
+  "id": "t-ah-20261124-165317",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-11-24: Owner-authority acts on main and on refs: bringing local main and GitHub main level, direct changes on main and their Owner-words trailer, and deleting branches, worktrees and lanes. The session repeatedly handed the owner commands, or ran them on the owner's word, that the trailer rule, exec-guard or the reference-transaction hook then refused, or that left main or a lane in a state nobody had predicted.",
+  "summary_date": "2026-11-24",
+  "merged_from": [
+    "t-ah-20261124-165314"
+  ],
+  "failures": [
+    "f-ah-20261103-215501",
+    "f-ah-20261105-150445",
+    "f-ah-20261106-003713",
+    "f-ah-20261106-004115",
+    "f-ah-20261106-060435",
+    "f-ah-20261106-135256",
+    "f-ah-20261106-193102",
+    "f-ah-20261107-162041",
+    "f-ah-20261107-224251",
+    "f-ah-20261108-095844",
+    "f-ah-20261108-184915",
+    "f-ah-20261108-185524",
+    "f-ah-20261108-185545",
+    "f-ah-20261108-191542",
+    "f-ah-20261108-192817",
+    "f-ah-20261109-131618",
+    "f-ah-20261109-131904",
+    "f-ah-20261109-132201",
+    "f-ah-20261111-012633",
+    "f-ah-20261109-152407",
+    "f-ah-20261110-151923",
+    "f-ah-20261110-003436",
+    "f-ah-20261110-122425",
+    "f-ah-20261110-151706"
+  ]
+}
