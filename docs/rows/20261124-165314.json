@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261124-165314",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Owner-authority acts on main and on refs: bringing local main and GitHub main level, direct changes on main and their Owner-words trailer, and deleting branches, worktrees and lanes. The session repeatedly handed the owner commands, or ran them on the owner's word, that the trailer rule, exec-guard or the reference-transaction hook then refused, or that left main or a lane in a state nobody had predicted.",
+  "summary_date": "2026-11-24"
+}
