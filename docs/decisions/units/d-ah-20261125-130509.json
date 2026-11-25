@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261125-130509",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/bare-optional-sources.md as the implementation authority; SHA-256 3aa2eb4d1b1629c619961e98c5241bd294e4fd819d53d6c1d0b075e1e11c3132.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-11-25; actor=owner; model=UNKNOWN; basis=/adopt bare-optional-sources yolo; note=The investigation bare check as a starting point, with optional sources; kind=spec"
+}
