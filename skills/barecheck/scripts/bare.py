@@ -168,9 +168,6 @@ def findings_of(answer, kinds):
                 or not file(finding["passage"]) or not isinstance(finding["sources"], list)
                 or not all(file(source) or web(source) for source in finding["sources"])):
             raise Unreadable("a finding lacks its kind, sentence, passage or file or web sources")
-        if finding["kind"] == "open-design-choice" and not any(
-                web(source) and source["quote"].strip() for source in finding["sources"]):
-            raise Unreadable("an open design choice must cite text from a web source")
     return answer["findings"]
 
 

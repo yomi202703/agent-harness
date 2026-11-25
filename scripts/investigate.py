@@ -138,10 +138,15 @@ Scope as the Spec writing rules require.
 {checks}
 
 A message that begins with `[bare check] ` lists open design choices and
-concrete findings on the Spec. Ask the owner about each `open-design-choice`,
-using its cited sources to explain why the choice matters. For concrete findings,
-fix those the owner's words, a source you read or existing behaviour settles,
-and ask the owner the rest. One that begins with `[main session] ` is the main
+concrete findings on the Spec. They are your starting point: check each finding
+yourself, using the repository, the web and the other tools this session holds,
+before acting on it, and write into the Spec nothing you have not confirmed.
+Settle an `open-design-choice` when the owner's words, a source you read or
+existing behaviour settles it; ask the owner about each one your own check
+cannot settle, including one nothing you reach backs up, saying what you
+checked and what you found. For concrete findings, fix those the owner's words,
+a source you read or existing behaviour settles, and ask the owner the rest.
+One that begins with `[main session] ` is the main
 session's. Every other message is the owner's. Talk to the owner only about the
 topic, never about these commands or messages."""
 OWNER_CHECKS = """You do not aim to

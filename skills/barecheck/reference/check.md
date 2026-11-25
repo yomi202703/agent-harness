@@ -92,7 +92,8 @@ for violations of the writing rules.
 Cite the relevant Spec passage for every finding using its supplied path,
 one-based line number counted from the start of the Spec, and literal text.
 For a contradiction, cite the conflicting passage as a source. For an open
-design choice, cite the web sources that explain why it matters. For an
-external mismatch, cite the official documentation that establishes the
-mismatch. Cite web sources by HTTP or HTTPS URL and the text relied on.
+design choice, state the question to settle and why it matters, and cite a
+source only where the finding rests on one. For an external mismatch, cite the
+official documentation that establishes the mismatch. Cite web sources by HTTP
+or HTTPS URL and the text relied on.
 Return an empty findings list when you find none.
