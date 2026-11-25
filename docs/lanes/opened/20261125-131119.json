@@ -1,0 +1,11 @@
+{
+  "lane": "123855-1",
+  "worktree": "~/harness/investigate-bare-optional-sources",
+  "contract": "contracts/123855-1.toml",
+  "contract_sha256": "2fc03ec39c8c706013b9ca9fa753bcc4200a60ed53d03de809d20552edc5cc83",
+  "base_commit": "dbdaee4a335d4e89225bad0062eb04f96427636e",
+  "opened_at": "2026-11-25T04:11:19Z",
+  "row_id": "t-ah-20261125-123855",
+  "spec": "docs/specs/bare-optional-sources.md",
+  "admitted": "2b6cfb1b57e408ff20a5b17ad58b1d9339b6496f"
+}
