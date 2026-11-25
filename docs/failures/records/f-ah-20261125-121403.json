@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261125-121403",
+  "premise": "The checker's answers from an investigation bare check that fails validation are kept where the main session can read them, so its findings can be passed to the investigate agent by hand.",
+  "source": "the owner's question to the main session on 2026-11-25 (「あなたは多分届いているものを見えるだろうからそのsessionに送ることはできる？」)",
+  "broke": "The new-repo-shape bare check ended \"failed\" after 3 attempts, each \"an open design choice must cite text from a web source\". _dev/explore/new-repo-shape holds no bare-N.json for them (scripts/investigate.py writes bare-{attempt}.json only after skills/barecheck/scripts/bare.py findings_of accepts the answer), the bare-N temporary clones listed in bare-clones.txt are gone, and no Claude transcript under ~/.claude/projects was written for those clones after 11:55.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-25; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-11-25; git=145f6b56f; run=investigate new-repo-shape bare 2026-11-25 12:05"
+}
