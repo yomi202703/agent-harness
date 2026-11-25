@@ -73,3 +73,20 @@ findings to relay with their cited sources.
 - Decision units and relations are append-only. The ledger preserves earlier
   decisions as written when a later decision is linked to them.
 - A worker's edits to the adopted Spec are limited to its Execution notes.
+
+## Execution notes
+
+- `bare.py` `findings_of` no longer refuses an `open-design-choice` without a
+  web source; every source a finding gives is still checked as a file or web
+  source, and `INVESTIGATION_SCHEMA` is unchanged.
+- `check.md` "Investigation review" asks for the question to settle and why it
+  matters for each open design choice, citing a source only where the finding
+  rests on one.
+- `investigate.py` `ROLE` treats the bare check's findings as a starting point
+  the agent checks itself before acting and writing anything into the Spec; an
+  open design choice its check cannot settle goes to the owner with what it
+  checked and found.
+- No kept test added: the change removes a refusal and rewrites prompt text.
+  A disposable probe confirmed `findings_of` accepts open design choices with
+  no sources, file sources only, or web sources, and still refuses a non-HTTP
+  URL or a malformed file source. `tests/test_codex_workflow.py` passes.
