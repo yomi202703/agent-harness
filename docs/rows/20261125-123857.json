@@ -1,0 +1,16 @@
+{
+  "id": "t-ah-20261125-123855",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-11-25: The investigation bare check refuses an answer whole when an open design choice cites no web source; the owner, 2026-11-25: the citation requirement is not needed, the bare check is only a starting point for the investigate agent's own look (「bareなんてその起点にさえなれば十分だ」), then /investigate bare-optional-sources yolo.",
+  "summary_date": "2026-11-25",
+  "merged_from": [
+    "t-ah-20261125-123526"
+  ],
+  "failures": [
+    "f-ah-20261125-121403"
+  ]
+}
