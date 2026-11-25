@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261125-132952",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "The quality of the lane reviewer. Owner, 2026-11-25: 「reviewerについて議論するのわすれていたな。reviewrの質が低い可能性は十分あるかもね. ideaに残しておいて。」 Facts: lane 123855-1 (row t-ah-20261125-123855, PR #392) ended in round 1 with reviewer verdict ok and no finding left, while its change to skills/barecheck/scripts/bare.py, skills/barecheck/reference/check.md and scripts/investigate.py added no kept test; its acceptance ran the existing barecheck tests and a one-off findings_of probe, so nothing kept guards the removed refusal. The round records under _dev/farm/rounds/123855-1 were removed when the row ended, so what the reviewer read and judged cannot be read afterwards. The farm-rebuild investigation is deciding whether to drop the lane outside check; the owner is considering property-based and e2e tests in its place.",
+  "summary_date": "2026-11-25"
+}
