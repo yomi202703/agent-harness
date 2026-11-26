@@ -18,6 +18,7 @@ import check_failure_records as form  # noqa: E402
 
 ID = "f-ah-20261103-000001"
 REL = "docs/failures/failures.jsonl"
+RECORDS = "docs/failures/records"
 
 
 def run(repo, *argv, input=None):
@@ -88,35 +89,6 @@ def test_staged_change_keeps_original_fields_and_records(repo, field):
                                 "cannot be deleted" in p.stderr), p.stderr
 
 
-def test_union_merges_three_parallel_appenders_and_rejects_same_id_edits(repo):
-    (repo / ".gitattributes").write_text((ROOT / ".gitattributes").read_text())
-    base = commit(repo)
-    branches = []
-    for n in range(2, 5):
-        git(repo, "checkout", "-qB", f"lane-{n}", base)
-        write(repo, record(), record(f"f-ah-20261103-00000{n}"))
-        branches.append(commit(repo))
-    git(repo, "checkout", "-qB", "merged", branches[0])
-    for sha in branches[1:]:
-        tree = git(repo, "merge-tree", "--write-tree", "HEAD", sha)
-        rows = git(repo, "show", f"{tree}:{REL}").splitlines()
-        assert len(rows) == len({json.loads(line)["id"] for line in rows})
-        git(repo, "merge", "-q", "--no-edit", sha)
-    assert len(read(repo)) == 4
-    # Both sides change the same record.
-    base = git(repo, "rev-parse", "HEAD")
-    for branch, source in [("edit-a", "a"), ("edit-b", "b")]:
-        git(repo, "checkout", "-qB", branch, base)
-        rows = read(repo)
-        rows[0]["source"] = source
-        write(repo, *rows)
-        commit(repo)
-    tree = git(repo, "merge-tree", "--write-tree", "edit-a", "edit-b")
-    git(repo, "read-tree", "--reset", "-u", tree)
-    assert validate(repo).returncode != 0
-    assert "reused" in validate(repo).stderr
-
-
 def body():
     return """- premise: the operation is stopped
 - source: UNKNOWN
@@ -136,18 +108,36 @@ def prepare_filer(repo):
     (repo / "docs/decisions/relations").mkdir()
 
 
-def test_defective_filing_costs_no_id_and_legacy_repository_stays_markdown(repo):
+def records(tree):
+    return [json.loads(p.read_text()) for p in sorted((tree / RECORDS).glob("*.json"))]
+
+
+def file_one(repo):
+    """File a valid body; check the printed path is its record file; return its id."""
+    p = filer(repo)
+    assert p.returncode == 0, p.stderr
+    path, _, identity = p.stdout.strip().rpartition(" id ")
+    assert Path(path) == repo / RECORDS / f"{identity}.json"
+    return identity
+
+
+def test_defective_filing_costs_no_id_and_every_repository_gets_a_record_file(repo):
     prepare_filer(repo)
     before = git(repo, "status", "--porcelain")
     assert filer(repo, "- premise: incomplete\n").returncode != 0
     assert git(repo, "status", "--porcelain") == before
     assert not (repo / ".git/decision-ids").exists()
+    shared = (repo / REL).read_bytes()
+    markdown = repo / "docs/failures/f-ah-20261103-000009.md"
+    markdown.write_text("markdown beside it\n")
+    beside = file_one(repo)
+    assert (repo / REL).read_bytes() == shared
+    # A failures directory holding neither failures.jsonl nor markdown.
     (repo / REL).unlink()
-    p = filer(repo)
-    assert p.returncode == 0, p.stderr
-    assert Path(p.stdout.strip()).suffix == ".md"
-    assert not (repo / REL).exists()
-    assert validate(repo).returncode == 0
+    markdown.unlink()
+    alone = file_one(repo)
+    assert [r["id"] for r in records(repo)] == [beside, alone]
+    assert all(set(r) == set(form.FIELDS) for r in records(repo))
 
 
 def test_main_and_two_worktrees_allocate_distinct_ids(repo, tmp_path):
@@ -170,9 +160,9 @@ def test_main_and_two_worktrees_allocate_distinct_ids(repo, tmp_path):
     for job in jobs:
         out = job.communicate(timeout=30)
         assert job.returncode == 0, out
-    ids = [read(tree)[-1]["id"] for tree in trees]
-    assert len(set(ids)) == 3
-    assert all(set(read(tree)[-1]) == set(form.FIELDS) for tree in trees)
+    ids = [r["id"] for tree in trees for r in records(tree)]
+    assert len(ids) == 3 and len(set(ids)) == 3
+    assert all(set(r) == set(form.FIELDS) for tree in trees for r in records(tree))
 
 
 def test_staged_markdown_deletion_beside_unchanged_json_needs_its_record(repo):
