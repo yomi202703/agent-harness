@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261126-183931",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261124-185150"
+  ],
+  "reason": "Dropped on the owner's 「drop」 (2026-11-26): the root-commit warning 'この root commit の .gitignore が allow-list 形ではない' it targets was removed on 2026-11-18 by faf3878a3, and no leak-check README, reference, hook, setup_repo.py or shape-check text advises an allow-list any more; TDF's leftover allow-list lines are TDF's .gitignore, handled by the repo-reshape investigation.",
+  "summary": "Change leak-check's root-commit allow-list advice so that a repository following it keeps the common block's ignores. The warning \"この root commit の .gitignore が allow-list 形ではない\" leads a repository to append `*` and `!` lines after the common block, and a line such as `!*/` there re-includes `.secrets/` and `data/` in `git status` and `git add`, leaving only the pre-commit refusal as the guard (owner, 2026-11-25: 「leackcheckに修正を入れるとfollowupにしておいて」).",
+  "summary_date": "2026-11-26"
+}

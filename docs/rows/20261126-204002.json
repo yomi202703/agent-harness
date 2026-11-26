@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261113-151957",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Dropped on the owner's 2026-11-26 「他にもdropするべきtodoやfailureがあれば全部まとめてdropやdiscardしてOK」: the row holds only the owner's words, which name no subject, and neither its record nor its commit names the topic, so no investigation can start from it.",
+  "owner_words": "例外を加えるのはあんまり納得がいかないんだよなぁ。",
+  "owner_date": "2026-11-12"
+}
