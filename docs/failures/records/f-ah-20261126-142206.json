@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261126-142206",
+  "premise": "When `investigate.py report` says an investigation's bare check is completed, its findings have reached the investigate agent's tab; the main session reported to the owner on 2026-11-26 that the new-repo-shape and farm-rebuild agents now held their open design choices.",
+  "source": "the main session's report to the owner on 2026-11-26 (「止まっていません。どちらも完了しています」), resting on `investigate.py report` printing \"Bare check: completed\"",
+  "broke": "Both bare.log files under _dev/explore/{new-repo-shape,farm-rebuild} end with \"deliver.py exited 2: reboot_recovery: the worker predates a reboot; recover its round before delivery; nothing sent\" while status.json reads state completed. The machine rebooted about 13:31 (uptime 50 min at 14:21) and both agents were started on 2026-11-24, so harness/workers/scripts/deliver.py refuses every delivery to them (predates_reboot), `investigate.py tell` included; scripts/investigate.py has no command to recover an investigation agent after a reboot. The owner: 「ということは届いていない、な」.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-26; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-11-26; git=70e2f93d9; run=investigate new-repo-shape and farm-rebuild bare 2026-11-26 13:59/14:07"
+}
