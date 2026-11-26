@@ -1,0 +1,14 @@
+{
+  "id": "t-ah-20261126-183930",
+  "spec": "docs/specs/landing-item-retire.md",
+  "status": "open",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261124-185150"
+  ],
+  "reason": "",
+  "summary": "Remove what is left of the `LANDING` human-input item, which nothing writes any more: commit bfd94665b (2026-11-14, t-ah-20261112-183545) dropped `todo_v3.py`'s input mode and the farm's local landing route, and the last `LANDING` item in agent-harness was written on 2026-11-11. `INPUT_TYPES` and the `LANDING` branches of `scripts/todo_v3.py`, the `withdraw_landing` path and answer handling of `harness/farm/controller.py`, and the `LANDING` entries of the type sets in `harness/supervisor/supervisor.py` still read it. No `LANDING` item in agent-harness is pending.",
+  "summary_date": "2026-11-26",
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude"
+}
