@@ -1,0 +1,11 @@
+{
+  "lane": "185150-1",
+  "worktree": "~/harness/investigate-new-repo-shape",
+  "contract": "contracts/185150-1.toml",
+  "contract_sha256": "f5a5df52348f12d80f3e3cf22d217ffb1e49752e9e09f566afb5758f6e109ce0",
+  "base_commit": "6393b4f01bc38186c9737b12814f51655a9a236b",
+  "opened_at": "2026-11-26T09:45:18Z",
+  "row_id": "t-ah-20261124-185150",
+  "spec": "docs/specs/new-repo-shape.md",
+  "admitted": "4437fd3370693b14bcbec74e8ec1e4bcd9ea6487"
+}
