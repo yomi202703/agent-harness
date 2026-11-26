@@ -1751,8 +1751,8 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
                     commit_paths(root, paths, f"Readmit {existing['id']}: {why}")
                 except BaseException:
                     atomic_write(root / path, original)
-                    for name in (root / p for p in paths[1:]):
-                        Path(name).unlink(missing_ok=True)
+                    for name in paths[1:]:
+                        (root / name).unlink(missing_ok=True)
                     if closed:
                         print(f"todo_v3: lane {', '.join(closed)} is closed "
                               "but the readmission is not written; rerun the same admit to write the Spec",
