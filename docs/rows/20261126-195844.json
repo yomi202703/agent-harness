@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261126-183932",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261124-185150"
+  ],
+  "reason": "Done in the main checkout by the main session on 2026-11-26: created .secrets/ (mode 700, ignored by .gitignore:4 /.secrets); check_repo_shape.py --root . no longer reports it.",
+  "summary": "Create `.secrets/` in agent-harness's main checkout once this lands, so a shape check run there by hand stops reporting it missing. An ignored empty directory cannot come from a lane, so the owner or the main session makes it in the main checkout rather than a lane (owner, 2026-11-26).",
+  "summary_date": "2026-11-26"
+}
