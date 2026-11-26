@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261126-184716",
+  "premise": "`investigate.py adopt` closes the investigation agent's tab before the lane's pass starts, as the adopt skill states (\"closes its agent's tab\").",
+  "source": "skills/adopt SKILL.md (When to use) and scripts/investigate.py adopt, which calls harness/workers/scripts/cleanup.py on the agent's ledger",
+  "broke": "`/adopt new-repo-shape` on 2026-11-26 printed {\"name\": \"new-repo-shape\", \"row\": \"t-ah-20261124-185150\", \"closed\": []} and opened lane 185150-1, while herdr still listed tab w1C:t3 \"new-repo-shape\" idle. cleanup.py keeps a tab whose ledger entry predates a reboot (commit 189636585, `predates_reboot`), the machine rebooted about 13:31 and the agent was started on 2026-11-24; investigate.py returns only `closed` and drops cleanup's `predates_reboot` list, so nothing said the tab was left. The owner: 「laneが閉じていない。」",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-26; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-11-26; git=8fbaf916a; run=investigate.py adopt new-repo-shape 2026-11-26 18:44"
+}
