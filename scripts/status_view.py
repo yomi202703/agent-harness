@@ -203,8 +203,8 @@ def escalation_reasons(item, rows, states, registry, rounds, reader):
 
 
 def other_reasons(item, previous, rows, mine=lambda other: True):
-    # The two reasons and their ordering match stale_inputs; an overlapped
-    # request of another session is counted, not named (status-view.md 4a).
+    # An overlapped request of another session is counted, not named
+    # (status-view.md 4a).
     reasons = []
     identities = set(item.get('rows', []))
     if identities and all(rows.get(row, {}).get('status') in ('done', 'dropped') for row in identities):
@@ -360,7 +360,7 @@ def collect(root, *, now=None):
             summary['pending_requests'] += 1
             summary['stale_counts'] = dict(Counter(summary['stale_counts']) + counted(reasons))
             continue
-        section = ('waiting_owner' if item.get('type') == 'LANDING' or item.get('recipient', 'owner') == 'owner'
+        section = ('waiting_owner' if item.get('recipient', 'owner') == 'owner'
                    else 'waiting_main' if is_escalation and item.get('recipient') == 'session' else None)
         if section is None:
             continue

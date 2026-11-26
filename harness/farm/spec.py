@@ -86,7 +86,7 @@ def preflight(repo, contract, entry, head, args):
     if current != head:
         raise ValueError("the lane's records are built in a checkout whose HEAD is the judged head")
     # The owner's merge of the PR on the configured service is the landing
-    # approval; no answered LANDING request is required.
+    # approval; no answered request is required.
     if not args.outcome or not args.note or not args.note.strip():
         raise ValueError("v3 landing needs a controller --outcome and --note to reconcile")
     if args.outcome == "DONE":
@@ -115,6 +115,3 @@ def finish(repo, contract, entry, commit, args, *, lane):
     row, _ = bound
     root = Path(repo)
     V3.reconcile(root, row["id"], args.outcome, commit, note=args.note, lane=lane)
-    # The row is reconciled, even if the outcome keeps it open, so no older
-    # LANDING request stays live; the withdrawal is a record of this tree.
-    V3.close_landing_inputs(root, row["id"], commit)

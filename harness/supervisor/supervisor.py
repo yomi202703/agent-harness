@@ -1035,7 +1035,7 @@ class Supervisor:
                 self.s['notices'][key] = notice
                 if not origin and not broadcast:
                     self.fault(key, 'origin', 'new record has no valid runtime-qualified origin')
-                if origin and record.get('type') in {'LANDING', 'ESCALATION', 'LANDED'}:
+                if origin and record.get('type') in {'ESCALATION', 'LANDED'}:
                     self.delivery(notice, origin)
             # A new answer or withdrawal resolves the notice it names (item 16).
             for directory in (R.INPUT_ANSWERS, R.INPUT_WITHDRAWALS):
@@ -1574,7 +1574,7 @@ class Supervisor:
             self.read_queue(repository)
             for notice in self.s['notices'].values():
                 if (notice['repository'] == repository and notice['legacy'] and notice['record'].get('status') == 'pending'
-                        and notice['record'].get('type') in {'LANDING', 'ESCALATION', 'LANDED'}):
+                        and notice['record'].get('type') in {'ESCALATION', 'LANDED'}):
                     self.delivery(notice, s['key'])
             # identify just matched the caller to this binding's live runtime pid
             # and start time, so the instance is open even while herdr is

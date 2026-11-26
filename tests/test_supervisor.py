@@ -152,7 +152,7 @@ def test_runtime_queue_and_opener_are_distinct_identities(engine, tmp_path):
     assert engine.reserve(b)['notice'] == n
     other = tmp_path / 'other'
     other.mkdir()
-    repo = queue(other, [dict(id='A', type='LANDING', status='pending', runtime='claude', session='one')])
+    repo = queue(other, [dict(id='A', type='ESCALATION', status='pending', runtime='claude', session='one')])
     engine.read_queue(repo)
     assert len(engine.s['notices']) == 2
     assert S.origin_of(dict(runtime='claude', session='one')) != S.origin_of(dict(runtime='codex', session='one'))
@@ -197,19 +197,19 @@ def test_bad_registration_and_old_binding_never_change_new_instance(engine):
 
 def test_migration_is_fixed_once_and_new_missing_origins_never_broadcast(engine, tmp_path):
     key = session(engine)
-    repo = queue(tmp_path, [dict(id='legacy', type='LANDING', status='pending'),
-                           dict(id='old-claude', type='LANDING', session='one', status='pending')])
+    repo = queue(tmp_path, [dict(id='legacy', type='ESCALATION', status='pending'),
+                           dict(id='old-claude', type='ESCALATION', session='one', status='pending')])
     engine.read_queue(repo, legacy_writer=True, install=True)
     assert engine.s['notices'][str(repo) + '#legacy']['legacy']
     assert engine.s['notices'][str(repo) + '#old-claude']['origin'] == key
     fixed = copy.deepcopy(engine.s['migrations'])
-    queue(tmp_path, [dict(id='new', type='LANDING', status='pending')])
+    queue(tmp_path, [dict(id='new', type='ESCALATION', status='pending')])
     engine.read_queue(repo, legacy_writer=True, install=True)
     assert engine.s['migrations'] == fixed
     assert not engine.s['notices'][str(repo) + '#new']['legacy']
     later = tmp_path / 'later'
     later.mkdir()
-    later_repo = queue(later, [dict(id='late', type='LANDING', status='pending')])
+    later_repo = queue(later, [dict(id='late', type='ESCALATION', status='pending')])
     engine.read_queue(later_repo)
     assert not engine.s['notices'][str(later_repo) + '#late']['legacy']
 
@@ -255,7 +255,7 @@ def test_unavailable_queue_keeps_notices_and_other_queues_readable(engine, tmp_p
     assert pending in engine.s['notices']
     other = tmp_path / 'other'
     other.mkdir()
-    other_queue = queue(other, [dict(id='other', type='LANDING', status='pending')])
+    other_queue = queue(other, [dict(id='other', type='ESCALATION', status='pending')])
     engine.read_queue(other_queue)
     assert str(other_queue) + '#other' in engine.s['notices']
 
@@ -1496,7 +1496,7 @@ def test_queue_files_are_read_once_and_a_notice_keeps_only_what_is_used(engine, 
     engine.read_queue(repo)
     assert reads == [], 'a file read once is not read again while the Supervisor runs'
     (repo / INPUTS / 'items' / 'item-B.json').write_text(json.dumps(dict(
-        id='B', type='LANDING', runtime='claude', session='one', rows=['row'], decision='Merge')))
+        id='B', type='ESCALATION', runtime='claude', session='one', rows=['row'], decision='Merge')))
     engine.read_queue(repo)
     assert reads == ['item-B.json']
     a = engine.reserve(key)
