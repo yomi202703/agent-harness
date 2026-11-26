@@ -26,7 +26,7 @@ last argument, so no prompt is typed into the agent (see `_start.py`).
 `--report` overrides a fresh per-attempt report path allocated beside the ledger.
 Report/status channels cannot overlap another live entry or an existing report.
 The client, server and socket pin is checked before any tab or writer worktree.
-Claude accepts --model and refuses --effort; Codex uses codex-ops' model and
+Claude takes --model and --effort; Codex uses codex-ops' model and
 effort pin and updates before starting. Other kinds take explicit argv after --.
 For separate sign-ins pass --env KEY=VALUE (for example CLAUDE_CONFIG_DIR);
 credentials and HERDR_* keys are refused. Sign in before dispatch.
@@ -219,10 +219,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
             # other than its pin).
             # A refusal, not a crash: nothing is created yet.
             C.emit_error(VERB, "codex_refused", str(exc), exit_code=2)
-        except ValueError as exc:
-            reason = str(exc)
-            if reason == "effort":
-                C.emit_error(VERB, "effort_unsupported", f"--effort is not passed for --kind {args.kind}", exit_code=2)
+        except ValueError:
             C.emit_error(
                 VERB,
                 "model_unsupported",
