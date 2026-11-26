@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261126-195052",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261126-190805"
+  ],
+  "reason": "",
+  "summary": "Once this work is on main, read the transcripts under `~/.claude/projects/` of the writer and the reviewer of the first lane round started with a Claude writer, and confirm that every assistant turn of the writer names `claude-sonnet-5-5` in `message.model` and `high` in `effort`, and every turn of the reviewer names an Opus model.",
+  "summary_date": "2026-11-26"
+}

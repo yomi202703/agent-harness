@@ -1,8 +1,8 @@
 """Agent argv builders imported by spawn.py. Not a CLI.
 
 Codex argv comes from codex-ops (codex_client.tui_args).
-Claude gets the worker settings of docs/specs/escalation.md item 7, and a
-model when the caller supplies one.
+Claude gets the worker settings of docs/specs/escalation.md item 7, and
+`--model` and `--effort` when the caller supplies them.
 """
 from __future__ import annotations
 
@@ -36,15 +36,17 @@ CLAUDE_WORKER_ENV = {
 CLAUDE_DENIED_TOOLS = ("Monitor", "Agent", "Workflow")
 
 
-def claude_args(model: str | None = None) -> list[str]:
-    # The observed default is auto mode. A model id,
-    # when the caller passes one, is `--model`. Effort is not passed: the
-    # flag for it has not been measured. The denied tools are one `=` word:
-    # the spaced form takes every later word, the prompt among them.
+def claude_args(model: str | None = None, effort: str | None = None) -> list[str]:
+    # The observed default is auto mode. A model id and an effort level,
+    # when the caller passes them, are `--model` and `--effort`, passed as
+    # given. The denied tools are one `=` word: the spaced form takes every
+    # later word, the prompt among them.
     argv = ["--settings", json.dumps({"env": CLAUDE_WORKER_ENV}),
             "--disallowedTools=" + ",".join(CLAUDE_DENIED_TOOLS)]
     if model:
         argv += ["--model", model]
+    if effort:
+        argv += ["--effort", effort]
     return argv
 
 
@@ -57,9 +59,7 @@ def args_for(
         # Omitted model and effort land on codex-ops' pin.
         return codex_args(model, effort)
     if kind == "claude":
-        if effort:
-            raise ValueError("effort")
-        return claude_args(model)
+        return claude_args(model, effort)
     if model or effort:
         raise ValueError("kind")
     return []

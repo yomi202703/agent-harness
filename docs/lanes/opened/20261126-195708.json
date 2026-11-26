@@ -1,0 +1,11 @@
+{
+  "lane": "190805-1",
+  "worktree": "~/harness/investigate-lane-sonnet",
+  "contract": "contracts/190805-1.toml",
+  "contract_sha256": "4f7028f944930b036bd6b3e41a89dc1b4a8fed1c72154434d22cb5e0f6bebe6a",
+  "base_commit": "25bf598bb79ca5c082a060b511f8984a0e388adc",
+  "opened_at": "2026-11-26T10:57:08Z",
+  "row_id": "t-ah-20261126-190805",
+  "spec": "docs/specs/lane-sonnet.md",
+  "admitted": "b1fd127d48979062c2fce2d7446446959b8edb1a"
+}

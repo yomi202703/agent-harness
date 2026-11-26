@@ -491,11 +491,17 @@ def tab_label(args, record, role, name):
     return f"{Path(spec).stem if spec else lane} · {role} r{record['round']}"
 
 
+# A Claude writer runs Sonnet at effort high; a Claude reviewer gets no
+# --model or --effort and runs the CLI's default (t-ah-20261126-190805).
+CLAUDE_WRITER_MODEL = ("--model", "claude-sonnet-5-5", "--effort", "high")
+
+
 def spawn_worker(args, record, role, name, ledger):
     """The round's metadata travels through spawn into its durable run ledger."""
     kind = "codex" if record.get("workflow_runtime") == "codex" else C.family(record[role]["kind"])
+    model = CLAUDE_WRITER_MODEL if role == "writer" and kind == "claude" else ()
     return call("spawn.py", "--name", name, "--label", tab_label(args, record, role, name),
-                "--kind", kind, "--cwd", args.worktree,
+                "--kind", kind, *model, "--cwd", args.worktree,
                 "--created-file", ledger, "--write", "--worktree", args.worktree,
                 "--role", role, "--round", record['round'], "--loop-round", loop_round(record),
                 "--task-id", args.row)
