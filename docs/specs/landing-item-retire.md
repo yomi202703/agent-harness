@@ -249,3 +249,15 @@ no `LANDING` item (Non-goals).
 - The docstrings of `harness/workers/scripts/_spec.py` and
   `harness/workers/scripts/round.py` that say a round writes no `LANDING`
   item are not changed.
+
+## Execution notes
+
+Item 2's `replacement_holds` and `close_replaced_rows` (`scripts/todo_v3.py`)
+and `replacement_questions` (`harness/farm/controller.py`) were removed on
+main by 779d1ebd5 (2026-11-27, retiring the Spec section `## Replaces`)
+after this Spec was written; the lane took that removal when it merged main
+1f2e42989 (babb6273b). No status set in either file names `waiting_owner`,
+and the only code that moves a row out of it, `reopen_unwaited`, is removed
+here. `rejoin` loses its `failure` parameter, which only `withdraw_landing`
+read (13d1e09b0). `scripts/todo_v3.py acceptance --row t-ah-20261126-183930`
+passes (33/33 checks).
