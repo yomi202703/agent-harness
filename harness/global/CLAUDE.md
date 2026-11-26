@@ -10,20 +10,20 @@
 ├── CONTRIBUTING.md                   branch and PR, one work per PR, AI user reviews, no secrets or real data
 ├── .gitignore
 ├── .env.example
-├── .env                              secrets; gitignored; never committed
+├── .env                              KEY=value environment variables; gitignored; never committed
+├── .secrets/                         credential files such as keys, JSON and connection notes; gitignored; never committed
 ├── data/                             inputs from outside; gitignored
 │   ├── raw/                          immutable inputs from outside
 │   └── received/                     originals and conversation history
 ├── contracts/                        one TOML per farm lane
-│   └── lanes.jsonl                   lane registry
 ├── docs/                             the one governance directory
-│   ├── rows/                         what is next; one record per row (older trees: TODO.jsonl)
-│   ├── TODO.policy.json              grandfathered row ids
+│   ├── rows/                         what is next; one record per row
+│   ├── lanes/opened/                 lane registry; one record per opened lane
 │   ├── decisions/                    why; append-only
 │   │   ├── README.md                 freeze pointer
 │   │   ├── units/                    one file per decision
 │   │   └── relations/                supersedes, constrained-by, enabled-by
-│   ├── failures/                     what went wrong; agent-harness uses records/, one file per failure
+│   ├── failures/                     what went wrong; records/, one file per failure (older trees: markdown)
 │   ├── specs/                        Specs; a Spec is written only through an investigation
 │   └── sources.md                    origin index of outside material
 ├── _dev/                             drafts; never gitignored wholesale
@@ -45,9 +45,9 @@ Make a new repository, or one set up only in part, ready with `~/harness/agent-h
 | role | file | read | write | contents |
 | --- | --- | --- | --- | --- |
 | always-loaded knowledge | root `AGENTS.md` | at every session start | when learning a fact from outside the tree | facts no command in the tree can reproduce (d-ah-20261001-214241) |
-| what is next | `docs/rows/`, read through `todo_v3.py ready`; `docs/TODO.jsonl` in a tree without `docs/rows/` | before choosing work and reporting completion | when deciding next work | one item per row with an observation showing completion |
+| what is next | `docs/rows/`, read through `todo_v3.py ready` | before choosing work and reporting completion | when deciding next work | one item per row with an observation showing completion |
 | why | `docs/decisions/units/` | through `new_decision.py show <id>` before changing a settled rule, default or path | when reaching a decision | one append-only fixed-field record per decision, plus relations |
-| what went wrong | `docs/failures/records/` here; markdown elsewhere | through `todo_v3.py failures` before a merge, and when a check goes red | when a relied-on premise is contradicted | premise, source, how it broke, decision it realised; never cause or fix. Six fields only; the owner and the main session gather failures to investigate into an idea row with `todo_v3.py merge --failure`. (d-ah-20261005-013713) |
+| what went wrong | `docs/failures/records/` | through `todo_v3.py failures` before a merge, and when a check goes red | when a relied-on premise is contradicted | premise, source, how it broke, decision it realised; never cause or fix. Six fields only; the owner and the main session gather failures to investigate into an idea row with `todo_v3.py merge --failure`. (d-ah-20261005-013713) |
 
 ## Failures
 
@@ -68,7 +68,6 @@ Make a new repository, or one set up only in part, ready with `~/harness/agent-h
 ## Where the detail is
 
 - Read `~/harness/agent-harness/harness/global/reference/governance-decisions.md` before writing a decision unit or relation record, and when a field cannot be filled honestly. (d-ah-20261001-214241)
-- Read `~/harness/agent-harness/harness/global/reference/governance-todo.md` before reading a TODO queue to choose work, before writing to it, and when judging whether a line belongs on it. (d-ah-20261001-214241)
 - Read `~/harness/agent-harness/harness/global/reference/governance-failures.md` before filing a contradicted premise, merging failures, or discarding failures. (d-ah-20261005-013713)
 - Read `~/harness/agent-harness/harness/global/reference/governance-faq.md` when a governance rule needs explanation or a repository crosses a threshold it names. (d-ah-20261001-214241)
 - Read `~/harness/agent-harness/harness/leak-check/README.md` before scanning for private content or choosing which public surface to protect. (d-ah-20261112-190524)

@@ -9,6 +9,3 @@
 *.db binary
 *.png binary
 *.gz binary
-
-# Parallel failure filings retain both records; duplicate ids fail validation.
-docs/failures/failures.jsonl merge=union

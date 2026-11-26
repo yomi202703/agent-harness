@@ -34,7 +34,7 @@ import tomllib
 
 
 FORCE_ENV = "HARNESS_VERIFY_FORCE"
-# Set to the checkout while a non-live v3 dispatcher runs: run_todo_done then
+# Set to the checkout while a non-live v3 dispatcher runs: todo_v3.py then
 # routes the Spec's acceptance through this runner so that it may be reused.
 NESTED_ENV = "HARNESS_VERIFY_NESTED"
 VOLATILE_ENV = {"_", "SHLVL", "PWD", "OLDPWD", FORCE_ENV, NESTED_ENV}

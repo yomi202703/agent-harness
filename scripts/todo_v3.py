@@ -16,7 +16,8 @@ _supervisor_sys.path.insert(0, str(_SupervisorPath(__file__).resolve().parents[1
 import argparse
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
+import errno
 import fcntl
 import hashlib
 import importlib.util
@@ -25,6 +26,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import shlex
+import signal
 import subprocess
 import sys
 import tempfile
@@ -550,20 +552,73 @@ def new_row(identity, path) -> dict:
     return dict(id=identity, spec=path, status="open", p=2, depends_on=[], reason="")
 
 
+ROW_PREFIX = "t-ah-"
+ROW_CLAIMS = "todo-ids"
+# A queue somehow full of future-dated ids fails loudly rather than spinning;
+# concurrent sessions need one or two steps.
+ROW_ID_STEPS = 120
+
+
+def claim_dir(directory: Path) -> Path | None:
+    """Where row ids are claimed across worktrees: `<git common dir>/todo-ids`.
+
+    Mirrors `new_decision.claim_dir`, which names its own directory. None
+    outside git.
+    """
+    try:
+        done = subprocess.run(
+            ("git", "-C", str(directory), "rev-parse", "--git-common-dir"),
+            capture_output=True, text=True, check=False)
+    except OSError:
+        return None
+    if done.returncode != 0 or not done.stdout.strip():
+        return None
+    claims = Path(directory, done.stdout.strip()).resolve() / ROW_CLAIMS
+    claims.mkdir(exist_ok=True)
+    return claims
+
+
+def claim(claims: Path | None, taken: set[str], start: datetime) -> str:
+    """The first id from `start` that is neither in `taken` nor claimed."""
+    for step in range(ROW_ID_STEPS):
+        candidate = f"{ROW_PREFIX}{start + timedelta(seconds=step):%Y%m%d-%H%M%S}"
+        if candidate in taken:
+            continue
+        if claims is not None:
+            try:
+                os.close(os.open(claims / candidate,
+                                 os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644))
+            except OSError as error:
+                if error.errno != errno.EEXIST:
+                    raise
+                continue
+        return candidate
+    raise V3Error(f"no free id within {ROW_ID_STEPS}s of {start:%Y-%m-%d %H:%M:%S}")
+
+
+def archive_ids(text: str) -> set[str]:
+    """The string `id` of every parseable line of the v2 archive."""
+    ids = set()
+    for line in text.splitlines():
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(row, dict) and isinstance(row.get("id"), str):
+            ids.add(row["id"])
+    return ids
+
+
 def allocate_id(rows: list[dict], root: Path) -> str:
     """A row id free in `rows` and in every row of the state records (swept
-    v2 rows included), the v2 archive and new_todo's cross-worktree claims,
-    so a live id is never reused."""
+    v2 rows included), the v2 archive and the cross-worktree claims, so a
+    live id is never reused."""
     taken = {r["id"] for r in rows}
     stamp = datetime.now()
-    import new_todo
     taken |= {r["id"] for r in record_rows(root)}
     if (root / ARCHIVE).exists():
-        taken |= new_todo.queue_ids(read_utf8(root / ARCHIVE))
-    try:
-        return new_todo.claim(new_todo.claim_dir(root), taken, stamp)
-    except SystemExit as error:
-        raise V3Error(str(error)) from error
+        taken |= archive_ids(read_utf8(root / ARCHIVE))
+    return claim(claim_dir(root), taken, stamp)
 
 
 def input_records(root: Path, read=None) -> list[dict]:
@@ -1267,17 +1322,82 @@ def notes_only_issue(root: Path, spec: Spec) -> str | None:
     return None
 
 
+KILL_GRACE_S = 5  # between SIGTERM to the group and SIGKILL
+
+
+def end_group(process: subprocess.Popen, grace: float) -> None:
+    """Terminate the process group led by process, then kill what remains."""
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except (ProcessLookupError, PermissionError):
+        pass
+    deadline = time.monotonic() + grace
+    while time.monotonic() < deadline:
+        process.poll()  # reap the leader so it no longer counts as a member
+        try:
+            os.killpg(process.pid, 0)
+        except ProcessLookupError:
+            break
+        except PermissionError:  # a member we may not signal; still present
+            pass
+        time.sleep(0.05)
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+    process.wait()
+
+
+def run_in_group(command: str, *, cwd: Path, timeout: float | None):
+    """Run command through the shell in a new session, bounded by timeout.
+
+    Output is captured as subprocess.run(capture_output=True) captures it,
+    so the command has answered only when every holder of its output has
+    closed it and the shell has exited. Past the deadline the group is
+    ended and the pipes are closed unread rather than drained, since a
+    holder outside the group could keep them open forever. Raises
+    subprocess.TimeoutExpired once the group has been ended.
+    """
+    # Under a non-live `todo_v3.py acceptance` run by harness/verify/run.sh in
+    # this checkout, the Spec's command goes through the fingerprinting runner
+    # so an unchanged result may be reused. Every other caller cannot prove
+    # outside state unchanged and runs the command itself.
+    nested = os.environ.get("HARNESS_VERIFY_NESTED")
+    receipt = None
+    argv = command
+    if nested and Path(nested).resolve() == cwd.resolve():
+        handle, receipt = tempfile.mkstemp(prefix="done-receipt-", suffix=".json")
+        os.close(handle)
+        argv = ["bash", str(INSTALL_ROOT / "harness" / "verify" / "run.sh"), "--out",
+                receipt, "--", "/bin/sh", "-c", command]
+    try:
+        process = subprocess.Popen(
+            argv, shell=receipt is None, cwd=cwd, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, text=True, start_new_session=True)
+        try:
+            stdout, stderr = process.communicate(timeout=timeout)
+        except BaseException:
+            end_group(process, KILL_GRACE_S)
+            process.stdout.close()
+            process.stderr.close()
+            raise
+    finally:
+        if receipt is not None:
+            Path(receipt).unlink(missing_ok=True)
+    return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
+
+
 def run_acceptance(root: Path, row: dict):
     rows, specs = load(root)
-    # The existing runner owns the process group and child cleanup; acceptance
-    # has no time limit (docs/specs/escalation.md item 9).
-    import run_todo_done
+    # run_in_group owns the process group and child cleanup; acceptance has
+    # no time limit (docs/specs/escalation.md item 9).
     details, ran = [], set()
     for item in [row, *lane_next_steps(root, rows, specs, row["id"])]:
         if (command := acceptance_command(root, item)) in ran:
             continue
         ran.add(command)
-        completed = run_todo_done.run_in_group(command, cwd=root, timeout=None)
+        completed = run_in_group(command, cwd=root, timeout=None)
         detail = (completed.stdout + completed.stderr).strip()
         if completed.returncode:
             return completed.returncode, f"{item['id']}: acceptance failed\n{detail}"

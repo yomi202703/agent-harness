@@ -25,13 +25,11 @@ empty directory fails because it validates no records.
 from __future__ import annotations
 
 import argparse
-import fcntl
 import json
 import os
 import re
 import subprocess
 import sys
-from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -195,18 +193,6 @@ def _repo_root(start: Path) -> Path | None:
         return None
     return Path(result.stdout.strip())
 
-
-@contextmanager
-def failure_lock(directory: Path):
-    """Both writers lock the same file, including across linked worktrees."""
-    common = _git(directory, "rev-parse", "--git-common-dir")
-    base = (directory / common.stdout.strip()).resolve() if common and common.returncode == 0 else directory
-    with (base / "failures-json.lock").open("a+") as stream:
-        fcntl.flock(stream, fcntl.LOCK_EX)
-        try:
-            yield
-        finally:
-            fcntl.flock(stream, fcntl.LOCK_UN)
 
 def parse_json(text: str, path: Path) -> tuple[list[dict], list[Issue]]:
     records, issues, seen = [], [], set()

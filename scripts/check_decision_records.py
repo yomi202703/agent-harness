@@ -779,7 +779,7 @@ def _check_confirmation_content(record: ParsedRecord) -> list[Issue]:
     why. Binds records dated on or after VERSIONED_CONFIRMATION_CONTENT.
 
     Both arms exist because the asymmetry is real. A work item that cannot
-    state its finish is not a work item and `check_todo.py` excludes it; a
+    state its finish is not a work item; a
     decision that cannot be mechanically confirmed still happened, and the
     record of it is worth keeping. So the rule cannot be "there must be a
     check" -- forcing one where none is possible produces a fake check, which
