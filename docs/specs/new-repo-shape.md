@@ -731,3 +731,38 @@ items 2, 4 and 5.
   `harness/leak-check/reference/new-repository.md` step 3 and
   `git_gate.py`'s hooks-absent message recommend; no repository on this
   machine used it on 2026-11-25 (owner, 2026-11-25).
+
+## Execution notes
+
+- Lane 185150-1, commits c23825c97 (implementation) and the guard commit
+  after it; acceptance (`todo_v3.py acceptance`, the `scripts/check.py`
+  route) passed 33/33.
+- Shape tree: `.secrets/` drawn beside `.env`; `docs/rows/` and
+  `docs/lanes/opened/` each on one line, and the failures line reads
+  "records/, one file per failure (older trees: markdown)", so the tree
+  draws what `REQUIRED` holds and no `docs/failures/records/` or
+  `docs/lanes/` entry. `RECORD_STORES` now maps each drawn directory to
+  the older shared file that satisfies it.
+- Common block order: `/.env`, `/.env.*`, `!/.env.example`, `/.secrets`,
+  then the earlier lines.
+- Setup creates `docs/failures/records/` through its own
+  `RECORD_FORM_DIRS`, beside the drawn entries, since `REQUIRED` does not
+  gain it.
+- The pre-commit refusal runs before the leak scan, and a missing block is
+  refused as "required common ignore block missing", as the leak hook's
+  absence is. Paths are compared as bytes from the two `-z` lists.
+- `failure_lock` in `scripts/check_failure_records.py` had no caller once
+  the `failures.jsonl` append was removed, and is removed with it. The
+  sentence "Filings share an exclusive lock in the Git common directory"
+  in `governance-failures.md`, which described that lock, goes with the
+  union-merge sentence.
+- `new_todo`'s step limit and claim directory name move into `todo_v3.py`
+  as `ROW_ID_STEPS` and `ROW_CLAIMS`, and the archive's ids are read by
+  `archive_ids`.
+- Three kept guards in `tests/test_failures_json.py` tested the removed
+  writers, which the Scope did not name. The union-merge guard and the
+  legacy-markdown guard are removed, recorded in `tests/DELETED.jsonl`
+  under this Spec's adoption unit d-ah-20261126-183926, as earlier Spec
+  removals were. The worktree id guard reads `records/` now, and
+  `test_defective_filing_costs_no_id_and_every_repository_gets_a_record_file`
+  guards item 4 (RED at 436edc0dc, GREEN at the guard commit).
