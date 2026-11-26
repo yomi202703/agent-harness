@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261126-183927",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261124-185150"
+  ],
+  "reason": "Merged into t-ah-20261126-202535",
+  "summary": "Bring TDF into the new shape once this lands. Its `.gitignore` should start with the changed common block, and its 211 markdown failure records are to be deleted, as the owner chose on 2026-11-25. Committed failure records are never removed under `governance-failures.md`, and `check_failure_records.py` refuses a staged deletion of a markdown record while `docs/failures/` holds no `records/`, so that investigation settles how the deletion stands with them. Until then those records are no longer read once `records/` exists there. Rerunning `setup_repo.py` on it is the expected route. Its `.gitignore` starts with the earlier five-line block, which a rerun leaves below the new block as duplicated lines. That investigation decides how to treat them.",
+  "summary_date": "2026-11-26"
+}
