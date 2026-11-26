@@ -335,8 +335,6 @@ def test_controller_answers_resume_the_same_round_and_reach_the_worker(monkeypat
     words = 'Use the approved mode.' if recipient == 'session' else 'Owner chose another mode.'
     driver.answer(item['id'], words)
     monkeypatch.setattr(controller.V, 'ready_rows', lambda root: [])
-    # This fixture has no queue; replacement questions are guarded elsewhere.
-    monkeypatch.setattr(driver, 'replacement_questions', lambda: None)
     driver.pass_once()
     assert (driver.root, 'drive', 'guard-1') in detached
     prompts, calls = [], []

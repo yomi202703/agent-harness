@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261127-010336",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/replaces-retire.md as the implementation authority; SHA-256 89e6a3dc99bf02f9f980674c008be071168580fd36dec46d738e998ca6a1b2a1.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-11-27; actor=owner; model=UNKNOWN; basis=/adopt replaces-retire yolo; note=Retire the Spec section `## Replaces` and the row replacement it drives; kind=spec"
+}

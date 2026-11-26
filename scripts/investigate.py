@@ -76,8 +76,7 @@ Write no test case for the work in the Spec: no Acceptance section, and no test
 runner, test file or test name the work adds or is judged by. A test the work
 removes is named as a removal. A lane is judged by the repository's common check."""
 # The rules for writing a Spec that no script enforces; `scripts/todo_v3.py`
-# enforces the required `## Scope` and the form of `## Next step of` and
-# `## Replaces`.
+# enforces the required `## Scope` and the form of `## Next step of`.
 SPEC_RULES = """Scope states the finished behaviour and names the relevant files, not
 steps; their order is the implementing agent's plan unless the order is itself
 a contract of the finished work.
@@ -88,9 +87,6 @@ The template supplies `## Constraints`. Edit the sections for this work and
 leave the fixed Constraints text to the template.
 When the work must be done by an existing row's lane as its next step, the Spec
 has `## Next step of` naming that row.
-When the owner says the work replaces an existing row, the Spec has
-`## Replaces` naming that row, and the text after the id is your nonempty
-reason for the replacement.
 `## Follow-ups` holds work the owner decides to do after this Spec lands and
 work that can only happen then, such as running the built thing on a real
 outside service. Use one top-level `- ` item per piece of work and state what
