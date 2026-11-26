@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261126-203921",
+  "premise": "`scripts/records.py migrate` moves the one v2 row of ivy's `docs/TODO.jsonl` into `docs/rows/` as a row the v3 tools read.",
+  "source": "docs/specs/new-repo-shape.md `## Follow-ups` (the ivy item), carried into row t-ah-20261126-202535",
+  "broke": "In a scratch clone of ivy at main 94a83d8 on 2026-11-26, `records.py migrate --root .` printed \"MIGRATED 1 docs/rows\" and wrote `docs/rows/20261126-203303-00001.json` holding only `body`, `p` and `done`, since ivy's v2 line carries no `id`; `todo_v3.py ready --root .` then stopped with \"ERROR: docs/rows/20261126-203303-00001.json names no row\".",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-26; actor=investigate-agent repo-reshape; model=claude-opus-5-5; kind=observation; observed=2026-11-26; git=29a0d7541; run=records.py migrate on a scratch clone of ivy 2026-11-26"
+}
