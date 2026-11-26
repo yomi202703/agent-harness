@@ -854,7 +854,7 @@ class Controller:
         failure = f"Controller landing preparation failed (exit {result.returncode}): {result.stdout} {result.stderr}"
         if result.returncode == 5:
             # Sent back to rejoin main unless main could not be fetched.
-            return state["flags"] if self.rejoin(lane, state, failure) else None
+            return state["flags"] if self.rejoin(lane, state) else None
         self.landing_failed(lane, state, result.returncode, failure)
         return None
 
@@ -862,7 +862,7 @@ class Controller:
         self.waiting(lane, state, code, None, None,
                      dict(code="landing-preparation", message=shared(failure)))
 
-    def rejoin(self, lane, state, failure):
+    def rejoin(self, lane, state):
         """Send the lane back to rejoin main; False when main cannot be fetched."""
         # Save a commit, never a moving branch name, for the next round: the
         # selected main, which the lane's landing is judged on.
@@ -901,7 +901,7 @@ class Controller:
             return False
         if result.returncode != 5:
             return False
-        return self.rejoin(lane, state, f"Landing no longer combines with main: {result.stdout} {result.stderr}")
+        return self.rejoin(lane, state)
 
     def round_dirs(self, lane):
         """Every round directory the lane has used: its first and each
