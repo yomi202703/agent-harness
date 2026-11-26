@@ -38,11 +38,13 @@ what repositories happened to be, not the minimum they should be, and left
 it is the one drawn entry not checked by name. `_dev/explore/` holds disposable
 exploration and never lands (d-ah-20261014-120258, superseded by d-ah-20261014-133351), so git must ignore it and
 nothing may be tracked under it; it may be absent when ignored. Farm data
-requires `contracts/` and its `lanes.jsonl` registry (d-ah-20261015-132529).
-A tree keeping one file per record (docs/specs/local-main-pr-only.md item 2)
-holds `docs/rows/` in place of `docs/TODO.jsonl` and `docs/lanes/opened/` in
-place of `contracts/lanes.jsonl`, and its record directories are named docs
-paths.
+requires `contracts/` (d-ah-20261015-132529). The shape keeps one file per
+record (docs/specs/local-main-pr-only.md item 2, docs/specs/new-repo-shape.md
+item 2): it draws `docs/rows/` and `docs/lanes/opened/`, and a tree that still
+holds the shared file `docs/TODO.jsonl` or `contracts/lanes.jsonl` satisfies
+that entry; its record directories are named docs paths. Credential files
+go in `.secrets/`, a drawn directory like the others, which a linked worktree
+may lack when git ignores it there (docs/specs/new-repo-shape.md item 1).
 Every repository's .gitignore starts with
 the block in harness/global/gitignore.common (d-ah-20261014-140538).
 Every repository also holds AGENTS.md, TEAM.md and CONTRIBUTING.md; TEAM.md
@@ -72,6 +74,7 @@ COMMON_IGNORE = ROOT / "harness/global/gitignore.common"
 
 ENV = ".env"
 ENV_EXAMPLE = ".env.example"
+SECRETS = ".secrets/"
 GITIGNORE = ".gitignore"
 ORIENTATION = ("README.md", "AGENTS.md")
 # The ledger and the queue are what the drafts directory used to carry.
@@ -100,19 +103,19 @@ TEAM_DELIMITER = re.compile(r"\|\s*:?-+:?\s*\|\s*:?-+:?\s*\|")
 # slash is a directory; anything else is a file. CLAUDE.md is drawn beside
 # AGENTS.md as its symlink and checked as the pair, not as an entry.
 REQUIRED = (
-    "AGENTS.md", TEAM, "CONTRIBUTING.md", GITIGNORE, ENV_EXAMPLE, ENV,
+    "AGENTS.md", TEAM, "CONTRIBUTING.md", GITIGNORE, ENV_EXAMPLE, ENV, SECRETS,
     "data/", "data/raw/", "data/received/",
-    "contracts/", "contracts/lanes.jsonl",
-    "docs/", "docs/TODO.jsonl", "docs/TODO.policy.json",
+    "contracts/",
+    "docs/", "docs/rows/", "docs/lanes/opened/",
     "docs/decisions/", "docs/decisions/README.md",
     "docs/decisions/units/", "docs/decisions/relations/",
     "docs/failures/", "docs/specs/", "docs/sources.md",
     "_dev/", "_dev/archive/", "_dev/explore/",
     "tests/", "tests/EVIDENCE.jsonl",
 )
-# A tree that keeps one file per record (docs/specs/local-main-pr-only.md
-# item 2) holds these directories in place of the drawn shared files.
-RECORD_STORES = {"docs/TODO.jsonl": "docs/rows", "contracts/lanes.jsonl": "docs/lanes/opened"}
+# A tree that still keeps the shared file of an older form satisfies the drawn
+# record directory with it (docs/specs/new-repo-shape.md item 2).
+RECORD_STORES = {"docs/rows/": "docs/TODO.jsonl", "docs/lanes/opened/": "contracts/lanes.jsonl"}
 RECORD_DIRS = frozenset((
     "docs/rows", "docs/human-input/items", "docs/human-input/answers",
     "docs/human-input/withdrawals", "docs/lanes/opened", "docs/lanes/closed",
@@ -264,7 +267,7 @@ def missing_entries(root: Path) -> list[str]:
                 and (ignores_contents(root, entry.rstrip("/")) if entry.endswith("/")
                      else is_ignored(root, entry))):
             continue
-        if not present and entry in RECORD_STORES and (root / RECORD_STORES[entry]).is_dir():
+        if not present and entry in RECORD_STORES and (root / RECORD_STORES[entry]).is_file():
             continue
         if not present:
             out.append(entry)

@@ -10,8 +10,11 @@ violations check_repo_shape.py still finds.
 
 The shape: the required paths and common ignore block come from
 check_repo_shape.py. An empty directory is initialized as a git repository;
-existing files are kept. The farm registry at contracts/lanes.jsonl starts
-empty. TODO.policy.json uses the queue validator's empty grandfathered list;
+existing files are kept. The records start in the one-file-per-record form:
+setup creates the empty `docs/rows/`, `docs/lanes/opened/` and
+`docs/failures/records/`, and writes no `docs/TODO.jsonl` or
+`contracts/lanes.jsonl` (docs/specs/new-repo-shape.md item 2). Credential
+files have the empty `.secrets/`, which the common block ignores.
 EVIDENCE.jsonl binds to HEAD, or Git's empty tree in an unborn repository.
 Git resolves that tree in every clone without an object or ref being written,
 and it grandfathers no tests. Empty directories stay on disk and no placeholder
@@ -101,6 +104,9 @@ CHECK_RULE = ("5. `.agent-harness-check` is the one entry point of the checks th
 CHECK_LINE = ("export PYTHONUTF8=1 PYTHONDONTWRITEBYTECODE=1; "
               "python3 -m pytest -q -p no:cacheprovider -rs tests || [ $? -eq 5 ]\n")
 DECISION_PREFIX = "d-ah-"
+# Created with the drawn entries though the shape does not require it: the
+# form every failure record is written in (docs/specs/new-repo-shape.md item 2).
+RECORD_FORM_DIRS = ("docs/failures/records/",)
 CLAUDE_JSON = Path("~/.claude.json")
 
 
@@ -153,7 +159,7 @@ def repository(root: Path) -> None:
 
 
 def shape_entries(root: Path) -> tuple[str, ...]:
-    entries = ("README.md", *REQUIRED)
+    entries = ("README.md", *REQUIRED, *RECORD_FORM_DIRS)
     # Keep an existing source directory's name, including Python packages.
     if not (any((root / name).is_dir() for name in ("src", "scripts", "source"))
             or any(p.is_dir() and (p / "__init__.py").is_file()
@@ -184,9 +190,7 @@ def setup(root: Path) -> None:
             path.mkdir(parents=True, exist_ok=True)
         elif not path.exists():
             path.parent.mkdir(parents=True, exist_ok=True)
-            if entry == "docs/TODO.policy.json":
-                content = '{"grandfathered": []}\n'
-            elif entry == "tests/EVIDENCE.jsonl":
+            if entry == "tests/EVIDENCE.jsonl":
                 content = json.dumps({"base": evidence_base(root)}) + "\n"
             elif entry in ("README.md", "AGENTS.md"):
                 content = f"# {root.name}\n"

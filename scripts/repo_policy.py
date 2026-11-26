@@ -17,6 +17,13 @@ with no ref of that remote scans everything reachable.
 history its remote already holds until `confirm-publication REF...` reads it
 back. No hook can constrain a
 caller who deliberately disables it, nor changes made directly on the server.
+
+The pre-commit refuses a commit whose index adds a path that the common block
+of this install, `harness/global/gitignore.common`, matches, and names those
+paths; the repository's own `.gitignore` is not read, and no repository can
+declare an exception. A modified or deleted tracked path passes, and a commit
+that adds no path does not read the block (docs/specs/new-repo-shape.md
+item 1).
 """
 from __future__ import annotations
 
@@ -34,6 +41,7 @@ CONFIG = '.agent-harness.json'
 ZERO = '0' * 40
 HOOKS = ('pre-commit', 'post-commit', 'pre-push', 'reference-transaction')
 LOCAL_PRS = 'agent-harness-local-prs'
+COMMON_IGNORE = INSTALL / 'harness/global/gitignore.common'
 
 
 class PolicyError(ValueError):
@@ -480,6 +488,20 @@ def main_moves(root, config, text):
             f"this update of {config['main_branch']} is refused (commit on a branch and open a PR)")
 
 
+def ignored_additions(root):
+    """The paths the index adds that the install's common block matches."""
+    added = git(root, 'diff', '-z', '--cached', '--name-only', '--no-renames',
+                '--diff-filter=A').stdout.split(b'\0')
+    added = [path for path in added if path]
+    if not added:
+        return []
+    if not COMMON_IGNORE.is_file():
+        raise PolicyError('required common ignore block missing')
+    matched = set(git(root, 'ls-files', '-z', '--cached', '--ignored',
+                      f'--exclude-from={COMMON_IGNORE}').stdout.split(b'\0'))
+    return [os.fsdecode(path) for path in added if path in matched]
+
+
 def hook(root, event, arguments):
     if event == 'reference-transaction':
         # The shell wrapper passes only the `prepared` state; the others are
@@ -494,6 +516,10 @@ def hook(root, event, arguments):
         return
     config = settings(root)
     if event == 'pre-commit':
+        refused = ignored_additions(root)
+        if refused:
+            raise PolicyError(f'commit adds paths the common ignore block ({COMMON_IGNORE}) '
+                              f"matches: {', '.join(refused)}")
         leak = INSTALL / 'harness/leak-check/hooks/pre-commit'
         if not leak.is_file():
             raise PolicyError('required leak pre-commit hook missing')

@@ -29,7 +29,7 @@ GOVERNANCE_DOCS = governance_docs.GOVERNANCE_DOCS
 # (d-ah-20261005-013713); three before that (d-ah-20260807-003).
 EXPECTED_ROLE_FILES = (
     "AGENTS.md",
-    "docs/TODO.jsonl",
+    "docs/rows/",
     "docs/decisions/units",
     "docs/failures",
 )

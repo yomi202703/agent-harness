@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261126-183928",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261124-185150"
+  ],
+  "reason": "",
+  "summary": "Bring MSprimary into the new shape once this lands, in the same way. Its `.gitignore` also starts with the earlier block, and its 91 markdown failure records are to be deleted.",
+  "summary_date": "2026-11-26"
+}

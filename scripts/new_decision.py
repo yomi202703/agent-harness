@@ -58,14 +58,13 @@ the filer never looks them up: `observed=` defaults to the filing date and
 `git=` is the HEAD revision plus the worktree when there is one. The record is validated
 before any file is created, so a defective body costs no id and leaves
 nothing behind. The path of the new record is printed on stdout; for a
-record appended to `failures.jsonl` it is followed by ` id <record id>`.
+failure it is followed by ` id <record id>`.
 
-When the failures directory keeps one file per record (its `records/`
-directory exists; docs/specs/local-main-pr-only.md item 2), failure filing
-creates `records/<id>.json` holding the six original fields, with O_EXCL
-after the id is claimed. When failures.jsonl exists instead, it appends one
-object of the six original fields under the shared failure lock. Other
-repositories keep the markdown writer.
+Failure filing writes one form in every repository, whatever else
+`failures/` holds (docs/specs/new-repo-shape.md item 4): it creates
+`failures/records/<id>.json` holding the six original fields, with O_EXCL
+after the id is claimed, and creates `records/` in the tree it writes in when
+it is absent.
 
 In a repository configured by `.agent-harness.json`, `unit`, `relation` and
 `failure` run in a checkout whose HEAD is main or detached commit and land
@@ -289,13 +288,8 @@ def allocate(directory: Path, prefix: str, body: str, kind: str, now: datetime) 
                 "record is not valid; no id was taken and nothing was written:\n"
                 + "\n".join(f"  {line}" for line in problems)
             )
-        if kind == "failure":
-            # A failures directory with neither records/ nor failures.jsonl
-            # keeps the markdown writer; failure records are not this form.
-            path = directory / f"{record_id}.md"
-        else:
-            text = markdown_to_json_text(text, record_id)
-            path = directory / f"{record_id}.json"
+        text = markdown_to_json_text(text, record_id)
+        path = directory / f"{record_id}.json"
         if claims is not None:
             try:
                 os.close(os.open(claims / record_id,
@@ -352,49 +346,6 @@ def allocate_store(directory: Path, prefix: str, body: str, now: datetime) -> tu
         except ValueError:
             continue
         return path, record_id
-    raise SystemExit(f"no free id within {MAX_STEPS}s")
-
-
-def allocate_json(directory: Path, prefix: str, body: str, now: datetime) -> tuple[Path, str]:
-    """Append the record under the first free id; return the file and that id."""
-    path = directory / failure_checker.JSON_NAME
-    with failure_checker.failure_lock(directory):
-        contents = path.read_text(encoding="utf-8")
-        records, issues = failure_checker.parse_json(contents, path)
-        if issues:
-            raise SystemExit("cannot append to invalid failures file")
-        existing = {r.get("id") for r in records}
-        for step in range(MAX_STEPS):
-            stamp = now + timedelta(seconds=step)
-            record_id = f"{prefix}{stamp:%Y%m%d-%H%M%S}"
-            text = compose(record_id, body)
-            problems = validate("failure", record_id, text)
-            with tempfile.TemporaryDirectory(prefix="failure-body-") as tmp:
-                draft = Path(tmp) / f"{record_id}.md"
-                draft.write_text(text, encoding="utf-8")
-                parsed = failure_checker.parse_record(draft)[0].fields
-            record = {k: parsed.get(k) for k in failure_checker.FIELDS}
-            problems.extend(failure_checker.record_problems(record))
-            # Filing only writes the six original fields.
-            if set(parsed) != set(failure_checker.FIELDS):
-                problems.append("failure body must hold only the five original fields without id")
-            if problems:
-                raise SystemExit("record is not valid; no id was taken and nothing was written:\n" + "\n".join(problems))
-            if record_id in existing:
-                continue
-            claims = claim_dir(directory)
-            if claims is not None:
-                try:
-                    os.close(os.open(claims / record_id, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644))
-                except FileExistsError:
-                    continue
-            with path.open("a", encoding="utf-8") as stream:
-                if contents and not contents.endswith("\n"):
-                    stream.write("\n")
-                stream.write(json.dumps(record, ensure_ascii=False) + "\n")
-                stream.flush()
-                os.fsync(stream.fileno())
-            return path, record_id
     raise SystemExit(f"no free id within {MAX_STEPS}s")
 
 
@@ -644,7 +595,7 @@ def main(argv: list[str] | None = None) -> int:
     if prefix is None:
         raise SystemExit(
             f"{directory} holds no record to read a namespace prefix from; "
-            "pass --prefix (for example --prefix d-ah-)"
+            f"pass --prefix (for example --prefix {letter}-ah-)"
         )
     if not ID_RE.match(f"{prefix}20260101-001"):
         raise SystemExit(
@@ -702,12 +653,8 @@ def toplevel(root: Path) -> Path | None:
 def write_record(kind: str, directory: Path, prefix: str, body: str) -> tuple[str, Path, str]:
     """Write the record into `directory`; return the line to print, the file
     written and the record id."""
-    if kind == "failure" and failure_checker.record_store(directory):
+    if kind == "failure":
         path, record_id = allocate_store(directory, prefix, body, datetime.now())
-        return f"{path} id {record_id}", path, record_id
-    if kind == "failure" and (directory / failure_checker.JSON_NAME).is_file():
-        # The shared file does not name the record, so the id is printed with it.
-        path, record_id = allocate_json(directory, prefix, body, datetime.now())
         return f"{path} id {record_id}", path, record_id
     path = allocate(directory, prefix, body, kind, datetime.now())
     return str(path), path, path.stem

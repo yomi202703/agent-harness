@@ -36,7 +36,6 @@ ALWAYS_LOADED = Path("harness/global/CLAUDE.md")
 # than a cost a live name should be bent around (d-ah-20261001-222844).
 ROLE_DOCS = (
     Path("harness/global/reference/governance-decisions.md"),
-    Path("harness/global/reference/governance-todo.md"),
     Path("harness/global/reference/governance-faq.md"),
     # Added 2026-10-05 with the fourth role (d-ah-20261005-013713).
     Path("harness/global/reference/governance-failures.md"),

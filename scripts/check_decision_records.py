@@ -654,19 +654,6 @@ def unit_file(units_dir: Path, unit_id: str) -> Path:
     return json_path if any(units_dir.glob("*.json")) else markdown
 
 
-def unit_text(units_dir: Path, unit_id: str) -> str | None:
-    """The unit's text for a reader that searches it, or None when unreadable:
-    a `.json` unit as render_text gives it, a `.md` unit as written."""
-    path = unit_file(units_dir, unit_id)
-    try:
-        if path.suffix == ".json":
-            data = json.loads(path.read_text(encoding="utf-8"))
-            return render_text(data) if isinstance(data, dict) else None
-        return path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError, ValueError):
-        return None
-
-
 def _record_date(record: ParsedRecord) -> str | None:
     """The YYYYMMDD embedded in the record id, or None when the id is absent
     or malformed. A record whose id cannot be read carries no late
@@ -779,7 +766,7 @@ def _check_confirmation_content(record: ParsedRecord) -> list[Issue]:
     why. Binds records dated on or after VERSIONED_CONFIRMATION_CONTENT.
 
     Both arms exist because the asymmetry is real. A work item that cannot
-    state its finish is not a work item and `check_todo.py` excludes it; a
+    state its finish is not a work item; a
     decision that cannot be mechanically confirmed still happened, and the
     record of it is worth keeping. So the rule cannot be "there must be a
     check" -- forcing one where none is possible produces a fake check, which
