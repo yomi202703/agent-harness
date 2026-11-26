@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261126-183932",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261124-185150"
+  ],
+  "reason": "",
+  "summary": "Create `.secrets/` in agent-harness's main checkout once this lands, so a shape check run there by hand stops reporting it missing. An ignored empty directory cannot come from a lane, so the owner or the main session makes it in the main checkout rather than a lane (owner, 2026-11-26).",
+  "summary_date": "2026-11-26"
+}

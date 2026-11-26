@@ -1,0 +1,22 @@
+{
+  "id": "t-ah-20261124-185150",
+  "spec": "docs/specs/new-repo-shape.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation cfb52e16623204513bf5b1a9a73e177011f004c6 t-ah-20261124-185150 DONE: Landed lane 185150-1 at judged head cfb52e16623204513bf5b1a9a73e177011f004c6 (lane 185150-1)",
+  "summary": "2026-11-18: A place for credential files in every repository. The owner, 2026-11-18, on the drive-inputs investigation asking whether data/raw/20261019/senri_primarylife_test_postgres.txt (a test Postgres connection) should move to .secrets/: 「.secretをglobalmdに追加した方が良いかもな？」, and agreed (「OK」) to recording it. Facts: the global CLAUDE.md repository shape names only .env (\"secrets; gitignored; never committed\"), which holds KEY=value environment variables, not credential files such as keys, JSON or a connection note; harness/global/gitignore.common, which setup_repo.py writes, holds /.env but no /.secrets/; .secrets/ is TDF's own rule (TDF README: \"Credentials belong in .secrets/\"; TDF .gitignore /.secrets/; the directory holds key and JSON files), also present in TDF-nishimura-docs. Without a named place, the credential file sat under data/raw/ and was about to go to the shared Drive and the ZIP.\n\n2026-11-24: A new repository set up by setup_repo.py: the .gitignore it writes, the failure-prefix example new_decision.py gives, and what a team member without agent-harness needs to keep the records.\n\n2026-11-24: What a repository set up by setup_repo.py holds and in what form (owner, 2026-11-24: 「1やりましょうか」, then /investigate new-repo-shape).",
+  "summary_date": "2026-11-18",
+  "merged_from": [
+    "t-ah-20261124-165450",
+    "t-ah-20261118-193742"
+  ],
+  "failures": [
+    "f-ah-20261117-124933",
+    "f-ah-20261117-130108",
+    "f-ah-20261107-213449"
+  ],
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude",
+  "note": "Reconciliation cfb52e16623204513bf5b1a9a73e177011f004c6 t-ah-20261124-185150 DONE: Landed lane 185150-1 at judged head cfb52e16623204513bf5b1a9a73e177011f004c6 (lane 185150-1)"
+}

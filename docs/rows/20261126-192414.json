@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261126-183929",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261124-185150"
+  ],
+  "reason": "",
+  "summary": "Bring ivy into the new shape once this lands by rerunning `setup_repo.py` on it. Its `.gitignore` does not start with the common block, so git does not ignore a `.secrets/` there until the changed block heads it. The rerun puts the block first and creates `.secrets/`, and its 50 markdown failure records are to be deleted, as for TDF. ivy keeps its rows only in a v2 `docs/TODO.jsonl` (one row on main) and holds no `docs/rows/`. Once item 5 lands no tool writes that v2 row. `todo_v3.py` already writes new rows there under `docs/rows/`, creating it beside the v2 file: `todo_v3.py idea` in a scratch clone of ivy on 2026-11-25 wrote and committed `docs/rows/` and only its landing was refused for the missing `.agent-harness.json`. `records.py migrate` moves the v2 row into `docs/rows/` and refuses once `docs/rows/` or `docs/failures/records/` holds a record, so it runs before any `todo_v3.py` row or `new_decision.py failure` record is written there. This work adds no guard for that order: a failure filed in ivy before this Follow-up leaves the v2 row unmigratable, as a `todo_v3.py` row written there already does today, and the owner accepts that (2026-11-25). ivy holds no `.agent-harness.json`, and that investigation decides how setup treats it.",
+  "summary_date": "2026-11-26"
+}
