@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261126-183933",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261124-185150"
+  ],
+  "reason": "Merged into t-ah-20261127-023645",
+  "summary": "Close the ways an agent's commit passes `harness/hooks/git_gate.py` with the common hooks off, which a probe of the gate found on 2026-11-25: a bundled short `-n` such as `-nm x` or `-an` (its `COMMIT_SHORT_N_RE` matches only a separate `-n`), a unique prefix of the long bypass flag, `GIT_CONFIG_GLOBAL` or `GIT_CONFIG_SYSTEM` dropping the global `core.hooksPath` that installs the common hooks, and a `git config core.hooksPath` change earlier on the same command line. The pre-commit refusal of paths the common block matches relies on the gate (owner, 2026-11-25).",
+  "summary_date": "2026-11-26"
+}
