@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261127-023445",
+  "premise": "`sh harness/leak-check/leak_scan.sh install --copy` copies leak-check's hooks into the repository's `.git/hooks/`.",
+  "source": "harness/leak-check/reference/new-repository.md step 3; harness/hooks/git_gate.py hooks-absent message",
+  "broke": "In agent-harness's linked worktree investigate-leakcheck-hooks, `git rev-parse --git-path hooks`, the directory `install_gate --copy` in leak_scan.sh copies into, printed ~/harness/agent-harness/scripts/git-hooks, the main checkout's tracked common hooks named by the shared local core.hooksPath; its pre-commit and pre-push contain the word leak, which install_gate takes as leak-check hooks it may overwrite.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-26, actor=investigate agent leakcheck-hooks, model=claude-opus-5-5, kind=manual, observed=2026-11-26, git=29a0d7541@investigate-leakcheck-hooks, run=investigate leakcheck-hooks git-path probe 2026-11-26, carried=main session from the dropped lane worktree, was=f-ah-20261126-211713"
+}
