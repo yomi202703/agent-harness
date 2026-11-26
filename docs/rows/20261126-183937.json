@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261126-183934",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261124-185150"
+  ],
+  "reason": "",
+  "summary": "Make the pre-commit refusal of paths the common block matches run in a repository wired by `harness/leak-check/leak_scan.sh install` (or its `--copy` form) to leak-check's `hooks/` alone, which runs the leak scan but not `scripts/repo_policy.py pre-commit`. That wiring is the one `harness/leak-check/reference/new-repository.md` step 3 and `git_gate.py`'s hooks-absent message recommend; no repository on this machine used it on 2026-11-25 (owner, 2026-11-25).",
+  "summary_date": "2026-11-26"
+}
