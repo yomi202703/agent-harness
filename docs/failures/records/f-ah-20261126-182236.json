@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261126-182236",
+  "premise": "A headless `claude -p` started with the user's settings, as the main session started a Sonnet trial lane writer in ~/harness/trial-sonnet-152936, begins its work after its SessionStart hooks run.",
+  "source": "the main session's launch of the trial writer on 2026-11-26 17:54 (`claude -p --model claude-sonnet-5-5 --effort high --permission-mode auto`, no --setting-sources)",
+  "broke": "After 27 minutes stream.jsonl held only 7 lines: four SessionStart hooks started and three answered; the fourth, `harness/hooks/supervisor_waiter.py` (configured in ~/.claude/settings.json with asyncRewake and timeout 2147483), was still running as the CLI's child and no model turn had begun. Restarted with `--setting-sources project,local`, the session reached claude-sonnet-5-5 within seconds.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-26; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-11-26; git=0f02a339c; run=trial sonnet writer 2026-11-26 17:54"
+}
