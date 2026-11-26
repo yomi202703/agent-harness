@@ -1,0 +1,20 @@
+{
+  "id": "t-ah-20261127-023645",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261124-185150"
+  ],
+  "reason": "",
+  "summary": "2026-11-26: Close the ways an agent's commit passes `harness/hooks/git_gate.py` with the common hooks off, which a probe of the gate found on 2026-11-25: a bundled short `-n` such as `-nm x` or `-an` (its `COMMIT_SHORT_N_RE` matches only a separate `-n`), a unique prefix of the long bypass flag, `GIT_CONFIG_GLOBAL` or `GIT_CONFIG_SYSTEM` dropping the global `core.hooksPath` that installs the common hooks, and a `git config core.hooksPath` change earlier on the same command line. The pre-commit refusal of paths the common block matches relies on the gate (owner, 2026-11-25).\n\n2026-11-27: Rethink every git hook this harness installs (pre-commit, post-commit, post-merge, pre-push, reference-transaction under scripts/git-hooks, the global wrappers, leak-check's hooks), starting from whether each is needed at all. The owner, 2026-11-27: 「git関連（precommitやpost, githook系などなど全てについて再度設計を考え直すべきだな。…そもそも必要なのか、から考えたい」.\n\n2026-11-27: The owner dropped two git-hook investigations to restart them inside this rethink: git-gate-bypass (t-ah-20261126-183933, closing four ways past harness/hooks/git_gate.py) and leakcheck-hooks (t-ah-20261126-183934, refusing commits of common-block paths in a repository wired by leak_scan.sh install; its lane 183934-1 was dropped). Their Specs, the lane's diff and its two failure records are kept under _dev/explore/git-hooks-dropped/.",
+  "summary_date": "2026-11-26",
+  "merged_from": [
+    "t-ah-20261127-022009",
+    "t-ah-20261126-183933"
+  ],
+  "failures": [
+    "f-ah-20261127-023214",
+    "f-ah-20261127-023445"
+  ]
+}
