@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261127-022009",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Rethink every git hook this harness installs (pre-commit, post-commit, post-merge, pre-push, reference-transaction under scripts/git-hooks, the global wrappers, leak-check's hooks), starting from whether each is needed at all. The owner, 2026-11-27: 「git関連（precommitやpost, githook系などなど全てについて再度設計を考え直すべきだな。…そもそも必要なのか、から考えたい」.",
+  "summary_date": "2026-11-27"
+}
