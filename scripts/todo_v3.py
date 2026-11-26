@@ -40,7 +40,7 @@ INSTALL_ROOT = Path(__file__).resolve().parents[1]
 ARCHIVE = "docs/archive/TODO.v2.jsonl"
 FIELDS = {"id", "spec", "status", "p", "depends_on", "reason"}
 OPTIONAL_FIELDS = {"runtime", "session", "hold", "summary", "summary_date", "owner_words", "owner_date",
-                   "next_step_of", "landed", "yolo", "merged_from", "failures", "replaces"}
+                   "next_step_of", "landed", "yolo", "merged_from", "failures"}
 # A yolo row's lane PR is merged by the farm once it is ready, without the
 # owner's merge; `yolo` after NAME in the `/adopt` arguments sets it. Owner,
 # 2026-11-11: 「それぞれのtodo自体にyoloかどうかの項目を追加し、yoloのものは承認不要」.
@@ -244,86 +244,6 @@ def check_next_step(parent, rows, identity=None):
         raise V3Error(f"{identity}: a Spec cannot be its own next step")
 
 
-def replaces(text: str) -> tuple[str, str] | None:
-    if "Replaces" not in sections(text):
-        return None
-    # Section boundaries are Markdown layout; preserve spaces in the actual
-    # words, including trailing spaces, instead of sections()' stripped copy.
-    headers = header_positions(text)
-    index = next(i for i, (name, _, _) in enumerate(headers) if name == "Replaces")
-    end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
-    body = text[headers[index][2]:end].strip("\r\n")
-    first, _, words = body.partition("\n")
-    if not re.fullmatch(r"`t-ah-\d{8}-\d{6}`", first):
-        raise V3Error("## Replaces needs exactly one row id in backticks on its first line")
-    words = words.strip("\r\n")
-    if not words.strip():
-        raise V3Error("## Replaces needs a nonempty reason for the replacement after the row id")
-    return first[1:-1], words
-
-
-def replaces_field(replacement: tuple[str, str] | None) -> dict | None:
-    """The `replaces` field `admit` writes into a row's state record from its
-    Spec's `## Replaces`: the replaced row's id and the reason for the
-    replacement, held as `words`."""
-    return None if replacement is None else dict(row=replacement[0], words=replacement[1])
-
-
-def check_replaces(replacement, rows, identity=None):
-    if replacement is None:
-        return
-    target, _ = replacement
-    if not any(r["id"] == target for r in rows):
-        raise V3Error(f"unknown replaced row {target}")
-    if target == identity:
-        raise V3Error(f"{identity}: a Spec cannot replace its own row")
-
-
-def replacements(rows):
-    """Each row's recorded `replaces`, with the row it names."""
-    by_id = {r["id"]: r for r in rows}
-    for source in rows:
-        if "replaces" in source:
-            target = source["replaces"]["row"]
-            yield dict(source=source, target=by_id[target], words=source["replaces"]["words"],
-                       pair=[target, source["id"]])
-
-
-def replacement_inputs(records, replacement):
-    return [item for item in records if item.get("type") == "ESCALATION"
-            and item.get("evidence", {}).get("replacement_pair") == replacement["pair"]]
-
-
-def replacement_answer(items):
-    """`drop` drops and `戻す` restores. Once both items are closed without
-    `drop`, answered or not, no further question can be asked, so the row
-    returns to normal rather than staying silently stopped (round-2 answer 2;
-    owner's answer 元に戻す to withdrawn-reask-hold, round 12)."""
-    if not items or any(i.get("status") == "pending" for i in items):
-        return None
-    last = items[-1]
-    answer = last.get("answer", "").strip() if last.get("status") == "answered" else None
-    if answer == "drop":
-        return "drop"
-    if answer == "戻す" or len(items) >= 2:
-        return "restore"
-    return None
-
-
-def replacement_holds(root, rows):
-    """Rows a replacing row withholds: while it is unfinished, and once it is
-    dropped until the owner's `drop` or `戻す`."""
-    records = input_records(root)
-    held = set()
-    for replacement in replacements(rows):
-        source = replacement["source"]
-        if source["status"] in {"open", "waiting_owner", "blocked"} or (
-                source["status"] == "dropped" and
-                replacement_answer(replacement_inputs(records, replacement)) != "restore"):
-            held.add(replacement["target"]["id"])
-    return held
-
-
 def read_spec(root: Path, path: str, texts: dict[str, str] | None = None) -> Spec:
     normal_path(path, spec=True)
     if not (root / path).resolve().is_relative_to(root.resolve()):
@@ -334,7 +254,6 @@ def read_spec(root: Path, path: str, texts: dict[str, str] | None = None) -> Spe
         raise V3Error(f"{path}: cannot read spec: {error}") from error
     parts = sections(text)
     next_step_of(text)
-    replaces(text)
     if not parts.get("Scope", "").strip():
         raise V3Error(f"{path}: missing or empty ## Scope")
     return Spec(path, text, shlex.split(check_command(root)))
@@ -445,13 +364,6 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
             if not isinstance(row.get("next_step_of", ""), (str, type(None))):
                 raise V3Error(f"{row['id']}: next_step_of must be a row id or null")
             check_next_step(parent_of(row, specs), rows, row["id"])
-        if "replaces" in row:
-            field = row["replaces"]
-            if (not isinstance(field, dict) or set(field) != {"row", "words"}
-                    or not isinstance(field["row"], str) or not isinstance(field["words"], str)
-                    or not field["words"].strip() or row["spec"] is None):
-                raise V3Error(f"{row['id']}: replaces holds the replaced row and the reason for the replacement")
-            check_replaces((field["row"], field["words"]), rows, row["id"])
     visiting, visited = set(), set()
 
     def visit(identity):
@@ -1031,8 +943,7 @@ def ready_rows(root: Path):
     rows, specs = load(root)
     by_id = {r["id"]: r for r in rows}
     lanes = active_contracts(root)
-    holds = replacement_holds(root, rows)
-    busy = held_rows(rows, specs, lanes, holds) | holds | readmitted_rows(root)
+    busy = held_rows(rows, specs, lanes) | readmitted_rows(root)
     # Only open rows are ready: an idea row has no Spec and never is.
     return [r for r in sorted(rows, key=lambda r: (r["p"], r["id"]))
             if r["status"] == "open" and not r.get("hold") and r["id"] not in busy
@@ -1047,8 +958,7 @@ def contract_for(root: Path, identity: str, lane: str, *, committed=True) -> str
     if row is None or row not in ready_rows(root):
         raise V3Error(f"{identity} is not executable (state, dependency or active lane)")
     spec = specs[row["spec"]]
-    carried = [specs[r["spec"]] for r in next_steps(rows, specs, identity,
-                                                    replacement_holds(root, rows))]
+    carried = [specs[r["spec"]] for r in next_steps(rows, specs, identity)]
     if committed:
         for item in [spec, *carried]:
             result = git(root, "show", f"HEAD:{item.path}", check=False)
@@ -1100,29 +1010,28 @@ def worker_brief(root: Path, identity: str) -> str:
             "deliverables. " + NO_UNASKED_BEHAVIOUR + " " + FOLLOW_UPS_NOT_LANE_WORK
             + " Only the owner decides landing. "
             "The controller writes TODO and decisions; acceptance success does not authorize landing.\n\n" + spec.text)
-    for child in next_steps(rows, specs, identity, replacement_holds(root, rows)):
+    for child in next_steps(rows, specs, identity):
         brief += (f"\n\nImplement next-step row {child['id']} in this same lane after its earlier row. "
                   f"Its Spec is {child['spec']}, reproduced below.\n\n" + specs[child["spec"]].text)
     return brief
 
 
-def direct_next_steps(rows, specs, identity, replaced=frozenset()):
-    # A held row, one another session admitted, or one a replacement still
-    # withholds (`replacement_holds`) is not carried: it waits for its parent
-    # to finish and then starts on its own once nothing withholds it.
+def direct_next_steps(rows, specs, identity):
+    # A held row, or one another session admitted, is not carried: it waits
+    # for its parent to finish and then starts on its own once nothing
+    # withholds it.
     session = next((r.get("session") for r in rows if r["id"] == identity), None)
     return sorted((r for r in rows if r["status"] == "open" and not r.get("hold")
-                   and r["id"] not in replaced
                    and r.get("session", session) == session
                    and identity in r["depends_on"]
                    and parent_of(r, specs) == identity), key=lambda r: r["id"])
 
 
-def next_steps(rows, specs, identity, replaced=frozenset()):
+def next_steps(rows, specs, identity):
     """Breadth first, with each parent's direct steps ordered by row id."""
     result, pending, seen = [], [identity], {identity}
     for parent in pending:
-        for row in direct_next_steps(rows, specs, parent, replaced):
+        for row in direct_next_steps(rows, specs, parent):
             if row["id"] not in seen:
                 seen.add(row["id"])
                 result.append(row)
@@ -1136,27 +1045,25 @@ def carried_specs(contract: dict) -> list:
     return contract.get("carried_specs", contract.get("owned_paths", []))
 
 
-def carried_rows(rows, specs, identity, spec_paths, replaced):
-    return [r for r in next_steps(rows, specs, identity, replaced) if r["spec"] in spec_paths]
+def carried_rows(rows, specs, identity, spec_paths):
+    return [r for r in next_steps(rows, specs, identity) if r["spec"] in spec_paths]
 
 
-def held_rows(rows, specs, lanes, replaced):
+def held_rows(rows, specs, lanes):
     """Rows an open lane implements: its own row and the next steps it carries."""
     held = {c["row_id"] for c in lanes if c["row_id"] is not None}
     for lane in lanes:
         held.update(r["id"] for r in carried_rows(rows, specs, lane["row_id"],
-                                                  carried_specs(lane.get("contract", {})),
-                                                  replaced))
+                                                  carried_specs(lane.get("contract", {}))))
     return held
 
 
-def holding_lanes(rows, specs, lanes, replaced, identity):
+def holding_lanes(rows, specs, lanes, identity):
     """The open lanes that hold a row, as held_rows counts them."""
     return [lane for lane in lanes
             if lane["row_id"] == identity
             or identity in {r["id"] for r in carried_rows(
-                rows, specs, lane["row_id"], carried_specs(lane.get("contract", {})),
-                replaced)}]
+                rows, specs, lane["row_id"], carried_specs(lane.get("contract", {})))}]
 
 
 def close_for_readmission(root: Path, lane: str, *, check: bool):
@@ -1186,10 +1093,9 @@ def lane_next_steps(root: Path, rows, specs, identity):
     A late next step on main is not the running lane's work, so its
     Acceptance is not that lane's either (section 3.8)."""
     lane = next((c for c in active_contracts(root) if c["row_id"] == identity), None)
-    replaced = replacement_holds(root, rows)
     if lane is None:
-        return next_steps(rows, specs, identity, replaced)
-    return carried_rows(rows, specs, identity, carried_specs(lane["contract"]), replaced)
+        return next_steps(rows, specs, identity)
+    return carried_rows(rows, specs, identity, carried_specs(lane["contract"]))
 
 
 def unfinished_dependencies(rows, chain):
@@ -1201,7 +1107,7 @@ def unfinished_dependencies(rows, chain):
 
 def next_step_issues(root: Path, identity: str, spec_paths):
     rows, specs = load(root)
-    chain = next_steps(rows, specs, identity, replacement_holds(root, rows))
+    chain = next_steps(rows, specs, identity)
     blocked = {r for r, dep in unfinished_dependencies(rows, [
         next(r for r in rows if r["id"] == identity), *chain])}
     return [r for r in sorted(chain, key=lambda r: r["id"])
@@ -1240,8 +1146,7 @@ def validate_lane(root: Path, lane: str, rows, specs):
         raise V3Error(f"lane {lane} has no bound row and spec")
     spec = specs[row["spec"]]
     carried = [specs[r["spec"]] for r in carried_rows(rows, specs, row["id"],
-                                                     carried_specs(current["contract"]),
-                                                     replacement_holds(root, rows))]
+                                                     carried_specs(current["contract"]))]
     lane_specs = [spec, *carried]
     if any(c["lane"] != lane and c["row_id"] == row["id"] for c in active):
         raise V3Error(f"row {row['id']} has more than one active lane")
@@ -1420,33 +1325,6 @@ def landed(root: Path, commit: str) -> str:
     return revision
 
 
-def close_replaced_rows(rows, specs, marker, notes):
-    for replacement in replacements(rows):
-        old, done = replacement["target"], replacement["source"]
-        if old["status"] not in {"open", "waiting_owner", "blocked"} or done["status"] != "done":
-            continue
-        match = re.match(rf"Reconciliation (\S+) {re.escape(done['id'])} DONE:", done["reason"])
-        if match is None:
-            raise V3Error(f"{done['id']}: done replacement has no judged head")
-        in_lane = re.search(r" \(lane ([^\s)]+)\)$", done["reason"])
-        old.update(status="dropped", reason=(
-            f"Replaced by {done['id']} ({done['spec']}), done at {match.group(1)}"
-            f"{f' in lane {in_lane.group(1)}' if in_lane else ''}: {replacement['words']}"))
-        for other in rows:
-            if other is old or other["status"] in TERMINAL:
-                continue
-            other["depends_on"] = list(dict.fromkeys(
-                done["id"] if dep == old["id"] else dep for dep in other["depends_on"]))
-            if other["spec"] is None:
-                continue
-            if parent_of(other, specs) == old["id"]:
-                other["next_step_of"] = None
-                # The origin is a field of the row's state record, not a
-                # note in its Spec (local-main-pr-only item 4).
-                notes[other["id"]] = (f"{marker} Was a next step of {old['id']}; now depends on {done['id']} "
-                                      "after replacement completed; continues as an ordinary row.")
-
-
 def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str,
               lane: str | None = None):
     """Apply one controller judgement at the judged head; never perform a merge.
@@ -1469,8 +1347,7 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
         if row["status"] in TERMINAL:
             raise V3Error(f"{identity} is terminal")
         spec_of(row)
-        holds = replacement_holds(root, rows)
-        chain = next_steps(rows, specs, identity, holds)
+        chain = next_steps(rows, specs, identity)
         notes: dict[str, str] = {}
         if outcome == "DONE":
             unmet = unfinished_dependencies(rows, [row, *chain])
@@ -1497,7 +1374,6 @@ def reconcile(root: Path, identity: str, outcome: str, commit: str, *, note: str
             row.update(status="open", reason=f"{marker} {note}")
         # Notes are fields of the state records, not Spec edits (item 4).
         notes[identity] = f"{marker} {note}"
-        close_replaced_rows(rows, specs, marker, notes)
         publish(root, before, rows, notes=notes)
         return row
 
@@ -1530,7 +1406,7 @@ def execution_header(text: str) -> str:
     # Leave authored execution headings visible to review. Admission validates
     # that these Specs have a nonempty Scope.
     authored = {"Scope", "Preconditions", "Constraints", "Non-goals", "Follow-ups",
-                "Next step of", "Replaces"}
+                "Next step of"}
     if any(name in authored for name, _, _ in header_positions(text)):
         return text
     return "## Scope\n\n" + reply_scope(text) + "\n\n## Source text\n\n" + text
@@ -1930,16 +1806,6 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
         check_next_step(parent, rows, existing["id"] if existing else None)
         if parent and next(r for r in rows if r["id"] == parent)["status"] in TERMINAL:
             raise V3Error(f"next-step row {parent} is done or dropped")
-        replacement = replaces(prepared)
-        check_replaces(replacement, rows, existing["id"] if existing else None)
-        if replacement:
-            replaced = next(r for r in rows if r["id"] == replacement[0])
-            if replaced["status"] in TERMINAL:
-                raise V3Error(f"replaced row {replaced['id']} is done or dropped")
-            # Structural carry: a lane owning its Spec counts even when an
-            # earlier replacement already stops that lane carrying it.
-            if replaced["id"] in held_rows(rows, specs, active_contracts(root), replaced=set()):
-                raise V3Error(f"replaced row {replaced['id']} has an open lane or is carried by one")
         if existing:
             if after:
                 raise V3Error(f"{existing['id']} is already admitted; its dependencies are not added here")
@@ -1950,8 +1816,7 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
             # The owner's /adopt is the word for closing the lane that holds
             # the row: the readmission closes it, then a fresh lane opens from
             # main on the readmitted Spec. The lane is closed, not extended.
-            holding = holding_lanes(rows, specs, active_contracts(root),
-                                    replacement_holds(root, rows), existing["id"])
+            holding = holding_lanes(rows, specs, active_contracts(root), existing["id"])
             closing = holding if parent or prepared != original or revised else []
             for lane in closing:
                 close_for_readmission(root, lane["lane"], check=True)
@@ -1980,13 +1845,7 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
                                if not committed.returncode else None)
             linking = parent is not None and (parent not in existing["depends_on"]
                                               or parent != previous_parent)
-            # The readmitted Spec's `## Replaces` is the row's `replaces` field.
-            replacing = existing.get("replaces") != replaces_field(replacement)
-            if replacing:
-                existing.pop("replaces", None)
-                if replacement:
-                    existing["replaces"] = replaces_field(replacement)
-            if prepared != original or revised or linking or reopened or closing or replacing:
+            if prepared != original or revised or linking or reopened or closing:
                 # Section 2.6: the reason for the readmission is recorded.
                 note = (f"Linked as Next step of {parent} on readmission: " if linking
                         else "Readmitted: ") + " ".join(why.split())
@@ -2009,7 +1868,7 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
                     for item in withdrawn:
                         written.append(write_input(root, records.INPUT_WITHDRAWALS, dict(
                             input=item["id"], closed_at=item["closed_at"], withdrawn=item["withdrawn"])))
-                    if linking or reopened or replacing:
+                    if linking or reopened:
                         paths += publish(root, before, rows)
                     # Committed on the branch this checkout names: the
                     # session's own, never main (local-main-pr-only item 7).
@@ -2062,8 +1921,6 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
         # assigned row only in its own session (section 3.2).
         row.pop("session", None)
         row.update(session=admitting["session"], runtime=admitting["runtime"])
-        if replacement:
-            row["replaces"] = replaces_field(replacement)
         if yolo:
             row["yolo"] = True
         rows = [r for r in rows if r is not idea]
@@ -2165,12 +2022,11 @@ def main(argv=None):
         if args.mode == "validate":
             if args.spec:
                 spec = read_spec(root, args.spec)
-                parent, replacement = next_step_of(spec.text), replaces(spec.text)
-                if parent or replacement:
+                parent = next_step_of(spec.text)
+                if parent:
                     rows, _ = load(root)
                     row = next((r for r in rows if r["spec"] == args.spec), None)
                     check_next_step(parent, rows, row["id"] if row else None)
-                    check_replaces(replacement, rows, row["id"] if row else None)
                 print(f"SPEC-OK {args.spec}")
             else:
                 rows, specs = load(root)

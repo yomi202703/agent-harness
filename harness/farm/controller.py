@@ -383,22 +383,12 @@ class Controller:
         with V.queue_lock(self.root):
             source = self.queue_row(row)
             records = V.input_records(self.root)
-            # Replacement questions have a lifetime limit, independent of the
-            # Spec blob and of whether an earlier item was answered/withdrawn.
-            if isinstance(evidence, dict) and "replacement_pair" in evidence:
-                previous_item = next((i for i in records if i.get("type") == "ESCALATION"
-                    and i.get("evidence", {}).get("replacement_pair") == evidence["replacement_pair"]
-                    and i.get("evidence", {}).get("replacement_attempt") == evidence["replacement_attempt"]), None)
-                if previous_item is not None:
-                    return previous_item
             known = {i.get("id"): i for i in records}
             # Only an unresolved condition is reused; once its item is
             # answered or withdrawn, the same condition again is a new item.
             occurrence = 0
             while True:
-                key = (["replacement", evidence["replacement_pair"], evidence["replacement_attempt"]]
-                       if isinstance(evidence, dict) and "replacement_pair" in evidence else
-                       [rows, lane, condition, blob] + ([occurrence] if occurrence else []))
+                key = [rows, lane, condition, blob] + ([occurrence] if occurrence else [])
                 identity = hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest()[:20]
                 item = known.get(identity)
                 if item is None or item.get("status") == "pending":
@@ -652,9 +642,6 @@ class Controller:
             state = dict(state="starting", row=row["id"])
             self.save(lane, state)
             self.starting(lane, state)
-        # Last, so a failing question or drop cannot stop lane handling; the
-        # replaced row stays out of ready_rows until its question resolves.
-        self.replacement_questions()
         if unreachable:
             raise ValueError("Supervisor unreachable; rows with an origin session not started: "
                              + ", ".join(sorted(set(map(str, unreachable)))))
@@ -670,32 +657,6 @@ class Controller:
         sys.modules[spec.name] = material
         spec.loader.exec_module(material)
         material.retry(self.root)
-
-    def replacement_questions(self):
-        rows, _ = V.load(self.root)
-        dropped = set()  # Rows this loop dropped; the snapshot still shows them open.
-        for replacement in V.replacements(rows):
-            old, current = replacement["target"], replacement["source"]
-            if (old["id"] in dropped or old["status"] not in {"open", "waiting_owner", "blocked"}
-                    or current["status"] != "dropped" or not session_matches(old)):
-                continue
-            items = V.replacement_inputs(V.input_records(self.root), replacement)
-            action = V.replacement_answer(items)
-            if action == "drop":
-                V.drop(self.root, old["id"], f"Replacement by {current['id']} ended unfinished; "
-                                             f"question {items[-1]['id']} answered: {items[-1]['answer']}")
-                dropped.add(old["id"])
-                continue
-            if action == "restore" or any(i.get("status") == "pending" for i in items) or len(items) >= 2:
-                continue
-            evidence = dict(replacement_pair=replacement["pair"], replacement_attempt=len(items) + 1,
-                            replacing_row=current["id"], spec=current["spec"],
-                            dropped_reason=current["reason"], replacement_reason=replacement["words"])
-            if items:
-                evidence.update(first_item=items[0]["id"], first_answer=items[0].get("answer", ""))
-            self.escalate(old["id"], "", ["replacement-ended", current["id"], len(items) + 1],
-                          "Replacement ended unfinished. Answer drop to drop this row too, "
-                          "or 戻す to return it to normal.", evidence)
 
     def run(self, skip=(), adopted=None):
         common = Path(V.git(self.root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.decode().strip())

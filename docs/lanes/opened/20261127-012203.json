@@ -1,0 +1,11 @@
+{
+  "lane": "163145-1",
+  "worktree": "~/harness/investigate-replaces-retire",
+  "contract": "contracts/163145-1.toml",
+  "contract_sha256": "96cfccbb4e823260578db8341ac8a2adc0d166d7c61a22fccf709c6e5cb47b2d",
+  "base_commit": "54a9d7bfa97f53ca8c4699babb03645b4173157c",
+  "opened_at": "2026-11-26T16:22:02Z",
+  "row_id": "t-ah-20261117-163145",
+  "spec": "docs/specs/replaces-retire.md",
+  "admitted": "4b0bb2f67bb2067f793db0e6c219db361ecd8dea"
+}

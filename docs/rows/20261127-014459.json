@@ -1,0 +1,21 @@
+{
+  "id": "t-ah-20261117-163145",
+  "spec": "docs/specs/replaces-retire.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 779d1ebd59b2a6cfb881f436afb6ebd78246d7a6 t-ah-20261117-163145 DONE: Landed lane 163145-1 at judged head 779d1ebd59b2a6cfb881f436afb6ebd78246d7a6 (lane 163145-1)",
+  "summary": "2026-11-17: Retire the Spec section `## Replaces` and the row replacement it drives. The owner on 2026-11-17: 「廃止する」. It was built from docs/specs/row-replacement.md (adopted 2026-11-07, d-ah-20261107-042628) so that a new Spec could name an admitted open row it replaces, hold that row off lanes until the replacing row is done, then close it with the stated reason, and ask the owner once if the replacement ends unfinished. Since then no row has gained a `replaces` field; overlapping topics are now merged as idea rows with `todo_v3.py merge` before an investigation, and `/adopt` opens the lane at once. Its one new use was the account-router investigate agent naming its own idea row, which `/adopt` refused twice on the section's form. Parts involved: `scripts/todo_v3.py` (replaces(), check_replaces, replacement holds, the replacement question and answer handling), the controller's replacement pass, the brief in `scripts/investigate.py` SPEC_RULES, and the specs that describe them (row-replacement.md, code-audit.md, agent-whoami.md, cross-platform-mac-linux.md).",
+  "summary_date": "2026-11-17",
+  "merged_from": [
+    "t-ah-20261117-163125"
+  ],
+  "failures": [
+    "f-ah-20261117-161653",
+    "f-ah-20261117-162345"
+  ],
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude",
+  "yolo": true,
+  "note": "Reconciliation 779d1ebd59b2a6cfb881f436afb6ebd78246d7a6 t-ah-20261117-163145 DONE: Landed lane 163145-1 at judged head 779d1ebd59b2a6cfb881f436afb6ebd78246d7a6 (lane 163145-1)"
+}

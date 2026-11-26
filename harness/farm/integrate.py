@@ -1058,8 +1058,7 @@ def _row_tree(repo, row_id):
 
 
 def require_local_lane(repo, lane, host, pr):
-    """Apply the newest row states across main and the lane, and the
-    replacement hold, before merging."""
+    """Apply the newest row states across main and the lane before merging."""
     registry = _load('registry')
     entry = registry.find(registry.registry_path(repo), lane)
     material = _load('row_material')
@@ -1080,10 +1079,6 @@ def require_local_lane(repo, lane, host, pr):
         raise ValueError(f'lane {lane} is closed or its row {row} has ended')
     if status != 'open':
         raise ValueError(f'row {row} is not open for lane {lane}')
-    # The controller's replacement hold: a replaced row stays open while its
-    # replacement question is unresolved, and is not landed then.
-    if row in _todo_v3().replacement_holds(repo, list(latest.values())):
-        raise ValueError(f'row {row} is held by its replacement for lane {lane}')
 
 
 def merge_local_lane(repo, config, lane, host, pr, journal):
