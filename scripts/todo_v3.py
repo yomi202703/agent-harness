@@ -1349,20 +1349,19 @@ def end_group(process: subprocess.Popen, grace: float) -> None:
     process.wait()
 
 
-def run_in_group(command: str, *, cwd: Path, timeout: float | None):
-    """Run command through the shell in a new session, bounded by timeout.
+def run_in_group(command: str, *, cwd: Path):
+    """Run command through the shell in a new session, with no time limit.
 
     Output is captured as subprocess.run(capture_output=True) captures it,
     so the command has answered only when every holder of its output has
-    closed it and the shell has exited. Past the deadline the group is
-    ended and the pipes are closed unread rather than drained, since a
-    holder outside the group could keep them open forever. Raises
-    subprocess.TimeoutExpired once the group has been ended.
+    closed it and the shell has exited. When the wait is interrupted the
+    group is ended and the pipes are closed unread rather than drained,
+    since a holder outside the group could keep them open forever.
     """
     # Under a non-live `todo_v3.py acceptance` run by harness/verify/run.sh in
     # this checkout, the Spec's command goes through the fingerprinting runner
-    # so an unchanged result may be reused. Every other caller cannot prove
-    # outside state unchanged and runs the command itself.
+    # so an unchanged result may be reused. Any other run cannot prove outside
+    # state unchanged and runs the command itself.
     nested = os.environ.get("HARNESS_VERIFY_NESTED")
     receipt = None
     argv = command
@@ -1376,7 +1375,7 @@ def run_in_group(command: str, *, cwd: Path, timeout: float | None):
             argv, shell=receipt is None, cwd=cwd, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, text=True, start_new_session=True)
         try:
-            stdout, stderr = process.communicate(timeout=timeout)
+            stdout, stderr = process.communicate()
         except BaseException:
             end_group(process, KILL_GRACE_S)
             process.stdout.close()
@@ -1397,7 +1396,7 @@ def run_acceptance(root: Path, row: dict):
         if (command := acceptance_command(root, item)) in ran:
             continue
         ran.add(command)
-        completed = run_in_group(command, cwd=root, timeout=None)
+        completed = run_in_group(command, cwd=root)
         detail = (completed.stdout + completed.stderr).strip()
         if completed.returncode:
             return completed.returncode, f"{item['id']}: acceptance failed\n{detail}"
