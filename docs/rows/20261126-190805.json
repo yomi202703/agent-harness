@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261126-190805",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Run the lane writer on Sonnet by default. Owner, 2026-11-26: 「specがかなりちゃんと書かれているんだったらsonnetでも十分なのかもしれないと感じた。reviewerはもちろんopusの方が良いだろうが。」, after the trial 「sonnetwriterを採用するのは非常にありだろうね。」「既定でlane sonnetにしてみるか.」, then /investigate lane-sonnet yolo. Facts: harness/workers/scripts/round.py spawn_worker passes no --model to spawn.py, so lane writer and reviewer run the Claude CLI's default model (Opus); flags.py claude_args refuses an effort for Claude workers ('the flag for it has not been measured'), though the claude CLI takes --effort <level> and spawn.py takes --model and --effort. A trial on 2026-11-26 of claude-sonnet-5-5 at effort high as writer of row t-ah-20261120-152936 committed a comparable change in 9 min 23 s against about 21 min for the Opus writer; a blind Opus review found 2 medium defects in it of the kind a reviewer round catches.",
+  "summary_date": "2026-11-26"
+}
