@@ -654,19 +654,6 @@ def unit_file(units_dir: Path, unit_id: str) -> Path:
     return json_path if any(units_dir.glob("*.json")) else markdown
 
 
-def unit_text(units_dir: Path, unit_id: str) -> str | None:
-    """The unit's text for a reader that searches it, or None when unreadable:
-    a `.json` unit as render_text gives it, a `.md` unit as written."""
-    path = unit_file(units_dir, unit_id)
-    try:
-        if path.suffix == ".json":
-            data = json.loads(path.read_text(encoding="utf-8"))
-            return render_text(data) if isinstance(data, dict) else None
-        return path.read_text(encoding="utf-8")
-    except (OSError, UnicodeError, ValueError):
-        return None
-
-
 def _record_date(record: ParsedRecord) -> str | None:
     """The YYYYMMDD embedded in the record id, or None when the id is absent
     or malformed. A record whose id cannot be read carries no late
