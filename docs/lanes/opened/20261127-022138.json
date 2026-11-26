@@ -1,0 +1,11 @@
+{
+  "lane": "183934-1",
+  "worktree": "~/harness/investigate-leakcheck-hooks",
+  "contract": "contracts/183934-1.toml",
+  "contract_sha256": "2e430f0f232d8762c89970278e157189785c449870618787a43f49e8ae32ca9d",
+  "base_commit": "96246b6c35b7b303287f0b17eb7e70cc38ec0df6",
+  "opened_at": "2026-11-26T17:21:37Z",
+  "row_id": "t-ah-20261126-183934",
+  "spec": "docs/specs/leakcheck-hooks.md",
+  "admitted": "40936395bad62549b30669fc5c12e206d237829d"
+}

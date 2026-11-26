@@ -1,0 +1,19 @@
+{
+  "lane": "183934-1",
+  "closed_at": "2026-11-26T17:31:44Z",
+  "abandoned": [
+    {
+      "hash": "dd91cd6944864115e6f22d39a7b57e881c3811f7",
+      "subject": "Move the common-block refusal into leak-check's pre-commit"
+    },
+    {
+      "hash": "c2cd2b93359d2ba016c7e39fbf1f71430c351b7c",
+      "subject": "farm: open 183934-1"
+    },
+    {
+      "hash": "40936395bad62549b30669fc5c12e206d237829d",
+      "subject": "Admit docs/specs/leakcheck-hooks.md as t-ah-20261126-183934 (idea row adopted)"
+    }
+  ],
+  "row_ended": true
+}
