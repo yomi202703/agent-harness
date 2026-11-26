@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261127-015839",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Let investigation and lane worktrees read the main checkout's data/, which is gitignored and so absent from every worktree. The owner, 2026-11-27: 「dataに入っているものはinvestigateで参照できないってのは課題であった。…そもそもinvestigateの時にworktreeを切る必要ってあるのだろうか？ってのを考えたい」.",
+  "summary_date": "2026-11-27"
+}
