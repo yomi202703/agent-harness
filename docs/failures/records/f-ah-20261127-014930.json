@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261127-014930",
+  "premise": "The main session's report of 2026-11-27 that herdr-ops cleanup.py kept the 30 long-closed lanes' runs because herdr tab list fails with workspace_not_found and cleanup refuses to discard what it cannot confirm closed.",
+  "source": "The main session's answer to the owner's 「なんで残ってたんだこれ」, given from reading harness/farm/row_material.py alone.",
+  "broke": "harness/workers/scripts/cleanup.py list_tabs (line 57) treats workspace_not_found as the tabs being already gone; the refusal is in harness/workers/scripts/scratch.py Tabs.of (line 192), which raises on any nonzero herdr tab list.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-27, actor=main-session, model=claude-opus-5-5; observed=2026-11-27; git=519174d74"
+}
