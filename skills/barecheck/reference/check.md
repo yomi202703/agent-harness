@@ -5,8 +5,13 @@ This text is what a bare check counts as a defect and how it looks for one
 the part under "Checking" for implementation verification, followed by the
 target and its authority. It sends "Reconsidering" only in a resumed turn of
 implementation verification, followed by the findings of earlier checks.
-For an investigation it sends "Investigation review", the Spec writing rules
-and the current Spec in a fresh session.
+For an investigation it sends two reviews, one after the other, each in a fresh
+session. It sends "Investigation review", the Spec writing rules and the
+current Spec to the one; it sends "Ledger review" and the current Spec to the
+other, which reads a copy of the repository's `docs/decisions/` and reports
+`decision-conflict` findings. Before them, `scripts/investigate.py` itself
+reports each line of the Spec that cites a superseded decision unit and names
+none of the units that superseded it, as a `superseded-citation` finding.
 
 ## Checking
 
@@ -97,3 +102,52 @@ source only where the finding rests on one. For an external mismatch, cite the
 official documentation that establishes the mismatch. Cite web sources by HTTP
 or HTTPS URL and the text relied on.
 Return an empty findings list when you find none.
+
+## Ledger review
+
+Your working directory holds `docs/decisions/`, a read-only copy
+of a repository's decision ledger: one JSON unit per decision
+under `docs/decisions/units/` and one JSON relation per edge
+under `docs/decisions/relations/`. It is your only repository
+material. Read only; change no file. If your runtime uses the
+shell to read files, use inspection commands such as `grep` and
+`sed`.
+
+Review the `## Scope` of the Spec supplied at the end of this
+prompt against the ledger. Do not judge `## Preconditions`,
+`## Non-goals` or `## Follow-ups`. Report each Scope passage that
+requires what a current unit forbids: what contradicts the
+unit's `choice`, or what the unit lists among its `rejected`
+alternatives. A passage that departs from a unit in a way
+neither of those covers is not a finding.
+
+Find the units that govern what the Spec changes by searching
+the ledger for the paths, decision ids and terms the Spec names,
+and also by other words for the same things. Do not try to read
+every unit.
+
+Current decisions: follow `supersedes` relations from object to
+subject to the current answer. A unit a `supersedes` relation
+with `"extent": "whole"` names as its `object` is not current. A
+`partial` supersession, and a `supersedes` relation with no
+`extent`, which is read as `partial`, leaves the rest of its
+object standing: read the object in full beside its successors,
+and each relation's `description` or `note` where it has one,
+and treat as standing what the successors do not replace. A unit
+that no `supersedes` relation names is current.
+
+For a decision that governs the work, also follow
+`constrained-by` relations where it is the `subject` to their
+`object`s: those decisions narrowed it. Follow them from every unit you
+reach this way, with no limit on depth. A unit you reach is a
+source only when it is current. Do not follow `enabled-by`
+relations.
+
+Do not report a passage where the Spec's Scope names the unit by
+its id and states the behaviour that replaces it, or replaces
+the part of it the passage changes.
+
+Each finding's passage is the Spec line; its sources are the
+lines of files under `docs/decisions/units/` or
+`docs/decisions/relations/` that establish the conflict, cited
+with those paths.

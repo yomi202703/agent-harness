@@ -1,0 +1,11 @@
+{
+  "lane": "183926-1",
+  "worktree": "~/harness/investigate-constrained-by",
+  "contract": "contracts/183926-1.toml",
+  "contract_sha256": "94120580e32ecead13cb7e2b9b4abda865a562e5c510297e82b8a7e53bbe4904",
+  "base_commit": "f6cfca2e16cf48389e6a2f841ea5b9d5f0ebfa64",
+  "opened_at": "2026-11-27T05:16:56Z",
+  "row_id": "t-ah-20261126-183926",
+  "spec": "docs/specs/constrained-by.md",
+  "admitted": "4fb4be0ab94eb71895f09d0643a1d6d77e8bb84e"
+}
