@@ -705,12 +705,13 @@ def bare_check(root, directory, spec, content, *, runtime="claude"):
                                             ledger_verify, outside=True)
     if ledger is None:
         return {"state": "failed", "failed": failed, "attempts": ledger_attempt}, []
-    investigation, attempt, failed = review(
+    investigation, attempt, investigation_failed = review(
         directory, runtime, "investigation review", "",
         lambda work: barecheck.check_investigation(work, prompt, BARE_TIMEOUT, runtime=runtime),
         investigation_verify)
     if investigation is None:
-        return {"state": "failed", "failed": failed, "attempts": attempt}, []
+        # The record lists each failure, the ledger review's first.
+        return {"state": "failed", "failed": [*failed, *investigation_failed], "attempts": attempt}, []
     findings = [*citations, *ledger, *investigation]
     write_json(directory / "bare-findings.json", findings)
     # `attempts` is one number (docs/specs/investigate-session.md item 5): for
