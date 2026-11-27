@@ -22,12 +22,24 @@ An investigation review sends the "Investigation review" part followed by
 the Spec writing rules and the current Spec, in one fresh turn with web
 tools and an answer form that identifies open design choices.
 
+An investigation's ledger review sends the "Ledger review" part followed by
+the current Spec, in one fresh turn in a working directory that holds only a
+read-only copy of the repository's `docs/decisions/` (docs/specs/constrained-by.md).
+Its answer form accepts only `decision-conflict` findings, whose sources are
+files under `docs/decisions/units/` or `docs/decisions/relations/`. It has no
+web tool. On Claude it reads with Read, Glob and Grep under `--restricted`. On
+Codex it runs `exec_argv(access=ISOLATED)` under a profile whose only readable
+and writable root is the working directory, with network off, web search
+disabled and the shell kept, under a HOME and a CODEX_HOME of its own that sit
+beside the working directory and hold only a link to the owner's login.
+
 Claude runs Opus at high effort with settings, MCP servers, instruction
-discovery and slash commands off. Both reviews use WebSearch and WebFetch.
-Implementation verification also uses Read and Glob. The session's transcript
-under ~/.claude/projects is removed when the check ends. Codex uses the
-shared read-only client with live web search. Investigation review also
-isolates the Codex home and disables the shell and local image reads.
+discovery and slash commands off. The investigation review uses WebSearch and
+WebFetch, as does implementation verification, which also uses Read and Glob.
+The session's transcript under ~/.claude/projects is removed when the check
+ends. Codex uses the shared read-only client with live web search.
+Investigation review also isolates the Codex home and disables the shell and
+local image reads.
 
 A call that does not complete raises Failed. An answer that does not match
 its review's answer form raises Unreadable. The CLI prints the findings as JSON.
@@ -49,12 +61,17 @@ WEB_TOOLS = ["WebSearch", "WebFetch"]
 TOOLS = ["Read", "Glob", *WEB_TOOLS]
 KINDS = ["contradiction", "unworkable", "design-gap", "over-built"]
 INVESTIGATION_KINDS = ["contradiction", "unworkable", "spec-rule", "open-design-choice"]
+LEDGER_KINDS = ["decision-conflict"]
+LEDGER_TOOLS = ["Read", "Glob", "Grep"]
+LEDGER_PROFILE = "bare_ledger_review"
 WEB_URL = r"^https?://[^/\s]+"
+LEDGER_PATH = r"^docs/decisions/(units|relations)/"
 
 
-def file_source(path):
+def file_source(path, pattern=None):
     return {"type": "object", "additionalProperties": False, "required": ["path", "line", "text"],
-            "properties": {"path": {"type": "string", "description": path},
+            "properties": {"path": {"type": "string", "description": path,
+                                    **({"pattern": pattern} if pattern else {})},
                            "line": {"type": "integer", "minimum": 1, "description": "one-based line"},
                            "text": {"type": "string", "description": "the literal text at that line"}}}
 
@@ -66,7 +83,7 @@ def web_source(page):
                            "quote": {"type": "string", "description": "the text relied on"}}}
 
 
-def answer_schema(kinds, file, web, subject, passage):
+def answer_schema(kinds, file, web, subject, passage, sources=None):
     return {"type": "object", "additionalProperties": False, "required": ["findings"], "properties": {
         "findings": {"type": "array", "items": {
             "type": "object", "additionalProperties": False,
@@ -75,7 +92,7 @@ def answer_schema(kinds, file, web, subject, passage):
                 "kind": {"type": "string", "enum": kinds},
                 "finding": {"type": "string", "description": f"one sentence stating the {subject}"},
                 "passage": {**file, "description": passage},
-                "sources": {"type": "array", "items": {"anyOf": [file, web]},
+                "sources": {"type": "array", "items": sources or {"anyOf": [file, web]},
                             "description": "every source the finding rests on"}}}}}}
 
 
@@ -88,6 +105,11 @@ INVESTIGATION_SCHEMA = answer_schema(INVESTIGATION_KINDS,
                                      web_source("source"), "finding",
                                      "where the finding applies or, for something missing, "
                                      "the place it belongs")
+LEDGER_SCHEMA = answer_schema(
+    LEDGER_KINDS, file_source("the Spec's supplied path"), None, "decision conflict",
+    "the Spec line that requires what a current decision forbids",
+    sources=file_source("path relative to the working directory, under docs/decisions/units/ "
+                        "or docs/decisions/relations/", LEDGER_PATH))
 
 
 class Failed(Exception):
@@ -104,12 +126,13 @@ class Unreadable(Exception):
 
 
 def parts():
-    """Implementation checking, reconsideration and investigation review text."""
+    """Implementation checking, reconsideration, investigation review and ledger review text."""
     text = CHECK.read_text(encoding="utf-8")
     checking = text.split("\n## Checking\n", 1)[1]
     checking, rest = checking.split("\n## Reconsidering\n", 1)
-    reconsidering, investigation = rest.split("\n## Investigation review\n", 1)
-    return tuple(part.strip() + "\n" for part in (checking, reconsidering, investigation))
+    reconsidering, rest = rest.split("\n## Investigation review\n", 1)
+    investigation, ledger = rest.split("\n## Ledger review\n", 1)
+    return tuple(part.strip() + "\n" for part in (checking, reconsidering, investigation, ledger))
 
 
 def first_prompt(target, authority, files=()):
@@ -126,6 +149,11 @@ def investigation_prompt(spec, content, rules):
             + f"\n\n# The current Spec at {spec}\n\n" + content)
 
 
+def ledger_prompt(spec, content):
+    """The ledger review text and the complete current Spec."""
+    return parts()[3] + f"\n# The current Spec at {spec}\n\n" + content
+
+
 def reconsider_prompt(earlier):
     """The reconsider message, then each earlier check's findings verbatim."""
     text = parts()[1]
@@ -136,7 +164,7 @@ def reconsider_prompt(earlier):
     return text
 
 
-def argv(claude, session, schema, tools):
+def argv(claude, session, schema, tools, restricted=False):
     # Settings are off, so the owner's effortLevel does not reach this call;
     # it names its effort (owner, 2026-11-13). --safe-mode keeps CLAUDE.md,
     # skills, plugins, hooks and MCP servers from loading
@@ -145,11 +173,12 @@ def argv(claude, session, schema, tools):
             "--json-schema", json.dumps(schema, separators=(",", ":")),
             "--model", "opus", "--effort", "high", "--tools", ",".join(tools), "--allowedTools", *tools,
             "--permission-mode", "dontAsk", "--setting-sources", "", "--strict-mcp-config",
-            "--disable-slash-commands", *session]
+            "--disable-slash-commands", *(["--restricted"] if restricted else []), *session]
 
 
-def findings_of(answer, kinds):
-    """The answer's findings, or Unreadable when it is not the answer form."""
+def findings_of(answer, kinds, *, ledger=False):
+    """The answer's findings, or Unreadable when it is not the answer form.
+    A ledger answer's sources are all file sources under the ledger."""
     def file(source):
         return (isinstance(source, dict) and set(source) == {"path", "line", "text"}
                 and isinstance(source["path"], str) and isinstance(source["text"], str)
@@ -166,16 +195,18 @@ def findings_of(answer, kinds):
                 or finding["kind"] not in kinds
                 or not isinstance(finding["finding"], str) or not finding["finding"].strip()
                 or not file(finding["passage"]) or not isinstance(finding["sources"], list)
-                or not all(file(source) or web(source) for source in finding["sources"])):
+                or not all((file(source) and re.match(LEDGER_PATH, source["path"]) is not None) if ledger
+                           else (file(source) or web(source)) for source in finding["sources"])):
             raise Unreadable("a finding lacks its kind, sentence, passage or file or web sources")
     return answer["findings"]
 
 
-def call(text, tree, claude, session, timeout, record_dir, name, *, investigation=False):
+def call(text, tree, claude, session, timeout, record_dir, name, *, investigation=False, ledger=False):
     """One `claude -p` turn; its findings."""
-    schema, tools, kinds = ((INVESTIGATION_SCHEMA, WEB_TOOLS, INVESTIGATION_KINDS) if investigation
-                            else (ANSWER_SCHEMA, TOOLS, KINDS))
-    command = argv(claude, session, schema, tools)
+    schema, tools, kinds = (LEDGER_SCHEMA, LEDGER_TOOLS, LEDGER_KINDS) if ledger else (
+        (INVESTIGATION_SCHEMA, WEB_TOOLS, INVESTIGATION_KINDS) if investigation
+        else (ANSWER_SCHEMA, TOOLS, KINDS))
+    command = argv(claude, session, schema, tools, restricted=ledger)
     # The tree may sit inside another repository; git stops at it.
     env = {**os.environ, "GIT_CEILING_DIRECTORIES": str(Path(tree).resolve().parent)}
     if record_dir:
@@ -213,7 +244,7 @@ def call(text, tree, claude, session, timeout, record_dir, name, *, investigatio
     if record_dir:
         (record_dir / f"{name}-answer.json").write_text(json.dumps(answer, ensure_ascii=False, indent=1),
                                                        encoding="utf-8")
-    return findings_of(answer, kinds)
+    return findings_of(answer, kinds, ledger=ledger)
 
 
 def forget(session_id):
@@ -266,6 +297,46 @@ def codex_check(tree, prompt, earlier, timeout, record_dir, *, investigation):
     return findings
 
 
+def codex_ledger(work, prompt, timeout):
+    """The ledger review on Codex: an isolated run whose only readable and
+    writable root is `work`, with its HOME and CODEX_HOME beside it."""
+    workers = Path(__file__).resolve().parents[3] / "harness/workers/scripts"
+    sys.path.insert(0, str(workers))
+    try:
+        import codex_client as cx
+    finally:
+        sys.path.pop(0)
+    work = Path(work).resolve()
+    root = work.parent
+    owner_auth = cx.codex_home() / "auth.json"
+    try:
+        env = cx._prompt_environment(root, owner_auth, os.environ)
+        chome = Path(env["CODEX_HOME"])
+        try:
+            cx.isolated_profile(LEDGER_PROFILE, home=chome, writable=[work])
+            schema_path = root / "schema.json"
+            schema_path.write_text(json.dumps(cx.strict_schema(LEDGER_SCHEMA)), encoding="utf-8")
+            answer = root / "answer.out"
+            command = cx.exec_argv(prompt, access=cx.ISOLATED, cwd=work, schema_path=schema_path,
+                                   last_message_path=answer, home=chome, profile=LEDGER_PROFILE,
+                                   prompt_stdin=True, review=True)
+            # The shell stays so the review can read the copy; web search does not.
+            command[-1:-1] = ["-c", 'web_search="disabled"']
+            try:
+                code, out, err = cx._subprocess_runner(command, cwd=str(work), env=env, timeout=timeout,
+                                                       input=prompt.encode("utf-8"))
+            except subprocess.TimeoutExpired as exc:
+                raise cx.CodexOpsError("timeout", f"no exit after {timeout}s") from exc
+            run = cx._judged(code, out, err, answer, True, "codex")
+        finally:
+            cx._keep_refreshed_login(chome / "auth.json", owner_auth)
+    except cx.CodexOpsError as exc:
+        raise Failed(f"Codex {exc}. {exc.next}") from exc
+    except OSError as exc:
+        raise Failed(f"Codex could not start: {exc}") from exc
+    return findings_of(run.payload, LEDGER_KINDS, ledger=True)
+
+
 def check(tree, target, authority, timeout, *, files=(), earlier=(), record_dir=None, claude="claude",
           runtime="claude"):
     """Implementation findings, reconsidered in the same session when given earlier findings."""
@@ -276,6 +347,19 @@ def check(tree, target, authority, timeout, *, files=(), earlier=(), record_dir=
 def check_investigation(work, prompt, timeout, *, runtime):
     """Review the current Spec in one fresh turn."""
     return run_check(work, prompt, timeout, runtime=runtime, investigation=True)
+
+
+def check_ledger(work, prompt, timeout, *, runtime):
+    """Review the current Spec against the copy of the ledger in `work`, in one fresh turn."""
+    if runtime == "codex":
+        return codex_ledger(work, prompt, timeout)
+    if runtime != "claude":
+        raise Failed(f"Unsupported bare-check runtime: {runtime!r}")
+    session = str(uuid.uuid4())
+    try:
+        return call(prompt, work, "claude", ("--session-id", session), timeout, None, "first", ledger=True)
+    finally:
+        forget(session)
 
 
 def run_check(tree, prompt, timeout, *, earlier=(), record_dir=None, claude="claude",

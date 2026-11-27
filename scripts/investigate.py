@@ -17,12 +17,16 @@ stated by the skill, not checked here. The owner's `/investigate NAME yolo`
 starts a yolo investigation instead, whose understanding holds a `## Goal`
 section and whose agent runs `idle` itself until a bare check finds nothing
 (docs/specs/yolomode.md).
-`idle` starts `bare` in the background,
-which reviews the current Spec with the Spec writing rules and web sources in
-a fresh session, records the latest result in
+`idle` starts `bare` in the background. It copies `docs/decisions/` from the
+selected main, finds the lines of the Spec that cite a superseded decision unit
+without naming its successor, then runs two reviews of the current Spec in
+fresh sessions, one after the other: the investigation review, with the Spec
+writing rules and web sources, and the ledger review, which reads only that
+copy and reports the decisions the Spec's Scope conflicts with
+(docs/specs/constrained-by.md). It records the latest result in
 `status.json` for `/adopt` (docs/specs/investigate-session.md), appends the
 delivered findings to `bare-history.json`, publishes the report and delivers
-the findings to the agent's tab. The check text, answer form and runtime
+the findings to the agent's tab. The check text, answer forms and runtime
 calls are in skills/barecheck/scripts/bare.py (docs/specs/bare-check-authority.md).
 
 `adopt` runs in the main session after the owner's `/adopt NAME`, whose
@@ -60,6 +64,7 @@ import uuid
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/barecheck/scripts"))
 import bare as barecheck  # noqa: E402
+import check_superseded_citations  # noqa: E402
 import investigation_lock  # noqa: E402
 import records  # noqa: E402
 
@@ -95,7 +100,7 @@ such work. The lane's worker and checks treat these items as later work.
 Adoption makes each item an `after` row. It becomes an `idea` row once this
 Spec's row is done and reaches a lane through its own investigation.
 `## Non-goals` holds exclusions only: what the work does not do.
-When a decision changes, Scope states the new behaviour.
+When a decision changes, Scope states the new behaviour, and names the decision's unit by its id when the ledger records one.
 A Spec that replaces existing code, text or behaviour states in its Scope that
 the old version is removed, naming it, and names every `.md` file outside
 `docs/decisions/`, `docs/specs/` and `_dev/` that describes the old version,
@@ -523,19 +528,123 @@ def codex_review_directory(directory):
         shutil.rmtree(path)
 
 
-def bare_check(directory, spec, content, *, runtime="claude"):
-    """Review this Spec with the writing rules given to the investigate agent."""
-    prompt = barecheck.investigation_prompt(spec, content.decode("utf-8"), SPEC_RULES)
-    for stale in ["bare-findings.json", *(f"bare-{n}.json" for n in range(1, BARE_ATTEMPTS + 1))]:
-        (directory / stale).unlink(missing_ok=True)
-    (directory / "bare-brief.md").write_text(prompt, encoding="utf-8")
+LEDGER = "docs/decisions"
+REGULAR_MODES = (b"100644", b"100755")
+
+
+def ledger_tree(root, commit):
+    """{path: bytes} of every file under docs/decisions/ in `commit`, each the
+    bytes of its blob, with no attribute, filter or line-ending conversion.
+    An entry that is not a regular file is Refused, named."""
+    listing = subprocess.run(["git", "ls-tree", "-r", "-z", "--full-tree", commit, "--", LEDGER + "/"],
+                             cwd=root, stdin=subprocess.DEVNULL, capture_output=True)
+    if listing.returncode:
+        raise Refused(f"git ls-tree exited {listing.returncode}: {listing.stderr.decode(errors='replace').strip()[-500:]}")
+    entries = []
+    for record in filter(None, listing.stdout.split(b"\0")):
+        meta, path = record.split(b"\t", 1)
+        mode, _, sha = meta.split(b" ")
+        if mode not in REGULAR_MODES:
+            raise Refused(f"{os.fsdecode(path)} in {commit} is not a regular file (mode {mode.decode()})")
+        entries.append((os.fsdecode(path), sha))
+    blobs = subprocess.run(["git", "cat-file", "--batch"], cwd=root, capture_output=True,
+                           input=b"".join(sha + b"\n" for _, sha in entries))
+    if blobs.returncode:
+        raise Refused(f"git cat-file exited {blobs.returncode}: {blobs.stderr.decode(errors='replace').strip()[-500:]}")
+    files, position = {}, 0
+    for path, sha in entries:
+        end = blobs.stdout.index(b"\n", position)
+        header = blobs.stdout[position:end].split(b" ")
+        if len(header) != 3 or header[1] != b"blob":
+            raise Refused(f"git cat-file gave {blobs.stdout[position:end].decode(errors='replace')!r} for {path}")
+        size = int(header[2])
+        files[path] = blobs.stdout[end + 1:end + 1 + size]
+        position = end + 1 + size + 1
+    return files
+
+
+def write_ledger_copy(files, destination):
+    """The copy: each file at its own path under `destination`."""
+    for path, data in files.items():
+        target = Path(destination) / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+
+
+def ledger_changes(files, destination):
+    """How `destination` differs from the tree `files` holds: the paths of
+    every file, directory and link, and each file's bytes. Modes and
+    timestamps are not compared."""
+    expected = {path: "file" for path in files}
+    for path in files:
+        for parent in Path(path).parents:
+            if parent != Path("."):
+                expected[parent.as_posix()] = "dir"
+    found = {}
+    for here, directories, names in os.walk(destination):
+        for name in (*directories, *names):
+            path = Path(here) / name
+            kind = "link" if path.is_symlink() else "dir" if path.is_dir() else "file" if path.is_file() else "other"
+            found[path.relative_to(destination).as_posix()] = kind
+    changes = [f"{path}: {'added' if path not in expected else 'removed' if path not in found else 'changed in kind'}"
+               for path in sorted(expected.keys() | found.keys()) if expected.get(path) != found.get(path)]
+    changes += [f"{path}: changed" for path, data in sorted(files.items())
+                if found.get(path) == "file" and (Path(destination) / path).read_bytes() != data]
+    return changes
+
+
+def object_line(relations, unit):
+    """(path, line, text) of the `object` line of every supersedes relation file naming `unit`."""
+    sources = []
+    for path in sorted(relations.glob("r-*.json")):
+        text = path.read_text(encoding="utf-8")
+        try:
+            record = json.loads(text)
+        except ValueError:
+            continue
+        if not (isinstance(record, dict) and record.get("type") == "supersedes" and record.get("object") == unit
+                and isinstance(record.get("subject"), str) and record["subject"]):
+            continue
+        found = re.search(r'"object"\s*:\s*' + re.escape(json.dumps(unit)), text)
+        if found is None:
+            raise Refused(f"{path.name}: its object line could not be located")
+        line = text.count("\n", 0, found.start()) + 1
+        sources.append({"path": f"{LEDGER}/relations/{path.name}", "line": line,
+                        "text": text.splitlines()[line - 1]})
+    return sources
+
+
+def superseded_findings(spec, text, files, scratch):
+    """The Spec's lines that cite a superseded unit and name none of the units
+    that superseded it anywhere in the text, as check_superseded_citations.py
+    reports a file."""
+    write_ledger_copy(files, scratch)
+    relations = Path(scratch) / LEDGER / "relations"
+    unnamed = [(old, successors)
+               for old, successors in check_superseded_citations.supersessions(relations).items()
+               if old in text and not any(check_superseded_citations.names(text, s, old) for s in successors)]
+    findings = []
+    for number, line in enumerate(text.splitlines(), 1):
+        for old, successors in unnamed:
+            if old in line:
+                findings.append({"kind": "superseded-citation",
+                                 "finding": f"{old} was superseded by {', '.join(successors)}, "
+                                            "and the Spec names none of them.",
+                                 "passage": {"path": spec, "line": number, "text": line},
+                                 "sources": object_line(relations, old)})
+    return findings
+
+
+def review(directory, runtime, label, prefix, check, verify):
+    """One review's attempts: its findings and the attempt that answered, or
+    the failure of each attempt."""
     failed = []
     for attempt in range(1, BARE_ATTEMPTS + 1):
         try:
             # Keep Claude's cleanup placement. Codex starts outside the
             # checkout so repository skills cannot enter the review context.
             scratch = (codex_review_directory(directory) if runtime == "codex" else
-                       tempfile.TemporaryDirectory(prefix=f"bare-{attempt}-", dir=directory))
+                       tempfile.TemporaryDirectory(prefix=f"bare-{prefix}{attempt}-", dir=directory))
             with scratch as temporary:
                 work = Path(temporary) / runtime
                 work.mkdir()
@@ -546,17 +655,62 @@ def bare_check(directory, spec, content, *, runtime="claude"):
                 if runtime == "claude":
                     with open(directory / BARE_CLONES, "a", encoding="utf-8") as clones:
                         clones.write(str(work.resolve()) + "\n")
-                findings = barecheck.check_investigation(work, prompt, BARE_TIMEOUT, runtime=runtime)
-                write_json(directory / f"bare-{attempt}.json", {"findings": findings})
-                if any(work.iterdir()):
-                    raise Refused("the bare check must modify no file")
-                write_json(directory / "bare-findings.json", findings)
-                return {"state": "completed", "findings": len(findings), "attempts": attempt}, findings
+                findings = check(work)
+                write_json(directory / f"bare-{prefix}{attempt}.json", {"findings": findings})
+                verify(work)
+                return findings, attempt, failed
         except InvestigationEnding:
             raise
         except Exception as exc:
-            failed.append(str(exc))
-    return {"state": "failed", "failed": failed, "attempts": BARE_ATTEMPTS}, []
+            failed.append(f"{label} attempt {attempt}: {exc}")
+    return None, BARE_ATTEMPTS, failed
+
+
+def bare_check(root, directory, spec, content, *, runtime="claude"):
+    """Review this Spec with the writing rules given to the investigate agent,
+    and against the decision ledger of the repository's selected main."""
+    text = content.decode("utf-8")
+    prompt = barecheck.investigation_prompt(spec, text, SPEC_RULES)
+    ledger_prompt = barecheck.ledger_prompt(spec, text)
+    for stale in ["bare-findings.json", *(f"bare-{n}.json" for n in range(1, BARE_ATTEMPTS + 1)),
+                  *(f"bare-ledger-{n}.json" for n in range(1, BARE_ATTEMPTS + 1))]:
+        (directory / stale).unlink(missing_ok=True)
+    (directory / "bare-brief.md").write_text(prompt, encoding="utf-8")
+    (directory / "bare-ledger-brief.md").write_text(ledger_prompt, encoding="utf-8")
+    try:
+        files = ledger_tree(root, selected_main(root))
+        with tempfile.TemporaryDirectory(prefix="bare-citations-", dir=directory) as scratch:
+            citations = superseded_findings(spec, text, files, scratch)
+    except Exception as exc:
+        return {"state": "failed", "failed": [f"ledger copy: {exc}"], "attempts": {}}, []
+
+    def ledger_check(work):
+        write_ledger_copy(files, work)
+        return barecheck.check_ledger(work, ledger_prompt, BARE_TIMEOUT, runtime=runtime)
+
+    def ledger_verify(work):
+        changes = ledger_changes(files, work)
+        if changes:
+            raise Refused("the ledger review must change nothing in its copy: " + "; ".join(changes[:5]))
+
+    def investigation_verify(work):
+        if any(work.iterdir()):
+            raise Refused("the bare check must modify no file")
+
+    ledger, ledger_attempt, failed = review(directory, runtime, "ledger review", "ledger-", ledger_check,
+                                            ledger_verify)
+    if ledger is None:
+        return {"state": "failed", "failed": failed, "attempts": {"ledger review": ledger_attempt}}, []
+    investigation, attempt, failed = review(
+        directory, runtime, "investigation review", "",
+        lambda work: barecheck.check_investigation(work, prompt, BARE_TIMEOUT, runtime=runtime),
+        investigation_verify)
+    attempts = {"ledger review": ledger_attempt, "investigation review": attempt}
+    if investigation is None:
+        return {"state": "failed", "failed": failed, "attempts": attempts}, []
+    findings = [*citations, *ledger, *investigation]
+    write_json(directory / "bare-findings.json", findings)
+    return {"state": "completed", "findings": len(findings), "attempts": attempts}, findings
 
 
 def idle(args, root):
@@ -670,7 +824,7 @@ def bare(args, root):
             status.update(state="checking", bare_pid=pid)
             write_json(directory / "status.json", status)
     content = review_spec(worktree_of(status), args.name)
-    record, findings = bare_check(directory, status["spec"], content,
+    record, findings = bare_check(root, directory, status["spec"], content,
                                   runtime=status.get("runtime", "claude"))
     record["spec_sha256"] = hashlib.sha256(content).hexdigest()
     if record["state"] == "completed":
