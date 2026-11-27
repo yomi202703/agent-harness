@@ -929,13 +929,16 @@ def record_filing_rule() -> str:
     """Where the lane's writer files a premise it saw contradicted, and a unit
     or relation its Spec asks for (docs/specs/worktree-records.md item 5)."""
     command = Path(__file__).resolve().parent / "new_decision.py"
+    governance = Path(__file__).resolve().parents[1] / "harness/global/reference/governance-failures.md"
     return (f"File each premise you saw contradicted with `python3 {command} failure` run in your own "
-            "worktree, without a --root outside it, and commit the record with your work, a premise about "
+            f"worktree, without a --root outside it, following {governance}, and commit the record with "
+            "your work, a premise about "
             "agent-harness itself included; write a decision unit or relation the Spec asks for the same "
             "way, with `unit` or `relation`. Commit a record written in the lane, never remove it, when a "
             "later round reports the worktree not clean; a committed record is never edited or deleted. "
             "Write a record only with the command, never by hand: it validates the body before it "
-            "claims an id or writes, so a record it wrote passes the lane's record checks, except that "
+            "claims an id or writes, with the form checks and the rules for a record not yet on main, so a "
+            "record it wrote passes the record checks the lane's common check runs, except that "
             "it does not check a relation's endpoints, so file a relation only between units your tree holds.")
 
 
