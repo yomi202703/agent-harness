@@ -24,7 +24,10 @@ directory, which every worktree of the repository shares, and only then is
 the record created. Outside git there is no second worktree and the claim is
 skipped.
 
-Usage, from anywhere inside a repository that keeps a unit-form ledger:
+Usage, from a working directory under a decisions root (the directory holding
+`units/`, found by walking up) or with --root; where `unit`, `relation` and
+`failure` may run in a repository configured by `.agent-harness.json` is
+limited as the paragraph on refusals below says:
 
     python3 scripts/new_decision.py unit < body.md
     python3 scripts/new_decision.py relation < body.md
@@ -75,11 +78,29 @@ new branch of its own there and landed with `scripts/land_records.py`, one PR
 per record, while the checkout's HEAD stays where it was. The landing
 fast-forwards the main checkout, so the path printed is the record's path in
 the main checkout; the landing result follows on stderr as `todo_v3.py idea`
-prints it. Run anywhere else, such as a lane's or an investigation's
-worktree on its own branch, the record is written and nothing is committed.
+prints it. Run in a lane's worktree (a linked worktree whose HEAD is a branch
+under `refs/heads/lane/`) with the decisions root inside it, or in a main
+checkout whose HEAD is another branch, the record is written and nothing is
+committed; the lane's writer commits it with its work.
 
-Nothing about the ledger is assumed. The decisions root is found by walking
-up from the working directory, because repos put it in different places
+In a repository configured by `.agent-harness.json` whose main checkout has a
+`.git` directory (not a file, not bare), `unit`, `relation` and `failure`
+refuse, before the body is read and before an id is claimed or anything is
+created, and exit 1: when the working tree holding the decisions root is a
+linked worktree whose HEAD is not a `lane/` branch (an investigation's
+worktree among them), the message names the repository's main checkout to run
+the command in, with HEAD on main or detached, or to name with --root; and when
+the root lies outside the working directory's tree and either of them is a
+lane's worktree, the message says a lane's worktree takes a record only from a
+run inside it whose root is inside it. `show`, `check` and `migrate` are not
+refused. Anywhere else, such as a repository not configured by
+`.agent-harness.json` or a main checkout whose `.git` is a file, the commands
+write as before. When no decisions root is found the working directory's tree is
+tested in its place, so a refused run is not told "no decisions root".
+
+Nothing about the ledger is assumed. The decisions root, the first
+`docs/decisions`, `report/decisions` or `decisions` directory holding `units/`,
+is found by walking up from the working directory, because repos put it in different places
 (`docs/decisions` here, `report/decisions` in MSprimary), and the namespace
 prefix is read off the ids already in the directory rather than hardcoded, so
 a repo with its own prefix needs no argument. Both can be given outright with
@@ -133,14 +154,16 @@ MAX_STEPS = 120
 def find_root(start: Path) -> Path | None:
     """The decisions root at or above `start`, or None.
 
-    A root is a directory holding both `units/` and `relations/`. The walk
-    stops at the filesystem root, so a call made outside any repository finds
-    nothing and says so rather than writing somewhere surprising.
+    A root is a directory holding `units/`, whether or not it holds
+    `relations/` (git does not carry an empty directory, so a new repository's
+    linked worktree has none). The walk stops at the filesystem root, so a
+    call made outside any repository finds nothing and says so rather than
+    writing somewhere surprising.
     """
     for base in (start.resolve(), *start.resolve().parents):
         for relative in LEDGER_DIRS:
             candidate = base / relative
-            if (candidate / "units").is_dir() and (candidate / "relations").is_dir():
+            if (candidate / "units").is_dir():
                 return candidate
     return None
 
@@ -544,7 +567,7 @@ def main(argv: list[str] | None = None) -> int:
         "--root",
         type=Path,
         default=None,
-        help="decisions root holding units/ and relations/ "
+        help="decisions root holding units/ "
         "(default: found by walking up from the working directory)",
     )
     parser.add_argument(
@@ -556,10 +579,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     root = args.root or find_root(Path.cwd())
+    if args.kind in KINDS:
+        refuse_outside_filing_places(root)
     if root is None:
         raise SystemExit(
             "no decisions root at or above the working directory "
-            f"(looked for units/ and relations/ under {', '.join(LEDGER_DIRS)}); "
+            f"(looked for units/ under {', '.join(LEDGER_DIRS)}); "
             "pass --root"
         )
     if args.kind != "show" and args.unit_id is not None:
@@ -641,6 +666,96 @@ def main(argv: list[str] | None = None) -> int:
     print(line.replace(str(path), str(records.main_checkout(checkout) / written), 1), flush=True)
     print(json.dumps(landing, ensure_ascii=False), file=sys.stderr)
     return 0
+
+
+def _git(path: Path, *args: str) -> subprocess.CompletedProcess:
+    """git run on `path` as `records._git` runs it (GIT_DIR, GIT_WORK_TREE and
+    GIT_INDEX_FILE removed), with git's untranslated messages."""
+    env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
+    env["LC_ALL"] = "C"
+    return subprocess.run(["git", "-C", str(path), *args], capture_output=True, text=True, env=env)
+
+
+# A lane's worktree has its HEAD on a branch under this prefix
+# (harness/farm/open_lane.py LANE_REF_PREFIX).
+LANE_REF_PREFIX = "refs/heads/lane/"
+
+
+def tree_holding(path: Path) -> Path | None:
+    """The working tree holding `path`, resolved, or None when it is in none.
+
+    A path that does not exist is judged by its nearest existing ancestor. A
+    path in a repository's `.git` directory or in a bare repository, and a path
+    outside any repository, is in no tree; any other git failure stops the
+    command with git's message, so no failure is hidden.
+    """
+    start = Path(path).resolve()
+    while not start.is_dir():
+        start = start.parent
+    inside = _git(start, "rev-parse", "--is-inside-work-tree")
+    if inside.returncode != 0:
+        if inside.stderr.startswith("fatal: not a git repository"):
+            return None
+        raise SystemExit(inside.stderr.strip() or f"git failed on {start}")
+    if inside.stdout.strip() != "true":
+        return None
+    top = _git(start, "rev-parse", "--show-toplevel")
+    if top.returncode != 0:
+        raise SystemExit(top.stderr.strip() or f"git failed on {start}")
+    return Path(top.stdout.strip()).resolve()
+
+
+def linked_worktree(tree: Path) -> bool:
+    """Whether `tree` is a linked worktree of a main checkout of a repository
+    configured by `.agent-harness.json`: its `records.main_checkout` is another
+    working tree and the first entry of `git worktree list` is not bare."""
+    import records
+    main = records.main_checkout(tree)
+    if main.resolve() == tree or not (main / records.POLICY_FILE).is_file():
+        return False
+    listing = _git(tree, "worktree", "list", "--porcelain")
+    if listing.returncode != 0:
+        raise SystemExit(listing.stderr.strip() or f"git worktree list failed on {tree}")
+    first = listing.stdout.split("\n\n", 1)[0].splitlines()
+    return "bare" not in first
+
+
+def lane_worktree(tree: Path) -> bool:
+    """A linked worktree whose HEAD is a branch under `refs/heads/lane/`."""
+    if not linked_worktree(tree):
+        return False
+    head = _git(tree, "symbolic-ref", "-q", "HEAD").stdout.strip()
+    return head.startswith(LANE_REF_PREFIX)
+
+
+def refuse_outside_filing_places(root: Path | None) -> None:
+    """Refuse a `unit`, `relation` or `failure` run where its record would
+    have no route to main (docs/specs/worktree-records.md item 1)."""
+    import records
+    import repo_policy
+    here = tree_holding(Path.cwd())
+    holder = tree_holding(root) if root is not None else None
+    subject = holder if root is not None else here
+    if subject is not None and linked_worktree(subject) and not lane_worktree(subject):
+        main = records.main_checkout(subject).resolve()
+        ledger = (main / Path(root).resolve().relative_to(subject)
+                  if root is not None and Path(root).resolve().is_relative_to(subject) else "<its decisions root>")
+        raise SystemExit(
+            f"{subject} is a linked worktree that is not a lane's, and a record written there has no route to main. "
+            f"File from the repository's main checkout, {main}: run this command there, or from a working "
+            f"directory outside every lane's worktree with --root {ledger}. "
+            f"That checkout's HEAD must be on {repo_policy.main_ref(main)} or detached; with its HEAD on another "
+            "branch file nothing, do not switch that checkout, and tell the owner the premise. "
+            "A lane's writer files in its own lane's worktree, with HEAD on its lane/ branch (switch back to it "
+            "with `git switch lane/LANE` if you left it). "
+            "A worker on a brief with no Spec records nothing and states the premise in its report.")
+    if root is not None and holder != here:
+        lane = here if here is not None and lane_worktree(here) else holder if holder is not None and lane_worktree(holder) else None
+        if lane is not None:
+            raise SystemExit(
+                f"{lane} is a lane's worktree: it takes a record only from a run inside it whose decisions root is "
+                "inside it, with no --root outside it. A session outside that lane files from its repository's "
+                "main checkout, without a --root in a lane's worktree.")
 
 
 def toplevel(root: Path) -> Path | None:

@@ -144,7 +144,27 @@ checked and what you found. For concrete findings, fix those the owner's words,
 a source you read or existing behaviour settles, and ask the owner the rest.
 One that begins with `[main session] ` is the main
 session's. Every other message is the owner's. Talk to the owner only about the
-topic, never about these commands or messages."""
+topic, never about these commands or messages.
+
+You record a decision unit, relation or failure only by running
+`python3 {new_decision} unit|relation|failure` in this repository's main
+checkout, {main_checkout}, while its HEAD is on the main branch or detached, or
+from this worktree with `--root` naming that checkout's decisions root (for
+example `{main_checkout}/docs/decisions`), and never with a decisions root in
+this worktree: the command refuses there, because a record written in an
+investigation's worktree has no route to main. When that checkout's HEAD is on
+another branch at filing time, file nothing, never switch that checkout, and
+tell the owner the premise. A premise about agent-harness itself, seen in an
+investigation of another repository, you file the same way from
+agent-harness's main checkout, {harness_main_checkout}, which is where
+`{new_decision}` lives. A filing that reports `landed: false` on stderr you
+land with `python3 {land_records} --root <a worktree of its records/ branch>`,
+adding that worktree in a temporary directory with `git worktree add` on the
+branch `git branch --list 'records/*'` shows for it and removing it with
+`git worktree remove` (the branch kept) once `land_records.py` has printed its
+result; when that landing too reports `landed: false`, tell the owner the
+branch and the PR. The adoption unit `todo_v3.py admit` writes and commits in
+this worktree is the tool's own record, not one you file."""
 OWNER_CHECKS = """You do not aim to
 finish; the owner decides when the investigation ends.
 A bare check of the Spec starts only when the owner types `/barecheck {name}`,
@@ -303,10 +323,15 @@ def goal(understanding):
     return section[1].strip() if section else ""
 
 
-def brief_text(name, spec, understanding, failures=(), yolo=False):
+def brief_text(root, name, spec, understanding, failures=(), yolo=False):
     prohibitions = PROHIBITIONS.replace("{spec}", spec)
     checks = YOLO_CHECKS.replace("{script}", str(Path(__file__).resolve())) if yolo else OWNER_CHECKS
-    role = ROLE.replace("{checks}", checks).replace("{name}", name).replace("{spec}", spec)
+    here = Path(__file__).resolve().parent
+    role = (ROLE.replace("{checks}", checks).replace("{name}", name).replace("{spec}", spec)
+            .replace("{main_checkout}", str(records.main_checkout(root)))
+            .replace("{harness_main_checkout}", str(records.main_checkout(ROOT)))
+            .replace("{new_decision}", str(here / "new_decision.py"))
+            .replace("{land_records}", str(here / "land_records.py")))
     started = ("\n\n# The failure records this work started from\n" + failures_text(failures).rstrip("\n")
                if failures else "")
     return ("# The main session's understanding\n\n" + understanding.rstrip("\n") + started
@@ -482,7 +507,7 @@ def start(args, root):
         status["herdr"] = herdr
         write_json(directory / "status.json", status)
         brief = directory / "brief.md"
-        brief.write_text(brief_text(name, spec, understanding, failures, yolo), encoding="utf-8")
+        brief.write_text(brief_text(root, name, spec, understanding, failures, yolo), encoding="utf-8")
         herdr_call("deliver.py", ["--target", name, "--created-file", str(ledger),
                                   "--text-file", str(brief)], root)
         bind_session(str(ledger), herdr["attempt_id"], rebind=False)
