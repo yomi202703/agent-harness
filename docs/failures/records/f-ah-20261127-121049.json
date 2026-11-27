@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261127-121049",
+  "premise": "A rerun of scripts/setup_repo.py --root ~/Projects/MSprimary --hosting bitbucket moves MSprimary's 43 tracked _dev/plan/ files to _dev/archive/plan/ and commits, merges and lands its own setup PR.",
+  "source": "docs/specs/repo-reshape.md in the investigate/repo-reshape worktree, the MSprimary Follow-up and the facts on what a full setup rerun does (draft of 2026-11-27)",
+  "broke": "In a clone of MSprimary main at e30da97 with core.hooksPath set to ~/harness/agent-harness/scripts/git-hooks as in ~/Projects/MSprimary, setup_repo.setup and setup_repo.retire_plan were applied and git commit of the 1 modified and 43 renamed paths was refused: \"ERROR: private content detected (11 hits)\", \"repo-policy: leak pre-commit failed\", 11 global-denylist hits in the renamed _dev/archive/plan/ files. setup_repo.py commits with hooks (git commit -q -m TITLE -- FILES).",
+  "decision": "NONE",
+  "provenance": "date=2026-11-27; actor=investigate agent of repo-reshape; model=claude-opus-5-5; kind=report; observed=2026-11-27; git=a87e469e0; run=repo-reshape investigation, MSprimary setup commit simulation 2026-11-27"
+}
