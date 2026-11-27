@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261128-034002",
+  "premise": "a `git fetch` naming no remote, run in a checkout whose only remote is `bitbucket` on a branch with no upstream, fetches from `origin` and fails, leaving `bitbucket/main` stale",
+  "source": "handed item 3:2 of lane 202535-1, quoting https://git-scm.com/docs/git-fetch \"When no remote is specified, by default the origin remote will be used, unless there's an upstream branch configured for the current branch.\"; lane review judgment cycle 3",
+  "broke": "_dev/explore/test_fetch_unnamed_remote.py, with git 2.50.1, made scratch checkouts whose only remote is `bitbucket` (one by `clone -o bitbucket`, one by `remote add bitbucket`) on a branch with no upstream, committed upstream, and ran `git fetch` naming no remote: it exited 0 and `bitbucket/main` equalled the upstream's new main",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-28; actor=lane 202535-1 fixing reviewer round 4; model=claude-opus-5-5; kind=external-doc-claim; observed=2026-11-28; git=b9692eba6@investigate-repo-reshape; run=202535-1 round-4 test_fetch_unnamed_remote.py"
+}
