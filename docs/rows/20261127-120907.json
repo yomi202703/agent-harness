@@ -1,0 +1,25 @@
+{
+  "id": "t-ah-20261124-165341",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261127-120906",
+  "summary": "2026-11-24: Guards and hooks refusing work the session expected them to allow, or allowing what it expected refused: repo-policy's record guard in a lane and under the reference-transaction hook, installed global hook copies differing from the tracked ones, heredoc-guard, exec-guard on sample payloads, deny_herdr, spec_guard and the investigate agent's Edit permission, the machine-wide pre-commit gate, and the union merge of failures.jsonl.",
+  "summary_date": "2026-11-24",
+  "merged_from": [
+    "t-ah-20261124-165338"
+  ],
+  "failures": [
+    "f-ah-20261102-123436",
+    "f-ah-20261104-015022",
+    "f-ah-20261104-020839",
+    "f-ah-20261105-192426",
+    "f-ah-20261109-025450",
+    "f-ah-20261109-132426",
+    "f-ah-20261110-170700",
+    "f-ah-20261113-230935",
+    "f-ah-20261110-143949",
+    "f-ah-20261110-141509"
+  ]
+}

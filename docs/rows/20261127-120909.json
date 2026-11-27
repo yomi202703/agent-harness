@@ -1,0 +1,30 @@
+{
+  "id": "t-ah-20261127-120906",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261124-185150"
+  ],
+  "reason": "",
+  "summary": "2026-11-24: Guards and hooks refusing work the session expected them to allow, or allowing what it expected refused: repo-policy's record guard in a lane and under the reference-transaction hook, installed global hook copies differing from the tracked ones, heredoc-guard, exec-guard on sample payloads, deny_herdr, spec_guard and the investigate agent's Edit permission, the machine-wide pre-commit gate, and the union merge of failures.jsonl.\n\n2026-11-26: Close the ways an agent's commit passes `harness/hooks/git_gate.py` with the common hooks off, which a probe of the gate found on 2026-11-25: a bundled short `-n` such as `-nm x` or `-an` (its `COMMIT_SHORT_N_RE` matches only a separate `-n`), a unique prefix of the long bypass flag, `GIT_CONFIG_GLOBAL` or `GIT_CONFIG_SYSTEM` dropping the global `core.hooksPath` that installs the common hooks, and a `git config core.hooksPath` change earlier on the same command line. The pre-commit refusal of paths the common block matches relies on the gate (owner, 2026-11-25).\n\n2026-11-27: Rethink every git hook this harness installs (pre-commit, post-commit, post-merge, pre-push, reference-transaction under scripts/git-hooks, the global wrappers, leak-check's hooks), starting from whether each is needed at all. The owner, 2026-11-27: 「git関連（precommitやpost, githook系などなど全てについて再度設計を考え直すべきだな。…そもそも必要なのか、から考えたい」.\n\n2026-11-27: The owner dropped two git-hook investigations to restart them inside this rethink: git-gate-bypass (t-ah-20261126-183933, closing four ways past harness/hooks/git_gate.py) and leakcheck-hooks (t-ah-20261126-183934, refusing commits of common-block paths in a repository wired by leak_scan.sh install; its lane 183934-1 was dropped). Their Specs, the lane's diff and its two failure records are kept under _dev/explore/git-hooks-dropped/.\n\n2026-11-27: The owner chose on 2026-11-27 to start the git work next, gathering into it the row on guards and hooks refusing or allowing what the session expected otherwise.",
+  "summary_date": "2026-11-24",
+  "merged_from": [
+    "t-ah-20261127-023645",
+    "t-ah-20261124-165341"
+  ],
+  "failures": [
+    "f-ah-20261127-023214",
+    "f-ah-20261127-023445",
+    "f-ah-20261102-123436",
+    "f-ah-20261104-015022",
+    "f-ah-20261104-020839",
+    "f-ah-20261105-192426",
+    "f-ah-20261109-025450",
+    "f-ah-20261109-132426",
+    "f-ah-20261110-170700",
+    "f-ah-20261113-230935",
+    "f-ah-20261110-143949",
+    "f-ah-20261110-141509"
+  ]
+}
