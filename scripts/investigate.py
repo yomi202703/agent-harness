@@ -686,7 +686,7 @@ def bare_check(root, directory, spec, content, *, runtime="claude"):
         with tempfile.TemporaryDirectory(prefix="bare-citations-", dir=directory) as scratch:
             citations = superseded_findings(spec, text, files, scratch)
     except Exception as exc:
-        return {"state": "failed", "failed": [f"ledger copy: {exc}"], "attempts": {}}, []
+        return {"state": "failed", "failed": [f"ledger copy: {exc}"], "attempts": BARE_ATTEMPTS}, []
 
     def ledger_check(work):
         write_ledger_copy(files, work)
@@ -704,17 +704,18 @@ def bare_check(root, directory, spec, content, *, runtime="claude"):
     ledger, ledger_attempt, failed = review(directory, runtime, "ledger review", "ledger-", ledger_check,
                                             ledger_verify, outside=True)
     if ledger is None:
-        return {"state": "failed", "failed": failed, "attempts": {"ledger review": ledger_attempt}}, []
+        return {"state": "failed", "failed": failed, "attempts": ledger_attempt}, []
     investigation, attempt, failed = review(
         directory, runtime, "investigation review", "",
         lambda work: barecheck.check_investigation(work, prompt, BARE_TIMEOUT, runtime=runtime),
         investigation_verify)
-    attempts = {"ledger review": ledger_attempt, "investigation review": attempt}
     if investigation is None:
-        return {"state": "failed", "failed": failed, "attempts": attempts}, []
+        return {"state": "failed", "failed": failed, "attempts": attempt}, []
     findings = [*citations, *ledger, *investigation]
     write_json(directory / "bare-findings.json", findings)
-    return {"state": "completed", "findings": len(findings), "attempts": attempts}, findings
+    # `attempts` is one number (docs/specs/investigate-session.md item 5): for
+    # a completed check, the most attempts either review took.
+    return {"state": "completed", "findings": len(findings), "attempts": max(ledger_attempt, attempt)}, findings
 
 
 def idle(args, root):
