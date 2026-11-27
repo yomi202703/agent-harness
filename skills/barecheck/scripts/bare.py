@@ -100,14 +100,15 @@ ANSWER_SCHEMA = answer_schema(KINDS, file_source("path relative to the tree to c
                               web_source("official"), "defect",
                               "where the defect is in the tree to check or, for "
                               "something missing, the place it belongs")
+INVESTIGATION_PASSAGE = "where the finding applies or, for something missing, the place it belongs"
 INVESTIGATION_SCHEMA = answer_schema(INVESTIGATION_KINDS,
                                      file_source("the Spec's supplied path"),
-                                     web_source("source"), "finding",
-                                     "where the finding applies or, for something missing, "
-                                     "the place it belongs")
+                                     web_source("source"), "finding", INVESTIGATION_PASSAGE)
+# The ledger review's answer form takes the investigation review's passage
+# (docs/specs/constrained-by.md, the fifth set of probes).
 LEDGER_SCHEMA = answer_schema(
     LEDGER_KINDS, file_source("the Spec's supplied path"), None, "decision conflict",
-    "the Spec line that requires what a current decision forbids",
+    INVESTIGATION_PASSAGE,
     sources=file_source("path relative to the working directory, under docs/decisions/units/ "
                         "or docs/decisions/relations/", LEDGER_PATH))
 
