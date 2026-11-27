@@ -58,9 +58,8 @@ IDEA = "idea"
 # that row's DONE reconciliation makes it `idea` (docs/specs/followups.md).
 # Owner, 2026-11-15: 「状態で示したいんだよなぁ。関係ないsessionがみて開始するべきかどうかを判断できるように.」
 AFTER = "after"
-STATUSES = {"open", "waiting_owner", "blocked", "done", "dropped", IDEA, AFTER}
+STATUSES = {"open", "blocked", "done", "dropped", IDEA, AFTER}
 TERMINAL = {"done", "dropped"}
-INPUT_TYPES = {"LANDING"}
 HEADINGS = ("Scope",)
 # A lane is judged by the repository's common check, not by a check its Spec
 # names; a Spec carries no test case (owner, 2026-11-08: 「specでtestを作成する
@@ -324,11 +323,8 @@ def validate_rows(root: Path, rows: list[dict], texts=None) -> dict[str, Spec]:
             raise V3Error(f"{identity}: p must be 1, 2 or 3")
         if not isinstance(row["reason"], str):
             raise V3Error(f"{identity}: reason must be a string")
-        if row["status"] in {"waiting_owner", "blocked", "dropped"} and not row["reason"].strip():
+        if row["status"] in {"blocked", "dropped"} and not row["reason"].strip():
             raise V3Error(f"{identity}: {row['status']} needs a reason")
-        if row["status"] == "waiting_owner" and not any(
-                row["reason"].startswith(kind + ":") for kind in INPUT_TYPES):
-            raise V3Error(f"{identity}: waiting_owner is only LANDING")
         deps = row["depends_on"]
         if not isinstance(deps, list) or not all(isinstance(d, str) for d in deps):
             raise V3Error(f"{identity}: depends_on must be a list of row ids")
@@ -554,81 +550,9 @@ def write_input(root: Path, directory: str, record: dict) -> Path:
 
 
 def owner_inputs(root: Path) -> list[dict]:
-    """Pending owner requests and controller escalations for either recipient."""
+    """Pending controller escalations for either recipient."""
     return [item for item in input_records(root) if item.get("status") == "pending"
-            and (item.get("type") == "ESCALATION" or
-                 item.get("type") in INPUT_TYPES and item.get("recipient", "owner") == "owner")]
-
-
-def stale_inputs(root: Path) -> list[dict]:
-    """Report terminal-row requests and overlapping pending requests, read-only."""
-    states = {row["id"]: row.get("status") for row in record_rows(root)}
-    pending, stale = [], []
-    # Controller escalations are not owner-closed requests; a changed
-    # condition legitimately leaves its predecessor pending on the same row.
-    for item in (i for i in owner_inputs(root) if i.get("type") != "ESCALATION"):
-        identities = set(item.get("rows", []))
-        reasons = []
-        if identities and all(states.get(identity) in TERMINAL for identity in identities):
-            reasons.append("all rows are done or dropped")
-        duplicates = [other["id"] for other in pending
-                      if other.get("type") == item.get("type")
-                      and identities.intersection(other.get("rows", []))]
-        if duplicates:
-            reasons.append("overlaps pending input(s): " + ", ".join(duplicates))
-        if reasons:
-            stale.append(dict(id=item["id"], rows=item.get("rows", []),
-                              type=item.get("type"), reason="; ".join(reasons)))
-        pending.append(item)
-    return stale
-
-
-def close_landing_inputs(root: Path, identity: str, commit: str) -> list[str]:
-    """Withdraw every pending LANDING request for a reconciled row.
-
-    No LANDING request is written any more (the lane's PR is the landing
-    report); one left pending from before is withdrawn by a new withdrawal
-    record, never by rewriting the item.
-    """
-    with queue_lock(root):
-        records_ = input_records(root)
-        closed = [item for item in records_
-                  if item.get("status") == "pending" and item.get("type") == "LANDING"
-                  and identity in item.get("rows", [])]
-        if not closed:
-            return []
-        rows, _ = load(root)
-        before = snapshot(rows)
-        for item in closed:
-            # Written in the farm's checkout building the lane's record
-            # commit, so the withdrawal goes into that commit.
-            records.write(root, records.INPUT_WITHDRAWALS, dict(
-                input=item["id"], closed_at=datetime.now().astimezone().isoformat(),
-                withdrawn=f"{identity} reconciled at {commit}"))
-            item.update(status="withdrawn")
-        if reopen_unwaited(rows, records_, closed, skip=identity):
-            publish(root, before, rows)
-        return [item["id"] for item in closed]
-
-
-def reopen_unwaited(rows: list[dict], records: list[dict], withdrawn: list[dict], skip=None) -> bool:
-    """Reopen rows that waited only on withdrawn requests, so no silent owner wait remains."""
-    # Only an owner input type can hold a row in waiting_owner; a pending
-    # controller ESCALATION names rows but is not a wait on their behalf.
-    waited = {i for r in records if r.get("status") == "pending" and r.get("type") in INPUT_TYPES
-              for i in r.get("rows", [])}
-    touched = {i for item in withdrawn for i in item.get("rows", [])}
-    # Any withdrawn request may be the one a row's reason names: withdrawing
-    # duplicates in either order must still release the row.
-    released = {(i, f"{r.get('type')}: {r.get('decision')}") for r in records
-                if r.get("status") == "withdrawn" for i in r.get("rows", [])}
-    reopened = False
-    for row in rows:
-        if (row["id"] in touched and row["id"] != skip and row["id"] not in waited
-                and row["status"] == "waiting_owner" and (row["id"], row["reason"]) in released):
-            row.update(status="open", reason="")
-            reopened = True
-    return reopened
+            and item.get("type") == "ESCALATION"]
 
 
 def main_ref(root: Path) -> str:
@@ -1482,37 +1406,6 @@ def resolve_input(root: Path, identity: str, answer: str):
         return item
 
 
-def withdraw_input(root: Path, identity: str, why: str):
-    """Withdraw one superseded pending LANDING request by a new withdrawal file."""
-    if not why.strip():
-        raise V3Error("withdrawing an input requires a reason")
-    with queue_lock(root):
-        records_ = input_records(root)
-        item = next((r for r in records_ if r.get("id") == identity), None)
-        if item is None:
-            raise V3Error(f"no human input {identity}")
-        if item.get("status") == "withdrawn":
-            return item
-        if item.get("status") != "pending":
-            raise V3Error(f"input {identity} is retained as {item.get('status')}; only a pending request is withdrawn")
-        if item.get("type") != "LANDING":
-            raise V3Error(f"input {identity} is {item.get('type')}; only the owner closes it")
-        rows, _ = load(root)
-        before = snapshot(rows)
-        written = write_input(root, records.INPUT_WITHDRAWALS, dict(
-            input=identity, closed_at=datetime.now().astimezone().isoformat(), withdrawn=why))
-        item.update(status="withdrawn", withdrawn=why)
-        try:
-            # A row waiting only on this request goes back to open, so a withdrawal
-            # without a replacement cannot leave a silent owner wait behind.
-            if reopen_unwaited(rows, records_, [item]):
-                publish(root, before, rows)
-        except BaseException:
-            written.unlink(missing_ok=True)
-            raise
-        return item
-
-
 def drop_command(main: Path, row: str) -> str:
     """The drop that ends a row's work in the repository whose main checkout
     is `main`, run by this agent-harness checkout (docs/specs/row-end.md item 2)."""
@@ -1820,25 +1713,11 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
             closing = holding if parent or prepared != original or revised else []
             for lane in closing:
                 close_for_readmission(root, lane["lane"], check=True)
-            inputs, withdrawn, reopened = input_records(root), [], False
-            if closing:
-                # Only the readmission that closes a lane withdraws a LANDING request.
-                names = ", ".join(lane["lane"] for lane in closing)
-                for item in inputs:
-                    if (item.get("status") == "pending" and item.get("type") == "LANDING"
-                            and existing["id"] in item.get("rows", [])):
-                        item.update(status="withdrawn", closed_at=datetime.now().astimezone().isoformat(),
-                                    withdrawn=f"readmission of {path} as {existing['id']} closed lane "
-                                              f"{names}: " + " ".join(why.split()))
-                        withdrawn.append(item)
-                # Each withdrawal is a new file in the main checkout, written
-                # below with the readmission; the item's file is unchanged.
-                # withdraw_input's rule, unchanged, for every row the requests name.
-                reopened = reopen_unwaited(rows, inputs, withdrawn)
-                if existing["status"] != "open" or "hold" in existing:
-                    existing.update(status="open", reason="")
-                    existing.pop("hold", None)
-                    reopened = True
+            reopened = False
+            if closing and (existing["status"] != "open" or "hold" in existing):
+                existing.update(status="open", reason="")
+                existing.pop("hold", None)
+                reopened = True
             committed = git(root, "show", f"HEAD:{path}", check=False)
             previous_parent = (existing["next_step_of"] if "next_step_of" in existing
                                else next_step_of(committed.stdout.decode())
@@ -1857,7 +1736,7 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
                     existing.pop("next_step_of", None)
                 validate_rows(root, rows, {path: text})
                 paths = [path]
-                closed, written = [], []
+                closed = []
                 try:
                     # The lane is closed, then the readmission written (the
                     # Spec's order): a close refused here writes nothing else.
@@ -1865,9 +1744,6 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
                         close_for_readmission(root, lane["lane"], check=False)
                         closed.append(lane["lane"])
                     atomic_write(root / path, text)
-                    for item in withdrawn:
-                        written.append(write_input(root, records.INPUT_WITHDRAWALS, dict(
-                            input=item["id"], closed_at=item["closed_at"], withdrawn=item["withdrawn"])))
                     if linking or reopened:
                         paths += publish(root, before, rows)
                     # Committed on the branch this checkout names: the
@@ -1875,8 +1751,8 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
                     commit_paths(root, paths, f"Readmit {existing['id']}: {why}")
                 except BaseException:
                     atomic_write(root / path, original)
-                    for name in [*written, *(root / p for p in paths[1:])]:
-                        Path(name).unlink(missing_ok=True)
+                    for name in paths[1:]:
+                        (root / name).unlink(missing_ok=True)
                     if closed:
                         print(f"todo_v3: lane {', '.join(closed)} is closed "
                               "but the readmission is not written; rerun the same admit to write the Spec",

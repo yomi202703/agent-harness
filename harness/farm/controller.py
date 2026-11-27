@@ -815,22 +815,15 @@ class Controller:
         failure = f"Controller landing preparation failed (exit {result.returncode}): {result.stdout} {result.stderr}"
         if result.returncode == 5:
             # Sent back to rejoin main unless main could not be fetched.
-            return state["flags"] if self.rejoin(lane, state, failure) else None
+            return state["flags"] if self.rejoin(lane, state) else None
         self.landing_failed(lane, state, result.returncode, failure)
         return None
 
     def landing_failed(self, lane, state, code, failure):
-        self.withdraw_landing(state, failure)
         self.waiting(lane, state, code, None, None,
                      dict(code="landing-preparation", message=shared(failure)))
 
-    def withdraw_landing(self, state, failure):
-        items = [i for i in V.input_records(self.root) if i.get("type") == "LANDING"
-                 and i.get("status") == "pending" and state["row"] in i.get("rows", [])]
-        for item in items:
-            V.withdraw_input(self.root, item["id"], shared(failure))
-
-    def rejoin(self, lane, state, failure):
+    def rejoin(self, lane, state):
         """Send the lane back to rejoin main; False when main cannot be fetched."""
         # Save a commit, never a moving branch name, for the next round: the
         # selected main, which the lane's landing is judged on.
@@ -839,7 +832,6 @@ class Controller:
         except MainFetchFailed as exc:
             self.fetch_stopped(lane, str(exc))
             return False
-        self.withdraw_landing(state, failure)
         state.update(state="running", flags=["--rejoin-main", main])
         state.pop("input", None)
         state.pop("resume_kind", None)
@@ -870,7 +862,7 @@ class Controller:
             return False
         if result.returncode != 5:
             return False
-        return self.rejoin(lane, state, f"Landing no longer combines with main: {result.stdout} {result.stderr}")
+        return self.rejoin(lane, state)
 
     def round_dirs(self, lane):
         """Every round directory the lane has used: its first and each
@@ -973,11 +965,6 @@ class Controller:
                 # Any other answered item, whatever the stop's kind, is
                 # followed by a plain next round in the same directory; its
                 # answer reached that round's brief (items 5, 6).
-                if kind == "terminal":
-                    # A LANDING its cleanup stop left pending holds the row out
-                    # of open, where round.py refuses that round; the next round
-                    # judges and requests landing again.
-                    self.withdraw_landing(state, f"Terminal stop answered in {item['id']}; the next round judges again.")
                 state["advance"] = True
                 flags = []
             state.update(state="running", flags=flags)
@@ -1113,22 +1100,19 @@ class Controller:
 
     def answer_item(self, identity):
         item = next((i for i in V.input_records(self.root) if i.get("id") == identity), None)
-        if not item or item.get("type") not in ("ESCALATION", "LANDING", "LANDED"):
-            raise ValueError("answer requires an ESCALATION, LANDING or LANDED item")
+        if not item or item.get("type") not in ("ESCALATION", "LANDED"):
+            raise ValueError("answer requires an ESCALATION or LANDED item")
         if item.get("status") != "pending":
             # Each item is answered once (docs/specs/supervisor-owns.md item 3).
             raise ValueError(f"{item['type'].lower()} {identity} is already {item.get('status')}")
-        if item["type"] in ("ESCALATION", "LANDED"):
-            # Any session the Supervisor identifies answers any escalation,
-            # an investigation's tab included (item 3); a LANDED item is
-            # addressed as an ESCALATION is (docs/specs/escalation.md item 8).
-            if item.get("session"):
-                try:
-                    caller_identity()
-                except (OSError, ValueError) as exc:
-                    raise ValueError(f"{item['type'].lower()} {identity}: the Supervisor identifies no session for this caller: {exc}")
-        elif not session_matches(item):
-            raise ValueError(f"landing {identity} belongs to another session ({item['session']})")
+        # Any session the Supervisor identifies answers any escalation,
+        # an investigation's tab included (item 3); a LANDED item is
+        # addressed as an ESCALATION is (docs/specs/escalation.md item 8).
+        if item.get("session"):
+            try:
+                caller_identity()
+            except (OSError, ValueError) as exc:
+                raise ValueError(f"{item['type'].lower()} {identity}: the Supervisor identifies no session for this caller: {exc}")
         return item
 
     def answer(self, identity, words):

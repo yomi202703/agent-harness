@@ -46,7 +46,7 @@ def commit(root, message='Fixture'):
 
 
 def human(identity='one', **kwargs):
-    return dict(id=identity, rows=['t-ah-20261028-100000'], type='LANDING', recipient='owner',
+    return dict(id=identity, rows=['t-ah-20261028-100000'], type='ESCALATION', recipient='owner',
                 decision='Land lane demo', evidence=['head'], status='pending', **kwargs)
 
 

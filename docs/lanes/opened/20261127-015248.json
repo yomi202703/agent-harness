@@ -1,0 +1,11 @@
+{
+  "lane": "183930-1",
+  "worktree": "~/harness/investigate-landing-item-retire",
+  "contract": "contracts/183930-1.toml",
+  "contract_sha256": "41403dd69db95b3b30be29e31e31f7b75cad705af7fc165bc272b36ba3c4658c",
+  "base_commit": "54a9d7bfa97f53ca8c4699babb03645b4173157c",
+  "opened_at": "2026-11-26T16:52:48Z",
+  "row_id": "t-ah-20261126-183930",
+  "spec": "docs/specs/landing-item-retire.md",
+  "admitted": "395530099092fe04714118a806215435b2c08505"
+}
