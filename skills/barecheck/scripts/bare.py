@@ -37,9 +37,9 @@ Claude runs Opus at high effort with settings, MCP servers, instruction
 discovery and slash commands off. The investigation review uses WebSearch and
 WebFetch, as does implementation verification, which also uses Read and Glob.
 The session's transcript under ~/.claude/projects is removed when the check
-ends. Codex uses the shared read-only client with live web search.
-Investigation review also isolates the Codex home and disables the shell and
-local image reads.
+ends. On Codex, implementation verification and the investigation review use
+the shared read-only client with live web search; the investigation review
+also isolates the Codex home and disables the shell and local image reads.
 
 A call that does not complete raises Failed. An answer that does not match
 its review's answer form raises Unreadable. The CLI prints the findings as JSON.
