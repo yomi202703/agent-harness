@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261128-032306",
+  "premise": "The decision ledger's current answer d-ah-20261013-205244, which `new_decision.py show` returns with nothing superseding it, that a farm lane's run keeps report.md, ledger, events and trace in every case.",
+  "source": "`python3 scripts/new_decision.py show d-ah-20261013-205244` in the main checkout, 2026-11-28: its superseded section empty and its current answer the unit itself.",
+  "broke": "docs/specs/work-placement.md, adopted by d-ah-20261111-122356 on the owner's 「a」 of 2026-11-11, removes every herdr-ops run a lane-run index lists, records included (reports, ledgers, events, traces), and `harness/farm/row_material.py` `lane_runtime` removes each ledger's parent directory and the lane's round directories whole; no relation records that this replaced the decision's keep-in-every-case clause.",
+  "decision": "d-ah-20261013-205244",
+  "provenance": "date=2026-11-28; actor=investigate agent lane-leftovers; model=claude-opus-5-5; kind=ledger; observed=2026-11-28; git=2e840c3bb@agent-harness; run=lane-leftovers investigation 2026-11-28 bare check"
+}
