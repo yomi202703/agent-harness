@@ -1,0 +1,11 @@
+{
+  "lane": "202535-1",
+  "worktree": "~/harness/investigate-repo-reshape",
+  "contract": "contracts/202535-1.toml",
+  "contract_sha256": "fd8a65d990b307efead5109ce0d235cbd43b9cc245e4e6410e539ea66822f5ea",
+  "base_commit": "43c0582a0d456562c430e582a333a97eb96787bc",
+  "opened_at": "2026-11-27T18:13:28Z",
+  "row_id": "t-ah-20261126-202535",
+  "spec": "docs/specs/repo-reshape.md",
+  "admitted": "b102026ebbabf11c762c758069ec10d406544818"
+}
