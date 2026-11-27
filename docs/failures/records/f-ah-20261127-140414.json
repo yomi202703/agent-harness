@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261127-140414",
+  "premise": "p",
+  "source": "UNKNOWN",
+  "broke": "b",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-27; actor=t; model=m; kind=failure; observed=2026-11-27; git=2e8aaac@emp"
+}
