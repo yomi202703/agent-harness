@@ -24,8 +24,9 @@ directory, which every worktree of the repository shares, and only then is
 the record created. Outside git there is no second worktree and the claim is
 skipped.
 
-Usage, from a working directory under a decisions root (the directory holding
-`units/`, found by walking up) or with --root; where `unit`, `relation` and
+Usage, from a working directory at or below a directory holding the decisions
+root (`docs/decisions`, `report/decisions` or `decisions` with `units/` in it,
+found by walking up), or with --root; where `unit`, `relation` and
 `failure` may run in a repository configured by `.agent-harness.json` is
 limited as the paragraph on refusals below says:
 
