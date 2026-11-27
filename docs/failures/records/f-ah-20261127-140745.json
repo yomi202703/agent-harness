@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261127-140745",
+  "premise": "A scratch repository made under the worker's scratch directory (the brief's `.../w-200523-1-r1-.../scratch`, inside the agent-harness tree) is isolated from agent-harness's own ledger, so `new_decision.py` runs there cannot reach it.",
+  "source": "the start brief of worker attempt 887ede55d52a4eadacadafed7b90a7b3 (\"Put any scratch you make (logs, clones, builds) under .../scratch\")",
+  "broke": "On 2026-11-27 `new_decision.py failure` run without `--root` in a directory with no `.git` of its own and in a linked worktree whose `docs` was removed, both under that scratch directory, walked up to agent-harness's `docs/decisions` and wrote and landed f-ah-20261127-140347 and f-ah-20261127-140414 (PRs #423 and #424), both with premise \"p\".",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-27; actor=worker; model=claude-sonnet-5-5; kind=failure; observed=2026-11-27; git=1b5aa4a04@investigate-worktree-records; run=t-ah-20261126-200523 worker scratch checks"
+}
