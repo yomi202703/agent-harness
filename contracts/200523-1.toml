@@ -1,0 +1,11 @@
+lane = "200523-1"
+row_id = "t-ah-20261126-200523"
+spec = "docs/specs/worktree-records.md"
+carried_specs = ["docs/specs/worktree-records.md"]
+forbidden_paths = ["contracts/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "spec-acceptance"
+command = ["python3", "scripts/todo_v3.py", "acceptance", "--row", "t-ah-20261126-200523"]
+red_at_base = "This lane implements the Spec; its outcome check may fail before implementation."

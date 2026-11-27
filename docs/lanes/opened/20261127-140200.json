@@ -1,0 +1,11 @@
+{
+  "lane": "200523-1",
+  "worktree": "~/harness/investigate-worktree-records",
+  "contract": "contracts/200523-1.toml",
+  "contract_sha256": "08c5b73f94ced2005922e2a21bf96967ba33c5a6425d4888b7c82e15581f7637",
+  "base_commit": "7eea38eb5ee0afd9b60a8d73643f83f2ec424ac8",
+  "opened_at": "2026-11-27T05:01:59Z",
+  "row_id": "t-ah-20261126-200523",
+  "spec": "docs/specs/worktree-records.md",
+  "admitted": "30ef6a41c83f340e33d25c112498658c1e137e53"
+}
