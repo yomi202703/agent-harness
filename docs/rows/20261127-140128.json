@@ -1,0 +1,20 @@
+{
+  "id": "t-ah-20261126-200523",
+  "spec": "docs/specs/worktree-records.md",
+  "status": "open",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261124-185150"
+  ],
+  "reason": "",
+  "summary": "2026-11-26: Decide whether agents working in lane and investigate worktrees should record decision units, relations or failures at all, or leave recording to the main checkout. Then make the tools and the governance text match that decision. The text includes `harness/global/reference/governance-failures.md`'s account of a record written in a lane's or an investigation's worktree. Evidence for that investigation: - In a new repository's worktree, `new_decision.py` stops with \"no decisions root\" because the empty `docs/decisions/relations/` is not in git (f-ah-20261124-185840). The same command run in the main checkout writes and lands the record. - Most of the roughly 30 records written by lane workers and reviewers read as test findings or guards that worked rather than contradicted premises. - A worker writing a failure inside its lane stopped the round (f-ah-20261020-153352, f-ah-20261020-184343).\n\n2026-11-26: Attached by the main session: failure f-ah-20261124-185840 (new_decision.py stops with 'no decisions root' in a linked worktree of a new repository, whose git holds no docs/decisions/relations/), which docs/specs/new-repo-shape.md item on failure filing leaves to this Follow-up.",
+  "summary_date": "2026-11-26",
+  "merged_from": [
+    "t-ah-20261126-183925"
+  ],
+  "failures": [
+    "f-ah-20261124-185840"
+  ],
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude"
+}

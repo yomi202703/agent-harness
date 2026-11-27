@@ -134,9 +134,13 @@ def protocol(report: str) -> str:
     return PROTOCOL_TEMPLATE.format(report=report, scratch=os.path.join(os.path.dirname(report), "scratch"))
 
 
+NEW_DECISION = Path(__file__).resolve().parents[3] / "scripts" / "new_decision.py"
+GOVERNANCE_FAILURES = Path(__file__).resolve().parents[3] / "harness/global/reference/governance-failures.md"
 SCOPE_RULE = (
     "Do nothing beyond the task, its TODO row and its decision. If something outside them looks needed, "
     "report it as a question and do not do it. "
+    "You record no decision unit, relation or failure: state a premise you saw contradicted in your report, "
+    "for the session that delivered this brief to file. "
     "Use disposable exploration for investigation; add a permanent test only as a guard tied to an "
     "owner-approved guarantee or an accepted real defect, with RED/GREEN evidence in EVIDENCE.jsonl. "
 )
@@ -158,7 +162,19 @@ REVIEW_RULE = (
     "which record shows the case, what the duplicate repeats) rather than by a trigger or a failing test.\n"
 )
 SPEC_SCOPE_RULE = (
-    "Work only on the supplied Spec and its Execution notes. The controller writes TODO and decisions. "
+    "Work only on the supplied Spec and its Execution notes. "
+    f"File each premise you saw contradicted with `python3 {NEW_DECISION} failure`, run in your own "
+    "worktree and without a --root outside it, following "
+    f"{GOVERNANCE_FAILURES}, and commit the record with your work; a premise about agent-harness itself "
+    "is filed the same way. A decision unit or relation the Spec asks for you write the same way, with "
+    "`unit` or `relation`. A record written in the lane is committed, never removed, when a later "
+    "round's open items report the worktree not clean, and a record committed in the lane is never "
+    "edited or deleted by a later round. Write a record only with the command, never by hand: it "
+    "validates the body before it claims an id or writes, with the form checks and the rules for a "
+    "record not yet on main, so a record it wrote passes the record checks the lane's common check "
+    "runs; the one thing it does not check is that a relation's endpoints exist in the live tree, so "
+    "file a relation only between units your tree holds. The controller writes TODO and every other "
+    "decision. "
     "Only the contract's forbidden paths limit edits. Choose unspecified "
     "technical details yourself. Use disposable exploration; add a permanent test only as a guard "
     "tied to an owner-approved guarantee or an accepted real defect, with RED/GREEN evidence in "

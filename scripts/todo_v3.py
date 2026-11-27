@@ -925,6 +925,23 @@ def follow_ups(text: str) -> list[str]:
     return items
 
 
+def record_filing_rule() -> str:
+    """Where the lane's writer files a premise it saw contradicted, and a unit
+    or relation its Spec asks for (docs/specs/worktree-records.md item 5)."""
+    command = Path(__file__).resolve().parent / "new_decision.py"
+    governance = Path(__file__).resolve().parents[1] / "harness/global/reference/governance-failures.md"
+    return (f"File each premise you saw contradicted with `python3 {command} failure` run in your own "
+            f"worktree, without a --root outside it, following {governance}, and commit the record with "
+            "your work, a premise about "
+            "agent-harness itself included; write a decision unit or relation the Spec asks for the same "
+            "way, with `unit` or `relation`. Commit a record written in the lane, never remove it, when a "
+            "later round reports the worktree not clean; a committed record is never edited or deleted. "
+            "Write a record only with the command, never by hand: it validates the body before it "
+            "claims an id or writes, with the form checks and the rules for a record not yet on main, so a "
+            "record it wrote passes the record checks the lane's common check runs, except that "
+            "it does not check a relation's endpoints, so file a relation only between units your tree holds.")
+
+
 def worker_brief(root: Path, identity: str) -> str:
     rows, specs = load(root)
     spec = specs[spec_of(row_named(rows, identity))]
@@ -933,7 +950,9 @@ def worker_brief(root: Path, identity: str) -> str:
             "results with concise Execution notes. Do not create Design, Phase, review-plan or questionnaire "
             "deliverables. " + NO_UNASKED_BEHAVIOUR + " " + FOLLOW_UPS_NOT_LANE_WORK
             + " Only the owner decides landing. "
-            "The controller writes TODO and decisions; acceptance success does not authorize landing.\n\n" + spec.text)
+            + record_filing_rule() + " "
+            "The controller writes TODO and every other decision; acceptance success does not authorize landing.\n\n"
+            + spec.text)
     for child in next_steps(rows, specs, identity):
         brief += (f"\n\nImplement next-step row {child['id']} in this same lane after its earlier row. "
                   f"Its Spec is {child['spec']}, reproduced below.\n\n" + specs[child["spec"]].text)

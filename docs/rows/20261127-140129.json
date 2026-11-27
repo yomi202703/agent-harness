@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261127-140127",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261126-200523"
+  ],
+  "reason": "",
+  "summary": "Make the repository's commit gate refuse a commit that rewrites or deletes a committed decision unit, relation or failure record, so a later round in a lane cannot change a record an earlier round committed there; today the pre-commit hook leaves records to the tool that writes them and the common check sees no staged change after a commit.",
+  "summary_date": "2026-11-27"
+}
