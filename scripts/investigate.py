@@ -149,8 +149,8 @@ topic, never about these commands or messages.
 You record a decision unit, relation or failure only by running
 `python3 {new_decision} unit|relation|failure` in this repository's main
 checkout, {main_checkout}, while its HEAD is on the main branch or detached, or
-from this worktree with `--root` naming that checkout's decisions root (for
-example `{main_checkout}/docs/decisions`), and never with a decisions root in
+from this worktree with `--root` naming that checkout's decisions root (the
+directory under it that holds `units/`), and never with a decisions root in
 this worktree: the command refuses there, because a record written in an
 investigation's worktree has no route to main. When that checkout's HEAD is on
 another branch at filing time, file nothing, never switch that checkout, and
