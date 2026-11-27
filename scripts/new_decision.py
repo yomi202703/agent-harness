@@ -71,7 +71,8 @@ after the id is claimed, and creates `records/` in the tree it writes in when
 it is absent.
 
 In a repository configured by `.agent-harness.json`, `unit`, `relation` and
-`failure` run in a checkout whose HEAD is main or detached commit and land
+`failure` run where the refusals below do not apply (in its main checkout,
+among others) in a checkout whose HEAD is main or detached commit and land
 the record they write, as `todo_v3.py idea` does an idea row
 (docs/specs/hands-off.md item 5): the record is written in a worktree of its
 own at that HEAD (`record_checkout` of `scripts/todo_v3.py`), committed on a
