@@ -1,0 +1,14 @@
+{
+  "id": "t-ah-20261126-183926",
+  "spec": "docs/specs/constrained-by.md",
+  "status": "open",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261124-185150"
+  ],
+  "reason": "",
+  "summary": "Make investigations find the existing decisions that constrain a piece of work, by recording and following relations (especially `constrained-by`), before the work reaches a lane. Lane records such as f-ah-20261114-032003 (a Spec citing a superseded unit) and f-ah-20261104-015022 (a Spec requiring a change to append-only records) show constraints found only when a lane's check or hook stopped it. The ledger holds 1093 units and 350 relations.",
+  "summary_date": "2026-11-26",
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude"
+}
