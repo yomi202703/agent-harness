@@ -20,10 +20,10 @@ section and whose agent runs `idle` itself until a bare check finds nothing
 `idle` starts `bare` in the background. It copies `docs/decisions/` from the
 selected main, finds the lines of the Spec that cite a superseded decision unit
 without naming its successor, then runs two reviews of the current Spec in
-fresh sessions, one after the other: the investigation review, with the Spec
-writing rules and web sources, and the ledger review, which reads only that
-copy and reports the decisions the Spec's Scope conflicts with
-(docs/specs/constrained-by.md). It records the latest result in
+fresh sessions, one after the other: the ledger review, which reads only that
+copy, outside the checkout, and reports the decisions the Spec's Scope
+conflicts with, then the investigation review, with the Spec writing rules and
+web sources (docs/specs/constrained-by.md). It records the latest result in
 `status.json` for `/adopt` (docs/specs/investigate-session.md), appends the
 delivered findings to `bare-history.json`, publishes the report and delivers
 the findings to the agent's tab. The check text, answer forms and runtime
@@ -635,15 +635,19 @@ def superseded_findings(spec, text, files, scratch):
     return findings
 
 
-def review(directory, runtime, label, prefix, check, verify):
+def review(directory, runtime, label, prefix, check, verify, *, outside=False):
     """One review's attempts: its findings and the attempt that answered, or
-    the failure of each attempt."""
+    the failure of each attempt. An `outside` review runs outside the checkout
+    on both runtimes."""
     failed = []
     for attempt in range(1, BARE_ATTEMPTS + 1):
         try:
-            # Keep Claude's cleanup placement. Codex starts outside the
-            # checkout so repository skills cannot enter the review context.
-            scratch = (codex_review_directory(directory) if runtime == "codex" else
+            # Keep Claude's cleanup placement for the investigation review.
+            # Codex starts outside the checkout so repository skills cannot
+            # enter the review context; the ledger review does on Claude too,
+            # so no .gitignore hides its copy from Grep or Glob
+            # (docs/specs/constrained-by.md).
+            scratch = (codex_review_directory(directory) if runtime == "codex" or outside else
                        tempfile.TemporaryDirectory(prefix=f"bare-{prefix}{attempt}-", dir=directory))
             with scratch as temporary:
                 work = Path(temporary) / runtime
@@ -698,7 +702,7 @@ def bare_check(root, directory, spec, content, *, runtime="claude"):
             raise Refused("the bare check must modify no file")
 
     ledger, ledger_attempt, failed = review(directory, runtime, "ledger review", "ledger-", ledger_check,
-                                            ledger_verify)
+                                            ledger_verify, outside=True)
     if ledger is None:
         return {"state": "failed", "failed": failed, "attempts": {"ledger review": ledger_attempt}}, []
     investigation, attempt, failed = review(
