@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261128-031237",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261126-202535"
+  ],
+  "reason": "",
+  "summary": "Bring TDF into the new shape stated at the head of this Spec, by a PR the owner merges and a rerun of setup; its draft explainer build under `_dev/intro/` is left to fail on the five records it quotes (owner, 2026-11-27). How is settled in its own investigation.",
+  "summary_date": "2026-11-28"
+}
