@@ -371,3 +371,17 @@ What the repositories and the rule hold (read 2026-11-26 to 2026-11-28):
   with `todo_v3.py idea`, its v2 `body` as the summary and `p` 3, its
   `done` not kept (owner, 2026-11-26 and 2026-11-27). How is settled in its
   own investigation.
+
+## Execution notes
+
+- Round 1 replaced the two sentences of Scope item 1 in
+  `harness/global/reference/governance-failures.md` (52b523559, 78c98f128);
+  the checker, the shape check and the global `CLAUDE.md` are unchanged.
+- The head's statement that the shape check reports a `.secrets/` that is
+  "not ignored" does not hold: `check_repo_shape.py` reports a drawn entry
+  only when it is absent, and tests ignore for `.env` alone, as
+  `docs/specs/new-repo-shape.md` chose ("The shape check adds no violation
+  for an unignored `.secrets`"). Two scratch repositories holding
+  `.secrets/`, one ignoring it and one not, got the same report
+  (f-ah-20261128-032529). Whether git ignores `.secrets/` in a main
+  checkout is read with `git -C <checkout> check-ignore -q .secrets/probe`.

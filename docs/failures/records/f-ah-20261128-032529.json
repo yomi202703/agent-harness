@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261128-032529",
+  "premise": "scripts/check_repo_shape.py run on a main checkout reports a drawn entry, .secrets/ among them, that is present but not ignored by git",
+  "source": "docs/specs/repo-reshape.md, head paragraph \"The shape check reports a .gitignore that does not begin with the current block and a drawn entry, .secrets/ among them, that is missing or not ignored.\"",
+  "broke": "_dev/explore/test_secrets_unignored.py ran check_repo_shape.py --root on two scratch git repositories holding .secrets/k.json, one with .secrets/ in .gitignore and one without; both printed the same violations and neither named .secrets/ (missing_entries tests presence only; is_ignored is called for .env alone)",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-28; actor=lane 202535-1 fixing reviewer round 2; model=claude-opus-5-5; kind=spec-claim; observed=2026-11-28; git=78c98f128@investigate-repo-reshape; run=202535-1 round-2 test_secrets_unignored.py"
+}
