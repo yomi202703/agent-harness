@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261127-170521",
+  "premise": "ivy's setup commit runs the leak pre-commit, because ivy takes the global core.hooksPath ~/.local/share/agent-harness/git-hooks-global, which the repo-reshape Spec draft records as a fact checked on a clone that morning.",
+  "source": "docs/specs/repo-reshape.md in the investigate-repo-reshape worktree, the bullet on setup's commits (ivy sets no core.hooksPath of its own; it takes the global one); the investigate agent's report to the owner the same day",
+  "broke": "later on 2026-11-27, `git config --global --get-all core.hooksPath` exited 1 and `git -C ~/Projects/ivy config --local --get core.hooksPath` printed nothing, so a commit in ivy runs no git hook; the git-hooks Spec draft records that the owner unset the global core.hooksPath that day.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-27; actor=investigate agent repo-reshape; model=claude-opus-5-5; kind=contradicted-premise; observed=2026-11-27; git=f6cfca2e1; run=git config --global --get-all core.hooksPath"
+}
