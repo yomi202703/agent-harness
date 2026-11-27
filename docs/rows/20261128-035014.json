@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261128-035013",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Take the decision ledger out of investigation bare checks: remove the ledger review and the superseded-citation step that docs/specs/constrained-by.md added (lane 183926-1, landed 2026-11-27), so an investigate agent is no longer shown how its Spec departs from recorded decisions. The owner, 2026-11-28: 「bareが見る必要性はないと思う。意思決定との乖離は見せたくない」. This returns the bare check to what docs/specs/bare-check-authority.md set on 2026-11-20 (no look-up of past decisions); lane checks and hooks that stop a superseded citation or a forbidden change stay as they are.",
+  "summary_date": "2026-11-28"
+}
