@@ -429,8 +429,14 @@ class GhError(ValueError):
 
 
 def gh_json(repo, *argv):
-    result = subprocess.run(['gh', *argv], cwd=repo, capture_output=True, text=True,
-                            timeout=60)
+    # A timeout is the host's error, as Bitbucket.request raises BitbucketError
+    # for its own, so a failed read is handled where GhError is
+    # (docs/specs/git-hooks.md item 2).
+    try:
+        result = subprocess.run(['gh', *argv], cwd=repo, capture_output=True, text=True,
+                                timeout=60)
+    except subprocess.TimeoutExpired as exc:
+        raise GhError(f"gh {' '.join(argv)}: timed out after 60 seconds", '') from exc
     if result.returncode:
         raise GhError(f"gh {' '.join(argv)}: {result.stderr.strip()}", result.stderr)
     try:
