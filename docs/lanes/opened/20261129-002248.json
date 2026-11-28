@@ -1,0 +1,11 @@
+{
+  "lane": "035013-1",
+  "worktree": "~/harness/investigate-no-ledger",
+  "contract": "contracts/035013-1.toml",
+  "contract_sha256": "2015cf36a38be7c693ff32a45159c4462bf8f914ea228f97d760f56d1e23cc08",
+  "base_commit": "ac9d3b28d0abda5dcab5affe78a1e2f7d83a1cb5",
+  "opened_at": "2026-11-28T15:22:47Z",
+  "row_id": "t-ah-20261128-035013",
+  "spec": "docs/specs/no-ledger.md",
+  "admitted": "968d31ebf307da203e3ce3ea96eaa484a4408ede"
+}
