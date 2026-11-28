@@ -1622,7 +1622,12 @@ def main(argv: list[str] | None = None) -> int:
     if issues:
         return refuse(args.lane, issues)
     assert head is not None
-    checked = check_candidate(repo, args.lane, main, head)
+    try:
+        checked = check_candidate(repo, args.lane, main, head)
+    except ValueError as exc:
+        # A PR that cannot be read ends check_candidate with the host's error,
+        # reported as its other errors are (docs/specs/git-hooks.md item 2).
+        return refuse(args.lane, [str(exc)])
     return EXIT_READY if checked == EXIT_LANDED else checked
 
 
