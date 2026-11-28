@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261127-171828",
+  "premise": "Once the owner unset the global core.hooksPath on 2026-11-27, it stays unset until the next install this work changes, so no repository runs a global hooks directory meanwhile",
+  "source": "docs/specs/git-hooks.md Preconditions (investigate/git-hooks draft, 2026-11-27)",
+  "broke": "`git config --global --show-origin --get-all core.hooksPath` printed `file:~/.gitconfig ~/harness/agent-harness/scripts/git-hooks-global` and exited 0; `~/.gitconfig` was modified at 17:05:33, three seconds after main took PR #427 at 17:05:30",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-27; actor=investigate agent (git-hooks); model=claude-opus-5-5; kind=own-report; observed=2026-11-27; git=7eea38eb5@investigate-git-hooks; run=investigate git-hooks bare check 4"
+}
