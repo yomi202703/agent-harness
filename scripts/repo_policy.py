@@ -18,10 +18,12 @@ item 3). `scripts/open_pr.py`, `scripts/land_records.py` and
 the push.
 
 Nothing here refuses a move of local main, nor a push that deletes, rewinds or
-adds a root to remote main, nor, at commit time, a commit by its content, its
-author or its paths; only the scan before a push judges those. `confirm-publication` is the read-back of the owner's Phase 0
-publication. Nothing can constrain a caller who deliberately
-pushes by another route, nor changes made directly on the server.
+adds a root to remote main: the scan reads what a push publishes, not where it
+moves a ref. Nor does anything here refuse a commit when it is made, by its
+content, its author or its paths; the scan before a push reads those in the
+commits it publishes. `confirm-publication` is the read-back of the owner's
+Phase 0 publication. Nothing can constrain a caller who deliberately pushes by
+another route, nor changes made directly on the server.
 """
 from __future__ import annotations
 
