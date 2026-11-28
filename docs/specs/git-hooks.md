@@ -956,17 +956,20 @@
 
 ## Execution notes
 
-Worker attempt 0f81756af94f4758aec76c018fe389df, lane `lane/120906-1`. Items 1 to 13
+Worker attempt 0f81756af94f4758aec76c018fe389df, lane `lane/120906-1`. Items 1 to 9
 are implemented; the points below are what the Spec left to the worker or what
 differs from a literal reading.
 
-- `repo_policy.py begin-publication` now records an unread value, because the
-  `mainBranch` and `installRoot` settings it used to write are gone.
+- `repo_policy.py begin-publication` is removed. The `publicationPending` value
+  it wrote was read only by `pending`, which only the removed `push_updates`
+  called; `confirm-publication` no longer unsets it.
 - `harnessctl doctor` no longer prints a global-hooks line; the setting it read
-  is unset by `install` (item 12).
+  is unset by `install` (item 8).
 - `leak_scan.py` lost the `HOMEPATH-OWN` code (`own_home_only`) with the
-  `relativize.py` `stage` and `restage` that fed it; `home_foreign` is left in
-  place and is now unreached.
+  `relativize.py` `stage` and `restage` that fed it, and with it `home_foreign`
+  and `OWN_HOME`, which only that line read. `no_writes.py` no longer maps the
+  commit-time `[HOMEPATH]` header or drops a `HOMEPATH-OWN` line, neither of
+  which the scanner prints now.
 - `integrate.fast_forward_main` lost its `local_pr` parameter with the setting.
 - The `leak_scan.sh doctor` identity check is a warn only, since no hook fails
   on it.
@@ -978,10 +981,12 @@ differs from a literal reading.
   setup. Two guards are added with RED/GREEN evidence: the publication scan
   refuses an added common-ignore path (item 3), and `refuse_plain_push` makes a
   plain push fail on every remote (item 4).
-- `harness/hooks/git_gate.py` still exists and exits 0 (item 9); the Follow-up
+- `harness/hooks/git_gate.py` still exists and exits 0 (item 4); the Follow-up
   removes it after `harnessctl install`.
 - While editing, the installed `git-gate` hook refused one Bash command that only
   quoted the flag it matches in a comment being removed; the edit script was
   written with the Write tool instead. No command ran with that flag.
 - `docs/failures/records/f-ah-20261127-171828.json` was untracked before the
   work started and is not part of it.
+- A PR that cannot be read in `check_candidate` raises the host's error out of
+  the call (item 2), rather than returning a refusal of the lane's checks.
