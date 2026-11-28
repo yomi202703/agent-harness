@@ -577,7 +577,7 @@ def bare_check(directory, spec, content, *, runtime="claude"):
         except InvestigationEnding:
             raise
         except Exception as exc:
-            failed.append(str(exc))
+            failed.append(f"attempt {attempt}: {exc}")
     return {"state": "failed", "failed": failed, "attempts": BARE_ATTEMPTS}, []
 
 
