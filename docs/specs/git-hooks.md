@@ -1016,3 +1016,9 @@ differs from a literal reading.
   and checks that the remote and its tracking ref hold the commit. Its
   `tests/EVIDENCE.jsonl` line records a RED with `refuse_plain_push` made a
   no-op.
+- Round 16: the `--abandon` that item 2 names for a landed lane whose branch
+  moved past `judged` is `close_lane.py --after-merge --abandon`. Main holds
+  that lane's close record, so `--abandon` alone is refused as already closed.
+  Combined, it removes the worktree, force-deletes the branch at its tip and
+  names the commits past `judged` as abandoned; as `--after-merge`, it writes
+  no record.

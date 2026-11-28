@@ -18,7 +18,9 @@ exists to remove, so its branch goes too when its commits are in the target.
 Main never holds a landed lane's own commits (docs/specs/git-hooks.md item 2),
 so a lane whose PR merged is known by its PR journal: `--after-merge` counts as
 unlanded only the commits past the journal's `judged` head, and deletes the
-branch when it still stands at that head.
+branch when it still stands at that head. With --abandon too, on the owner's
+word, it removes a landed lane whose branch moved past that head, force-deleting
+the branch and naming the abandoned commits past it (git-hooks.md item 2).
 --abandon, used on the owner's word for that lane, also closes unlanded work:
 the branch is force-deleted only at its recorded tip, then the registry and close
 commit retain full hashes and subjects for recovery. Uncommitted changes still
@@ -703,7 +705,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="record the close without removing the worktree")
     parser.add_argument("--abandon", action="store_true",
                         help="on the owner's word for this lane, record unlanded "
-                             "commits, remove the worktree and force-delete its branch")
+                             "commits, remove the worktree and force-delete its branch; "
+                             "with --after-merge, name the commits past the merged PR's "
+                             "judged head and write no record")
     parser.add_argument("--readmit", action="store_true",
                         help="the close admit makes on the owner's /adopt readmitting "
                              "this lane's Spec: abandon unlanded commits, discard "
@@ -726,9 +730,11 @@ def main(argv: list[str] | None = None) -> int:
                         help="remove an already closed lane's Claude Code project "
                              "that its close kept")
     args = parser.parse_args(argv)
+    # --after-merge --abandon is the owner's word for a landed lane whose
+    # branch moved past the judged head (docs/specs/git-hooks.md item 2).
     modes = [m for m in ("abandon", "readmit", "row_ended", "keep_branch", "after_merge",
                          "claude_project_only")
-             if getattr(args, m)]
+             if getattr(args, m) and not (m == "abandon" and args.after_merge)]
     if len(modes) > 1:
         parser.error("--" + " and --".join(m.replace("_", "-") for m in modes) + " cannot be combined")
     if args.keep_worktree and (args.abandon or args.readmit or args.row_ended or args.after_merge):
@@ -850,15 +856,16 @@ def main(argv: list[str] | None = None) -> int:
                   file=sys.stderr)
             return 1
         abandoned_tip = tip.stdout.strip()
-        log = _git(repo, "log", "--format=%H %s", f"{args.target}..{abandoned_tip}")
+        since = judged or args.target
+        log = _git(repo, "log", "--format=%H %s", f"{since}..{abandoned_tip}")
         if log.returncode:
-            print(f"close-lane: cannot compare against {args.target}: "
+            print(f"close-lane: cannot compare against {since}: "
                   f"{log.stderr.strip()}", file=sys.stderr)
             return 1
         abandoned = [dict(zip(("hash", "subject"), line.split(" ", 1)))
                      for line in log.stdout.splitlines()]
         if not abandoned:
-            print(f"close-lane: no commits outside {args.target}; "
+            print(f"close-lane: no commits outside {since}; "
                   "close this lane without --abandon", file=sys.stderr)
             return 1
     if args.readmit and present:
@@ -950,7 +957,7 @@ def main(argv: list[str] | None = None) -> int:
         branch_status = (delete_lane_branch(repo, branch, args.target, judged=judged, unread=unread)
                          if lane_checked_out else
                          f"branch kept: {branch} (lane branch was not checked out)")
-    elif args.after_merge:
+    elif args.after_merge and not args.abandon:
         # The worktree is already gone; the merged branch is still removed
         # (local-main-pr-only item 6). `git branch -d` keeps unmerged work.
         branch_status = delete_lane_branch(repo, branch, args.target, judged=judged, unread=unread)
