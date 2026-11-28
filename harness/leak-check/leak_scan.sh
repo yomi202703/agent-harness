@@ -100,7 +100,7 @@ d_bad()  { d_fail=$((d_fail+1)); printf '  FAIL  %s\n' "$1"; refuse 'leak-check 
 
 doctor() {
   top="$(git rev-parse --show-toplevel 2>/dev/null)"
-  [ -z "$top" ] && { refuse 'doctor requires a Git repository' 'run leak_scan.sh doctor from the target repository'; echo "DOCTOR: error (git repo の外 ── 配線を読む対象がない)"; return 2; }
+  [ -z "$top" ] && { refuse 'doctor requires a Git repository' 'run leak_scan.sh doctor from the target repository'; echo "DOCTOR: error (git repo の外 ── 宣言を読む対象がない)"; return 2; }
   cd "$top" || { refuse 'cannot enter target repository' 'restore repository access and rerun doctor'; return 2; }
   gitdir="$(git rev-parse --absolute-git-dir 2>/dev/null)"
   gitcommon="$(cd "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null && pwd)"
@@ -136,8 +136,6 @@ doctor() {
     else d_ok "denyexempt: $(count_words "$ex") 語 ── $(basename "$ex")"; fi
   done
   [ -f "$top/.leak-allowhome" ] && d_ok "allowhome: $(count_words "$top/.leak-allowhome") 件"
-  pubr="$(git config --get-all leak-check.publicRemote 2>/dev/null | tr '\n' ' ')"
-  [ -n "$pubr" ] && d_ok "publicRemote(新規 branch の push で公開済みとみなす remote): $pubr"
   [ -f "$top/.leak-dataok" ] && d_ok "dataok: $(count_words "$top/.leak-dataok") 行"
 
   # .gitignore ── 形は問わない。新しい repo は setup_repo.py が書く、git が無視する物を列挙する形を取る
