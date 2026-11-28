@@ -65,7 +65,8 @@ Closing a lane also closes what was delegated in it: every herdr worker tab
 still open in a run tied to the lane is closed and those runs' scratch is
 removed, keeping their reports, ledgers, events and traces; a run with a live
 worker or an open question is kept and named (harness/workers scratch.py,
-d-ah-20261013-205244).
+d-ah-20261013-205244); a run whose herdr workspace no longer exists has no
+open tab and is not kept for it.
 The closed worktree's Claude Code project directory is also removed; a live
 session (after a short wait for workers still exiting) or a kept herdr run
 keeps it and is reported with the `--claude-project-only` command that removes

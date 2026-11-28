@@ -11,6 +11,9 @@ Two ways a run's scratch goes (d-ah-20261013-205244):
   directory under `herdr-ops/lane-runs/<lane>.txt`, which is where this looks.
   An unanswered question no longer keeps a closed lane's run: it is named
   under `closed_with_lane`, and the run's records stay.
+  A run whose recorded workspace herdr no longer has (`workspace_not_found`
+  to `tab list --workspace`) has no open worker tab: its scratch is removed
+  and it is not kept. Any other herdr failure keeps the run and names it.
   With `--check-only`, report working worker tabs without closing or removing anything.
 - `sweep`: a run tied to no lane is removed SWEEP_AGE_S after its report was
   read, which is when cleanup.py stamped `cleaned_at` on its ledger: the
@@ -193,6 +196,10 @@ class Tabs:
         if fresh or workspace not in self.live:
             argv = ["tab", "list"] + (["--workspace", workspace] if workspace else [])
             call = C.run_herdr(argv, LIST_TIMEOUT_S)
+            if call["exit"] != 0 and C.error_code(call) == "workspace_not_found":
+                # A closed workspace took its tabs with it, as cleanup.py counts it.
+                self.live[workspace] = {}
+                return self.live[workspace]
             if call["exit"] != 0:
                 raise OSError(f"herdr tab list failed: code={C.error_code(call)}")
             tabs = (call["json"].get("result") or {}).get("tabs") or []

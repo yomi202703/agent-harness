@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261127-172248",
+  "premise": "The investigate agent's report to the owner that, of the run directories the closed lanes' lane-run indexes list, only 12 remained on disk, all in workspaces herdr no longer has.",
+  "source": "The investigate agent's reply in the lane-leftovers investigation tab, 2026-11-27, on whether to drop the herdr check from closed-lanes.",
+  "broke": "Reading each index line's ledger parent in the main checkout on 2026-11-27 found 598 run directories of closed lanes on disk, their ledgers recording workspaces wB1 (591), wBM (5) and wBH (2), none listed by `herdr workspace list`.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-27; actor=investigate agent lane-leftovers; model=claude-opus-5-5; kind=report; observed=2026-11-27; git=39cb6db68@investigate-lane-leftovers; run=lane-leftovers investigation 2026-11-27 run-dir recount"
+}
