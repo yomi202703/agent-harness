@@ -959,12 +959,23 @@ def pending_landed_lanes(repo, config, main, lanes, problems):
 
 def installed_tree(repo):
     """Whether `repo` is the installed agent-harness tree on main: the
-    checkout holding this file, with HEAD on `main`."""
+    checkout holding this file, or the main checkout of its repository when
+    this file is a worktree's copy, with HEAD on `main`.
+
+    `land_records.py` run from a session worktree loads that worktree's copy
+    and follows the main checkout, and `record_followed` then records the move,
+    so that call is the one that must install."""
     top = subprocess.run(("git", "-C", str(repo), "rev-parse", "--show-toplevel"),
                          capture_output=True, text=True)
     head = subprocess.run(("git", "-C", str(repo), "symbolic-ref", "-q", "HEAD"),
                           capture_output=True, text=True)
-    return (top.returncode == 0 and Path(top.stdout.strip()).resolve() == Path(__file__).resolve().parents[2]
+    own = Path(__file__).resolve().parents[2]
+    common = subprocess.run(("git", "-C", str(own), "rev-parse", "--path-format=absolute",
+                             "--git-common-dir"), capture_output=True, text=True)
+    trees = {own}
+    if common.returncode == 0 and Path(common.stdout.strip()).name == ".git":
+        trees.add(Path(common.stdout.strip()).resolve().parent)
+    return (top.returncode == 0 and Path(top.stdout.strip()).resolve() in trees
             and head.stdout.strip() == "refs/heads/main")
 
 
