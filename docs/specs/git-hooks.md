@@ -589,21 +589,15 @@
      server (read 2026-11-28). So every caller installs `mac-main`, as
      `post-merge` did.
    - The installed tree is the checkout `harnessctl` installs from, on
-     `main`. `follow_remote` takes `repo` to be that tree when its `HEAD` is
-     `refs/heads/main` and its top level is the tree holding `integrate.py`
-     itself (`Path(__file__).resolve().parents[2]`) or, when that file is a
-     worktree's copy, the main checkout of its repository (the parent of
-     its `--git-common-dir`). `post-merge` made the same test with its own
+     `main`. `follow_remote` takes `repo` to be that tree when its top level
+     is the tree holding `integrate.py` itself
+     (`Path(__file__).resolve().parents[2]`) and its `HEAD` is
+     `refs/heads/main`. `post-merge` made the same test with its own
      location. It needs no setting, so `agent-harness.installRoot` goes
      (item 1).
      - TDF and MSprimary run `integrate.py` from agent-harness, so their top
        level differs.
-     - A `land_records.py` run from a session worktree loads that
-       worktree's `integrate.py` and follows the main checkout, so it
-       installs into the main checkout. `record_followed` then records the
-       move, and without that install the move's install would be lost.
-     - A lane worktree's own top level is not on `main`, so following it
-       installs nothing.
+     - A lane worktree holding its own `integrate.py` is not on `main`.
    - The condition covers every way local main moves forward:
      `follow_remote`'s own fast-forward, a local PR merge through
      `fast_forward_main`, and a hand-run `git pull`. A move after which
