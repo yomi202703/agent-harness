@@ -19,8 +19,8 @@ the push.
 
 Nothing here refuses a move of local main, nor a push that deletes, rewinds or
 adds a root to remote main, nor a commit by its content, its author or its
-paths. `begin-publication` and `confirm-publication` are the owner's Phase 0
-declaration and read-back. Nothing can constrain a caller who deliberately
+paths. `confirm-publication` is the read-back of the owner's Phase 0
+publication. Nothing can constrain a caller who deliberately
 pushes by another route, nor changes made directly on the server.
 """
 from __future__ import annotations
@@ -364,39 +364,29 @@ def scan_text(root, text):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path.cwd())
-    parser.add_argument('action', choices=['scan-publication', 'begin-publication', 'confirm-publication'])
+    parser.add_argument('action', choices=['scan-publication', 'confirm-publication'])
     parser.add_argument('arguments', nargs='*')
     args = parser.parse_args(argv)
     try:
         root = Path(value(args.root, 'rev-parse', '--show-toplevel'))
-        if args.action == 'begin-publication':
-            # The owner declares Phase 0 in the checkout that performs it;
-            # no ongoing exception survives confirmation.
-            if settings(root, required=True)['service'] == 'local':
-                raise PolicyError('local hosting has no initial publication')
-            if confirmed(root):
-                raise PolicyError('Phase 0 is already confirmed')
-            git(root, 'config', '--local', 'agent-harness.publicationPending', 'true')
-        else:
-            config = settings(root, required=True)
-            if config['service'] == 'local':
-                raise PolicyError('local hosting has no publication remote')
-            publication_scan(root, args.arguments)
-            if args.action == 'confirm-publication':
-                if not args.arguments:
-                    raise PolicyError('name every ref initially published')
-                # Read back the owner's publication: no push or history edit.
-                for ref in args.arguments:
-                    tip = value(root, 'rev-parse', ref)
-                    advertised = value(root, 'ls-remote', '--exit-code', config['remote'], ref).split()
-                    if not advertised or advertised[0] != tip:
-                        raise PolicyError(f'published ref differs from scanned ref: {ref}')
-                main = 'refs/heads/' + config['main_branch']
-                if main not in args.arguments:
-                    raise PolicyError('published refs must include configured main')
-                git(root, 'config', '--local', 'agent-harness.publicationBase', value(root, 'rev-parse', main))
-                git(root, 'config', '--local', '--unset-all', 'agent-harness.publicationPending', check=False)
-                print('Phase 0 confirmed. Historical f8481bbe ancestry criterion no longer applies after rewrite.')
+        config = settings(root, required=True)
+        if config['service'] == 'local':
+            raise PolicyError('local hosting has no publication remote')
+        publication_scan(root, args.arguments)
+        if args.action == 'confirm-publication':
+            if not args.arguments:
+                raise PolicyError('name every ref initially published')
+            # Read back the owner's publication: no push or history edit.
+            for ref in args.arguments:
+                tip = value(root, 'rev-parse', ref)
+                advertised = value(root, 'ls-remote', '--exit-code', config['remote'], ref).split()
+                if not advertised or advertised[0] != tip:
+                    raise PolicyError(f'published ref differs from scanned ref: {ref}')
+            main = 'refs/heads/' + config['main_branch']
+            if main not in args.arguments:
+                raise PolicyError('published refs must include configured main')
+            git(root, 'config', '--local', 'agent-harness.publicationBase', value(root, 'rev-parse', main))
+            print('Phase 0 confirmed. Historical f8481bbe ancestry criterion no longer applies after rewrite.')
         return 0
     except (ValueError, OSError, subprocess.SubprocessError, IndexError, KeyError) as e:
         print(f'repo-policy: {e}', file=sys.stderr)
