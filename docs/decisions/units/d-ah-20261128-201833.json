@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261128-201833",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/git-hooks.md as the implementation authority; SHA-256 df4652a98feb3da9eb4d4a4ef23a6c2fb1ecdfd206c7330415486d38db08772b.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-11-28; actor=owner; model=UNKNOWN; basis=/adopt git-hooks; note=Check what leaves the machine in the push scripts, and ship no git hooks; kind=spec"
+}
