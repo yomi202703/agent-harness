@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261128-171820",
+  "premise": "An investigation Spec lists the decision records it relies on in Preconditions and names the decisions it replaces, as the investigate start brief asks and the bare check enforces",
+  "source": "_dev/explore/git-hooks/start-brief-1dda048f19e34d21889404595ffd78fd.txt (the Preconditions paragraph: \"A decision record the lane relies on belongs in Preconditions once it is available for the lane to use\")",
+  "broke": "After the git-hooks Spec had gained a decision-unit Scope item and decision citations in answer to bare-check findings, the owner said 「decisionに関する言及は全部削除してください。bareの仕様が間違えているので」 (2026-11-28)",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-28; actor=investigate agent (git-hooks); model=claude-opus-5-5; kind=owner-report; observed=2026-11-28; git=7c6a078fc; run=investigate git-hooks owner review 2026-11-28"
+}
