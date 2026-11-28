@@ -50,7 +50,10 @@ What this refuses, and why each refusal is the point rather than caution:
   hide when the worktree stopped being live.
 - A worktree holding commits the target does not have. Removing it destroys
   them, and `git worktree remove` would not warn: the branch is still there, so
-  nothing is reported lost until somebody looks for it.
+  nothing is reported lost until somebody looks for it. For a lane that has
+  landed by its PR's merged state (integrate.lane_landed), main never holds the
+  lane's own commits, so only the commits past the PR journal's `judged` head
+  count (docs/specs/git-hooks.md item 2).
 - A worktree holding uncommitted changes to tracked files. Same loss, less
   recoverable. Receipts are the one exception, exactly as `integrate.py` treats
   them: they are written untracked under `_dev/farm/receipts/<lane>/` by design
@@ -69,7 +72,8 @@ a keep no retry will remove (d-ah-20261015-144840).
 
 What it does not check is whether the lane's work was integrated *through the
 farm* rather than landing some other way. The registry cannot see that, and the
-commits being present in the target is the observation that matters here.
+commits being present in the target, or the lane's PR having merged, is the
+observation that matters here.
 """
 from __future__ import annotations
 
