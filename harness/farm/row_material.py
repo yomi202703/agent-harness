@@ -725,13 +725,19 @@ class Removal:
                 active = [entry for entry in active if not entry.get("closed_at") or not any(
                     pr["state"] == "merged" for pr in host.prs(f"lane/{entry['lane']}"))]
             else:
-                unread = []
-                pending = set(integrate.pending_landed_lanes(
-                    self.main, config, config["main_branch"],
-                    (entry["lane"] for entry in active if entry.get("closed_at")), unread))
-                for problem in unread:
-                    print(f"row-material: {self.row}: {problem}", file=sys.stderr)
-                active = [entry for entry in active if entry["lane"] not in pending]
+                # A lane whose PR cannot be read is not yielded, and its
+                # removal stays pending (docs/specs/git-hooks.md item 2): it
+                # is kept for a retry, not removed as an unlanded lane.
+                held = set()
+                for lane in [entry["lane"] for entry in active if entry.get("closed_at")]:
+                    unread = []
+                    if list(integrate.pending_landed_lanes(
+                            self.main, config, config["main_branch"], [lane], unread)):
+                        held.add(lane)
+                    for problem in unread:
+                        self.keep(f"lane {lane}", problem)
+                        held.add(lane)
+                active = [entry for entry in active if entry["lane"] not in held]
         ending = {}
         for directory in self.investigations():
             with self.lock_investigation(directory) as identity:
