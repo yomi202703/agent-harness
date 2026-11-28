@@ -1006,3 +1006,13 @@ differs from a literal reading.
   installs into the main checkout, and following a lane worktree, whose own
   top level is not on `main`, installs nothing. This note, not those Scope
   sentences, describes `installed_tree`.
+  The owner approved this widening on 2026-11-29, choosing 「Scope の変更を認める」
+  (accept the Scope change) when the main session put the difference to them:
+  `installed_tree` keeps accepting the main checkout, and the narrower Scope
+  item 7 sentences give way to it.
+- Round 7: `test_setup_refuses_a_plain_push_on_every_remote` now gives the
+  repository a commit and creates each bare remote, so its plain push fails
+  only through the `pushurl`; it also pushes with `-c remote.<name>.pushurl=`
+  and checks that the remote and its tracking ref hold the commit. Its
+  `tests/EVIDENCE.jsonl` line records a RED with `refuse_plain_push` made a
+  no-op.
