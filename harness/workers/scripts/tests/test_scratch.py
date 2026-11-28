@@ -142,3 +142,44 @@ def test_cleanup_of_a_farm_round_retries_its_repositorys_closed_lane_runs(farm):
     records_kept(farm["closed"])
     assert (farm["open"]["scratch"] / "build.log").is_file()
     assert "scratch_removed_at" not in json.loads(farm["open"]["ledger"].read_text())
+
+
+def gone_workspace(monkeypatch, code="workspace_not_found"):
+    """herdr answers every tab list for the run's workspace as a nonzero exit with this code."""
+    calls = []
+
+    def herdr(argv, timeout_s):
+        calls.append(argv)
+        return {"exit": 1, "json": {"error": {"code": code, "message": "workspace ws not found"}}}
+
+    monkeypatch.setattr(_common, "run_herdr", herdr)
+    return calls
+
+
+def test_a_closed_lanes_run_in_a_workspace_herdr_no_longer_has_has_no_open_tab(farm, monkeypatch):
+    """Item 1 of docs/specs/lane-leftovers.md: workspace_not_found holds no open worker tab."""
+    closed = farm["closed"]
+    gone_workspace(monkeypatch)
+    checked = scratch.close_lane_runs(farm["repo"], "closed-1", check_only=True)
+    assert checked["kept"] == [] and closed["scratch"].is_dir()
+    result = scratch.close_lane_runs(farm["repo"], "closed-1")
+    assert result["kept"] == [] and [c["run"] for c in result["cleaned"]] == [str(closed["dir"])]
+    assert not closed["scratch"].exists()
+    records_kept(closed)
+    assert json.loads(closed["ledger"].read_text()).get("scratch_removed_at")
+
+
+def test_a_swept_run_in_a_workspace_herdr_no_longer_has_is_cleaned_and_its_records_kept(farm, monkeypatch):
+    gone_workspace(monkeypatch)
+    result = scratch.sweep(farm["root"])
+    assert [s["run"] for s in result["swept"]] == [str(farm["closed"]["dir"])] and result["kept"] == []
+    assert not farm["closed"]["scratch"].exists()
+    records_kept(farm["closed"])
+    assert (farm["open"]["scratch"] / "build.log").is_file()
+
+
+def test_any_other_failing_tab_list_still_keeps_the_run_and_names_the_code(farm, monkeypatch):
+    gone_workspace(monkeypatch, "server_busy")
+    result = scratch.close_lane_runs(farm["repo"], "closed-1")
+    assert [k["reason"] for k in result["kept"]] == ["unreadable: herdr tab list failed: code=server_busy"]
+    assert farm["closed"]["scratch"].is_dir()

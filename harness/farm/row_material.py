@@ -36,13 +36,29 @@ Material no record ties to a row is never touched, and rows that ended before
 this existed are never traced back: only an ending this process sees is
 handled.
 
+`closed-lanes` removes, in one run, what lanes closed earlier left and no
+removal above takes (docs/specs/lane-leftovers.md item 2): the round
+directories, controller files, answer files, herdr-ops run directories and
+lane-run index, PR journal, and Claude Code project directory and temporary
+tree of every closed lane whose row is `done` or `dropped` or that has no row.
+It removes paths only, and keeps whole a lane that still has a worktree, a
+branch or an open PR. `--dry-run --plan FILE` lists what it would remove and
+keep, writes FILE and exits 1 when it lists anything kept; without `--dry-run`
+it removes only the paths FILE names and writes what it kept to
+`_dev/farm/controller/leftover/.closed-lanes.json`. It asks herdr nothing and
+runs for the `github` and `local` services only.
+
 Usage: row_material.py remove --repo REPO --row ROW [--row ROW ...]
        row_material.py retry --repo REPO
+       row_material.py closed-lanes --repo REPO --dry-run --plan FILE
+       row_material.py closed-lanes --repo REPO --plan FILE
 """
 from __future__ import annotations
 
 import argparse
+import bisect
 from contextlib import ExitStack, contextmanager
+import datetime as dt
 import importlib.util
 import json
 import os
@@ -50,6 +66,7 @@ import re
 import shlex
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -875,6 +892,629 @@ def retry(repo: Path) -> list[Removal]:
     return done + remove_rows(main, rows, shared_lanes=completed)
 
 
+# --------------------------------------------------------------- closed lanes
+
+CLOSED_LANES_RECORD = LEFTOVER / ".closed-lanes.json"
+CLOSED_AT_FORM = "%Y-%m-%dT%H:%M:%SZ"
+CLOSED_LANES_SERVICES = ("github", "local")
+
+
+class ClosedLanesError(Exception):
+    """A run that stops on an error: exit 1, no FILE and no record written."""
+
+
+def norm_path(path) -> str:
+    """`~` expanded, absolute, the parent resolved and the name kept."""
+    absolute = os.path.abspath(os.path.expanduser(str(path)))
+    return os.path.join(os.path.realpath(os.path.dirname(absolute)), os.path.basename(absolute))
+
+
+def _load_file(name: str, path: Path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def ps_pairs() -> dict[int, tuple[int, str]]:
+    """One `ps -axo pid=,ppid=` listing as `ancestors` reads a table; a failed listing stops the run."""
+    done = subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True, text=True)
+    if done.returncode:
+        raise ClosedLanesError(f"ps -axo listing failed: {(done.stderr or done.stdout).strip()}")
+    table = {}
+    for line in done.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+            table[int(parts[0])] = (int(parts[1]), "")
+    return table
+
+
+def lsof_listing() -> tuple[list[tuple[int, str]] | None, str]:
+    """(pid, path) of every open file and cwd from one `lsof -n -Fpn +w` run, or (None, why).
+
+    Any exit other than 0 or any standard-error output leaves the listing
+    unusable: every path is then kept."""
+    try:
+        done = subprocess.run(["lsof", "-n", "-Fpn", "+w"], capture_output=True, text=True, errors="replace")
+    except OSError as exc:
+        return None, f"cannot list open files: {exc}"
+    if done.returncode or done.stderr:
+        return None, f"cannot list open files: lsof exit {done.returncode}: {done.stderr.strip()}"
+    out, pid = [], 0
+    for line in done.stdout.splitlines():
+        if line.startswith("p") and line[1:].isdigit():
+            pid = int(line[1:])
+        elif line.startswith("n/"):
+            out.append((pid, line[1:]))
+    return out, ""
+
+
+class HeldPaths:
+    """Which paths a process other than this run and its ancestors holds, from one listing."""
+
+    def __init__(self, listing, own, why: str = ""):
+        self.why = why
+        self.usable = listing is not None
+        self.pids: dict[str, int] = {}
+        for pid, name in listing or []:
+            if pid not in own:
+                self.pids.setdefault(name, pid)
+        self.names = sorted(self.pids)
+
+    def holder(self, path) -> str | None:
+        """A reason the path is held, or None."""
+        if not self.usable:
+            return self.why
+        real = os.path.realpath(path)
+        if real in self.pids:
+            return f"open by a running process (pid {self.pids[real]})"
+        prefix = real.rstrip("/") + "/"
+        at = bisect.bisect_left(self.names, prefix)
+        if at < len(self.names) and self.names[at].startswith(prefix):
+            return f"open by a running process (pid {self.pids[self.names[at]]})"
+        return None
+
+
+class Lane:
+    def __init__(self, name: str):
+        self.name = name
+        self.rows: list = []
+        self.worktrees: list[str] = []
+        self.closed_ats: list = []
+        self.closed = False
+        self.selected = False
+        self.unselected_why = ""
+        self.whole: list[str] = []
+        self.closed_ts: float | None = None
+        self.entries: list = []
+        self.rundirs: list[tuple[str, object]] = []  # (path, "gone" | Entry | round Entry | reason)
+
+
+class Entry:
+    def __init__(self, path: str, kind: str):
+        self.path = path
+        self.kind = kind
+        self.lanes: list[str] = []
+        self.keep: str | None = None
+        self.worktree: str | None = None  # a project directory's worktree, resolved
+
+
+class ClosedLanes:
+    def __init__(self, repo, plan, dry_run: bool):
+        self.repo = repo
+        self.plan = Path(os.path.abspath(os.path.expanduser(str(plan))))
+        self.dry_run = dry_run
+        self.lanes: dict[str, Lane] = {}
+        self.entries: dict[str, Entry] = {}
+        self.file_remove: set[str] | None = None
+
+    def prepare(self):
+        """Resolve the repository as `Removal` does: its main checkout and Git common directory."""
+        self.main = records.main_checkout(Path(self.repo)).resolve()
+        self.common = records.common_dir(self.main)
+        if self.common is None:
+            raise ClosedLanesError(f"{self.main} is not a git repository")
+        self.command = shlex.join([sys.executable, str(HERE / "row_material.py"), "closed-lanes",
+                                   "--repo", str(self.main), "--dry-run", "--plan", str(self.plan)])
+        self.close_lane = _load("close_lane")
+
+    # --- the run
+
+    def run(self) -> int:
+        try:
+            return self.go()
+        except ClosedLanesError as exc:
+            print(f"row-material: closed-lanes: stopped: {exc}", file=sys.stderr)
+            return 1
+
+    def go(self) -> int:
+        if self.dry_run:
+            try:
+                if self.plan.is_file() or self.plan.is_symlink():
+                    self.plan.unlink()
+            except OSError as exc:
+                raise ClosedLanesError(f"cannot remove the earlier plan {self.plan}: {exc}") from exc
+        else:
+            self.file_remove = self.read_plan()
+        self.prepare()
+        self.select()
+        handled = self.handled()
+        if self.dry_run:
+            return self.list_plan(handled)
+        return self.remove(handled)
+
+    def read_plan(self) -> set[str]:
+        try:
+            plan = json.loads(self.plan.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            raise ClosedLanesError(f"plan {self.plan} cannot be read: {exc}") from exc
+        form = ClosedLanesError(f"plan {self.plan} does not hold the form --dry-run writes")
+        if not isinstance(plan, dict) or not isinstance(plan.get("lanes"), dict) \
+                or not isinstance(plan.get("kept_whole"), dict):
+            raise form
+        paths = set()
+        for lane in plan["lanes"].values():
+            if (not isinstance(lane, dict) or not isinstance(lane.get("remove"), list)
+                    or not isinstance(lane.get("keep"), list)
+                    or not all(isinstance(p, str) for p in lane["remove"])
+                    or not all(isinstance(k, dict) and isinstance(k.get("path"), str)
+                               and isinstance(k.get("reason"), str) for k in lane["keep"])):
+                raise form
+            paths.update(lane["remove"])
+        if not all(isinstance(v, str) for v in plan["kept_whole"].values()):
+            raise form
+        return paths
+
+    # --- what is selected
+
+    def select(self):
+        try:
+            settings = _settings(self.main)
+        except Exception as exc:
+            raise ClosedLanesError(f".agent-harness.json cannot be read: {exc}") from exc
+        self.config = settings
+        if settings["service"] not in CLOSED_LANES_SERVICES:
+            raise ClosedLanesError(f"service {settings['service']!r} is not supported: "
+                                   f"only {' and '.join(CLOSED_LANES_SERVICES)}")
+        self.own = ancestors(os.getpid(), ps_pairs()) | {os.getpid()}
+        self.read_lanes()
+        self.read_whole_reasons()
+        listing, why = lsof_listing()
+        self.holders = HeldPaths(listing, self.own, why)
+        self.collect()
+        self.judge()
+
+    def read_lanes(self):
+        try:
+            entries = records.lanes(self.main)
+        except (records.RecordError, OSError) as exc:
+            raise ClosedLanesError(f"lane records cannot be read: {exc}") from exc
+        for entry in entries:
+            worktree = entry.get("worktree")
+            if not isinstance(worktree, str) or not worktree.strip():
+                raise ClosedLanesError(f"lane {entry.get('lane')!r} has no worktree in its record")
+        try:
+            states = records.row_states(self.main)
+        except (records.RecordError, OSError) as exc:
+            raise ClosedLanesError(f"row records cannot be read: {exc}") from exc
+        for entry in entries:
+            if not isinstance(entry.get("lane"), str):
+                continue
+            lane = self.lanes.setdefault(entry["lane"], Lane(entry["lane"]))
+            for field, value in ((lane.rows, entry.get("row_id") or None), (lane.worktrees, entry["worktree"]),
+                                 (lane.closed_ats, entry.get("closed_at") or None)):
+                if value not in field:
+                    field.append(value)
+        for lane in self.lanes.values():
+            lane.closed = any(lane.closed_ats)
+            ended = [row is None or ((states.get(row) or [(0, {})])[-1][1].get("status") in TERMINAL)
+                     for row in lane.rows]
+            lane.selected = lane.closed and all(ended)
+            if not lane.closed:
+                lane.unselected_why = "open"
+            elif not lane.selected:
+                lane.unselected_why = "its row is not done or dropped"
+            if lane.selected and any(len(v) > 1 for v in (lane.rows, lane.worktrees, lane.closed_ats)):
+                lane.whole.append(f"its records differ: row_id {lane.rows}, worktree {lane.worktrees}, "
+                                  f"closed_at {lane.closed_ats}")
+            elif lane.selected:
+                try:
+                    lane.closed_ts = dt.datetime.strptime(lane.closed_ats[0], CLOSED_AT_FORM).replace(
+                        tzinfo=dt.timezone.utc).timestamp()
+                except (ValueError, TypeError) as exc:
+                    raise ClosedLanesError(f"lane {lane.name}: closed_at {lane.closed_ats[0]!r} "
+                                           f"is not in the form {CLOSED_AT_FORM}") from exc
+
+    def read_whole_reasons(self):
+        selected = [lane for lane in self.lanes.values() if lane.selected]
+        everyone: list[str] = []
+        local = _git(self.main, "for-each-ref", "--format=%(refname)", "refs/heads/lane/")
+        branches = set(local.stdout.split())
+        if local.returncode:
+            everyone.append(f"local branches cannot be read: {local.stderr.strip()[:300]}")
+        remote_branches: set[str] = set()
+        remote = self.config.get("remote")
+        if self.config["service"] == "github":
+            listed = _git(self.main, "ls-remote", remote, "refs/heads/lane/*")
+            if listed.returncode:
+                everyone.append(f"remote {remote} cannot be read: {listed.stderr.strip()[:300]}")
+            remote_branches = {line.split()[1] for line in listed.stdout.splitlines() if len(line.split()) > 1}
+        self.items: dict[str, list] = {}
+        try:
+            for item in records.input_items(self.main):
+                self.items.setdefault(item.get("lane"), []).append(item)
+        except (records.RecordError, OSError) as exc:
+            everyone.append(f"human-input items cannot be read: {exc}")
+        host = None
+        if self.config["service"] == "local":
+            try:
+                host = _load("integrate").hosting(self.main, self.config)
+            except Exception as exc:
+                everyone.append(f"local PRs cannot be read: {exc}")
+        for lane in selected:
+            lane.whole.extend(everyone)
+            for worktree in lane.worktrees:
+                try:
+                    os.lstat(os.path.expanduser(worktree))
+                    lane.whole.append(f"worktree {worktree} is on disk")
+                except FileNotFoundError:
+                    pass
+                except OSError as exc:
+                    lane.whole.append(f"worktree {worktree} cannot be read: {exc}")
+            branch = f"refs/heads/lane/{lane.name}"
+            if branch in branches:
+                lane.whole.append(f"local branch lane/{lane.name}")
+            if branch in remote_branches:
+                lane.whole.append(f"remote branch {remote}/lane/{lane.name}")
+            if host is not None:
+                try:
+                    lane.whole.extend(f"open PR #{pr['number']}" for pr in host.open_prs(f"lane/{lane.name}"))
+                except Exception as exc:
+                    lane.whole.append(f"open PRs cannot be read: {exc}")
+
+    # --- the paths
+
+    def add(self, path, kind: str, lane: Lane, worktree=None):
+        path = norm_path(path)
+        if not os.path.lexists(path):
+            return None
+        entry = self.entries.get(path)
+        if entry is None:
+            entry = self.entries[path] = Entry(path, kind)
+            entry.worktree = worktree
+        if lane.name not in entry.lanes:
+            entry.lanes.append(lane.name)
+            lane.entries.append(entry)
+        return entry
+
+    def collect(self):
+        rounds = self.main / ROUNDS
+        names = sorted(os.listdir(rounds)) if rounds.is_dir() else []
+        runtime = self.main / RUNTIME
+        close_lane = self.close_lane
+        projects = close_lane.claude_projects()
+        self.project_failures: dict[str, str] = {}
+        for lane in self.lanes.values():
+            for name in names:
+                if name == lane.name or re.fullmatch(re.escape(lane.name) + r"-c\d+", name):
+                    self.add(rounds / name, "round", lane)
+            for path in (runtime / f"{lane.name}.json", runtime / f"{lane.name}.lock",
+                         runtime / "reviews" / f"{lane.name}.json", runtime / "reviews" / f"{lane.name}.lock"):
+                self.add(path, "controller", lane)
+            for worktree in lane.worktrees:
+                real = Path(os.path.realpath(os.path.expanduser(worktree)))
+                try:
+                    candidates = close_lane.claude_project_dirs(projects, real)
+                except OSError as exc:
+                    entry = self.add(projects, "projects", lane)
+                    if entry is not None:
+                        entry.keep = f"Claude project directories cannot be listed: {exc}"
+                    candidates = []
+                for project in candidates:
+                    self.add(project, "project", lane, worktree=str(real))
+                self.add(close_lane.claude_temp_dir(real), "temp", lane)
+        selected = [lane for lane in self.lanes.values() if lane.selected]
+        for lane in selected:
+            for item in self.items.get(lane.name, []):
+                for suffix in (".txt", ".owner"):
+                    self.add(runtime / "answers" / f"{item.get('id')}{suffix}", "answer", lane)
+        self.collect_runs(selected)
+        for lane in selected:
+            self.add(self.common / LANE_INDEX / f"{lane.name}.txt", "index", lane)
+            self.add(self.common / "agent-harness-pr" / f"{lane.name}.json", "journal", lane)
+
+    def collect_runs(self, selected):
+        sys.path.insert(0, str(HERDR_OPS))
+        try:
+            common = _load_file("row_material__common", HERDR_OPS / "_common.py")
+        finally:
+            sys.path.remove(str(HERDR_OPS))
+        self.runs_root = norm_path(common.runs_root())
+        for lane in selected:
+            index = self.common / LANE_INDEX / f"{lane.name}.txt"
+            if not index.is_file():
+                continue
+            for line in dict.fromkeys(index.read_text(encoding="utf-8").splitlines()):
+                if not line.strip():
+                    continue
+                run = norm_path(os.path.dirname(os.path.expanduser(line)))
+                if not os.path.lexists(run):
+                    lane.rundirs.append((run, "gone"))
+                    continue
+                inside = None
+                walk = run
+                while True:
+                    found = self.entries.get(walk)
+                    if found is not None and found.kind == "round":
+                        inside = found
+                        break
+                    if walk == os.path.dirname(walk):
+                        break
+                    walk = os.path.dirname(walk)
+                if inside is not None:
+                    lane.rundirs.append((run, inside))
+                elif run.startswith(self.runs_root.rstrip("/") + "/"):
+                    lane.rundirs.append((run, self.add(run, "rundir", lane)))
+                else:
+                    entry = self.add(run, "elsewhere", lane)
+                    entry.keep = "a run directory outside every round directory and the herdr-ops runs root"
+                    lane.rundirs.append((run, entry))
+
+    # --- what is kept
+
+    def judge(self):
+        for entry in self.entries.values():
+            if entry.keep:
+                continue
+            entry.keep = self.base_keep(entry)
+        for entry in self.entries.values():
+            if entry.kind == "temp" and not entry.keep:
+                for name in entry.lanes:
+                    kept = [p for p in self.lanes[name].entries if p.kind == "project" and p.keep]
+                    if kept:
+                        entry.keep = f"a project directory of lane {name} is kept: {kept[0].path}"
+                        break
+        for lane in self.lanes.values():
+            if not lane.selected:
+                continue
+            for entry in lane.entries:
+                if entry.kind == "index" and not entry.keep:
+                    entry.keep = self.index_keep(lane)
+        for lane in self.lanes.values():
+            if not lane.selected:
+                continue
+            for entry in lane.entries:
+                if entry.kind == "journal" and not entry.keep:
+                    other = [p for p in lane.entries if p.kind != "journal" and p.keep]
+                    if other:
+                        entry.keep = f"another path of the lane is kept: {other[0].path}"
+
+    def base_keep(self, entry: Entry) -> str | None:
+        for name in entry.lanes:
+            lane = self.lanes[name]
+            if not lane.selected:
+                return f"named by lane {name}, which is not handled ({lane.unselected_why})"
+            if lane.whole:
+                return f"lane {name} is kept whole"
+        held = self.holders.holder(entry.path)
+        if held:
+            return held
+        if entry.kind in ("project", "temp") and os.path.islink(entry.path):
+            return "a symbolic link"
+        if entry.kind == "project":
+            problem = self.project_problem(entry)
+            if problem:
+                return problem
+        if self.file_remove is not None and entry.path not in self.file_remove:
+            return "not named for removal by the plan"
+        return None
+
+    def project_problem(self, entry: Entry) -> str | None:
+        project = Path(entry.path)
+        projects = self.close_lane.claude_projects()
+        if projects.is_symlink() or not project.is_dir():
+            return "not an unlinked project directory"
+        try:
+            problem = self.close_lane.claude_project_problem(project, Path(entry.worktree), projects.parent)
+            if problem:
+                return problem
+            newest = 0.0
+            def fail(exc):
+                raise exc
+            for top, _, files in os.walk(project, onerror=fail):
+                for name in files:
+                    info = os.lstat(os.path.join(top, name))
+                    if stat.S_ISREG(info.st_mode):
+                        newest = max(newest, info.st_mtime)
+        except (OSError, ValueError, OverflowError) as exc:
+            return str(exc)
+        for name in entry.lanes:
+            closed = self.lanes[name].closed_ts
+            if closed is not None and newest > closed:
+                return f"a file in it was modified after lane {name} closed"
+        return None
+
+    def index_keep(self, lane: Lane) -> str | None:
+        for run, what in lane.rundirs:
+            if what == "gone":
+                continue
+            if what.keep:
+                return f"run directory {run} is kept: {what.keep}"
+        return None
+
+    # --- the listing
+
+    def owner(self, entry: Entry) -> str | None:
+        handled = [name for name in sorted(entry.lanes) if name in self.handled_names]
+        return handled[0] if handled else None
+
+    def handled(self) -> list[Lane]:
+        selected = [lane for lane in self.lanes.values() if lane.selected]
+        self.whole_lanes = sorted((lane for lane in selected if lane.whole), key=lambda l: l.name)
+        found = [lane for lane in selected if not lane.whole and lane.entries]
+        found.sort(key=lambda l: l.name)
+        self.handled_names = {lane.name for lane in found}
+        return found
+
+    def reported(self, handled) -> list[tuple[str, Entry]]:
+        out, seen = [], set()
+        for lane in handled:
+            for entry in lane.entries:
+                if entry.path not in seen and self.owner(entry) == lane.name:
+                    seen.add(entry.path)
+                    out.append((lane.name, entry))
+        return out
+
+    def other_records(self, handled) -> list[str]:
+        """Each other leftover record that names a handled lane, or cannot be read."""
+        found = []
+        directory = self.main / LEFTOVER
+        if not directory.is_dir():
+            return found
+        paths = {lane.name: {norm_path(w) for w in lane.worktrees} | {e.path for e in lane.entries}
+                 for lane in handled}
+        for record in sorted(directory.glob("*.json")):
+            if record.name == CLOSED_LANES_RECORD.name:
+                continue
+            try:
+                data = json.loads(record.read_text(encoding="utf-8"))
+                kept = data.get("kept") or []
+                row = data.get("row")
+                items = [item for item in kept if isinstance(item, dict)]
+            except (OSError, ValueError, AttributeError) as exc:
+                found.append(f"{record}: cannot be read, so it may name a lane handled here: {exc}")
+                continue
+            named = []
+            for lane in handled:
+                if row is not None and row in lane.rows:
+                    named.append(lane.name)
+                elif any(item.get("completed_lane") == lane.name for item in items):
+                    named.append(lane.name)
+                elif any(self.item_names(item.get("path"), lane, paths[lane.name]) for item in items):
+                    named.append(lane.name)
+            if named:
+                found.append(f"{record}: names lane {', '.join(named)}")
+        return found
+
+    @staticmethod
+    def item_names(path, lane: Lane, lane_paths) -> bool:
+        if not isinstance(path, str):
+            return False
+        if path.endswith(f"lane/{lane.name}"):
+            return True
+        where = norm_path(path) if path.startswith(("/", "~")) else None
+        return where is not None and any(where == p or where.startswith(p.rstrip("/") + "/")
+                                         for p in lane_paths)
+
+    def sizes(self, paths) -> tuple[int, int]:
+        """The bytes the paths take as du counts them, and the files not measured."""
+        total, unmeasured, seen = 0, 0, set()
+
+        def count(path):
+            nonlocal total, unmeasured
+            try:
+                info = os.lstat(path)
+            except OSError:
+                unmeasured += 1
+                return None
+            if (info.st_dev, info.st_ino) not in seen:
+                seen.add((info.st_dev, info.st_ino))
+                total += info.st_blocks * 512
+            return info
+
+        for path in paths:
+            info = count(path)
+            if info is not None and stat.S_ISDIR(info.st_mode):
+                for top, directories, files in os.walk(path, onerror=lambda exc: None):
+                    for name in directories + files:
+                        count(os.path.join(top, name))
+        return total, unmeasured
+
+    def list_plan(self, handled) -> int:
+        reported = self.reported(handled)
+        removing = [e for _, e in reported if not e.keep]
+        keeping = [(n, e) for n, e in reported if e.keep]
+        others = self.other_records(handled)
+        plan = {"lanes": {}, "kept_whole": {lane.name: "; ".join(lane.whole) for lane in self.whole_lanes}}
+        for lane in handled:
+            mine = [(n, e) for n, e in reported if n == lane.name]
+            plan["lanes"][lane.name] = {"remove": [e.path for _, e in mine if not e.keep],
+                                        "keep": [{"path": e.path, "reason": e.keep} for _, e in mine if e.keep]}
+            print(f"lane {lane.name}:")
+            for _, e in mine:
+                print(f"  {'keep  ' if e.keep else 'remove'} {e.path}" + (f" ({e.keep})" if e.keep else ""))
+        for lane in self.whole_lanes:
+            print(f"lane {lane.name} kept whole: {'; '.join(lane.whole)}")
+        for line in others:
+            print(f"another leftover record: {line}")
+        size, unmeasured = self.sizes([e.path for e in removing])
+        print(f"totals: {len(handled)} lanes to handle, {len(self.whole_lanes)} lanes kept whole, "
+              f"{len(removing)} paths to remove taking {size} bytes of space as du counts it "
+              f"(space taken, not space freed; {unmeasured} files not measured), {len(keeping)} paths kept")
+        try:
+            atomic_write_json(self.plan, plan)
+        except OSError as exc:
+            raise ClosedLanesError(f"plan {self.plan} cannot be written: {exc}") from exc
+        return 1 if (keeping or self.whole_lanes or others) else 0
+
+    # --- the removal
+
+    def remove(self, handled) -> int:
+        reported = self.reported(handled)
+        owners = {e.path: n for n, e in reported}
+        for path in sorted(self.file_remove - {e.path for e in self.entries.values()}):
+            print(f"row-material: closed-lanes: {path} is named by the plan but no longer produced")
+        order = {"temp": 1, "index": 2, "journal": 3}
+        for lane_name, entry in sorted(reported, key=lambda pair: order.get(pair[1].kind, 0)):
+            if entry.keep:
+                continue
+            if entry.kind == "temp":
+                gone = [p for n in entry.lanes for p in self.lanes[n].entries if p.kind == "project" and p.keep]
+                if gone:
+                    entry.keep = f"a project directory of lane {lane_name} is kept: {gone[0].path}"
+                    continue
+            if entry.kind == "index":
+                left = [run for lane in (self.lanes[n] for n in entry.lanes) for run, _ in lane.rundirs
+                        if os.path.lexists(run)]
+                if left:
+                    entry.keep = f"run directory {left[0]} is still there"
+                    continue
+            if entry.kind == "journal":
+                other = [p for p in self.lanes[lane_name].entries if p.kind != "journal" and p.keep]
+                if other:
+                    entry.keep = f"another path of the lane is kept: {other[0].path}"
+                    continue
+            if not os.path.lexists(entry.path):
+                print(f"row-material: closed-lanes: {entry.path} is already gone")
+                continue
+            try:
+                if os.path.isdir(entry.path) and not os.path.islink(entry.path):
+                    shutil.rmtree(entry.path)
+                else:
+                    os.unlink(entry.path)
+            except OSError as exc:
+                entry.keep = str(exc)
+                continue
+            print(f"row-material: closed-lanes: removed {entry.path}")
+        kept = [dict(path=e.path, reason=e.keep, lane=n) for n, e in reported if e.keep]
+        kept += [dict(path=f"lane/{lane.name}", reason="kept whole: " + "; ".join(lane.whole), lane=lane.name)
+                 for lane in self.whole_lanes]
+        for item in kept:
+            print(f"row-material: closed-lanes: kept {item['path']} ({item['reason']})")
+        for line in self.other_records(handled):
+            print(f"row-material: closed-lanes: another leftover record, left as it is: {line}")
+        record = self.main / CLOSED_LANES_RECORD
+        try:
+            if kept:
+                atomic_write_json(record, dict(kept=kept, command=self.command))
+            else:
+                record.unlink(missing_ok=True)
+        except OSError as exc:
+            raise ClosedLanesError(f"{record} cannot be written, so what was kept is in this report only: {exc}") from exc
+        return 1 if kept else 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -883,8 +1523,15 @@ def main(argv=None) -> int:
     remove.add_argument("--row", action="append", required=True)
     again = sub.add_parser("retry", help="retry the material kept by earlier removals")
     again.add_argument("--repo", default=".")
+    closed = sub.add_parser("closed-lanes", help="remove what lanes closed earlier left")
+    closed.add_argument("--repo", default=".")
+    closed.add_argument("--dry-run", action="store_true",
+                        help="list what would be removed and kept, and write the plan FILE")
+    closed.add_argument("--plan", required=True, help="the plan FILE --dry-run writes and a real run reads")
     args = parser.parse_args(argv)
     repo = Path(args.repo).resolve()
+    if args.command == "closed-lanes":
+        return ClosedLanes(repo, args.plan, args.dry_run).run()
     if args.command == "remove":
         main_tree = records.main_checkout(repo)
         live = [r for r in args.row if row_status(main_tree, r) not in TERMINAL]
