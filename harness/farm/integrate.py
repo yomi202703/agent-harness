@@ -937,7 +937,7 @@ def lane_landed(repo, config, main, lane, journal):
     return placed and (head_matches(pr, pr_head) or is_landed(repo, main, pr_head))
 
 
-def pending_landed_lanes(repo, config, main, lanes, problems=None):
+def pending_landed_lanes(repo, config, main, lanes, problems):
     """Closed lanes whose merged PR still has a runtime journal.
 
     A PR that cannot be read holds up only its own lane: the lane is not
@@ -951,8 +951,7 @@ def pending_landed_lanes(repo, config, main, lanes, problems=None):
         try:
             merged = lane_landed(repo, config, main, lane, journal)
         except ValueError as exc:
-            if problems is not None:
-                problems.append(f'{lane}: its PR could not be read: {exc}')
+            problems.append(f'{lane}: its PR could not be read: {exc}')
             continue
         if merged:
             yield lane
@@ -1433,13 +1432,10 @@ def check_candidate(repo, lane, main, head):
         return already_landed(lane, head, main)
     # Main never holds the lane's own commits: the PR's merged state says the
     # lane landed, and only for the head the journal names as judged.
-    if journal.get('judged') == head:
-        try:
-            landed = lane_landed(repo, repo_policy().settings(repo, required=True), main, lane, journal)
-        except ValueError as exc:
-            return refuse(lane, [str(exc)])
-        if landed:
-            return already_landed(lane, head, main)
+    # A PR that cannot be read ends the call with the host's error.
+    if journal.get('judged') == head and lane_landed(
+            repo, repo_policy().settings(repo, required=True), main, lane, journal):
+        return already_landed(lane, head, main)
     # Trial-merge the prepared record commit when it belongs to this head.
     target = head
     trial = journal.get('trial') or {}
@@ -1519,7 +1515,7 @@ def _publish_ready(repo, lane, record):
         # The farm merges this exact candidate, the merge of `base` and the
         # one commit, so the common check judges it with main's source
         # changes; a failure refuses the clean merge.
-        candidate = build_candidate(repo, lane, base, pr_head, message=f'Merge lane {lane}')
+        candidate = build_candidate(repo, lane, base, pr_head)
         if isinstance(candidate, str):
             raise ValueError(candidate)
         check_merge_candidate(repo, candidate[1])
