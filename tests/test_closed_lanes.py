@@ -447,3 +447,16 @@ def test_a_lane_whose_records_differ_is_kept_whole_with_those_values(world):
     assert ROW in reason and "t-ah-20261101-000002" in reason
     world.closed_lanes()
     assert rounds.exists()
+
+
+def test_a_plan_path_whose_lane_left_the_selection_is_reported_and_left(world, capsys):
+    world.row(ROW, "done")
+    world.lane("back-1")
+    rounds = world.round_dir("back-1")
+    assert world.closed_lanes("--dry-run") == 0
+    world.row(ROW, "open")  # sorts after "done": the row's last state is open again
+    capsys.readouterr()
+    assert world.closed_lanes() == 0
+    out = capsys.readouterr().out
+    assert rounds.exists()
+    assert str(rounds) in out and "no longer produced" in out
