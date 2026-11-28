@@ -987,6 +987,12 @@ differs from a literal reading.
   quoted the flag it matches in a comment being removed; the edit script was
   written with the Write tool instead. No command ran with that flag.
 - `docs/failures/records/f-ah-20261127-171828.json` was untracked before the
-  work started and is not part of it.
+  work started. Round 2 committed it, as a record left in the lane worktree is
+  committed rather than removed.
 - A PR that cannot be read in `check_candidate` raises the host's error out of
   the call (item 2), rather than returning a refusal of the lane's checks.
+- Round 2: `installed_tree` also accepts the main checkout of the repository
+  holding `integrate.py` when that file is a worktree's copy (item 7). A
+  `land_records.py` run from a session worktree loads that worktree's
+  `integrate.py` and follows the main checkout, and `record_followed` then
+  records the move, so that call has to install or the move's install is lost.
