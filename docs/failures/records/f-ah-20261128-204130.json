@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261128-204130",
+  "premise": "The decision ledger's current answer d-ah-20261015-144840, which `new_decision.py show` returns with nothing superseding it, that a lane's close removes its Claude Code project directory \"and nothing else\"; the lane-leftovers Spec relied on it in saying that unit's choice stands.",
+  "source": "`python3 scripts/new_decision.py show d-ah-20261015-144840` in the main checkout, 2026-11-28: its superseded section empty and its current answer the unit itself; docs/specs/lane-leftovers.md of the same day.",
+  "broke": "docs/specs/work-placement.md item 2, adopted by d-ah-20261111-122356, has a lane's close also remove the worktree's Claude Code temporary tree with its project, which commit 94da4d5f3 of 2026-11-11 built as `harness/farm/close_lane.py` `remove_claude_temp`, called from `close_claude_project`; no relation records that this replaced the unit's \"and nothing else\".",
+  "decision": "d-ah-20261015-144840",
+  "provenance": "date=2026-11-28; actor=investigate agent lane-leftovers; model=claude-opus-5-5; kind=ledger; git=103e92898@agent-harness; observed=2026-11-28; run=lane-leftovers investigation 2026-11-28 bare check"
+}
