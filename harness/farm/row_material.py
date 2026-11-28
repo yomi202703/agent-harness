@@ -1092,12 +1092,8 @@ class ClosedLanes:
             raise ClosedLanesError(f"lane records cannot be read: {exc}") from exc
         for entry in entries:
             worktree = entry.get("worktree")
-            if not isinstance(worktree, str) or not worktree.strip():
+            if not isinstance(worktree, str) or not worktree:
                 raise ClosedLanesError(f"lane {entry.get('lane')!r} has no worktree in its record")
-        try:
-            states = records.row_states(self.main)
-        except (records.RecordError, OSError) as exc:
-            raise ClosedLanesError(f"row records cannot be read: {exc}") from exc
         for entry in entries:
             if not isinstance(entry.get("lane"), str):
                 continue
@@ -1106,10 +1102,16 @@ class ClosedLanes:
                                  (lane.closed_ats, entry.get("closed_at") or None)):
                 if value not in field:
                     field.append(value)
+        statuses: dict[str, str | None] = {}
         for lane in self.lanes.values():
             lane.closed = any(lane.closed_ats)
-            ended = [row is None or ((states.get(row) or [(0, {})])[-1][1].get("status") in TERMINAL)
-                     for row in lane.rows]
+            for row in lane.rows:
+                if row is not None and row not in statuses:
+                    try:
+                        statuses[row] = row_status(self.main, row)
+                    except (records.RecordError, OSError) as exc:
+                        raise ClosedLanesError(f"row records cannot be read: {exc}") from exc
+            ended = [row is None or statuses[row] in TERMINAL for row in lane.rows]
             lane.selected = lane.closed and all(ended)
             if not lane.closed:
                 lane.unselected_why = "open"
@@ -1194,7 +1196,6 @@ class ClosedLanes:
         runtime = self.main / RUNTIME
         close_lane = self.close_lane
         projects = close_lane.claude_projects()
-        self.project_failures: dict[str, str] = {}
         for lane in self.lanes.values():
             for name in names:
                 if name == lane.name or re.fullmatch(re.escape(lane.name) + r"-c\d+", name):
@@ -1372,8 +1373,7 @@ class ClosedLanes:
         directory = self.main / LEFTOVER
         if not directory.is_dir():
             return found
-        paths = {lane.name: {norm_path(w) for w in lane.worktrees} | {e.path for e in lane.entries}
-                 for lane in handled}
+        paths = {lane.name: {e.path for e in lane.entries} for lane in handled}
         for record in sorted(directory.glob("*.json")):
             if record.name == CLOSED_LANES_RECORD.name:
                 continue
@@ -1462,8 +1462,8 @@ class ClosedLanes:
 
     def remove(self, handled) -> int:
         reported = self.reported(handled)
-        owners = {e.path: n for n, e in reported}
-        for path in sorted(self.file_remove - {e.path for e in self.entries.values()}):
+        produced = {e.path for e in self.entries.values() if any(self.lanes[n].selected for n in e.lanes)}
+        for path in sorted(self.file_remove - produced):
             print(f"row-material: closed-lanes: {path} is named by the plan but no longer produced")
         order = {"temp": 1, "index": 2, "journal": 3}
         for lane_name, entry in sorted(reported, key=lambda pair: order.get(pair[1].kind, 0)):
