@@ -14,10 +14,12 @@ defect, which is how a gate becomes something people work around.
   f  every fix commit carries a test     the reproduction ships with the fix
 
 Every judgement uses local main for local Git and freshly fetched main for
-GitHub or Bitbucket. --check-only also trial-merges the lane, or its PR's
-record commit, with that main. A conflict sends the lane back
+GitHub or Bitbucket. --check-only also trial-merges with that main the lane,
+or, at the judged head, its PR's one commit (or the record commit whose merge
+with main conflicted). A conflict sends the lane back
 to its worker to merge main and resolve it. A lane whose head main already
-carries has nothing left to land, and --check-only says so and exits 0.
+carries, or whose PR has merged at the judged head, has nothing left to land,
+and --check-only says so and exits 0.
 
 The lane's PR is one commit on the main it was judged against: its tree is
 the lane's record commit merged with that main, its message the PR's title and
@@ -1453,7 +1455,8 @@ def check_candidate(repo, lane, main, head):
     if journal.get('judged') == head and lane_landed(
             repo, repo_policy().settings(repo, required=True), main, lane, journal):
         return already_landed(lane, head, main)
-    # Trial-merge the prepared record commit when it belongs to this head.
+    # At the judged head, trial-merge the record commit whose merge conflicted,
+    # or else the PR's one commit.
     target = head
     trial = journal.get('trial') or {}
     if trial.get('judged') == head and trial.get('commit'):
