@@ -169,6 +169,17 @@ def test_a_closed_lanes_run_in_a_workspace_herdr_no_longer_has_has_no_open_tab(f
     assert json.loads(closed["ledger"].read_text()).get("scratch_removed_at")
 
 
+def test_a_run_whose_tab_list_fails_with_any_other_code_is_kept_until_the_workspace_is_gone(farm, monkeypatch):
+    # Raised, not counted as a gone workspace: a herdr that answers a closed workspace otherwise keeps the run.
+    gone_workspace(monkeypatch, "server_busy")
+    result = scratch.close_lane_runs(farm["repo"], "closed-1")
+    assert [k["reason"] for k in result["kept"]] == ["unreadable: herdr tab list failed: code=server_busy"]
+    assert farm["closed"]["scratch"].is_dir()
+    gone_workspace(monkeypatch)
+    again = scratch.close_lane_runs(farm["repo"], "closed-1")
+    assert again["kept"] == [] and not farm["closed"]["scratch"].exists()
+
+
 def test_a_swept_run_in_a_workspace_herdr_no_longer_has_is_cleaned_and_its_records_kept(farm, monkeypatch):
     gone_workspace(monkeypatch)
     result = scratch.sweep(farm["root"])
@@ -176,10 +187,3 @@ def test_a_swept_run_in_a_workspace_herdr_no_longer_has_is_cleaned_and_its_recor
     assert not farm["closed"]["scratch"].exists()
     records_kept(farm["closed"])
     assert (farm["open"]["scratch"] / "build.log").is_file()
-
-
-def test_any_other_failing_tab_list_still_keeps_the_run_and_names_the_code(farm, monkeypatch):
-    gone_workspace(monkeypatch, "server_busy")
-    result = scratch.close_lane_runs(farm["repo"], "closed-1")
-    assert [k["reason"] for k in result["kept"]] == ["unreadable: herdr tab list failed: code=server_busy"]
-    assert farm["closed"]["scratch"].is_dir()
