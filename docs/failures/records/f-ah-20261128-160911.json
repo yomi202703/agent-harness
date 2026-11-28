@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261128-160911",
+  "premise": "Setting GIT_CEILING_DIRECTORIES to the parent of the working directory keeps a bare-check Claude review, started in a directory inside the checkout, from seeing the repository, so the investigation review reads the current Spec as its sole repository material.",
+  "source": "skills/barecheck/scripts/bare.py `call` (\"The tree may sit inside another repository; git stops at it.\"); docs/specs/bare-check-authority.md Scope item 1 (\"the current Spec as its sole repository material\")",
+  "broke": "Claude Code 2.1.332 started with bare.py's investigation-review flags (--safe-mode, --setting-sources \"\", --tools WebSearch,WebFetch, --strict-mcp-config) in _dev/explore/probe-noledger/bare-1-x/claude of the investigate-no-ledger worktree, with GIT_CEILING_DIRECTORIES set to the resolved parent (where `git rev-parse --show-toplevel` printed \"not a git repository\"), quoted from its context the checkout's branch, git user, an untracked path `../../../../../docs/specs/no-ledger.md` and the five latest commit subjects, and called its working directory a git worktree. The same session started under the system temporary directory reported no git status.",
+  "decision": "d-ah-20261120-150547",
+  "provenance": "date=2026-11-28; actor=investigate agent no-ledger; model=claude-opus-5-5; kind=premise; observed=2026-11-28; git=38865977f; run=no-ledger investigation probe 2026-11-28"
+}
