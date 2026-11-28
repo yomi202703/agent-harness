@@ -513,7 +513,7 @@ EMAIL = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
 # 2026-09-19 まで `any(ok in e for ok in EMAIL_OK)` の部分一致で、`example.com` を「含むだけ」の
 # 実 domain(`example.<会社>.jp` の形)が除外側に落ちていた(GAP cell で数えていた穴)。
 # noreply は local part の先頭か区切り済みの token で見る ── 部分一致だと `xnoreplyx@` まで除外する。
-# 予約 TLD の集合は hooks/pre-commit の identity 判定と同じ(.invalid .test .example .localhost)。
+# 予約 TLD の集合は leak_scan.sh doctor の identity 判定と同じ(.invalid .test .example .localhost)。
 EMAIL_OK = ('users.noreply.github.com', 'example.com', 'example.org', 'example.net')
 EMAIL_OK_TLD = ('invalid', 'test', 'example', 'localhost')
 
