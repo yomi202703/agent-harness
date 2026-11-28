@@ -47,10 +47,8 @@ def interrupted(argv, *, cwd, env, timeout, input):
 
 codex_client.check_version = lambda bin: None
 codex_client._subprocess_runner = interrupted
-investigate.selected_main = lambda root: "main"
-investigate.ledger_tree = lambda root, commit: {"docs/decisions/units/d-ah-20260101-001.json": b"{}"}
 investigation = Path(sys.argv[1])
-investigate.bare_check(investigation.parents[1], investigation, "docs/specs/example.md", b"## Scope\\n", runtime="codex")
+investigate.bare_check(investigation, "docs/specs/example.md", b"## Scope\\n", runtime="codex")
 """,
             str(investigation),
             str(observed),
@@ -104,11 +102,8 @@ def test_codex_review_omits_checkout_skills_with_project_tmpdir(tmp_path, monkey
         return 0, "\n".join(map(json.dumps, events)), ""
 
     monkeypatch.setattr(codex_client, "_subprocess_runner", review)
-    monkeypatch.setattr(investigate, "selected_main", lambda root: "main")
-    monkeypatch.setattr(investigate, "ledger_tree",
-                        lambda root, commit: {"docs/decisions/units/d-ah-20260101-001.json": b"{}"})
     record, _ = investigate.bare_check(
-        repo, investigation, "docs/specs/example.md", b"## Scope\n", runtime="codex"
+        investigation, "docs/specs/example.md", b"## Scope\n", runtime="codex"
     )
     assert record["state"] == "completed", record
 
