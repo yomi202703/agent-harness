@@ -349,10 +349,26 @@ def test_setup_refuses_a_plain_push_on_every_remote(tmp_path):
     root = tmp_path / 'repo'
     root.mkdir()
     git(root, 'init', '-qb', 'main')
+    git(root, 'config', 'user.name', 'Policy Test')
+    git(root, 'config', 'user.email', 'policy@example.invalid')
+    git(root, 'config', 'commit.gpgsign', 'false')
+    # No hook decides the push here: only the pushurl can refuse it.
+    (tmp_path / 'no-hooks').mkdir()
+    git(root, 'config', 'core.hooksPath', str(tmp_path / 'no-hooks'))
+    write(root, 'README.md', 'fixture\n')
+    head = commit(root)
     for name in ('origin', 'backup'):
+        git(tmp_path, 'init', '-q', '--bare', f'{name}.git')
         git(root, 'remote', 'add', name, str(tmp_path / f'{name}.git'))
-    git(root, 'config', '--add', 'remote.backup.pushurl', 'file:///elsewhere')
+    git(root, 'config', '--add', 'remote.backup.pushurl', str(tmp_path / 'elsewhere.git'))
     setup_repo.refuse_plain_push(root)
     for name in ('origin', 'backup'):
         assert git(root, 'config', '--get-all', f'remote.{name}.pushurl') == setup_repo.PUSH_ONLY
-    assert run(root, 'git', 'push', 'origin', 'HEAD', check=False).returncode != 0
+        refused = run(root, 'git', 'push', name, 'HEAD:refs/heads/main', check=False)
+        assert refused.returncode != 0
+        assert setup_repo.PUSH_ONLY in refused.stderr
+        assert git(tmp_path / f'{name}.git', 'for-each-ref') == ''
+        git(root, '-c', f'remote.{name}.pushurl=', 'push', '-q', name, f'{head}:refs/heads/main')
+        assert git(tmp_path / f'{name}.git', 'rev-parse', 'refs/heads/main') == head
+        assert git(root, 'rev-parse', f'refs/remotes/{name}/main') == head
+    assert not (tmp_path / 'elsewhere.git').exists()
