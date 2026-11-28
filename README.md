@@ -145,8 +145,12 @@ Each transaction writes its journal and preimage before mutation and records a
 postimage afterward. An interrupted group is recovered before the next
 install; a committed group's journal is deleted, because the installed tree is
 in Git: undo a change with `git revert` and install again.
-`scripts/git-hooks/post-merge` runs install after a merge into `main` of this
-tree, so a plain `git pull` reflects the merged tree too. The managed
+`integrate.follow_remote` runs install, as `harnessctl.py --machine PROFILE
+install --replace --retire-legacy` with `AGENT_HARNESS_MACHINE` as PROFILE or
+`mac-main`, when it runs in this tree on `main` and local `main` holds commits
+past the commit it last followed. That is the next `follow_remote` call after
+`main` moves, not the move itself; a failed install is reported, not retried.
+No git hook runs it. The managed
 set ledger retires removed skills, typed agents, and MCP entries only while
 they still match the last harness-written value.
 

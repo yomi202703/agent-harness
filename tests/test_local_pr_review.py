@@ -137,11 +137,6 @@ def test_foreign_claude_project_leaves_landed_cleanup_free(local_repo, monkeypat
 def test_owner_merges_reviewed_non_record_local_session_pr(local_repo, tmp_path):
     repo, _ = local_repo
     base = commit(repo)
-    # Exercise the real reference-transaction hook in the disposable repo.
-    hooks = tmp_path / "hooks"
-    write(hooks, "reference-transaction", f'#!/bin/sh\nexec "{sys.executable}" '
-          f'"{ROOT / "scripts/repo_policy.py"}" reference-transaction "$@"\n')
-    (hooks / "reference-transaction").chmod(0o755)
     worktree = tmp_path / "session"
     git(repo, "worktree", "add", "-qb", "session/fix", str(worktree))
     write(worktree, "fix.py", "value = 1\n")
@@ -158,12 +153,10 @@ def test_owner_merges_reviewed_non_record_local_session_pr(local_repo, tmp_path)
             capture_output=True, text=True,
         )
 
-    with pytest.MonkeyPatch.context() as env:
-        env.setenv("GIT_CONFIG_VALUE_0", str(hooks))
-        assert merge(base).returncode != 0
-        assert git(repo, "rev-parse", "main") == base
-        result = merge(head)
-        assert result.returncode == 0, result.stderr
+    assert merge(base).returncode != 0
+    assert git(repo, "rev-parse", "main") == base
+    result = merge(head)
+    assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout)["merged"] is True
     assert git(repo, "show", "-s", "--format=%P", "main").split() == [base, head]
     assert (repo / "fix.py").read_text() == "value = 1\n"

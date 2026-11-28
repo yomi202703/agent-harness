@@ -1,29 +1,27 @@
 #!/usr/bin/env python3
-"""Repository commit/PR policy, shared by both hook sets and integration.
+"""Repository settings and the scan before a push, shared by the PR scripts.
 
-Local Git protects main with the checked base, source and merge commit of its
-local PR. Hosted settings follow the configured remote's main and guard
-outgoing publication.
+This module reads `.agent-harness.json` (`settings`), resolves the selected
+main (`selected_main`), and scans what a push would publish. It installs no git
+hook and judges no commit when it is made.
 
-Install with `python3 scripts/repo_policy.py install`. This sets an absolute
-common hooksPath and verifies every registered worktree (including old lanes).
-`hooks` only observes wiring. `scan-publication REF...`, `confirm-publication`
-and the pre-push scan judge by one rule, confirmed or not: they scan the commits
-reachable from the named refs and from no ref of the configured remote, with
-their blobs (deleted ones included) and messages, and drop the identities the
-remote's refs already hold; the owner's home path stays a finding. A checkout
-with no ref of that remote scans everything reachable.
-`begin-publication` lets the checkout performing the owner's Phase 0 replace
-history its remote already holds until `confirm-publication REF...` reads it
-back. No hook can constrain a
-caller who deliberately disables it, nor changes made directly on the server.
+`scan-publication REF...`, `confirm-publication` and `publication_scan` judge
+by one rule, confirmed or not: they scan the commits reachable from the named
+refs and from no ref of the configured remote, with their blobs (deleted ones
+included) and messages, and drop the identities the remote's refs already hold;
+the owner's home path stays a finding. A checkout with no ref of that remote
+scans everything reachable. A commit that adds a path the common ignore block,
+`harness/global/gitignore.common`, matches is refused too, by name; the block
+alone is read, not the repository's own `.gitignore` (docs/specs/git-hooks.md
+item 3). `scripts/open_pr.py`, `scripts/land_records.py` and
+`harness/farm/integrate.py` call `publication_scan` on what they push, before
+the push.
 
-The pre-commit refuses a commit whose index adds a path that the common block
-of this install, `harness/global/gitignore.common`, matches, and names those
-paths; the repository's own `.gitignore` is not read, and no repository can
-declare an exception. A modified or deleted tracked path passes, and a commit
-that adds no path does not read the block (docs/specs/new-repo-shape.md
-item 1).
+Nothing here refuses a move of local main, nor a push that deletes, rewinds or
+adds a root to remote main, nor a commit by its content, its author or its
+paths. `begin-publication` and `confirm-publication` are the owner's Phase 0
+declaration and read-back. Nothing can constrain a caller who deliberately
+pushes by another route, nor changes made directly on the server.
 """
 from __future__ import annotations
 
@@ -38,8 +36,6 @@ import tempfile
 
 INSTALL = Path(__file__).resolve().parents[1]
 CONFIG = '.agent-harness.json'
-ZERO = '0' * 40
-HOOKS = ('pre-commit', 'post-commit', 'pre-push', 'reference-transaction')
 LOCAL_PRS = 'agent-harness-local-prs'
 COMMON_IGNORE = INSTALL / 'harness/global/gitignore.common'
 
@@ -132,19 +128,11 @@ def parse_config(raw):
 
 
 def committed(root):
-    """The first committed setting in HEAD or known main.
+    """The first committed setting in HEAD or `main`.
 
-    Known main is `main` or the main branch `install` recorded. Another
-    branch's setting, an unlanded lane's among them, governs nothing here.
+    Another branch's setting, an unlanded lane's among them, governs nothing here.
     """
     refs = ['HEAD', 'refs/heads/main']
-    installed = git(root, 'config', '--local', '--get', 'agent-harness.mainBranch',
-                    check=False).stdout or b''
-    installed = installed.decode().strip()
-    if installed:
-        refs.append('refs/heads/' + installed)
-    # One batch query: the global reference-transaction hook asks this on
-    # every ref update in every repository on the machine.
     query = ''.join(f'{ref}:{CONFIG}\n' for ref in dict.fromkeys(refs)).encode()
     for line in git(root, 'cat-file', '--batch-check', input=query).stdout.decode().splitlines():
         fields = line.split()
@@ -157,17 +145,12 @@ def enabled(root):
     if (Path(root) / CONFIG).exists() or (Path(root) / CONFIG).is_symlink():
         return True
     # Recover configured main from committed settings, even if the checkout
-    # setting is corrupt. The common hooks installation is independent evidence.
+    # setting is corrupt.
     if committed(root) is not None:
         return True
-    # `install` records its root; another project's own scripts/git-hooks is
-    # not an installation of this policy.
-    if git(root, 'config', '--local', '--get', 'agent-harness.installRoot',
-           check=False).stdout.strip():
-        return True
     # A setting only staged so far. With no other evidence, an unreadable
-    # index is not this policy's to judge: the global hooks act on every
-    # repository, and the commit that would stage the setting needs that index.
+    # index is not this policy's to judge: the commit that would stage the
+    # setting needs that index.
     staged_setting = git(root, 'ls-files', '--stage', '--', CONFIG, check=False)
     return staged_setting.returncode == 0 and bool(staged_setting.stdout.strip())
 
@@ -227,73 +210,10 @@ def common_dir(root):
     return Path(value(root, 'rev-parse', '--path-format=absolute', '--git-common-dir'))
 
 
-def configured_remote(root, config, remote, url=None):
-    """Git hands pre-push a remote name, or the URL twice; aliases count too."""
-    if remote == config['remote']:
-        return True
-    known = set()
-    for extra in ((), ('--push',)):
-        known.update(git(root, 'remote', 'get-url', '--all', *extra, config['remote'],
-                         check=False).stdout.decode().split())
-    return any(u in known or names_repository(config, u) for u in (remote, url) if u)
-
-
 def confirmed(root):
     """Whether the owner's Phase 0 publication was read back (confirm-publication)."""
     return bool(git(root, 'config', '--local', '--get', 'agent-harness.publicationBase',
                     check=False).stdout.strip())
-
-
-def pending(root, config):
-    """Whether this checkout is still before the owner's Phase 0 publication.
-
-    It is when it has fetched nothing from the configured remote, or when the
-    owner declared the replacement of history the remote already holds
-    (begin-publication). A clone of the published repository is neither, a
-    single-branch or pruned one included: it tracks some remote ref.
-    """
-    if confirmed(root):
-        return False
-    tracked = value(root, 'for-each-ref', '--count=1', '--format=%(refname)',
-                    f"refs/remotes/{config['remote']}/")
-    return (not tracked
-            or bool(git(root, 'config', '--local', '--get', 'agent-harness.publicationPending',
-                        check=False).stdout.strip()))
-
-
-def push_updates(root, config, text, remote, url=None):
-    # Only before the owner's initial publication or history replacement is
-    # confirmed, and only in a checkout still before it, may that push create
-    # or replace remote main (spec item 8). A fresh clone of the published
-    # repository has the routine restrictions from the start.
-    routine = not pending(root, config)
-    for line in text.splitlines():
-        if not line.strip():
-            continue
-        parts = line.split()
-        if len(parts) != 4:
-            raise PolicyError('invalid pre-push input')
-        _, new, target, old = parts
-        if (target != 'refs/heads/' + config['main_branch']
-                or not configured_remote(root, config, remote, url)):
-            continue
-        if new == ZERO:
-            raise PolicyError('remote main deletion is refused')
-        if not routine:
-            # Only the creation or replacement itself is deferred: a
-            # fast-forward before confirmation is judged like any other.
-            if (old == ZERO or git(root, 'cat-file', '-e', f'{old}^{{commit}}', check=False).returncode
-                    or git(root, 'merge-base', '--is-ancestor', old, new, check=False).returncode):
-                continue
-        if old == ZERO:
-            raise PolicyError('initial publication belongs to the owner Phase 0 migration')
-        git(root, 'cat-file', '-e', f'{old}^{{commit}}')
-        if git(root, 'merge-base', '--is-ancestor', old, new, check=False).returncode:
-            raise PolicyError('remote main update must be fast-forward (history rewind/force replacement refused)')
-        commits = value(root, 'rev-list', '--first-parent', '--reverse', f'{old}..{new}').splitlines()
-        for commit in commits:
-            if not value(root, 'rev-list', '--parents', '-n', '1', commit).split()[1:]:
-                raise PolicyError('new root on main is refused')
 
 
 def private_home_hits(root, pairs, messages):
@@ -322,6 +242,44 @@ def private_home_hits(root, pairs, messages):
     return bool(hits) or needle in messages
 
 
+def added_paths(root, commit, parents):
+    """The paths `commit` holds that none of its parents holds.
+
+    A commit with no parent adds every path it holds; for a merge, a path that
+    either parent already holds is not added.
+    """
+    if not parents:
+        listed = git(root, 'ls-tree', '-r', '--name-only', '-z', commit).stdout
+        return {path for path in listed.split(b'\0') if path}
+    added = None
+    for parent in parents:
+        found = {path for path in git(root, 'diff-tree', '-r', '--no-renames', '--diff-filter=A',
+                                      '--name-only', '-z', parent, commit).stdout.split(b'\0') if path}
+        added = found if added is None else added & found
+    return added
+
+
+def common_ignored(paths):
+    """Of `paths`, those the common ignore block matches.
+
+    The block alone is read (`core.excludesFile`) in an empty scratch
+    repository, never the repository's own `.gitignore`.
+    """
+    if not paths:
+        return set()
+    if not COMMON_IGNORE.is_file():
+        raise PolicyError('required common ignore block missing')
+    with tempfile.TemporaryDirectory(prefix='common-ignore-') as scratch:
+        made = subprocess.run(['git', 'init', '-q', scratch], capture_output=True)
+        found = subprocess.run(['git', '-C', scratch, '-c', f'core.excludesFile={COMMON_IGNORE}',
+                                'check-ignore', '--no-index', '-z', '--stdin'],
+                               input=b'\0'.join(sorted(paths)) + b'\0', capture_output=True)
+    if made.returncode or found.returncode not in (0, 1):
+        raise PolicyError('common ignore block could not be read: '
+                          + (made.stderr + found.stderr).decode(errors='replace').strip())
+    return {path for path in found.stdout.split(b'\0') if path}
+
+
 def publication_scan(root, refs):
     """Scan the published blobs, every path alias, messages and identities.
 
@@ -332,6 +290,8 @@ def publication_scan(root, refs):
     identities the remote's refs already hold are dropped (owner 2026-11-13,
     narrowing d-ah-20261108-052025). The owner's home path stays a finding.
     A checkout with no ref of the configured remote scans everything reachable.
+    A scanned commit that adds a path the common ignore block matches is
+    refused too, by name.
     """
     scanner = INSTALL / 'harness/leak-check/leak_scan.sh'
     if not scanner.is_file() or not refs:
@@ -352,9 +312,9 @@ def publication_scan(root, refs):
                     pairs.add(meta[1] + b' blob ' + meta[3] + b'\t' + raw[index + 1])
         listing = temp / 'records'
         messages = temp / 'commit-messages.txt'
-        # As harness/leak-check/hooks/pre-push does, drop the pusher's exact
-        # identity: Git writes it into every commit, so scanning it would block
-        # every push from that machine, while any other identity is still scanned.
+        # Drop the pusher's exact identity: Git writes it into every commit, so
+        # scanning it would block every push from that machine, while any other
+        # identity is still scanned.
         name, email = (git(root, 'config', key, check=False).stdout.decode().strip()
                        for key in ('user.name', 'user.email'))
         def people(*revs):
@@ -365,232 +325,59 @@ def publication_scan(root, refs):
         messages.write_bytes(git(root, 'log', '--format=%H%n%B', *unpublished).stdout
                              + ''.join(f'{i}\n' for i in identities).encode(errors='surrogateescape'))
         private_home = private_home_hits(root, pairs, messages.read_bytes())
+        added = {}
+        for line in value(root, 'rev-list', '--parents', *unpublished).splitlines():
+            commit, *parents = line.split()
+            added[commit] = added_paths(root, commit, parents)
+        matched = common_ignored(set().union(*added.values()))
+        refused = [(commit, path) for commit, paths in added.items() for path in sorted(paths & matched)]
+        for commit, path in refused:
+            print(f'publication: commit {commit[:12]} adds {os.fsdecode(path)}, which the common ignore '
+                  f'block ({COMMON_IGNORE.relative_to(INSTALL)}) matches', file=sys.stderr)
         listing.write_bytes(b'\0'.join(sorted(pairs)) + b'\0' + os.fsencode(messages) + b'\0')
         result = subprocess.run(['sh', str(scanner), '--records-from', str(listing)], cwd=root)
-        if result.returncode or private_home:
-            raise PolicyError(f'publication history leak scan failed (scanner exit {result.returncode}, private-home={private_home})')
+        if result.returncode or private_home or refused:
+            raise PolicyError(f'publication history leak scan failed (scanner exit {result.returncode}, '
+                              f'private-home={private_home}, ignored-additions={len(refused)})')
     return commits
 
 
-def wiring(root):
-    problems, resolved = [], []
-    output = git(root, 'worktree', 'list', '--porcelain', '-z').stdout.decode()
-    # Records are separated by an empty field. A prunable registration has no
-    # checkout left to commit from, so it has no hook to resolve.
-    for record in output.split('\0\0'):
-        fields = record.split('\0')
-        if not fields[0].startswith('worktree ') or any(f.startswith('prunable') for f in fields):
-            continue
-        tree = Path(fields[0][len('worktree '):])
-        for hook in HOOKS:
-            result = git(tree, 'rev-parse', '--path-format=absolute', '--git-path', 'hooks/' + hook)
-            path = Path(result.stdout.decode().strip())
-            resolved.append((str(tree), hook, str(path)))
-            if not path.is_file() or not os.access(path, os.X_OK):
-                problems.append(f'{tree}: missing executable {hook}: {path}')
-            elif 'repo_policy.py' not in path.read_text():
-                problems.append(f'{tree}: {hook} does not invoke repo_policy.py: {path}')
-    if problems:
-        raise PolicyError('; '.join(problems))
-    return resolved
+def scan_text(root, text):
+    """Scan one text, a PR's title and body, before it is sent to the host.
 
-
-def install(root):
-    config = settings(root, required=True)
-    if value(root, 'symbolic-ref', '--short', 'HEAD') != config['main_branch']:
-        raise PolicyError('install the shared hooks from configured main')
-    if config['service'] != 'local' and not confirmed(root):
-        raise PolicyError('finish owner Phase 0 publication and confirm-publication before installing routine push restrictions')
-    git(root, 'config', '--local', 'agent-harness.installRoot', str(INSTALL))
-    git(root, 'config', '--local', 'agent-harness.mainBranch', config['main_branch'])
-    git(root, 'config', '--local', 'core.hooksPath', str(INSTALL / 'scripts/git-hooks'))
-    return wiring(root)
-
-
-def pruned(root, ref, current):
-    """Whether this deletion is `git pack-refs` removing the loose copy of a ref
-    it has just packed at the same value.
-
-    The pruning runs after the packed-refs file is committed and unlocked, and
-    skips the packed-refs transaction; a real deletion of a packed ref locks
-    packed-refs first, so the lock is there while it is judged.
+    The text is written to a file in a temporary directory outside the
+    repository, which goes when the scan ends; the scanner is the one
+    `publication_scan` runs, with `root` as its working directory so that
+    repository's denylist applies.
     """
-    common = common_dir(root)
-    if (common / 'packed-refs.lock').exists() or not (common / 'packed-refs').is_file():
-        return False
-    for line in (common / 'packed-refs').read_text(errors='replace').splitlines():
-        fields = line.split()
-        if len(fields) == 2 and fields[1] == ref:
-            return fields[0] == current
-    return False
-
-
-def local_main_move(root, current, new):
-    """Accept the initial setup or the exact merge stored for a local PR."""
-    parents = value(root, 'show', '-s', '--format=%P', new).split()
-    if current is None:
-        initial = git(root, 'config', '--get', 'agent-harness.initialSetup', check=False)
-        raw = blob(root, new, CONFIG)
-        if initial.stdout.strip() == b'true' and not parents and raw is not None:
-            return parse_config(raw)['service'] == 'local'
-        return False
-    number = git(root, 'config', '--get', 'agent-harness.localPR', check=False).stdout.strip()
-    if not number.isdigit():
-        return False
-    path = common_dir(root) / LOCAL_PRS / (number.decode() + '.json')
-    if not path.is_file():
-        return False
-    pr = json.loads(path.read_text(encoding='utf-8'))
-    return (pr['state'] == 'open' and pr['destination_branch'] == 'main'
-            and pr['base_commit'] == current and pr['merge_commit'] == new
-            and pr.get('checked_merge') == new
-            and parents == [current, pr['source_commit']])
-
-
-def main_moves(root, config, text):
-    """Allow a checked local PR merge or a fast-forward to hosted main.
-
-    Judged in the `prepared` state, after git has locked the refs. The current
-    value is read here rather than taken from the old value git passes, which is
-    all zeroes for `git update-ref` without an old value, `git branch -f` and a
-    creation alike (githooks). `git pack-refs` (and so `git gc`) runs this hook
-    for the removal of main's loose copy once it is packed at the same value;
-    main is not deleted there, so that removal is not judged.
-    """
-    main = 'refs/heads/' + config['main_branch']
-    for line in text.splitlines():
-        fields = line.split()
-        if len(fields) != 3:
-            raise PolicyError('invalid reference transaction')
-        old, new, ref = fields
-        if ref != main:
-            continue
-        found = git(root, 'rev-parse', '-q', '--verify', main + '^{commit}', check=False)
-        current = found.stdout.decode().strip() if found.returncode == 0 else None
-        if new == ZERO:
-            if current is not None and old == current and pruned(root, main, current):
-                continue
-            raise PolicyError(f"deleting local {config['main_branch']} is refused")
-        if config['service'] == 'local':
-            if local_main_move(root, current, new):
-                continue
-            raise PolicyError('local main moves only through setup or a checked local PR merge')
-        remote = selected_main_ref(config)
-        tip = git(root, 'rev-parse', '-q', '--verify', remote + '^{commit}', check=False)
-        upstream = tip.stdout.decode().strip() if tip.returncode == 0 else None
-        if (upstream is not None
-                and (current is None or not git(root, 'merge-base', '--is-ancestor', current, new,
-                                                check=False).returncode)
-                and not git(root, 'merge-base', '--is-ancestor', new, upstream, check=False).returncode):
-            continue
-        raise PolicyError(
-            f"local {config['main_branch']} moves only by a fast-forward to {remote}; "
-            f"this update of {config['main_branch']} is refused (commit on a branch and open a PR)")
-
-
-def ignored_additions(root):
-    """The paths the index adds that the install's common block matches."""
-    added = git(root, 'diff', '-z', '--cached', '--name-only', '--no-renames',
-                '--diff-filter=A').stdout.split(b'\0')
-    added = [path for path in added if path]
-    if not added:
-        return []
-    if not COMMON_IGNORE.is_file():
-        raise PolicyError('required common ignore block missing')
-    matched = set(git(root, 'ls-files', '-z', '--cached', '--ignored',
-                      f'--exclude-from={COMMON_IGNORE}').stdout.split(b'\0'))
-    return [os.fsdecode(path) for path in added if path in matched]
-
-
-def hook(root, event, arguments):
-    if event == 'reference-transaction':
-        # The shell wrapper passes only the `prepared` state; the others are
-        # not judged, since git ignores their exit status.
-        updates = sys.stdin.read()
-        if (arguments[:1] == ['prepared']
-                and any(len(l.split()) == 3 and l.split()[2].startswith('refs/heads/')
-                        for l in updates.splitlines())):
-            config = settings(root)
-            if config:
-                main_moves(root, config, updates)
-        return
-    config = settings(root)
-    if event == 'pre-commit':
-        refused = ignored_additions(root)
-        if refused:
-            raise PolicyError(f'commit adds paths the common ignore block ({COMMON_IGNORE}) '
-                              f"matches: {', '.join(refused)}")
-        leak = INSTALL / 'harness/leak-check/hooks/pre-commit'
-        if not leak.is_file():
-            raise PolicyError('required leak pre-commit hook missing')
-        if subprocess.run(['sh', str(leak)], cwd=root).returncode:
-            raise PolicyError('leak pre-commit failed')
-    if event == 'post-commit':
-        # Stages again the files the leak pre-commit relativized, which a
-        # pathspec commit leaves unstaged in the index kept for the next commit.
-        leak = INSTALL / 'harness/leak-check/hooks/post-commit'
-        if not leak.is_file():
-            raise PolicyError('required leak post-commit hook missing')
-        if subprocess.run(['sh', str(leak)], cwd=root).returncode:
-            raise PolicyError('leak post-commit failed')
-    if event == 'pre-push':
-        if config:
-            if config['service'] == 'local':
-                raise PolicyError('local hosting has no publication remote')
-            updates = sys.stdin.read()
-            push_updates(root, config, updates, *arguments[:2])
-            refs = [l.split()[1] for l in updates.splitlines() if l.strip() and l.split()[1] != ZERO]
-            if refs:
-                publication_scan(root, refs)
-        else:
-            leak = INSTALL / 'harness/leak-check/hooks/pre-push'
-            if not leak.is_file() or subprocess.run(['sh', str(leak), *arguments], cwd=root).returncode:
-                raise PolicyError('leak pre-push failed')
+    scanner = INSTALL / 'harness/leak-check/leak_scan.sh'
+    if not scanner.is_file():
+        raise PolicyError('text scan needs an installed leak scanner')
+    with tempfile.TemporaryDirectory(prefix='publication-text-') as temporary:
+        path = Path(temporary) / 'pr-text.md'
+        path.write_text(text, encoding='utf-8')
+        result = subprocess.run(['sh', str(scanner), str(path)], cwd=root)
+    if result.returncode:
+        raise PolicyError(f'PR title and body leak scan failed (scanner exit {result.returncode})')
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path.cwd())
-    parser.add_argument('action', choices=['pre-commit', 'post-commit', 'pre-push', 'reference-transaction', 'install', 'hooks', 'scan-publication', 'begin-publication',
-                                          'confirm-publication'])
+    parser.add_argument('action', choices=['scan-publication', 'begin-publication', 'confirm-publication'])
     parser.add_argument('arguments', nargs='*')
     args = parser.parse_args(argv)
     try:
-        if args.action == 'reference-transaction' and os.environ.get('GIT_DIR'):
-            # git clone runs this hook from the caller's directory with GIT_DIR
-            # naming the new repository. Judge the repository whose refs move,
-            # not one the caller happens to stand in.
-            own = subprocess.run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'],
-                                 cwd=args.root, capture_output=True)
-            here = git(args.root, 'rev-parse', '--path-format=absolute', '--git-common-dir', check=False)
-            if own.returncode == 0 and (here.returncode or here.stdout.strip() != own.stdout.strip()):
-                common = Path(own.stdout.decode().strip())
-                if common.name != '.git':
-                    return 0  # a bare repository, as below
-                args.root = common.parent
-        if (args.action in HOOKS and
-                git(args.root, 'rev-parse', '--is-inside-work-tree', check=False).stdout.strip() != b'true'):
-            # Bare repositories (a push target, a bare clone) have no checkout
-            # under this policy; a hook that misfires there breaks every git
-            # operation on the machine. Their outgoing history still passes the
-            # machine-wide leak gate.
-            if args.action == 'pre-push':
-                leak = INSTALL / 'harness/leak-check/hooks/pre-push'
-                if not leak.is_file() or subprocess.run(['sh', str(leak), *args.arguments]).returncode:
-                    raise PolicyError('leak pre-push failed')
-            return 0
         root = Path(value(args.root, 'rev-parse', '--show-toplevel'))
-        if args.action in ('install', 'hooks'):
-            print(json.dumps(install(root) if args.action == 'install' else wiring(root), indent=2))
-        elif args.action == 'begin-publication':
+        if args.action == 'begin-publication':
             # The owner declares Phase 0 in the checkout that performs it;
             # no ongoing exception survives confirmation.
             if settings(root, required=True)['service'] == 'local':
                 raise PolicyError('local hosting has no initial publication')
             if confirmed(root):
-                raise PolicyError('Phase 0 is already confirmed; remote main restrictions stay on')
+                raise PolicyError('Phase 0 is already confirmed')
             git(root, 'config', '--local', 'agent-harness.publicationPending', 'true')
-        elif args.action in ('scan-publication', 'confirm-publication'):
+        else:
             config = settings(root, required=True)
             if config['service'] == 'local':
                 raise PolicyError('local hosting has no publication remote')
@@ -610,8 +397,6 @@ def main(argv=None):
                 git(root, 'config', '--local', 'agent-harness.publicationBase', value(root, 'rev-parse', main))
                 git(root, 'config', '--local', '--unset-all', 'agent-harness.publicationPending', check=False)
                 print('Phase 0 confirmed. Historical f8481bbe ancestry criterion no longer applies after rewrite.')
-        else:
-            hook(root, args.action, args.arguments)
         return 0
     except (ValueError, OSError, subprocess.SubprocessError, IndexError, KeyError) as e:
         print(f'repo-policy: {e}', file=sys.stderr)

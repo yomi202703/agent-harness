@@ -1,7 +1,0 @@
-#!/bin/sh
-# agent-harness post-commit: the leak-check post-commit, through repo_policy.py,
-# which stages again the files the leak-check pre-commit relativized.
-# Wire once per machine: git config core.hooksPath scripts/git-hooks
-set -e
-install="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
-python3 "$install/scripts/repo_policy.py" post-commit "$@"

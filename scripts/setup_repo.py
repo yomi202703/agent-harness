@@ -62,8 +62,12 @@ All three settings prepare and register the repository for the farm:
    committed and landed by setup. An unborn local repository gets its initial
    commit. An existing repository gets a PR merged through its configured
    route. For hosted PRs, local main then fast-forwards to the remote's main.
-8. From main, hosted setup confirms initial publication. All settings install
-   the shared hooks and register the main checkout with the farm.
+8. From main, hosted setup confirms initial publication. Every remote the
+   repository has gets `remote.<name>.pushurl` set to
+   `/dev/null/push-only-through-the-pr-scripts`, replacing any earlier
+   `pushurl`, so a plain `git push` fails; the scripts that push clear it for
+   their one command (docs/specs/git-hooks.md item 4). All settings register
+   the main checkout with the farm. No git hook is installed.
 
 Exit 2 when setup is refused, else 1 when the shape keeps a violation, else 0.
 """
@@ -413,7 +417,7 @@ def setup_files(root: Path) -> list[str]:
 def pr_body(files: list[str], local: bool) -> str:
     listed = "\n".join(f"- `{path}`" for path in files)
     check = ("Git trial-merged the setup branch with local main." if local
-             else "The pre-push hook ran the leak scan on what was pushed.")
+             else "`repo_policy.publication_scan` ran the leak scan on what was pushed.")
     return ("## What\n\nThe setup files of `scripts/setup_repo.py` (docs/specs/setup.md item 3), "
             "opened and merged by setup itself:\n\n"
             f"{listed}\n\n"
@@ -430,7 +434,7 @@ def land_setup(root: Path, config: dict) -> None:
     if local and not has_commit(root):
         files = setup_files(root)
         run(root, "add", "-A", "--", *files)
-        run(root, "-c", "agent-harness.initialSetup=true", "commit", "-q", "-m", title, "--", *files)
+        run(root, "commit", "-q", "-m", title, "--", *files)
         return
     # The files are judged against main and the branch starts from it, so the
     # PR carries the setup files only (docs/specs/setup.md item 3).
@@ -452,18 +456,29 @@ def land_setup(root: Path, config: dict) -> None:
         run(root, "merge", "--ff-only", "-q", remote)
 
 
+PUSH_ONLY = "/dev/null/push-only-through-the-pr-scripts"
+
+
+def refuse_plain_push(root: Path) -> None:
+    """Make a plain `git push` fail through git's own configuration.
+
+    Git reads the value as a local path, and nothing can exist under
+    `/dev/null`. Every `pushurl` a remote already has is replaced.
+    """
+    for name in run(root, "remote").split():
+        run(root, "config", "--replace-all", f"remote.{name}.pushurl", PUSH_ONLY)
+
+
 def finish(root: Path, config: dict) -> None:
-    """Confirm hosted publication, install shared hooks, then register main."""
-    policy = HERE / "repo_policy.py"
-    actions = [["install"]]
+    """Confirm hosted publication, refuse a plain push, then register main."""
     if config["service"] != "local":
-        actions.insert(0, ["confirm-publication", f"refs/heads/{config['main_branch']}"])
-    for action in actions:
-        done = subprocess.run([sys.executable, str(policy), "--root", str(root), *action],
+        action = ["confirm-publication", f"refs/heads/{config['main_branch']}"]
+        done = subprocess.run([sys.executable, str(HERE / "repo_policy.py"), "--root", str(root), *action],
                               capture_output=True, text=True)
         if done.returncode != 0:
             raise ValueError(f"{root}: repo_policy.py {' '.join(action)}: "
                              f"{(done.stderr or done.stdout).strip()}")
+    refuse_plain_push(root)
     farm = controller()
     if not farm.registered(root):
         registry = farm.home_checkout() / farm.REPOSITORIES

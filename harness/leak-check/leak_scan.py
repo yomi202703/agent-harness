@@ -1423,10 +1423,6 @@ for _k in ('SECRET', 'EMAIL', 'HOMEPATH', 'DENY'):
     hits[_k] = _keep
 
 hard = sum(len(hits[k]) for k in ('SECRET', 'EMAIL', 'HOMEPATH', 'DENY', 'SUBMODULE'))
-# Whether the commit gate may relativize instead of refusing: every hard hit is
-# a HOMEPATH hit on this machine's own home. Vendored hits are not hard.
-own_home_only = bool(hard) and hard == len(hits['HOMEPATH']) and not any(
-    not _vendor_root(f) for f in home_foreign)
 warn = len(hits['DATAFILE']) + len(hits['DATAFILE_TEXT']) + len(hits['VENDORED'])
 
 def dump(k, title, cap=25):
@@ -1439,7 +1435,7 @@ def dump(k, title, cap=25):
 
 dump('SECRET', 'API key/token/秘密鍵 ── commit 厳禁')
 dump('EMAIL', '個人 email ── placeholder/noreply へ')
-dump('HOMEPATH', '絶対ホームパス ── commit 時は自機ホーム配下だけなら gate が相対パスへ書き換えて通す。他は ~ / $HOME へ相対化')
+dump('HOMEPATH', '絶対ホームパス ── ~ / $HOME へ相対化')
 dump('DENY', 'denylist 語(実名/勤務先/顧客名)── redact か除外')
 dump('DATAFILE', 'binary データ(中身は未走査)── 実/顧客データでないか確認(問題なら .gitignore へ)')
 dump('DATAFILE_TEXT', 'テキストデータ csv/tsv(中身は走査済み)── 実/顧客データでないか人が確認')
@@ -1595,9 +1591,6 @@ if operational_errors:
 if hard:
     failure(f'private content detected ({hard} hits)',
             'redact or replace the reported values, keep real data out of Git, and rerun the same scan before committing')
-    if own_home_only and mode == '--staged':
-        # The commit gate reads this line; the user name is not printed.
-        print('HOMEPATH-OWN: every hard hit is an absolute path under this machine\'s own home')
     print(f'GATE: fail (巻き込み危険 {hard} 件 ── 上を redact / placeholder / .gitignore で処置してから commit)')
     if hits['DATAFILE'] or hits['DATAFILE_TEXT']:
         print('  ※ DATAFILE(warn)も併せて確認')

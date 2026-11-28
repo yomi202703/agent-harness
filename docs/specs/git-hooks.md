@@ -953,3 +953,35 @@
 - Once `harnessctl.py install` has run after this work lands, and
   `~/.claude/settings.json` no longer names `harness/hooks/git_gate.py`,
   remove that file.
+
+## Execution notes
+
+Worker attempt 0f81756af94f4758aec76c018fe389df, lane `lane/120906-1`. Items 1 to 13
+are implemented; the points below are what the Spec left to the worker or what
+differs from a literal reading.
+
+- `repo_policy.py begin-publication` now records an unread value, because the
+  `mainBranch` and `installRoot` settings it used to write are gone.
+- `harnessctl doctor` no longer prints a global-hooks line; the setting it read
+  is unset by `install` (item 12).
+- `leak_scan.py` lost the `HOMEPATH-OWN` code (`own_home_only`) with the
+  `relativize.py` `stage` and `restage` that fed it; `home_foreign` is left in
+  place and is now unreached.
+- `integrate.fast_forward_main` lost its `local_pr` parameter with the setting.
+- The `leak_scan.sh doctor` identity check is a warn only, since no hook fails
+  on it.
+- The tests of removed behaviour are removed under this Spec's adoption unit
+  (`tests/DELETED.jsonl`): `test_hooks_let_git_create_a_repository`,
+  `test_owner_phase0_may_create_or_replace_remote_main_before_confirmation` and
+  the leak-check `test_push_scan_enumerates_deleted_versions_and_every_published_alias`.
+  `test_owner_merges_reviewed_non_record_local_session_pr` lost only its hook
+  setup. Two guards are added with RED/GREEN evidence: the publication scan
+  refuses an added common-ignore path (item 3), and `refuse_plain_push` makes a
+  plain push fail on every remote (item 4).
+- `harness/hooks/git_gate.py` still exists and exits 0 (item 9); the Follow-up
+  removes it after `harnessctl install`.
+- While editing, the installed `git-gate` hook refused one Bash command that only
+  quoted the flag it matches in a comment being removed; the edit script was
+  written with the Write tool instead. No command ran with that flag.
+- `docs/failures/records/f-ah-20261127-171828.json` was untracked before the
+  work started and is not part of it.

@@ -42,40 +42,6 @@ default_timeout = 5
 [hooks.matchers]
 PreToolUse = "Bash"
 
-# The leak gate's own presence, asserted at the moment it would be used. The
-# leak-check pre-commit and pre-push are what read content; this refuses a
-# commit or push in a work tree where they are missing, unexecutable (git skips
-# those in silence) or displaced by another tool's hook, and refuses
-# `--no-verify`, which turns them off for the call. It duplicates none of their
-# work.
-#
-# Read it as an assertion rather than a repair: a global core.hooksPath on this
-# machine already points every fresh `git init` at leak-check hooks, and all 4
-# local repositories that override it point at leak-check too (measured
-# 2026-08-06). What is not guaranteed is that this stays true on another
-# machine, in a CI checkout, or the next time a repository sets its own
-# hooksPath for some unrelated tool. The gate says so instead of the commit
-# going through quietly.
-#
-# `--no-verify` is the leak-check hooks' documented emergency escape and stays
-# one for the owner, whose terminal no PreToolUse hook watches. It is the agent
-# reaching for it that is refused.
-#
-# Fails OPEN on an unreadable payload, unlike exec-guard, which shares this
-# event and matcher and already denies that case; doubling it would make one
-# condition report as two. Once a commit or push is positively identified
-# inside a work tree it fails CLOSED. Claude only: codex was not verified to
-# carry PreToolUse.
-[[hooks]]
-id = "git-gate"
-script = "harness/hooks/git_gate.py"
-claude_events = ["PreToolUse"]
-codex_events = []
-default_timeout = 10
-
-[hooks.matchers]
-PreToolUse = "Bash"
-
 # Observation budget. Once the session's context is already past the point
 # where compaction starts (300,000 tokens = 30 per cent of the 1M window,
 # which is CLAUDE_AUTOCOMPACT_PCT_OVERRIDE in harness/config/settings.toml),
@@ -235,7 +201,7 @@ PreToolUse = "Bash"
 # Python and pass; an investigate agent's Write/Edit of its own Spec passes from
 # the herdr pane its status.json records; lane worktrees are other paths and
 # pass. Owner, 2026-11-07: 「specをmainが書くことを禁止するスクリプトを用意するべきだ。」
-# Fails OPEN on an unreadable payload like git-gate (exec-guard already denies
+# Fails OPEN on an unreadable payload (exec-guard already denies
 # that Bash case) and CLOSED on an identified write. Claude only: codex was not
 # verified to carry PreToolUse. The module docstring lists its known gaps.
 [[hooks]]

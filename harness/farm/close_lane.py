@@ -15,6 +15,10 @@ the target do not refuse it, while uncommitted changes still do.
 
 A closed lane leaving its ref behind carries the same ambiguity the close
 exists to remove, so its branch goes too when its commits are in the target.
+Main never holds a landed lane's own commits (docs/specs/git-hooks.md item 2),
+so a lane whose PR merged is known by its PR journal: `--after-merge` counts as
+unlanded only the commits past the journal's `judged` head, and deletes the
+branch when it still stands at that head.
 --abandon, used on the owner's word for that lane, also closes unlanded work:
 the branch is force-deleted only at its recorded tip, then the registry and close
 commit retain full hashes and subjects for recovery. Uncommitted changes still
@@ -188,21 +192,44 @@ def has_receipts(worktree: Path) -> bool:
                if line.strip())
 
 
+def landed_judged(repo: Path, lane: str, target: str) -> tuple[str, str]:
+    """(the journal's `judged` head, error) for a lane whose PR merged.
+
+    The head is "" when the lane has not landed by the test `integrate.py`
+    `lane_landed` makes of its PR journal, or has no journal. The error is
+    the host's, when its PR could not be read.
+    """
+    integrate = _load("integrate")
+    try:
+        path = integrate.pr_journal(repo, lane)
+        if not path.is_file():
+            return "", ""
+        journal = json.loads(path.read_text())
+        config = integrate.repo_policy().settings(repo, required=True)
+        if integrate.lane_landed(repo, config, target, lane, journal):
+            return journal.get("judged") or "", ""
+    except ValueError as exc:
+        return "", str(exc)
+    return "", ""
+
+
 def worktree_issues(worktree: Path, target: str, abandon: bool = False,
-                    discard: bool = False) -> list[str]:
+                    discard: bool = False, judged: str = "") -> list[str]:
     """Why this worktree cannot be removed, or an empty list.
 
     discard, for a readmission's close, lets unlanded commits and uncommitted
-    changes go with it."""
+    changes go with it. judged, the head of a lane whose PR merged, counts as
+    unlanded only the commits past it."""
     issues: list[str] = []
-    unmerged = _git(worktree, "rev-list", "--count", f"{target}..HEAD")
+    since = judged or target
+    unmerged = _git(worktree, "rev-list", "--count", f"{since}..HEAD")
     if unmerged.returncode != 0:
-        return [f"cannot compare against {target}: {unmerged.stderr.strip()}"]
+        return [f"cannot compare against {since}: {unmerged.stderr.strip()}"]
     count = unmerged.stdout.strip()
     if count != "0" and not abandon and not discard:
-        log = _git(worktree, "log", "--oneline", f"{target}..HEAD").stdout
+        log = _git(worktree, "log", "--oneline", f"{since}..HEAD").stdout
         issues.append(
-            f"{count} commit(s) are not in {target}; removing the worktree "
+            f"{count} commit(s) are not in {since}; removing the worktree "
             f"abandons them:\n" + "\n".join(f"    {l}" for l in log.splitlines()))
     # --untracked-files=all for integrate.py's reason: collapsed to `?? _dev/`,
     # the receipt tree cannot be told from a stray file sitting beside it.
@@ -217,9 +244,34 @@ def worktree_issues(worktree: Path, target: str, abandon: bool = False,
     return issues
 
 
+def force_delete(repo: Path, branch: str, ref: str, tip: str) -> None:
+    """Delete `ref` only while it still stands at `tip`."""
+    worktrees = _git(repo, "worktree", "list", "--porcelain")
+    if worktrees.returncode or f"branch {ref}" in worktrees.stdout.splitlines():
+        raise BranchDeleteError(
+            f"cannot certify branch {branch} is not checked out")
+    # Unlike branch -D, update-ref takes an expected old hash. This forces
+    # deletion of unmerged work without deleting commits absent from the
+    # record if a writer moves the branch after the worktree is removed.
+    deleted = _git(repo, "update-ref", "--no-deref", "-d", ref, tip)
+    if deleted.returncode:
+        reason = " ".join(deleted.stderr.split())
+        raise BranchDeleteError(
+            f"branch {branch} moved or deletion refused: {reason}")
+    # branch -D would also remove the branch's local configuration.
+    configured = _git(repo, "config", "--remove-section", f"branch.{branch}")
+    if configured.returncode not in (0, 128):
+        print(f"close-lane: WARNING: branch deleted but config cleanup failed: "
+              f"{configured.stderr.strip()}", file=sys.stderr)
+
+
 def delete_lane_branch(repo: Path, branch: str, target: str,
-                       abandoned_tip: str = "") -> str:
-    """Delete landed work, or force-delete only the recorded abandoned tip."""
+                       abandoned_tip: str = "", judged: str = "", unread: str = "") -> str:
+    """Delete landed work, or force-delete only the recorded abandoned tip.
+
+    `judged` is the head of a lane whose PR merged: the branch standing at it
+    is deleted too, though main does not hold it. `unread` is why that PR
+    could not be read; the branch is then kept with it."""
     ref = f"refs/heads/{branch}"
     exists = _git(repo, "show-ref", "--verify", "--quiet", ref)
     if exists.returncode != 0:
@@ -227,27 +279,20 @@ def delete_lane_branch(repo: Path, branch: str, target: str,
             raise BranchDeleteError(f"branch {branch} does not exist or cannot be read")
         return f"branch kept: {branch} (branch does not exist or cannot be read)"
     if abandoned_tip:
-        worktrees = _git(repo, "worktree", "list", "--porcelain")
-        if worktrees.returncode or f"branch {ref}" in worktrees.stdout.splitlines():
-            raise BranchDeleteError(
-                f"cannot certify branch {branch} is not checked out")
-        # Unlike branch -D, update-ref takes an expected old hash. This forces
-        # deletion of unmerged work without deleting commits absent from the
-        # record if a writer moves the branch after the worktree is removed.
-        deleted = _git(repo, "update-ref", "--no-deref", "-d", ref, abandoned_tip)
-        if deleted.returncode:
-            reason = " ".join(deleted.stderr.split())
-            raise BranchDeleteError(
-                f"branch {branch} moved or deletion refused: {reason}")
-        # branch -D would also remove the branch's local configuration.
-        configured = _git(repo, "config", "--remove-section", f"branch.{branch}")
-        if configured.returncode not in (0, 128):
-            print(f"close-lane: WARNING: branch deleted but config cleanup failed: "
-                  f"{configured.stderr.strip()}", file=sys.stderr)
+        force_delete(repo, branch, ref, abandoned_tip)
         return f"branch deleted: {branch}"
     else:
         unmerged = _git(repo, "rev-list", "--count", f"{target}..{ref}")
         if unmerged.returncode != 0 or unmerged.stdout.strip() != "0":
+            tip = _git(repo, "rev-parse", "--verify", ref)
+            if judged and not tip.returncode and tip.stdout.strip() == judged:
+                try:
+                    force_delete(repo, branch, ref, judged)
+                except BranchDeleteError as exc:
+                    return f"branch kept: {branch} ({exc})"
+                return f"branch deleted: {branch}"
+            if unread:
+                return f"branch kept: {branch} ({unread})"
             reason = ("commits are not in " + target if unmerged.returncode == 0
                       else "cannot compare against " + target)
             return f"branch kept: {branch} ({reason})"
@@ -766,11 +811,15 @@ def main(argv: list[str] | None = None) -> int:
             print(f"close-lane: refusing {'abandonment' if args.abandon else 'close'} of {args.lane}: "
                   "worker tabs are working: " + ", ".join(tabs), file=sys.stderr)
             return 1
+    judged, unread = (landed_judged(repo, args.lane, args.target)
+                      if args.after_merge else ("", ""))
+    if unread:
+        print(f"close-lane: the PR of {args.lane} could not be read: {unread}", file=sys.stderr)
     present = worktree.is_dir()
     if present:
         # A kept branch holds its commits, so they are not lost with the worktree.
         issues = worktree_issues(worktree, args.target, args.abandon or args.keep_branch,
-                                 args.readmit)
+                                 args.readmit, judged)
         if issues:
             print(f"close-lane: refusing {args.lane} ── {len(issues)} reason(s):",
                   file=sys.stderr)
@@ -894,13 +943,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.keep_branch:
         branch_status = f"branch kept: {branch}"
     elif not args.abandon and present and not args.keep_worktree:
-        branch_status = (delete_lane_branch(repo, branch, args.target)
+        branch_status = (delete_lane_branch(repo, branch, args.target, judged=judged, unread=unread)
                          if lane_checked_out else
                          f"branch kept: {branch} (lane branch was not checked out)")
     elif args.after_merge:
         # The worktree is already gone; the merged branch is still removed
         # (local-main-pr-only item 6). `git branch -d` keeps unmerged work.
-        branch_status = delete_lane_branch(repo, branch, args.target)
+        branch_status = delete_lane_branch(repo, branch, args.target, judged=judged, unread=unread)
     print(f"CLOSE-LANE-OK {args.lane} closed_at={entry.closed_at or when}"
           + (f" record={record.name} (uncommitted, in {registry})" if record else " (no record written)")
           + ("" if args.keep_worktree or not present else f" worktree removed: {worktree}")

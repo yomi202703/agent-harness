@@ -66,7 +66,7 @@ def git(root: Path, *args: str) -> str:
 def records_body(subjects: str, local: bool) -> str:
     """A records PR's body under the three headings every PR carries (pr-format)."""
     check = ("Git trial-merged the records branch with local main." if local
-             else "The pre-push hook ran the leak scan on what was pushed.")
+             else "`repo_policy.publication_scan` ran the leak scan on what was pushed.")
     return (f"## What\n\nRecords only ({', '.join(RECORD_PREFIXES)}), landed by `scripts/land_records.py` "
             "without the owner's merge. An idea row is the session's record of a topic. "
             "Admission follows the owner's `/adopt`. The script that writes or carries a record commits it. "
@@ -114,9 +114,14 @@ def merge_branch(root: Path, config: dict, branch: str, head: str, title: str, b
         pr = host.open_pr(branch, title, body, head=head)
         host.merge_pr(pr["number"], head)
         return host.read_pr(pr["number"])
-    # The pre-push hook runs the leak scan on what is pushed.
-    subprocess.run(["git", "-C", str(root), "push", "-q", config["remote"], f"{head}:refs/heads/{branch}"],
-                   check=True)
+    # The scan reads what is pushed and the title and body sent to the host;
+    # a hit stops the script before the push and before any host call.
+    repo_policy.publication_scan(root, [head])
+    repo_policy.scan_text(root, f"{title}\n\n{body}")
+    # The remote's `pushurl` is cleared for this one command: a plain push of
+    # a repository `setup_repo.py` set up fails (docs/specs/git-hooks.md item 4).
+    subprocess.run(["git", "-C", str(root), "-c", f"remote.{config['remote']}.pushurl=", "push", "-q",
+                    config["remote"], f"{head}:refs/heads/{branch}"], check=True)
     prs = host.open_prs(branch)
     pr = prs[0] if prs else host.open_pr(branch, title, body)
     # GitHub may still be computing mergeability right after the push; on
