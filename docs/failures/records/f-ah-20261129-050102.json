@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-050102",
+  "premise": "scripts/explore_sweep.py, run daily by launchd, moves a child of `_dev/explore/` to the Trash once nothing under it changed for `--days`, so the investigations' bare-check histories there are not kept.",
+  "source": "docs/specs/work-placement.md (the explore_sweep fact, written 2026-11-10), repeated by the main session in idea row t-ah-20261129-045852 and to the owner on 2026-11-29",
+  "broke": "While writing the bare-redundancy understanding on 2026-11-29 the main session found no scripts/explore_sweep.py (removed in ae5f63a43, supervisor-owns), no explore-sweep plist under ~/Library/LaunchAgents and no such job in `launchctl list`; README.md says the Supervisor boots out the retired `com.ivymee.explore-sweep` job at each start (harness/supervisor/supervisor.py RETIRED_LAUNCH_AGENTS).",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-11-29; git=00e69e184"
+}
