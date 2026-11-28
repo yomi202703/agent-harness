@@ -18,8 +18,8 @@ item 3). `scripts/open_pr.py`, `scripts/land_records.py` and
 the push.
 
 Nothing here refuses a move of local main, nor a push that deletes, rewinds or
-adds a root to remote main, nor a commit by its content, its author or its
-paths. `confirm-publication` is the read-back of the owner's Phase 0
+adds a root to remote main, nor, at commit time, a commit by its content, its
+author or its paths; only the scan before a push judges those. `confirm-publication` is the read-back of the owner's Phase 0
 publication. Nothing can constrain a caller who deliberately
 pushes by another route, nor changes made directly on the server.
 """
