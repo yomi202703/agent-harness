@@ -1,0 +1,11 @@
+{
+  "lane": "120906-1",
+  "worktree": "~/harness/investigate-git-hooks",
+  "contract": "contracts/120906-1.toml",
+  "contract_sha256": "036e94ae84848dd78e440f8037ea78dbef3b32fd5f351cc49e508884805e6e44",
+  "base_commit": "103e92898328767d01b9ed5379dbd7f6c54df4f2",
+  "opened_at": "2026-11-28T11:18:58Z",
+  "row_id": "t-ah-20261127-120906",
+  "spec": "docs/specs/git-hooks.md",
+  "admitted": "b123c49bda39159bafc1d11a3dbea63c377e2701"
+}
