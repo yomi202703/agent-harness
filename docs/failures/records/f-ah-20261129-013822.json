@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-013822",
+  "premise": "A running round's child scripts read the harness files they loaded at start, so a landing that fast-forwards the main checkout mid-round does not break that round.",
+  "source": "harness/workers/scripts/round.py `run_child` runs outside_check.py from the main checkout's harness/workers/scripts; skills/barecheck/scripts/bare.py `parts()` reads skills/barecheck/reference/check.md at call time, not at import",
+  "broke": "Lane 120906-1 round 8's outside_check.py started 2026-11-29 01:26:57 JST with the pre-no-ledger bare.py in memory. The main checkout fast-forwarded to cf858b894 (no-ledger, which removed check.md's \"## Ledger review\" section) at 01:30:23. After the first Opus answer at 01:36, the old `parts()` split the new check.md on \"## Ledger review\" and raised ValueError (not enough values to unpack); replaying the old split against the current check.md reproduces it. outside_check.py printed nothing, and round.py, which keeps only the child's stdout, stopped the round as died: \"child_output: outside_check.py: invalid JSON envelope: Expecting value: line 1 column 1 (char 0)\", with the traceback lost.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-11-29; git=544bd422c; run=120906-1-round-8"
+}
