@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261127-111355",
+  "premise": "The investigate agent's report to the owner on 2026-11-27 that closed lanes 150258-1 and 202951-1 belong to rows still open (t-ah-20261103-150258, t-ah-20261107-202951), read from the status field of each row's file under docs/rows/.",
+  "source": "The lane-leftovers investigation's draft Spec, Scope item 2 Grounds, and its answer to the owner naming the command's untouched lanes.",
+  "broke": "records.row_states in the main checkout lists the states open then done for t-ah-20261103-150258 and open then dropped for t-ah-20261107-202951.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-27; actor=investigate agent; model=claude-opus-5-5; kind=report; observed=2026-11-27; git=39cb6db68@investigate-lane-leftovers; run=investigate lane-leftovers bare check 1 recount"
+}

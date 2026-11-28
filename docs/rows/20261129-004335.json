@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261129-004332",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261127-014123"
+  ],
+  "reason": "",
+  "summary": "After both works have landed, the main session moves the 30 PR journals it moved out of `.git/agent-harness-pr/` on 2026-11-27 back there from `~/harness/agent-harness/.git/agent-harness-pr-parked/`, each under its own name, so that the listing names each with its lane's other paths and the real run removes it after them (owner, 2026-11-28: put them back before the listing; farm-rebuild's item 9 has by then removed the `pending_landed_lanes` sweep that would re-close them on every landing).",
+  "summary_date": "2026-11-29"
+}

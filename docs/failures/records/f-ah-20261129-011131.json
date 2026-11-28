@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-011131",
+  "premise": "Commit 1b42450a8's `row_material.py closed-lanes` real run reports each path its plan FILE named for removal that the fresh selection no longer produces, as docs/specs/lane-leftovers.md item 2 requires.",
+  "source": "docs/specs/lane-leftovers.md Scope item 2; commit 1b42450a8 on lane/014123-1.",
+  "broke": "A test in the lane worktree that listed lane back-1 of a done row, then recorded the row open again and ran the real run, found the round directory left and nothing printed about it, at 3fe5e24a7.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=fixing reviewer of lane 014123-1; model=claude-opus-5-5; kind=review; observed=2026-11-29; git=e8953e633@investigate-lane-leftovers; run=014123-1 round-1 fixing review"
+}

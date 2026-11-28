@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261129-004331",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/lane-leftovers.md as the implementation authority; SHA-256 df7ce1243c4b8c96b23a081584f4f2ee43bd875404ae3cca1889e7ed9723cf00.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-11-29; actor=owner; model=UNKNOWN; basis=/adopt lane-leftovers yolo; note=A closed lane's herdr runs stop being kept once their workspace is gone, and what earlier lanes left is removed; kind=spec"
+}

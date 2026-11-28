@@ -1,0 +1,11 @@
+{
+  "lane": "014123-1",
+  "worktree": "~/harness/investigate-lane-leftovers",
+  "contract": "contracts/014123-1.toml",
+  "contract_sha256": "53cc214b7c6ec5fd3d05d0ee7052d13393217ba2364a827350fcef3313a9c44c",
+  "base_commit": "5c14db87ab9e3070754232760ab0d24e790ef652",
+  "opened_at": "2026-11-28T15:43:56Z",
+  "row_id": "t-ah-20261127-014123",
+  "spec": "docs/specs/lane-leftovers.md",
+  "admitted": "59ca4e62fc65633109e91d4d6c2979c4ee6c9f80"
+}

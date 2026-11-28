@@ -1,0 +1,14 @@
+{
+  "id": "t-ah-20261127-014123",
+  "spec": "docs/specs/lane-leftovers.md",
+  "status": "done",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Reconciliation 1f834ed0f0d83911fd99387b16167daec27bcdb4 t-ah-20261127-014123 DONE: Landed lane 014123-1 at judged head 1f834ed0f0d83911fd99387b16167daec27bcdb4 (lane 014123-1)",
+  "summary": "Clear what lanes closed long ago left behind, and give lane closing an exit when a herdr run can never be confirmed closed. On 2026-11-27 every landing re-closed 30 lanes closed around 2026-11-09: harness/farm/row_material.py removes .git/agent-harness-pr/<lane>.json only when nothing was kept (if not self.kept), herdr run cleanup kept those lanes' runs because herdr tab list fails with workspace_not_found (their workspaces no longer exist after reboots or herdr restarts), and harness/farm/integrate.py pending_landed_lanes picked each lane up again on the next follow_remote, about 360 herdr calls per landing, 5-10+ minutes. The 30 journals were moved by hand to the session scratchpad; the herdr run records and round directories (about 360) of those lanes remain, as do journals 181937-1 and 185042-1 whose PRs #45 and #49 closed unmerged. The farm-rebuild Spec lists this as a Follow-up (removing what lanes closed before it left); the owner on 2026-11-27 chose to investigate it separately first.",
+  "summary_date": "2026-11-27",
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude",
+  "yolo": true,
+  "note": "Reconciliation 1f834ed0f0d83911fd99387b16167daec27bcdb4 t-ah-20261127-014123 DONE: Landed lane 014123-1 at judged head 1f834ed0f0d83911fd99387b16167daec27bcdb4 (lane 014123-1)"
+}
