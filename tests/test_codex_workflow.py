@@ -77,10 +77,7 @@ def test_codex_workflow_keeps_all_roles_on_codex(tmp_path, monkeypatch):
     (repo / ".agent-harness.json").write_text(
         '{"service":"github","repository":"example/fixture","remote":"origin","main_branch":"main"}'
     )
-    unit = repo / "docs/decisions/units/d-ah-20260101-001.json"
-    unit.parent.mkdir(parents=True)
-    unit.write_text('{"id": "d-ah-20260101-001", "choice": "x", "rejected": []}\n')
-    git("add", ".agent-harness.json", "docs")
+    git("add", ".agent-harness.json")
     git("commit", "--quiet", "-m", "base")
     git("config", "--local", "agent-harness.workflowRuntime", "codex")
     base = git("rev-parse", "HEAD")
@@ -122,14 +119,6 @@ def test_codex_workflow_keeps_all_roles_on_codex(tmp_path, monkeypatch):
         review_home = Path(env["CODEX_HOME"])
         assert not (review_home / "AGENTS.md").exists(), "review discovers global AGENTS.md"
         assert (review_home / "auth.json").resolve() == owner_home / "auth.json"
-        if "-p" in argv:
-            # The ledger review: an isolated run over a copy of docs/decisions/.
-            assert "docs/decisions/units/d-ah-20260101-001.json" in {
-                path.relative_to(cwd).as_posix() for path in Path(cwd).rglob("*.json")}
-            assert 'web_search="disabled"' in argv and ("--disable", "shell_tool") not in zip(argv, argv[1:])
-            Path(argv[argv.index("-o") + 1]).write_text('{"findings": []}')
-            events = [{"type": "thread.started", "thread_id": "ledger-thread"}, {"type": "turn.completed"}]
-            return 0, "\n".join(map(json.dumps, events)), ""
         assert not list(Path(cwd).iterdir())
         assert input.decode().endswith(spec.read_text())
         assert {"--ignore-rules", 'web_search="live"'} <= set(argv)
