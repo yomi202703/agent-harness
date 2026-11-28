@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-044620",
+  "premise": "The farm already settles whether a lane's writer may read and run git in a directory outside its lane worktree, so the bare check of MSprimary's bandread-land Spec raised that question only because it does not know the farm's settled rules.",
+  "source": "the main session's report to the owner on 2026-11-29 about why bandread-land's Spec grew to cover lane mechanics",
+  "broke": "Asked by the owner 「ファームの仕組みでもう決まっていること?」, the main session read harness/workers/scripts/flags.py: `claude_args` passes no permission mode, no --add-dir and no settings on reads outside the working directory (its comment says only \"The observed default is auto mode\"), and the Spec template's fixed Constraints say only that the worker completes the work in the lane's worktree. Nothing in the farm states that a lane may read another worktree, so the bare check's finding pointed at a question the farm leaves open, not at one it settles.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-11-29; git=91dfdfe52"
+}
