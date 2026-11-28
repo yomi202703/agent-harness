@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261128-031237",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/repo-reshape.md as the implementation authority; SHA-256 4d5467c21ba7f8d93f9ea4478342221024529803f3cc1fa0b93ccad0b5743916.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-11-28; actor=owner; model=UNKNOWN; basis=/adopt repo-reshape; note=The failure rule lets the markdown failure records of TDF, MSprimary and ivy go; kind=spec"
+}
