@@ -996,3 +996,13 @@ differs from a literal reading.
   `land_records.py` run from a session worktree loads that worktree's
   `integrate.py` and follows the main checkout, and `record_followed` then
   records the move, so that call has to install or the move's install is lost.
+  This widens two sentences of Scope item 7: "its top level is the tree
+  holding `integrate.py` itself" and "A lane worktree holding its own
+  `integrate.py` is not on `main`". The rule `installed_tree` implements is:
+  `repo` is the installed tree when its `HEAD` is `refs/heads/main` and its
+  top level is the tree holding `integrate.py` or, when that file is a
+  worktree's copy, the main checkout of its repository (the parent of its
+  `--git-common-dir`). So a `land_records.py` run from a session worktree
+  installs into the main checkout, and following a lane worktree, whose own
+  top level is not on `main`, installs nothing. This note, not those Scope
+  sentences, describes `installed_tree`.
