@@ -210,12 +210,6 @@ def common_dir(root):
     return Path(value(root, 'rev-parse', '--path-format=absolute', '--git-common-dir'))
 
 
-def confirmed(root):
-    """Whether the owner's Phase 0 publication was read back (confirm-publication)."""
-    return bool(git(root, 'config', '--local', '--get', 'agent-harness.publicationBase',
-                    check=False).stdout.strip())
-
-
 def private_home_hits(root, pairs, messages):
     """The owner's home path is a finding even on scanner-suppressed lines."""
     needle = os.fsencode(Path.home())

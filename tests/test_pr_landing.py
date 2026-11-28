@@ -322,7 +322,7 @@ def test_phase0_scan_leaves_out_history_the_remote_already_holds(repo):
     stage(repo, 'a.txt', None)
     commit(repo)
     git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
-    assert not P.confirmed(repo)
+    assert not git(repo, 'config', '--local', '--get', 'agent-harness.publicationBase', check=False)
     P.publication_scan(repo, ['HEAD'])
     git(repo, 'update-ref', 'refs/remotes/origin/main', held + '~1')
     with pytest.raises(P.PolicyError, match='leak scan'):
