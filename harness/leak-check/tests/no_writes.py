@@ -82,19 +82,11 @@ def result(p):
     return p.returncode, p.stdout, p.stderr
 
 
-# docs/specs/relative-paths.md rewords the [HOMEPATH] header for the commit
-# case and adds the HOMEPATH-OWN line the commit gate reads; BASE has neither.
-HOMEPATH_TITLE = ('絶対ホームパス ── commit 時は自機ホーム配下だけなら gate が相対パスへ書き換えて通す。'
-                  '他は ~ / $HOME へ相対化').encode()
-HOMEPATH_TITLE_BASE = '絶対ホームパス ── ~ / $HOME へ相対化'.encode()
-
-
 def historical_result(p):
     # Only the newly required diagnostic lines, including recursive child
     # diagnostics prefixed with their submodule path, may differ from BASE.
-    stdout = b''.join(line.replace(HOMEPATH_TITLE, HOMEPATH_TITLE_BASE)
-                      for line in p.stdout.splitlines(keepends=True)
-                      if not line.startswith((b'ERROR:', b'NEXT:', b'HOMEPATH-OWN:'))
+    stdout = b''.join(line for line in p.stdout.splitlines(keepends=True)
+                      if not line.startswith((b'ERROR:', b'NEXT:'))
                       and not (line.startswith(b'    ') and
                                (b'/ ERROR:' in line or b'/ NEXT:' in line)))
     return p.returncode, stdout, p.stderr

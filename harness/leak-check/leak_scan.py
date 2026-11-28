@@ -1061,9 +1061,6 @@ if bad_dataok:
 hits = {'SECRET': [], 'EMAIL': [], 'HOMEPATH': [], 'DENY': [], 'DATAFILE': [], 'DATAFILE_TEXT': [],
         'VENDORED': [], 'SUBMODULE': []}
 stale = []
-# HOMEPATH hits on any home but this machine's own (the value .leak-allowhome compares against).
-OWN_HOME = os.path.expanduser('~').rstrip('/\\')
-home_foreign = []
 # 散文と判定して撃たなかった箇所。抑制は必ず数と場所で見えるようにする ── 検出器が
 # 黙って狭まったのを pass と読み違えない([SCAN-SET] と同じ役目)。
 prose_skips = []
@@ -1180,8 +1177,6 @@ def scan_lines(f, lines):
         for m, name in home_hits(line):
             # fingerprint only: real username is masked
             hits['HOMEPATH'].append(f'{f}:{i}  {m.group(0).replace(name, name[:1] + "***")}')
-            if m.group(0) != OWN_HOME:
-                home_foreign.append(f)
         for scope, tlen in deny_hits(line):
             hits['DENY'].append(f'{f}:{i}  <denylist/{scope}: ***({tlen})>')
 
