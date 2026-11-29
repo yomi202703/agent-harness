@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261129-153543",
+  "subject": "d-ah-20261129-153518",
+  "type": "supersedes",
+  "object": "d-ah-20261129-130335",
+  "description": "The brief now tells the agent what to do with a review's message (propose, do not fix, until the owner decides); the rest of the brief trim stands.",
+  "extent": "partial",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; kind=supersedes"
+}
