@@ -758,8 +758,14 @@ def adopt(args, root):
     require_reviewed_spec(review_spec(worktree, name), status.get("bare") or {}, spec, name)
     sys.path.insert(0, str(ROOT))
     from harness.supervisor.store import hand_over, state_directory
+    from harness.supervisor.supervisor import ancestors, process_table
+    # The admitting session is the one this command runs in: its step of
+    # `todo_v3.py admit` runs under the Supervisor, which names that session
+    # from this ancestry when the step asks (`identify`).
+    caller = [dict(pid=p["pid"], start=p["start"]) for p in ancestors(os.getpid(), process_table())]
     told = hand_over(state_directory(), dict(kind="adopt", repository=str(root), investigation=name,
-                                             row=status["idea_row"], args=args.args, worktree=str(worktree)))
+                                             row=status["idea_row"], args=args.args, worktree=str(worktree),
+                                             caller=caller))
     # No row id: the Supervisor admits the row later and names it in its
     # notice (docs/specs/farm-rebuild.md items 3 and 13).
     return {"name": name, "handed_over": told}

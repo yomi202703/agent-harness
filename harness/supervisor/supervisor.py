@@ -252,6 +252,20 @@ def current_boot_id():
         return None
 
 
+def bound_session(sessions, chain):
+    """The confirmed session one of `chain`'s processes (pid and start) runs,
+    nearest first; None when none does."""
+    for process in chain:
+        candidates = [s for s in sessions.values()
+            if s.get('pid') == process['pid'] and s.get('start') == process['start']
+            and s.get('liveness') != 'closed']
+        if candidates:
+            if len(candidates) != 1 or candidates[0].get('identity') != 'confirmed':
+                raise ValueError('binding ambiguous or identity_pending')
+            return candidates[0]
+    return None
+
+
 def ancestors(pid, table):
     seen = set()
     while pid and pid not in seen and pid in table:
@@ -597,15 +611,27 @@ class Supervisor:
 
     def identify(self, pid):
         table = self.table()
-        for process in ancestors(pid, table):
-            candidates = [s for s in self.s['sessions'].values()
-                if s.get('pid') == process['pid'] and s.get('start') == process['start']
-                and s.get('liveness') != 'closed']
-            if candidates:
-                if len(candidates) != 1 or candidates[0].get('identity') != 'confirmed':
-                    raise ValueError('binding ambiguous or identity_pending')
-                return candidates[0]
+        chain = [dict(pid=p['pid'], start=p['start']) for p in ancestors(pid, table)]
+        found = self.bound(chain)
+        if found:
+            return found
+        # A step of an adoption (`adopt.py admit` running `todo_v3.py admit`)
+        # runs under its launch, in a session of its own: it is named as the
+        # session whose process handed the adoption over, from the ancestry
+        # `investigate.py adopt` recorded in the request (item 3).
+        steps = {(e.get('pid'), e.get('start')): e for _, e in self.registry.store.all('steps')}
+        for process in chain:
+            entry = steps.get((process['pid'], process['start']))
+            if entry and entry.get('request') and process['start'] is not None:
+                request = self.registry.store.get('requests', entry['request']) or {}
+                if request.get('kind') == 'adopt':
+                    found = self.bound(request.get('caller') or [])
+                    if found:
+                        return found
         raise ValueError('no current runtime binding matches the caller')
+
+    def bound(self, chain):
+        return bound_session(self.s['sessions'], chain)
 
     def register(self, message, pid=None):
         if message.get('agent_id'):
@@ -1802,10 +1828,18 @@ class Resident:
             self.engine.fault(target, kind, reason)
             self.engine.registry.save()
 
+        def identify(chain):
+            # Read in the farm thread from the JSON row `serve` commits, on the
+            # farm's own registry connection.
+            data = self.farm.store.read_state()
+            found = bound_session((json.loads(data) if data else {}).get('sessions', {}), chain)
+            return dict(runtime=found['runtime'], native=found['native']) if found else None
+
         checkout = Path(self.config.get('farm_checkout', ROOT)).resolve()
         self.farm = farm_module.Farm(directory, checkout, notify=on_loop(notice), enroll=on_loop(enroll),
                                      submit=on_loop(submit_message), fault=on_loop(fault),
-                                     precise_start=precise_start, row_origin=row_origin, python=sys.executable)
+                                     precise_start=precise_start, row_origin=row_origin, identify=identify,
+                                     python=sys.executable)
 
         def run_farm():
             # An exception outside one piece of the farm's work ends `serve` with exit 1 (item 5).
@@ -2786,8 +2820,11 @@ def wait(directory):
         try:
             return request()
         except (OSError, ValueError) as error:
+            # Told over control.sock only: `wait` hands over no request, so a
+            # Supervisor that cannot be reached is given no registry row (item 10).
             try:
-                submit(dict(op='backup_unavailable', reason=f'supervisor wait: {error}'), directory)
+                rpc(dict(op='backup_unavailable', reason=f'supervisor wait: {error}', event_id=uuid.uuid4().hex,
+                         observed_at=time.time()), directory)
             except (OSError, ValueError):
                 pass
             raise

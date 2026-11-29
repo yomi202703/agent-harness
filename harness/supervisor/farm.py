@@ -92,11 +92,11 @@ class Fatal(BaseException):
 
 class Farm:
     def __init__(self, directory, checkout, *, notify, enroll, submit, fault, precise_start, row_origin,
-                 python=sys.executable):
+                 identify=None, python=sys.executable):
         self.directory = Path(directory)
         self.checkout = Path(checkout).resolve()
         self.notify, self.enroll, self.submit_message, self.fault = notify, enroll, submit, fault
-        self.precise_start, self.row_origin = precise_start, row_origin
+        self.precise_start, self.row_origin, self.identify = precise_start, row_origin, identify
         self.python, self.clock = python, time.time
         self.procs = {}      # entry key -> (Popen, start): launches this serve holds as children
         self.drops_seen = {}  # drop-record directory -> names read since the start
@@ -260,7 +260,7 @@ class Farm:
     def request_origin(self, request):
         root = Path(request.get('repository', '.'))
         if request.get('kind') == 'adopt':
-            return self.row_origin_of(root, request['row'], request.get('worktree'))
+            return self.row_origin_of(root, request['row'], request.get('worktree'), request)
         if request.get('kind') == 'answer':
             item = self.item(root, request['id'])
             if item:
@@ -271,9 +271,23 @@ class Farm:
         sys_ = {'session': item.get('session'), 'runtime': item.get('runtime')}
         return self.row_origin(sys_) if item.get('session') else None
 
-    def row_origin_of(self, root, row, tree=None):
+    def row_origin_of(self, root, row, tree=None, request=None):
         record = self.row_record(root, row, tree)
+        if not record.get('session'):
+            record = self.handed_by(request)
         return self.row_origin(record) if record.get('session') else None
+
+    def handed_by(self, request):
+        """The session that handed an adoption over, named from the ancestry
+        `investigate.py adopt` recorded: an idea row holds no session, so the
+        refusals and ESCALATIONs made before its row is admitted reach that
+        session (item 3)."""
+        if not request or request.get('kind') != 'adopt':
+            return {}
+        if request.get('session'):
+            return dict(session=request['session'], runtime=request.get('runtime'))
+        found = self.identify(request.get('caller') or []) if self.identify else None
+        return dict(session=found['native'], runtime=found['runtime']) if found else {}
 
     def serve_request(self, key, request):
         kind = request.get('kind')
@@ -373,8 +387,10 @@ class Farm:
             if self.lane_closed(entry):
                 self.lane_gone(entry)
                 return
-        argv = self.resolve(entry)
-        self.store.update('steps', key, lambda e: e.update(status='started', launched_at=self.clock()))
+        argv = [str(a) for a in self.resolve(entry)]
+        # The command line resolved at the turn is kept in the entry, which every
+        # ESCALATION of it and a drop's notice name (items 5 and 8).
+        self.store.update('steps', key, lambda e: e.update(status='started', launched_at=self.clock(), argv=argv))
         out = open(self.out(key), 'ab')
         err = open(self.err_file(key), 'ab')
         try:
@@ -482,7 +498,7 @@ class Farm:
     def item(self, root, identity):
         return next((i for i in V.input_records(Path(root)) if i.get('id') == identity), None)
 
-    def escalate(self, root, row, lane, condition, decision, evidence, tree=None):
+    def escalate(self, root, row, lane, condition, decision, evidence, tree=None, request=None):
         """One pending ESCALATION item, the main session's to read. An unresolved
         item of the same rows, lane, condition and Spec blob is taken instead of
         a new one; once answered or withdrawn, the same condition is a new item."""
@@ -491,6 +507,8 @@ class Farm:
         blob = self.spec_blob(root, row, tree)
         with V.queue_lock(root):
             source = self.row_record(root, row, tree)
+            if not source.get('session'):
+                source = self.handed_by(request)
             known = {i.get('id'): i for i in V.input_records(root)}
             occurrence = 0
             while True:
@@ -530,7 +548,8 @@ class Farm:
                         stdout=tail(self.out(key)), stderr=tail(self.err_file(key)), **(extra or {}))
         tree = entry['ctx'].get('worktree') if entry['name'].startswith(('adopt', 'open')) else None
         item = self.escalate(entry['repository'], entry.get('row'), entry.get('lane'),
-                             ['step', entry['name'], argv, status], text, evidence, tree=tree)
+                             ['step', entry['name'], argv, status], text, evidence, tree=tree,
+                             request=self.request_of(entry))
         self.store.update('steps', key, lambda e: e.update(status='escalated', escalation=item['id']))
         return item
 
@@ -573,7 +592,9 @@ class Farm:
 
     def serve_adopt(self, key, request):
         root = Path(request['repository'])
-        origin = self.row_origin_of(root, request['row'], request.get('worktree'))
+        who = self.handed_by(request)
+        request = dict(request, **who)
+        origin = self.row_origin_of(root, request['row'], request.get('worktree'), request)
         for other_key, other in self.store.all('requests'):
             if (other_key != key and other.get('kind') == 'adopt' and other.get('taken')
                     and (other['repository'], other['investigation']) == (request['repository'], request['investigation'])):
@@ -586,7 +607,7 @@ class Farm:
                                          '--investigation', request['investigation']],
                          root, row=request['row'], request=key, turn='own',
                          ctx=dict(worktree=request['worktree']))
-        self.apply(add=[step], requests=[(key, lambda r: r.update(taken=True))])
+        self.apply(add=[step], requests=[(key, lambda r: r.update(taken=True, **who))])
 
     def adopt_step(self, request, command, key, turn=None, **extra):
         root = request['repository']
@@ -605,7 +626,7 @@ class Farm:
             nxt = self.adopt_step(request, 'merge', entry['request'], turn=entry['turns'][0])
             return self.apply(remove=[key], add=[nxt])
         if code == 3:
-            origin = self.row_origin_of(Path(request['repository']), request['row'], request['worktree'])
+            origin = self.row_origin_of(Path(request['repository']), request['row'], request['worktree'], request)
             reason = self.stdout_of(key).strip()
             self.apply(remove=[key], delete_requests=[entry['request']])
             if origin:
@@ -656,8 +677,9 @@ class Farm:
             return self.apply(remove=[key])
         if code != 0:
             item = self.escalate(entry['repository'], entry['row'], entry['lane'], ['open-refused', code],
-                                 'open_lane.py refused the start',
+                                 f"open_lane.py refused the start (exit status {code}): {command_line(entry['argv'])}",
                                  dict(kind=LANE_START, resume='step', entry=key, step='open-lane', exit_code=code,
+                                      argv=entry['argv'],
                                       stdout=tail(self.out(key)), stderr=tail(self.err_file(key)),
                                       tree=entry['ctx']['worktree'], output_file=str(self.out(key)),
                                       error_file=str(self.err_file(key))), tree=entry['ctx']['worktree'])
@@ -1215,6 +1237,10 @@ class Farm:
         if code is not None and (resume == 'handling-raised' or evidence.get('exit_code') is None):
             self.store.update('steps', key, lambda e: e.update(status='started', escalation=None, exit=code))
             entry = self.store.get('steps', key)
+            if entry['turns']:
+                # Its turn ended when it was escalated: the next step it writes
+                # takes a turn of its own, due now (items 2 and 5).
+                entry['turns'] = ['own']
             return self.piece(f'exit of entry {key}', self.act, key, entry, code,
                               on_error=lambda text: self.entry_raised(key, text))
         if entry['name'] == 'round':
