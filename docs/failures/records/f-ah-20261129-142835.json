@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-142835",
+  "premise": "Claude Code given an effort its model cannot run fails loudly rather than running another effort.",
+  "source": "docs/specs/model-choice.md item 1 draft of the model-choice investigation, 2026-11-29",
+  "broke": "Claude Code 2.1.332, claude -p --safe-mode --setting-sources \"\" --model claude-opus-4-6 --effort xhigh exited 0 with no stderr line in text and stream-json output; the session transcript recorded \"effort\":\"high\". code.claude.com/docs/en/model-config says an unsupported level falls back to the highest supported level at or below it.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=investigate agent model-choice; model=claude-opus-5-5; kind=measurement; observed=2026-11-29; git=584d4a037; run=model-choice bare check 3 verification 2026-11-29"
+}
