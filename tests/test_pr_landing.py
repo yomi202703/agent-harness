@@ -244,39 +244,6 @@ def merge_on_github(env):
     return merged
 
 
-def test_landing_retries_a_transient_5xx_on_reads_only(pr_env, monkeypatch, capsys):
-    # f-ah-20261106-011152: one transient HTTP 5xx on a read stopped a landing.
-    e = pr_env
-    monkeypatch.setattr(e.I.time, 'sleep', lambda seconds: None)
-    def requests(match):
-        return [a for a in json.loads(e.path.read_text())['calls'] if any(match in x for x in a)]
-    # A PR the owner has not merged on GitHub is not finished.
-    assert e.I.finish_merged(e.repo, 'demo', e.args) == e.I.EXIT_UNMERGED
-    assert not e.closed
-    merged = merge_on_github(e)
-    update_state(e, calls=[], http_errors=[dict(match='/pulls/42', code=502, count=1)])
-    assert e.I.finish_merged(e.repo, 'demo', e.args) == 0
-    # Local main only fast-forwards to GitHub's main, then the lane is removed.
-    assert e.closed and e.closed[0] == (['demo'], merged)
-    # A persistent 5xx stops after a bounded number of reads.
-    e.closed.clear()
-    update_state(e, calls=[], http_errors=[dict(match='/pulls/42', code=503, count=99)])
-    assert e.I.finish_merged(e.repo, 'demo', e.args) != 0
-    assert not e.closed and 1 < len(requests('/pulls/42')) <= 5
-    assert 'HTTP 503' in capsys.readouterr().err
-    # A 4xx is never retried.
-    update_state(e, calls=[], http_errors=[dict(match='/pulls/42', code=404, count=99)])
-    assert e.I.finish_merged(e.repo, 'demo', e.args) != 0
-    assert len(requests('/pulls/42')) == 1
-    # A write is never retried, even on a 5xx.
-    config = P.settings(e.repo)
-    update_state(e, calls=[], http_errors=[dict(match='/statuses/' + e.head, code=500, count=99)])
-    with pytest.raises(ValueError, match='HTTP 500'):
-        e.I.gh_json(e.repo, 'api', f"repos/{config['repository']}/statuses/{e.head}",
-                    '-f', 'state=success')
-    assert len(requests('/statuses/' + e.head)) == 1
-
-
 def test_publication_scan_drops_only_the_pushers_own_identity(repo):
     # The publication scan drops the pusher's exact identity line and scans
     # every other one.

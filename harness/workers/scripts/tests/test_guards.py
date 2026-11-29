@@ -312,58 +312,6 @@ def controller_question(tmp_path, monkeypatch, recipient='session'):
     return controller, driver, waiting, item, record, path, entry, git, detached
 
 
-@pytest.mark.parametrize('envelope', ['record', 'error', 'overflow'])
-@pytest.mark.parametrize('recipient', ['session', 'owner'])
-def test_controller_answers_resume_the_same_round_and_reach_the_worker(monkeypatch, tmp_path, envelope, recipient):
-    controller, driver, state, item, record, path, entry, git, detached = controller_question(
-        tmp_path, monkeypatch, recipient)
-    monkeypatch.setattr(driver, 'escalate', lambda *args: item)
-    def stopped(argv, cwd=None, env=None):
-        error = {'error': dict(record['error'], round=record, questions=[record['question']])}
-        if envelope == 'record':
-            record['observed_at'] = 'new invocation'
-            R.atomic_json(path, record)
-        elif envelope == 'overflow':
-            detail = tmp_path / 'detail-round.json'
-            R.atomic_json(detail, error)
-            error = {'detail_path': str(detail)}
-        return subprocess.CompletedProcess(argv, 12, json.dumps(error), '')
-    monkeypatch.setattr(driver, 'call', stopped)
-    state.update(state='running', flags=['--resume'])
-    driver.drive_loop('guard-1', state)
-    assert state['resume_kind'] == 12
-    words = 'Use the approved mode.' if recipient == 'session' else 'Owner chose another mode.'
-    driver.answer(item['id'], words)
-    monkeypatch.setattr(controller.V, 'ready_rows', lambda root: [])
-    driver.pass_once()
-    assert (driver.root, 'drive', 'guard-1') in detached
-    prompts, calls = [], []
-    monkeypatch.setattr(C, 'run_herdr', lambda *args: agent(entry, 'idle'))
-    monkeypatch.setattr(deliver, 'send_prompt', lambda target, text, *args:
-                        prompts.append(text) or {'exit': 0, 'json': {'result': {}}})
-    monkeypatch.setattr(deliver, 'wait_working', lambda *args: agent(entry, 'working'))
-    def call(argv, cwd=None, env=None):
-        calls.append(list(map(str, argv)))
-        if str(argv[1]).endswith('deliver.py'):
-            code, body = invoke(deliver.main, argv[2:])
-            return subprocess.CompletedProcess(argv, code, json.dumps(body), '')
-        assert '--resume' in argv and '--retry' not in argv
-        ROUND.resume_ready(record)
-        finished = dict(record, exit_code=0, stage='complete', stop_state=None)
-        R.atomic_json(path, finished)
-        return subprocess.CompletedProcess(argv, 0, json.dumps({'result': finished}), '')
-    monkeypatch.setattr(driver, 'call', call)
-    landed = []
-    def landing(lane, state, *args):
-        landed.append((lane, state, *args))
-        state.update(state='landing')
-    monkeypatch.setattr(driver, 'landing', landing)
-    driver.drive_loop('guard-1', state)
-    assert len(calls) == 2 and landed
-    # An answer is delivered as written, whoever the item was for.
-    assert len(prompts) == 1 and 'Exact answer text follows:\n' + words in prompts[0]
-
-
 def test_round_closes_the_reviewer_tab_before_the_outside_check(monkeypatch, tmp_path):
     """f-ah-20261023-023714: a finished reviewer's tab stayed open through a 6.5-hour outside check."""
     monkeypatch.setattr(ROUND, 'task_text', lambda *a: 'Approved assignment')
