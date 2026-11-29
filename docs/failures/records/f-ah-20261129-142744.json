@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-142744",
+  "premise": "A Claude check started by skills/barecheck/scripts/bare.py runs under the owner's ~/.claude/settings.json \"switchModelsOnFlag\": false, so a flagged request in that check is not moved to another model.",
+  "source": "docs/specs/model-choice.md item 1 draft of the model-choice investigation and its report to the owner, 2026-11-29",
+  "broke": "bare.py argv passes --setting-sources \"\" (skills/barecheck/scripts/bare.py line 176), which loads no settings file; a run under --safe-mode --setting-sources \"\" saw an env entry given only through --settings, so only flag settings reach such a check.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=investigate agent model-choice; model=claude-opus-5-5; kind=report; observed=2026-11-29; git=d910f5140; run=model-choice bare check 3 verification 2026-11-29"
+}
