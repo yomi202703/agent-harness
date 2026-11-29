@@ -1,0 +1,14 @@
+{
+  "id": "t-ah-20261129-173103",
+  "spec": null,
+  "status": "idea",
+  "p": 1,
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-11-25: The quality of the lane reviewer. Owner, 2026-11-25: 「reviewerについて議論するのわすれていたな。reviewrの質が低い可能性は十分あるかもね. ideaに残しておいて。」 Facts: lane 123855-1 (row t-ah-20261125-123855, PR #392) ended in round 1 with reviewer verdict ok and no finding left, while its change to skills/barecheck/scripts/bare.py, skills/barecheck/reference/check.md and scripts/investigate.py added no kept test; its acceptance ran the existing barecheck tests and a one-off findings_of probe, so nothing kept guards the removed refusal. The round records under _dev/farm/rounds/123855-1 were removed when the row ended, so what the reviewer read and judged cannot be read afterwards. The farm-rebuild investigation is deciding whether to drop the lane outside check; the owner is considering property-based and e2e tests in its place.\n\n2026-11-29: Make a lane prove that what it built behaves correctly, not only that it matches the Spec's text. The owner, 2026-11-29, told that agent-harness has no property-based testing and no end-to-end tests: 「あらないのか。 reviewerは何をreviewしているんだって感じだな..」, then 「ideaに入れておいて. 多分specに,やるperperty 検証、e2eという２つの見出しを作ることになりそうだ」 (likely two new Spec headings: the property checks the work runs, and the end-to-end runs). Observed 2026-11-29: a lane's reviewer judges the diff against the Spec's Scope and Non-goals and sorts open items (task.txt of lane 043124-1 round 2); the outside check reads the changed files against the Spec; acceptance is scripts/check.py, mostly record and rule form checks plus the kept pytest suites. scripts/investigate.py PROHIBITIONS says to write no test case, test runner, test file or test name in the Spec; d-ah-20261108-054540 deleted every kept test grounded on a contract, keeping only tests grounded on an observed failure (tests/EVIDENCE.jsonl, 155 lines). Reviewers' ad-hoc probes (e.g. render_spec-fourth-item, explore-probes) live only in round records. agent-harness has no hypothesis use; the farm simulator of d-ah-20260805-015 (harness/farm/sim/) no longer holds code; its only end-to-end tests are chatgpt-app's test_e2e_two_cases.py and test_e2e_reply.py. MSprimary, by contrast, runs scripts/verify_llm_boundary.py (properties P1.. over model-reply classes C1..C11, with a mutation mode), scripts/verify_e2e_manifest.py with tests/test_e2e_*.py on AWS dev, and scripts/verify_integrity.py.",
+  "summary_date": "2026-11-25",
+  "merged_from": [
+    "t-ah-20261125-132952",
+    "t-ah-20261129-172607"
+  ]
+}
