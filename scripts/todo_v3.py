@@ -69,11 +69,6 @@ COMMON_CHECK = "python3 scripts/check.py"
 # tree; its first nonblank line is run as a shell command string from that
 # root. Absent, the common check judges it (docs/specs/farm-any-repo.md item 5).
 CHECK_FILE = ".agent-harness-check"
-# The rule an agent writing a Spec or implementing a row is given
-# (d-ah-20261018-042132, carried from docs/specs/todo-v3.md).
-NO_UNASKED_BEHAVIOUR = ("Add no behaviour that the Spec or an existing contract does not lead to: "
-                        "no unrequested exception handling, retries, fallbacks, automatic recovery "
-                        "or input limits. Do not hide a failure.")
 ID_RE = re.compile(r"t-ah-(\d{8}-\d{6})\Z")
 # An idea row's text and its date: `summary` from docs/specs/discard-words.md
 # on, `owner_words` on a row recorded before it.
@@ -196,6 +191,40 @@ def sections(text: str) -> dict[str, str]:
         end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
         found[name] = text[body:end].strip()
     return found
+
+
+# The level-two headings an authored Spec may hold; execution_header names the
+# same ones, and `## Source text` is the opaque original it adds.
+AUTHORED_HEADINGS = ("Scope", "Preconditions", "Constraints", "Non-goals", "Follow-ups", "Next step of")
+
+
+def spec_form_breaks(text: str) -> list[str]:
+    """Each way `text`, a Spec as `render_spec` prepares it, breaks the form:
+    a heading outside AUTHORED_HEADINGS or repeated, a `## Follow-ups` that
+    gives no item to `follow_ups`, a missing or empty `## Scope`. Each names its
+    line in `text` where it has one."""
+    breaks, seen = [], set()
+    headers = header_positions(text)
+    for name, start, _ in headers:
+        line = text.count("\n", 0, start) + 1
+        if name == "Source text":
+            break
+        if name in seen:
+            breaks.append(f"## {name} is repeated (line {line})")
+        seen.add(name)
+        if name not in AUTHORED_HEADINGS:
+            breaks.append(f"## {name} is not a heading a Spec holds (line {line})")
+    names = [name for name, _, _ in headers if name != "Source text"]
+    if len(names) == len(set(names)):
+        parts = sections(text)
+        if not parts.get("Scope", "").strip():
+            breaks.append("## Scope is missing or empty")
+        if "Follow-ups" in parts and not follow_ups(text):
+            line = text.count("\n", 0, next(s for n, s, _ in headers if n == "Follow-ups")) + 1
+            breaks.append(f"## Follow-ups gives no item (line {line})")
+    elif "Scope" not in names:
+        breaks.append("## Scope is missing or empty")
+    return breaks
 
 
 def farm_scope():
@@ -948,7 +977,7 @@ def worker_brief(root: Path, identity: str) -> str:
     brief = (f"Implement row {identity}. Its implementation instruction is {spec.path}, reproduced below.\n"
             "Read relevant code, decide unspecified technical details, implement, and report "
             "results with concise Execution notes. Do not create Design, Phase, review-plan or questionnaire "
-            "deliverables. " + NO_UNASKED_BEHAVIOUR + " " + FOLLOW_UPS_NOT_LANE_WORK
+            "deliverables. " + FOLLOW_UPS_NOT_LANE_WORK
             + " Only the owner decides landing. "
             + record_filing_rule() + " "
             "The controller writes TODO and every other decision; acceptance success does not authorize landing.\n\n"
@@ -1348,9 +1377,7 @@ def execution_header(text: str) -> str:
     """Supply a Scope to a headerless reply while preserving the entire original reply."""
     # Leave authored execution headings visible to review. Admission validates
     # that these Specs have a nonempty Scope.
-    authored = {"Scope", "Preconditions", "Constraints", "Non-goals", "Follow-ups",
-                "Next step of"}
-    if any(name in authored for name, _, _ in header_positions(text)):
+    if any(name in AUTHORED_HEADINGS for name, _, _ in header_positions(text)):
         return text
     return "## Scope\n\n" + reply_scope(text) + "\n\n## Source text\n\n" + text
 
@@ -1636,8 +1663,8 @@ def require_completed_review(root: Path, name: str | None, path: str, prepared: 
 
 def require_reviewed_spec(content: bytes, bare: dict, path: str, name: str):
     if hashlib.sha256(content).hexdigest() != bare.get("spec_sha256"):
-        raise V3Error(f"{path} differs from the Spec the bare check read; run "
-                      f"`/barecheck {name}` and adopt after it completes")
+        raise V3Error(f"{path} differs from the Spec the review read; "
+                      "adopt after a review of the current Spec completes")
 
 
 def investigated_spec(root: Path, name: str) -> str:
@@ -1699,6 +1726,9 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
     else:
         from investigate import render_spec
         prepared = render_spec(original, root, path)
+        breaks = spec_form_breaks(prepared)
+        if breaks:
+            raise V3Error(f"{path} breaks the Spec form: " + "; ".join(breaks))
         # Verify the draft read for admission, after the investigation branch took main.
         require_completed_review(root, investigation, path, prepared)
     # A readmission whose Spec changed since its last admission is a corrected

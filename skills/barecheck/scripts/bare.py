@@ -20,7 +20,7 @@ passes None, docs/specs/escalation.md item 10).
 
 An investigation review sends the "Investigation review" part followed by
 the Spec writing rules and the current Spec, in one fresh turn with web
-tools and an answer form whose findings carry no kind.
+tools and an answer form whose findings carry no kind and no sources.
 
 Claude runs Opus at high effort with settings, MCP servers, instruction
 discovery and slash commands off. The investigation review uses WebSearch and
@@ -48,7 +48,7 @@ import uuid
 CHECK = Path(__file__).resolve().parents[1] / "reference/check.md"
 WEB_TOOLS = ["WebSearch", "WebFetch"]
 TOOLS = ["Read", "Glob", *WEB_TOOLS]
-KINDS = ["contradiction", "unworkable", "design-gap", "over-built"]
+KINDS = ["contradiction", "unworkable", "design-gap"]
 WEB_URL = r"^https?://[^/\s]+"
 
 
@@ -67,18 +67,20 @@ def web_source(page):
 
 
 def answer_schema(kinds, file, web, subject, passage):
-    """`kinds` None gives findings with no kind field."""
+    """`kinds` None gives findings with no kind field and no sources: an
+    investigation's finding holds its sentence and passage only."""
     fields = {"kind": {"type": "string", "enum": kinds}} if kinds else {}
+    sources = ({"sources": {"type": "array", "items": {"anyOf": [file, web]},
+                            "description": "every source the finding rests on"}} if kinds else {})
     return {"type": "object", "additionalProperties": False, "required": ["findings"], "properties": {
         "findings": {"type": "array", "items": {
             "type": "object", "additionalProperties": False,
-            "required": [*fields, "finding", "passage", "sources"],
+            "required": [*fields, "finding", "passage", *sources],
             "properties": {
                 **fields,
                 "finding": {"type": "string", "description": f"one sentence stating the {subject}"},
                 "passage": {**file, "description": passage},
-                "sources": {"type": "array", "items": {"anyOf": [file, web]},
-                            "description": "every source the finding rests on"}}}}}}
+                **sources}}}}}
 
 
 ANSWER_SCHEMA = answer_schema(KINDS, file_source("path relative to the tree to check"),
@@ -86,7 +88,7 @@ ANSWER_SCHEMA = answer_schema(KINDS, file_source("path relative to the tree to c
                               "where the defect is in the tree to check or, for "
                               "something missing, the place it belongs")
 INVESTIGATION_SCHEMA = answer_schema(None, file_source("the Spec's supplied path"),
-                                     web_source("source"), "finding",
+                                     None, "finding",
                                      "where the finding applies or, for something missing, "
                                      "the place it belongs")
 
@@ -161,17 +163,18 @@ def findings_of(answer, kinds):
         return (isinstance(source, dict) and set(source) == {"url", "quote"}
                 and isinstance(source["url"], str) and isinstance(source["quote"], str)
                 and re.match(WEB_URL, source["url"]) is not None)
-    fields = {"finding", "passage", "sources"} | ({"kind"} if kinds else set())
+    fields = {"finding", "passage"} | ({"kind", "sources"} if kinds else set())
     if not isinstance(answer, dict) or set(answer) != {"findings"} or not isinstance(answer["findings"], list):
         raise Unreadable("the answer must hold only a findings list")
     for finding in answer["findings"]:
         if (not isinstance(finding, dict) or set(finding) != fields
                 or (kinds and finding["kind"] not in kinds)
                 or not isinstance(finding["finding"], str) or not finding["finding"].strip()
-                or not file(finding["passage"]) or not isinstance(finding["sources"], list)
-                or not all(file(source) or web(source) for source in finding["sources"])):
+                or not file(finding["passage"])
+                or (kinds and (not isinstance(finding["sources"], list)
+                               or not all(file(source) or web(source) for source in finding["sources"])))):
             raise Unreadable("a finding lacks " + ("its kind, " if kinds else "")
-                             + "its sentence, passage or file or web sources")
+                             + "its sentence, passage" + (" or file or web sources" if kinds else ""))
     return answer["findings"]
 
 

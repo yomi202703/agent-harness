@@ -233,7 +233,7 @@ Select Codex for a repository from any of its worktrees:
 git config --local agent-harness.workflowRuntime codex
 ```
 
-Use a registered Codex session in herdr to run `/investigate`, `/barecheck`
+Use a registered Codex session in herdr to run `/investigate`
 and `/adopt` as usual. New investigations record Codex for the agent and its
 bare checks. Every Codex stage of the workflow uses `gpt-6.2-sol` at `high`
 effort. New lane rounds run the writer, reviewer and outside checks in

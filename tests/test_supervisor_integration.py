@@ -239,9 +239,7 @@ def test_admit_and_request_writers_keep_runtime_qualified_origin(tmp_path, monke
     assert V.record_rows(session) == []
     spec = session / 'docs/specs/supervisor-fixture.md'
     spec.parent.mkdir(parents=True)
-    spec.write_text('# Supervisor fixture\n\n## Scope\n\nObserve `scripts/todo_v3.py`.\n\n'
-                    '## Owned paths\n\n- `scripts/todo_v3.py`\n\n'
-                    '## Acceptance\n\n`python3 scripts/todo_v3.py validate`\n')
+    spec.write_text('# Supervisor fixture\n\n## Scope\n\nObserve `scripts/todo_v3.py`.\n')
     def complete_review(name):
         directory = investigate.run_path(root, name)
         directory.mkdir(parents=True)

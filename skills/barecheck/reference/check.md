@@ -27,22 +27,18 @@ target does; otherwise the tree is not an authority. Read the target, its
 authority, the files the authority names, and whatever in the tree the
 target touches or reaches: the changed files, their callers and callees.
 
-Report concrete defects only, each in exactly one of these four kinds:
+Report concrete defects only, each in exactly one of these three kinds:
 
 - contradiction: the target disagrees with itself or with its authority;
 - unworkable: done or run as written, the target would not work, including
   statements false of the tree or of an outside tool, bugs, and existing
   behaviour the change breaks although neither its authority nor an existing
   contract asks for that change;
-- design-gap: a case the ordinary path always reaches is left open, or
-  behaviour the authority requires is missing;
-- over-built: handling, special cases or detail that neither the authority
-  nor an existing contract leads to, or a split by case where one general
-  rule would do.
+- design-gap: a case is left open, or behaviour the authority requires is
+  missing.
 
-A rare case, input or failure the authority does not name is not a defect
-when left unhandled. Internal implementation code is not a defect merely
-because the authority does not name it.
+Internal implementation code is not a defect merely because the authority
+does not name it.
 
 Check every fact about an outside tool (a CLI, its flags, its output, a
 service or a library) in its latest official documentation, using WebSearch
@@ -89,9 +85,5 @@ problems, including mismatches with external documentation.
 
 Cite the relevant Spec passage for every finding using its supplied path,
 one-based line number counted from the start of the Spec, and literal text.
-For a conflict within the Spec, cite the conflicting passage as a source.
 For an open choice or premise, state the question to settle and why it
-matters, and cite a source only where the finding rests on one. For an
-external mismatch, cite the official documentation that establishes the
-mismatch. Cite web sources by HTTP or HTTPS URL and the text relied on.
-Return an empty findings list when you find none.
+matters. Return an empty findings list when you find none.

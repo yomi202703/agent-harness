@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-164133",
+  "premise": "Rewriting `skills/investigate/SKILL.md` as the Spec's Scope lists leaves the common check green, since the Spec names no other file for that rewrite.",
+  "source": "docs/specs/bare-redundancy.md, Scope, the bullet on rewriting the `.md` files that describe the old version",
+  "broke": "After the rewrite, `python3 scripts/non_grill_inventory.py` failed with `skills/investigate/SKILL.md: changed since the prose review`, because `skills/investigate/scripts/script_ownership.json` holds the SKILL.md's sha256 and copies of its two caller-choice rows. At the lane's base commit the script passed.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=claude-lane-worker; model=claude-sonnet-5-5; kind=measurement; observed=2026-11-29; git=6dc184473@investigate-bare-redundancy; run=scripts/check.py in lane 045852-1, 2026-11-29"
+}

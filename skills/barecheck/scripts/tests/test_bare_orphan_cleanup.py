@@ -33,7 +33,7 @@ def investigation(tmp_path):
     subprocess.run(["git", "-C", str(repo), "worktree", "add", "-qb", BRANCH, str(worktree)], check=True)
     spec = worktree / f"docs/specs/{NAME}.md"
     spec.parent.mkdir(parents=True)
-    spec.write_text("## Scope\n")
+    spec.write_text("## Scope\n\nx\n")
     directory = repo / f"_dev/explore/{NAME}"
     directory.mkdir(parents=True)
     status = directory / "status.json"
@@ -45,7 +45,7 @@ def investigation(tmp_path):
     return repo, worktree, directory, status
 
 
-@pytest.mark.parametrize("command", ["idle", "bare"])
+@pytest.mark.parametrize("command", ["state", "bare"])
 @pytest.mark.parametrize("state", ["checking", "completed"])
 def test_retry_waits_for_the_previous_detached_group(investigation, monkeypatch, command, state):
     repo, _, _, status = investigation
@@ -58,7 +58,7 @@ def test_retry_waits_for_the_previous_detached_group(investigation, monkeypatch,
     def launch(*args, **kwargs):
         if args[0][0] == "git":
             return REAL_POPEN(*args, **kwargs)
-        launches.append("idle")
+        launches.append("state")
         return SimpleNamespace(pid=PID + 1)
 
     def check(*args, **kwargs):
@@ -68,9 +68,9 @@ def test_retry_waits_for_the_previous_detached_group(investigation, monkeypatch,
     monkeypatch.setattr(investigate, "alive", live.__contains__)
     monkeypatch.setattr(investigate.subprocess, "Popen", launch)
     monkeypatch.setattr(investigate, "bare_check", check)
-    args = SimpleNamespace(name=NAME)
-    if command == "idle":
-        assert investigate.idle(args, repo) == {"state": "running"}
+    args = SimpleNamespace(name=NAME, state="checking")
+    if command == "state":
+        assert investigate.state(args, repo) == {"state": "running"}
     else:
         with pytest.raises(investigate.Refused, match="already running"):
             investigate.bare(args, repo)
@@ -89,7 +89,7 @@ def test_detached_child_records_its_group_if_the_idle_command_is_interrupted(inv
     original.pop("bare_group")
     original["state"] = "idle"
     status.write_text(json.dumps(original))
-    args = SimpleNamespace(name=NAME)
+    args = SimpleNamespace(name=NAME, state="checking")
     launches = []
 
     def launch(*args, **kwargs):
@@ -106,7 +106,7 @@ def test_detached_child_records_its_group_if_the_idle_command_is_interrupted(inv
     with monkeypatch.context() as patch:
         patch.setattr(investigate, "write_json", interrupt)
         with pytest.raises(KeyboardInterrupt):
-            investigate.idle(args, repo)
+            investigate.state(args, repo)
     assert launches == [PID]
     assert json.loads(status.read_text()) == original
 
@@ -118,7 +118,7 @@ def test_detached_child_records_its_group_if_the_idle_command_is_interrupted(inv
             investigate.bare(args, repo)
 
     monkeypatch.setattr(investigate, "alive", {-PID}.__contains__)
-    assert investigate.idle(args, repo) == {"state": "running"}
+    assert investigate.state(args, repo) == {"state": "running"}
     assert launches == [PID]
 
 

@@ -22,7 +22,7 @@ def investigation(tmp_path, monkeypatch):
     worktree = tmp_path / "worktree"
     spec = worktree / "docs/specs/example.md"
     spec.parent.mkdir(parents=True)
-    spec.write_text("## Scope\n")
+    spec.write_text("## Scope\n\nx\n")
     directory = repo / "_dev/explore/example"
     directory.mkdir(parents=True)
     status = directory / "status.json"
@@ -52,7 +52,7 @@ def test_bare_launch_is_refused_after_removal_starts(investigation, monkeypatch)
         with monkeypatch.context() as patch:
             patch.setattr(investigate.subprocess, "Popen", launch)
             try:
-                investigate.idle(SimpleNamespace(name="example"), repo)
+                investigate.state(SimpleNamespace(name="example", state="checking"), repo)
             except investigate.Refused:
                 pass
 
@@ -108,7 +108,7 @@ def test_removal_accounts_for_a_child_accepted_after_its_initial_process_snapsho
     removal = row_material.Removal(repo, "test-row")
     with monkeypatch.context() as patch:
         patch.setattr(investigate.subprocess, "Popen", launch)
-        assert investigate.idle(SimpleNamespace(name="example"), repo)["state"] == "checking"
+        assert investigate.state(SimpleNamespace(name="example", state="checking"), repo)["state"] == "checking"
     assert json.loads(status.read_text())["bare_pid"] == pid
     external.mkdir()
     index.write_text(f"{external}\n")
@@ -119,7 +119,7 @@ def test_removal_accounts_for_a_child_accepted_after_its_initial_process_snapsho
     assert removal.kept
     assert index.read_text().splitlines() == [str(external)]
     with pytest.raises(investigate.Refused, match="is ending"):
-        investigate.idle(SimpleNamespace(name="example"), repo)
+        investigate.state(SimpleNamespace(name="example", state="checking"), repo)
 
     processes.clear()
     retried, = row_material.retry(repo)
@@ -157,7 +157,7 @@ def test_removal_retries_the_detached_group_after_its_launcher_exits(investigati
     monkeypatch.setattr(row_material, "alive", live_groups.__contains__)
     with monkeypatch.context() as patch:
         patch.setattr(investigate.subprocess, "Popen", launch)
-        assert investigate.idle(SimpleNamespace(name="example"), repo)["state"] == "checking"
+        assert investigate.state(SimpleNamespace(name="example", state="checking"), repo)["state"] == "checking"
 
     row_material.Removal(repo, "test-row").run()
     assert stopped and -pid in stopped[-1], "cleanup missed a writer in the detached review group"
