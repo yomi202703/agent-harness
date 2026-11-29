@@ -618,11 +618,15 @@ class Supervisor:
         # A step of an adoption (`adopt.py admit` running `todo_v3.py admit`)
         # runs under its launch, in a session of its own: it is named as the
         # session whose process handed the adoption over, from the ancestry
-        # `investigate.py adopt` recorded in the request (item 3).
+        # `investigate.py adopt` recorded in the request (item 3). Only an
+        # adoption's own steps: a round or landing entry carries the same
+        # request while its lane is held, and a run it starts records
+        # `started_by` as null (item 2).
         steps = {(e.get('pid'), e.get('start')): e for _, e in self.registry.store.all('steps')}
         for process in chain:
             entry = steps.get((process['pid'], process['start']))
-            if entry and entry.get('request') and process['start'] is not None:
+            if (entry and entry.get('request') and process['start'] is not None
+                    and str(entry.get('name', '')).startswith('adopt-')):
                 request = self.registry.store.get('requests', entry['request']) or {}
                 if request.get('kind') == 'adopt':
                     found = self.bound(request.get('caller') or [])
