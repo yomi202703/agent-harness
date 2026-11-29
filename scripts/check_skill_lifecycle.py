@@ -36,10 +36,7 @@ def source_findings(manager: Manager) -> list[str]:
     for directory in sorted({p.split('/')[1] for p in result.stdout.split('\0')
                              if p.startswith('skills/') and len(p.split('/')) > 2}):
         source = manager.repo / 'skills' / directory
-        existing = [p for p in source.rglob('*') if p.is_file() and
-                    (p.name == 'SKILL.md' or 'scripts' in p.relative_to(source).parts) and
-                    not any(part in p.relative_to(source).parts for part in ('_dev', '__pycache__', '.pytest_cache'))]
-        if existing and (source / 'SKILL.md').is_file() and source.resolve() not in registered:
+        if (source / 'SKILL.md').is_file() and source.resolve() not in registered:
             findings.append(f"source/registration: skills/{directory}: unregistered skill source")
     return sorted(set(findings))
 
