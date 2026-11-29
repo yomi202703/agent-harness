@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261129-004331",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261127-014123"
+  ],
+  "reason": "Merged into t-ah-20261129-173258",
+  "summary": "After both works have landed, the main session reads what the landed farm-rebuild work changed in the functions Scope item 2 names and tells the owner of any change, since item 2 read them in farm-rebuild's unadopted draft.",
+  "summary_date": "2026-11-29"
+}

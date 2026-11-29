@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261129-004334",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261127-014123"
+  ],
+  "reason": "Merged into t-ah-20261129-173258",
+  "summary": "Once a real `closed-lanes` run has kept nothing, or the owner has decided, for each thing its last real run kept, whether it is removed by hand or stays, remove the `closed-lanes` subcommand from `harness/farm/row_material.py`, with its docstring lines, and `_dev/farm/controller/leftover/.closed-lanes.json` and the plan FILE `~/harness/agent-harness/.git/closed-lanes-plan.json` if they remain (owner, 2026-11-27: remove it once the cleanup is done, since its fixed list of paths would drift from `lane_runtime`; done when the owner has decided what remains).",
+  "summary_date": "2026-11-29"
+}
