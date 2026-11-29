@@ -2283,3 +2283,13 @@ Spec leaves open, and what was not exercised.
   this lane's change (f-ah-20261129-195442): main removed the base's dangling relation
   r-ah-20261129-143327 after the lane's base, and main itself fails
   `check_superseded_citations.py`.
+- Round 6 (fixing review): steps run with `HERDR_ENV=1` added to `serve`'s environment, a
+  departure from items 5 and 6 that waits on the owner's decision for f-ah-20261129-225150, since
+  without it `round.py`, `spawn.py`, `cleanup.py` and `deliver.py` refuse every step. An idea
+  row holds no session (f-ah-20261129-233459): `investigate.py adopt` records its process
+  ancestry in the request, the Supervisor names a process under an adoption step's launch as the
+  session found in that ancestry (`identify`), so `todo_v3.py admit` finds its admitting session,
+  and the adoption's refusals and ESCALATIONs before admission reach that session. A launch keeps
+  its resolved command line in its entry (the `open-lane` step's included); the next step of an
+  exit acted on again after its ESCALATION takes a turn of its own; `wait` tells
+  `backup_unavailable` over `control.sock` only, handing over no request.
