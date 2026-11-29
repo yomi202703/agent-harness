@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-150309",
+  "premise": "Decision units and relations that an investigation lands on main before its Spec is adopted leave main's checks green, so a lane admitted meanwhile fails acceptance only on its own work.",
+  "source": "UNKNOWN",
+  "broke": "Lane 043124-1 (prepared-repos) ran three rounds on afeab658b with `todo_v3.py acceptance --row t-ah-20261129-043124` red at 32/34, and the lane review escalated. Both red checks fail on main b1b55c02f, in files the lane did not touch: `scripts/check_decision_records.py` on docs/decisions/relations/r-ah-20261129-143327.json (subject d-ah-20261129-143325 has no unit, f-ah-20261129-143650), and `scripts/check_superseded_citations.py` on d-ah-20261018-042132, superseded by d-ah-20261129-121946 through r-ah-20261129-122021 (landed 12:20) while docs/specs/todo-v3.md lines 89, 326 and 522, scripts/investigate.py line 74 and scripts/todo_v3.py line 73 still cite it. Both records were landed by the bare-redundancy investigation's agent.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-11-29; git=3380d4d8a; run=lane 043124-1 rounds 1-3"
+}
