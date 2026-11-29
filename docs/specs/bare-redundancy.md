@@ -326,3 +326,20 @@
 - Decision units and relations are append-only. The ledger preserves earlier
   decisions as written when a later decision is linked to them.
 - A worker's edits to the adopted Spec are limited to its Execution notes.
+
+## Execution notes
+
+- `scripts/check_skill_lifecycle.py` judged a `skills/` directory with
+  `scripts/` but no `SKILL.md` as an unregistered skill source; it now judges
+  only one holding `SKILL.md` (f-ah-20261129-164132).
+  `skills/investigate/scripts/script_ownership.json` was re-recorded for the
+  rewritten SKILL.md (f-ah-20261129-164133).
+- Test fixtures that held an empty `## Scope` or `## Owned paths` and
+  `## Acceptance` were given a Scope line or lost those headings, since
+  `state ... checking` and `admit` now refuse them.
+- `spec_form_breaks` judges the first body of a repeated heading, so a
+  repeated heading no longer hides an empty Scope or Follow-ups break.
+- `scripts/check_decision_records.py` (relation r-ah-20261129-143327 names
+  no unit d-ah-20261129-143325) and `scripts/check_superseded_citations.py`
+  (docs/specs/todo-v3.md cites d-ah-20261018-042132) fail at the lane's base,
+  which is main; this work touches neither.
