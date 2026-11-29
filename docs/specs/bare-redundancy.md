@@ -326,3 +326,13 @@
 - Decision units and relations are append-only. The ledger preserves earlier
   decisions as written when a later decision is linked to them.
 - A worker's edits to the adopted Spec are limited to its Execution notes.
+
+## Execution notes
+
+- Rejoining main at dfc0caa00 met the prepared-repos lane (t-ah-20261129-043124),
+  which added a sentence to `SPEC_RULES` excepting the `setup_repo.py` state
+  from the paragraph on confirming premises, and a fourth Constraints item to
+  `scripts/investigation-spec.md`. The paragraph is removed here, and its
+  exception with it, since it names no rule once the paragraph is gone; the
+  template's `setup_repo.py` item states the same exception. The template keeps
+  both new items: the measurement item, then the `setup_repo.py` item.
