@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261129-130413",
+  "question": "What does the message that delivers an investigation's check findings to the investigate agent call that check?",
+  "choice": "A review. scripts/investigate.py notify begins the message with \"[review] \" in place of \"[bare check] \", a failed check reads \"the review failed: \", and a changed Spec's note reads \"This review read an earlier version of {spec}; it has changed since.\" with no mention of /adopt or /barecheck; the yolo brief and message say review too. The owner's /barecheck NAME, the barecheck skill and the names inside code and files stay.",
+  "rejected": [
+    "keep the \"[bare check] \" prefix - the owner called bare a coined word an agent cannot read without explanation",
+    "rename everywhere, the command, the skill and the code included - the owner chose only what the agent sees"
+  ],
+  "unknown-then": "Whether an agent with no explanation reads \"[review] \" as a third party's check of its Spec.",
+  "retrigger": "An investigate agent misreads a review message, or the owner asks to rename the command or skill too.",
+  "confirmation": "`grep -c '\\[review\\] ' scripts/investigate.py` prints at least 1",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-29 in /investigate bare-redundancy: 「これ造語だし、第三者チェックみたいな名前で知らないagentにもわかるようにする」, then chose the name [review] and the scope エージェントに見える所だけ; kind=policy"
+}
