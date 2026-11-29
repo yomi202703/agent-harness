@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261129-122617",
+  "question": "Does the investigation bare check receive the owner's rulings or earlier checks' findings, so that it stops raising again what the owner has already settled?",
+  "choice": "No. The investigation review keeps reading only the current Spec with the Spec writing rules in a fresh session, as docs/specs/bare-check-authority.md set it. A finding the owner has already settled that comes back is handled by the investigate agent each time.",
+  "rejected": [
+    "the investigate agent records each owner ruling (the quoted words and the passage it settles) and the review reads them as settled - the owner chose to keep the review as it is",
+    "hand the review the previous check's findings with the agent's handling of each - the owner chose to keep the review as it is"
+  ],
+  "unknown-then": "Whether repeats of settled findings stay at the share measured on 2026-11-29 now that the ledger review is gone: in bandread-land, of the 55 repeated findings not about past decisions, 21 came back because the check could not see the owner's ruling or re-raised a point a fix had settled, and 34 because a fix missed the defect or the agent declined it on its own.",
+  "retrigger": "The owner again calls the bare check's repeats of settled findings redundant.",
+  "confirmation": "`grep -c 'barecheck.investigation_prompt(spec, content.decode(\"utf-8\"), SPEC_RULES)' scripts/investigate.py` prints 1",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-29 in /investigate bare-redundancy, asked after the repeat analysis whether to pass the owner's rulings or earlier findings to the check, chose 今のまま; kind=policy"
+}
