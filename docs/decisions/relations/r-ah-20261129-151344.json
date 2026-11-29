@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261129-151344",
+  "subject": "d-ah-20261129-151125",
+  "type": "supersedes",
+  "object": "d-ah-20261129-150201",
+  "description": "The form check runs when the agent sets checking, which replaces idle; the check before a review starts stands.",
+  "extent": "partial",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; kind=supersedes"
+}
