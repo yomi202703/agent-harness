@@ -51,13 +51,12 @@ PR_READ_SECONDS = 60
 CAP = 1024  # the bytes of a step's output an ESCALATION carries (`_common.STDOUT_CAP`)
 EXIT_BUSY, EXIT_CANDIDATE, EXIT_UNCLOSED, EXIT_FETCH, EXIT_UNMERGED, EXIT_PREPARATION = 4, 5, 6, 8, 9, 10
 # A step of a lane that goes on after the lane closed, which a landing step or main follow can do.
-AFTER_CLOSE = frozenset({'landing', 'follow-main', 'row-material', 'check-only-closed'})
+AFTER_CLOSE = frozenset({'landing', 'follow-main', 'row-material'})
 # Steps that take a turn among a repository's turns (item 2).
 TURN_FIRST = frozenset({'adopt-check', 'check-only', 'open-lane', 'follow-main'})
 STEP_NAMES = frozenset({'adopt-check', 'adopt-merge', 'adopt-admit', 'adopt-close-tab', 'adopt-contract',
                         'open-lane', 'round', 'check-only', 'landing', 'selected-main', 'read-pr',
                         'follow-main', 'row-material', 'deliver'})
-ANSWER_ADVANCE_KINDS = ('stop', 'terminal', None)
 
 
 def shared(value):
@@ -81,6 +80,11 @@ def tail(path, size=CAP) -> str:
 
 def command_line(argv) -> str:
     return shlex.join(map(str, argv))
+
+
+class Fatal(BaseException):
+    """A refusal or ESCALATION that could not be written: it ends `serve` (item 5),
+    passing through every piece, which catch `Exception` only."""
 
 
 class Farm:
@@ -116,8 +120,8 @@ class Farm:
             if on_error:
                 try:
                     on_error(text)
-                except Exception:
-                    self.err(f'farm: {label}: the refusal or ESCALATION was not written:\n{traceback.format_exc()}')
+                except Exception as error:
+                    raise Fatal(f'farm: {label}: the refusal or ESCALATION was not written') from error
             return None
 
     def run(self):
@@ -151,16 +155,12 @@ class Farm:
         except OSError:
             pass
 
-    def vnode(self, path, flags, kind, data=None) -> bool:
-        try:
-            fd = os.open(path, os.O_RDONLY)
-        except OSError:
-            return False
+    def vnode(self, path, flags, kind, data=None):
+        fd = os.open(path, os.O_RDONLY)
         self.descriptors.append(fd)
         self.kq.control([select.kevent(fd, select.KQ_FILTER_VNODE, select.KQ_EV_ADD | select.KQ_EV_CLEAR,
                                        flags)], 0, 0)
         self.watches[(fd, select.KQ_FILTER_VNODE)] = (kind, data)
-        return True
 
     def dispatch(self, event):
         kind, data = self.watches.get((event.ident, event.filter), (None, None))
@@ -192,7 +192,6 @@ class Farm:
         path.parent.mkdir(parents=True, exist_ok=True)
         if not path.exists():
             path.touch()
-        self.listed_path = path
         self.vnode(path, select.KQ_NOTE_WRITE | select.KQ_NOTE_EXTEND, 'repositories')
         self.serve_repository(self.checkout)
         self.read_repositories()
@@ -201,6 +200,9 @@ class Farm:
             if entry.get('name') not in STEP_NAMES:
                 self.store.delete('steps', key)
         self.clean_files()
+        # Every lane and request taken over: a dropped row is served and a closed
+        # lane held no longer before any of their entries is acted on (item 5).
+        self.check_held()
         # An answer request already taken is recorded first, then the other requests are served.
         for key, request in self.store.all('requests'):
             if request.get('taken') and request.get('kind') == 'answer':
@@ -210,9 +212,6 @@ class Farm:
         for key, entry in self.store.all('steps'):
             if entry['status'] == 'started':
                 self.piece(f'entry {key}', self.take_over, key, entry)
-        for key, request in self.store.all('requests'):
-            if request.get('taken') and request.get('kind') == 'adopt':
-                self.piece(f'lane of request {key}', self.check_gone, request)
 
     def clean_files(self):
         """An output or error file with neither an entry nor an unanswered ESCALATION is removed."""
@@ -229,9 +228,13 @@ class Farm:
         self.served[str(root)] = root
         self.enroll(str(root))
         directory = root / records.STORE / records.ROWS
-        directory.mkdir(parents=True, exist_ok=True)
-        self.drops_seen[str(directory)] = {p.name for p in directory.glob('*.json')}
-        self.vnode(directory, select.KQ_NOTE_WRITE, 'drops', (str(root), str(directory)))
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+            self.drops_seen[str(directory)] = {p.name for p in directory.glob('*.json')}
+            self.vnode(directory, select.KQ_NOTE_WRITE, 'drops', (str(root), str(directory)))
+        except OSError as error:
+            # A fault while the other repositories are served (item 8).
+            return self.fault_drops(directory, error)
         self.read_drops((str(root), str(directory)))
 
     def read_repositories(self):
@@ -243,11 +246,12 @@ class Farm:
     def read_requests(self):
         for key, request in self.store.all('requests'):
             if not request.get('taken'):
+                on_error = self.answer_raised if request.get('kind') == 'answer' else self.refuse
                 self.piece(f'request {key}', self.serve_request, key, request,
-                           on_error=lambda text, k=key, r=request: self.refuse(k, r, text))
+                           on_error=lambda text, k=key, r=request, f=on_error: f(k, r, text))
 
     def refuse(self, key, request, text):
-        origin, where = self.request_origin(request)
+        origin = self.request_origin(request)
         message = f'The Supervisor refused a request ({request.get("kind")}): {text.strip().splitlines()[-1]}'
         self.store.delete('requests', key)
         if origin:
@@ -256,12 +260,12 @@ class Farm:
     def request_origin(self, request):
         root = Path(request.get('repository', '.'))
         if request.get('kind') == 'adopt':
-            return self.row_origin_of(root, request['row'], request.get('worktree')), request['row']
+            return self.row_origin_of(root, request['row'], request.get('worktree'))
         if request.get('kind') == 'answer':
             item = self.item(root, request['id'])
             if item:
-                return self.origin_of_item(item), item.get('id')
-        return None, None
+                return self.origin_of_item(item)
+        return None
 
     def origin_of_item(self, item):
         sys_ = {'session': item.get('session'), 'runtime': item.get('runtime')}
@@ -325,42 +329,49 @@ class Farm:
     # ---- scheduling and launches
 
     def schedule(self):
-        now = self.clock()
-        entries = self.store.all('steps')
-        held = {}
-        for key, entry in entries:
-            if entry['status'] != 'escalated' or key in self.procs:
-                held.setdefault(entry['repository'], set()).update(entry['turns'])
-        for key, entry in entries:
-            if entry['status'] != 'waiting' or (entry.get('due') and entry['due'] > now):
-                continue
-            turns = held.setdefault(entry['repository'], set())
-            if entry['turns'] == [key]:
-                if turns - {key}:
+        """Start each due waiting entry. A turn's first step starts only when its
+        turn is the oldest held in its repository (turns run in the order of their
+        keys, one at a time); the turns held are read again after each launch, so a
+        turn given up at its launch lets the next one start, and each entry is
+        tried once per call."""
+        tried = set()
+        while True:
+            now = self.clock()
+            entries = self.store.all('steps')
+            held = {}
+            for key, entry in entries:
+                if entry['status'] != 'escalated' or key in self.procs:
+                    held.setdefault(entry['repository'], set()).update(entry['turns'])
+            due = None
+            for key, entry in sorted(entries):
+                if key in tried or entry['status'] != 'waiting' or (entry.get('due') and entry['due'] > now):
                     continue
-                turns.add(key)
-            self.piece(f'launch of entry {key}', self.launch, key,
-                       on_error=lambda text, k=key: self.entry_raised(k, text))
+                if entry['turns'] == [key] and key != min(held[entry['repository']]):
+                    continue
+                due = key
+                break
+            if due is None:
+                return
+            tried.add(due)
+            self.piece(f'launch of entry {due}', self.launch, due,
+                       on_error=lambda text, k=due: self.entry_raised(k, text))
 
-    def lane_info(self, entry):
-        """'open', 'closed' or 'dropped' for an entry's lane and row, read from the records."""
-        root = Path(entry['repository'])
-        if entry.get('row') and self.row_status(root, entry['row']) == 'dropped':
-            return 'dropped'
-        if entry.get('lane'):
-            record = next((r for r in records.lanes(root) if r['lane'] == entry['lane']), None)
-            if record and record.get('closed_at'):
-                return 'closed'
-        return 'open'
+    def lane_closed(self, entry) -> bool:
+        """Whether an entry's lane has its close record."""
+        if not entry.get('lane'):
+            return False
+        record = next((r for r in records.lanes(Path(entry['repository'])) if r['lane'] == entry['lane']), None)
+        return bool(record and record.get('closed_at'))
 
     def launch(self, key):
         entry = self.store.get('steps', key)
         if entry is None or entry['status'] != 'waiting':
             return
+        if entry['name'] != 'row-material' and self.dropped(entry['repository'], entry.get('row')):
+            return
         if entry['name'] not in AFTER_CLOSE and entry.get('lane') and entry['name'] != 'open-lane':
-            state = self.lane_info(entry)
-            if state != 'open':
-                self.piece('lane gone', self.lane_gone, entry, state)
+            if self.lane_closed(entry):
+                self.lane_gone(entry)
                 return
         argv = self.resolve(entry)
         self.store.update('steps', key, lambda e: e.update(status='started', launched_at=self.clock()))
@@ -546,6 +557,9 @@ class Farm:
     def act(self, key, entry, code):
         handler = getattr(self, 'on_' + entry['name'].replace('-', '_'))
         handler(key, entry, code)
+        rows = entry['ctx'].get('then_rows')
+        if rows:
+            self.apply(add=[self.row_material_entry(entry['repository'], rows)])
 
     def fail(self, key, entry, code, **kwargs):
         self.escalate_step(key, entry, code, **kwargs)
@@ -776,7 +790,7 @@ class Farm:
         if code == 0:
             check = self.make('check-only', ['bash', TOOLS / 'harness/farm/integrate.sh', lane, '--repo', root,
                                              '--check-only'], root, lane=lane, row=entry['row'],
-                              request=entry['request'], turn='own', ctx=dict(judged=record['judged_commit']))
+                              request=entry['request'], turn='own')
             return self.apply(remove=[key], add=[check])
         self.round_stop(key, entry, code, record, path, stdout)
 
@@ -842,11 +856,11 @@ class Farm:
         if code == EXIT_FETCH:
             return self.fail(key, entry, code, why='The selected main could not be read.')
         if code == 0:
-            found = re.search(r'passes candidate checks against current main (\S+)', self.stdout_of(key))
-            main = found.group(1) if found else entry['ctx'].get('judged')
             if recheck:
-                step = self.read_pr_entry(entry, main)
-                return self.apply(remove=[key], add=[step])
+                # The head the PR read found, whatever this --check-only prints (item 7).
+                return self.apply(remove=[key], add=[self.read_pr_entry(entry, entry['ctx']['judged'])])
+            found = re.search(r'passes candidate checks against current main (\S+)', self.stdout_of(key))
+            main = found.group(1) if found else None
             return self.apply(remove=[key], add=[self.landing_entry(entry, entry['turns'][0], main)])
         if code == EXIT_CANDIDATE:
             return self.send_back(key, entry)
@@ -923,7 +937,6 @@ class Farm:
 
     def on_deliver(self, key, entry, code):
         ctx = entry['ctx']
-        request = self.request_of(entry)
         text = self.stdout_of(key)
         if code != 0 and not self.recorded_answer(text):
             item = self.escalate(entry['repository'], entry['row'], entry['lane'],
@@ -946,28 +959,53 @@ class Farm:
 
     # ---- the lane's end
 
-    def lane_gone(self, entry, state):
-        """The lane's close record or its row's drop: no step starts and the hold ends."""
-        keys = [k for k, e in self.store.all('steps')
-                if e['repository'] == entry['repository'] and e.get('lane') == entry.get('lane')]
+    def lane_gone(self, entry):
+        """The lane's close record: no step starts and the hold ends, but for the
+        steps kept for a closed lane (item 5)."""
+        keys = [k for k, e in self.store.all('steps') if e['repository'] == entry['repository']
+                and e.get('lane') == entry.get('lane') and e['name'] not in AFTER_CLOSE]
         requests = [k for k, r in self.store.all('requests')
                     if r.get('repository') == entry['repository'] and r.get('lane') == entry.get('lane')
                     and r.get('kind') == 'adopt']
         self.apply(remove=keys, delete_requests=requests)
 
-    def check_gone(self, request):
-        for key, entry in self.store.all('steps'):
-            if entry.get('request') and self.store.get('requests', entry['request']) == request:
-                state = self.lane_info(entry)
-                if state != 'open' and entry['name'] not in AFTER_CLOSE:
-                    return self.lane_gone(entry, state)
+    def dropped(self, root, row) -> bool:
+        """Whether the row reads dropped; when it does, the drop is served at once,
+        unless its `row_material.py` step is already held (item 5)."""
+        if not row:
+            return False
+        record = next((r for r in records.current_rows(Path(root)) if r['id'] == row), None)
+        if record is None or record.get('status') != 'dropped':
+            return False
+        if not any(e['repository'] == root and e.get('row') == row and e['name'] == 'row-material'
+                   for _, e in self.store.all('steps')):
+            self.piece(f'drop of {row}', self.serve_drop, root, record,
+                       on_error=lambda text: self.drop_raised(root, record, text))
+        return True
+
+    def check_held(self):
+        """At start, for every lane and request taken over."""
+        held = {(e['repository'], e.get('row'), e.get('lane')) for _, e in self.store.all('steps')}
+        held |= {(r['repository'], r.get('row'), r.get('lane')) for _, r in self.store.all('requests')
+                 if r.get('kind') == 'adopt' and r.get('taken')}
+        for root, row, lane in sorted(held, key=lambda h: tuple(map(str, h))):
+            def check(root=root, row=row, lane=lane):
+                if self.dropped(root, row):
+                    return
+                if lane and self.lane_closed(dict(repository=root, lane=lane)):
+                    self.lane_gone(dict(repository=root, lane=lane))
+            self.piece(f'held lane {lane} of row {row}', check)
 
     # ---- drops
 
     def read_drops(self, where):
         root, directory = where
         seen = self.drops_seen.setdefault(directory, set())
-        for path in sorted(Path(directory).glob('*.json')):
+        try:
+            paths = sorted(Path(directory).glob('*.json'))
+        except OSError as error:
+            return self.fault_drops(directory, error)
+        for path in paths:
             if path.name in seen:
                 continue
             seen.add(path.name)
@@ -979,6 +1017,10 @@ class Farm:
             if isinstance(record, dict) and record.get('status') == 'dropped':
                 self.piece(f'drop of {record.get("id")}', self.serve_drop, root, record,
                            on_error=lambda text, r=record, rt=root: self.drop_raised(rt, r, text))
+
+    def fault_drops(self, directory, error):
+        self.err(f'farm: the drop record directory {directory} cannot be created, watched or read: {error}')
+        self.fault(str(directory), 'drops', str(error))
 
     def fault_file(self, path, error):
         self.err(f'farm: drop record {path} cannot be read: {error}')
@@ -1015,7 +1057,7 @@ class Farm:
             self.notify(origin, root, text)
 
     def drop_raised(self, root, record, text):
-        item = self.escalate(root, record['id'], None, ['drop-failed', record['id']],
+        self.escalate(root, record['id'], None, ['drop-failed', record['id']],
                              f"Serving the drop of row {record['id']} raised:\n{text[-CAP:]}\nAnswering serves it again.",
                              dict(kind='drop-failed', resume='drop', record=record))
 
@@ -1041,7 +1083,7 @@ class Farm:
         if item.get('status') == 'pending':
             self.record_answer(root, item, request['text'])
             item = self.item(root, request['id'])
-        self.resume(root, item, key, request)
+        self.resume(root, item)
         self.store.delete('requests', key)
 
     def answer_raised(self, key, request, text):
@@ -1086,7 +1128,7 @@ class Farm:
         self.record_judgment(root, lane, dict(item=item['id'], account=account, answer=words,
                                               recorded_at=datetime.now().astimezone().isoformat()), 'answers')
 
-    def resume(self, root, item, request_key, request):
+    def resume(self, root, item):
         """What an answered item starts: the lane's next round, a delivery, a
         rerun of its step, or nothing."""
         evidence = item.get('evidence') if isinstance(item.get('evidence'), dict) else {}
@@ -1101,28 +1143,28 @@ class Farm:
                 self.record_judgment(root, lane, dict(item=item['id'], cycle=evidence.get('cycle'), judgment=words,
                                                       recorded_at=datetime.now().astimezone().isoformat()))
         entry = next(((k, e) for k, e in self.store.all('steps') if e.get('escalation') == item['id']), None)
-        dropped = row is not None and self.row_status(root, row) == 'dropped'
         if kind == 'drop-failed':
-            return self.piece('drop', self.serve_drop, str(root), evidence['record'])
-        if resume == 'answered' or kind == 'answer-raised':
-            return
-        if entry and kind in ('step-failed', LANE_START, 'handling-raised') or (entry and resume in ('step', 'handling-raised')):
+            return self.serve_drop(str(root), evidence['record'])
+        if kind == 'answer-raised':
+            # Resumed from the answer already recorded (item 5).
+            answered = self.item(root, evidence['answered'])
+            return self.resume(root, answered) if answered else None
+        if entry and (kind in ('step-failed', LANE_START) or resume in ('step', 'handling-raised')):
             key, e = entry
-            if e['name'] != 'row-material' and e['name'] not in AFTER_CLOSE and (dropped or self.lane_info(e) != 'open') \
-                    and e['name'] not in ('adopt-check',):
-                if dropped or self.lane_info(e) != 'open':
+            if e['name'] != 'row-material':
+                if self.dropped(str(root), e.get('row')):
+                    return self.apply(remove=[key]) if self.store.get('steps', key) else None
+                if e['name'] not in AFTER_CLOSE and self.lane_closed(e):
                     return self.apply(remove=[key])
             return self.rerun(key, e, item, resume)
+        dropped = row is not None and self.row_status(root, row) == 'dropped'
         if held is None or dropped:
             return
-        hkey, hold = held
-        if self.lane_info(dict(repository=str(root), lane=lane, row=row)) != 'open':
+        hkey = held[0]
+        if self.lane_closed(dict(repository=str(root), lane=lane)):
             return
-        if entry:
-            old_key, old = entry
-        else:
-            old_key, old = None, None
-        flags, advance = [], True
+        old_key = entry[0] if entry else None
+        flags = []
         if resume == 12:
             record = (self.history(self.round_dir(root, lane)) or [{}])[-1]
             if self.asked_before_reboot(record):
@@ -1163,44 +1205,43 @@ class Farm:
 
     def rerun(self, key, entry, item, resume):
         """The answer to the ESCALATION of a failed step: the step runs once more,
-        at a turn of its own when it takes one, with an entry of its own."""
-        if entry.get('exit') is None:
-            fresh = self.store.get('steps', key)
-            if fresh and fresh.get('exit') is not None:
-                entry = fresh
-        if resume == 'handling-raised' and entry.get('exit') is not None:
-            self.store.update('steps', key, lambda e: e.update(status='started', escalation=None))
-            return self.piece(f'exit of entry {key}', self.act, key, entry, entry['exit'],
+        at a turn of its own when it takes one, with an entry of its own. For an
+        entry escalated without an exit status, an exit status its launch wrote
+        since (in the entry, or as the last `step-launch: exit N` line of its error
+        file) is acted on instead (item 10)."""
+        evidence = self.items_evidence(item)
+        code = entry.get('exit')
+        if code is None:
+            lines = [re.fullmatch(r'step-launch: exit (-?\d+)', t) for t in tail(self.err_file(key), 1 << 20).splitlines()]
+            lines = [m for m in lines if m]
+            code = int(lines[-1].group(1)) if lines else None
+        if code is not None and (resume == 'handling-raised' or evidence.get('exit_code') is None):
+            self.store.update('steps', key, lambda e: e.update(status='started', escalation=None, exit=code))
+            entry = self.store.get('steps', key)
+            return self.piece(f'exit of entry {key}', self.act, key, entry, code,
                               on_error=lambda text: self.entry_raised(key, text))
-        if entry.get('exit') is None:
-            line = [re.fullmatch(r'step-launch: exit (-?\d+)', t) for t in tail(self.err_file(key), 1 << 20).splitlines()]
-            line = [m for m in line if m]
-            if line:
-                code = int(line[-1].group(1))
-                self.store.update('steps', key, lambda e: e.update(status='started', escalation=None, exit=code))
-                return self.piece(f'exit of entry {key}', self.act, key, entry, code,
-                                  on_error=lambda text: self.entry_raised(key, text))
         if entry['name'] == 'round':
-            lane_request = entry.get('request')
-            nxt = self.round_entry(entry['repository'], entry['lane'], entry['row'], lane_request, [])
+            nxt = self.round_entry(entry['repository'], entry['lane'], entry['row'], entry.get('request'), [])
             return self.apply(remove=[key], add=[nxt])
         again = dict(entry)
         for field in ('status', 'exit', 'pid', 'start', 'escalation', 'launched_at'):
             again.pop(field, None)
         again.update(status='waiting', exit=None, pid=None, start=None, turns=[])
-        again['turn'] = 'own' if entry['name'] in TURN_FIRST else None
-        if entry['name'] in ('landing',) and entry.get('turns'):
-            again['turn'] = 'own'
-        extra = []
-        for row in entry['ctx'].get('rows', []) or []:
-            pass
-        rows = (self.items_evidence(item).get('rows') or [])
-        added = self.apply(remove=[key], add=[again])
-        for row in rows:
-            step = self.make('row-material', [self.python, TOOLS / 'harness/farm/row_material.py', 'remove', '--repo',
-                                              entry['repository'], '--row', row], entry['repository'], row=row)
-            self.apply(add=[step])
-        return added
+        # A step that took a turn takes one of its own; a row_material.py rerun takes none (item 2).
+        again['turn'] = 'own' if entry.get('turns') and entry['name'] != 'row-material' else None
+        again['ctx'] = {k: v for k, v in entry['ctx'].items() if k != 'then_rows'}
+        rows = evidence.get('rows') or []
+        if rows:
+            # Started one at a time once this rerun has ended, whatever its exit status (item 8).
+            again['ctx']['then_rows'] = rows
+        return self.apply(remove=[key], add=[again])
+
+    def row_material_entry(self, root, rows):
+        """The `row_material.py remove --row` step of the first row, carrying the rest."""
+        row, rest = rows[0], rows[1:]
+        return self.make('row-material', [self.python, TOOLS / 'harness/farm/row_material.py', 'remove', '--repo',
+                                          root, '--row', row], root, row=row,
+                         ctx=dict(then_rows=rest) if rest else None)
 
     @staticmethod
     def items_evidence(item):

@@ -1735,7 +1735,8 @@ class Resident:
                              pending=lambda: self.pending)
         # The farm thread (harness/supervisor/farm.py) and the watch of the lock.
         self.farm = self.farm_thread = None
-        self.lock_watch = None
+        self.lock_watch = self.watch_error = None
+        self.failed = False
         self.last_rotation = 0
 
     def mark(self, cause, op=None):
@@ -1808,7 +1809,14 @@ class Resident:
             self.mark('farm')
 
         def submit_message(message, key):
-            self.engine.handle(message)
+            # A row whose serving raises is a fault naming that request, as an inbox file's is (item 6).
+            try:
+                self.engine.handle(message)
+            except Exception as exc:
+                error(f'farm: submit request {key}: {type(exc).__name__}: {exc}')
+                self.engine.fault(f'request {key}', 'request', f'{type(exc).__name__}: {exc}')
+                self.engine.registry.save()
+                return
             self.mark('request', message.get('op'))
 
         def fault(target, kind, reason):
@@ -1821,11 +1829,13 @@ class Resident:
                                      precise_start=precise_start, row_origin=row_origin, python=sys.executable)
 
         def run_farm():
+            # An exception outside one piece of the farm's work ends `serve` with exit 1 (item 5).
             try:
                 self.farm.run()
-            except Exception:
+            except BaseException:
                 import traceback
                 error('farm thread ended:\n' + traceback.format_exc())
+                loop.call_soon_threadsafe(self.fail)
 
         self.farm_thread = threading.Thread(target=run_farm, name='farm')
         self.farm_thread.start()
@@ -1843,20 +1853,12 @@ class Resident:
             self.farm_thread.join(10)
 
     def start_lock_watch(self):
-        """The watch that tells the sessions of a `serve` that ends other than by a stop."""
-        directory = self.engine.directory
-        try:
-            with open(directory / 'serve.err', 'ab') as err:
-                self.lock_watch = subprocess.Popen(
-                    [sys.executable, str(Path(__file__).resolve().parent / 'lock_watch.py'), '--state-dir', str(directory),
-                     '--pid', str(os.getpid()), '--start', str(self.engine.start['start'])],
-                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err, start_new_session=True,
-                    close_fds=True)
-        except OSError as exc:
-            self.lock_watch = None
-            self.spawn('watch_ended', self.tell_watch_ended(f'the watch could not be started: {exc}'))
-            return
-        self.spawn('watch_wait', self.wait_watch())
+        """The watch that tells the sessions of a `serve` that ends other than by a stop: its
+        process is started by `main` as soon as `serve` holds supervisor.lock; here it is waited on."""
+        if self.watch_error is not None:
+            self.spawn('watch_ended', self.tell_watch_ended(f'the watch could not be started: {self.watch_error}'))
+        elif self.lock_watch is not None:
+            self.spawn('watch_wait', self.wait_watch())
 
     async def wait_watch(self):
         code = await asyncio.to_thread(self.lock_watch.wait)
@@ -1880,8 +1882,15 @@ class Resident:
                 work = self.engine.s['work'].get(session.get('worker'), {})
                 await self.send_one(dict(session, key=origin), dict(work), f'Row {row} of {repository}: ' + text)
 
+    def fail(self):
+        """`serve` ends with exit 1, its watch left to tell the end."""
+        self.failed = True
+        self.stopping.set()
+
     def end_lock_watch(self):
         """SIGTERM to the watch before `serve` ends on a stop, so a stop tells nobody."""
+        if self.failed:
+            return
         if self.lock_watch and self.lock_watch.poll() is None:
             self.lock_watch.terminate()
 
@@ -2529,6 +2538,7 @@ class Resident:
         loop = asyncio.get_running_loop()
         self.files = FileNotifications(lambda: loop.call_soon_threadsafe(self.notified))
         try:
+            self.start_lock_watch()
             self.begin_pass('start')
             with part('watch_files'):
                 self.watch_files()
@@ -2536,7 +2546,6 @@ class Resident:
                 await self.reconcile()
             with part('retire_launch_agents'):
                 await self.retire_launch_agents()
-            self.start_lock_watch()
             self.start_farm()
             while not self.stopping.is_set():
                 entry = self.begin_pass()
@@ -2725,7 +2734,6 @@ def start(directory):
     private_directory(directory)
     environment = {name: os.environ[name] for name in START_ENV if name in os.environ}
     environment['PATH'] = START_PATH.format(home=os.environ.get('HOME', str(Path.home())))
-    missing = [name for name in ('HERDR_SOCKET_PATH', 'SSH_AUTH_SOCK') if name not in environment]
     read_end, write_end = os.pipe()
     os.set_inheritable(write_end, True)
     try:
@@ -2880,21 +2888,33 @@ def main(argv=None):
     except (OSError, ValueError) as error:
         print(str(error), file=sys.stderr)
         return 1
+    # The watch of supervisor.lock, started as soon as `serve` holds it (item 6).
+    try:
+        with open(directory / 'serve.err', 'ab') as err:
+            watch, watch_error = subprocess.Popen(
+                [sys.executable, str(Path(__file__).resolve().parent / 'lock_watch.py'), '--state-dir', str(directory),
+                 '--pid', str(os.getpid()), '--start', str(engine.start['start'])],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err, start_new_session=True,
+                close_fds=True), None
+    except OSError as exc:
+        watch, watch_error = None, exc
     (directory / registry_store.WAKE).touch()
     if args.ready_fd is not None:
         os.write(args.ready_fd, b'serving\n')
         os.close(args.ready_fd)
     async def run():
         resident = Resident(engine, config)
+        resident.lock_watch, resident.watch_error = watch, watch_error
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):
             loop.add_signal_handler(sig, resident.stopping.set)
         await resident.run()
+        return 1 if resident.failed else 0
     try:
-        asyncio.run(run())
+        code = asyncio.run(run())
     finally:
         engine.close()
-    return 0
+    return code
 
 
 if __name__ == '__main__':
