@@ -1,0 +1,15 @@
+{
+  "id": "d-ah-20261129-121946",
+  "question": "Do the instructions given to the investigate agent, the lane worker and the checks hold a rule against behaviour the Spec does not lead to (exception handling, retries, fallbacks, automatic recovery, input limits) and a rule that a rare case left unhandled is not a defect?",
+  "choice": "No. Every such rule is removed and nothing takes its place. In `scripts/investigate.py` `PROHIBITIONS`, the sentences \"Put in the Spec only what the owner's words, a source you read or existing behaviour leads to.\" and \"Write into it no behaviour that these do not lead to: no unrequested exception handling, retries, fallbacks, automatic recovery or input limits, and no failure hidden\" go. In `scripts/todo_v3.py`, `NO_UNASKED_BEHAVIOUR` goes from the worker brief. In `harness/workers/scripts/outside_check.py`, the \"code to spec\" and \"code to generality\" directions and \"Do not report a missing handler for a rare case the Spec does not name.\" go. In `skills/barecheck/reference/check.md` implementation checking, the `over-built` kind and \"A rare case, input or failure the authority does not name is not a defect when left unhandled.\" go, and `design-gap` is no longer narrowed to a case the ordinary path always reaches. The owner holds that exceptions are to be grasped in full, not left out by rule.",
+  "rejected": [
+    "keep the rule in the checks and remove it only from the Spec writer and the worker - the owner chose to remove the check side too",
+    "remove only the list of exception handling, retries, fallbacks, recovery and input limits and keep \"add no behaviour the Spec does not lead to\" - the owner chose to remove the whole sentence and both other sentences of the same purpose",
+    "have each Spec state one default failure behaviour and ask the owner only about cases it does not settle - the owner answered that nothing is written in its place",
+    "keep design-gap narrowed to the ordinary path - the owner chose to remove the narrowing"
+  ],
+  "unknown-then": "Whether, without these rules, Specs and lanes grow exception handling or behaviour the owner did not want; whether the investigation bare check's findings about rare failures grow or shrink.",
+  "retrigger": "A lane or Spec adds handling or behaviour the owner says was not wanted, or rare-case findings again make the owner call the bare check redundant.",
+  "confirmation": "`grep -c -E \"NO_UNASKED_BEHAVIOUR|over-built|code to generality|always reaches\" scripts/todo_v3.py harness/workers/scripts/outside_check.py skills/barecheck/reference/check.md skills/barecheck/scripts/bare.py` prints 0 for every file",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-29 in /investigate bare-redundancy, after the analysis of bare-check histories: 「本来だったら稀な失敗ってクリティカルだからちゃんと把握するべきではあるんだよな」, 「いや、その後に私が変えたんだよ。例外まで本来把握し切るべきだろう、って.」, 「PROHIBITIONS？それも削るべきって感じかもね」, then the choices 両方とも削る, 何も書かない。, チェック側も削る, 文ごと全部, 両方削る and 狭める限定を外す; kind=policy"
+}
