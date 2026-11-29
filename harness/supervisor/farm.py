@@ -882,11 +882,9 @@ class Farm:
             return self.apply(remove=[key], add=[self.landing_entry(entry, entry['turns'][0], main)])
         if code == EXIT_CANDIDATE:
             return self.send_back(key, entry)
-        if recheck:
-            return self.fail(key, entry, code)
-        failure = f'Landing preparation failed (exit {code}): {self.stdout_of(key)} {tail(self.err_file(key))}'
-        item = self.waiting_item(entry, code, None, None, dict(code='landing-preparation', message=shared(failure)))
-        self.hold_for(key, item)
+        # Any other exit, of a first judgment or of one made again after main
+        # moved, is a failed step whose answer runs it again (items 4 and 10).
+        self.fail(key, entry, code)
 
     def on_landing(self, key, entry, code):
         if code == 0:
