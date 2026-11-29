@@ -2261,9 +2261,16 @@ Spec leaves open, and what was not exercised.
   answer request (answer recorded), `start`/`stop` and the registry were run on a fixture
   repository, and the existing suites pass (230 tests). The farm's handlers port
   `controller.py`'s logic from its text and are the least checked part.
-- Known gaps: `lock_watch.py` is started from the first pass of the event loop, not in the
-  instant `serve` holds the lock; no guard tests were added beyond item 12's. A drop recorded
-  while `serve` was down is not served (the Spec's Non-goals), the drop directory's names being
-  taken as read at start.
+- Known gaps: no guard tests were added beyond item 12's. A drop recorded while `serve` was down
+  is served only for a row whose lane or request the Supervisor holds (item 5); the drop
+  directory's names are taken as read at start.
+- Round 2 (fixing review): `schedule` starts a turn's first step only when its turn is the oldest
+  held in its repository, read again after each launch; a recheck carries the PR read's head; a
+  rerun takes a turn of its own and the printed rows' `row_material.py` steps follow it one at a
+  time; at start a held lane's drop is served and its close read before its entries are taken
+  over; an answer whose handling raised after it was recorded is an ESCALATION; an exception
+  outside a piece ends `serve` with exit 1; `lock_watch.py` is started in `main` as soon as
+  `serve` holds the lock. The acceptance run's two failing checks fail on main's tree, not on
+  this lane's change (f-ah-20261129-195442).
 - A fixture made with `scripts/setup_repo.py --hosting local` writes its line in the home
   checkout's `_dev/farm/repositories`, outside this worktree; the line was removed again.
