@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261129-151219",
+  "question": "Does the investigation review's answer carry sources for each finding?",
+  "choice": "No. Each finding holds finding and passage only; INVESTIGATION_SCHEMA drops sources and the Investigation review part of check.md drops the sentences asking for sources. The review keeps its web search. Implementation verification keeps sources.",
+  "rejected": [
+    "keep sources - the owner held that they lead the investigate agent to stop checking for itself",
+    "drop sources from implementation verification too - the owner chose the investigation review only"
+  ],
+  "unknown-then": "Whether investigate agents verify findings about outside documentation once no URL comes with them.",
+  "retrigger": "Investigate agents act on review findings about outside tools without checking them.",
+  "confirmation": "`grep -c 'Cite web sources by HTTP or HTTPS URL' skills/barecheck/reference/check.md` prints 0",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-29 in /investigate bare-redundancy: 「bareに sourceって本当に必要だと思う？これってinvestigateが自分で検算することを止める、楽しようとする方向に行きそうなんだよなぁ。」, then 調査の review だけ; kind=policy"
+}
