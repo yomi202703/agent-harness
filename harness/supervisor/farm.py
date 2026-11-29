@@ -49,11 +49,9 @@ REVIEW_PERIOD = 3
 LANE_START = 'lane-start'
 PR_READ_SECONDS = 60
 CAP = 1024  # the bytes of a step's output an ESCALATION carries (`_common.STDOUT_CAP`)
-EXIT_BUSY, EXIT_CANDIDATE, EXIT_UNCLOSED, EXIT_FETCH, EXIT_UNMERGED, EXIT_PREPARATION = 4, 5, 6, 8, 9, 10
+EXIT_CANDIDATE, EXIT_FETCH, EXIT_UNMERGED, EXIT_PREPARATION = 5, 8, 9, 10
 # A step of a lane that goes on after the lane closed, which a landing step or main follow can do.
 AFTER_CLOSE = frozenset({'landing', 'follow-main', 'row-material'})
-# Steps that take a turn among a repository's turns (item 2).
-TURN_FIRST = frozenset({'adopt-check', 'check-only', 'open-lane', 'follow-main'})
 STEP_NAMES = frozenset({'adopt-check', 'adopt-merge', 'adopt-admit', 'adopt-close-tab', 'adopt-contract',
                         'open-lane', 'round', 'check-only', 'landing', 'selected-main', 'read-pr',
                         'follow-main', 'row-material', 'deliver'})
@@ -200,6 +198,12 @@ class Farm:
             if entry.get('name') not in STEP_NAMES:
                 self.store.delete('steps', key)
         self.clean_files()
+        # A waiting PR read runs a minute after this Supervisor's start (item 5).
+        due = self.clock() + PR_READ_SECONDS
+        with self.store.transaction():
+            for key, entry in self.store.all('steps'):
+                if entry['status'] == 'waiting' and entry['name'] == 'read-pr':
+                    self.store.update('steps', key, lambda e: e.update(due=due))
         # Every lane and request taken over: a dropped row is served and a closed
         # lane held no longer before any of their entries is acted on (item 5).
         self.check_held()
@@ -434,13 +438,8 @@ class Farm:
             return
         code = entry.get('exit')
         if code is None:
-            line = None
-            for text in tail(self.err_file(key), 1 << 20).splitlines():
-                found = re.fullmatch(r'step-launch: exit (-?\d+)', text)
-                if found:
-                    line = int(found.group(1))
-            code = line
-        if code is None:
+            # At once the ESCALATION of an entry without an exit status; only its
+            # answer reads a `step-launch: exit N` line (items 5 and 10).
             self.escalate_no_exit(key, 'the step has no exit status')
             return
         self.piece(f'exit of entry {key}', self.act, key, entry, code,
