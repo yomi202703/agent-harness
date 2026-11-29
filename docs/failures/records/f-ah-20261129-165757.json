@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-165757",
+  "premise": "A lane writer's foreground command, given the 24-hour Bash timeout so the writer does not end its turn to wait, finishes on its own, so the long timeout never holds a writer on a command that cannot end.",
+  "source": "harness/workers/scripts/flags.py CLAUDE_WORKER_ENV (BASH_DEFAULT_TIMEOUT_MS and BASH_MAX_TIMEOUT_MS 86400000), docs/specs/escalation.md item 7",
+  "broke": "In MSprimary lane 010535-1 (bandread-land), the Sonnet 5.5 writer w-010535-1-r1-9572d0f0c075 (session d4d21fc5-fba0-41fd-b896-b982aeb87209, transcript line 2187) ran one Bash command whose first line was `cat > $TMPDIR/f1.md 2>/dev/null || true` with no input, followed by heredocs writing $S/f1.md and $S/f2.md and two `new_decision.py failure` calls. The command ran under `eval '...'` with no `< /dev/null` (the main session's commands run as `eval '...' < /dev/null`), so `cat` (PID 24338) waited on stdin for 2 h 44 m and the writer stalled until the main session killed it on the owner's word at about 16:49; the rest of the command then filed f-ah-20261129-164920 and f-ah-20261129-164921. The transcript's thinking blocks are all empty, so why the writer wrote that line cannot be read.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-11-29; git=7a338c6ae; run=MSprimary lane 010535-1 round 1"
+}
