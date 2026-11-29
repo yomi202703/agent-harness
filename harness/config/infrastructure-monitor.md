@@ -47,7 +47,7 @@ its consumers, including isolated checks.
 
 Writer/reviewer deadlines in `round.py` exclude those recorded seconds. Local commands and herdr calls keep their local
 timeouts. A failure overlapping a recorded interval is held as
-`infrastructure_hold`. Overlap does not establish a cause. The farm controller
+`infrastructure_hold`. Overlap does not establish a cause. The Supervisor, which runs the farm,
 does not re-run the round: it escalates the stop to the main session, and the
 answer starts the lane's next round in the same round directory, whose workers
 are told the stop and the answer (docs/specs/escalation.md item 5).

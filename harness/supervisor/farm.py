@@ -186,8 +186,7 @@ class Farm:
         if not wake.exists():
             wake.touch()
         self.vnode(wake, select.KQ_NOTE_ATTRIB, 'wake')
-        listing = self.checkout / 'harness/farm/home.py'
-        home = _load_home(listing)
+        home = _load_home(TOOLS / 'harness/farm/home.py')
         self.home = home
         path = self.checkout / home.REPOSITORIES
         path.parent.mkdir(parents=True, exist_ok=True)

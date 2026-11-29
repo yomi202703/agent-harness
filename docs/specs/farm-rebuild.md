@@ -2229,3 +2229,41 @@
   the auto-mode classifier (f-ah-20261109-152407, f-ah-20261110-151923,
   f-ah-20261110-003436, f-ah-20261110-122425; folded into this investigation's
   row and carried as a Follow-up, owner, 2026-11-24: 「OK」).
+
+## Execution notes
+
+Lane 171211-1, one worker round. What was built, where it departs from what the
+Spec leaves open, and what was not exercised.
+
+- Built: `harness/farm/home.py` (the repository list, `home_checkout` without the
+  environment variable); `scripts/records.py` `_create` writing a record whole;
+  `harness/supervisor/store.py` (the registry: `registry`, `steps` and `requests`
+  tables, WAL, `synchronous=FULL`, `fullfsync=ON`, `BEGIN IMMEDIATE`);
+  `step_launch.py` (the launch that writes a step's exit); `lock_watch.py`;
+  `farm.py` (the engine); `start`, `stop`, `answer` and `wait` in `supervisor.py`;
+  `adopt.py`, `follow.py` and `workspace.py` as the small commands the steps run;
+  `investigate.py adopt` handing the request over; `row_material.py remove --stop`;
+  `status_view.py` reading lanes from records and the registry; README, adopt skill and
+  infrastructure-monitor prose; the item 14 tests removed (21, each with its
+  `EVIDENCE.jsonl` line and a `tests/DELETED.jsonl` line citing d-ah-20261129-173758) and one
+  guard added for item 12 with RED/GREEN evidence. `controller.py` and the plist are removed.
+- The farm engine runs in its own thread inside `serve`, with its own kqueue and its own
+  registry connection, so no step runs in the event loop; notices, queue enrolment and `submit`
+  rows go back to the loop with `call_soon_threadsafe`. A lane held is an adoption request row with
+  its `lane` set; a lane's state is read from its records.
+- Left open by the Spec and decided here: `adopt.py contract` (a step that picks the lane
+  name and writes `contracts/LANE.toml`) between the adoption's close-tab and `open-lane`;
+  `workspace.py` (the controller's `lane_workspace`, giving the round `HERDR_WORKSPACE_ID`);
+  `--config` without `farm_checkout` runs no farm, so isolated checks touch no repository.
+- Not exercised: the whole adoption, a round, a landing, PR reads, the lane-review cycle, a
+  worker question's delivery and the takeover of an earlier `serve`'s entries were not run end
+  to end; only the drop step (a `row_material.py remove --row` entry made, run and removed), the
+  answer request (answer recorded), `start`/`stop` and the registry were run on a fixture
+  repository, and the existing suites pass (230 tests). The farm's handlers port
+  `controller.py`'s logic from its text and are the least checked part.
+- Known gaps: `lock_watch.py` is started from the first pass of the event loop, not in the
+  instant `serve` holds the lock; a drop recorded while `serve` was down is not served at its
+  start (the drop directory's names are read at start and taken as seen); no guard tests were
+  added beyond item 12's.
+- A fixture made with `scripts/setup_repo.py --hosting local` writes its line in the home
+  checkout's `_dev/farm/repositories`, outside this worktree; the line was removed again.
