@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261129-150201",
+  "question": "When does the investigate agent learn that its Spec breaks the form the script checks: after a review completes, or before one starts?",
+  "choice": "Before. investigate.py idle checks the rendered Spec before it starts a review; when it breaks the form, idle starts no review and returns the state form with each break and its line. notify's message after a review names no break, and admit keeps refusing a Spec that breaks the form. The barecheck skill's When to use row names the new state.",
+  "rejected": [
+    "name the breaks in the message after a completed review - each break then costs a full review session before the agent hears of it, and a yolo agent would rerun reviews only to fix headings"
+  ],
+  "unknown-then": "Whether a caller of idle other than the owner's session reports the form state's breaks to the agent.",
+  "retrigger": "Breaks reported by idle go unseen, or a review is wanted on a Spec that breaks the form.",
+  "confirmation": "`grep -c '\"form\"' scripts/investigate.py` prints at least 1",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-29 in /investigate bare-redundancy, asked whether to check the form before a review starts, answered その形にする; kind=policy"
+}
