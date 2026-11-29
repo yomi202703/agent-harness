@@ -274,27 +274,14 @@ def addressed_path(directory, key, suffix):
     return Path(directory) / 'waiters' / (hashlib.sha256(key.encode()).hexdigest() + suffix)
 
 
-# struct flock (sys/fcntl.h). A POSIX record lock can be read with F_GETLK
-# without being taken, so a probe never turns an arming waiter away.
-FLOCK = '@qqihh' if sys.platform == 'darwin' else '@hhqqi4x'
-
-
 def take_waiter_lock(stream):
     """Raises BlockingIOError or PermissionError while another waiter holds it."""
     fcntl.lockf(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
 def waiter_running(directory, key):
-    path = addressed_path(directory, key, '.lock')
-    try:
-        stream = path.open('rb')
-    except FileNotFoundError:
-        return False
-    with stream:
-        query = (struct.pack(FLOCK, 0, 0, 0, fcntl.F_WRLCK, 0) if sys.platform == 'darwin'
-                 else struct.pack(FLOCK, fcntl.F_WRLCK, 0, 0, 0, 0))
-        answer = struct.unpack(FLOCK, fcntl.fcntl(stream, fcntl.F_GETLK, query))
-        return (answer[3] if sys.platform == 'darwin' else answer[0]) != fcntl.F_UNLCK
+    # A POSIX record lock read with F_GETLK, so a probe never turns an arming waiter away.
+    return registry_store.locked(addressed_path(directory, key, '.lock'))
 
 
 def limit_reset(read):

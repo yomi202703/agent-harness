@@ -95,12 +95,12 @@ class Fatal(BaseException):
 
 class Farm:
     def __init__(self, directory, checkout, *, notify, enroll, submit, fault, precise_start, row_origin,
-                 python=sys.executable, clock=time.time):
+                 python=sys.executable):
         self.directory = Path(directory)
         self.checkout = Path(checkout).resolve()
         self.notify, self.enroll, self.submit_message, self.fault = notify, enroll, submit, fault
         self.precise_start, self.row_origin = precise_start, row_origin
-        self.python, self.clock = python, clock
+        self.python, self.clock = python, time.time
         self.procs = {}      # entry key -> (Popen, start): launches this serve holds as children
         self.foreign = {}    # pid -> entry key: launches of an earlier Supervisor, watched
         self.drops_seen = {}  # drop-record directory -> names read since the start

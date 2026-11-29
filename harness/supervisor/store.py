@@ -136,12 +136,11 @@ class Store:
             self.db.execute(f'DELETE FROM {table} WHERE key=?', (key,))
 
 
-def lock_held(directory) -> bool:
-    """Whether a Supervisor holds `supervisor.lock`, read with F_GETLK
+def locked(path) -> bool:
+    """Whether another process holds a lock on `path`, read with F_GETLK
     without waiting and without taking it."""
-    path = Path(directory) / 'supervisor.lock'
     try:
-        stream = path.open('rb')
+        stream = Path(path).open('rb')
     except FileNotFoundError:
         return False
     with stream:
@@ -149,6 +148,11 @@ def lock_held(directory) -> bool:
                  else struct.pack(FLOCK, fcntl.F_WRLCK, 0, 0, 0, 0))
         answer = struct.unpack(FLOCK, fcntl.fcntl(stream, fcntl.F_GETLK, query))
         return (answer[3] if sys.platform == 'darwin' else answer[0]) != fcntl.F_UNLCK
+
+
+def lock_held(directory) -> bool:
+    """Whether a Supervisor holds `supervisor.lock`."""
+    return locked(Path(directory) / 'supervisor.lock')
 
 
 def wake(directory):
