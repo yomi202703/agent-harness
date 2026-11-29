@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-230659",
+  "premise": "Once main is green, a lane stopped on main's red checks can be resumed by answering its lane review with \"merge main 90c997c2c into the lane and rerun acceptance\"; the lane then takes main and passes acceptance.",
+  "source": "The main session's answers of 2026-11-29 22:47 to the lane reviews of lanes 043124-1, 045852-1 and 171211-1 (controller.py answer).",
+  "broke": "Lane 171211-1's round 4 reviewer did not merge: \"taking main into the lane is a merge, which this reviewer's brief forbids, so the lane's next rejoin must do it\" (round-4.json); the worker briefs forbid merge (harness/workers/scripts/_common.py lines 126 and 295). The controller sends a lane back with --rejoin-main only from landing(), which runs after a round exits 0 (harness/farm/controller.py around lines 1003 and 1075), and a round whose acceptance fails does not exit 0. Round 4 acceptance stayed 31/33 on the two checks main 90c997c2c clears, and round 5 started at 23:04 with no rejoin flag.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-11-29; git=90c997c2c"
+}

@@ -1,0 +1,5 @@
+{
+  "input": "874375a6217a3ac4f898",
+  "answer": "Loop: yes. Rounds 1-3 raise the same single point: spec-acceptance red at 32/34 on check_decision_records (r-ah-20261129-143327, f-ah-20261129-143650) and check_superseded_citations (d-ah-20261018-042132 superseded by d-ah-20261129-121946). Both checks fail identically on main b1b55c02f, in files this lane does not touch; they come from records another investigation landed on main (filed as f-ah-20261129-150309). They are not this lane's to fix: do not edit those relations or units, and do not change the citations at scripts/investigate.py:74, scripts/todo_v3.py:73 or docs/specs/todo-v3.md, which belong to the work behind d-ah-20261129-121946. The lane's own items pass and need no further change; do not re-raise this point. The main session takes main's repair to the owner.",
+  "closed_at": "2026-11-29T15:03:37.968709+09:00"
+}

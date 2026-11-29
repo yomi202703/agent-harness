@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261129-144534",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/prepared-repos.md as the implementation authority; SHA-256 72323b4ef64d224afd867a2ad9aa823b94c050c9783727ee5015320abb1f271a.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-11-29; actor=owner; model=UNKNOWN; basis=/adopt prepared-repos; note=Fixed Constraint: every repository is taken to be in setup_repo.py's state; kind=spec"
+}
