@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Resident, local-only notice supervisor. Clients never write the registry.
+"""Resident, local-only notice supervisor, and the farm's one actor.
 
-Run `serve`, inspect `audit`, or use `show KEY` from the destination session.
-AGENT_SUPERVISOR_STATE_DIR isolates all state, including the durable inbox.
+`start` and `stop` run it (docs/specs/farm-rebuild.md item 6); `serve` is the
+resident process; `answer` hands it the answer to an ESCALATION or LANDED item;
+`wait` is the Codex session's wait for a notice; `audit` and `show KEY` inspect.
+AGENT_SUPERVISOR_STATE_DIR isolates all state.
 """
 from __future__ import annotations
 
@@ -33,6 +35,8 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import store as registry_store  # noqa: E402
 # late_tie_seconds: watched time after a wake fault during which a working
 # of that binding is still tied to the attempt (item 10).
 DEFAULTS = dict(reconcile_seconds=30, herdr_seconds=5, wake_seconds=60, stall_seconds=900, late_tie_seconds=60,
@@ -42,11 +46,10 @@ DEFAULTS = dict(reconcile_seconds=30, herdr_seconds=5, wake_seconds=60, stall_se
 # are booted out and their installed plist files removed when it starts.
 RETIRED_LAUNCH_AGENTS = ('local.agent-harness.infrastructure-monitor', 'com.ivymee.explore-sweep')
 MONITOR_TIMEOUT_SECONDS = 50
-# A notice the Supervisor makes itself, not a queue record (item 4).
-LANE_STOPPED = 'LANE_STOPPED'
-# Lane states with nothing left to watch: closed, or a PR waiting for the
-# owner's merge (item 4).
-LANE_AT_REST = frozenset({'closed', 'landing'})
+# The home checkout's interpreter: `start` runs `serve` with it whatever Python runs `start`.
+INTERPRETER = '/opt/homebrew/opt/python@3.14/bin/python3.14'
+# serve.err and serve.out are each kept to about this size, in two files at most.
+LOG_LIMIT = 10_000_000
 # Audit-only logs: confirmation evidence lives on deliveries and attempts, so
 # only their recent tail is kept (the audit shows the last 10 starts).
 HISTORIES = ('fault_history', 'show_uses', 'starts', 'recoveries', 'inbox_refused', 'deferred_printed')
@@ -114,7 +117,10 @@ class Refused(ValueError):
 
 
 def submit(message, directory=None, timeout=4):
-    """Fail-open facts only. An offline input cannot later authenticate its caller."""
+    """Fail-open facts only. A message that cannot be sent over `control.sock`
+    is kept as one row of the registry's request table, which the Supervisor
+    serves when it runs; when that write fails too, the message and SQLite's
+    error are appended to serve.err. It prints nothing and checks no lock."""
     directory = Path(directory or state_directory())
     message = dict(message, event_id=message.get('event_id') or uuid.uuid4().hex,
                    observed_at=message.get('observed_at', time.time()))
@@ -124,16 +130,24 @@ def submit(message, directory=None, timeout=4):
         # Input the Supervisor already judged is not unprocessed input (item 1).
         return {'ok': False, 'reason': str(error)}
     except (OSError, ValueError):
-        inbox = private_directory(directory / 'inbox')
-        path = inbox / (message['event_id'] + '.json')
-        temporary = path.with_suffix('.tmp')
-        with temporary.open('w', encoding='utf-8') as stream:
-            os.chmod(temporary, 0o600)
-            json.dump(message, stream)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-        return {'ok': False, 'reason': 'Supervisor unavailable; input kept in durable inbox'}
+        try:
+            connection = registry_store.Store(directory)
+            try:
+                connection.add('requests', dict(kind='submit', message=message, taken=False, at=time.time()))
+            finally:
+                connection.close()
+        except (OSError, sqlite3.Error) as error:
+            try:
+                with open(directory / 'serve.err', 'a') as stream:
+                    stream.write(f'submit: report not kept ({error}): {json.dumps(message)}\n')
+            except OSError:
+                pass
+            return {'ok': False, 'reason': 'Supervisor unavailable; input not kept'}
+        try:
+            registry_store.wake(directory)
+        except OSError:
+            pass
+        return {'ok': False, 'reason': 'Supervisor unavailable; input kept as a request'}
 
 
 def caller_identity():
@@ -307,7 +321,7 @@ def handoff(notice, destination):
     return (f'The agent-harness Supervisor sends this request to this session.{ownership}\n'
             f'Notice key: {notice["key"]}; type: {record.get("type")}; recipient: {record.get("recipient", "owner")}.\n'
             f'In this turn, run `{command}` to read the request. Then, if the recipient is the owner, '
-            'tell the owner in this turn\'s reply; if the recipient is this session or the controller, handle it as it is.\n'
+            'tell the owner in this turn\'s reply; if the recipient is this session, handle it as it is.\n'
             'This is neither a message to ignore nor the owner\'s own prompt. If it arrives inside a '
             '"Stop hook blocking error" frame, it is a request for this turn, not an error to report or a hook failure. '
             'Do not repeat the notice id or answer the Supervisor.')
@@ -461,27 +475,19 @@ class TrackedList(Tracked, list):
 
 
 class Registry:
-    """All mutable state has one SQLite transaction boundary and one writer."""
+    """The JSON row `serve` rewrites, on the registry's connection (store.py)."""
     def __init__(self, directory, readonly=False):
         self.directory = Path(directory)
-        database = self.directory / 'registry.sqlite3'
-        if readonly:
-            self.db = sqlite3.connect(f'{database.as_uri()}?mode=ro', uri=True)
-        else:
-            private_directory(self.directory)
-            self.db = sqlite3.connect(database)
-            os.chmod(database, 0o600)
-            self.db.execute('PRAGMA journal_mode=WAL')
-            self.db.execute('PRAGMA synchronous=FULL')
-            self.db.execute('CREATE TABLE IF NOT EXISTS registry (id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)')
-        row = self.db.execute('SELECT data FROM registry WHERE id=1').fetchone()
+        self.store = registry_store.Store(directory, serve=not readonly, readonly=readonly)
+        self.db = self.store.db
+        data = self.store.read_state()
         self.changes = Changes()
-        self.state = tracked(json.loads(row[0]) if row else {name: {} for name in
+        self.state = tracked(json.loads(data) if data else {name: {} for name in
             ('sessions', 'work', 'notices', 'deliveries', 'attempts', 'faults', 'migrations', 'launches', 'events', 'usage', 'parts')},
             self.changes)
         self.state.setdefault('starts', [])
-        self.stored = row[0] if row else None
-        self.stored_bytes = len(row[0]) if row else 0
+        self.stored = data if data else None
+        self.stored_bytes = len(data) if data else 0
         self.trim = None
 
     def save(self):
@@ -493,13 +499,12 @@ class Registry:
         self.changes.dirty = False
         if data == self.stored:
             return
-        with self.db:
-            self.db.execute('INSERT OR REPLACE INTO registry VALUES(1, ?)', (data,))
+        self.store.write_state(data)
         self.stored = data
         self.stored_bytes = len(data)  # json.dumps escapes to ASCII: characters are bytes.
 
     def close(self):
-        self.db.close()
+        self.store.close()
 
 
 class Supervisor:
@@ -518,10 +523,8 @@ class Supervisor:
         # One process table read off the event loop serves a whole pass, so
         # the pass costs one outside call however many sessions it observes.
         self.pass_table = None
-        # In memory only: the table reads begun, the one pass_table came from,
-        # and per controller the reads begun when it registered. A read begun
-        # before a registration cannot show that controller's end (item 13).
-        self.table_reads, self.pass_table_read, self.controller_reads = 0, None, {}
+        # In memory only: the table reads begun and the one pass_table came from.
+        self.table_reads, self.pass_table_read = 0, None
         self.install_queues = set()
         # Per queue, in this process's memory only: the record files read
         # since it started, and the requests their answers or withdrawals
@@ -544,6 +547,9 @@ class Supervisor:
                     attempt['phase'] == 'submitted' and attempt.get('result') is None):
                 attempt.update(result='outcome_unknown', phase='submitted')
         self.drop_left_workers()
+        # The controller's records leave with it (docs/specs/farm-rebuild.md item 5).
+        for key in [k for k, w in self.s['work'].items() if w.get('kind') == 'controller']:
+            del self.s['work'][key]
         self.registry.save()
 
     def drop_left_workers(self):
@@ -593,17 +599,8 @@ class Supervisor:
         events = self.s['events']
         for event in [k for k, at in events.items() if at < horizon]:
             del events[event]
-        requests = self.s.get('controller_requests') or {}
-        minted = self.s.setdefault('controller_minted', {})
-        # The registry is stored with sorted keys, so dict order after a
-        # reload is ticket order, not age: age comes from the mint sequence.
-        for ticket in sorted(requests, key=lambda t: minted.get(t, 0))[:-limit]:
-            del requests[ticket]
-        for ticket in [t for t in minted if t not in requests]:
-            del minted[ticket]
-        serving = self.s.get('controller_serving') or {}
-        for ticket in [t for t in serving if t not in requests]:
-            del serving[ticket]
+        for name in ('controller_requests', 'controller_minted', 'controller_serving', 'lane_watch'):
+            self.s.pop(name, None)
 
     def fault(self, target, kind, reason=None):
         key = json.dumps([target, kind])
@@ -780,8 +777,6 @@ class Supervisor:
         if isinstance(record.get('lane'), dict):
             record['lane'] = record['lane'].get('name')
         record.setdefault('registered_at', self.clock())
-        if record.get('kind') == 'controller':
-            self.controller_reads[record['id']] = self.table_reads
         self.s['work'][record['id']] = prior | record
         if not prior and record.get('kind') == 'lane':  # A worker's origin session enrolls itself.
             self.enroll(record.get('repository'))
@@ -1320,80 +1315,6 @@ class Supervisor:
                 attempt['fault_watched'] = attempt.get('fault_watched', 0) + elapsed
         self.registry.save()
 
-    def lane_moving(self, lane, controllers):
-        """A running driver of the lane, or a running pass or answer of its
-        repository (item 4). A controller registered before children carried
-        their command counts for its whole repository."""
-        repository = lane_home(lane)
-        for work in controllers:
-            if lane_home(work) != repository:
-                continue
-            command = work.get('command')
-            if command == 'drive' and work.get('lane') == lane.get('lane') or command != 'drive':
-                return True
-        return False
-
-    def holding_escalation(self, lane):
-        """The lane waits on the open ESCALATION its state's input names."""
-        if lane.get('status') != 'waiting' or not lane.get('input'):
-            return False
-        notice = self.s['notices'].get(f"{lane_home(lane)}#{lane['input']}")
-        return bool(notice and notice['record'].get('type') == 'ESCALATION' and not notice['resolved'])
-
-    def watch_lanes(self):
-        """Report each open lane that stopped without an escalation holding it,
-        once, to its origin session (docs/specs/supervisor-owns.md item 4).
-
-        A stop is reported only when a later pass, with a fresh process table,
-        still sees it, so a registration that raced one table read is not a stop."""
-        controllers = [w for w in self.s['work'].values()
-                       if w.get('kind') == 'controller' and w.get('process') == 'running']
-        watches = self.s.setdefault('lane_watch', {})
-        self.lane_pass = getattr(self, 'lane_pass', 0) + 1
-        lanes = {k: w for k, w in self.s['work'].items() if w.get('kind') == 'lane' and w.get('lane')}
-        for key in [k for k in watches if k not in lanes]:
-            self.resolve_stop(watches.pop(key))
-        for key, lane in lanes.items():
-            watch = watches.setdefault(key, {})
-            if not lane.get('status_readable'):
-                continue  # Its state file is gone or unreadable: nothing to judge.
-            repository = lane_home(lane)
-            if (self.s['faults'].get(json.dumps([repository, 'queue'])) or {}).get('active'):
-                continue  # Its escalations could not be read this pass.
-            stopped = (lane.get('status') not in LANE_AT_REST and not self.lane_moving(lane, controllers)
-                       and not self.holding_escalation(lane))
-            if not stopped:
-                self.resolve_stop(watch)
-                watches[key] = {}
-                continue
-            if watch.get('reported') or watch.get('unreported'):
-                continue  # The same stop is not reported again until the lane moves.
-            if not watch.get('seen_pass'):
-                watch.update(seen_pass=self.lane_pass, stopped_at=self.clock())
-                continue
-            if watch['seen_pass'] == self.lane_pass:
-                continue
-            origin = lane.get('origin')
-            if not origin:
-                self.fault(key, 'lane-stopped', 'stopped lane has no origin session to report to')
-                watch['unreported'] = True
-                continue
-            ident = f"lane-stopped:{lane['lane']}:{uuid.uuid4().hex[:8]}"
-            notice = dict(key=repository + '#' + ident, repository=repository, origin=origin, legacy=False,
-                          origin_reason=None, detected=self.clock(), resolved=False, supervisor_made=True,
-                          record=dict(id=ident, type=LANE_STOPPED, recipient='session', lane=lane['lane'],
-                                      rows=[], decision=f"Lane {lane['lane']} has stopped."))
-            self.s['notices'][notice['key']] = notice
-            self.delivery(notice, origin)
-            watch['reported'] = notice['key']
-        self.registry.save()
-
-    def resolve_stop(self, watch):
-        key = (watch or {}).get('reported')
-        if key:
-            # Resolved, the stopped-lane notice leaves too (supervisor-stall item 16).
-            self.forget_notice(key)
-
     def show(self, key, pid):
         notice = self.s['notices'].get(key)
         if not notice:
@@ -1459,83 +1380,10 @@ class Supervisor:
                 lines.append(f'{label}: {value(other)}')
         return '\n'.join(lines)
 
-    def controller_identity(self, pid, ticket=None, ticket_only=False):
-        # A ticket was minted for an authenticated caller; the pass serving it
-        # may run under another session's process tree. The environment value
-        # alone proves nothing (item 3): the ticket is bound to the first
-        # process presenting it, the serving pass (its children are held at a
-        # gate until it registers them), and holds only for a caller that
-        # reaches that process before any registered session runtime.
-        requests = self.s.get('controller_requests', {})
-        if ticket in requests:
-            table = self.table()
-            chain = list(ancestors(pid, table))
-            serving = self.s.setdefault('controller_serving', {})
-            if ticket not in serving and chain:
-                serving[ticket] = dict(pid=chain[0]['pid'], start=chain[0]['start'])
-                self.registry.save()
-            for process in chain:
-                if (process['pid'], process['start']) == (serving.get(ticket, {}).get('pid'), serving.get(ticket, {}).get('start')):
-                    return requests[ticket]
-                if any(s.get('pid') == process['pid'] and s.get('start') == process['start']
-                       and s.get('liveness') != 'closed' for s in self.s['sessions'].values()):
-                    break
-        if ticket_only:
-            # A row-less request's origin is its ticket's requester; the
-            # session running this later step is never taken (item 3).
-            raise ValueError('the ticket names no requester for this caller')
-        try:
-            return self.identify(pid)['key']
-        except ValueError:
-            table = self.table()
-            for process in ancestors(pid, table):
-                for work in self.s['work'].values():
-                    if (work.get('kind') == 'controller' and work.get('pid') == process['pid']
-                            and work.get('start') == process['start']):
-                        return work['origin']
-            raise ValueError('no registered controller process matches the caller')
-
     def handle(self, message, pid=None):
         op = message.get('op')
         if op == 'whoami':
             return dict(text=self.whoami(pid))
-        if op == 'controller_identity':
-            return dict(key=self.controller_identity(pid, message.get('ticket'),
-                                                     bool(message.get('ticket_only'))))
-        if op == 'controller_request':
-            origin = self.controller_identity(pid, message.get('ticket'))
-            token = uuid.uuid4().hex
-            self.s.setdefault('controller_requests', {})[token] = origin
-            minted = self.s.setdefault('controller_minted', {})
-            minted[token] = max(minted.values(), default=0) + 1
-            self.registry.save()
-            return dict(ticket=token)
-        if op == 'controller_child':
-            origin = self.controller_identity(pid, message.get('ticket'))
-            table = self.table()
-            child = table.get(message['pid'])
-            if not child or not any(p['pid'] == pid for p in ancestors(child['pid'], table)):
-                raise ValueError('controller child is not a live descendant of the caller')
-            self.register_work(dict(id='controller:' + str(child['pid']) + ':' + child['start'],
-                kind='controller', pid=child['pid'], start=child['start'], origin=origin,
-                repository=message['repository'], status='running', process='running',
-                command=message.get('command'), lane=message.get('lane')))
-            self.registry.save()
-            return dict(key=origin)
-        if op == 'controller_self':
-            # controller.py answer, registered before it records the answer,
-            # so the answer, its pass and the driver follow one another with
-            # no gap (docs/specs/supervisor-owns.md item 4).
-            origin = self.identify(pid)['key']
-            process = self.table().get(pid)
-            if not process or not process.get('start'):
-                raise ValueError('controller process is not in the process table')
-            self.register_work(dict(id='controller:' + str(pid) + ':' + process['start'],
-                kind='controller', pid=pid, start=process['start'], origin=origin,
-                repository=message['repository'], status='running', process='running',
-                command=message.get('command')))
-            self.registry.save()
-            return dict(key=origin)
         if op == 'identity':
             s = self.identify(pid)
             return dict(identity={'runtime': s['runtime'], 'session': s['native'], 'key': s['key']})
@@ -1885,6 +1733,10 @@ class Resident:
         self.pending, self.fired_paths = [], set()
         self.stalls = Stalls(supervisor.directory, state_bytes=lambda: supervisor.registry.stored_bytes,
                              pending=lambda: self.pending)
+        # The farm thread (harness/supervisor/farm.py) and the watch of the lock.
+        self.farm = self.farm_thread = None
+        self.lock_watch = None
+        self.last_rotation = 0
 
     def mark(self, cause, op=None):
         """Set `changed`, keeping what set it for the pass that reads it."""
@@ -1913,6 +1765,140 @@ class Resident:
             task.current = entry
             task.hold['woke'].append(entry)
         return entry
+
+    # ---- the farm (docs/specs/farm-rebuild.md)
+
+    def farm_wanted(self):
+        """The production default runs the farm; a run with a config runs it only
+        when the config names the checkout it serves."""
+        return not self.config or 'farm_checkout' in self.config
+
+    def serve_error(self, text):
+        with open(self.engine.directory / 'serve.err', 'a') as stream:
+            stream.write(text if text.endswith('\n') else text + '\n')
+
+    def start_farm(self):
+        if not self.farm_wanted():
+            return
+        import farm as farm_module
+        loop = asyncio.get_running_loop()
+        directory = self.engine.directory
+        error = self.serve_error
+
+        def on_loop(function):
+            def run(*args):
+                def call():
+                    try:
+                        function(*args)
+                    except Exception as exc:
+                        error(f'farm callback {function.__name__}: {type(exc).__name__}: {exc}')
+                loop.call_soon_threadsafe(call)
+            return run
+
+        def notice(origin, repository, text):
+            session = self.engine.s['sessions'].get(origin)
+            if not session:
+                error(f'farm: no registered session {origin} for a notice about {repository}')
+                return
+            work = self.engine.s['work'].get(session.get('worker'), {})
+            self.spawn('notice', self.send_one(dict(session, key=origin), dict(work), text))
+
+        def enroll(repository):
+            self.engine.enroll(repository)
+            self.mark('farm')
+
+        def submit_message(message, key):
+            self.engine.handle(message)
+            self.mark('request', message.get('op'))
+
+        def fault(target, kind, reason):
+            self.engine.fault(target, kind, reason)
+            self.engine.registry.save()
+
+        checkout = Path(self.config.get('farm_checkout', ROOT)).resolve()
+        self.farm = farm_module.Farm(directory, checkout, notify=on_loop(notice), enroll=on_loop(enroll),
+                                     submit=on_loop(submit_message), fault=on_loop(fault),
+                                     precise_start=precise_start, row_origin=row_origin, python=sys.executable)
+
+        def run_farm():
+            try:
+                self.farm.run()
+            except Exception:
+                import traceback
+                error('farm thread ended:\n' + traceback.format_exc())
+
+        self.farm_thread = threading.Thread(target=run_farm, name='farm')
+        self.farm_thread.start()
+
+    async def send_one(self, session, work, text):
+        try:
+            await asyncio.to_thread(send_notice, self.engine.directory, session, work, text)
+        except Exception as exc:
+            self.serve_error(f'notice to {session["key"]} failed: {type(exc).__name__}: {exc}')
+
+    def stop_farm(self):
+        if self.farm:
+            self.farm.stop()
+        if self.farm_thread:
+            self.farm_thread.join(10)
+
+    def start_lock_watch(self):
+        """The watch that tells the sessions of a `serve` that ends other than by a stop."""
+        directory = self.engine.directory
+        try:
+            with open(directory / 'serve.err', 'ab') as err:
+                self.lock_watch = subprocess.Popen(
+                    [sys.executable, str(Path(__file__).resolve().parent / 'lock_watch.py'), '--state-dir', str(directory),
+                     '--pid', str(os.getpid()), '--start', str(self.engine.start['start'])],
+                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err, start_new_session=True,
+                    close_fds=True)
+        except OSError as exc:
+            self.lock_watch = None
+            self.spawn('watch_ended', self.tell_watch_ended(f'the watch could not be started: {exc}'))
+            return
+        self.spawn('watch_wait', self.wait_watch())
+
+    async def wait_watch(self):
+        code = await asyncio.to_thread(self.lock_watch.wait)
+        if not self.stopping.is_set():
+            await self.tell_watch_ended(f'the watch of supervisor.lock ended with exit status {code}')
+
+    async def tell_watch_ended(self, reason):
+        """Told once, to the origins of the work held, without a watch from then on."""
+        import lock_watch
+        text = (f'The agent-harness Supervisor goes on without its watch of supervisor.lock: {reason}. A later end of '
+                'the Supervisor is seen at the next command of the farm, not by a notice.')
+        self.serve_error('watch: ' + reason)
+        try:
+            found, _, state = await asyncio.to_thread(lock_watch.origins, self.engine.directory)
+        except Exception as exc:
+            self.serve_error(f'watch: its origins were not read: {type(exc).__name__}: {exc}')
+            return
+        for origin, repository, row in found:
+            session = self.engine.s['sessions'].get(origin)
+            if session:
+                work = self.engine.s['work'].get(session.get('worker'), {})
+                await self.send_one(dict(session, key=origin), dict(work), f'Row {row} of {repository}: ' + text)
+
+    def end_lock_watch(self):
+        """SIGTERM to the watch before `serve` ends on a stop, so a stop tells nobody."""
+        if self.lock_watch and self.lock_watch.poll() is None:
+            self.lock_watch.terminate()
+
+    def rotate_logs(self):
+        """serve.err and serve.out are each kept to about LOG_LIMIT bytes, in two files at most: the
+        file is copied to `.1` and emptied, as its writer holds it open in append mode."""
+        import shutil
+        for name in ('serve.err', 'serve.out'):
+            path = self.engine.directory / name
+            try:
+                if path.stat().st_size > LOG_LIMIT:
+                    shutil.copyfile(path, path.with_name(name + '.1'))
+                    os.truncate(path, 0)
+            except FileNotFoundError:
+                pass
+            except OSError as exc:
+                self.serve_error(f'rotating {name} failed: {exc}')
 
     async def hold_table(self):
         """Read the process table in a thread for the await-free pass that follows;
@@ -1961,9 +1947,6 @@ class Resident:
         for work in list(e.s['work'].values()):
             if work.get('kind') != 'worker':
                 self.read_work(work)
-        if e.pass_table is not None:
-            # Process facts from one table read only (item 4).
-            e.watch_lanes()
         inbox = e.directory / 'inbox'
         if inbox.exists():
             for path in sorted(inbox.glob('*.json')):
@@ -2063,16 +2046,6 @@ class Resident:
                 if process and process.get('start') == work['start']:
                     work['process'] = 'running'
                     e.fault(work['id'], 'process')
-                elif work.get('kind') == 'controller':
-                    # A controller's end is not a fault: its record leaves
-                    # (supervisor-stall item 13); a lane stays judged from the
-                    # running processes. A table read begun before it registered
-                    # does not show it and proves no end.
-                    if (e.pass_table is None or e.pass_table_read is None
-                            or e.pass_table_read > e.controller_reads.get(work['id'], 0)):
-                        e.controller_reads.pop(work['id'], None)
-                        e.drop_work([work['id']])
-                    return
                 elif work.get('process') != 'vanished':
                     work.update(process='vanished', process_vanished_at=e.clock())
                     if not work.get('status_path'):
@@ -2430,7 +2403,7 @@ class Resident:
             finally:
                 handled = time.perf_counter() - began
             response = dict(ok=True, **result)
-            if message.get('op') not in {'audit', 'identity', 'whoami', 'controller_identity'}:
+            if message.get('op') not in {'audit', 'identity', 'whoami'}:
                 self.mark('request', message.get('op'))
         except (OSError, ValueError, KeyError, TypeError, asyncio.TimeoutError,
                 subprocess.SubprocessError) as error:
@@ -2495,6 +2468,9 @@ class Resident:
         self.mark('monitor')
 
     def schedule_monitor(self, now):
+        if now - self.last_rotation >= self.engine.settings['monitor_seconds']:
+            self.last_rotation = now
+            self.rotate_logs()
         argv = self.scheduled('monitor_argv', [sys.executable, str(ROOT / 'harness/infrastructure/monitor.py'), 'once'])
         if not argv or (self.monitor_task and not self.monitor_task.done()):
             return
@@ -2560,6 +2536,8 @@ class Resident:
                 await self.reconcile()
             with part('retire_launch_agents'):
                 await self.retire_launch_agents()
+            self.start_lock_watch()
+            self.start_farm()
             while not self.stopping.is_set():
                 entry = self.begin_pass()
                 # Armed before this pass reads, so no write falls between them.
@@ -2629,6 +2607,8 @@ class Resident:
                 except asyncio.TimeoutError:
                     pass
         finally:
+            self.end_lock_watch()
+            await asyncio.to_thread(self.stop_farm)
             self.files.close()
             server.close()
             await server.wait_closed()
@@ -2653,6 +2633,28 @@ def wake_kind(session):
         return {'claude': 'herdr', 'codex': 'codex'}.get(session['runtime'], 'unsupported')
     in_herdr = session.get('agent') or session.get('pane')
     return 'waiter' if session['runtime'] == 'claude' and in_herdr else 'unsupported'
+
+
+def send_notice(directory, session, work, text):
+    """One notice, sent once and not kept, to a registered session through the
+    wake route its registry entry records: the waiter's addressed `.notice` file,
+    or `wake_herdr` or `wake_codex`, with the notice's whole text."""
+    directory = Path(directory)
+    route = wake_kind(session)
+    if route == 'waiter':
+        path = addressed_path(directory, session['key'], '.notice')
+        private_directory(path.parent)
+        temporary = path.with_suffix('.tmp')
+        temporary.write_text(text)
+        os.chmod(temporary, 0o600)
+        os.replace(temporary, path)
+        return
+    if route not in ('herdr', 'codex'):
+        raise ValueError(f"no wake route for {session['key']}")
+    module = load_module('wake_' + route, Path(__file__).resolve().parent / f'wake_{route}.py')
+    answer = module.wake(dict(session, text=text, directory=str(directory), thread=(work or {}).get('codex_thread')))
+    if answer.get('result') != 'submitted':
+        raise ValueError(f'wake route {route} did not submit: {answer}')
 
 
 def audit_sections(state, directory):
@@ -2707,18 +2709,138 @@ def audit(directory):
                     **audit_sections(state, directory))
 
 
+START_ENV = ('HERDR_SOCKET_PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'SSH_AUTH_SOCK',
+             '__CF_USER_TEXT_ENCODING', 'AGENT_SUPERVISOR_STATE_DIR')
+START_PATH = ':'.join(['/opt/homebrew/opt/python@3.14/libexec/bin', '/opt/homebrew/opt/python@3.14/bin',
+                       '{home}/.local/bin', '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'])
+
+
+def start(directory):
+    """Start this checkout's `serve` in a session of its own and wait for the one line it writes
+    once it holds supervisor.lock and has opened its registry."""
+    directory = Path(directory)
+    if registry_store.lock_held(directory):
+        print('A Supervisor holds supervisor.lock; nothing was started.')
+        return 0
+    private_directory(directory)
+    environment = {name: os.environ[name] for name in START_ENV if name in os.environ}
+    environment['PATH'] = START_PATH.format(home=os.environ.get('HOME', str(Path.home())))
+    missing = [name for name in ('HERDR_SOCKET_PATH', 'SSH_AUTH_SOCK') if name not in environment]
+    read_end, write_end = os.pipe()
+    os.set_inheritable(write_end, True)
+    try:
+        with open(directory / 'serve.out', 'ab') as out, open(directory / 'serve.err', 'ab') as err:
+            process = subprocess.Popen(
+                [INTERPRETER, str(Path(__file__).resolve()), '--state-dir', str(directory), 'serve',
+                 '--ready-fd', str(write_end)],
+                cwd='/', stdin=subprocess.DEVNULL, stdout=out, stderr=err, env=environment, close_fds=True,
+                pass_fds=(write_end,), start_new_session=True)
+    finally:
+        os.close(write_end)
+    with os.fdopen(read_end) as pipe:
+        line = pipe.readline()
+    if line:
+        print(f'Supervisor started: process {process.pid}.')
+        for name in ('HERDR_SOCKET_PATH', 'SSH_AUTH_SOCK'):
+            print(f'{name}: {environment.get(name, "missing (not set in the calling environment)")}')
+        return 0
+    print('The Supervisor ended before it served. The last 20 lines of serve.err:', file=sys.stderr)
+    print(registry_store.serve_err_tail(directory), end='', file=sys.stderr)
+    return 1
+
+
+def stop(directory):
+    """SIGTERM to the process the registry's last start record names, when it still runs."""
+    try:
+        registry = Registry(directory, readonly=True)
+        last = (registry.state.get('starts') or [{}])[-1]
+        registry.close()
+    except (OSError, sqlite3.Error):
+        last = {}
+    pid = last.get('pid')
+    if pid and precise_start(pid) == last.get('start'):
+        os.kill(pid, signal.SIGTERM)
+        print(f'Sent SIGTERM to the Supervisor, process {pid} started {last["start"]}.')
+        return 0
+    print('No Supervisor was found; nothing was signalled.')
+    return 0
+
+
+def main_root(cwd):
+    common = subprocess.run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], cwd=cwd,
+                            capture_output=True, text=True, check=True).stdout.strip()
+    return Path(common).parent
+
+
+def answer(directory, identity, words):
+    """Hand the answer to an ESCALATION or LANDED item over; an id that names no pending one is told here."""
+    sys.path.insert(0, str(ROOT / 'scripts'))
+    import todo_v3 as V
+    root = main_root(Path.cwd())
+    item = next((i for i in V.input_records(root) if i.get('id') == identity), None)
+    if not item or item.get('type') not in ('ESCALATION', 'LANDED') or item.get('status') != 'pending':
+        print(f'{identity}: no pending ESCALATION or LANDED item of the repository {root}.', file=sys.stderr)
+        return 1
+    print(registry_store.hand_over(directory, dict(kind='answer', repository=str(root), id=identity, text=words)))
+    return 0
+
+
+def wait(directory):
+    """Ask the Supervisor's `backup` operation once a second until a notice comes."""
+    def call(request):
+        try:
+            return request()
+        except (OSError, ValueError) as error:
+            try:
+                submit(dict(op='backup_unavailable', reason=f'supervisor wait: {error}'), directory)
+            except (OSError, ValueError):
+                pass
+            raise
+    call(caller_identity)
+    root = main_root(Path.cwd())
+    while True:
+        result = call(lambda: rpc(dict(op='backup', repository=str(root), event_id=uuid.uuid4().hex, fresh=True),
+                                  directory))
+        if result.get('unidentified'):
+            raise ValueError(f"wait has no identified session: {result['unidentified']}")
+        if result.get('text'):
+            print(result['text'], flush=True)
+            call(lambda: rpc(dict(op='printed', attempt=result['attempt']), directory))
+            return 0
+        time.sleep(1)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--state-dir', type=Path, default=state_directory())
     commands = parser.add_subparsers(dest='op', required=True)
     serve = commands.add_parser('serve')
     serve.add_argument('--config', type=Path, help='local JSON settings, queues and stand-in argv for isolated tests')
+    serve.add_argument('--ready-fd', type=int, help='the pipe `start` reads its one line from')
+    commands.add_parser('start')
+    commands.add_parser('stop')
+    reply = commands.add_parser('answer')
+    reply.add_argument('--id', required=True)
+    reply.add_argument('--text', required=True)
+    commands.add_parser('wait')
     commands.add_parser('audit')
     commands.add_parser('whoami')
     show = commands.add_parser('show')
     show.add_argument('key')
     args = parser.parse_args(argv)
     directory = args.state_dir.resolve()
+    if args.op == 'start':
+        return start(directory)
+    if args.op == 'stop':
+        return stop(directory)
+    if args.op == 'answer':
+        return answer(directory, args.id, args.text)
+    if args.op == 'wait':
+        try:
+            return wait(directory)
+        except (OSError, ValueError) as error:
+            print(f'Supervisor: {error}', file=sys.stderr)
+            return 1
     if args.op == 'audit':
         print(json.dumps(audit(directory), indent=2))
         return 0
@@ -2758,6 +2880,10 @@ def main(argv=None):
     except (OSError, ValueError) as error:
         print(str(error), file=sys.stderr)
         return 1
+    (directory / registry_store.WAKE).touch()
+    if args.ready_fd is not None:
+        os.write(args.ready_fd, b'serving\n')
+        os.close(args.ready_fd)
     async def run():
         resident = Resident(engine, config)
         loop = asyncio.get_running_loop()

@@ -26,13 +26,15 @@ the findings to the agent's tab. The check text, answer form and runtime
 calls are in skills/barecheck/scripts/bare.py (docs/specs/bare-check-authority.md).
 
 `adopt` runs in the main session after the owner's `/adopt NAME`, whose
-arguments as typed the session passes with `--args`: it merges
-the selected main into `investigate/NAME`, admits the
-investigation's Spec there with `todo_v3.py admit`, so the admission is
-committed on that branch, closes the agent's tab and starts the controller
-pass that opens the row's lane from that branch (docs/specs/branch-lanes.md
-items 3 and 4); no records PR lands. Every investigation starts from an idea
-row (`--idea-row ID`), and adopt admits the Spec into that row.
+arguments as typed the session passes with `--args`: it refuses what it can
+tell from the investigation's `status.json` and its bare-checked Spec, and
+otherwise hands the Supervisor one adoption request (docs/specs/farm-rebuild.md
+item 3). The Supervisor merges the selected main into `investigate/NAME`,
+admits the investigation's Spec there with `todo_v3.py admit`, so the admission
+is committed on that branch, closes the agent's tab and opens the row's lane
+from that branch (docs/specs/branch-lanes.md items 3 and 4); no records PR
+lands. Every investigation starts from an idea row (`--idea-row ID`), and the
+adoption admits the Spec into that row.
 
 `tell --name NAME --text TEXT` delivers TEXT, prefixed `[main session] `, to
 the investigation's agent, and `report --name NAME` prints the newest bare-check
@@ -736,71 +738,29 @@ def report(args, root):
     return {"name": args.name, "report": Path(path).read_text(encoding="utf-8")}
 
 
-def unfinished_dependencies(tree, idea_row):
-    """The idea row's dependencies not done in `tree`'s state records."""
-    rows = {row["id"]: row for row in records.current_rows(tree)}
-    return [d for d in rows[idea_row]["depends_on"] if rows[d]["status"] != "done"]
-
-
-def farm_controller():
-    farm = str(ROOT / "harness/farm")
-    if farm not in sys.path:
-        sys.path.insert(0, farm)
-    import controller
-    return controller
-
-
-def start_lane_pass(root, row, worktree):
-    """A registered controller pass, started as controller.py `detach` starts
-    one, whose request names the admitted row and the worktree its lane opens
-    from (docs/specs/branch-lanes.md item 4)."""
-    controller = farm_controller()
-    controller.detach(controller.main_root(root), "run", "--adopted-row", row,
-                      "--adopted-worktree", str(worktree))
-
-
 def adopt(args, root):
-    """Admit the investigation the owner's /adopt arguments name on its own
-    branch, close its agent's tab, then start the pass that opens the row's
-    lane from that branch."""
-    if os.environ.get("HERDR_ENV") != "1":
-        raise Refused("adopt must run inside a herdr pane (HERDR_ENV=1), as the harness/workers scripts do")
+    """Hand the Supervisor one adoption request for the investigation the
+    owner's /adopt arguments name. The refusals that read only the
+    investigation's `status.json` and its bare-checked Spec are made here, so
+    the caller is told in its own shell and nothing is handed over; the
+    Supervisor does the rest as steps (harness/farm/adopt.py: it merges the
+    selected main into `investigate/NAME`, admits the Spec there, closes the
+    agent's tab, then opens the row's lane) and tells the idea row's origin
+    session what it decided (docs/specs/farm-rebuild.md item 3)."""
     from todo_v3 import require_reviewed_spec
 
     words = args.args.split()
     name = component(words[0] if words else "")
-    # Asked before anything is done, so no admitted row is left that no pass
-    # opens (docs/specs/farm-any-repo.md item 4).
-    controller = farm_controller()
-    refusal = controller.start_refusal(controller.main_root(root))
-    if refusal:
-        raise Refused(f"no controller pass would start: {refusal}; /adopt {name} again once that is fixed")
     status = read_json(run_path(root, name) / "status.json")
     spec, worktree = status["spec"], worktree_of(status)
     # Only the Spec the bare check read is adopted; an edit after it waits for
     # the next bare check, which `idle` starts.
     require_reviewed_spec(review_spec(worktree, name), status.get("bare") or {}, spec, name)
-    # The branch takes main's current rows and their states before the
-    # admission is committed on it (docs/specs/branch-lanes.md item 3).
-    main = selected_main(root)
-    git(worktree, "merge", "--quiet", "--no-edit", main)
-    unfinished = unfinished_dependencies(worktree, status["idea_row"])
-    if unfinished:
-        raise Refused(f"{status['idea_row']} depends on rows not done on main: {', '.join(unfinished)};"
-                      f" /adopt {name} again once they are done")
-    result = subprocess.run([sys.executable, str(ROOT / "scripts/todo_v3.py"), "admit", "--root", str(worktree),
-                             "--investigation", name, "--adopt-args", args.args, "--no-trigger",
-                             "--row", status["idea_row"]],
-                            cwd=worktree, stdin=subprocess.DEVNULL, capture_output=True, text=True)
-    if result.returncode:
-        raise Refused(f"todo_v3.py admit exited {result.returncode}: "
-                      f"{(result.stdout + result.stderr).strip()[-500:]}")
-    row = json.loads(result.stdout.strip().splitlines()[-1])
-    ledger = status.get("herdr", {}).get("ledger")
-    closed = herdr_call("cleanup.py", ["--created-file", ledger], root)["closed"] if ledger else []
-    # The tab is closed first; only then does the lane's pass start.
-    start_lane_pass(root, row["id"], worktree)
-    return {"name": name, "row": row["id"], "closed": closed}
+    sys.path.insert(0, str(ROOT))
+    from harness.supervisor.store import hand_over, state_directory
+    told = hand_over(state_directory(), dict(kind="adopt", repository=str(root), investigation=name,
+                                             row=status["idea_row"], args=args.args, worktree=str(worktree)))
+    return {"name": name, "row": status["idea_row"], "handed_over": told}
 
 
 def main(argv=None):
