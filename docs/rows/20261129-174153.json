@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261129-174125",
+  "spec": null,
+  "status": "dropped",
+  "p": 1,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261129-174152",
+  "summary": "Make agent-harness main pass its decision-record checks again. Observed 2026-11-29 on main: scripts/check_decision_records.py fails on docs/decisions/relations/r-ah-20261129-143327.json, whose subject d-ah-20261129-143325 names no unit, and scripts/check_superseded_citations.py fails on citations of d-ah-20261018-042132 (superseded by d-ah-20261129-121946 through r-ah-20261129-122021) at docs/specs/todo-v3.md lines 89, 326 and 522, scripts/investigate.py line 74 and scripts/todo_v3.py line 73. Every lane's acceptance runs both checks, so every lane admitted since fails acceptance at 32/34 on them. The owner, 2026-11-29: 「bareredundancyも採用に結構時間がかかりそうなんだよなぁ。」, 「2って何で解決しようとしていたんだっけな？」, 「red-main自身も落ちるのでは。。。？」, then /investigate red-main.",
+  "summary_date": "2026-11-29"
+}
