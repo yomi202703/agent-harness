@@ -19,7 +19,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import global_hooks
 import render_harness
 from skillctl import Manager, SkillError, expand_path, lexists
 import skill_policy
@@ -755,7 +754,7 @@ class HarnessManager:
                 group['surface_transaction'] = surface_tx
                 group['status'] = 'surfaces-committed'
                 atomic_write_json(path, group)
-            hooks_messages = self._install_global_hooks(dry_run=dry_run, group=group)
+            hooks_messages = self._remove_global_hooks(dry_run=dry_run, group=group)
             if dry_run:
                 return None, denylist_messages + skill_messages + surface_messages + hooks_messages
             group['status'] = 'committed'
@@ -796,14 +795,19 @@ class HarnessManager:
             raise SkillError('invalid Git configuration origin output')
         return list(zip(fields[::2], fields[1::2]))
 
-    def _install_global_hooks(self, *, dry_run: bool, group: dict) -> list[str]:
-        """Point global core.hooksPath at this repo's dispatcher if unset.
+    def _remove_global_hooks(self, *, dry_run: bool, group: dict) -> list[str]:
+        """Unset the global core.hooksPath that names a removed hooks directory.
 
-        A foreign value is left alone even with --replace. replace overwrites
-        collisions at managed surface destinations and same-name MCP servers.
-        Only a value written by this group is journaled and restorable.
+        The directories are this tree's `scripts/git-hooks-global`, which a
+        past install pointed the setting at, and the read-only copy
+        `global_hooks.py` once made. A value that names neither, a relative
+        one included, is left as it is. The copy is then removed whenever it
+        exists, whatever the setting names (docs/specs/git-hooks.md item 8).
+        Only a value unset by this group is journaled and restorable.
         """
-        desired = self.repo / "scripts" / "git-hooks-global"
+        removed = self.repo / "scripts" / "git-hooks-global"
+        copy = global_hooks_copy()
+        messages: list[str] = []
         # Git's --global write target can change when ~/.gitconfig appears.
         # Pin the actual file once, then use that same file for every action.
         explicit = os.environ.get('GIT_CONFIG_GLOBAL')
@@ -822,30 +826,37 @@ class HarnessManager:
         action = {'config_file': str(config_file.resolve())}
         values = self._global_hooks_values(action)
         # Git's effective global state can also come from its other global
-        # file. Preserve that foreign setting even when the write target has
-        # no key of its own (some Git versions' --global query omits it).
+        # file, or an included one; a setting not held by the pinned file
+        # alone is foreign and stays.
         global_values = []
+        foreign = False
         for path in dict.fromkeys(str(path.resolve()) for path in global_files):
             for origin, value in self._global_hooks_entries({'config_file': path}):
                 if not origin.startswith('file:') or Path(origin[5:]).resolve() != Path(path):
-                    return ['HOOKS-FOREIGN included core.hooksPath']
+                    foreign = True
                 global_values.append(value)
-        if len(global_values) > 1:
-            return ['HOOKS-FOREIGN multiple global core.hooksPath values']
-        current = global_values[0] if global_values else ''
-        if not current:
+        current = global_values[0] if len(global_values) == 1 and not foreign and values == global_values else ''
+        if current:
+            current_path = Path(os.path.expanduser(current))
+            if current_path.is_absolute() and current_path.resolve() in (
+                    removed.resolve(), copy.resolve()):
+                if not dry_run:
+                    action.update(before=values, after=[])
+                    group['global_hooks_edit'] = action
+                    atomic_write_json(self.state_root / 'groups' / f"{group['id']}.json", group)
+                    self._global_hooks_config(action, '--unset-all', 'core.hooksPath').check_returncode()
+                messages.append(f"UNSET global core.hooksPath {current}")
+        if lexists(copy):
             if not dry_run:
-                action.update(before=values, after=[str(desired)])
-                group['global_hooks_edit'] = action
-                atomic_write_json(self.state_root / 'groups' / f"{group['id']}.json", group)
-                self._global_hooks_config(action, '--replace-all', 'core.hooksPath', str(desired)).check_returncode()
-            return [f"LINK git-hooks-global -> {desired}"]
-        current_path = Path(os.path.expanduser(current))
-        # The read-only copy scripts/global_hooks.py installs is this dispatcher too.
-        if current_path.is_absolute() and current_path.resolve() in (
-                desired.resolve(), global_hooks.copy_dir().resolve()):
-            return ["OK git-hooks-global already wired"]
-        return [f"HOOKS-FOREIGN {current}"]
+                if copy.is_dir() and not copy.is_symlink():
+                    copy.chmod(0o755)
+                    for path in copy.iterdir():
+                        path.chmod(0o755)
+                    shutil.rmtree(copy)
+                else:
+                    copy.unlink()
+            messages.append(f"REMOVE {copy}")
+        return messages
 
     def _check_global_hooks_rollback(self, group: dict) -> None:
         action = group.get('global_hooks_edit')
@@ -1157,12 +1168,18 @@ class HarnessManager:
         return failures
 
 
+def global_hooks_copy() -> Path:
+    """The read-only copy of the global hooks that `global_hooks.py` once made."""
+    default = Path.home() / ".local" / "share" / "agent-harness" / "git-hooks-global"
+    return Path(os.environ.get("AGENT_HARNESS_GLOBAL_HOOKS") or default)
+
+
 def move_leak_denylist(repo: Path, dry_run: bool) -> list[str]:
     """Carry the machine's untracked denylist to where leak_scan.sh now reads it.
 
     leak-check moved from skills/leak-check/ to harness/leak-check/
     (docs/specs/skill-to-harness.md). The denylist is untracked, so the merge
-    that moved the scanner leaves it behind; the post-merge install moves it.
+    that moved the scanner leaves it behind; the install moves it.
     """
     old_dir = repo / "skills" / "leak-check"
     old, new = old_dir / ".leak-denylist", repo / "harness" / "leak-check" / ".leak-denylist"
@@ -1200,7 +1217,7 @@ def git_sync(repo: Path, action: str, dry_run: bool) -> list[str]:
         return [f"branch={branch}", f"dirty={'yes' if status else 'no'}"]
     if status:
         raise SkillError("sync requires a clean worktree")
-    command = ["git", "pull", "--ff-only"] if action == "pull" else ["git", "push"]
+    command = ["git", "pull", "--ff-only"]
     if dry_run:
         return ["DRY-RUN " + " ".join(command)]
     result = subprocess.run(
@@ -1236,36 +1253,6 @@ def reconcile_after_pull(manager: HarnessManager, dry_run: bool) -> list[str]:
     return messages
 
 
-def current_global_hooks_path() -> str:
-    completed = subprocess.run(
-        ["git", "config", "--global", "core.hooksPath"],
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    return (completed.stdout or "").strip()
-
-
-def global_hooks_report() -> tuple[bool, str]:
-    """Whether the configured global core.hooksPath is a usable dispatcher.
-
-    Unset is not this check's defect. A set path that is missing, or that
-    lacks executable pre-commit/pre-push, is: git then runs no hooks and
-    prints nothing (d-ah-20260806-014).
-    """
-    raw = current_global_hooks_path()
-    if not raw:
-        return True, "HOOKS unset"
-    path = Path(os.path.expanduser(raw))
-    if not path.is_dir():
-        return False, f"HOOKS-MISSING {path}"
-    for hook in ("pre-commit", "pre-push"):
-        hook_path = path / hook
-        if not (hook_path.is_file() and os.access(hook_path, os.X_OK)):
-            return False, f"HOOKS-NOT-EXECUTABLE {hook_path}"
-    return True, f"HOOKS ok {path}"
-
-
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
     result.add_argument(
@@ -1297,7 +1284,7 @@ def parser() -> argparse.ArgumentParser:
     probe = sub.add_parser("probe")
     probe.add_argument("--check-binaries", action="store_true")
     sync = sub.add_parser("sync")
-    sync.add_argument("action", choices=("status", "pull", "push"))
+    sync.add_argument("action", choices=("status", "pull"))
     sync.add_argument("--dry-run", action="store_true")
     return result
 
@@ -1310,7 +1297,7 @@ def main(argv: list[str] | None = None) -> int:
                 args.machine or os.environ.get("AGENT_HARNESS_MACHINE")):
             raise SkillError("sync pull requires --machine or AGENT_HARNESS_MACHINE")
         messages = git_sync(args.repo, args.action, args.dry_run) if args.command == "sync" else []
-        if args.command == "sync" and args.action != "pull":
+        if args.command == "sync" and args.action == "status":
             print("\n".join(messages))
             return 0
         manager = HarnessManager(
@@ -1371,11 +1358,9 @@ def main(argv: list[str] | None = None) -> int:
                     file=sys.stderr,
                 )
                 return 1
-            hooks_ok, hooks_message = global_hooks_report()
-            print(hooks_message)
             if args.source_only:
                 print("SOURCE valid")
-                return 0 if hooks_ok else 1
+                return 0
             rows = manager.audit()
             counts: dict[str, int] = {}
             for row in rows:
@@ -1384,7 +1369,7 @@ def main(argv: list[str] | None = None) -> int:
                 "AUDIT "
                 + " ".join(f"{key}={value}" for key, value in sorted(counts.items()))
             )
-            if any(row["status"] not in GOOD_STATUSES for row in rows) or not hooks_ok:
+            if any(row["status"] not in GOOD_STATUSES for row in rows):
                 return 1
         elif args.command == "probe":
             failures = manager.probe(check_binaries=args.check_binaries)

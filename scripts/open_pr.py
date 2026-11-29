@@ -65,9 +65,14 @@ def open_pr(root: Path) -> dict:
     if config['service'] == 'local':
         pr = host.open_pr(branch, branch, body, head=head)
         return dict(number=pr['number'], url=pr['url'], head=pr['source_commit'])
-    # The pre-push hook runs the leak scan on what is pushed.
-    subprocess.run(["git", "-C", str(root), "push", "-q", config["remote"], f"{head}:refs/heads/{branch}"],
-                   check=True)
+    # The scan reads what is pushed and the title and body sent to the host;
+    # a hit stops the script before the push and before any host call.
+    repo_policy.publication_scan(root, [head])
+    repo_policy.scan_text(root, f"{branch}\n\n{body}")
+    # The remote's `pushurl` is cleared for this one command: a plain push of
+    # a repository `setup_repo.py` set up fails (docs/specs/git-hooks.md item 4).
+    subprocess.run(["git", "-C", str(root), "-c", f"remote.{config['remote']}.pushurl=", "push", "-q",
+                    config["remote"], f"{head}:refs/heads/{branch}"], check=True)
     prs = host.open_prs(branch)
     if prs:
         pr = prs[0]

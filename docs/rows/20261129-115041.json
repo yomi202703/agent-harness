@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261128-201834",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261127-120906"
+  ],
+  "reason": "",
+  "summary": "After this work lands, the owner chooses which of these repositories publish, and sets each of those up with `scripts/setup_repo.py`. Each has a remote, no `.agent-harness.json` and no local `core.hooksPath`, read 2026-11-27 under `~`, leaving out `~/Library`, `~/.local`, `_dev`, `scratch` and pytest directories: - `~/dotfiles` - `~/harness/xlsx-jsf` - `~/Projects/ivy` and its worktree `~/harness/wt-ivy-todo-1` - `~/Projects/lifeplan` - `~/Projects/lab_akatsuki_pipeline` - clones of outside projects: `~/.codex/vendor_imports/skills`, `~/.codex/.tmp/marketplaces/claude-plugins-official`, and `~/Documents/Codex/2026-10-23/git-github-com-tsxk1san-car-damage/car-damage-analysis`",
+  "summary_date": "2026-11-28"
+}

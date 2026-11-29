@@ -10,7 +10,7 @@ A detector's own synthetic secret fixture carries a `leak-ok` with a reason. A h
 ## 自分の commit で踏む形
 The usual way a HOMEPATH lands is pasting a guard's or an error's real output verbatim into a tracked file. Relativize to `~` before pasting: if the claim is that the root was HOME, `~` carries it unchanged.
 
-The surface moves. Pasting into `bugs/` is one form; writing a manual from a tool run is another, where a CLI's JSON and status output carry HOME in `cwd` and `socket`. Neither is visible while writing, and both surface at the staged gate.
+The surface moves. Pasting into `bugs/` is one form; writing a manual from a tool run is another, where a CLI's JSON and status output carry HOME in `cwd` and `socket`. Neither is visible while writing, and both surface when the scanner is run by hand or before a push.
 
 Run `--tracked` again at the end of the run. The gate is passed only when the post-repair pass is also seen.
 
@@ -25,4 +25,4 @@ A PII scrub misses sibling renderings. The machine-readable side (tsv, json) get
 ## repo 単位の解除
 A word on the global denylist can be legitimately present in a given repository, such as a customer name in the minutes and ledger that track it. Do not remove the word from global: place `<repo root>/.leak-denyexempt` and release it for that repository alone. `leak_scan.sh doctor` lists it at the run's entrance, because C0 stops without it.
 
-Hook wiring is not a note: `sh leak_scan.sh doctor` walks the hook's own scanner-candidate list and names where it lands, and `install` places the wiring. An older-generation hook that looked only at the pre-extraction path and reported absence as a skip (2026-07-23) shows up there as a FAIL line.
+No git hook runs the scanner: `sh leak_scan.sh doctor` reads the declaration files and the identity, and `install` creates the global denylist. A hosted repository's push is scanned by `repo_policy.publication_scan` before the push scripts push.

@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261128-201833",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261127-120906"
+  ],
+  "reason": "",
+  "summary": "After this work lands, turn off squash and rebase merging for agent-harness on GitHub (`allow_squash_merge` and `allow_rebase_merge`, both `true` on 2026-11-27), leaving merge commits only. A lane is seen as landed either way (item 2), but only a merge commit keeps on main the commit the scan read, as item 2 describes.",
+  "summary_date": "2026-11-28"
+}

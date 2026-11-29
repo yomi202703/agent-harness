@@ -1,0 +1,5 @@
+{
+  "input": "fcb700fff3ce0eadc3bd",
+  "answer": "My cycle-3 judgment was wrong: a lane owns only the Spec's Execution notes, so Scope item 7 cannot be rewritten in the lane. Keep the revert (2636b0f48) and the failure you filed. Choose (b), with this change to its reason: nobody amends the Spec on main. The Execution notes are where a lane records a departure from its Scope, and that is the answer to 3:1. Extend the existing 'Round 2: installed_tree also accepts ...' note so it names the Scope item 7 sentences it widens: 'its top level is the tree holding integrate.py itself' and 'A lane worktree holding its own integrate.py is not on main'. State the rule the code implements, and say that this note, not those sentences, describes installed_tree. Close 3:1 as handled by that note, verdict ok, and finish the lane. A later round that raises the same Scope/code difference again is answered by this note.",
+  "closed_at": "2026-11-29T00:12:06.020706+09:00"
+}

@@ -1,0 +1,5 @@
+{
+  "input": "ea76ff8de18e3083744b",
+  "answer": "Not the lane's fault; nothing in the lane needs changing for it. Round 8's outside_check.py started at 01:26:57 with the old bare.py loaded; the main checkout fast-forwarded to cf858b894 (no-ledger, which removed check.md's '## Ledger review' section) at 01:30:23, and after the first Opus answer the old parts() split the new check.md and raised ValueError, so outside_check.py printed nothing. Filed as f-ah-20261129-013822. Run the round again: a fresh outside_check.py loads the current bare.py. Carry on from where round 8 stood (the owner-approved Scope widening and the 6:2 test fix); also resolve the rejoin conflict on tests/DELETED.jsonl that round 8 recorded against main cf858b894, if it is still there.",
+  "closed_at": "2026-11-29T01:38:54.847423+09:00"
+}

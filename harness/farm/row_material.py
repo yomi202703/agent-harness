@@ -557,10 +557,20 @@ class Removal:
             return
         lease = []
         if landed:
+            # Main never holds the lane's own commits: the remote branch goes
+            # when it stands at the journal's `pr_head`, or main holds that
+            # `pr_head` by ancestry (docs/specs/git-hooks.md item 2).
             tip = listed.stdout.split()[0]
             target = f"refs/heads/{config['main_branch']}"
-            if _git(self.main, "merge-base", "--is-ancestor", tip, target).returncode:
-                self.keep(f"{config['remote']} {branch}", "tip is outside local main")
+            integrate = _load("integrate")
+            try:
+                journal = json.loads(integrate.pr_journal(self.main, lane).read_text())
+            except (OSError, ValueError):
+                journal = {}
+            pr_head = journal.get("pr_head", journal.get("head"))
+            if not pr_head or (tip != pr_head and _git(
+                    self.main, "merge-base", "--is-ancestor", pr_head, target).returncode):
+                self.keep(f"{config['remote']} {branch}", "tip is not the landed PR head")
                 return
             lease = [f"--force-with-lease=refs/heads/{branch}:{tip}"]
         # The configured service's open PRs from the lane's branch, closed
@@ -578,7 +588,10 @@ class Removal:
                 self.keep(f"PR #{number}", f"not closed: {str(exc).strip()[:300]}")
                 return
             self.removed.append(f"PR #{number} closed without merging")
-        pushed = _git(self.main, "push", "--quiet", *lease, config["remote"], "--delete", branch)
+        # The remote's `pushurl` is cleared for this one command
+        # (docs/specs/git-hooks.md item 4).
+        pushed = _git(self.main, "-c", f"remote.{config['remote']}.pushurl=", "push", "--quiet",
+                      *lease, config["remote"], "--delete", branch)
         if pushed.returncode:
             self.keep(f"{config['remote']} {branch}", f"not deleted: {pushed.stderr.strip()[:300]}")
         else:
@@ -729,10 +742,19 @@ class Removal:
                 active = [entry for entry in active if not entry.get("closed_at") or not any(
                     pr["state"] == "merged" for pr in host.prs(f"lane/{entry['lane']}"))]
             else:
-                pending = set(integrate.pending_landed_lanes(
-                    self.main, config, config["main_branch"],
-                    (entry["lane"] for entry in active if entry.get("closed_at"))))
-                active = [entry for entry in active if entry["lane"] not in pending]
+                # A lane whose PR cannot be read is not yielded, and its
+                # removal stays pending (docs/specs/git-hooks.md item 2): it
+                # is kept for a retry, not removed as an unlanded lane.
+                held = set()
+                for lane in [entry["lane"] for entry in active if entry.get("closed_at")]:
+                    unread = []
+                    if list(integrate.pending_landed_lanes(
+                            self.main, config, config["main_branch"], [lane], unread)):
+                        held.add(lane)
+                    for problem in unread:
+                        self.keep(f"lane {lane}", problem)
+                        held.add(lane)
+                active = [entry for entry in active if entry["lane"] not in held]
         ending = {}
         for directory in self.investigations():
             with self.lock_investigation(directory) as identity:

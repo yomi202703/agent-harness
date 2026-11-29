@@ -7,7 +7,6 @@ import sys
 
 SKILL = Path(__file__).resolve().parents[1]
 SCANNER = SKILL / 'leak_scan.sh'
-PUSH_HOOK = SKILL / 'hooks/pre-push'
 
 
 def git(repo, *args):
@@ -24,51 +23,6 @@ def repository(tmp_path):
     git(repo, 'add', 'base.md')
     git(repo, 'commit', '-m', 'Baseline')
     return repo
-
-
-def test_push_scan_enumerates_deleted_versions_and_every_published_alias(tmp_path):
-    """Independent oracle is the union of commit trees, not the hook's rev-list route."""
-    repo = repository(tmp_path)
-    base = git(repo, 'rev-parse', 'HEAD')
-    (repo / 'gone.md').write_text('only in the intermediate commit\n')
-    (repo / 'alias.md').write_text('same blob under text and binary names\n')
-    git(repo, 'add', '.')
-    git(repo, 'commit', '-m', 'Intermediate')
-    middle = git(repo, 'rev-parse', 'HEAD')
-    git(repo, 'rm', 'gone.md')
-    git(repo, 'mv', 'alias.md', 'alias.pdf')
-    git(repo, 'commit', '-m', 'Tip')
-    tip = git(repo, 'rev-parse', 'HEAD')
-
-    def tree(commit):
-        return {tuple(line.split('\t', 1)) for line in git(repo, 'ls-tree', '-r', commit).splitlines()}
-    # Metadata is "mode blob oid"; shared baseline objects are already public.
-    base_ids = {meta.split()[-1] for meta, path in tree(base)}
-    expected = {(path, meta.split()[-1]) for commit in (middle, tip)
-                for meta, path in tree(commit) if meta.split()[-1] not in base_ids}
-    package = tmp_path / 'hook-package'
-    (package / 'hooks').mkdir(parents=True)
-    hook = package / 'hooks/pre-push'
-    shutil.copyfile(PUSH_HOOK, hook)
-    captured = tmp_path / 'records'
-    # Boundary double: capture the exact records passed to scanning, without a live push.
-    scanner = package / 'leak_scan.sh'
-    scanner.write_text('#!/bin/sh\n# --records-from capture\ncp "$2" "$GUARD_RECORDS"\n')
-    scanner.chmod(0o700)
-    result = subprocess.run(['sh', str(hook), 'origin', 'unused'], cwd=repo,
-        input=f'refs/heads/main {tip} refs/heads/main {base}\n',
-        env={**os.environ, 'GUARD_RECORDS': str(captured), 'TMPDIR': str(tmp_path)},
-        capture_output=True, text=True)
-    assert result.returncode == 0, result.stdout + result.stderr
-    actual = set()
-    for record in captured.read_bytes().split(b'\0'):
-        if b'\t' not in record:
-            continue
-        meta, path = record.decode().split('\t', 1)
-        parts = meta.split()
-        if len(parts) == 3 and parts[1] == 'blob':
-            actual.add((path, parts[2]))
-    assert actual == expected, 'scan must include deleted history and both names of the aliased blob'
 
 
 def test_staged_scan_reads_committed_bytes_without_reprinting_private_values(tmp_path):

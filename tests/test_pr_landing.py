@@ -1,7 +1,7 @@
 """Normal-workflow guarantees approved in docs/specs/inv-pr-landing6.md.
 
-Hooks are cooperative client controls. GitHub's head precondition cannot lock
-its base: the race tests require detection and an honest partial result.
+GitHub's head precondition cannot lock its base: the race tests require
+detection and an honest partial result.
 """
 import importlib.util
 import json
@@ -106,26 +106,6 @@ def test_todo_tool_refuses_an_invalid_config_as_its_own_error(repo):
 def confirm(repo):
     # What `confirm-publication` records once the owner's Phase 0 publication is read back.
     git(repo, 'config', 'agent-harness.publicationBase', git(repo, 'rev-parse', 'HEAD'))
-
-
-def test_owner_phase0_may_create_or_replace_remote_main_before_confirmation(repo):
-    # Spec item 8: the routine non-fast-forward restriction starts only after
-    # the owner's initial publication/history replacement is confirmed.
-    config = P.settings(repo)
-    head = git(repo, 'rev-parse', 'HEAD')
-    P.push_updates(repo, config, f'refs/heads/main {head} refs/heads/main {P.ZERO}\n', 'origin')
-    stage(repo, 'outside.py', 'original history\n')
-    original = commit(repo)
-    git(repo, 'reset', '-q', '--hard', head)
-    stage(repo, 'outside.py', 'rewritten history\n')
-    rewritten = commit(repo)
-    P.push_updates(repo, config, f'refs/heads/main {rewritten} refs/heads/main {original}\n', 'origin')
-    with pytest.raises(P.PolicyError, match='deletion'):
-        P.push_updates(repo, config, f'refs/heads/main {P.ZERO} refs/heads/main {rewritten}\n', 'origin')
-    confirm(repo)
-    with pytest.raises(P.PolicyError, match='fast-forward'):
-        P.push_updates(repo, config, f'refs/heads/main {original} refs/heads/main {rewritten}\n', 'origin')
-    assert P.main(['--root', str(repo), 'begin-publication']) == 1
 
 
 def load_integrate():
@@ -298,11 +278,10 @@ def test_landing_retries_a_transient_5xx_on_reads_only(pr_env, monkeypatch, caps
 
 
 def test_publication_scan_drops_only_the_pushers_own_identity(repo):
-    # harness/leak-check/hooks/pre-push drops the pusher's exact identity line;
-    # the publication scan that replaces it keeps that and scans every other one.
+    # The publication scan drops the pusher's exact identity line and scans
+    # every other one.
     git(repo, 'config', 'user.name', 'Pat Doe')
     git(repo, 'config', 'user.email', 'pat.doe.work@gmail.com')  # leak-ok
-    git(repo, 'config', 'leak-check.allowEmail', 'pat.doe.work@gmail.com')  # leak-ok
     stage(repo, 'a.txt', 'plain content\n')
     own = commit(repo)
     P.publication_scan(repo, [own])
@@ -343,18 +322,53 @@ def test_phase0_scan_leaves_out_history_the_remote_already_holds(repo):
     stage(repo, 'a.txt', None)
     commit(repo)
     git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
-    assert not P.confirmed(repo)
+    assert not git(repo, 'config', '--local', '--get', 'agent-harness.publicationBase', check=False)
     P.publication_scan(repo, ['HEAD'])
     git(repo, 'update-ref', 'refs/remotes/origin/main', held + '~1')
     with pytest.raises(P.PolicyError, match='leak scan'):
         P.publication_scan(repo, ['HEAD'])
 
 
-@pytest.mark.parametrize('hook_set', ['git-hooks', 'git-hooks-global'])
-def test_hooks_let_git_create_a_repository(tmp_path, hook_set):
-    # git init and clone write their first ref before the repository exists;
-    # the global hooks apply to every repository on the machine.
-    hooks = ROOT / 'scripts' / hook_set
-    run(tmp_path, 'git', '-c', f'core.hooksPath={hooks}', 'init', '-q', str(tmp_path / 'new'))
-    run(tmp_path, 'git', '-c', f'core.hooksPath={hooks}', 'clone', '-q', str(tmp_path / 'new'),
-        str(tmp_path / 'copy'))
+def test_publication_scan_refuses_an_added_path_the_common_ignore_block_matches(repo, capsys):
+    # Spec git-hooks item 3: with the pre-commit hook gone, the publication scan
+    # is where a commit that adds a path the common ignore block matches stops.
+    confirm(repo)
+    git(repo, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+    git(repo, 'switch', '-qc', 'lane/ignored')
+    stage(repo, 'data/raw/export.csv', 'plain content\n')
+    commit(repo)
+    with pytest.raises(P.PolicyError, match='ignored-additions=1'):
+        P.publication_scan(repo, ['HEAD'])
+    assert 'adds data/raw/export.csv' in capsys.readouterr().err
+
+
+def test_setup_refuses_a_plain_push_on_every_remote(tmp_path):
+    # Spec git-hooks item 4: a plain push of a set-up repository fails through
+    # git's own configuration; the push scripts clear the value for one command.
+    import setup_repo
+    root = tmp_path / 'repo'
+    root.mkdir()
+    git(root, 'init', '-qb', 'main')
+    git(root, 'config', 'user.name', 'Policy Test')
+    git(root, 'config', 'user.email', 'policy@example.invalid')
+    git(root, 'config', 'commit.gpgsign', 'false')
+    # No hook decides the push here: only the pushurl can refuse it.
+    (tmp_path / 'no-hooks').mkdir()
+    git(root, 'config', 'core.hooksPath', str(tmp_path / 'no-hooks'))
+    write(root, 'README.md', 'fixture\n')
+    head = commit(root)
+    for name in ('origin', 'backup'):
+        git(tmp_path, 'init', '-q', '--bare', f'{name}.git')
+        git(root, 'remote', 'add', name, str(tmp_path / f'{name}.git'))
+    git(root, 'config', '--add', 'remote.backup.pushurl', str(tmp_path / 'elsewhere.git'))
+    setup_repo.refuse_plain_push(root)
+    for name in ('origin', 'backup'):
+        assert git(root, 'config', '--get-all', f'remote.{name}.pushurl') == setup_repo.PUSH_ONLY
+        refused = run(root, 'git', 'push', name, 'HEAD:refs/heads/main', check=False)
+        assert refused.returncode != 0
+        assert setup_repo.PUSH_ONLY in refused.stderr
+        assert git(tmp_path / f'{name}.git', 'for-each-ref') == ''
+        git(root, '-c', f'remote.{name}.pushurl=', 'push', '-q', name, f'{head}:refs/heads/main')
+        assert git(tmp_path / f'{name}.git', 'rev-parse', 'refs/heads/main') == head
+        assert git(root, 'rev-parse', f'refs/remotes/{name}/main') == head
+    assert not (tmp_path / 'elsewhere.git').exists()

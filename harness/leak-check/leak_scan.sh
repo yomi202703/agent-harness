@@ -3,23 +3,21 @@
 # usage:
 #   sh leak_scan.sh                # 既定: staged 集合(git diff --cached)。無ければ tracked 全体。
 #   sh leak_scan.sh --tracked      # 追跡ファイル全体を監査
-#   sh leak_scan.sh --staged       # staged のみ(commit 直前ゲート・pre-commit hook 向け)
+#   sh leak_scan.sh --staged       # staged のみ
 #   sh leak_scan.sh <file>...       # 明示ファイル群
-#   sh leak_scan.sh --records-from <f>  # pre-push hook 用: mode/oid 付きレコード(push される blob を読む)
-#   sh leak_scan.sh --files-from <f>    # 旧 hook 互換: path 一覧(中身は作業ツリー)
-#   sh leak_scan.sh doctor         # この repo の gate の配線を読む(hook 解決・identity・宣言ファイル・opt-out)。変更しない
-#   sh leak_scan.sh install [--copy]  # 配線する: core.hooksPath(--copy なら .git/hooks へ cp+chmod)・global denylist の初期化・doctor
+#   sh leak_scan.sh --records-from <f>  # push 前の scan 用(scripts/repo_policy.py publication_scan): mode/oid 付きレコード(push される blob を読む)
+#   sh leak_scan.sh --files-from <f>    # path 一覧(中身は作業ツリー)
+#   sh leak_scan.sh doctor         # この repo の宣言ファイル(denylist・allowhome 等)と identity を読む。変更しない
+#   sh leak_scan.sh install        # global denylist の初期化・doctor
 # Run scans in the target repository; its Git context and denylist apply.
 # Refusals print ERROR and NEXT as well as the existing GATE verdict.
 # Only a rerun after repair can clear a failure; unread content is not a pass.
-# The emergency hook bypass is git commit --no-verify.
+# No git hook runs this scanner: run it by hand or from a script.
 #
 # 検出(高信号・保守側=疑わしきは warn/fail に倒す):
 #   [SECRET]   API key/token・sk-/ghp_/AKIA・PEM 秘密鍵・api_key= 形       → fail(exit 1)
 #   [EMAIL]    個人 email(noreply/example/invalid は除外)                → fail
 #   [HOMEPATH] 絶対ホームパス /Users/<名> ・/home/<名> ・C:\Users\<名>      → fail(placeholder 名は除外)
-#              commit 時(hooks/pre-commit)は hard hit が全部自機ホームの HOMEPATH なら、hook が
-#              relativize.py で相対パスへ書き換えて通す(scanner 自身は書かない・HOMEPATH-OWN 行で知らせる)
 #   [DATAFILE] 追跡下の binary データ(xlsx/pdf/docx 等・中身は未走査)      → warn(実/顧客データでないか確認)
 #   [DATAFILE_TEXT] 追跡下の csv/tsv(実質テキスト・中身は走査済み)         → warn(確認済みは .leak-dataok で抑制可)
 #   [DENY]     ローカル denylist(実名・勤務先・顧客名 等)の語             → fail
@@ -89,78 +87,33 @@ here="$(cd "$(dirname "$0")" && pwd)"
 mode="${1:---auto}"
 refuse() { printf 'ERROR: %s\nNEXT: %s\n' "$1" "$2"; }
 
-# ── doctor / install ── gate の配線を読む・配線する。走査はしない。
-# 以前は reference/new-repository.md の手順 3-4 と operating-notes.md「hook の解決」が
-# 人に「hook を置け・denylist を初期化しろ・hook の SCAN 解決を一度確かめろ」と求めていた。
-# 毎 repo で同じ手を打つ作業は計器の側が持つ ── doctor は読むだけ、install は配線して doctor を呼ぶ。
+# ── doctor / install ── 宣言ファイルと identity を読む・global denylist を初期化する。走査はしない。
+# doctor は読むだけ、install は global denylist を作って doctor を呼ぶ。git hook は配線しない。
 # 印字する path は $HOME を `~` に畳む(この出力も transcript に落ちる)。
 # shellcheck disable=SC2088  # 文字どおりの `~` を印字する(展開はしない)
 rel_home() { case "$1" in "$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;; "$HOME") printf '~' ;; *) printf '%s' "$1" ;; esac; }
 count_words() { grep -Ecv '^[[:space:]]*(#|$)' "$1" 2>/dev/null | tr -d ' '; }
-abs_under() { # path base ── 相対 path を base に貼る。`~/` は git と同じく $HOME へ展開
-  # shellcheck disable=SC2088
-  case "$1" in /*) printf '%s' "$1" ;; "~/"*) printf '%s/%s' "$HOME" "${1#"~"/}" ;; *) printf '%s/%s' "$2" "$1" ;; esac
-}
 d_fail=0; d_warn=0
 d_ok()   { printf '  ok    %s\n' "$1"; }
 d_warn() { d_warn=$((d_warn+1)); printf '  warn  %s\n' "$1"; }
-d_bad()  { d_fail=$((d_fail+1)); printf '  FAIL  %s\n' "$1"; refuse 'leak-check wiring is incomplete' "${2:-$1}"; }  # desc [move]
+d_bad()  { d_fail=$((d_fail+1)); printf '  FAIL  %s\n' "$1"; refuse 'leak-check declaration is wrong' "${2:-$1}"; }  # desc [move]
 
 doctor() {
   top="$(git rev-parse --show-toplevel 2>/dev/null)"
-  [ -z "$top" ] && { refuse 'doctor requires a Git repository' 'run leak_scan.sh doctor from the target repository'; echo "DOCTOR: error (git repo の外 ── 配線を読む対象がない)"; return 2; }
+  [ -z "$top" ] && { refuse 'doctor requires a Git repository' 'run leak_scan.sh doctor from the target repository'; echo "DOCTOR: error (git repo の外 ── 宣言を読む対象がない)"; return 2; }
   cd "$top" || { refuse 'cannot enter target repository' 'restore repository access and rerun doctor'; return 2; }
   gitdir="$(git rev-parse --absolute-git-dir 2>/dev/null)"
   gitcommon="$(cd "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null && pwd)"
   linked=no; [ -n "$gitdir" ] && [ -n "$gitcommon" ] && [ "$gitdir" != "$gitcommon" ] && linked=yes
   echo "leak-check doctor ── $(rel_home "$top")(linked worktree: $linked)"
 
-  # opt-out(git-gate の PreToolUse hook が見る印。owner の宣言なので FAIL ではなく warn)
-  if [ -e "$gitdir/leak-check-optout" ]; then
-    d_warn "opt-out: $(rel_home "$gitdir")/leak-check-optout が在る ── git-gate は agent の commit/push を止めない(owner の宣言)"
-  else d_ok "opt-out: なし"; fi
-
-  # hooks ── git が実際に見る場所。core.hooksPath は `rev-parse --git-path hooks` が全 level を畳んで返す
-  hp_origin="$(git config --show-origin --get core.hooksPath 2>/dev/null | cut -f1)"
-  hooksdir="$(abs_under "$(git rev-parse --git-path hooks 2>/dev/null)" "$top")"
-  if [ -n "$hp_origin" ]; then echo "  hooks: $(rel_home "$hooksdir")(core.hooksPath ← $(rel_home "${hp_origin#file:}"))"
-  else echo "  hooks: $(rel_home "$hooksdir")(.git/hooks)"; fi
-  canon="$(cd "$here/hooks" 2>/dev/null && pwd -P)"
-  for h in pre-commit pre-push post-commit; do
-    f="$hooksdir/$h"
-    if [ ! -f "$f" ]; then d_bad "$h: 不在 ── sh leak_scan.sh install"
-    elif [ ! -x "$f" ]; then d_bad "$h: 実行ビットが無い(git は黙って飛ばす)── chmod +x $(rel_home "$f")"
-    elif ! grep -q 'leak' -- "$f" 2>/dev/null; then d_bad "$h: 在るが leak-check ではない(別 tool の hook が名前を取っている)── その hook から leak-check の hook を呼ぶ"
-    elif [ "$(cd "$(dirname "$f")" && pwd -P)" = "$canon" ]; then d_ok "$h: leak-check の hook(canonical)"
-    elif cmp -s "$f" "$canon/$h"; then d_ok "$h: leak-check の hook の写し(cp 済み ── 更新は届かない)"
-    elif ! cmp -s "$f" "$canon/$h" && grep -q 'leak_scan.sh' -- "$f" 2>/dev/null && ! grep -q 'leak-check/hooks' -- "$f" 2>/dev/null; then
-      d_warn "$h: leak-check の hook の古い写し(canonical と中身が違う)── sh leak_scan.sh install --copy で更新"
-    else d_ok "$h: leak-check へ委譲する hook"; fi
-  done
-
-  # scanner ── hook が SCAN を解決する候補列をそのまま辿り、どこに着地するかを言う(旧世代の hook は
-  # 抽出前の path しか見ず、不在を skip で通した。2026-07-23)
-  hookhere="$(cd "$hooksdir/.." 2>/dev/null && pwd)"
-  scan=""
-  install="$(git config --get agent-harness.installRoot 2>/dev/null)"; [ -n "$install" ] || install="$HOME/harness/agent-harness"
-  for cand in "$hookhere/leak_scan.sh" "$top/harness/leak-check/leak_scan.sh" \
-      "$install/harness/leak-check/leak_scan.sh"; do
-    [ -f "$cand" ] && { scan="$cand"; break; }
-  done
-  if [ -z "$scan" ]; then d_bad "scanner: hook の候補列に leak_scan.sh が無い ── hook は commit/push を止める(検査できない = 安全ではない)" \
-    'put leak-check leak_scan.sh beside the hooks directory or at harness/leak-check/ of the repository or of the agent-harness install, then rerun doctor'
-  elif grep -q -- '--records-from' "$scan" 2>/dev/null; then d_ok "scanner: $(rel_home "$scan")(--records-from 対応)"
-  else d_bad "scanner: $(rel_home "$scan") は古い(--records-from 非対応)── pre-push は push を止める" \
-    "replace $(rel_home "$scan") with the current leak-check leak_scan.sh, then rerun doctor"; fi
-
-  # identity ── pre-commit と同じ判定。email そのものは印字しない
-  email="$(git config user.email 2>/dev/null)"; allow="$(git config --get leak-check.allowEmail 2>/dev/null)"
+  # identity ── email そのものは印字しない。何も止めない(個人 email は warn)
+  email="$(git config user.email 2>/dev/null)"
   case "$email" in
     "") d_warn "identity: user.email 未設定(git 自身が commit を止める)" ;;
     *@users.noreply.github.com) d_ok "identity: user.email は noreply" ;;
     *.invalid|*.test|*.example|*.localhost|*@example.com|*@example.net|*@example.org) d_ok "identity: user.email は予約ドメイン" ;;
-    *) if [ "$allow" = "true" ] || [ "$allow" = "$email" ]; then d_ok "identity: 個人 email だが leak-check.allowEmail で許可済み"
-       else d_bad "identity: author に個人 email が焼かれる(pre-commit が止める)── git config user.email '<handle>@users.noreply.github.com'、業務 repo なら git config leak-check.allowEmail true"; fi ;;
+    *) d_warn "identity: author に個人 email が焼かれる(何も止めない)── git config user.email '<handle>@users.noreply.github.com'" ;;
   esac
 
   # 宣言ファイル ── 語は印字しない(件数だけ)
@@ -183,60 +136,25 @@ doctor() {
     else d_ok "denyexempt: $(count_words "$ex") 語 ── $(basename "$ex")"; fi
   done
   [ -f "$top/.leak-allowhome" ] && d_ok "allowhome: $(count_words "$top/.leak-allowhome") 件"
-  pubr="$(git config --get-all leak-check.publicRemote 2>/dev/null | tr '\n' ' ')"
-  [ -n "$pubr" ] && d_ok "publicRemote(新規 branch の push で公開済みとみなす remote): $pubr"
   [ -f "$top/.leak-dataok" ] && d_ok "dataok: $(count_words "$top/.leak-dataok") 行"
 
   # .gitignore ── 形は問わない。新しい repo は setup_repo.py が書く、git が無視する物を列挙する形を取る
   if [ ! -f "$top/.gitignore" ]; then d_warn ".gitignore: 無い ── ~/harness/agent-harness/scripts/setup_repo.py --root <repo> --hosting local|github|bitbucket が書く"
   else d_ok ".gitignore: あり"; fi
 
-  if [ "$d_fail" = 0 ]; then echo "DOCTOR: ok (配線に欠けなし / warn $d_warn)"; return 0; fi
-  echo "DOCTOR: attention (FAIL $d_fail / warn $d_warn ── FAIL は hook か scanner か宣言の欠け。上の行の手順で直す)"
+  if [ "$d_fail" = 0 ]; then echo "DOCTOR: ok (欠けなし / warn $d_warn)"; return 0; fi
+  echo "DOCTOR: attention (FAIL $d_fail / warn $d_warn ── FAIL は宣言の欠け。上の行の手順で直す)"
   return 1
 }
 
-install_gate() { # [--copy]
-  copy=0
-  case "${1:-}" in --copy) copy=1 ;; "") : ;; *) refuse 'unknown install argument' 'run leak_scan.sh install [--copy]'; return 2 ;; esac
+install_gate() {
+  [ "$#" = 0 ] || { refuse 'unknown install argument' 'run leak_scan.sh install'; return 2; }
   top="$(git rev-parse --show-toplevel 2>/dev/null)"
   [ -z "$top" ] && { refuse 'install requires a Git repository' 'enter the target repository or initialize it with git init'; echo "INSTALL: error (git repo の外 ── 先に git init)"; return 2; }
   cd "$top" || { refuse 'cannot enter target repository' 'restore repository access and rerun install'; return 2; }
-  want="$(cd "$here/hooks" && pwd -P)"
-  if [ "$copy" = 1 ]; then
-    # cp + chmod +x。更新が届かないので既定ではない ── 別 tool が hooksPath を持つ repo 向け。
-    hooksdir="$(abs_under "$(git rev-parse --git-path hooks 2>/dev/null)" "$top")"
-    mkdir -p "$hooksdir" || { refuse 'cannot create hooks directory' 'restore hook directory permissions and rerun install'; return 1; }
-    for h in pre-commit pre-push post-commit; do
-      f="$hooksdir/$h"
-      if [ -f "$f" ] && ! grep -q 'leak' -- "$f" 2>/dev/null; then
-        echo "install: $h は別 tool の hook が名前を取っている($(rel_home "$f"))── 上書きしない。その hook から leak-check の hooks/$h を呼ぶ"
-        refuse 'another tool owns the hook' "call leak-check hooks/$h from the existing hook and rerun doctor"
-        return 1
-      fi
-    done
-    for h in pre-commit pre-push post-commit; do cp "$here/hooks/$h" "$hooksdir/$h" && chmod +x "$hooksdir/$h" || { refuse 'cannot install hook' 'restore hook file access and rerun install --copy'; return 1; }; done
-    echo "install: hooks を $(rel_home "$hooksdir") へ cp + chmod +x(更新は届かない ── 既定は core.hooksPath)"
-  else
-    cur="$(git config --local --get core.hooksPath 2>/dev/null)"
-    if [ -n "$cur" ]; then
-      curdir="$(cd "$(abs_under "$cur" "$top")" 2>/dev/null && pwd -P)"
-      if [ "$curdir" = "$want" ]; then echo "install: core.hooksPath は既に leak-check の hooks ── 変更なし"
-      elif grep -q 'leak' -- "$curdir/pre-commit" 2>/dev/null && grep -q 'leak' -- "$curdir/pre-push" 2>/dev/null; then
-        echo "install: core.hooksPath は既に $(rel_home "$curdir") で、leak-check へ委譲する hook が在る ── 触らない"
-      else
-        echo "install: core.hooksPath が既に $(rel_home "$curdir")(leak-check ではない)── 上書きしない。その hook から leak-check の hooks を呼ぶか、--copy で .git/hooks へ置く"
-        refuse 'another tool owns core.hooksPath' 'call leak-check hooks from the existing hooks and rerun doctor'
-        return 1
-      fi
-    else
-      git config core.hooksPath "$want" || { refuse 'cannot configure core.hooksPath' 'restore Git configuration access and rerun install'; return 1; }
-      echo "install: git config core.hooksPath $(rel_home "$want")"
-    fi
-  fi
   if [ ! -f "$here/.leak-denylist" ] && [ -f "$here/.leak-denylist.example" ]; then
     cp "$here/.leak-denylist.example" "$here/.leak-denylist" || { refuse 'cannot initialize global denylist' 'restore skill directory access and rerun install'; return 1; }
-    echo "install: global denylist を .leak-denylist.example から作成 ── 語(実名・勤務先)は owner が書く"
+    echo "install: global denylist を .leak-denylist.example から作成 ── 語(実名・勤務先・顧客名)は owner が書く"
   fi
   echo ""
   doctor

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-035240",
+  "premise": "In harness/farm/integrate.py, a PR read that fails raises the host's error (GhError or BitbucketError), so pending_landed_lanes holds up only that lane and follow_remote goes on with the others.",
+  "source": "harness/farm/integrate.py pending_landed_lanes docstring; docs/specs/git-hooks.md item 2 (\"A `read_pr` that fails raises the host's error\")",
+  "broke": "A test making the `gh api repos/OWNER/NAME/pulls/N` call raise subprocess.TimeoutExpired (gh_json's 60-second timeout) saw pending_landed_lanes raise TimeoutExpired instead of yielding the other lane and appending a problem (_dev/explore/kept-tests/test_gh_read_timeout.py, round 15).",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=fixing reviewer, lane 120906-1 round 15; model=claude-opus-5-5; kind=code; observed=2026-11-29; git=3f561a65c@investigate-git-hooks; run=lane 120906-1 round 15"
+}
