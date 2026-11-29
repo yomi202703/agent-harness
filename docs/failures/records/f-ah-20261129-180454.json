@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-180454",
+  "premise": "Running scripts/setup_repo.py --root PATH --hosting local on a scratch repository changes only that repository.",
+  "source": "UNKNOWN",
+  "broke": "After running it on a scratch repository under the session scratchpad, the last line of ~/harness/agent-harness/_dev/farm/repositories, the home checkout's list outside this worktree, was that scratch path; the line was found by reading the file and removed by hand.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=worker of lane 171211-1; model=claude-sonnet-5-5; kind=unwritten-expectation; observed=2026-11-29; git=6aa01f840@investigate-farm-rebuild; run=lane-171211-1-setup-repo-list"
+}

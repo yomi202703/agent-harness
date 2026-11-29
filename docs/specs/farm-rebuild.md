@@ -2262,8 +2262,8 @@ Spec leaves open, and what was not exercised.
   repository, and the existing suites pass (230 tests). The farm's handlers port
   `controller.py`'s logic from its text and are the least checked part.
 - Known gaps: `lock_watch.py` is started from the first pass of the event loop, not in the
-  instant `serve` holds the lock; a drop recorded while `serve` was down is not served at its
-  start (the drop directory's names are read at start and taken as seen); no guard tests were
-  added beyond item 12's.
+  instant `serve` holds the lock; no guard tests were added beyond item 12's. A drop recorded
+  while `serve` was down is not served (the Spec's Non-goals), the drop directory's names being
+  taken as read at start.
 - A fixture made with `scripts/setup_repo.py --hosting local` writes its line in the home
   checkout's `_dev/farm/repositories`, outside this worktree; the line was removed again.
