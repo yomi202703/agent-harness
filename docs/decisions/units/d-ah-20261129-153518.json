@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261129-153518",
+  "question": "What does the investigate agent do when a review's message arrives, and what state is the investigation in then?",
+  "choice": "Delivering a review's message sets agent_state to escalation. The brief tells the agent not to change the Spec for the message, but to measure and work out what each point concerns, put to the owner what it found and the change it proposes, and change the Spec once the owner has decided; it then sets checking for the next review. A review running when the agent sets escalation runs on and its message is delivered.",
+  "rejected": [
+    "the agent fixes what it can settle itself and asks the owner only about the rest - the owner proposed that the agent propose rather than fix",
+    "leave the state as the agent set it when a message arrives - the owner asked that the state become escalation on its own",
+    "stop or hold back a review running when escalation is set - the owner said to deliver it as it is"
+  ],
+  "unknown-then": "Whether the owner's decisions on each proposal slow investigations more than the earlier fix-first flow did.",
+  "retrigger": "The owner finds deciding every review finding too much, or wants the agent to fix some findings without asking.",
+  "confirmation": "`grep -c 'agent_state' scripts/investigate.py` prints at least 2",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-29 in /investigate bare-redundancy: 「そのまま届ける、てか思ったんだけど、そもそも修正をしようとせず実測や理解、修正案の提案だけしてエスカレーション維持、みたいなのもアリかもしれないよね。今は先にinvestigateができるだけ修正して決められないところを人間に質問しているけど」, then 「このspecに入れようか。bareがくると自動的にstatusがエスカレーションになる、までも」; kind=policy"
+}
