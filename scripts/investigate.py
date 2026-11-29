@@ -760,7 +760,9 @@ def adopt(args, root):
     from harness.supervisor.store import hand_over, state_directory
     told = hand_over(state_directory(), dict(kind="adopt", repository=str(root), investigation=name,
                                              row=status["idea_row"], args=args.args, worktree=str(worktree)))
-    return {"name": name, "row": status["idea_row"], "handed_over": told}
+    # No row id: the Supervisor admits the row later and names it in its
+    # notice (docs/specs/farm-rebuild.md items 3 and 13).
+    return {"name": name, "handed_over": told}
 
 
 def main(argv=None):
