@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261129-195735",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "A worker's command that spins is not stopped: on 2026-11-29 a reviewer's pytest of one test ran 1 h 24 min at 100% CPU with no output, and the worker would have waited up to 24 hours (flags.py BASH_DEFAULT/MAX_TIMEOUT_MS 86400000). Detect it with a time limit on each test. The owner, told that the slowest single test measured on 2026-10-10 took 201 s and that the long tests spend most of their time in sleep: 「じゃあ５ふんで良さそうだな.」 (5 minutes per test). Measured in _dev/archive/test-consolidation-design.md: slowest 201 s, 162 s, 140 s under load; load can nearly double these. A CPU-time limit on worker commands, or a Supervisor watch for a child process pinned on CPU with no output, are further options not chosen yet.",
+  "summary_date": "2026-11-29"
+}

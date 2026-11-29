@@ -34,7 +34,7 @@ Report concrete defects only, each in exactly one of these three kinds:
   statements false of the tree or of an outside tool, bugs, and existing
   behaviour the change breaks although neither its authority nor an existing
   contract asks for that change;
-- design-gap: a case is left open, or behaviour the authority requires is
+- design-gap: a case left open, or behaviour the authority requires is
   missing.
 
 Internal implementation code is not a defect merely because the authority

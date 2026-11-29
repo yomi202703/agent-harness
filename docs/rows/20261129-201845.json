@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261129-201842",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261129-174152"
+  ],
+  "reason": "",
+  "summary": "Make a committed deletion or rewrite of a decision unit or relation already on main fail the common check. Today `check_records.py` does not cover `docs/decisions/`, and `check_decision_records.py`'s rewrite check reads only staged changes (f-ah-20261129-174619).",
+  "summary_date": "2026-11-29"
+}

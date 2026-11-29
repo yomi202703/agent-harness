@@ -1,0 +1,28 @@
+{
+  "id": "t-ah-20261124-165402",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261129-173205",
+  "summary": "2026-11-24: The investigate tool's rounds and the Spec it yields: question quality, round start, the skill's described interface, flags, the Spec's Scope and Source text, and whether admission commits the snapshot the bare check reviewed.",
+  "summary_date": "2026-11-24",
+  "merged_from": [
+    "t-ah-20261124-165356"
+  ],
+  "failures": [
+    "f-ah-20261103-210050",
+    "f-ah-20261104-154927",
+    "f-ah-20261107-164040",
+    "f-ah-20261107-170912",
+    "f-ah-20261109-010207",
+    "f-ah-20261109-021417",
+    "f-ah-20261109-035342",
+    "f-ah-20261117-130856",
+    "f-ah-20261120-131009",
+    "f-ah-20261120-134248",
+    "f-ah-20261120-134249",
+    "f-ah-20261120-135529",
+    "f-ah-20261120-201406"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-193953",
+  "premise": "The `while self.schedule_pass(): pass` loop in harness/supervisor/farm.py that spun at 100% CPU is the lane writer's code, so the farm as built by lane 171211-1 would spin the same way in production.",
+  "source": "The main session's reports to the owner on 2026-11-29 around 19:33-19:40, read from a screenshot of the farm-rebuild reviewer r1 pane showing the diff.",
+  "broke": "Round 1's record (_dev/farm/rounds/171211-1/round-1.json) shows the reviewer wrote that loop itself as a fix for a deadlock it found (\"a fix looping schedule_pass until no launch was tried spun at 100% CPU ... so it was reverted, not rerun, and left unfixed\"); the writer's code deadlocks two waiting first steps of one repository instead of spinning.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-11-29; git=03022c6fa"
+}

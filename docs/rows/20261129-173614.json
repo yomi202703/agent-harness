@@ -1,0 +1,19 @@
+{
+  "id": "t-ah-20261124-165439",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261129-173613",
+  "summary": "2026-11-24: Experiment workers launching outside tools and child agents: the auto-mode classifier refused running downloaded tools and some headless claude -p arms, and npm installed outside the intended directory.",
+  "summary_date": "2026-11-24",
+  "merged_from": [
+    "t-ah-20261124-165437"
+  ],
+  "failures": [
+    "f-ah-20261105-160625",
+    "f-ah-20261106-013655",
+    "f-ah-20261106-160932",
+    "f-ah-20261106-201949"
+  ]
+}

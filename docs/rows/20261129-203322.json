@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261129-201840",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261129-174152"
+  ],
+  "reason": "",
+  "summary": "Keep a `supersedes` relation filed outside a lane from turning main's `check_superseded_citations.py` red while live files outside `docs/specs/` still cite its object without the successor, as r-ah-20261129-122021 did (f-ah-20261129-150309).",
+  "summary_date": "2026-11-29"
+}

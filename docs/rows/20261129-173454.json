@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261117-163326",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261116-174745"
+  ],
+  "reason": "Merged into t-ah-20261129-173453",
+  "summary": "Whether a Codex worker that `codex queue` has just given an answer, and that starts its turn up to 12 s later (`docs/specs/agent-supervisor2.md`), needs a longer grace than item 7's 10 s before it is ended as `died` (owner, 2026-11-17: 「codex workerについては今考えない。今後考える」).",
+  "summary_date": "2026-11-17"
+}

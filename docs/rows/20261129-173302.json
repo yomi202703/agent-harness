@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261129-004333",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261127-014123"
+  ],
+  "reason": "Merged into t-ah-20261129-173258",
+  "summary": "Once the six round directories are gone, the 30 journals are back and the owner has heard what farm-rebuild changed, the main session runs `harness/farm/row_material.py closed-lanes --repo ~/harness/agent-harness --dry-run --plan FILE` in the main checkout, FILE being `closed-lanes-plan.json` in the repository's Git common directory (`~/harness/agent-harness/.git/closed-lanes-plan.json`), a path that lasts across restarts and sessions, so that the `command` `.closed-lanes.json` records can be run again, and that lies outside the main checkout's tree and every path the listing reads or removes, shows the owner its listing, and on the owner's word runs it once with the same `--plan FILE` and without `--dry-run`, then reports to the owner what it kept, removing nothing by hand.",
+  "summary_date": "2026-11-29"
+}

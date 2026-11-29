@@ -956,6 +956,25 @@ def supersedes_cycles(relations: list[ParsedRecord]) -> list[tuple[list[str], li
     return cycles
 
 
+def resolvable_unit_ids(units: list[ParsedRecord]) -> set[str]:
+    """The unit ids a relation's subject or object may name: those of `units`
+    carrying a well-formed id. `validate_tree` resolves endpoints against this
+    set, and `new_decision.py relation` refuses against the same one."""
+    return {
+        record.fields["id"]
+        for record in units
+        if record.fields.get("id") not in (None, "", UNKNOWN)
+        and UNIT_ID_RE.match(record.fields["id"] or "")
+    }
+
+
+def load_unit_records(units_dir: Path) -> list[ParsedRecord]:
+    """The unit records `validate_tree` reads from `units_dir` in the JSON
+    form: every `.json` file that loads."""
+    loaded = (load_json_record(path)[0] for path in _iter_record_files(units_dir, ".json"))
+    return [record for record in loaded if record is not None]
+
+
 def validate_tree(
     units_dir: Path,
     relations_dir: Path,
@@ -1126,12 +1145,7 @@ def validate_tree(
         else:
             seen[record_id] = record.path
 
-    unit_ids = {
-        record.fields["id"]
-        for record in units
-        if record.fields.get("id") not in (None, "", UNKNOWN)
-        and UNIT_ID_RE.match(record.fields["id"] or "")
-    }
+    unit_ids = resolvable_unit_ids(units)
 
     for record in relations:
         for endpoint in ("subject", "object"):

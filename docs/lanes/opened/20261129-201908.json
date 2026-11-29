@@ -1,0 +1,11 @@
+{
+  "lane": "174152-1",
+  "worktree": "~/harness/investigate-red-main",
+  "contract": "contracts/174152-1.toml",
+  "contract_sha256": "9ceae76be72d093632f82d12a9bc440881cc9b80a6e7bd6e6b1ffcfbfada8cca",
+  "base_commit": "ef99c491a52359a30689d7cfa53b5d270b95c85d",
+  "opened_at": "2026-11-29T11:19:08Z",
+  "row_id": "t-ah-20261129-174152",
+  "spec": "docs/specs/red-main.md",
+  "admitted": "d8ef909f8120bff0f0728783334e0b21fccbc415"
+}

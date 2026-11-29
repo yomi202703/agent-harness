@@ -963,8 +963,8 @@ def record_filing_rule() -> str:
             "later round reports the worktree not clean; a committed record is never edited or deleted. "
             "Write a record only with the command, never by hand: it validates the body before it "
             "claims an id or writes, with the form checks and the rules for a record not yet on main, so a "
-            "record it wrote passes the record checks the lane's common check runs, except that "
-            "it does not check a relation's endpoints, so file a relation only between units your tree holds.")
+            "record it wrote passes the record checks the lane's common check runs, and it refuses a relation "
+            "whose subject or object names no unit your tree holds.")
 
 
 def worker_brief(root: Path, identity: str) -> str:

@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261129-004330",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261127-014123"
+  ],
+  "reason": "Merged into t-ah-20261129-173258",
+  "summary": "After this work and the farm-rebuild work (row t-ah-20261124-171211, `docs/specs/farm-rebuild.md` on branch `investigate/farm-rebuild`, whose item 2 removes `controller.py` and its pass, and whose item 9 removes that pass's retry of every listed leftover) have both landed, the main session deletes by hand the six hand-run round directories Non-goals names (owner, 2026-11-27: delete them first, so that the 68 run directories inside them no longer keep four lanes' indexes).",
+  "summary_date": "2026-11-29"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "t-ah-20261129-173326",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261126-202535"
+  ],
+  "reason": "",
+  "summary": "2026-11-28: Bring MSprimary into the new shape, by a PR the owner merges and a rerun of setup, without waiting for `deleg/labelfind-20261106002825`; the PR also replaces the global leak denylist's words in its tracked `_dev/plan/` files with placeholders, since the leak check refused setup's move of them (f-ah-20261127-121049; owner, 2026-11-27). How is settled in its own investigation.\n\n2026-11-28: Once the row carrying `bandread-land`'s work (t-ah-20261127-010535) has ended in MSprimary's queue, landed or abandoned, bring MSprimary into the new shape again, deleting the markdown records that branch brought to main (owner, 2026-11-27). How is settled in its own investigation.",
+  "summary_date": "2026-11-28",
+  "merged_from": [
+    "t-ah-20261128-031238",
+    "t-ah-20261128-031239"
+  ],
+  "failures": [
+    "f-ah-20261127-121049"
+  ]
+}

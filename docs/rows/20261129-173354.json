@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261128-031240",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261126-202535"
+  ],
+  "reason": "Merged into t-ah-20261129-173354",
+  "summary": "Bring ivy into the new shape, by a PR the owner merges and a rerun of setup: the PR deletes the 50 records and `docs/TODO.jsonl` and rewrites the lines of `README.md` that call that file the queue to name `docs/rows/`, and after setup its one v2 row is written as an idea row with `todo_v3.py idea`, its v2 `body` as the summary and `p` 3, its `done` not kept (owner, 2026-11-26 and 2026-11-27). How is settled in its own investigation.",
+  "summary_date": "2026-11-28"
+}

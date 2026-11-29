@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-174645",
+  "premise": "An idea row that todo_v3.py merge writes and lands on main leaves main's checks green.",
+  "source": "UNKNOWN",
+  "broke": "Row t-ah-20261129-173103, merged at 17:31 (a6c2d8731) into docs/rows/20261129-173106.json, cites d-ah-20260805-015 in its summary, which r-ah-20261109-140707 supersedes by d-ah-20261109-140655; on main 23f1f0401 `python3 scripts/check_superseded_citations.py` reports docs/rows/20261129-173106.json:8.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=investigate agent red-main; model=claude-opus-5-5; kind=observation; observed=2026-11-29; git=590604c20; run=investigation red-main 2026-11-29"
+}
