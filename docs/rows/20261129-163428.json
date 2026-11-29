@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261129-045852",
+  "spec": "docs/specs/bare-redundancy.md",
+  "status": "open",
+  "p": 1,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Analyse the investigations' Specs together with their bare-check histories to find where the current bare check's way of raising findings is redundant. The owner, 2026-11-29, after MSprimary's bandread-land Spec drifted into lane mechanics over 30 bare checks: 「てかそれ + spec分析して今のbareのチェックの出し方の冗長性を分析するideaを追加しようか。　それをやりたい」. Observed 2026-11-29 (rounds / findings in each _dev/explore/NAME/bare-history.json): agent-harness farm-rebuild 77/469, git-hooks 34/202, MSprimary bandread-land 31/342, controller-no-main 13/32, farm-any-repo 11/23, yolomode 10/18, skill-to-harness 7/23, model-choice 1/18, prepared-repos 4/21. In bandread-land, rounds 1-22 ran the bare check before no-ledger (ed79dd754, merged 2026-11-29 01:12) and rounds 23-31 after it. scripts/explore_sweep.py, run daily, moves a child of _dev/explore/ to the Trash once nothing under it changed for --days, so these histories are not kept.",
+  "summary_date": "2026-11-29",
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude"
+}
