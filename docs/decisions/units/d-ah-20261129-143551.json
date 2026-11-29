@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261129-143551",
+  "question": "Once SPEC_RULES no longer asks for an H1 title, how does an investigated Spec come to have the title line admission takes as its reason?",
+  "choice": "The Spec template scripts/investigation-spec.md starts with a title line, and scripts/investigate.py writes the investigation's name on it (# NAME) when it prepares a new investigation's Spec. The form check no longer judges the title line, and admit keeps its present behaviour of taking the title as the reason when no --why is given.",
+  "rejected": [
+    "name a missing title in the review message and refuse it at admission - the owner chose to supply the title from the start instead, so nothing is left to detect",
+    "keep the template without a title and leave admit as it is - the owner chose the template title"
+  ],
+  "unknown-then": "Whether investigate agents replace the name with a descriptive title, or most admissions carry the investigation's name as their reason.",
+  "retrigger": "The owner wants admission reasons more descriptive than the investigation's name.",
+  "confirmation": "`grep -c '^# ' scripts/investigation-spec.md` prints 1",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-29 in /investigate bare-redundancy, asked why a Spec would lack a title: 「なんでないことがあるんだい？」, told the template starts at ## Scope, chose a (the template starts with # NAME); kind=policy"
+}
