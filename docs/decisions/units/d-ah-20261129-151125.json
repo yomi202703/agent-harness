@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261129-151125",
+  "question": "What does the investigate agent do to have its Spec reviewed, and what keeps a review from running while it has a question for the owner?",
+  "choice": "The agent sets one of two states with scripts/investigate.py state --name NAME escalation|checking, recorded in status.json as agent_state; start records escalation. checking does what idle did (form check, unchanged, running, else starts a review); escalation records the state and starts nothing. The brief's only instruction on this is to set escalation when it has a question for the owner and checking when it has none. The idle command is removed. How a question reaches the owner is not specified, and adoption stays the owner's /adopt.",
+  "rejected": [
+    "keep the owner's /barecheck NAME as the only way a review starts - the owner chose the agent's state instead",
+    "keep this design as a Follow-up - the owner chose to do it in this work"
+  ],
+  "unknown-then": "Whether agents set escalation when they have questions, or set checking while questions remain open.",
+  "retrigger": "A review runs while the agent's question to the owner is open, or the owner wants questions delivered some other way.",
+  "confirmation": "`grep -c 'agent_state' scripts/investigate.py` prints at least 1",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-29 in /investigate bare-redundancy: 「やっぱstatus変更というのだけ設けた方が非常にシンプルになりそうだ」, 「これは何も指定しない、ただbareが出ないだけ、という意味です。質問がある状態でbareが回ることを防ぎたいだけなので。checkingになったら自動で回す。取り込みは私がもちろんadoptするよ」; kind=policy"
+}
