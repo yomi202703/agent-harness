@@ -57,6 +57,14 @@ STEP_NAMES = frozenset({'adopt-check', 'adopt-merge', 'adopt-admit', 'adopt-clos
                         'follow-main', 'row-material', 'deliver'})
 
 
+def step_env():
+    """serve's environment with HERDR_ENV=1: the herdr scripts the steps run (round.py,
+    spawn.py, cleanup.py, deliver.py) refuse without it, and the controller's steps
+    carried it from the herdr pane that asked for the pass; serve's own START_ENV
+    names no HERDR_ENV, so it is set for the steps alone."""
+    return dict(os.environ, HERDR_ENV='1')
+
+
 def shared(value):
     """Keep machine home paths out of the committed input queue."""
     if isinstance(value, dict):
@@ -384,7 +392,8 @@ class Farm:
         try:
             process = subprocess.Popen([self.python, str(HERE / 'step_launch.py'), '--state-dir', str(self.directory),
                                         '--key', str(key), '--', *argv], cwd=entry['cwd'], stdin=subprocess.DEVNULL,
-                                       stdout=out, stderr=err, start_new_session=True, close_fds=True)
+                                       stdout=out, stderr=err, start_new_session=True, close_fds=True,
+                                       env=step_env())
         finally:
             out.close()
             err.close()
