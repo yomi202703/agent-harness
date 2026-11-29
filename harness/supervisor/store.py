@@ -164,17 +164,24 @@ def serve_err_tail(directory, lines=20) -> str:
         return ''
 
 
+class NotHandedOver(ValueError):
+    """The request's row was not written, so the request was not handed over."""
+
+
 def hand_over(directory, request) -> str:
     """Write a request as one row of the request table; once it has committed it
     counts as handed over. Then set the times of `registry.wake` and say whether
-    a Supervisor holds its lock. Raises SQLite's error when the write fails, and
-    the request is then not handed over."""
+    a Supervisor holds its lock. When the write fails, NotHandedOver carries
+    SQLite's error and says the request was not handed over."""
     directory = Path(directory)
-    store = Store(directory)
     try:
-        store.add('requests', dict(request, taken=False, at=time.time()))
-    finally:
-        store.close()
+        store = Store(directory)
+        try:
+            store.add('requests', dict(request, taken=False, at=time.time()))
+        finally:
+            store.close()
+    except (OSError, sqlite3.Error) as error:
+        raise NotHandedOver(f'The request was not handed over: {type(error).__name__}: {error}') from error
     note = ''
     try:
         wake(directory)

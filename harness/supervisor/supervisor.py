@@ -1727,6 +1727,8 @@ class Resident:
         self.farm = self.farm_thread = None
         self.lock_watch = self.watch_error = None
         self.failed = False
+        # Set only by SIGTERM or SIGINT, the stop that tells nobody (item 6).
+        self.stopped = False
         self.last_rotation = 0
 
     def mark(self, cause, op=None):
@@ -1877,9 +1879,15 @@ class Resident:
         self.failed = True
         self.stopping.set()
 
+    def stop(self):
+        """SIGTERM or SIGINT: `serve` ends with exit 0, its watch ended first."""
+        self.stopped = True
+        self.stopping.set()
+
     def end_lock_watch(self):
-        """SIGTERM to the watch before `serve` ends on a stop, so a stop tells nobody."""
-        if self.failed:
+        """SIGTERM to the watch before `serve` ends on a stop, so a stop tells nobody; any other
+        end (an exception included) leaves the watch to tell it."""
+        if not self.stopped or self.failed:
             return
         if self.lock_watch and self.lock_watch.poll() is None:
             self.lock_watch.terminate()
@@ -2776,7 +2784,12 @@ def answer(directory, identity, words):
     if not item or item.get('type') not in ('ESCALATION', 'LANDED') or item.get('status') != 'pending':
         print(f'{identity}: no pending ESCALATION or LANDED item of the repository {root}.', file=sys.stderr)
         return 1
-    print(registry_store.hand_over(directory, dict(kind='answer', repository=str(root), id=identity, text=words)))
+    try:
+        told = registry_store.hand_over(directory, dict(kind='answer', repository=str(root), id=identity, text=words))
+    except registry_store.NotHandedOver as error:
+        print(error, file=sys.stderr)
+        return 1
+    print(told)
     return 0
 
 
@@ -2894,7 +2907,7 @@ def main(argv=None):
         resident.lock_watch, resident.watch_error = watch, watch_error
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):
-            loop.add_signal_handler(sig, resident.stopping.set)
+            loop.add_signal_handler(sig, resident.stop)
         await resident.run()
         return 1 if resident.failed else 0
     try:
