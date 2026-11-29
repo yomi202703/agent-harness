@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261129-133524",
+  "subject": "d-ah-20261129-133457",
+  "type": "supersedes",
+  "object": "d-ah-20261129-130438",
+  "description": "The form check refuses every level-two heading outside the allowed set in place of the six named forbidden headings; the rest of the earlier decision stands.",
+  "extent": "partial",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; kind=supersedes"
+}
