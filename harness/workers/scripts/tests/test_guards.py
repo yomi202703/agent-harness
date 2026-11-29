@@ -258,60 +258,6 @@ def test_a_corrupt_idle_marker_restarts_its_hold_and_a_spawn_timeout_names_its_a
     assert value['error'].get('attempt_id') == recorded, 'the timeout envelope names the attempt cleanup.py takes'
 
 
-def farm_controller(monkeypatch):
-    sys.path.insert(0, str(SCRIPTS.parents[2] / 'harness/farm'))
-    controller = importlib.import_module('controller')
-    # A guard never reaches the live herdr: the lane workspace is a fixture.
-    monkeypatch.setattr(controller, 'lane_workspace', lambda root: 'guard-workspace')
-    return controller
-
-
-def controller_question(tmp_path, monkeypatch, recipient='session'):
-    controller = farm_controller(monkeypatch)
-    repo = tmp_path / 'repo'
-    repo.mkdir()
-    def git(*args):
-        return subprocess.run(['git', '-C', str(repo), *args], check=True,
-                              capture_output=True, text=True).stdout.strip()
-    git('init', '-q')
-    git('config', 'user.email', 'guard@example.invalid')
-    git('config', 'user.name', 'Guard')
-    (repo / 'README.md').write_text('Use the approved mode.\n')
-    git('add', 'README.md')
-    git('commit', '-qm', 'Record quotation source')
-    base = git('rev-parse', 'HEAD')
-    entry = worker(tmp_path / 'round-1')
-    entry.update(cwd=str(repo), quotation_base=base)
-    directory = Path(entry['report']).parent.parent
-    ledger = directory / 'ledger.json'
-    saved = {'run_id': entry['run_id'], 'created': [entry]}
-    R.atomic_json(ledger, saved)
-    line = 'needs-decision: [key=outside-owned-guard] choose a mode'
-    Path(entry['report'] + '.status').write_text(line + '\n')
-    state, events = A.scan(saved, R.initial_state(entry['run_id']), 0, observe_panes=False)
-    R.commit(directory, state, events)
-    question = next(iter(state['open_questions'].values()))
-    record = dict(round=1, loop_round=1, roles=['writer', 'reviewer'], stage='wait_writer',
-                  stop_state='needs_decision', exit_code=12,
-                  question=question, error=dict(code='needs_decision', message=line),
-                  paths=dict(directory=str(directory), ledger=str(ledger)), writer=entry, reviewer={})
-    path = tmp_path / 'round-1.json'
-    R.atomic_json(path, record)
-    item = dict(id='guard-input', type='ESCALATION', lane='guard-1', recipient=recipient,
-                status='pending', rows=['guard-task'], decision=line, evidence=dict(exit_code=12))
-    # One item file in the main checkout, uncommitted (local-main-pr-only item 2).
-    controller.V.records.write(repo, controller.V.records.INPUT_ITEMS, item)
-    driver = controller.Controller(repo)
-    lane = dict(lane='guard-1', base_commit=base, worktree=str(repo))
-    monkeypatch.setattr(driver, 'registry', lambda: [lane])
-    waiting = dict(state='waiting', row='guard-task', input=item['id'], resume_kind=None,
-                   round_dir=str(tmp_path), base=base, offset=0, continued=False)
-    driver.save('guard-1', waiting)
-    detached = []
-    monkeypatch.setattr(controller, 'detach', lambda *args: detached.append(args))
-    return controller, driver, waiting, item, record, path, entry, git, detached
-
-
 def test_round_closes_the_reviewer_tab_before_the_outside_check(monkeypatch, tmp_path):
     """f-ah-20261023-023714: a finished reviewer's tab stayed open through a 6.5-hour outside check."""
     monkeypatch.setattr(ROUND, 'task_text', lambda *a: 'Approved assignment')

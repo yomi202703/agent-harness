@@ -1,6 +1,5 @@
 """Real resident subprocesses; local stand-ins perform no model calls."""
 from contextlib import contextmanager
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -211,13 +210,6 @@ def seeded_repo(tmp_path, files):
     git(root, 'add', '.')
     git(root, 'commit', '-qm', 'Seed fixture', '--allow-empty')
     return root
-
-
-FARM_FILES = {
-    '.agent-harness.json': json.dumps(dict(service='github', repository='example/project',
-                                          remote='origin', main_branch='main')) + '\n',
-    '.gitignore': '/_dev/explore/\n/_dev/farm/\n',
-}
 
 
 def test_open_session_records_opener_and_incomplete_launch_without_guessing(tmp_path, monkeypatch):

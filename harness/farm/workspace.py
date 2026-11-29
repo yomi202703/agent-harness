@@ -16,7 +16,6 @@ import fcntl
 import json
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 LANE_WORKSPACE = "farm-lane-workspace"

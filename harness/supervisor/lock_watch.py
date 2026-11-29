@@ -18,9 +18,7 @@ Usage: lock_watch.py --state-dir DIR --pid PID --start START
 """
 import argparse
 import fcntl
-import hashlib
 import json
-import os
 import sys
 import traceback
 from pathlib import Path

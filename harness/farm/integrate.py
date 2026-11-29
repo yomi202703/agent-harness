@@ -1086,19 +1086,6 @@ def record_followed(repo, commit):
     _todo_v3().atomic_write(Path(repo) / MAIN_FOLLOWED, commit + "\n")
 
 
-def committed_closed(repo, rev):
-    """Lanes whose close record is committed at rev."""
-    out = []
-    for path in git(repo, "ls-tree", "-r", "-z", "--name-only", rev, "--",
-                    _records().LANES_CLOSED).split("\0"):
-        if not path:
-            continue
-        lane = json.loads(git(repo, "show", f"{rev}:{path}")).get("lane")
-        if isinstance(lane, str):
-            out.append(lane)
-    return out
-
-
 def yolo_row(repo, lane):
     """True when the lane's row is a yolo row on main, or on its branch lane's branch."""
     registry = _load('registry')

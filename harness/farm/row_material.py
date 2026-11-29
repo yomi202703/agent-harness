@@ -291,13 +291,6 @@ def working_directories(pids) -> dict[int, str]:
     return found
 
 
-def file_holders(path: Path) -> set[int]:
-    if not path.exists():
-        return set()
-    done = _lsof(["-t", "--", str(path)])
-    return {int(p) for p in done.stdout.split() if p.isdigit()}
-
-
 def open_files() -> list[tuple[int, str]] | None:
     """(pid, path) of every file and cwd a process holds, or None when lsof cannot say."""
     try:

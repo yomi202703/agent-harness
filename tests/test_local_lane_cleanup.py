@@ -1,49 +1,8 @@
 """Cleanup guarantees for completed local lane PRs."""
 import json
 
-import pytest
 
 from test_pr_landing import commit, git, load_integrate, write
-
-
-@pytest.fixture
-def landed_lane(monkeypatch, tmp_path):
-    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
-    root = tmp_path / "repo"
-    root.mkdir()
-    git(root, "init", "-qb", "main")
-    git(root, "config", "user.name", "Local Git Test")
-    git(root, "config", "user.email", "local-test@example.invalid")
-    write(root, ".gitignore", "/_dev/farm/\n")
-    config = dict(service="local", main_branch="main", landing_mode="pr")
-    write(root, ".agent-harness.json", json.dumps(config))
-    base = commit(root)
-
-    lane = "example"
-    branch = f"lane/{lane}"
-    worktree = tmp_path / "lane"
-    git(root, "worktree", "add", "-qb", branch, str(worktree))
-    write(worktree, "docs/lanes/opened/20261120-100000.json", json.dumps(dict(
-        lane=lane, worktree=str(worktree), contract=f"contracts/{lane}.toml",
-        row_id="t-ah-20261120-100000",
-        contract_sha256="0" * 64, base_commit=base, opened_at="2026-11-20T10:00:00Z",
-    )))
-    write(worktree, "docs/lanes/closed/20261120-100001.json", json.dumps(dict(
-        lane=lane, closed_at="2026-11-20T10:00:01Z",
-    )))
-    head = commit(worktree, "Close lane in its PR")
-    integrate = load_integrate()
-    host = integrate.hosting(root, config)
-    _, merge = integrate.build_candidate(root, lane, base, head)
-    pr = host.record_pr(branch, "Example local PR", "", head, base, merge)
-    host.merge_pr(pr["number"], head)
-    integrate.save_pr_journal(integrate.pr_journal(root, lane), {"lane": lane, "number": pr["number"]})
-
-    material = integrate._load("row_material")
-    monkeypatch.setattr(material.Removal, "drop_supervisor_work", lambda self: None)
-    load = integrate._load
-    monkeypatch.setattr(integrate, "_load", lambda name: material if name == "row_material" else load(name))
-    return root, worktree, lane, config, integrate
 
 
 def test_owner_abandons_a_landed_lane_whose_branch_moved_past_judged(monkeypatch, tmp_path, capsys):

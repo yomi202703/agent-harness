@@ -205,14 +205,6 @@ def row_origin(row):
     return origin_of(row)
 
 
-def lane_home(work):
-    """The main checkout a lane or controller record names, as queues are keyed.
-
-    The controller registers both with its main checkout (`main_root`), which
-    is the queue's home, so no git call is needed per lane and pass."""
-    return str(Path(work.get('repository') or ROOT).resolve())
-
-
 def precise_start(pid):
     """Kernel start identity, including subsecond precision (never ps's display time)."""
     if sys.platform == 'darwin':
@@ -523,8 +515,6 @@ class Supervisor:
         # One process table read off the event loop serves a whole pass, so
         # the pass costs one outside call however many sessions it observes.
         self.pass_table = None
-        # In memory only: the table reads begun and the one pass_table came from.
-        self.table_reads, self.pass_table_read = 0, None
         self.install_queues = set()
         # Per queue, in this process's memory only: the record files read
         # since it started, and the requests their answers or withdrawals
@@ -1913,16 +1903,13 @@ class Resident:
         """Read the process table in a thread for the await-free pass that follows;
         release_table ends it. A failed read leaves each call to read its own."""
         e = self.engine
-        e.table_reads += 1
-        read = e.table_reads
         try:
             e.pass_table = await asyncio.to_thread(e.processes)
-            e.pass_table_read = read
         except (OSError, ValueError, subprocess.SubprocessError):
-            e.pass_table = e.pass_table_read = None
+            e.pass_table = None
 
     def release_table(self):
-        self.engine.pass_table = self.engine.pass_table_read = None
+        self.engine.pass_table = None
 
     def queue_paths(self):
         # A new item, answer or withdrawal is a new file in one of these; a
