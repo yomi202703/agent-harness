@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261129-151244",
+  "subject": "d-ah-20261129-151152",
+  "type": "supersedes",
+  "object": "d-ah-20261129-131925",
+  "description": "The barecheck skill is removed, so the earlier choice about what its SKILL.md keeps no longer applies.",
+  "extent": "whole",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; kind=supersedes"
+}
