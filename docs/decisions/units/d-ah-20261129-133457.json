@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261129-133457",
+  "question": "Which level-two headings does the Spec form check refuse at admission and name after a review: a list of forbidden names, or every name outside a list of allowed ones?",
+  "choice": "Every level-two heading, as scan_spec_headings in scripts/todo_v3.py reads them, whose name is not one of Scope, Preconditions, Constraints, Non-goals, Follow-ups and Next step of, the set execution_header already names as a Spec's authored headings. Deeper headings are not judged.",
+  "rejected": [
+    "refuse only the exact names Phase, Forbidden changes, Verification, Authority, Ownership and Owned paths - variants such as Authority and ownership or Verification plan pass; the owner asked whether forbidding added headings would not do",
+    "match the forbidden names case-insensitively or by prefix - the owner proposed an allowed list instead"
+  ],
+  "unknown-then": "How often an investigate agent writes a level-two heading outside the allowed set; of the 22 Specs added since 2026-11-15, one held a heading (Observations) outside it apart from the Execution notes workers add after admission.",
+  "retrigger": "Admission refuses a heading the owner wants Specs to carry, or a new authored heading is added.",
+  "confirmation": "`grep -n '\"Next step of\"' scripts/todo_v3.py` prints the allowed set the form check reads",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-29 in /investigate bare-redundancy, asked how widely to match the forbidden headings: 「そもそもなのだが、見出し追加を禁止するみたいなのじゃダメなの？」; kind=policy"
+}
