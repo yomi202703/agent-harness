@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-173813",
+  "premise": "`investigate.py adopt` closes the investigation agent's tab, as the adopt skill states (\"closes its agent's tab\").",
+  "source": "skills/adopt/SKILL.md (When to use); scripts/investigate.py adopt",
+  "broke": "`/adopt farm-rebuild` on 2026-11-29 printed {\"name\": \"farm-rebuild\", \"row\": \"t-ah-20261124-171211\", \"closed\": []}, while `herdr tab list` still listed tab w1C:t2 \"farm-rebuild\" idle, the tab_id recorded in _dev/explore/farm-rebuild/status.json. The same was observed for new-repo-shape on 2026-11-26 (f-ah-20261126-184716); prepared-repos and bare-redundancy on 2026-11-29 printed their tabs as closed.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-11-29; git=2ac77cc3e"
+}
