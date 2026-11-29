@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261129-130438",
+  "question": "Are a Spec's forbidden sections, its missing title line and an empty Follow-ups heading prevented by a Spec writing rule the agent and the review read, or by a script?",
+  "choice": "By a script. SPEC_RULES drops \"The Spec has no Phase, Forbidden changes, Verification, Authority or ownership section.\", \"Give a new draft a descriptive H1 title for ordinary adoption.\" and \"Omit the heading when there is no such work.\" A Spec breaks the form when it has a ## heading named Phase, Forbidden changes, Verification, Authority, Ownership or Owned paths, a ## Follow-ups heading with no top-level item, or no # title line. The message after a review names each break, and todo_v3.py admit refuses such a Spec, naming each break. The check runs on admission only, so Specs already admitted are not judged.",
+  "rejected": [
+    "keep the sentences in SPEC_RULES - the owner said 「あえて書かずに書いたら機械的に違反検知する形」",
+    "detect only on admission - the owner chose to show the breaks in the review result as well",
+    "check in read_spec or validate_rows - 156 admitted Specs hold ## Owned paths and would be judged"
+  ],
+  "unknown-then": "Whether an agent never told of these sections writes them often enough that the review message and the admission refusal become frequent.",
+  "retrigger": "Admission refuses Specs for this form often, or a new forbidden section is wanted.",
+  "confirmation": "`grep -c 'Give a new draft a descriptive H1 title' scripts/investigate.py` prints 0",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-29 in /investigate bare-redundancy, asked what the no-Phase rule is for: 「2削って良さそうだ、というよりも機械的に防げるものだ。3もそうだ。あえて書かずに書いたら機械的に違反検知する形」, then chose review の結果に載せる+取り込みで拒否, and 削る for the Follow-ups heading rule; kind=policy"
+}
