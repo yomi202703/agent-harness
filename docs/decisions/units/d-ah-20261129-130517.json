@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261129-130517",
+  "question": "Do the Spec writing rules and the Spec template, which the investigate agent, the investigation review and the lane worker read, keep text about decision records?",
+  "choice": "No. SPEC_RULES drops \"When a decision changes, Scope states the new behaviour.\" and \"A decision record the lane relies on belongs in Preconditions once it is available for the lane to use.\", and the replacement rule no longer excludes docs/decisions/ from the .md files to name. The template scripts/investigation-spec.md drops the Constraints item \"Decision units and relations are append-only. The ledger preserves earlier decisions as written when a later decision is linked to them.\" The decision ledger itself is unchanged.",
+  "rejected": [
+    "keep the decision text in the rules and the template - the review then reads decision ids in Specs and raises their conflicts, which the owner did not want it to see"
+  ],
+  "unknown-then": "Whether Specs written without these rules still cite decision ids, and whether the review then raises findings about them.",
+  "retrigger": "Review findings about decision records in a Spec come back, or a lane needs a decision record it was not pointed to.",
+  "confirmation": "`grep -c 'Decision units and relations are append-only' scripts/investigation-spec.md` prints 0",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-29 in /investigate bare-redundancy: 「あと決定の置き換えとかdecisionに関する記述が結構あるが、これらはレガシーじゃなかったっけ？」, and 削る to the listed rule, template and citation text; earlier, 2026-11-27 in bandread-land: 「ただbareが見る必要性はないと思う。意思決定との乖離は見せたくない」; kind=policy"
+}
