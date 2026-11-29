@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-122131",
+  "premise": "The owner's current view on exception handling is d-ah-20261018-042132 (no unrequested exception handling, retries, fallbacks, automatic recovery or input limits), since `new_decision.py show` prints it as its own current answer with no supersedes relation.",
+  "source": "The investigate agent's report to the owner in /investigate bare-redundancy, 2026-11-29, resting on `python3 scripts/new_decision.py show d-ah-20261018-042132`.",
+  "broke": "The owner answered 「いや、その後に私が変えたんだよ。例外まで本来把握し切るべきだろう、って.」. Their 2026-11-20 words behind d-ah-20261120-151115 had retired the bare check's look for too many exceptions (「bareってやるべきことを例外を作りすぎていないか、だったけどそれを廃止する。」), while no relation names d-ah-20261018-042132 and it remained in `PROHIBITIONS` and `NO_UNASKED_BEHAVIOUR`.",
+  "decision": "d-ah-20261018-042132",
+  "provenance": "date=2026-11-29; actor=claude; model=claude-opus-5-5; kind=report; observed=2026-11-29; git=85ca1ff03"
+}
