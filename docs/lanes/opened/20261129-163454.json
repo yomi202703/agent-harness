@@ -1,0 +1,11 @@
+{
+  "lane": "045852-1",
+  "worktree": "~/harness/investigate-bare-redundancy",
+  "contract": "contracts/045852-1.toml",
+  "contract_sha256": "80bf0dde006fcc40269bb23057c69adcff4a8ab2fa5d6d0c6253961fd54f996c",
+  "base_commit": "7a338c6aef8b8b546b551f2709bb1669671667a4",
+  "opened_at": "2026-11-29T07:34:54Z",
+  "row_id": "t-ah-20261129-045852",
+  "spec": "docs/specs/bare-redundancy.md",
+  "admitted": "42230c0be43a083959676ba38a1b5f69b9b3a007"
+}
