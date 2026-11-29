@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261129-145526",
+  "question": "Once the investigate agent's brief no longer says the owner decides when the investigation ends, is an agent of an investigation that is not yolo stopped from admitting its own Spec?",
+  "choice": "No. Nothing is added: skills/adopt/SKILL.md, whose description says it runs only when the owner types /adopt NAME, and todo_v3.py admit, which records the admitting session but refuses no agent, are left as they are.",
+  "rejected": [
+    "keep the brief's sentence that the owner decides when the investigation ends - the owner chose to leave it removed"
+  ],
+  "unknown-then": "Whether investigate agents admit their own Specs once nothing in their brief says the owner ends the investigation.",
+  "retrigger": "An investigate agent admits its Spec without the owner's /adopt, or the escalation and checking states of the Follow-up are designed.",
+  "confirmation": "`grep -c 'only when the owner types /adopt NAME' skills/adopt/SKILL.md` prints 1",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-29 in /investigate bare-redundancy, asked whether to stop a non-yolo agent from admitting its own Spec after OWNER_CHECKS goes, answered このまま; kind=policy"
+}
