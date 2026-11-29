@@ -25,6 +25,10 @@ What is out of scope, and why each one is history rather than an oversight:
   - Contracts of lanes with a close record under `docs/lanes/closed/` record why a
     finished lane was shaped as it was. They are history, like decision units;
     contracts of open lanes and contracts absent from the registry stay live.
+  - `docs/specs/` -- every Spec. A Spec is written through an investigation and
+    admitted with the unit that records its digest; a lane builds from it as
+    admitted, and naming a successor in it would break that digest. The check
+    reads only tracked files, so a draft under investigation is not judged.
   The three entries below were added by d-ah-20261026-020535.
   - `docs/failures/` -- failure records are append-only like the ledger, and
     each one states a premise as it stood when it broke.
@@ -33,13 +37,7 @@ What is out of scope, and why each one is history rather than an oversight:
   - The record files under `docs/human-input/` and `docs/lanes/`, and every
     state record under `docs/rows/` but the current one of a row whose status
     is not terminal: each is written once and never rewritten
-    (docs/specs/local-main-pr-only.md item 2). The Spec a terminal row names
-    is that row's history the way a closed lane's contract is; the Spec of an
-    open row stays live.
-  - A Spec under `docs/specs/` whose SHA-256 a decision unit records: an
-    admitted Spec is immutable (d-ah-20261008-171106; d-ah-20261009-015116
-    replaced only its validator clauses), and naming a successor in it would
-    break the hash its admission names.
+    (docs/specs/local-main-pr-only.md item 2).
 
 A unit may be superseded in part: two of this repository's relations supersede
 one rejected alternative of their object and leave the rest standing. The
@@ -50,7 +48,6 @@ citing the object, which would lose why the thing exists at all.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import re
 import subprocess
@@ -70,7 +67,6 @@ TERMINAL = {"done", "dropped"}
 # a peer session superseded it hours after this check shipped, so the check
 # fired on its own source. An illustrative id is still a citation; the one
 # named here is this file's own decision, where firing would be correct.
-DIGEST_RE = re.compile(r"\b[0-9a-f]{64}\b")
 UNIT_ID_RE = re.compile(r"\b(d-[a-z]+-(\d{8})-(\d+))\b")
 
 EXCLUDED_PREFIXES = (
@@ -82,9 +78,12 @@ EXCLUDED_PREFIXES = (
     "docs/failures/",
     # One file per record, never rewritten (local-main-pr-only item 2): each
     # states what held when it was written, as a decision unit does. A row's
-    # state records are judged in terminal_rows instead.
+    # state records are judged in row_history instead.
     "docs/human-input/",
     "docs/lanes/",
+    # Every Spec: admitted with the unit that records its digest, and a lane
+    # builds from it as admitted (docs/specs/red-main.md).
+    "docs/specs/",
 )
 # The shared files the records replaced, while a tree still holds them, and
 # the record of removed tests: each line states the decision a removal was
@@ -171,29 +170,19 @@ def closed_lane_contracts(root: Path) -> set[str]:
     return closed
 
 
-def terminal_rows(root: Path) -> tuple[set[str], set[str]]:
-    """The Specs that terminal rows name, and the state records that are
-    history: every one but the current record of a row that is not terminal."""
+def row_history(root: Path) -> set[str]:
+    """The state records that are history: every one but the current record of
+    a row that is not terminal."""
     try:
         states = records.row_states(root)
     except records.RecordError as exc:
         raise RuntimeError(str(exc)) from exc
-    specs: set[str] = set()
     history: set[str] = set()
     for row_states in states.values():
-        current = row_states[-1][1]
-        terminal = current.get("status") in TERMINAL
-        if terminal and isinstance(current.get("spec"), str):
-            specs.add(current["spec"])
+        terminal = row_states[-1][1].get("status") in TERMINAL
         kept = row_states if terminal else row_states[:-1]
         history.update(f"{records.ROWS}/{identity}.json" for identity, _ in kept)
-    return specs, history
-
-
-def pinned_digests(units_dir: Path) -> set[str]:
-    """Every SHA-256 a decision unit records, such as an admitted Spec's."""
-    return {digest for path in units_dir.glob("*.json")
-            for digest in DIGEST_RE.findall(path.read_text(encoding="utf-8"))}
+    return history
 
 
 def check_tree(root: Path, relations_dir: Path) -> Result:
@@ -205,9 +194,7 @@ def check_tree(root: Path, relations_dir: Path) -> Result:
             f"no supersedes relation found in {relations_dir}; a check that "
             "can report nothing cannot report a pass",))
     violations: list[str] = []
-    closed_specs, row_history = terminal_rows(root)
-    history = closed_lane_contracts(root) | closed_specs | row_history
-    pinned = pinned_digests(relations_dir.parent / "units")
+    history = closed_lane_contracts(root) | row_history(root)
     for relative in tracked_files(root):
         if not in_scope(relative) or relative in history:
             continue
@@ -215,9 +202,6 @@ def check_tree(root: Path, relations_dir: Path) -> Result:
         try:
             text = path.read_text(encoding="utf-8")
         except (UnicodeDecodeError, OSError):
-            continue
-        if (relative.startswith("docs/specs/")
-                and hashlib.sha256(path.read_bytes()).hexdigest() in pinned):
             continue
         unnamed = [
             (old, new) for old, successors in superseded_by.items()
