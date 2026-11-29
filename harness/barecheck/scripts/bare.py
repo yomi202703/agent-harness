@@ -10,7 +10,7 @@ repository the target changes and hands a statement of the target, the
 authority (text and the tree's files to read), a timeout and any earlier
 findings, as groups `[{"check": LABEL, "findings": [...]}]`.
 
-The first prompt is the "Checking" part of skills/barecheck/reference/check.md
+The first prompt is the "Checking" part of harness/barecheck/reference/check.md
 followed by the target and authority, sent to a new session. With earlier
 findings, that session is resumed once with the
 "Reconsidering" part followed by those findings, verbatim and grouped by

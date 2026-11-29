@@ -23,7 +23,7 @@ sources. It records the latest result in
 delivered findings to `bare-history.json`, publishes the report and delivers
 the findings to the agent's tab, which puts the investigation in `escalation`.
 The review text, answer form and runtime
-calls are in skills/barecheck/scripts/bare.py (docs/specs/bare-check-authority.md).
+calls are in harness/barecheck/scripts/bare.py (docs/specs/bare-check-authority.md).
 
 `adopt` runs in the main session after the owner's `/adopt NAME`, whose
 arguments as typed the session passes with `--args`: it merges
@@ -56,7 +56,7 @@ import tempfile
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/barecheck/scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness/barecheck/scripts"))
 import bare as barecheck  # noqa: E402
 import investigation_lock  # noqa: E402
 import records  # noqa: E402

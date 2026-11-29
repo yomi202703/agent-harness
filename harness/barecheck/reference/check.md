@@ -1,7 +1,7 @@
 # The bare check
 
 This text is what a bare check counts as a defect and how it looks for one
-(docs/specs/check-skill2.md item 1). `skills/barecheck/scripts/bare.py` sends
+(docs/specs/check-skill2.md item 1). `harness/barecheck/scripts/bare.py` sends
 the part under "Checking" for implementation verification, followed by the
 target and its authority. It sends "Reconsidering" only in a resumed turn of
 implementation verification, followed by the findings of earlier checks.
