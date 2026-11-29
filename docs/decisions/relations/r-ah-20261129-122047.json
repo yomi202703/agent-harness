@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261129-122047",
+  "subject": "d-ah-20261129-121946",
+  "type": "supersedes",
+  "object": "d-ah-20261109-175951",
+  "description": "The removal takes out the over-built judgement, the ordinary-path narrowing of design-gap, the outside check's code to generality direction and its rule not to report a missing handler for a rare case.",
+  "extent": "whole",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; kind=policy"
+}
