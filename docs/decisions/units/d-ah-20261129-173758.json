@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261129-173758",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/farm-rebuild.md as the implementation authority; SHA-256 33669de9215a178ec5b27327da6b7ffc088e8991df4e0ecad652b148caae4ea4.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-11-29; actor=owner; model=UNKNOWN; basis=/adopt farm-rebuild; note=The Supervisor runs the farm; the controller is removed; kind=spec"
+}

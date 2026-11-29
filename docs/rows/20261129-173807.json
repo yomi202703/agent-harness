@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261129-173804",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261124-171211"
+  ],
+  "reason": "",
+  "summary": "Remove the README section \"Moving from the launchd-run Supervisor\" (item 13) once the main session has followed it, since it then describes a Supervisor that no longer runs.",
+  "summary_date": "2026-11-29"
+}

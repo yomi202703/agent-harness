@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261129-173802",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261124-171211"
+  ],
+  "reason": "",
+  "summary": "Decide when a lane takes in main, which today happens only when landing finds a conflict (owner, 2026-11-18: 「todoにしておいて」, lane 171131-1).",
+  "summary_date": "2026-11-29"
+}
