@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261129-122641",
+  "question": "Does the investigation bare check keep reporting missing premises behind a choice the Spec already states?",
+  "choice": "Yes. The \"Investigation review\" part of `skills/barecheck/reference/check.md` keeps \"Report material choices the Spec leaves open, including missing premises behind a choice it already states.\" and its web search for how comparable work is designed.",
+  "rejected": [
+    "stop reporting premises behind choices the Spec already states and report only choices it leaves open - the owner chose to keep it, in line with their aim of 2026-11-20 that the check looks for what has not been considered (「整合性があるか、考えていないことはないか、を重点をおく。」)",
+    "decide later, after seeing the effect of d-ah-20261129-121946 - the owner chose to keep it now"
+  ],
+  "unknown-then": "How many of the follow-on findings found real defects rather than lengthening the Spec. Measured 2026-11-29, findings that probe text the Spec added in answer to an earlier finding were 53% of farm-rebuild's 473, 43% of git-hooks' 202 and 16% of bandread-land's 352; whether a finding was useful was not judged.",
+  "retrigger": "The owner again calls the follow-on questions redundant, or a Spec keeps growing across checks while its findings per check do not fall.",
+  "confirmation": "`grep -c \"including missing premises behind\" skills/barecheck/reference/check.md` prints 1",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-29 in /investigate bare-redundancy chose 残す for the instruction to report premises behind stated choices; kind=policy"
+}
