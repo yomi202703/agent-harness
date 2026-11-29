@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261128-201832",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261127-120906"
+  ],
+  "reason": "",
+  "summary": "After this work lands, set `remote.<remote>.pushurl` to `/dev/null/push-only-through-the-pr-scripts` in the repositories set up before it that have a remote: agent-harness (`origin`), TDF (`bitbucket`) and MSprimary (`bitbucket`). Each of them has that one remote. fainas, set up with service `local`, has none (checked 2026-11-27). Setting it before the landing would stop the scripts from before the landing, which push to the remote's name.",
+  "summary_date": "2026-11-28"
+}

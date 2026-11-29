@@ -1,0 +1,19 @@
+{
+  "id": "fcb700fff3ce0eadc3bd",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261127-120906"
+  ],
+  "lane": "120906-1",
+  "decision": "needs-decision: [key=spec-item7-gate] The cycle-3 judgment says to fix 3:1 by rewriting Scope item 7 of docs/specs/git-hooks.md in the lane, but `todo_v3.py acceptance --row t-ah-20261127-120906` then exits 1 (\"docs/specs/git-hooks.md: only Execution notes are implicitly owned\"); I committed the rewrite (f33e93098), reverted it (2636b0f48, acceptance exits 0 again) and filed f-ah-20261129-001047 (90d9bacf3). Should I (a) report 3:1 as an unfixed finding for the controller to amend Scope item 7 on main (verdict changes-needed), (b) close 3:1 as out of scope because the controller amends the Spec outside the lane (verdict ok), or (c) restore the rewrite despite the failing acceptance?",
+  "evidence": {
+    "exit_code": 12,
+    "stop_state": "needs_decision",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/120906-1/round-4.json"
+  },
+  "created_at": "2026-11-29T00:11:41.461811+09:00",
+  "origin_writer": true,
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude"
+}

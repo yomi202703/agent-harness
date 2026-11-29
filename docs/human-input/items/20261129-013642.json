@@ -1,0 +1,19 @@
+{
+  "id": "ea76ff8de18e3083744b",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261127-120906"
+  ],
+  "lane": "120906-1",
+  "decision": "Round 8 of lane 120906-1 stopped at stage outside_check as died: child_output: outside_check.py: invalid JSON envelope: Expecting value: line 1 column 1 (char 0)\nThe lane is stopped until this item is answered; the answer starts its next round in the same round directory, and that round's workers are told this stop and the answer.",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": "died",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/120906-1/round-8.json"
+  },
+  "created_at": "2026-11-29T01:36:42.213034+09:00",
+  "origin_writer": true,
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261128-201835",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261127-120906"
+  ],
+  "reason": "",
+  "summary": "Once `harnessctl.py install` has run after this work lands, and `~/.claude/settings.json` no longer names `harness/hooks/git_gate.py`, remove that file.",
+  "summary_date": "2026-11-28"
+}
