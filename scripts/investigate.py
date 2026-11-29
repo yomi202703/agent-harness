@@ -49,7 +49,6 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
@@ -716,7 +715,7 @@ def adopt(args, root):
     spec, worktree = status["spec"], worktree_of(status)
     # Only the Spec the review read is adopted; an edit after it waits for
     # the next review, which `state ... checking` starts.
-    require_reviewed_spec(review_spec(worktree, name), status.get("bare") or {}, spec, name)
+    require_reviewed_spec(review_spec(worktree, name), status.get("bare") or {}, spec)
     # The branch takes main's current rows and their states before the
     # admission is committed on it (docs/specs/branch-lanes.md item 3).
     main = selected_main(root)

@@ -202,28 +202,24 @@ def spec_form_breaks(text: str) -> list[str]:
     """Each way `text`, a Spec as `render_spec` prepares it, breaks the form:
     a heading outside AUTHORED_HEADINGS or repeated, a `## Follow-ups` that
     gives no item to `follow_ups`, a missing or empty `## Scope`. Each names its
-    line in `text` where it has one."""
-    breaks, seen = [], set()
+    line in `text` where it has one; a repeated heading's first body is judged."""
+    breaks, bodies = [], {}
     headers = header_positions(text)
-    for name, start, _ in headers:
-        line = text.count("\n", 0, start) + 1
+    for index, (name, start, body) in enumerate(headers):
         if name == "Source text":
             break
-        if name in seen:
+        line = text.count("\n", 0, start) + 1
+        if name in bodies:
             breaks.append(f"## {name} is repeated (line {line})")
-        seen.add(name)
+        else:
+            end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
+            bodies[name] = (line, text[body:end])
         if name not in AUTHORED_HEADINGS:
             breaks.append(f"## {name} is not a heading a Spec holds (line {line})")
-    names = [name for name, _, _ in headers if name != "Source text"]
-    if len(names) == len(set(names)):
-        parts = sections(text)
-        if not parts.get("Scope", "").strip():
-            breaks.append("## Scope is missing or empty")
-        if "Follow-ups" in parts and not follow_ups(text):
-            line = text.count("\n", 0, next(s for n, s, _ in headers if n == "Follow-ups")) + 1
-            breaks.append(f"## Follow-ups gives no item (line {line})")
-    elif "Scope" not in names:
+    if not bodies.get("Scope", (0, ""))[1].strip():
         breaks.append("## Scope is missing or empty")
+    if "Follow-ups" in bodies and not follow_ups("## Follow-ups\n" + bodies["Follow-ups"][1]):
+        breaks.append(f"## Follow-ups gives no item (line {bodies['Follow-ups'][0]})")
     return breaks
 
 
@@ -1658,10 +1654,10 @@ def require_completed_review(root: Path, name: str | None, path: str, prepared: 
         raise V3Error(f"investigation {name!r} has a malformed bare check")
     if bare.get("state") == "failed":
         raise V3Error(f"investigation {name!r} has a failed bare check")
-    require_reviewed_spec(prepared.encode("utf-8"), bare, path, name)
+    require_reviewed_spec(prepared.encode("utf-8"), bare, path)
 
 
-def require_reviewed_spec(content: bytes, bare: dict, path: str, name: str):
+def require_reviewed_spec(content: bytes, bare: dict, path: str):
     if hashlib.sha256(content).hexdigest() != bare.get("spec_sha256"):
         raise V3Error(f"{path} differs from the Spec the review read; "
                       "adopt after a review of the current Spec completes")
