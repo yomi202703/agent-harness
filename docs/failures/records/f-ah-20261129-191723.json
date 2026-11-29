@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-191723",
+  "premise": "Row t-ah-20261124-171211 (farm-rebuild) is an idea row still under investigation with no lane, so docs/specs/model-choice.md is done before it, against the harness as it is on main.",
+  "source": "docs/specs/model-choice.md Preconditions (investigation model-choice, worktree ~/harness/investigate-model-choice), written by the investigate agent on 2026-11-29",
+  "broke": "`supervisor.py audit` on 2026-11-29 listed work `lane:171211-1` for row t-ah-20261124-171211 with status `running`, and branch `lane/171211-1` in ~/harness/investigate-farm-rebuild holds commits that delete `harness/farm/controller.py` and `harness/config/agent-supervisor.plist` and modify `harness/supervisor/supervisor.py`, `harness/workers/scripts/spawn.py` and `scripts/investigate.py`; the row's record on main is still `idea`.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=claude-opus-5-5 investigate agent of model-choice; model=claude-opus-5-5; kind=observed; observed=2026-11-29; git=43a29dad2; run=model-choice bare check 2026-11-29 lane 171211-1"
+}
