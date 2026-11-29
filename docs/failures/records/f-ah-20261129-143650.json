@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-143650",
+  "premise": "The decision id a filing script read out of new_decision.py unit's output was the id of a unit that had been written.",
+  "source": "UNKNOWN",
+  "broke": "new_decision.py unit refused the body (\"record is not valid; no id was taken and nothing was written: d-ah-20261129-143325: confirmation states no runnable check\"), the script took d-ah-20261129-143325 from that error text, and new_decision.py relation then wrote and landed r-ah-20261129-143327 (PR #464) with that id as its subject, which names no unit.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=claude investigate agent of bare-redundancy; model=claude-opus-5-5; kind=agent-error; observed=2026-11-29; git=b471b0374"
+}
