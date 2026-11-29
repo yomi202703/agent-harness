@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261129-122021",
+  "subject": "d-ah-20261129-121946",
+  "type": "supersedes",
+  "object": "d-ah-20261018-042132",
+  "description": "The removal replaces the harness-wide rule that an agent adds no behaviour the Spec or an existing contract does not lead to, with its list of unrequested handling and its rule that a failure is not hidden; the rest of the Spec format decision stays.",
+  "extent": "partial",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; kind=policy"
+}
