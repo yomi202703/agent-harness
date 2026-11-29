@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261129-151152",
+  "question": "Do yolo investigations (/investigate NAME yolo) and the owner's /barecheck NAME remain once the agent sets its own state?",
+  "choice": "No. start no longer reads yolo, requires no ## Goal and records no yolo; YOLO_CHECKS, goal and the yolo message go. skills/barecheck/SKILL.md, its registry.toml entry, its SPEC_SKILLS entry and its script_ownership.json are removed; skills/barecheck/scripts and reference stay for investigate.py and the outside check. The yolo row /adopt NAME yolo makes stays.",
+  "rejected": [
+    "keep /barecheck NAME so the owner can start a review in any state - the owner said the skill command itself can go",
+    "keep the Goal requirement without the yolo name - the owner chose to remove all of yolo investigations"
+  ],
+  "unknown-then": "Whether anything outside this repository still calls investigate.py idle or passes yolo to /investigate.",
+  "retrigger": "The owner wants to start a review himself, or an investigation without the owner present is wanted again.",
+  "confirmation": "`test ! -e skills/barecheck/SKILL.md`",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-29 in /investigate bare-redundancy: 「yoloの指示書とか分ける必要ってあるのかな？」, on /barecheck 「skillcommand自体をなくすことできるな。」, on yolo investigations 全部なくす; kind=policy"
+}
