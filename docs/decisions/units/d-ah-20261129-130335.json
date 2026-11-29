@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261129-130335",
+  "question": "Does the investigate agent's start brief explain the bare check, how to handle its messages, how to record decisions, and how to find the Markdown files of replaced behaviour?",
+  "choice": "No. scripts/investigate.py drops OWNER_CHECKS (both its sentences), the paragraph on handling a message that begins with the bare check's prefix, the paragraph on recording decision units, relations and failures with new_decision.py and land_records.py, and the sentence on inspecting the repository for Markdown files of replaced behaviour. Nothing replaces them, and the brief does not say what a review message is.",
+  "rejected": [
+    "keep OWNER_CHECKS for an investigation that is not yolo - the owner said 「指示書167はいらないな」",
+    "replace the removed paragraphs with a short explanation of the review under a plain name - the owner said 「説明は一切与えない」"
+  ],
+  "unknown-then": "Whether an investigate agent given no explanation treats a review message's findings as points to verify rather than instructions to follow, and whether it still records decisions it reaches without being told how.",
+  "retrigger": "An investigate agent acts on review findings without checking them, or a decision reached in an investigation goes unrecorded.",
+  "confirmation": "`grep -c 'OWNER_CHECKS' scripts/investigate.py` prints 0",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-29 in /investigate bare-redundancy: 「指示書167はいらないな。てか指示書長すぎるか？」, then chose to remove the decision-recording paragraph and the replacement sentence, and 「bareについて全く知る必要ないなぁって。これ造語だし、第三者チェックみたいな名前で知らないagentにもわかるようにする、そして説明は一切与えないとかの方が良さそう」; kind=policy"
+}
