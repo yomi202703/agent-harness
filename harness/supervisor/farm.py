@@ -52,9 +52,6 @@ CAP = 1024  # the bytes of a step's output an ESCALATION carries (`_common.STDOU
 EXIT_CANDIDATE, EXIT_FETCH, EXIT_UNMERGED, EXIT_PREPARATION = 5, 8, 9, 10
 # A step of a lane that goes on after the lane closed, which a landing step or main follow can do.
 AFTER_CLOSE = frozenset({'landing', 'follow-main', 'row-material'})
-STEP_NAMES = frozenset({'adopt-check', 'adopt-merge', 'adopt-admit', 'adopt-close-tab', 'adopt-contract',
-                        'open-lane', 'round', 'check-only', 'landing', 'selected-main', 'read-pr',
-                        'follow-main', 'row-material', 'deliver'})
 
 
 def step_env():
@@ -102,12 +99,9 @@ class Farm:
         self.precise_start, self.row_origin = precise_start, row_origin
         self.python, self.clock = python, time.time
         self.procs = {}      # entry key -> (Popen, start): launches this serve holds as children
-        self.foreign = {}    # pid -> entry key: launches of an earlier Supervisor, watched
         self.drops_seen = {}  # drop-record directory -> names read since the start
         self.served = {}     # repository -> main checkout path served
         self.stopping = False
-        self.ready = False
-        self.thread = None
 
     # ---- the thread
 
@@ -139,7 +133,6 @@ class Farm:
         self.descriptors = []
         try:
             self.startup()
-            self.ready = True
             while not self.stopping:
                 self.schedule()
                 timeout = self.next_timeout()
@@ -188,10 +181,9 @@ class Farm:
     # ---- start
 
     def startup(self):
-        wake = self.directory / registry_store.WAKE
-        if not wake.exists():
-            wake.touch()
-        self.vnode(wake, select.KQ_NOTE_ATTRIB, 'wake')
+        # `main` created registry.wake before this thread started; the watch comes
+        # before the first read of the request rows.
+        self.vnode(self.directory / registry_store.WAKE, select.KQ_NOTE_ATTRIB, 'wake')
         home = _load_home(TOOLS / 'harness/farm/home.py')
         self.home = home
         path = self.checkout / home.REPOSITORIES
@@ -201,10 +193,6 @@ class Farm:
         self.vnode(path, select.KQ_NOTE_WRITE | select.KQ_NOTE_EXTEND, 'repositories')
         self.serve_repository(self.checkout)
         self.read_repositories()
-        # What the controller left in the registry.
-        for key, entry in self.store.all('steps'):
-            if entry.get('name') not in STEP_NAMES:
-                self.store.delete('steps', key)
         self.clean_files()
         # A waiting PR read runs a minute after this Supervisor's start (item 5).
         due = self.clock() + PR_READ_SECONDS
