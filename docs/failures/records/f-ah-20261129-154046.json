@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-154046",
+  "premise": "The entries `codex debug models` prints equal the `models` of the `models_cache.json` it reads, so a list equal to the cache is the service's.",
+  "source": "docs/specs/model-choice.md (investigation draft), Scope item 1, Codex bullet",
+  "broke": "On 2026-11-29 with codex-cli 0.171.0, under the owner's ~/.codex and under a new CODEX_HOME, every printed entry held a `base_instructions` field that no cache entry held; with that field left out, the 12 entries were equal.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=claude-investigate-agent; model=claude-opus-5-5; kind=measurement; observed=2026-11-29; git=ddba21eb0; run=codex debug models vs models_cache.json, 2026-11-29 06:37Z"
+}
