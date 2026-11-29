@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261129-043124",
+  "spec": "docs/specs/prepared-repos.md",
+  "status": "open",
+  "p": 1,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Add to the Spec template's fixed Constraints that every work handles only repositories setup_repo.py has prepared. Owner, 2026-11-29, about a bare check that kept raising repositories not set up: 「setupがされていないrepoに関する言及をbareがしまくっていてくどいです。constraintsに追加するべきか？」, then, told it could go in one Spec's Non-goals: 「どこでも決めないものはconstraintsじゃないのか？」, then 「ideaに入れて今やろう。」 Facts: scripts/investigation-spec.md ends with the fixed '## Constraints' section (three items today: the worker works in the lane's worktree and the owner decides landing and irreversible operations; decision units and relations are append-only; a worker edits only the Spec's Execution notes); scripts/investigate.py render_spec (around line 256) replaces every Spec's Constraints with that section, read from the template at review time, so the bare check of every investigation reads it; the investigate agent leaves that text to the template. A wording discussed: 'A repository the work touches is one setup_repo.py has prepared; a repository it has not prepared is not handled, except by setup_repo.py's own preparation.'",
+  "summary_date": "2026-11-29",
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude"
+}

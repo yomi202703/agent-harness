@@ -114,7 +114,11 @@ A premise of the work that you can confirm during the investigation, by reading
 or running something without changing anything, is confirmed then, before the
 Spec rests on it, and is not left for the lane to find out: among them what an
 outside service allows, what another repository or the main branch holds, and
-whether an input the work reads exists where the lane will run."""
+whether an input the work reads exists where the lane will run.
+What the fixed Constraints take a repository to hold from
+`scripts/setup_repo.py` is not such a premise: they take it as given, and
+a difference from it that an investigation or a bare check sees is not
+raised."""
 ROLE = """You are the investigate agent of investigation {name}. You talk with the
 owner, who talks to you in this tab, and write and keep refining {spec} in
 this conversation. The Spec states the finished behaviour and records in
