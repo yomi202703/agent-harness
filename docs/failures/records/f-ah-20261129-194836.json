@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-194836",
+  "premise": "`todo_v3.py merge`, run in a temporary linked worktree on a branch other than main, writes and commits its row records there and lands nothing, so a simulation can be run on a copy of main without changing main.",
+  "source": "UNKNOWN",
+  "broke": "The investigate agent of red-main added a worktree of main on new branch sim/red-main-check, committed the removal of docs/decisions/relations/r-ah-20261129-143327.json there, and ran `todo_v3.py merge --row t-ah-20261129-173103 --summary ...`. The command printed {\"landed\": true, \"number\": 510}; PR #510 merged both commits into main as 414893562 without the owner's merge, including the relation removal.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=investigate agent red-main; model=claude-opus-5-5; kind=observation; observed=2026-11-29; git=414893562; run=investigation red-main 2026-11-29"
+}

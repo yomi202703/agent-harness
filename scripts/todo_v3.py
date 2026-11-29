@@ -69,11 +69,6 @@ COMMON_CHECK = "python3 scripts/check.py"
 # tree; its first nonblank line is run as a shell command string from that
 # root. Absent, the common check judges it (docs/specs/farm-any-repo.md item 5).
 CHECK_FILE = ".agent-harness-check"
-# The rule an agent writing a Spec or implementing a row is given
-# (d-ah-20261018-042132, carried from docs/specs/todo-v3.md).
-NO_UNASKED_BEHAVIOUR = ("Add no behaviour that the Spec or an existing contract does not lead to: "
-                        "no unrequested exception handling, retries, fallbacks, automatic recovery "
-                        "or input limits. Do not hide a failure.")
 ID_RE = re.compile(r"t-ah-(\d{8}-\d{6})\Z")
 # An idea row's text and its date: `summary` from docs/specs/discard-words.md
 # on, `owner_words` on a row recorded before it.
@@ -910,8 +905,8 @@ def record_filing_rule() -> str:
             "later round reports the worktree not clean; a committed record is never edited or deleted. "
             "Write a record only with the command, never by hand: it validates the body before it "
             "claims an id or writes, with the form checks and the rules for a record not yet on main, so a "
-            "record it wrote passes the record checks the lane's common check runs, except that "
-            "it does not check a relation's endpoints, so file a relation only between units your tree holds.")
+            "record it wrote passes the record checks the lane's common check runs, and it refuses a relation "
+            "whose subject or object names no unit your tree holds.")
 
 
 def worker_brief(root: Path, identity: str) -> str:
@@ -920,7 +915,7 @@ def worker_brief(root: Path, identity: str) -> str:
     brief = (f"Implement row {identity}. Its implementation instruction is {spec.path}, reproduced below.\n"
             "Read relevant code, decide unspecified technical details, implement, and report "
             "results with concise Execution notes. Do not create Design, Phase, review-plan or questionnaire "
-            "deliverables. " + NO_UNASKED_BEHAVIOUR + " " + FOLLOW_UPS_NOT_LANE_WORK
+            "deliverables. " + FOLLOW_UPS_NOT_LANE_WORK
             + " Only the owner decides landing. "
             + record_filing_rule() + " "
             "The controller writes TODO and every other decision; acceptance success does not authorize landing.\n\n"

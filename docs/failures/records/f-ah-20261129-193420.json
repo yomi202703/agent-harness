@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-193420",
+  "premise": "A Claude worker's foreground command, allowed to run up to 24 hours, ends on its own, so a lane whose worker sits in a long command is working, not stuck.",
+  "source": "harness/workers/scripts/flags.py CLAUDE_WORKER_ENV (BASH_DEFAULT_TIMEOUT_MS and BASH_MAX_TIMEOUT_MS 86400000) and its comment citing docs/specs/escalation.md item 7; commit 72082b7f4 (2026-11-17)",
+  "broke": "On 2026-11-29 the reviewer of lane 171211-1 (farm-rebuild, round 1) ran `python3 -m pytest -q -p no:cacheprovider _dev/explore/test_turn_order.py` in ~/harness/investigate-farm-rebuild. The pytest process (PID 6264) ran 1 h 24 min at 98.5% CPU without ending, looping in the lane's `while self.schedule_pass(): pass` because the test's stub launch left the entry `waiting`. Nothing in the farm noticed; the reviewer would have waited up to 24 hours. The process was killed on the owner's word.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-11-29; git=db4c38528"
+}

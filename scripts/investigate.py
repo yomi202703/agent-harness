@@ -70,10 +70,6 @@ ROOT = Path(__file__).resolve().parents[1]
 HERDR_OPS = ROOT / "harness/workers/scripts"
 SPEC_TEMPLATE = Path(__file__).with_name("investigation-spec.md")
 PROHIBITIONS = """Write and refine the Spec only by editing the prepared file {spec}.
-Put in the Spec only what the owner's words, a source you read or existing behaviour leads to.
-Write into it no behaviour that these do not lead to: no unrequested exception
-handling, retries, fallbacks, automatic recovery or input limits, and no
-failure hidden (d-ah-20261018-042132).
 Write no test case for the work in the Spec: no Acceptance section, and no test
 runner, test file or test name the work adds or is judged by. A test the work
 removes is named as a removal. A lane is judged by the repository's common check."""
