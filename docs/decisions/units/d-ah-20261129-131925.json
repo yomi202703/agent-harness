@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261129-131925",
+  "question": "Once the investigate agent's brief no longer says a review starts only on the owner's /barecheck NAME, is the agent stopped from starting a review on its own?",
+  "choice": "No. skills/barecheck/SKILL.md is left as it is, with no disable-model-invocation, so the agent can load the skill and start a review itself.",
+  "rejected": [
+    "set disable-model-invocation: true on the barecheck skill, so only the owner's /barecheck NAME runs it - the owner chose to leave it"
+  ],
+  "unknown-then": "How often an investigate agent starts a review on its own once nothing in its brief forbids it.",
+  "retrigger": "Reviews start without the owner often enough that the owner wants them stopped, or the escalation and checking states of the Follow-up are designed.",
+  "confirmation": "`grep -c 'disable-model-invocation' skills/barecheck/SKILL.md` prints 0",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-29 in /investigate bare-redundancy, asked whether to set disable-model-invocation on the barecheck skill after the brief loses OWNER_CHECKS, answered a (leave it); kind=policy"
+}
