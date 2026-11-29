@@ -2274,3 +2274,12 @@ Spec leaves open, and what was not exercised.
   this lane's change (f-ah-20261129-195442).
 - A fixture made with `scripts/setup_repo.py --hosting local` writes its line in the home
   checkout's `_dev/farm/repositories`, outside this worktree; the line was removed again.
+- Round 3 (fixing review): `serve` sends its lock watch SIGTERM only when it ends on SIGTERM or
+  SIGINT, so an exception leaves the watch to tell the end; an entry reaped or taken over
+  without an exit status is the ESCALATION at once, only its answer reading `step-launch: exit
+  N`; a later Supervisor runs a waiting PR read a minute after its own start; a request row
+  whose write fails is reported as not handed over (`store.NotHandedOver`), `answer` and
+  `investigate.py adopt` exiting 1. The acceptance run's two failing checks still fail outside
+  this lane's change (f-ah-20261129-195442): main removed the base's dangling relation
+  r-ah-20261129-143327 after the lane's base, and main itself fails
+  `check_superseded_citations.py`.
