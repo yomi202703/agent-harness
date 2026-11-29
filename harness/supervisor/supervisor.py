@@ -1819,13 +1819,20 @@ class Resident:
 
         def submit_message(message, key):
             # A row whose serving raises is a fault naming that request, as an inbox file's is (item 6).
+            # The row is removed in the write that records the message handled.
+            registry = self.engine.registry
             try:
                 self.engine.handle(message)
             except Exception as exc:
                 error(f'farm: submit request {key}: {type(exc).__name__}: {exc}')
                 self.engine.fault(f'request {key}', 'request', f'{type(exc).__name__}: {exc}')
-                self.engine.registry.save()
+                with registry.store.transaction():
+                    registry.save()
+                    registry.store.delete('requests', key)
                 return
+            with registry.store.transaction():
+                registry.save()
+                registry.store.delete('requests', key)
             self.mark('request', message.get('op'))
 
         def fault(target, kind, reason):

@@ -208,6 +208,10 @@ class Farm:
             if request.get('taken') and request.get('kind') == 'answer':
                 self.piece(f'answer request {key}', self.serve_answer, key, request,
                            on_error=lambda text, k=key, r=request: self.answer_raised(k, r, text))
+            elif request.get('taken') and request.get('kind') == 'submit':
+                # Taken by an earlier Supervisor and not finished: handled again,
+                # its event id keeping a message handled once (item 2).
+                self.submit_message(request['message'], key)
         self.read_requests()
         for key, entry in self.store.all('steps'):
             if entry['status'] == 'started':
@@ -292,7 +296,9 @@ class Farm:
     def serve_request(self, key, request):
         kind = request.get('kind')
         if kind == 'submit':
-            self.store.delete('requests', key)
+            # Marked taken here; the loop removes the row in the write that records
+            # the message handled (item 6).
+            self.store.update('requests', key, lambda r: r.update(taken=True))
             self.submit_message(request['message'], key)
         elif kind == 'adopt':
             self.serve_adopt(key, request)
@@ -993,11 +999,15 @@ class Farm:
         record = next((r for r in records.current_rows(Path(root)) if r['id'] == row), None)
         if record is None or record.get('status') != 'dropped':
             return False
-        if not any(e['repository'] == root and e.get('row') == row and e['name'] == 'row-material'
-                   for _, e in self.store.all('steps')):
+        if not self.drop_held(root, row):
             self.piece(f'drop of {row}', self.serve_drop, root, record,
                        on_error=lambda text: self.drop_raised(root, record, text))
         return True
+
+    def drop_held(self, root, row) -> bool:
+        """Whether the row's `row_material.py` step, or its rerun, is held (item 5)."""
+        return any(e['repository'] == str(root) and e.get('row') == row and e['name'] == 'row-material'
+                   for _, e in self.store.all('steps'))
 
     def check_held(self):
         """At start, for every lane and request taken over."""
@@ -1030,7 +1040,8 @@ class Farm:
             except (OSError, ValueError) as error:
                 self.fault_file(path, error)
                 continue
-            if isinstance(record, dict) and record.get('status') == 'dropped':
+            if (isinstance(record, dict) and record.get('status') == 'dropped'
+                    and not self.drop_held(root, record.get('id'))):
                 self.piece(f'drop of {record.get("id")}', self.serve_drop, root, record,
                            on_error=lambda text, r=record, rt=root: self.drop_raised(rt, r, text))
 
