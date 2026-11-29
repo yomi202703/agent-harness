@@ -220,9 +220,9 @@ def compose(record_id: str, body: str) -> str:
 def validate(kind: str, record_id: str, text: str) -> list[str]:
     """Run the real validator over a throwaway tree holding only this record.
 
-    A relation names unit ids that exist in the live tree and not in the
-    throwaway one, so endpoint resolution is not checked here; the live
-    validator run after the write is what settles that.
+    A relation names unit ids that exist in the tree and not in the throwaway
+    one, so endpoint resolution is not checked here; `refuse_unresolved_ends`
+    checks it against the tree's units before an id is taken.
     """
     if kind == "failure":
         with tempfile.TemporaryDirectory() as tmp:
@@ -299,8 +299,32 @@ def markdown_to_json_text(text: str, record_id: str) -> str:
     return checker.dump_json(to_json(record_id, text))
 
 
+def refuse_unresolved_ends(directory: Path, body: str) -> None:
+    """Refuse a relation whose subject or object names no unit in the tree.
+
+    `directory` is the `relations/` directory the relation is written into; the
+    units are the unit files under its sibling `units/`, whether or not they
+    are staged or committed. The ids that resolve are the set `validate_tree`
+    resolves endpoints against. Nothing is fetched, so a unit that is not in
+    this tree is refused, however it was landed elsewhere.
+    """
+    record, _ = checker.parse_text(compose("r-x-00000000-000000", body), Path("relation.md"))
+    units_dir = directory.parent / KINDS["unit"][0]
+    known = checker.resolvable_unit_ids(checker.load_unit_records(units_dir))
+    for end in ("subject", "object"):
+        value = record.fields.get(end)
+        if value in (None, "", checker.UNKNOWN) or value in known:
+            continue
+        raise SystemExit(
+            f"relation {end} '{value}' names no unit under {units_dir}; no id was taken and "
+            "nothing was written. File the relation again once the unit is in this tree "
+            "(from the main checkout, once it has followed the landing of the unit).")
+
+
 def allocate(directory: Path, prefix: str, body: str, kind: str, now: datetime) -> Path:
     """Write the record under the first free second-stamped id from `now`."""
+    if kind == "relation":
+        refuse_unresolved_ends(directory, body)
     last_error: list[str] = []
     claims = claim_dir(directory)
     for step in range(MAX_STEPS):

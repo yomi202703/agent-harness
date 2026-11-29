@@ -48,7 +48,7 @@ import uuid
 CHECK = Path(__file__).resolve().parents[1] / "reference/check.md"
 WEB_TOOLS = ["WebSearch", "WebFetch"]
 TOOLS = ["Read", "Glob", *WEB_TOOLS]
-KINDS = ["contradiction", "unworkable", "design-gap", "over-built"]
+KINDS = ["contradiction", "unworkable", "design-gap"]
 WEB_URL = r"^https?://[^/\s]+"
 
 

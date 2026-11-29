@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261129-201841",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261129-174152"
+  ],
+  "reason": "",
+  "summary": "Keep a row record that `todo_v3.py idea` or `merge` lands on main from turning `check_superseded_citations.py` red by citing a superseded unit, as row t-ah-20261129-173103 did (f-ah-20261129-174645).",
+  "summary_date": "2026-11-29"
+}
