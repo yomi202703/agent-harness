@@ -646,7 +646,7 @@ def bare(args, root):
 
 def tell(args, root):
     """Deliver the main session's TEXT to the investigation's agent, prefixed
-    `[main session] ` as the agent's role names it."""
+    `[main session] `."""
     status = read_json(run_path(root, args.name) / "status.json")
     herdr = status.get("herdr") or {}
     if not herdr.get("ledger"):
