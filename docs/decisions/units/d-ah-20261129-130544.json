@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261129-130544",
+  "question": "Do the Spec writing rules keep the sentences on how the template, admission and the lane run, which the investigation review cannot verify from the Spec alone?",
+  "choice": "No. SPEC_RULES drops \"The template supplies ## Constraints. Edit the sections for this work and leave the fixed Constraints text to the template.\" (render_spec already overwrites Constraints), the Follow-ups explanation \"The lane's worker and checks treat these items as later work. Adoption makes each item an after row. It becomes an idea row once this Spec's row is done and reaches a lane through its own investigation.\", \"Each ## Scope item is deliverable by the worker in the lane's worktree without anyone acting while the lane runs, under the lane contract and the worker instructions in scripts/todo_v3.py and harness/workers/scripts/_common.py.\", \"Other work outside the worker's reach that the Spec mentions belongs in ## Non-goals.\" and the paragraph that a premise confirmable during the investigation is confirmed then, including whether an input exists where the lane will run. \"Scope respects Constraints and excludes outcomes assigned to Non-goals or Follow-ups.\" stays.",
+  "rejected": [
+    "keep the lane deliverability and premise-confirmation rules - the review receives neither the lane contract nor the worker instructions, and in bandread-land these rules drew findings on how the lane would run that widened the work into agent-harness"
+  ],
+  "unknown-then": "Whether Specs written without these rules more often rest on premises that fail only in the lane.",
+  "retrigger": "A lane stops on a premise the investigation could have confirmed by reading or running something.",
+  "confirmation": "`grep -c 'is confirmed then, before the' scripts/investigate.py` prints 0",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-29 in /investigate bare-redundancy: 「4も削ろう。他には?」, then 削る to the listed candidates; bandread-land review findings from 2026-11-29 on the lane's worktree lacking data/ and on reading uncommitted files of another worktree; kind=policy"
+}
