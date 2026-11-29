@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261129-145550",
+  "question": "Does the barecheck skill's description, which an investigate agent may see, follow the rename of the agent's message to review?",
+  "choice": "No. skills/barecheck/SKILL.md keeps its description and text, \"bare check\" included; only the message the agent receives says review.",
+  "rejected": [
+    "say review in place of bare check in the skill's description and text, keeping the command and skill names - the owner chose to leave SKILL.md as it is"
+  ],
+  "unknown-then": "Whether an agent that sees the skill's description links it to the review messages it receives.",
+  "retrigger": "An investigate agent is confused by the two names, or the owner renames the command or skill.",
+  "confirmation": "`grep -c 'Run the bare check' skills/barecheck/SKILL.md` prints 1",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-29 in /investigate bare-redundancy, asked whether the skill description's bare check becomes review under the rename scope of what the agent sees, answered そのまま; kind=policy"
+}
