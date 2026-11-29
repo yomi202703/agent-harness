@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261129-151622",
+  "question": "Is it stated anywhere that what can be measured is measured at once, including what becomes measurable after the owner's action?",
+  "choice": "Yes, in the fixed Constraints of the Spec template scripts/investigation-spec.md: \"What can be measured now is measured now, not left for later. When a measurement needs the owner's action, everything that action makes measurable is measured once the owner has taken it.\" It reaches the investigate agent through the prepared Spec and the review, lane worker and implementation verification through render_spec, and it takes the place of the SPEC_RULES paragraph on confirming premises during the investigation, which is removed.",
+  "rejected": [
+    "keep the SPEC_RULES paragraph on confirming premises during the investigation - it covered only the investigation and nothing after the owner acts"
+  ],
+  "unknown-then": "Whether workers and investigate agents measure after the owner's action without being asked again.",
+  "retrigger": "A measurement that became possible after the owner acted is left for later.",
+  "confirmation": "`grep -c 'What can be measured now is measured now' scripts/investigation-spec.md` prints 1",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; basis=owner 2026-11-29 in /investigate bare-redundancy: 「今実測できることは今測る、を明記しておきたい。というかあれか仮にownerが必要であってもownerが着手したら測れることは全部やる、が必要だ」, then OK to the proposed wording; kind=policy"
+}
