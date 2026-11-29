@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261129-143624",
+  "subject": "d-ah-20261129-143551",
+  "type": "supersedes",
+  "object": "d-ah-20261129-130438",
+  "description": "The title line is supplied by the template in place of being detected in the review message and refused at admission; the heading and Follow-ups checks stand. Relation r-ah-20261129-143327 records the same edge under subject d-ah-20261129-143325, an id whose unit was refused and never written.",
+  "extent": "partial",
+  "provenance": "date=2026-11-29; actor=owner; model=claude-opus-5-5; kind=supersedes"
+}
