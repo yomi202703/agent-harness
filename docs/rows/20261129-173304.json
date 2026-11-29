@@ -1,0 +1,22 @@
+{
+  "id": "t-ah-20261129-173258",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261127-014123"
+  ],
+  "reason": "",
+  "summary": "2026-11-29: After this work and the farm-rebuild work (row t-ah-20261124-171211, `docs/specs/farm-rebuild.md` on branch `investigate/farm-rebuild`, whose item 2 removes `controller.py` and its pass, and whose item 9 removes that pass's retry of every listed leftover) have both landed, the main session deletes by hand the six hand-run round directories Non-goals names (owner, 2026-11-27: delete them first, so that the 68 run directories inside them no longer keep four lanes' indexes).\n\n2026-11-29: After both works have landed, the main session reads what the landed farm-rebuild work changed in the functions Scope item 2 names and tells the owner of any change, since item 2 read them in farm-rebuild's unadopted draft.\n\n2026-11-29: After both works have landed, the main session moves the 30 PR journals it moved out of `.git/agent-harness-pr/` on 2026-11-27 back there from `~/harness/agent-harness/.git/agent-harness-pr-parked/`, each under its own name, so that the listing names each with its lane's other paths and the real run removes it after them (owner, 2026-11-28: put them back before the listing; farm-rebuild's item 9 has by then removed the `pending_landed_lanes` sweep that would re-close them on every landing).\n\n2026-11-29: Once the six round directories are gone, the 30 journals are back and the owner has heard what farm-rebuild changed, the main session runs `harness/farm/row_material.py closed-lanes --repo ~/harness/agent-harness --dry-run --plan FILE` in the main checkout, FILE being `closed-lanes-plan.json` in the repository's Git common directory (`~/harness/agent-harness/.git/closed-lanes-plan.json`), a path that lasts across restarts and sessions, so that the `command` `.closed-lanes.json` records can be run again, and that lies outside the main checkout's tree and every path the listing reads or removes, shows the owner its listing, and on the owner's word runs it once with the same `--plan FILE` and without `--dry-run`, then reports to the owner what it kept, removing nothing by hand.\n\n2026-11-29: Once a real `closed-lanes` run has kept nothing, or the owner has decided, for each thing its last real run kept, whether it is removed by hand or stays, remove the `closed-lanes` subcommand from `harness/farm/row_material.py`, with its docstring lines, and `_dev/farm/controller/leftover/.closed-lanes.json` and the plan FILE `~/harness/agent-harness/.git/closed-lanes-plan.json` if they remain (owner, 2026-11-27: remove it once the cleanup is done, since its fixed list of paths would drift from `lane_runtime`; done when the owner has decided what remains).",
+  "summary_date": "2026-11-29",
+  "merged_from": [
+    "t-ah-20261129-004330",
+    "t-ah-20261129-004331",
+    "t-ah-20261129-004332",
+    "t-ah-20261129-004333",
+    "t-ah-20261129-004334"
+  ],
+  "failures": [
+    "f-ah-20261129-011131"
+  ]
+}
