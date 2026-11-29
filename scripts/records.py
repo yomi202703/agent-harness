@@ -202,8 +202,15 @@ def claim_dir(root: Path, directory: str) -> Path | None:
 
 
 def _create(path: Path, text: str) -> bool:
+    """Create `path` with its whole text: the text is written and synced in
+    `<name>.tmp` beside it, which `os.link` then links to `path` (it fails on an
+    existing name as an exclusive create does), and the temporary name is
+    removed, so a reader never reads a record file before its text is written.
+    An existing name of either kind returns False. A temporary name left by a
+    writer killed in between stays; no reader takes it (`files` takes `*.json`)."""
+    temporary = path.with_name(path.name + ".tmp")
     try:
-        handle = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
+        handle = os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o644)
     except OSError as error:
         if error.errno != errno.EEXIST:
             raise
@@ -212,6 +219,14 @@ def _create(path: Path, text: str) -> bool:
         stream.write(text)
         stream.flush()
         os.fsync(stream.fileno())
+    try:
+        os.link(temporary, path)
+    except OSError as error:
+        os.unlink(temporary)
+        if error.errno != errno.EEXIST:
+            raise
+        return False
+    os.unlink(temporary)
     return True
 
 

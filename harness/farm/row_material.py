@@ -4,7 +4,7 @@
 A piece of work is one TODO row. Its material is everything a record ties to
 it: each lane whose open record names the row (`row_id`) with that lane's
 worktree, branch, Claude Code project directory and temporary tree, round
-directories, controller state, lock, review record and answer files,
+directories, the farm's per-lane state, review record and answer files,
 PR journal, lane-run index and the herdr-ops runs it lists,
 remote branch and open PR, and the Supervisor's work records for them; and the
 investigation whose `status.json` names the row as `idea_row`, with its
@@ -14,23 +14,22 @@ project directory when it was never adopted (docs/specs/branch-lanes.md item
 temporary trees (listed in its `bare-clones.txt`), their Codex scratch
 directories (listed in `bare-codex-scratch.txt`), and its herdr-ops run.
 
-When a row's status becomes `done` or `dropped` and the main checkout holds
-that ending state record, the process that put it there removes all of it:
-`scripts/todo_v3.py` when it writes the record in the main checkout, and
-`harness/farm/integrate.py` `follow_remote` for every ending record that
-reached local main since the commit it last brought local main to, by its own
-fast-forward or by any other (docs/specs/row-end.md item 3). Before anything is removed, every
-process still working for the row is stopped: the herdr workers of the
-lanes' runs and of the investigation (`cleanup.py --discard-unfinished`), the
-controller's driver of each lane (the holder of `<lane>.lock` other than this
-process and its ancestors) with its `round.py`, and a bare check still
-running. A lane of the row still open is then closed with
+When a row's status becomes `done` or `dropped` the Supervisor's step runs
+`row_material.py remove --row ROW` for a drop, and `harness/farm/integrate.py`
+`follow_remote` removes the material of every ending record that reached local
+main since the commit it last brought local main to, by its own fast-forward or
+by any other (docs/specs/farm-rebuild.md item 8). Before anything is removed,
+every process still working for the row is stopped: the herdr workers of the
+lanes' runs and of the investigation (`cleanup.py --discard-unfinished`), each
+step of the row the Supervisor held (`--stop PID:START`, its process group, with
+SIGTERM and then SIGKILL after a grace), a `round.py` of each lane, and a bare
+check still running. A lane of the row still open is then closed with
 `close_lane.py --row-ended`.
 
 Nothing is removed while a process still uses it (one `lsof` listing taken
 after the stops): what is kept is reported with its reason and the command
-that removes it, and written to `_dev/farm/controller/leftover/<row>.json`,
-which each controller pass retries until nothing is left. What is already
+that removes it, and written to `_dev/farm/controller/leftover/<row>.json`;
+the exit is 1 and the Supervisor reports it. What is already
 gone is skipped silently, so a second run over the same row reports nothing.
 Material no record ties to a row is never touched, and rows that ended before
 this existed are never traced back: only an ending this process sees is
@@ -48,7 +47,7 @@ it removes only the paths FILE names and writes what it kept to
 `_dev/farm/controller/leftover/.closed-lanes.json`. It asks herdr nothing and
 runs for the `github` and `local` services only.
 
-Usage: row_material.py remove --repo REPO --row ROW [--row ROW ...]
+Usage: row_material.py remove --repo REPO --row ROW [--row ROW ...] [--stop PID:START ...]
        row_material.py retry --repo REPO
        row_material.py closed-lanes --repo REPO --dry-run --plan FILE
        row_material.py closed-lanes --repo REPO --plan FILE
@@ -143,8 +142,14 @@ def ended_between(repo: Path, old: str, new: str) -> list[str]:
 # --------------------------------------------------------------- processes
 
 
+class LookupFailed(RuntimeError):
+    """A `ps` or `lsof` lookup failed; it is not read as an empty answer."""
+
+
 def process_table() -> dict[int, tuple[int, str]]:
     done = subprocess.run(["ps", "-axo", "pid=,ppid=,args="], capture_output=True, text=True)
+    if done.returncode:
+        raise LookupFailed(f"ps -axo listing failed: exit {done.returncode}: {(done.stderr or done.stdout).strip()}")
     table = {}
     for line in done.stdout.splitlines():
         parts = line.split(None, 2)
@@ -181,9 +186,64 @@ def alive(pid: int) -> bool:
 
 
 def exited(pid: int) -> bool:
-    # A zombie still answers kill(pid, 0) until its parent reaps it.
+    # A zombie still answers kill(pid, 0) until its parent reaps it. A process
+    # that no longer exists gives exit 1 with nothing on standard error.
     state = subprocess.run(["ps", "-p", str(pid), "-o", "stat="], capture_output=True, text=True)
+    if state.returncode and state.stderr.strip():
+        raise LookupFailed(f"ps -p {pid} failed: exit {state.returncode}: {state.stderr.strip()}")
     return state.stdout.lstrip().startswith("Z") or not alive(pid)
+
+
+def _precise_start(pid: int) -> str | None:
+    sys.path.insert(0, str(ROOT))
+    from harness.supervisor.supervisor import precise_start
+    return precise_start(pid)
+
+
+def group_members(group: int) -> list[int]:
+    """The processes of a process group that are not zombies."""
+    done = subprocess.run(["ps", "-axo", "pid=,pgid=,stat="], capture_output=True, text=True)
+    if done.returncode:
+        raise LookupFailed(f"ps -axo listing failed: exit {done.returncode}: {(done.stderr or done.stdout).strip()}")
+    members = []
+    for line in done.stdout.splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[0].isdigit() and parts[1].isdigit() and int(parts[1]) == group \
+                and not parts[2].startswith("Z"):
+            members.append(int(parts[0]))
+    return members
+
+
+def step_group(pid: int, start: str) -> int | None:
+    """The process group of a step's launch to stop, or None when it is ended.
+
+    The launch leads its own group. The group is signalled also when the launch
+    ended while processes of its group remain, and only while no other process
+    holds that id, so the group is not one a newer process given the same id leads."""
+    holder = _precise_start(pid)
+    if holder is not None and holder != start:
+        return None
+    return pid if group_members(pid) else None
+
+
+def stop_groups(groups: set[int]) -> list[int]:
+    """SIGTERM, then SIGKILL after a grace, to each group; the groups still holding a process."""
+    for group in groups:
+        try:
+            os.killpg(group, signal.SIGTERM)
+        except (ProcessLookupError, PermissionError):
+            pass
+    deadline = time.monotonic() + STOP_GRACE_S
+    while time.monotonic() < deadline and any(group_members(g) for g in groups):
+        time.sleep(0.2)
+    for group in groups:
+        if group_members(group):
+            try:
+                os.killpg(group, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+    time.sleep(0.2)
+    return [g for g in groups if group_members(g)]
 
 
 def stop(pids: set[int]) -> list[int]:
@@ -206,12 +266,22 @@ def stop(pids: set[int]) -> list[int]:
     return [p for p in pids if alive(p)]
 
 
+def _lsof(argv: list[str]) -> subprocess.CompletedProcess:
+    """One `lsof -w` run (its warnings are not written); exit other than 0 or 1,
+    or exit 1 with anything on standard error, is a failed lookup. A file no
+    process holds and a process that no longer exists give exit 1 and nothing on
+    standard error."""
+    done = subprocess.run(["lsof", "-w", *argv], capture_output=True, text=True, errors="replace")
+    if done.returncode not in (0, 1) or (done.returncode == 1 and done.stderr.strip()):
+        raise LookupFailed(f"lsof {' '.join(argv)} failed: exit {done.returncode}: {done.stderr.strip()}")
+    return done
+
+
 def working_directories(pids) -> dict[int, str]:
     """The working directory of each listed process lsof can see."""
     if not pids:
         return {}
-    done = subprocess.run(["lsof", "-a", "-d", "cwd", "-p", ",".join(map(str, sorted(pids))), "-Fpn"],
-                          capture_output=True, text=True, errors="replace")
+    done = _lsof(["-a", "-d", "cwd", "-p", ",".join(map(str, sorted(pids))), "-Fpn"])
     found, pid = {}, 0
     for line in done.stdout.splitlines():
         if line.startswith("p") and line[1:].isdigit():
@@ -224,14 +294,14 @@ def working_directories(pids) -> dict[int, str]:
 def file_holders(path: Path) -> set[int]:
     if not path.exists():
         return set()
-    done = subprocess.run(["lsof", "-t", "--", str(path)], capture_output=True, text=True)
+    done = _lsof(["-t", "--", str(path)])
     return {int(p) for p in done.stdout.split() if p.isdigit()}
 
 
 def open_files() -> list[tuple[int, str]] | None:
     """(pid, path) of every file and cwd a process holds, or None when lsof cannot say."""
     try:
-        done = subprocess.run(["lsof", "-n", "-Fpn"], capture_output=True, text=True,
+        done = subprocess.run(["lsof", "-w", "-n", "-Fpn"], capture_output=True, text=True,
                               errors="replace", timeout=120)
     except (OSError, subprocess.TimeoutExpired):
         return None
@@ -250,9 +320,10 @@ def open_files() -> list[tuple[int, str]] | None:
 
 
 class Removal:
-    def __init__(self, repo: Path, row: str):
+    def __init__(self, repo: Path, row: str, steps=()):
         self.main = records.main_checkout(Path(repo)).resolve()
         self.row = row
+        self.steps = list(steps)  # (pid, start) of each Supervisor step to stop first
         self.removed: list[str] = []
         self.kept: list[dict] = []
         self.common = records.common_dir(self.main)
@@ -373,16 +444,20 @@ class Removal:
             if identity:
                 self.supervisor_ids.append(identity)
 
+    def stop_steps(self):
+        """Stop each step of the row the Supervisor held, by its launch's id and start time."""
+        groups = {g for pid, start in self.steps if (g := step_group(pid, start)) is not None} - {os.getpgrp()}
+        if groups:
+            for group in stop_groups(groups):
+                self.keep(f"process group {group}", f"working for row {self.row} and did not stop")
+
     def stop_lane(self, lane: str):
         for ledger in self.lane_ledgers(lane):
             self.read_worker_ids(ledger)
             self.discard_tabs(ledger)
-        holders = file_holders(self.main / RUNTIME / f"{lane}.lock") - self.own
-        targets = set()
-        for pid in holders:
-            targets |= {pid} | descendants(pid, self.table)
-        # A round.py the driver started in its own session is still its work.
+        # A round.py of the lane, wherever it was started.
         # A whole path component: lane 200400-1 is no prefix of 200400-10.
+        targets = set()
         named = [re.compile(re.escape(str(d)) + r"(?![^/\s])") for d in self.round_dirs(lane)]
         for pid, (_, args) in self.table.items():
             if "round.py" in args and any(pattern.search(args) for pattern in named):
@@ -723,6 +798,7 @@ class Removal:
     # the whole row
 
     def run(self, shared_lanes=()):
+        self.stop_steps()
         with ExitStack() as pins:
             self.remove_material(pins, shared_lanes)
         if self.removed and self.supervisor_ids:
@@ -832,14 +908,18 @@ class Removal:
                   f"remove it with: {self.command}", file=stream)
 
 
-def remove_rows(repo: Path, rows, *, shared_lanes=()) -> list[Removal]:
-    """Remove the material of each ended row and report it; never raises."""
+def remove_rows(repo: Path, rows, *, shared_lanes=(), steps=()) -> list:
+    """Remove the material of each ended row and report it. A row whose removal
+    raises is reported and returned with its reason kept, so it counts among the
+    rows not removed."""
+    from types import SimpleNamespace
     done = []
     for row in dict.fromkeys(rows):
         try:
-            removal = Removal(repo, row).run(shared_lanes)
+            removal = Removal(repo, row, steps).run(shared_lanes)
         except Exception as exc:
             print(f"row-material: {row}: removal stopped: {exc}", file=sys.stderr)
+            done.append(SimpleNamespace(row=row, kept=[dict(path=row, reason=f"removal stopped: {exc}")], removed=[]))
             continue
         removal.report()
         done.append(removal)
@@ -1543,6 +1623,8 @@ def main(argv=None) -> int:
     remove = sub.add_parser("remove", help="remove the material of ended rows")
     remove.add_argument("--repo", default=".")
     remove.add_argument("--row", action="append", required=True)
+    remove.add_argument("--stop", action="append", default=[], metavar="PID:START",
+                        help="a Supervisor step's launch to stop first: its process id and start time")
     again = sub.add_parser("retry", help="retry the material kept by earlier removals")
     again.add_argument("--repo", default=".")
     closed = sub.add_parser("closed-lanes", help="remove what lanes closed earlier left")
@@ -1560,7 +1642,11 @@ def main(argv=None) -> int:
         if live:
             print("row-material: not ended, nothing removed: " + ", ".join(live), file=sys.stderr)
             return 2
-        done = remove_rows(repo, args.row)
+        steps = []
+        for text in args.stop:
+            pid, _, start = text.partition(":")
+            steps.append((int(pid), start))
+        done = remove_rows(repo, args.row, steps=steps)
     else:
         done = retry(repo)
     return 1 if any(r.kept for r in done) else 0

@@ -328,7 +328,7 @@ def _main(argv: list[str] | None = None, resources: dict | None = None, lifecycl
                          extra=F.fields(F.TRANSIENT_FAILURE))
 
         try:
-            started_by = rpc(dict(op='controller_identity', ticket=os.environ.get('FARM_CONTROLLER_REQUEST')))['key']
+            started_by = rpc(dict(op='identity'))['identity']['key']
         except (OSError, ValueError):
             started_by = None
         row = None
