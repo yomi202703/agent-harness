@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-174619",
+  "premise": "A change that deletes a decision relation already on main fails the common check, because scripts/check_records.py refuses a deleted record on main.",
+  "source": "start brief of investigation red-main, \"Facts these words lean on\" (\"Records are append-only: scripts/check_records.py fails a change that deletes a record on main\")",
+  "broke": "In worktree investigate-red-main at 23f1f0401, a commit removing docs/decisions/relations/r-ah-20261129-143327.json then `python3 scripts/check_decision_records.py` exited 0 and `python3 scripts/check_records.py` printed RECORDS-OK 3604 and exited 0. records.ALL_DIRS holds no directory under docs/decisions/, and check_decision_records.py's rewrite check reads only `git diff --cached`.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=investigate agent red-main; model=claude-opus-5-5; kind=observation; observed=2026-11-29; git=d004d83f2; run=investigation red-main 2026-11-29"
+}
