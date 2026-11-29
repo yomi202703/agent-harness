@@ -1035,14 +1035,15 @@ class Farm:
         stops, turns, unknown = [], [], []
         for key, entry in entries:
             held = self.procs.get(key)
-            if entry.get('pid') and entry.get('start'):
-                stops.append(f"{entry['pid']}:{entry['start']}")
-            elif held and held[1]:
-                stops.append(f'{held[0].pid}:{held[1]}')
+            stop = (f"{entry['pid']}:{entry['start']}" if entry.get('pid') and entry.get('start')
+                    else f'{held[0].pid}:{held[1]}' if held and held[1] else None)
+            if stop:
+                # The drop's step names the turn of each step it stops (item 2).
+                stops.append(stop)
+                turns.extend(entry['turns'])
             if entry['status'] == 'started' and entry.get('exit') is None and (
                     entry.get('pid') is None or entry.get('escalation')):
                 unknown.append(f"{entry['name']}: {command_line(entry['argv'])}")
-            turns.extend(entry['turns'])
         argv = [self.python, TOOLS / 'harness/farm/row_material.py', 'remove', '--repo', root, '--row', row]
         for stop in stops:
             argv += ['--stop', stop]
