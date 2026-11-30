@@ -2294,3 +2294,7 @@ Spec leaves open, and what was not exercised.
   its resolved command line in its entry (the `open-lane` step's included); the next step of an
   exit acted on again after its ESCALATION takes a turn of its own; `wait` tells
   `backup_unavailable` over `control.sock` only, handing over no request.
+- Round 17 (fixing review): a round's PR publish (`_spec.py` `publish_ready` -> `integrate.py`
+  `_publish_ready` -> `fetch_main`) fetches the selected main while the round runs outside every
+  turn, which item 2 both forbids for steps that fetch it and allows for a round's commits; left
+  for the owner (f-ah-20261130-131739).
