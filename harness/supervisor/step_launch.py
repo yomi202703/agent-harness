@@ -7,7 +7,7 @@ standard error. It starts the step's command as its child, waits for it, writes
 the command's exit status into the step's entry of the registry as one
 transaction, and exits. It writes no file of its own. A launch that finds its
 entry gone, which a drop removed, writes nothing. A write that fails is not tried
-again: SQLite's error and then `step-launch: exit N` go to the error file and the
+again: SQLite's error (or the error of opening the registry) and then `step-launch: exit N` go to the error file and the
 launch exits 1, so the entry is left without an exit status.
 
 Usage: step_launch.py --state-dir DIR --key KEY -- COMMAND [ARG ...]
@@ -37,7 +37,7 @@ def main(argv=None):
             connection.update('steps', args.key, lambda entry: entry.__setitem__('exit', code))
         finally:
             connection.close()
-    except sqlite3.Error as error:
+    except (OSError, sqlite3.Error) as error:
         print(f'step-launch: could not write the exit status: {error}', file=sys.stderr, flush=True)
         print(f'step-launch: exit {code}', file=sys.stderr, flush=True)
         return 1

@@ -14,8 +14,10 @@
       ended. A row whose material was not removed is a line
       `row-material: ROW: not removed` on standard output and exit 6.
 
-Each call to the hosting service is made once, with the 60-second limit
-`integrate.py` gives it; a failed call is a failed step.
+Each call to the hosting service's API is made once, with the 60-second limit
+`integrate.py` gives it; the `git ls-remote` of the selected main runs with no
+time limit, as `integrate.py` runs its `ls-remote` of a lane branch. A failed
+call is a failed step.
 """
 from __future__ import annotations
 
