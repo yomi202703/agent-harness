@@ -1280,6 +1280,10 @@ class Farm:
             return self.piece(f'exit of entry {key}', self.act, key, entry, code,
                               on_error=lambda text: self.entry_raised(key, text))
         if entry['name'] == 'round':
+            # The round stop of item 4: its answer reaches the next round's workers,
+            # as any other round stop's answer does (item 10).
+            self.brief_answer(entry['repository'], entry['lane'], item, item.get('decision', ''),
+                              self.words(entry['repository'], item))
             nxt = self.round_entry(entry['repository'], entry['lane'], entry['row'], entry.get('request'), [])
             return self.apply(remove=[key], add=[nxt])
         again = dict(entry)

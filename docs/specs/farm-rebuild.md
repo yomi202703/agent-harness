@@ -2306,3 +2306,5 @@ Spec leaves open, and what was not exercised.
   it needs only that the ref exist, which the adoption's and `open_lane.py`'s fetches leave. An
   adoption whose sender cannot be identified is served, naming no session (`handed_by` no longer
   raises). The open-lane step names every lane branch as `open_lane.py` reads them.
+- Round 20 (fixing review): the answer to the round stop of a `round.py` entry without an exit
+  status is given to the next round's workers (`brief_answer`), as every other round stop's is.
