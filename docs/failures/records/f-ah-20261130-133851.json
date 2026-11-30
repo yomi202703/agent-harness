@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261130-133851",
+  "premise": "Under docs/specs/farm-rebuild.md, an adoption request whose sender the Supervisor cannot identify is to be refused (without ending serve), so the lane may refuse it.",
+  "source": "The main session's answer of 2026-11-30 to lane 171211-1's cycle-9 lane review (\"A request whose sender cannot be identified must still be refused (with no session to notify, or to the owner), never end serve\").",
+  "broke": "Round 18's outside check of lane 171211-1 found harness/supervisor/farm.py:622 `serve_adopt` calling `handed_by(request, strict=True)` and refusing such an adoption, while the Spec's item 6 (docs/specs/farm-rebuild.md lines 1068-1072) says the Supervisor does not identify who handed a request over and withdraws exactly that refusal; the recorded departure f-ah-20261129-233459 only uses the ancestry to name a session and adds no refusal.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-30; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-11-30; git=071bef950"
+}
