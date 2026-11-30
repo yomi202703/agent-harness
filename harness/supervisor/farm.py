@@ -589,7 +589,10 @@ class Farm:
         if entry is None or entry['status'] == 'escalated':
             return
         resume = 'stop' if entry['name'] == 'round' else 'step'
-        self.escalate_step(key, entry, None, why, resume=resume)
+        # Rows still to remove after this step (then_rows) were not started, as
+        # its exit was never acted on: its answer's rerun carries them (item 8).
+        rows = (entry.get('ctx') or {}).get('then_rows') or []
+        self.escalate_step(key, entry, None, why, resume=resume, extra=dict(rows=rows) if rows else None)
 
     def entry_raised(self, key, text):
         entry = self.store.get('steps', key)
