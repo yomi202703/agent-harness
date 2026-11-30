@@ -441,8 +441,11 @@ class Farm:
         try:
             self.store.update('steps', key, lambda e: e.update(pid=process.pid, start=start))
         except Exception:
-            self.err(f'farm: the launch id of entry {key} was not written:\n{traceback.format_exc()}')
-            self.escalate_no_exit(key, 'the launch id of the step was not written; its launch is held and watched')
+            text = traceback.format_exc()
+            self.err(f'farm: the launch id of entry {key} was not written:\n{text}')
+            # Item 5: this ESCALATION carries the traceback's last 1,024 bytes.
+            self.escalate_no_exit(key, 'The launch id of the step was not written; its launch is held and watched. '
+                                       'The write raised:\n' + text[-CAP:])
         if gone:
             self.process_ended(key)
 
