@@ -774,6 +774,21 @@ def fetch_main(repo, config):
         raise FetchFailed(f'integrate: cannot read selected main: {exc}') from exc
 
 
+def tracked_main(repo, config):
+    """The selected main as the repository already holds it, fetching nothing.
+
+    A round's PR publish takes no turn of the repository's turns, so it reads
+    the remote-tracking ref the last turn's fetch left; the landing judgment
+    (`--check-only`), which takes a turn, trial-merges the PR's commit against
+    a freshly fetched main (docs/specs/farm-rebuild.md item 2)."""
+    policy = repo_policy()
+    try:
+        return policy.value(repo, 'rev-parse', '--verify',
+                            f'{policy.selected_main_ref(config)}^{{commit}}')
+    except policy.PolicyError as exc:
+        raise FetchFailed(f'integrate: cannot read selected main: {exc}') from exc
+
+
 def pr_journal(repo, lane):
     if not re_lane(lane):
         raise ValueError('invalid lane name')
@@ -1278,14 +1293,15 @@ def pr_body(repo, lane, entry, contract, record, head, config):
     return _shared_pr_record('\n\n'.join(parts))
 
 
-def publish_ready(repo, lane, record):
+def publish_ready(repo, lane, record, fetch=True):
     """L1-L3: publish the checked head as a PR.
 
     A failed git or hosting call is a ValueError too: the lane stays unpublished
-    and the caller's retry resumes here.
+    and the caller's retry resumes here. With `fetch` false (a round's publish,
+    which takes no turn) main is read from the ref already held (`tracked_main`).
     """
     try:
-        return _publish_ready(repo, lane, record)
+        return _publish_ready(repo, lane, record, fetch=fetch)
     except (SystemExit, subprocess.SubprocessError) as exc:
         raise ValueError(f'PR readiness stopped: {exc}') from exc
 
@@ -1429,7 +1445,7 @@ def check_candidate(repo, lane, main, head):
     return EXIT_READY
 
 
-def _publish_ready(repo, lane, record):
+def _publish_ready(repo, lane, record, fetch=True):
     policy = repo_policy()
     config = policy.settings(repo, required=True)
     head = record['judged_commit']
@@ -1437,7 +1453,7 @@ def _publish_ready(repo, lane, record):
             or not record.get('acceptance', {}).get('passed')
             or record['acceptance'].get('commit') != head):
         raise ValueError('PR readiness requires reviewer ok and passing acceptance at the judged head')
-    base = fetch_main(repo, config)
+    base = (fetch_main if fetch else tracked_main)(repo, config)
     issues, actual = gather_issues(repo, lane, base)
     if issues or actual != head:
         raise ValueError(f'lane is not ready at the checked head: {issues}')
