@@ -2308,3 +2308,7 @@ Spec leaves open, and what was not exercised.
   raises). The open-lane step names every lane branch as `open_lane.py` reads them.
 - Round 20 (fixing review): the answer to the round stop of a `round.py` entry without an exit
   status is given to the next round's workers (`brief_answer`), as every other round stop's is.
+- Left for later (owner, cycle 21: compounded-failure edge cases are not fixed in this lane):
+  `harness/supervisor/supervisor.py:2697` `send_notice` writes a waiter-route notice through one
+  fixed `.tmp` name onto the session's single `.notice` file, so a second notice to one session
+  within one waiter poll replaces the first (round 21 handed item 21:1).
