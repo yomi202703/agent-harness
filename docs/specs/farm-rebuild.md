@@ -2298,3 +2298,11 @@ Spec leaves open, and what was not exercised.
   `_publish_ready` -> `fetch_main`) fetches the selected main while the round runs outside every
   turn, which item 2 both forbids for steps that fetch it and allows for a round's commits; left
   for the owner (f-ah-20261130-131739).
+- Round 19 (fixing review), on the owner's cycle-18 choice: a round's PR publish fetches nothing;
+  `integrate.py` `publish_ready(..., fetch=False)` reads the selected main from the ref the
+  repository already holds (`tracked_main`). Publishing needs nothing from a fresh main: the PR's
+  one commit is built on that base, and the `--check-only` that takes a turn trial-merges it
+  (`pr_head`) against a freshly fetched main, while a local landing republishes when main moved;
+  it needs only that the ref exist, which the adoption's and `open_lane.py`'s fetches leave. An
+  adoption whose sender cannot be identified is served, naming no session (`handed_by` no longer
+  raises). The open-lane step names every lane branch as `open_lane.py` reads them.
