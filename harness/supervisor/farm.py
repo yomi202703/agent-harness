@@ -35,6 +35,7 @@ from pathlib import Path
 import store as registry_store
 
 HERE = Path(__file__).resolve().parent
+LANE_REFS = 'refs/heads/lane/'  # open_lane.py LANE_REF_PREFIX
 ROOT = HERE.parents[1]
 for _path in (ROOT / 'scripts', ROOT / 'harness/workers/scripts', ROOT):
     sys.path.insert(0, str(_path))
@@ -292,13 +293,13 @@ class Farm:
             record = self.handed_by(request)
         return self.row_origin(record) if record.get('session') else None
 
-    def handed_by(self, request, strict=False):
+    def handed_by(self, request):
         """The session that handed an adoption over, named from the ancestry
         `investigate.py adopt` recorded: an idea row holds no session, so the
         refusals and ESCALATIONs made before its row is admitted reach that
-        session (item 3). A binding that is ambiguous or not yet confirmed
-        raises only when `strict` (serving the adoption, which is then refused);
-        otherwise it names no session, so a refusal reaches nobody but serve.err."""
+        session (item 3). A binding that is ambiguous or not yet confirmed names
+        no session: the adoption is served all the same, since item 6 refuses
+        no caller it cannot identify, and its notices then reach nobody."""
         if not request or request.get('kind') != 'adopt':
             return {}
         if request.get('session'):
@@ -306,8 +307,6 @@ class Farm:
         try:
             found = self.identify(request.get('caller') or []) if self.identify else None
         except ValueError:
-            if strict:
-                raise
             found = None
         return dict(session=found['native'], runtime=found['runtime']) if found else {}
 
@@ -451,9 +450,14 @@ class Farm:
 
     def resolve(self, entry):
         if entry['name'] == 'open-lane':
-            # Named at the turn, so no lane that opened since is left out.
+            # Named at the turn, so no lane that opened since is left out, and read
+            # as open_lane.py `lane_refs` reads the open lanes, from the lane
+            # branches (a failed listing naming none, as there), so a branch left
+            # of a closed lane does not refuse the open.
             ctx = entry['ctx']
-            open_lanes = [r['lane'] for r in records.lanes(Path(entry['repository'])) if not r.get('closed_at')]
+            refs = subprocess.run(['git', '-C', entry['repository'], 'for-each-ref', '--format=%(refname)',
+                                   LANE_REFS], capture_output=True, text=True).stdout.split()
+            open_lanes = [ref.removeprefix(LANE_REFS) for ref in refs if ref != LANE_REFS + entry['lane']]
             return [self.python, HERE.parent / 'farm/open_lane.py', entry['lane'], '--worktree', ctx['worktree'],
                     '--existing', '--contract', ctx['contract'], '--repo', entry['repository'],
                     '--independent-of', *open_lanes]
@@ -619,7 +623,7 @@ class Farm:
 
     def serve_adopt(self, key, request):
         root = Path(request['repository'])
-        who = self.handed_by(request, strict=True)
+        who = self.handed_by(request)
         request = dict(request, **who)
         origin = self.row_origin_of(root, request['row'], request.get('worktree'), request)
         for other_key, other in self.store.all('requests'):
