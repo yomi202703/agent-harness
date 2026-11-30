@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261130-170427",
+  "premise": "A Spec that `investigate.py adopt` admits after its bare checks passes the repository's own checks that its lane's acceptance runs, so a lane that edits only the Spec's Execution notes can bring that acceptance to green.",
+  "source": "scripts/investigate.py adopt and the bare check; scripts/todo_v3.py, which lets a lane change its Spec only in Execution notes.",
+  "broke": "In MSprimary, lane 010535-1 (row t-ah-20261127-010535, Spec docs/specs/bandread-land.md, admitted 2026-11-29 in commit 159bdd0) failed `scripts/check_vocab.py` and the acceptance in rounds 1, 2 and 3 on the Spec's own lines 559-567, which quote forbidden words; every round's reviewer reported that the lane could not edit those lines, and the controller raised lane-review item df51316eeb1eea5fa405 after 3 cycles.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-30; actor=main session 7d4477f1; model=claude-opus-5-5; kind=other-spec; observed=2026-11-29; git=51234d7dd; run=MSprimary lane 010535-1 2026-11-29"
+}
