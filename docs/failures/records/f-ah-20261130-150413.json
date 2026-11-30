@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261130-150413",
+  "premise": "Dropping the fainas overview idea row on the owner's word ends the topic and leaves nothing of value to be lost, so `todo_v3.py drop` could be run without first telling the owner what it removes.",
+  "source": "The main session's run of `todo_v3.py drop --row t-ah-20261127-134122` in ~/Projects/fainas on 2026-11-30, after the owner's 「overview自体drop」; scripts/todo_v3.py `drop` docstring (\"the row's material ... is removed at once\", docs/specs/row-end.md item 2).",
+  "broke": "Just before the drop, `git status --short` in ~/Projects/investigate-overview showed 2 uncommitted changes and no commit beyond main. The drop removed the worktree ~/Projects/investigate-overview with those changes, branch investigate/overview, ~/Projects/fainas/_dev/explore/overview (status.json, report.md, the herdr ledger) and the investigation's tab w1C:tF, without the owner being told any of it first.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-30; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-11-30; git=4f3966b3a"
+}
