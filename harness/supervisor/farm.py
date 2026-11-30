@@ -281,16 +281,23 @@ class Farm:
             record = self.handed_by(request)
         return self.row_origin(record) if record.get('session') else None
 
-    def handed_by(self, request):
+    def handed_by(self, request, strict=False):
         """The session that handed an adoption over, named from the ancestry
         `investigate.py adopt` recorded: an idea row holds no session, so the
         refusals and ESCALATIONs made before its row is admitted reach that
-        session (item 3)."""
+        session (item 3). A binding that is ambiguous or not yet confirmed
+        raises only when `strict` (serving the adoption, which is then refused);
+        otherwise it names no session, so a refusal reaches nobody but serve.err."""
         if not request or request.get('kind') != 'adopt':
             return {}
         if request.get('session'):
             return dict(session=request['session'], runtime=request.get('runtime'))
-        found = self.identify(request.get('caller') or []) if self.identify else None
+        try:
+            found = self.identify(request.get('caller') or []) if self.identify else None
+        except ValueError:
+            if strict:
+                raise
+            found = None
         return dict(session=found['native'], runtime=found['runtime']) if found else {}
 
     def serve_request(self, key, request):
@@ -598,7 +605,7 @@ class Farm:
 
     def serve_adopt(self, key, request):
         root = Path(request['repository'])
-        who = self.handed_by(request)
+        who = self.handed_by(request, strict=True)
         request = dict(request, **who)
         origin = self.row_origin_of(root, request['row'], request.get('worktree'), request)
         for other_key, other in self.store.all('requests'):
