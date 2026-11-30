@@ -46,7 +46,15 @@ def origins(directory):
     from harness.supervisor.supervisor import row_origin
     found, seen = [], set()
     for _, request in requests:
-        if not request.get('taken') or request.get('row') is None:
+        if not request.get('taken'):
+            continue
+        item = None
+        if request.get('row') is None and request.get('kind') == 'answer':
+            # An answer request names its item, whose row is the one to tell.
+            item = next((i for i in records.input_items(Path(request['repository']))
+                         if i.get('id') == request.get('id')), None)
+            request = dict(request, row=((item or {}).get('rows') or [None])[0])
+        if request.get('row') is None:
             continue
         key = (request['repository'], request['row'])
         if key in seen:
@@ -55,6 +63,8 @@ def origins(directory):
         tree = Path(request.get('worktree') or request['repository'])
         row = next((r for r in records.current_rows(tree) if r['id'] == request['row']), None)
         origin = row_origin(row) if row else None
+        if not origin and item:
+            origin = row_origin(item)
         if origin:
             found.append((origin, request['repository'], request['row']))
     return found, steps, state
