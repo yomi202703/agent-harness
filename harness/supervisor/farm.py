@@ -50,8 +50,17 @@ LANE_START = 'lane-start'
 PR_READ_SECONDS = 60
 CAP = 1024  # the bytes of a step's output an ESCALATION carries (`_common.STDOUT_CAP`)
 EXIT_CANDIDATE, EXIT_FETCH, EXIT_UNMERGED, EXIT_PREPARATION = 5, 8, 9, 10
-# A step of a lane that goes on after the lane closed, which a landing step or main follow can do.
-AFTER_CLOSE = frozenset({'landing', 'follow-main', 'row-material'})
+
+
+def kept_after_close(entry) -> bool:
+    """A step kept for a closed lane (item 5): the drop's `row_material.py` step,
+    and a landing step or main follow that can go on after it closed the lane:
+    one started or escalated, and its rerun of item 10. A first run still
+    waiting starts no step for a lane already closed (items 5 and 7)."""
+    if entry['name'] == 'row-material':
+        return True
+    return entry['name'] in ('landing', 'follow-main') and (
+        entry['status'] != 'waiting' or bool(entry['ctx'].get('rerun')))
 
 
 def step_env():
@@ -396,7 +405,7 @@ class Farm:
             return
         if entry['name'] != 'row-material' and self.dropped(entry['repository'], entry.get('row')):
             return
-        if entry['name'] not in AFTER_CLOSE and entry.get('lane') and entry['name'] != 'open-lane':
+        if not kept_after_close(entry) and entry.get('lane') and entry['name'] != 'open-lane':
             if self.lane_closed(entry):
                 self.lane_gone(entry)
                 return
@@ -992,7 +1001,7 @@ class Farm:
         """The lane's close record: no step starts and the hold ends, but for the
         steps kept for a closed lane (item 5)."""
         keys = [k for k, e in self.store.all('steps') if e['repository'] == entry['repository']
-                and e.get('lane') == entry.get('lane') and e['name'] not in AFTER_CLOSE]
+                and e.get('lane') == entry.get('lane') and not kept_after_close(e)]
         requests = [k for k, r in self.store.all('requests')
                     if r.get('repository') == entry['repository'] and r.get('lane') == entry.get('lane')
                     and r.get('kind') == 'adopt']
@@ -1075,8 +1084,10 @@ class Farm:
                 # The drop's step names the turn of each step it stops (item 2).
                 stops.append(stop)
                 turns.extend(entry['turns'])
-            if entry['status'] == 'started' and entry.get('exit') is None and (
-                    entry.get('pid') is None or entry.get('escalation')):
+            # Taken over without an id: marked started by an earlier Supervisor with no
+            # id written, escalated or not yet (item 8); not a launch this serve holds.
+            if (entry['status'] != 'waiting' and entry.get('exit') is None and entry.get('pid') is None
+                    and key not in self.procs):
                 unknown.append(f"{entry['name']}: {command_line(entry['argv'])}")
         argv = [self.python, TOOLS / 'harness/farm/row_material.py', 'remove', '--repo', root, '--row', row]
         for stop in stops:
@@ -1189,7 +1200,7 @@ class Farm:
             if e['name'] != 'row-material':
                 if self.dropped(str(root), e.get('row')):
                     return self.apply(remove=[key]) if self.store.get('steps', key) else None
-                if e['name'] not in AFTER_CLOSE and self.lane_closed(e):
+                if not kept_after_close(e) and self.lane_closed(e):
                     return self.apply(remove=[key])
             return self.rerun(key, e, item, resume)
         dropped = row is not None and self.row_status(root, row) == 'dropped'
@@ -1268,7 +1279,7 @@ class Farm:
         again.update(status='waiting', exit=None, pid=None, start=None, turns=[])
         # A step that took a turn takes one of its own; a row_material.py rerun takes none (item 2).
         again['turn'] = 'own' if entry.get('turns') and entry['name'] != 'row-material' else None
-        again['ctx'] = {k: v for k, v in entry['ctx'].items() if k != 'then_rows'}
+        again['ctx'] = dict({k: v for k, v in entry['ctx'].items() if k != 'then_rows'}, rerun=True)
         rows = evidence.get('rows') or []
         if rows:
             # Started one at a time once this rerun has ended, whatever its exit status (item 8).
