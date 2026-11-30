@@ -103,7 +103,8 @@ class Farm:
     def __init__(self, directory, checkout, *, notify, enroll, submit, fault, precise_start, row_origin,
                  identify=None, python=sys.executable):
         self.directory = Path(directory)
-        self.checkout = Path(checkout).resolve()
+        # None: a run with a config naming no checkout drives no repository and serves only requests.
+        self.checkout = Path(checkout).resolve() if checkout else None
         self.notify, self.enroll, self.submit_message, self.fault = notify, enroll, submit, fault
         self.precise_start, self.row_origin, self.identify = precise_start, row_origin, identify
         self.python, self.clock = python, time.time
@@ -193,15 +194,16 @@ class Farm:
         # `main` created registry.wake before this thread started; the watch comes
         # before the first read of the request rows.
         self.vnode(self.directory / registry_store.WAKE, select.KQ_NOTE_ATTRIB, 'wake')
-        home = _load_home(TOOLS / 'harness/farm/home.py')
-        self.home = home
-        path = self.checkout / home.REPOSITORIES
-        path.parent.mkdir(parents=True, exist_ok=True)
-        if not path.exists():
-            path.touch()
-        self.vnode(path, select.KQ_NOTE_WRITE | select.KQ_NOTE_EXTEND, 'repositories')
-        self.serve_repository(self.checkout)
-        self.read_repositories()
+        if self.checkout is not None:
+            home = _load_home(TOOLS / 'harness/farm/home.py')
+            self.home = home
+            path = self.checkout / home.REPOSITORIES
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if not path.exists():
+                path.touch()
+            self.vnode(path, select.KQ_NOTE_WRITE | select.KQ_NOTE_EXTEND, 'repositories')
+            self.serve_repository(self.checkout)
+            self.read_repositories()
         self.clean_files()
         # A waiting PR read runs a minute after this Supervisor's start (item 5).
         due = self.clock() + PR_READ_SECONDS

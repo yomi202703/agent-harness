@@ -2254,7 +2254,8 @@ Spec leaves open, and what was not exercised.
 - Left open by the Spec and decided here: `adopt.py contract` (a step that picks the lane
   name and writes `contracts/LANE.toml`) between the adoption's close-tab and `open-lane`;
   `workspace.py` (the controller's `lane_workspace`, giving the round `HERDR_WORKSPACE_ID`);
-  `--config` without `farm_checkout` runs no farm, so isolated checks touch no repository.
+  `--config` without `farm_checkout` drives no repository, so isolated checks touch none, while
+  its farm thread still serves the request table (`submit` rows and answers; round 15).
 - Not exercised: the whole adoption, a round, a landing, PR reads, the lane-review cycle, a
   worker question's delivery and the takeover of an earlier `serve`'s entries were not run end
   to end; only the drop step (a `row_material.py remove --row` entry made, run and removed), the

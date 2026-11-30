@@ -1778,18 +1778,20 @@ class Resident:
 
     # ---- the farm (docs/specs/farm-rebuild.md)
 
-    def farm_wanted(self):
-        """The production default runs the farm; a run with a config runs it only
-        when the config names the checkout it serves."""
-        return not self.config or 'farm_checkout' in self.config
+    def farm_checkout(self):
+        """The checkout whose repositories the farm drives: this checkout by
+        default; a run with a config drives only the checkout the config names,
+        and none without one, while still serving the request table (item 6)."""
+        if not self.config:
+            return ROOT.resolve()
+        named = self.config.get('farm_checkout')
+        return Path(named).resolve() if named else None
 
     def serve_error(self, text):
         with open(self.engine.directory / 'serve.err', 'a') as stream:
             stream.write(text if text.endswith('\n') else text + '\n')
 
     def start_farm(self):
-        if not self.farm_wanted():
-            return
         import farm as farm_module
         loop = asyncio.get_running_loop()
         directory = self.engine.directory
@@ -1846,8 +1848,7 @@ class Resident:
             found = bound_session((json.loads(data) if data else {}).get('sessions', {}), chain)
             return dict(runtime=found['runtime'], native=found['native']) if found else None
 
-        checkout = Path(self.config.get('farm_checkout', ROOT)).resolve()
-        self.farm = farm_module.Farm(directory, checkout, notify=on_loop(notice), enroll=on_loop(enroll),
+        self.farm = farm_module.Farm(directory, self.farm_checkout(), notify=on_loop(notice), enroll=on_loop(enroll),
                                      submit=on_loop(submit_message), fault=on_loop(fault),
                                      precise_start=precise_start, row_origin=row_origin, identify=identify,
                                      python=sys.executable)
