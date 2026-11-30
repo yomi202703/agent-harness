@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261130-160022",
+  "premise": "The leak scanner's EMAIL detector fires only on mail addresses, so a publication scan that fails on EMAIL has found private content.",
+  "source": "harness/leak-check/leak_scan.py EMAIL (line 511, `[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}`) and `_email_excluded`; scripts/repo_policy.py `publication_scan`, which scans every unpublished blob of the refs it pushes.",
+  "broke": "On 2026-11-30 round 22 of lane 171211-1 passed review (verdict ok) and then stopped at cleanup: \"landing_input: publication history leak scan failed (scanner exit 1, private-home=False, ignored-additions=0)\". `repo_policy.py scan-publication refs/heads/lane/171211-1` reports 11 EMAIL hits, all `docs/specs/farm-rebuild.md:839`, in 11 unpublished versions of the Spec (e.g. commit a431bff905); the line is the Homebrew formula path of Python 3.14 (Formula/p/, the word python, an at sign, then 3.14.rb), not an address. The current Spec no longer holds it, but the history does, so every publish of the lane fails the same way.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-30; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-11-30; git=d09390635"
+}
