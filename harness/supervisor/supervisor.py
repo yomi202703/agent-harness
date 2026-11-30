@@ -1885,7 +1885,20 @@ class Resident:
             self.spawn('watch_wait', self.wait_watch())
 
     async def wait_watch(self):
-        code = await asyncio.to_thread(self.lock_watch.wait)
+        # A daemon thread, not the default executor: on an end other than a stop the watch
+        # runs on until supervisor.lock is released, which asyncio.run's executor shutdown
+        # would otherwise wait for (up to 5 minutes) before `serve` can release it.
+        loop = asyncio.get_running_loop()
+        ended = loop.create_future()
+
+        def wait():
+            code = self.lock_watch.wait()
+            try:
+                loop.call_soon_threadsafe(lambda: ended.done() or ended.set_result(code))
+            except RuntimeError:  # the loop has closed: `serve` is ending
+                pass
+        threading.Thread(target=wait, name='lock-watch-wait', daemon=True).start()
+        code = await ended
         if not self.stopping.is_set():
             await self.tell_watch_ended(f'the watch of supervisor.lock ended with exit status {code}')
 
