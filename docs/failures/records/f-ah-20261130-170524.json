@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261130-170524",
+  "premise": "A Spec admitted through an investigation states Non-goals that a lane can keep while following the farm's rule that a lane's writer files its failure records in its own worktree and they land with the lane's PR.",
+  "source": "docs/specs/bandread-land.md in MSprimary, Non-goals line 865 (\"Nothing under `docs/` is changed but ... failure records ... does not land\"); harness/global/reference/governance-failures.md, Filing.",
+  "broke": "In MSprimary, lane 010535-1's outside check raised the same finding in rounds 11, 12 and 13 (2026-11-30): the lane adds failure records under docs/failures/records/ (f-ah-20261130-143407, f-ah-20261130-145902) against that Non-goal; the controller raised lane-review item 8821cbe395379207157c, and the owner settled it by deciding the records land.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-30; actor=main session 7d4477f1; model=claude-opus-5-5; kind=other-spec; observed=2026-11-30; git=9fc2909a2; run=MSprimary lane 010535-1 2026-11-30"
+}
