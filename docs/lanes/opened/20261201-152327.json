@@ -1,0 +1,11 @@
+{
+  "lane": "132402-1",
+  "worktree": "~/harness/investigate-worktree-env",
+  "contract": "contracts/132402-1.toml",
+  "contract_sha256": "f9f8abd8baa53d19cafe38be65bc91113f76343203d397027a95085134fb82c4",
+  "base_commit": "8995d9dc3b1cf5f03bbfdd10e740e7b47ea50606",
+  "opened_at": "2026-12-01T06:23:27Z",
+  "row_id": "t-ah-20261201-132402",
+  "spec": "docs/specs/worktree-env.md",
+  "admitted": "9882e97db86231913d0fcda1ecb1eddf939784c4"
+}

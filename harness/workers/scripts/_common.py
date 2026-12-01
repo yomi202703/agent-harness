@@ -125,6 +125,8 @@ PROTOCOL_TEMPLATE = (
 WRITER_PROTOCOL = (
     "Work and commit only in your assigned worktree; do not push, merge or rebase, "
     "and do not touch any other worktree. Linked inputs are read-only. "
+    "Linked credentials may reach outside services only as far as checking that the work runs needs, "
+    "never for a deploy, a change to a production system or another act that cannot be undone. "
     "Commit your work before writing the report and name the commits in it."
 )
 

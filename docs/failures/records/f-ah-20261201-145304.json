@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261201-145304",
+  "premise": "`git branch -f` typed in a repository can move `main` while `main` is checked out in its main checkout, so it belongs among the commands a main-session guard must refuse.",
+  "source": "idea row t-ah-20261201-142633 summary (\"Commands that can move main when typed in the main checkout include pull, merge, reset, rebase, cherry-pick, revert, am, update-ref, branch -f and checkout/switch -B\") and the main-guard investigation's start brief",
+  "broke": "On 2026-12-01, in a scratch repository on git 2.50.1 with `main` checked out in the main worktree, `git branch -f main HEAD` run from a linked worktree failed with \"fatal: cannot force update the branch 'main' used by worktree at '<main worktree>'\", while `git update-ref refs/heads/main HEAD` from the same worktree succeeded; `git fetch origin main:refs/heads/main` in the main worktree failed with \"fatal: refusing to fetch into branch 'refs/heads/main' checked out at '<main worktree>'\".",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-01; actor=investigate agent main-guard; model=claude-opus-5-5; kind=command-output; observed=2026-12-01; git=1271dae0a@investigate-main-guard; run=main-guard investigation scratch git test 2026-12-01"
+}

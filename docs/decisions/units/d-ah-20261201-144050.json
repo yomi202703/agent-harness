@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261201-144050",
+  "question": "Does the common ignore block setup_repo.py writes at the top of every repository's `.gitignore` ignore `.venv` and `node_modules`, so that the default list of linked names links them?",
+  "choice": "Yes: `harness/global/gitignore.common` gains `/.venv/` and `/node_modules/`. A Python 3.13 venv ignores itself only through a `.gitignore` inside it, which git does not read through a symlink in a worktree, so without a root rule the default `.venv` entry links nothing. Repositories already set up get the new block when setup_repo.py is run on them again after the change lands.",
+  "rejected": [
+    "leave how `.venv` is ignored to each repository - offered by the model; the owner chose to add it to setup",
+    "have setup_repo.py write a `.worktree-links` that leaves `.venv` out for a uv project - setup runs once, before a repository has a venv or becomes a uv project, and a file listing the default changes nothing"
+  ],
+  "unknown-then": "Whether any repository relies on tracking files under a root `.venv/` or `node_modules/` that it has not yet pushed; none of agent-harness, fainas, TDF or MSprimary tracked any on 2026-12-01.",
+  "retrigger": "A push is refused because a commit adds a path under `.venv/` or `node_modules/`, or a repository's `.gitignore` is left not beginning with the common block.",
+  "confirmation": "UNKNOWN until the work that implements it lands; then `grep -n \"venv\" harness/global/gitignore.common` shows the line",
+  "provenance": "date=2026-12-01; actor=ivymee; model=claude-opus-5-5; basis=owner answer in investigation worktree-env 2026-12-01 (「足す」) after a measurement that a symlinked `.venv/.gitignore` leaves the linked children untracked in a worktree; kind=design"
+}

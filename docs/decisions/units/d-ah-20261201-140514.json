@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261201-140514",
+  "question": "May an agent working in a lane's worktree use the credentials linked into it to reach outside services?",
+  "choice": "Yes, as far as checking that the work runs needs it, such as calling an LLM API or writing to a test database; never a deploy, a change to a production system, or another act that cannot be undone.",
+  "rejected": [
+    "allow it only when the Spec's Preconditions record the owner's permission - offered by the model; the owner chose the general permission",
+    "never reach outside services from a lane, and leave `.secrets` unlinked by default - offered by the model; the owner wants a lane to show that the work actually runs before landing, without a second investigation on main"
+  ],
+  "unknown-then": "What a run in a lane will spend on outside services, and which repositories' test systems share credentials with production.",
+  "retrigger": "A lane's run spends more than the owner expected, touches a production system, or a repository's linked credentials turn out to reach production only.",
+  "confirmation": "UNKNOWN: this is a permission given to agents in prose; no command can decide whether a given call to an outside service was needed to check that the work runs",
+  "provenance": "date=2026-12-01; actor=ivymee; model=claude-opus-5-5; basis=owner answer in investigation worktree-env 2026-12-01 (「動作確認に要る分は可、デプロイ等は不可」); kind=policy"
+}

@@ -1,5 +1,5 @@
-"""Git plumbing for writing workers. Not a CLI; spawn.py, worktrees.py and
-cleanup.py import it.
+"""Git plumbing for writing workers and for the worktrees agents work in. Not a
+CLI; spawn.py, worktrees.py, cleanup.py and scripts/investigate.py import it.
 
 A writing worker gets a worktree of its own on a `deleg/*` branch, cut from
 the main tree's HEAD (d-ah-20261003-084905, d-ah-20261003-085908). In a
@@ -8,8 +8,9 @@ worktree is a farm lane the caller opened with
 `~/harness/agent-harness/harness/farm/open_lane.py --repo <repository>` and
 passes in; this module never cuts one there (d-ah-20261015-132529).
 
-What git does not carry is linked in from the main tree: each name in LINKED
-that the main tree's git ignores. A directory is not linked as a whole. The
+What git does not carry is linked in from the main tree: each path the main
+tree's git ignores and its `.worktree-links`, or DEFAULT_LINKS without one,
+matches (d-ah-20261201-140445). A directory is not linked as a whole. The
 worktree gets a real directory and each child is a symlink, because a symlink
 named `data` does not match an ignore pattern written `data/` and shows as
 untracked, where a worker's `git add -A` would commit it (measured 2026-10-03;
@@ -27,14 +28,21 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
+import tempfile
 from pathlib import Path
 
+sys.path.append(str(Path(__file__).resolve().parents[3] / "scripts"))
+import repo_policy  # noqa: E402
+
 BRANCH_PREFIX = "deleg/"
-# The data directory holds inputs only (d-ah-20261003-090732), so a worker may
-# read it through a link. Dependencies are linked too (d-ah-20261003-091530):
-# an install in the worker lands in the main tree's environment, which is the
-# accepted cost.
-LINKED = ("data", ".env", ".venv", "node_modules")
+# A repository's committed declaration of the paths its worktrees get linked,
+# in `.gitignore` syntax, and the list one without it gets. Linked names are
+# inputs people place and agents only read (d-ah-20261201-140445).
+# Dependencies are linked too (d-ah-20261003-091530): an install in a worktree
+# lands in the main tree's environment, which is the accepted cost.
+DECLARATION = ".worktree-links"
+DEFAULT_LINKS = "/data/\n/.env\n/.env.*\n/.secrets\n.venv/\nnode_modules/\n"
 
 
 class WorktreeError(Exception):
@@ -185,49 +193,95 @@ def branch_of(worktree: Path) -> str | None:
     return proc.stdout.strip() or None
 
 
-def _ignored(root: Path, rel: str) -> bool:
-    return git(root, "check-ignore", "-q", "--", rel, check=False).returncode == 0
+def declared_links(root: Path) -> list[str]:
+    """The paths of the main tree at `root` to link, a directory with a trailing `/`.
+
+    The candidates are what git ignores there, a wholly ignored directory named
+    once. git also names a directory no pattern matches whose contents are all
+    ignored, and then those contents too; such a directory is left out, so no
+    candidate lies inside another. A candidate is kept when the repository's
+    DECLARATION, or DEFAULT_LINKS without one, matches it.
+    """
+    listed = git(root, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z")
+    paths = [path for path in listed.stdout.split("\0") if path]
+    parents = {path[:end + 1] for path in paths for end, char in enumerate(path[:-1]) if char == "/"}
+    candidates = [os.fsencode(path) for path in paths if path not in parents]
+    try:
+        with tempfile.TemporaryDirectory(prefix="worktree-links-") as scratch:
+            declaration = root / DECLARATION
+            if not os.path.lexists(declaration):
+                declaration = Path(scratch) / DECLARATION
+                declaration.write_text(DEFAULT_LINKS, encoding="utf-8")
+            matched = repo_policy.matched_paths(declaration, candidates)
+    except (OSError, repo_policy.PolicyError) as exc:
+        raise WorktreeError("link_failed", str(exc)) from exc
+    return sorted(os.fsdecode(path) for path in matched)
+
+
+def _make_parents(worktree: Path, rel: str) -> str | None:
+    """Make the missing parent directories of `rel` as real directories.
+
+    Returns why the link cannot be made when a parent is something else: a link
+    made below a symlink would be written wherever it points.
+    """
+    path = worktree
+    for part in Path(rel).parts[:-1]:
+        path = path / part
+        if path.is_symlink() or (path.exists() and not path.is_dir()):
+            return f"{path.relative_to(worktree)} is not a directory in the worktree"
+        path.mkdir(exist_ok=True)
+    return None
 
 
 def link_untracked(root: Path, worktree: Path) -> dict:
-    """Link each LINKED name the main tree ignores into `worktree`.
+    """Link each declared path the main tree ignores into `worktree`.
 
-    Returns {"linked": [...], "skipped": [{"path", "reason"}]}. Every link is
-    checked against the worktree's own status afterwards; one that would show
-    as untracked is removed again and reported, never left for a commit.
+    Returns {"linked": [...], "skipped": [{"path", "reason"}]}. A matched
+    directory becomes a real directory whose children are symlinks, a file or a
+    symlink a symlink; nothing already present is replaced. A link that cannot
+    be made is reported. Every link is checked against the worktree's own status
+    afterwards; one that would show as untracked is removed again and reported,
+    never left for a commit.
     """
     linked: list[str] = []
     skipped: list[dict] = []
-    for name in LINKED:
-        src = root / name
-        if not src.exists() and not src.is_symlink():
-            continue
-        dst = worktree / name
-        if src.is_dir() and not src.is_symlink():
-            # Judged per child: a directory holding one tracked file (the
-            # README.md marker a client data directory may carry) is not
-            # ignored as a whole, though everything else in it is.
-            for child in sorted(p.name for p in src.iterdir()):
-                rel = f"{name}/{child}"
-                target = dst / child
-                if target.exists() or target.is_symlink():
-                    continue  # tracked, so the checkout already has it
-                if not _ignored(root, rel + ("/" if (src / child).is_dir() else "")):
-                    skipped.append({"path": rel, "reason": "not ignored in the main tree"})
-                    continue
-                dst.mkdir(exist_ok=True)
-                os.symlink(src / child, target)
+
+    def link(rel: str) -> None:
+        try:
+            reason = _make_parents(worktree, rel)
+            if reason is None:
+                os.symlink(root / rel, worktree / rel)
                 linked.append(rel)
-        else:
-            if not _ignored(root, name):
-                skipped.append({"path": name, "reason": "not ignored in the main tree"})
-                continue
-            if dst.exists() or dst.is_symlink():
+                return
+        except OSError as exc:
+            reason = str(exc)
+        skipped.append({"path": rel, "reason": reason})
+
+    for path in declared_links(root):
+        name = path.rstrip("/")
+        dst = worktree / name
+        present = dst.exists() or dst.is_symlink()
+        if not path.endswith("/"):
+            if present:
                 skipped.append({"path": name, "reason": "already present in the worktree"})
-                continue
-            os.symlink(src, dst)
-            linked.append(name)
-    shown = {line[3:].rstrip("/") for line in porcelain(worktree)}
+            else:
+                link(name)
+            continue
+        if present and (dst.is_symlink() or not dst.is_dir()):
+            skipped.append({"path": name, "reason": "already present in the worktree"})
+            continue
+        try:
+            children = sorted(os.listdir(root / name))
+        except OSError as exc:
+            skipped.append({"path": name, "reason": str(exc)})
+            continue
+        for child in children:
+            target = dst / child
+            if not (target.exists() or target.is_symlink()):  # else the checkout or an earlier spawn has it
+                link(f"{name}/{child}")
+    # NUL-separated: the line format quotes a name with a space or a non-ASCII character.
+    status = git(worktree, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all").stdout
+    shown = {entry[3:].rstrip("/") for entry in status.split("\0") if entry}
     for rel in list(linked):
         if any(s == rel or s.startswith(rel + "/") or rel.startswith(s + "/") for s in shown):
             os.unlink(worktree / rel)

@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261201-154619",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Retire the deadcode skill and detect unused code somewhere in the harness's own flow instead of on request. The owner, 2026-12-01: 「deadcodeに関してはskillを廃止しどっかで検出するみたいなideaにしておこうか。常設、というかどっかで.」, after asking whether agent-harness has what MSprimary's refactor investigation was then asking about (whether vulture and ruff should become a standing check there). Facts, 2026-12-01: skills/deadcode/ holds SKILL.md, reference/ and scripts/deadcode.py (scan, batch verification and reporting through --help) and script_ownership.json; it runs detectors found installed on the machine (vulture and ruff are in ~/.local/bin, not declared as a dependency of this repository) plus a literal-reference finder for orphan scripts, hooks, tests and reference files. scripts/check.py names none of vulture, ruff or deadcode, so neither the common check nor a lane's acceptance looks for unused code. Where the detection runs (the common check, a lane round, a periodic run, or elsewhere) is open; check_skill_lifecycle.py governs what stays under skills/ when a skill stops being one.",
+  "summary_date": "2026-12-01"
+}

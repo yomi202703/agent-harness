@@ -5,7 +5,9 @@
 with `scripts/setup_repo.py`. The session passes the typed arguments with
 `--args`. The repository's setting selects local main or freshly fetched
 GitHub or Bitbucket main. It creates branch `investigate/NAME` at that commit
-in the worktree `investigate-NAME` beside the main checkout,
+in the worktree `investigate-NAME` beside the main checkout, links the main
+checkout's declared or default gitignored paths into it (harness/workers
+`_worktree.py` `link_untracked`),
 seeds a new `docs/specs/NAME.md` from the Spec template there, writes
 `_dev/explore/NAME/status.json` and `brief.md` in the main checkout, and starts the investigate agent the
 harness/workers way (`spawn.py` with that worktree as its working directory, then
@@ -112,6 +114,15 @@ whatever it says (findings, none, a failed review or a review of an earlier
 version). Do not change the Spec for it: measure and work out what each point
 concerns, and put to the owner what you found and the change you propose;
 change the Spec once the owner has decided."""
+# The investigate agent's rules for what `start` linked into its worktree
+# (d-ah-20261201-141153).
+LINK_RULES = """The main checkout's gitignored paths listed here are linked into your worktree.
+They are read-only inputs: do not edit, create or delete anything through them. A
+tool's write into a linked dependency directory such as `.venv` or
+`node_modules` lands in the main checkout's environment. The linked credentials
+may reach outside services as far as your investigation's experiments need, such
+as calling an LLM API or writing to a test database, never a deploy, a change to
+a production system or another act that cannot be undone."""
 REPORT = """# investigation {name}
 
 - Spec: {spec}
@@ -250,14 +261,16 @@ def row_failures(root, row):
     return [{k: on_main[f][k] for k in ("id", "premise", "broke")} for f in named]
 
 
-def brief_text(name, spec, understanding, failures=()):
+def brief_text(name, spec, understanding, failures=(), linked=()):
     prohibitions = PROHIBITIONS.replace("{spec}", spec)
     role = (ROLE.replace("{script}", str(Path(__file__).resolve()))
             .replace("{name}", name).replace("{spec}", spec))
     started = ("\n\n# The failure records this work started from\n" + failures_text(failures).rstrip("\n")
                if failures else "")
+    inputs = "".join(f"\n- {path}" for path in linked) or "\n- (nothing was linked)"
     return ("# The main session's understanding\n\n" + understanding.rstrip("\n") + started
-            + "\n\n# Your role\n\n" + role + "\n\n# Writing the Spec\n\n" + SPEC_RULES
+            + "\n\n# Your role\n\n" + role + "\n\n# Linked inputs\n\n" + LINK_RULES + "\n" + inputs
+            + "\n\n# Writing the Spec\n\n" + SPEC_RULES
             + "\n\n# Fixed prohibitions\n\n" + prohibitions + "\n")
 
 
@@ -376,7 +389,7 @@ def start(args, root):
     if os.environ.get("HERDR_ENV") != "1":
         raise Refused("start must run inside a herdr pane (HERDR_ENV=1), as the harness/workers scripts do")
     herdr_modules()
-    from _worktree import workflow_runtime
+    from _worktree import WorktreeError, link_untracked, workflow_runtime
     runtime = "codex" if workflow_runtime(root) == "codex" else "claude"
     launch = ["--kind", "codex"] if runtime == "codex" else ["--", *agent_argv()]
     # NAME is the first word of the owner's /investigate arguments as the
@@ -398,6 +411,11 @@ def start(args, root):
     spec = f"docs/specs/{name}.md"
     branch, worktree = f"investigate/{name}", root.parent / f"investigate-{name}"
     git(root, "worktree", "add", "--quiet", "--no-track", "-b", branch, str(worktree), main)
+    try:
+        links = link_untracked(root, worktree)
+    except (WorktreeError, OSError) as exc:
+        # A link that cannot be made never stops the start.
+        links = {"linked": [], "skipped": [{"path": ".", "reason": str(exc)}]}
     # An existing Spec is refined under its own name (d-ah-20261105-124214).
     current_spec(worktree, name)
     path = spec_path(worktree, name)
@@ -424,7 +442,8 @@ def start(args, root):
         status["herdr"] = herdr
         write_json(directory / "status.json", status)
         brief = directory / "brief.md"
-        brief.write_text(brief_text(name, spec, understanding, failures), encoding="utf-8")
+        brief.write_text(brief_text(name, spec, understanding, failures, links["linked"]),
+                         encoding="utf-8")
         herdr_call("deliver.py", ["--target", name, "--created-file", str(ledger),
                                   "--text-file", str(brief)], root)
         bind_session(str(ledger), herdr["attempt_id"], rebind=False)
@@ -432,7 +451,8 @@ def start(args, root):
         write_json(directory / "status.json", {**status, "state": "failed", "failed": str(exc),
                                                "herdr": herdr})
         raise
-    return {"directory": str(directory), "name": name, "branch": branch, "worktree": str(worktree), **herdr}
+    return {"directory": str(directory), "name": name, "branch": branch, "worktree": str(worktree), **herdr,
+            **links}
 
 
 @contextmanager

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261130-170352",
+  "premise": "The Spec at the tip of lane 171211-1 no longer holds the Homebrew formula-path line the publication scan reports as an EMAIL hit; only the lane's earlier unpublished versions of that Spec do.",
+  "source": "failure f-ah-20261130-160022, field broke (\"The current Spec no longer holds it, but the history does\"), and the start brief of investigation email-version, which repeats it.",
+  "broke": "On 2026-11-30 `git grep -n` on `lane/171211-1` (tip a431bff90) found the formula path, the word python, an at sign, then 3.14.rb, at `docs/specs/farm-rebuild.md:839`; `git log -S` names the admit commit d897425d8 (\"Admit docs/specs/farm-rebuild.md as t-ah-20261124-171211\") as the only commit that changed its count, so all 11 unpublished versions, the tip included, hold it. main holds no `docs/specs/farm-rebuild.md`.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-30; actor=investigate-agent (email-version); model=claude-opus-5-5; kind=observation; observed=2026-11-30; git=f1d7e4035"
+}

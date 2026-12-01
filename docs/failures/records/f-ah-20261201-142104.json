@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261201-142104",
+  "premise": "A main session does not fast-forward main, because the global layer's Authority line gives fast-forward to the owner (\"The owner decides landing on main (merge, farm integrate, fast-forward, pushing main)\"), and the owner reads main-commit-guard as the control on a main session's git.",
+  "source": "harness/global/CLAUDE.md (Authority, d-ah-20261108-070047); harness/hooks/main_commit_guard.py, which refuses only a `git commit` subcommand and passes every other git subcommand.",
+  "broke": "On 2026-12-01 a main session in MSprimary, after merging nine rows into idea row t-ah-20261201-130530 (landed by PRs #48 to #50), reported that it had typed `git pull --ff-only` on main itself. Nothing stopped it; main did not move only because it was already current (MSprimary's main reflog shows no pull entry, only the landing scripts' fast-forwards at 13:05-13:08).",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-01; actor=main-session; model=claude-opus-5-5; kind=observation; observed=2026-12-01; git=409772b91"
+}

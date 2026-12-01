@@ -3,6 +3,8 @@
 !/.env.example
 /.secrets
 /data/
+/.venv/
+/node_modules/
 /_dev/explore/
 __pycache__/
 .pytest_cache/

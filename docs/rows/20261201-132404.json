@@ -1,0 +1,13 @@
+{
+  "id": "t-ah-20261201-132402",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-11-27: Let investigation and lane worktrees read the inputs under the main checkout's data/. The owner, 2026-11-27: 「dataに入っているものはinvestigateで参照できないってのは課題であった。それを解決する方法の１つとして、そもそもinvestigateの時にworktreeを切る必要ってあるのだろうか？ってのを考えたい」. data/ is gitignored, so a worktree made beside the main checkout (investigate-NAME, a lane's worktree) holds none of it. Not yet established: whether an agent fails to read it only because the worktree lacks it or also because it cannot read outside its worktree. Ways the main session named on 2026-11-27, lightest first: (A) name the main checkout's absolute data/ path in the agent's brief; (B) link data into the worktree at creation, which needs checking that the .gitignore pattern data/ (directory-only) does not match a symlink and that the link cannot be committed; (C) run investigate without a worktree, writing the Spec under _dev/explore/NAME/, which loses isolation between parallel investigations and the investigate/NAME branch adopt opens the lane from. The worktree also gives a lane none of data/, so (C) alone leaves lanes without it.\n\n2026-12-01: 2026-12-01: Make work in an investigation or lane worktree possible when it needs what the worktree does not hold: the main checkout's data/ and its environment (.env, .env.local and similar gitignored settings and credentials), including starting the app, using it and checking it again while changing code. The owner, 2026-12-01: 「やりたいのはworktree上ではみられない、data/やenvとか必要なケースでも対応できるようにするということです。」, after pasting an outside note that frames the problem as the missing implement-run-check-fix loop in a worktree rather than missing E2E tests, and that suggests injecting environment variables from outside the worktree at start (mise's external dotenv), a fixed URL per worktree (Portless), a kept browser session (Playwright CLI), per-worktree process, port and DB isolation (Isola, BranchBox) and one dev up/status/logs/reset/down interface; none of these tools has been checked on this machine. Observed: data/ and .env are gitignored, so a worktree beside the main checkout holds neither; a lane's acceptance runs scripts/check.py and review but never starts the app; on 2026-11-30 the lifeplan dev server was started by hand in its main checkout and stopped when the session ended; the fainas-demo investigation's worktree holds none of the customer material under data/. Customer material and credentials must still never be committed, copied into a repository or sent to an outside service.",
+  "summary_date": "2026-11-27",
+  "merged_from": [
+    "t-ah-20261127-015455"
+  ]
+}

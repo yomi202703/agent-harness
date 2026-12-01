@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261127-015455",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261201-132402",
+  "summary": "Let investigation and lane worktrees read the inputs under the main checkout's data/. The owner, 2026-11-27: 「dataに入っているものはinvestigateで参照できないってのは課題であった。それを解決する方法の１つとして、そもそもinvestigateの時にworktreeを切る必要ってあるのだろうか？ってのを考えたい」. data/ is gitignored, so a worktree made beside the main checkout (investigate-NAME, a lane's worktree) holds none of it. Not yet established: whether an agent fails to read it only because the worktree lacks it or also because it cannot read outside its worktree. Ways the main session named on 2026-11-27, lightest first: (A) name the main checkout's absolute data/ path in the agent's brief; (B) link data into the worktree at creation, which needs checking that the .gitignore pattern data/ (directory-only) does not match a symlink and that the link cannot be committed; (C) run investigate without a worktree, writing the Spec under _dev/explore/NAME/, which loses isolation between parallel investigations and the investigate/NAME branch adopt opens the lane from. The worktree also gives a lane none of data/, so (C) alone leaves lanes without it.",
+  "summary_date": "2026-11-27"
+}
