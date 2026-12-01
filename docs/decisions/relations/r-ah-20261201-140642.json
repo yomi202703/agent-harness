@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261201-140642",
+  "subject": "d-ah-20261201-140514",
+  "type": "enabled-by",
+  "object": "d-ah-20261201-140445",
+  "description": "Linking `.secrets` into lane worktrees by default is what puts credentials within a lane worker's reach, and so what this permission is about.",
+  "provenance": "date=2026-12-01; actor=ivymee; kind=policy"
+}
