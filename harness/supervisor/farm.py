@@ -652,6 +652,16 @@ class Farm:
         return self.make('adopt-' + command, argv, root, row=request['row'], request=key, turn=turn,
                          ctx=dict(worktree=request['worktree'], **extra))
 
+    def refuse_adoption(self, key, entry, request):
+        """An adoption step's refusal (exit 3): it admits nothing, ends the
+        adoption and reaches the idea row's origin session as a notice with the
+        step's whole output (item 3; a refused admit's leak-scan hits head it)."""
+        origin = self.row_origin_of(Path(request['repository']), request['row'], request['worktree'], request)
+        reason = self.stdout_of(key).strip()
+        self.apply(remove=[key], delete_requests=[entry['request']])
+        if origin:
+            self.notify(origin, request['repository'], f"The adoption of {request['investigation']} was refused: {reason}")
+
     def on_adopt_check(self, key, entry, code):
         request = self.request_of(entry)
         if request is None:
@@ -660,12 +670,7 @@ class Farm:
             nxt = self.adopt_step(request, 'merge', entry['request'], turn=entry['turns'][0])
             return self.apply(remove=[key], add=[nxt])
         if code == 3:
-            origin = self.row_origin_of(Path(request['repository']), request['row'], request['worktree'], request)
-            reason = self.stdout_of(key).strip()
-            self.apply(remove=[key], delete_requests=[entry['request']])
-            if origin:
-                self.notify(origin, request['repository'], f"The adoption of {request['investigation']} was refused: {reason}")
-            return
+            return self.refuse_adoption(key, entry, request)
         self.fail(key, entry, code)
 
     def on_adopt_merge(self, key, entry, code):
@@ -680,6 +685,8 @@ class Farm:
         request = self.request_of(entry)
         if request is None:
             return self.apply(remove=[key])
+        if code == 3:
+            return self.refuse_adoption(key, entry, request)
         if code != 0:
             return self.fail(key, entry, code)
         self.apply(remove=[key], add=[self.adopt_step(request, 'close-tab', entry['request'])])

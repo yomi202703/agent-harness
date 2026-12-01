@@ -11,7 +11,9 @@ checkout, and `open_lane.py` after them:
                a main that cannot be read is a failed step, exit 1)
   merge        merge the selected main into `investigate/NAME`
   admit        admit the bare-checked Spec on that branch with `todo_v3.py admit`,
-               giving the owner's `/adopt` arguments as typed
+               giving the owner's `/adopt` arguments as typed; a refused admit
+               (a failed leak scan among its refusals) admits nothing and is
+               exit 3 with admit's whole output on standard output
   close-tab    close the investigation agent's tab (a tab already gone is
                `already_gone`, exit 0)
   contract     choose the lane's name and write its contract in the main checkout,
@@ -80,7 +82,11 @@ def admit(root: Path, name: str, text: str) -> dict:
                              "--investigation", name, "--adopt-args", text, "--row", status["idea_row"]],
                             cwd=worktree, stdin=subprocess.DEVNULL, capture_output=True, text=True)
     if result.returncode:
-        raise ValueError(f"todo_v3.py admit exited {result.returncode}: {(result.stdout + result.stderr).strip()[-500:]}")
+        # Whole, not a tail: a refused leak scan's hits head the scanner's
+        # report, which admit leaves on its output (docs/specs/email-version.md).
+        # admit takes back what it wrote, so the adoption admits nothing.
+        raise AdoptionRefused(f"todo_v3.py admit exited {result.returncode}: "
+                              f"{(result.stdout + result.stderr).strip()}")
     return json.loads(result.stdout.strip().splitlines()[-1])
 
 
