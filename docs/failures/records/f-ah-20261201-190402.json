@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261201-190402",
+  "premise": "Lane 171211-1 (farm-rebuild) cannot pass its round until main is merged into lane/171211-1 by hand, because its stop is a red check that only a newer main fixes, so the owner must merge main into the lane by hand after email-version lands.",
+  "source": "the main session's plan reported to the owner on 2026-12-01 (\"the owner merges main into lane/171211-1 by hand; the lane can't rejoin itself\")",
+  "broke": "Round 22 stopped on the publication history leak scan (landing_input), and that scan runs the scanner of the agent-harness checkout that hosts scripts/repo_policy.py (INSTALL), not the lane's. Run from a checkout of origin/main 96158ee85 (email-version landed), the same scan of the lane head a431bff90 passes, where the scanner at 957b2a6aa reports 11 EMAIL hits. A passing round goes to landing(), whose check-only integrate returns 5 when the lane cannot combine with main, and the controller then sends the lane back with --rejoin-main for its worker to merge and resolve; a trial merge shows three conflicts (scripts/investigate.py, skills/adopt/SKILL.md, skills/adopt/scripts/script_ownership.json).",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-01; actor=main session; model=claude-opus-5-5; kind=observation; observed=2026-12-01; run=scan-publication of lane/171211-1 with scanners at 957b2a6aa and 96158ee85; git=957b2a6aa"
+}
