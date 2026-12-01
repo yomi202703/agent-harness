@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261201-224708",
+  "premise": "Since worktree-env landed, every agent-harness lane's acceptance fails on the absolute symlinks that the round's preparation links under node_modules, so the fix belongs in the worktree linking rather than in the lane.",
+  "source": "the main session's report to the owner on 2026-12-01 and the Facts of the worktree-links investigation's start brief (\"Since worktree-env landed, every agent-harness lane's acceptance meets this\")",
+  "broke": "In the investigation worktree at main 63917c845, whose skills/xlsx-router/converter/node_modules children are absolute symlinks into the main checkout, `skillctl.py validate --all` printed `VALID 10 skills` and `check_skill_lifecycle.py` printed `SKILL-LIFECYCLE-OK 10 skills`; scripts/skillctl.py SKIP_DIRS has held `node_modules` since 0413a80fb, the worktree-env lane commit itself. Of the two open lanes, 045852-1 contains 0413a80fb; only 171211-1 (base 2ac77cc3e, without 0413a80fb) reproduced the \"symlink converter/node_modules/... is absolute\" errors with its own skillctl.py.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-01; actor=investigate agent worktree-links; model=claude-opus-5-5; kind=observation; observed=2026-12-01; git=63917c845; run=worktree-links investigation: skillctl validate --all at 63917c845 and in lane 171211-1"
+}
