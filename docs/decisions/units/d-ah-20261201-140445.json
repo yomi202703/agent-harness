@@ -1,0 +1,14 @@
+{
+  "id": "d-ah-20261201-140445",
+  "question": "Which of the main checkout's gitignored names does a worktree an agent works in get linked from the main checkout, which worktrees get them, and who decides the list?",
+  "choice": "Each repository may declare, in a committed file at its root, the gitignored names its worktrees get linked; a repository without the declaration gets a default list: `data`, `.env`, every gitignored `.env.*`, `.secrets`, `.venv` and `node_modules`. Names are inputs people place and agents only read; what a run writes (outputs, builds, caches, tool state) is not listed. An investigation's worktree is linked when the investigation starts, as a lane's writer and reviewer worktree already is at each spawn, so work in either can read data/ and run with the main checkout's environment and credentials. Running an investigation without a worktree is left to a separate idea.",
+  "rejected": [
+    "keep one fixed list for every repository (`LINKED` in harness/workers/scripts/_worktree.py) - it misses names repositories on this machine need: TDF's code reads `.secrets/` (paths.py), lifeplan keeps its settings in `.env.local`, MSprimary has `.venv-mlx`",
+    "declare per lane in each Spec what the lane needs - every investigation would have to foresee it, and no outside tool surveyed (Claude Code, Conductor, Cursor) selects per task",
+    "use Claude Code's `.worktreeinclude` as the declaration - proposed by the model and set aside by it because Claude Code reads that file too and copies the matches into worktrees it makes, which would copy customer material under data/"
+  ],
+  "unknown-then": "Whether repositories other than the five surveyed on 2026-12-01 (agent-harness, fainas, TDF, MSprimary, lifeplan) hold gitignored inputs outside the default list; how often a run writes through a linked name into the main checkout.",
+  "retrigger": "A lane or investigation fails for want of a gitignored input the declaration or default left out, a run writes through a link into the main checkout, or running an investigation without a worktree is taken up.",
+  "confirmation": "UNKNOWN until the work that implements it lands; then the declaration file and default list are read in harness/workers/scripts/_worktree.py",
+  "provenance": "date=2026-12-01; actor=ivymee; model=claude-opus-5-5; basis=owner answers in investigation worktree-env 2026-12-01 (「repo単位の宣言＋既定」「このSpecではリンク、Cは別アイデア」) after a survey of gitignored names in this machine's configured repositories and of Claude Code, Conductor and Cursor worktree setup; kind=design"
+}
