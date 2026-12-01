@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261201-185954",
+  "premise": "The git a Codex session types runs with no process between it and that session's `codex` process other than a `-c` shell or a command runner, so its ancestors name the typing session.",
+  "source": "docs/specs/main-guard.md item 2 in the main-guard investigation's worktree (draft, not on main), from a `codex sandbox` run on 2026-12-01",
+  "broke": "In two Codex TUI sessions started with `codex --dangerously-bypass-approvals-and-sandbox` (codex-cli 0.171.0) in tmux, a typed `python3 chain.py` that walked its ancestors through `proc_pidinfo` had as its parent `~/.codex/packages/app-server-daemon/releases/0.172.0-aarch64-apple-darwin/bin/codex app-server --listen unix:// ... --managed-daemon` (pid 16494) in both sessions; that process's parent was the first session's `codex` (pid 16445), and after both sessions quit it remained with parent 1. Under `codex exec` with the same flag, the command's parent was the `codex exec` process itself.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-01; actor=investigate agent main-guard; model=claude-opus-5-5; kind=observation; observed=2026-12-01; git=99ba771a3; run=main-guard codex TUI chain 2026-12-01"
+}
