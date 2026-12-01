@@ -29,10 +29,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # The adopted Spec names nine; investigate landed later (f-ah-20261025-175120).
 # The owner removed work-report on 2026-11-03, and added and removed fix-pr on 2026-11-10.
 # explainer was added by docs/specs/explainer-skill.md, claude-ops by docs/specs/ops-clients.md.
-# barecheck was added on 2026-11-11 (d-ah-20261111-153313).
 # herdr-ops and leak-check became harness parts on 2026-11-12 (docs/specs/skill-to-harness.md).
 SPEC_SKILLS = (
-    "adopt", "barecheck", "chatgpt-app", "claude-ops", "codex-ops", "deadcode", "explainer",
+    "adopt", "chatgpt-app", "claude-ops", "codex-ops", "deadcode", "explainer",
     "investigate", "opencode-ops", "xlsx-router",
 )
 EXCLUDED = {"grill", "grill-run"}

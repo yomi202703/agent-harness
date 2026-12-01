@@ -1,0 +1,19 @@
+{
+  "id": "d7fe70f887688db59b40",
+  "type": "ESCALATION",
+  "recipient": "session",
+  "rows": [
+    "t-ah-20261129-045852"
+  ],
+  "lane": "045852-1",
+  "decision": "Round 7 of lane 045852-1 stopped at stage wait_reviewer as died: worker_blocked: blocked: [key=usage-limit] usage limit reached after committing merge 84e39e26a (main e3f1b1a96 rejoined, conflicts resolved); review, checks and report not done\nThe lane is stopped until this item is answered; the answer starts its next round in the same round directory, and that round's workers are told this stop and the answer.",
+  "evidence": {
+    "exit_code": 2,
+    "stop_state": "died",
+    "record": "~/harness/agent-harness/_dev/farm/rounds/045852-1/round-7.json"
+  },
+  "created_at": "2026-12-01T16:08:30.641642+09:00",
+  "origin_writer": true,
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude"
+}

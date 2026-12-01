@@ -193,6 +193,36 @@ def sections(text: str) -> dict[str, str]:
     return found
 
 
+# The level-two headings an authored Spec may hold; execution_header names the
+# same ones, and `## Source text` is the opaque original it adds.
+AUTHORED_HEADINGS = ("Scope", "Preconditions", "Constraints", "Non-goals", "Follow-ups", "Next step of")
+
+
+def spec_form_breaks(text: str) -> list[str]:
+    """Each way `text`, a Spec as `render_spec` prepares it, breaks the form:
+    a heading outside AUTHORED_HEADINGS or repeated, a `## Follow-ups` that
+    gives no item to `follow_ups`, a missing or empty `## Scope`. Each names its
+    line in `text` where it has one; a repeated heading's first body is judged."""
+    breaks, bodies = [], {}
+    headers = header_positions(text)
+    for index, (name, start, body) in enumerate(headers):
+        if name == "Source text":
+            break
+        line = text.count("\n", 0, start) + 1
+        if name in bodies:
+            breaks.append(f"## {name} is repeated (line {line})")
+        else:
+            end = headers[index + 1][1] if index + 1 < len(headers) else len(text)
+            bodies[name] = (line, text[body:end])
+        if name not in AUTHORED_HEADINGS:
+            breaks.append(f"## {name} is not a heading a Spec holds (line {line})")
+    if not bodies.get("Scope", (0, ""))[1].strip():
+        breaks.append("## Scope is missing or empty")
+    if "Follow-ups" in bodies and not follow_ups("## Follow-ups\n" + bodies["Follow-ups"][1]):
+        breaks.append(f"## Follow-ups gives no item (line {bodies['Follow-ups'][0]})")
+    return breaks
+
+
 def farm_scope():
     # Reuse the farm's glob semantics for forbidden paths.
     if str(INSTALL_ROOT) not in sys.path:
@@ -1315,9 +1345,7 @@ def execution_header(text: str) -> str:
     """Supply a Scope to a headerless reply while preserving the entire original reply."""
     # Leave authored execution headings visible to review. Admission validates
     # that these Specs have a nonempty Scope.
-    authored = {"Scope", "Preconditions", "Constraints", "Non-goals", "Follow-ups",
-                "Next step of"}
-    if any(name in authored for name, _, _ in header_positions(text)):
+    if any(name in AUTHORED_HEADINGS for name, _, _ in header_positions(text)):
         return text
     return "## Scope\n\n" + reply_scope(text) + "\n\n## Source text\n\n" + text
 
@@ -1589,13 +1617,13 @@ def require_completed_review(root: Path, name: str | None, path: str, prepared: 
         raise V3Error(f"investigation {name!r} has a malformed bare check")
     if bare.get("state") == "failed":
         raise V3Error(f"investigation {name!r} has a failed bare check")
-    require_reviewed_spec(prepared.encode("utf-8"), bare, path, name)
+    require_reviewed_spec(prepared.encode("utf-8"), bare, path)
 
 
-def require_reviewed_spec(content: bytes, bare: dict, path: str, name: str):
+def require_reviewed_spec(content: bytes, bare: dict, path: str):
     if hashlib.sha256(content).hexdigest() != bare.get("spec_sha256"):
-        raise V3Error(f"{path} differs from the Spec the bare check read; run "
-                      f"`/barecheck {name}` and adopt after it completes")
+        raise V3Error(f"{path} differs from the Spec the review read; "
+                      "adopt after a review of the current Spec completes")
 
 
 def investigated_spec(root: Path, name: str) -> str:
@@ -1683,6 +1711,9 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
     else:
         from investigate import render_spec
         prepared = render_spec(original, root, path)
+        breaks = spec_form_breaks(prepared)
+        if breaks:
+            raise V3Error(f"{path} breaks the Spec form: " + "; ".join(breaks))
         # Verify the draft read for admission, after the investigation branch took main.
         require_completed_review(root, investigation, path, prepared)
     # A readmission whose Spec changed since its last admission is a corrected

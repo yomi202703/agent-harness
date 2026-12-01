@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-164132",
+  "premise": "A `skills/` directory without `SKILL.md` is judged by neither `scripts/skillctl.py` nor `scripts/non_grill_inventory.py`, so removing `skills/barecheck/SKILL.md` and its registry entry while keeping `skills/barecheck/scripts/` and `reference/` leaves the common check green.",
+  "source": "docs/specs/bare-redundancy.md, Scope, the bullet on removing the owner's `/barecheck NAME`",
+  "broke": "After the removal, `python3 scripts/check.py` failed on `scripts/check_skill_lifecycle.py` with `source/registration: skills/barecheck: unregistered skill source`; that script rglobs a skill directory's `scripts/` files and does not require `SKILL.md`. At the lane's base commit the same script printed `SKILL-LIFECYCLE-OK 10 skills`.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=claude-lane-worker; model=claude-sonnet-5-5; kind=measurement; observed=2026-11-29; git=6dc184473@investigate-bare-redundancy; run=scripts/check.py in lane 045852-1, 2026-11-29"
+}

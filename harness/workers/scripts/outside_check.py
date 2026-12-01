@@ -5,7 +5,7 @@ Required: --worktree --base --commit --row --round --out-dir.
 Automatic selection uses bare Opus for odd loop rounds and shell-less Codex
 for even rounds. A Codex-only lane selects Codex explicitly.
 Both verify the Spec and find bugs. The Opus check is the bare check of
-skills/barecheck/scripts/bare.py, which owns its text, answer form and
+harness/barecheck/scripts/bare.py, which owns its text, answer form and
 `claude` calls (docs/specs/check-skill2.md): it is handed a tracked-tree
 snapshot of the judged commit, with no .git, as the tree to check, the change
 as the target, and the row, its authority, the lane review judgments and the
@@ -55,7 +55,7 @@ import subprocess
 import sys
 
 import _common as C
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "skills/barecheck/scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "harness/barecheck/scripts"))
 import bare as B  # noqa: E402
 import _run_state as R
 import _worker_failure as F
@@ -350,7 +350,7 @@ def prompt(text):
             "read; you cannot change anything. Perform both spec verification and bug finding against "
             "the row and authority (the Spec, including Scope, Non-goals and acceptance even for "
             "edits under docs/specs/**; the Spec's `## Follow-ups` items are later work, not this lane's, "
-            "and are not behaviour it requires of the commit). Check both directions: "
+            "and are not behaviour it requires of the commit). Check the two directions: "
             "spec to code: the required behaviour is implemented; "
             "code to existing behaviour: nothing working was broken, including unchanged callers and callees. "
             "Do not reject internal implementation code merely because the Spec does not name it. "
@@ -464,7 +464,7 @@ def lane_line(finding):
 
 
 def opus_check(args, bare, out_dir, result):
-    """The Opus outside check: skills/barecheck/scripts/bare.py on a snapshot of
+    """The Opus outside check: harness/barecheck/scripts/bare.py on a snapshot of
     the judged commit, reconsidering against the earlier rounds' findings."""
     tree = out_dir / "opus-work"
     snapshot(args.worktree, args.commit, tree)

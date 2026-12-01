@@ -1,7 +1,7 @@
 # The bare check
 
 This text is what a bare check counts as a defect and how it looks for one
-(docs/specs/check-skill2.md item 1). `skills/barecheck/scripts/bare.py` sends
+(docs/specs/check-skill2.md item 1). `harness/barecheck/scripts/bare.py` sends
 the part under "Checking" for implementation verification, followed by the
 target and its authority. It sends "Reconsidering" only in a resumed turn of
 implementation verification, followed by the findings of earlier checks.
@@ -85,9 +85,5 @@ problems, including mismatches with external documentation.
 
 Cite the relevant Spec passage for every finding using its supplied path,
 one-based line number counted from the start of the Spec, and literal text.
-For a conflict within the Spec, cite the conflicting passage as a source.
 For an open choice or premise, state the question to settle and why it
-matters, and cite a source only where the finding rests on one. For an
-external mismatch, cite the official documentation that establishes the
-mismatch. Cite web sources by HTTP or HTTPS URL and the text relied on.
-Return an empty findings list when you find none.
+matters. Return an empty findings list when you find none.

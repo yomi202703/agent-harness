@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Start one live investigate agent in its own herdr tab, and run its bare check.
+"""Start one live investigate agent in its own herdr tab, and run its review.
 
 `start` runs after the owner's `/investigate NAME` in a repository prepared
 with `scripts/setup_repo.py`. The session passes the typed arguments with
@@ -12,20 +12,20 @@ seeds a new `docs/specs/NAME.md` from the Spec template there, writes
 `_dev/explore/NAME/status.json` and `brief.md` in the main checkout, and starts the investigate agent the
 harness/workers way (`spawn.py` with that worktree as its working directory, then
 the first `deliver.py`) (docs/specs/branch-lanes.md item 1). The owner then
-talks to that agent in its tab; the agent edits the Spec in its worktree. The
-owner's `/barecheck NAME`, typed in the main session or in the agent's tab,
-runs `idle` (skills/barecheck); that only the owner starts a bare check is
-stated by the skill, not checked here. The owner's `/investigate NAME yolo`
-starts a yolo investigation instead, whose understanding holds a `## Goal`
-section and whose agent runs `idle` itself until a bare check finds nothing
-(docs/specs/yolomode.md).
-`idle` starts `bare` in the background. It runs one review of the current Spec
+talks to that agent in its tab; the agent edits the Spec in its worktree.
+The agent's part is to set a state: `state --name NAME escalation` when it has
+a question for the owner, which records `agent_state` in `status.json` and
+starts nothing, and `state --name NAME checking` when it has none, which starts
+`bare` in the background unless the Spec breaks the form (`form`), the Spec is
+the one already reviewed (`unchanged`) or a review is running (`running`)
+(docs/specs/bare-redundancy.md). `bare` runs one review of the current Spec
 in a fresh session, outside the checkout, with the Spec writing rules and web
 sources. It records the latest result in
 `status.json` for `/adopt` (docs/specs/investigate-session.md), appends the
 delivered findings to `bare-history.json`, publishes the report and delivers
-the findings to the agent's tab. The check text, answer form and runtime
-calls are in skills/barecheck/scripts/bare.py (docs/specs/bare-check-authority.md).
+the findings to the agent's tab, which puts the investigation in `escalation`.
+The review text, answer form and runtime
+calls are in harness/barecheck/scripts/bare.py (docs/specs/bare-check-authority.md).
 
 `adopt` runs in the main session after the owner's `/adopt NAME`, whose
 arguments as typed the session passes with `--args`: it refuses what it can
@@ -39,12 +39,11 @@ lands. Every investigation starts from an idea row (`--idea-row ID`), and the
 adoption admits the Spec into that row.
 
 `tell --name NAME --text TEXT` delivers TEXT, prefixed `[main session] `, to
-the investigation's agent, and `report --name NAME` prints the newest bare-check
+the investigation's agent, and `report --name NAME` prints the newest review
 summary published for it, or says none is published yet; both use the ledger
 in `_dev/explore/NAME/status.json`. Only `adopt` closes the agent's tab
 (docs/specs/skill-to-harness.md).
 """
-
 from __future__ import annotations
 
 import argparse
@@ -54,7 +53,6 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import subprocess
 import sys
@@ -62,7 +60,7 @@ import tempfile
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/barecheck/scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness/barecheck/scripts"))
 import bare as barecheck  # noqa: E402
 import investigation_lock  # noqa: E402
 import records  # noqa: E402
@@ -76,53 +74,29 @@ Write no test case for the work in the Spec: no Acceptance section, and no test
 runner, test file or test name the work adds or is judged by. A test the work
 removes is named as a removal. A lane is judged by the repository's common check."""
 # The rules for writing a Spec that no script enforces; `scripts/todo_v3.py`
-# enforces the required `## Scope` and the form of `## Next step of`.
+# enforces the Spec's level-two headings, the required `## Scope`, the items of
+# `## Follow-ups` and the form of `## Next step of`.
 SPEC_RULES = """Scope states the finished behaviour and names the relevant files, not
 steps; their order is the implementing agent's plan unless the order is itself
 a contract of the finished work.
-The Spec has no Phase, Forbidden changes, Verification, Authority or ownership
-section.
-Give a new draft a descriptive H1 title for ordinary adoption.
-The template supplies `## Constraints`. Edit the sections for this work and
-leave the fixed Constraints text to the template.
 When the work must be done by an existing row's lane as its next step, the Spec
 has `## Next step of` naming that row.
 `## Follow-ups` holds work the owner decides to do after this Spec lands and
 work that can only happen then, such as running the built thing on a real
 outside service. Use one top-level `- ` item per piece of work and state what
-it is asked to do in your own sentence. Omit the heading when there is no
-such work. The lane's worker and checks treat these items as later work.
-Adoption makes each item an `after` row. It becomes an `idea` row once this
-Spec's row is done and reaches a lane through its own investigation.
+it is asked to do in your own sentence.
 `## Non-goals` holds exclusions only: what the work does not do.
-When a decision changes, Scope states the new behaviour.
 A Spec that replaces existing code, text or behaviour states in its Scope that
 the old version is removed, naming it, and names every `.md` file outside
-`docs/decisions/`, `docs/specs/` and `_dev/` that describes the old version,
-to be rewritten or removed in the same work. A Spec under `docs/specs/` is
-never named for rewriting: admitted Specs stay as they were adopted.
-Each `## Scope` item is deliverable by the worker in the lane's worktree
-without anyone acting while the lane runs, under the lane contract and the
-worker instructions in `scripts/todo_v3.py` and
-`harness/workers/scripts/_common.py`. Scope respects Constraints and excludes
-outcomes assigned to Non-goals or Follow-ups.
+`docs/specs/` and `_dev/` that describes the old version, to be rewritten or
+removed in the same work. A Spec under `docs/specs/` is never named for
+rewriting: admitted Specs stay as they were adopted.
+Scope respects Constraints and excludes outcomes assigned to Non-goals or
+Follow-ups.
 `## Preconditions` is optional and identifies the completed outside work
 Scope relies on. It records completed human actions and other prerequisites
 outside the lane, such as a choice the owner has made, a permission or input
-already available, or another row's work that has already landed on main.
-A decision record the lane relies on belongs in Preconditions once it is
-available for the lane to use.
-Other work outside the worker's reach that the Spec mentions belongs in
-`## Non-goals`.
-A premise of the work that you can confirm during the investigation, by reading
-or running something without changing anything, is confirmed then, before the
-Spec rests on it, and is not left for the lane to find out: among them what an
-outside service allows, what another repository or the main branch holds, and
-whether an input the work reads exists where the lane will run.
-What the fixed Constraints take a repository to hold from
-`scripts/setup_repo.py` is not such a premise: they take it as given, and
-a difference from it that an investigation or a bare check sees is not
-raised."""
+already available, or another row's work that has already landed on main."""
 ROLE = """You are the investigate agent of investigation {name}. You talk with the
 owner, who talks to you in this tab, and write and keep refining {spec} in
 this conversation. The Spec states the finished behaviour and records in
@@ -131,57 +105,17 @@ Keep the conversation that led to it in this tab. Ask the owner every question
 only the owner can answer. Ask about material design premises only the owner
 can supply before writing the choices that depend on them as settled in the
 Spec. When the owner settles a question by leaving the matter out of the work,
-record the exclusion in `## Non-goals`. When replacing behaviour, inspect the
-repository for Markdown files that describe that behaviour and name them in
-Scope as the Spec writing rules require.
+record the exclusion in `## Non-goals`.
 
-{checks}
+When you have a question for the owner, run
+`python3 {script} state --name {name} escalation`; when you have none, run
+`python3 {script} state --name {name} checking`.
 
-A message that begins with `[bare check] ` lists findings on the Spec.
-They are your starting point: check each finding yourself, using the
-repository, the web and the other tools this session holds, before
-acting on it, and write into the Spec nothing you have not confirmed.
-Act on each finding the owner's words, a source you read or existing
-behaviour settles; ask the owner about each one your own check cannot
-settle, including one nothing you reach backs up, saying what you
-checked and what you found.
-One that begins with `[main session] ` is the main
-session's. Every other message is the owner's. Talk to the owner only about the
-topic, never about these commands or messages.
-
-You record a decision unit, relation or failure only by running
-`python3 {new_decision} unit|relation|failure` in this repository's main
-checkout, {main_checkout}, while its HEAD is on the main branch or detached, or
-from this worktree with `--root` naming that checkout's decisions root (the
-directory under it that holds `units/`), and never with a decisions root in
-this worktree: the command refuses there, because a record written in an
-investigation's worktree has no route to main. When that checkout's HEAD is on
-another branch at filing time, file nothing, never switch that checkout, and
-tell the owner the premise. A premise about agent-harness itself, seen in an
-investigation of another repository, you file the same way from
-agent-harness's main checkout, {harness_main_checkout}, which is where
-`{new_decision}` lives. A filing that reports `landed: false` on stderr you
-land with `python3 {land_records} --root <a worktree of its records/ branch>`,
-adding that worktree in a temporary directory with `git worktree add` on the
-branch `git branch --list 'records/*'` shows for it and removing it with
-`git worktree remove` (the branch kept) once `land_records.py` has printed its
-result; when that landing too reports `landed: false`, tell the owner the
-branch and the PR. The adoption unit `todo_v3.py admit` writes and commits in
-this worktree is the tool's own record, not one you file."""
-OWNER_CHECKS = """You do not aim to
-finish; the owner decides when the investigation ends.
-A bare check of the Spec starts only when the owner types `/barecheck {name}`,
-in this tab or the main session; run it then, and never otherwise."""
-# The yolo agent's own bare checks, in place of the owner's
-# (docs/specs/yolomode.md items 2 to 4).
-YOLO_CHECKS = """This is a yolo
-investigation: write {spec} from the main session's understanding, the
-repository and the records the failure left, and state the understanding's
-`## Goal` as the Spec's completion condition. Run
-`python3 {script} idle --name {name}` yourself, from this worktree, when you
-judge the Spec ready and again after you have fixed findings; it needs no
-`/barecheck {name}` from the owner. Stop when a bare check of the current Spec
-finds nothing; the owner then types `/adopt {name}`."""
+A message that begins with `[review] ` puts the investigation in `escalation`,
+whatever it says (findings, none, a failed review or a review of an earlier
+version). Do not change the Spec for it: measure and work out what each point
+concerns, and put to the owner what you found and the change you propose;
+change the Spec once the owner has decided."""
 # The investigate agent's rules for what `start` linked into its worktree
 # (d-ah-20261201-141153).
 LINK_RULES = """The main checkout's gitignored paths listed here are linked into your worktree.
@@ -329,21 +263,10 @@ def row_failures(root, row):
     return [{k: on_main[f][k] for k in ("id", "premise", "broke")} for f in named]
 
 
-def goal(understanding):
-    """The text of the understanding's `## Goal` section, stripped."""
-    section = re.search(r"(?ms)^## Goal[ \t]*\n(.*?)(?=^#{1,2} |\Z)", understanding)
-    return section[1].strip() if section else ""
-
-
-def brief_text(root, name, spec, understanding, failures=(), yolo=False, linked=()):
+def brief_text(name, spec, understanding, failures=(), linked=()):
     prohibitions = PROHIBITIONS.replace("{spec}", spec)
-    checks = YOLO_CHECKS.replace("{script}", str(Path(__file__).resolve())) if yolo else OWNER_CHECKS
-    here = Path(__file__).resolve().parent
-    role = (ROLE.replace("{checks}", checks).replace("{name}", name).replace("{spec}", spec)
-            .replace("{main_checkout}", str(records.main_checkout(root)))
-            .replace("{harness_main_checkout}", str(records.main_checkout(ROOT)))
-            .replace("{new_decision}", str(here / "new_decision.py"))
-            .replace("{land_records}", str(here / "land_records.py")))
+    role = (ROLE.replace("{script}", str(Path(__file__).resolve()))
+            .replace("{name}", name).replace("{spec}", spec))
     started = ("\n\n# The failure records this work started from\n" + failures_text(failures).rstrip("\n")
                if failures else "")
     inputs = "".join(f"\n- {path}" for path in linked) or "\n- (nothing was linked)"
@@ -472,19 +395,14 @@ def start(args, root):
     runtime = "codex" if workflow_runtime(root) == "codex" else "claude"
     launch = ["--kind", "codex"] if runtime == "codex" else ["--", *agent_argv()]
     # NAME is the first word of the owner's /investigate arguments as the
-    # session passes them, and `yolo` after it makes the investigation yolo
-    # (docs/specs/yolomode.md item 1, docs/specs/discard-words.md item 4).
+    # session passes them (docs/specs/discard-words.md item 4).
     words = args.args.split()
     name = herdr_name(component(words[0] if words else ""))
-    yolo = words[1:2] == ["yolo"]
     directory = run_path(root, name)
     if directory.exists() or directory.is_symlink():
         raise Refused("investigation NAME already exists")
     # FILE is outside _dev/explore/NAME/, which does not exist yet.
     understanding = args.understanding.read_text(encoding="utf-8")
-    if yolo and not goal(understanding):
-        raise Refused("the understanding of a yolo investigation needs a nonempty `## Goal` section:"
-                      " the work's completion condition as an observable result")
     rows = records.current_rows(root)
     idea = next((row for row in rows if row.get("id") == args.idea_row and row.get("status") == "idea"), None)
     if idea is None:
@@ -505,14 +423,14 @@ def start(args, root):
     path = spec_path(worktree, name)
     if not path.exists():
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(SPEC_TEMPLATE.read_bytes())
+        path.write_text(SPEC_TEMPLATE.read_text(encoding="utf-8").replace("{name}", name), encoding="utf-8")
     # deliver.py writes the start brief beside the report, in a private directory.
     directory.mkdir(parents=True, mode=0o700)
     (directory / "herdr").mkdir(mode=0o700)
     ledger, report = directory / "herdr/ledger.json", directory / "report.md"
     status = {"state": "running", "spec": spec, "started_at": now(), "idea_row": args.idea_row,
               "branch": branch, "worktree": str(worktree), "runtime": runtime,
-              **({"yolo": True} if yolo else {})}
+              "agent_state": "escalation"}
     write_json(directory / "status.json", status)
     herdr = {"ledger": str(ledger), "report": str(report)}
     try:
@@ -526,7 +444,7 @@ def start(args, root):
         status["herdr"] = herdr
         write_json(directory / "status.json", status)
         brief = directory / "brief.md"
-        brief.write_text(brief_text(root, name, spec, understanding, failures, yolo, links["linked"]),
+        brief.write_text(brief_text(name, spec, understanding, failures, links["linked"]),
                          encoding="utf-8")
         herdr_call("deliver.py", ["--target", name, "--created-file", str(ledger),
                                   "--text-file", str(brief)], root)
@@ -603,30 +521,45 @@ def bare_check(directory, spec, content, *, runtime="claude"):
     return {"state": "failed", "failed": failed, "attempts": BARE_ATTEMPTS}, []
 
 
-def idle(args, root):
-    """The owner's /barecheck NAME, or a yolo investigation's agent: start the
-    bare check of the current Spec in the background."""
+def state(args, root):
+    """The investigate agent's state: `escalation` records it and starts
+    nothing; `checking` records it and starts the review of the current Spec in
+    the background unless the Spec breaks the form, the review already read
+    this Spec or one is running."""
     directory = run_path(root, args.name)
     with accepting_bare(directory):
         status = read_json(directory / "status.json")
+        status["agent_state"] = args.state
+
+        def recorded(result):
+            write_json(directory / "status.json", status)
+            return result
+
+        if args.state == "escalation":
+            return recorded({"state": "escalation"})
+        import todo_v3
+        worktree = worktree_of(status)
         checked = status.get("bare") or {}
-        content = review_spec(worktree_of(status), args.name)
+        content = review_spec(worktree, args.name)
+        if not any(row.get("spec") == status["spec"] for row in todo_v3.record_rows(worktree)):
+            breaks = todo_v3.spec_form_breaks(content.decode("utf-8"))
+            if breaks:
+                return recorded({"state": "form", "breaks": breaks})
         if (checked.get("state") == "completed"
                 and checked.get("spec_sha256") == hashlib.sha256(content).hexdigest()):
-            # The bare check already read this Spec; another run would only redraw its findings.
-            return {"state": "unchanged"}
+            # The review already read this Spec; another run would only redraw its findings.
+            return recorded({"state": "unchanged"})
         if bare_running(status):
-            # One check at a time: a second would deliver its findings out of
+            # One review at a time: a second would deliver its findings out of
             # order with the first's, on different versions of the Spec.
-            return {"state": "running"}
+            return recorded({"state": "running"})
         command = [sys.executable, str(Path(__file__).resolve()), "bare", "--name", args.name]
         with open(directory / "bare.log", "ab") as log:
             process = subprocess.Popen(command,
                                        cwd=root, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                                        start_new_session=True)
         status.update(state="checking", idle_at=now(), bare_pid=process.pid, bare_group=process.pid)
-        write_json(directory / "status.json", status)
-    return {"state": "checking"}
+        return recorded({"state": "checking"})
 
 
 def bare_running(status):
@@ -652,7 +585,8 @@ def alive(pid):
 
 def notify(directory, root, name, status, findings):
     """Publish the report for the main session and deliver the findings to the
-    agent's tab."""
+    agent's tab, which puts the investigation in `escalation`. The caller holds
+    no lock on the directory."""
     herdr = status["herdr"]
     record = status["bare"]
     report = Path(herdr["report"])
@@ -666,7 +600,7 @@ def notify(directory, root, name, status, findings):
                     "--attempt-id", herdr["attempt_id"]], cwd=root, stdin=subprocess.DEVNULL,
                    capture_output=True, check=True)
     if record["state"] == "failed":
-        body = "the bare check failed: " + json.dumps(record["failed"], ensure_ascii=False)
+        body = "the review failed: " + json.dumps(record["failed"], ensure_ascii=False)
     else:
         body = summary + "."
         if findings:
@@ -675,16 +609,17 @@ def notify(directory, root, name, status, findings):
                      + json.dumps(findings, ensure_ascii=False, indent=1))
     if hashlib.sha256(review_spec(worktree_of(status), name)).hexdigest() != record.get("spec_sha256"):
         # The Spec (in the investigation's worktree, item 2 of
-        # docs/specs/branch-lanes.md) was edited while the check ran; say so rather than let a
+        # docs/specs/branch-lanes.md) was edited while the review ran; say so rather than let a
         # file time stand for which version was read.
-        body += f"\nThis check read an earlier version of {status['spec']}; it has changed since, "
-        if status.get("yolo"):
-            body += (f"so `/adopt {name}` refuses until a check of the current Spec completes;"
-                     f" run `python3 {Path(__file__).resolve()} idle --name {name}` again yourself.")
-        else:
-            body += f"so `/adopt {name}` refuses until the owner's next `/barecheck {name}` completes."
+        body += f"\nThis review read an earlier version of {status['spec']}; it has changed since."
     message = directory / "bare-message.md"
-    message.write_text("[bare check] " + body + "\n", encoding="utf-8")
+    message.write_text("[review] " + body + "\n", encoding="utf-8")
+    # Set before the delivery: the agent may answer the message at once, and
+    # its own `state` must not be overwritten by this one.
+    with investigation_lock.locked(directory):
+        current = read_json(directory / "status.json")
+        current["agent_state"] = "escalation"
+        write_json(directory / "status.json", current)
     env = {**os.environ, "HERDR_ENV": "1"}
     bind_session(herdr["ledger"], herdr["attempt_id"])
     result = subprocess.run([sys.executable, str(HERDR_OPS / "deliver.py"), "--target", name,
@@ -695,7 +630,7 @@ def notify(directory, root, name, status, findings):
 
 
 def bare(args, root):
-    """The bare check of the current Spec, started by `idle`; the latest run's
+    """The review of the current Spec, started by `state ... checking`; the latest run's
     result is what /adopt reads."""
     directory = run_path(root, args.name)
     with accepting_bare(directory):
@@ -705,7 +640,7 @@ def bare(args, root):
             if bare_running(status):
                 raise Refused(f"bare check of {args.name} is already running")
             if os.getpgrp() == pid:
-                # A detached child can start even if idle was interrupted
+                # A detached child can start even if `state` was interrupted
                 # before recording the new process group.
                 status["bare_group"] = pid
             else:
@@ -721,10 +656,11 @@ def bare(args, root):
         history_path = directory / "bare-history.json"
         history = read_json(history_path) if history_path.exists() else []
         write_json(history_path, [*history, {"run": len(history) + 1, "findings": findings}])
-    status = read_json(directory / "status.json")
-    status["bare"] = record
-    status["state"] = "completed" if record["state"] == "completed" else "idle"
-    write_json(directory / "status.json", status)
+    with investigation_lock.locked(directory):
+        status = read_json(directory / "status.json")
+        status["bare"] = record
+        status["state"] = "completed" if record["state"] == "completed" else "idle"
+        write_json(directory / "status.json", status)
     if "herdr" in status:
         notify(directory, root, args.name, status, findings)
     return {"bare": status["bare"], "findings": findings}
@@ -732,7 +668,7 @@ def bare(args, root):
 
 def tell(args, root):
     """Deliver the main session's TEXT to the investigation's agent, prefixed
-    `[main session] ` as the agent's role names it."""
+    `[main session] `."""
     status = read_json(run_path(root, args.name) / "status.json")
     herdr = status.get("herdr") or {}
     if not herdr.get("ledger"):
@@ -773,9 +709,9 @@ def adopt(args, root):
     name = component(words[0] if words else "")
     status = read_json(run_path(root, name) / "status.json")
     spec, worktree = status["spec"], worktree_of(status)
-    # Only the Spec the bare check read is adopted; an edit after it waits for
-    # the next bare check, which `idle` starts.
-    require_reviewed_spec(review_spec(worktree, name), status.get("bare") or {}, spec, name)
+    # Only the Spec the review read is adopted; an edit after it waits for
+    # the next review, which `state ... checking` starts.
+    require_reviewed_spec(review_spec(worktree, name), status.get("bare") or {}, spec)
     sys.path.insert(0, str(ROOT))
     from harness.supervisor.store import hand_over, state_directory
     from harness.supervisor.supervisor import ancestors, process_table
@@ -807,12 +743,14 @@ def main(argv=None):
     p.add_argument("--text", required=True)
     p = subs.add_parser("report", add_help=False)
     p.add_argument("--name", required=True)
-    for mode in ("idle", "bare"):
-        p = subs.add_parser(mode, add_help=False)
-        p.add_argument("--name", required=True)
+    p = subs.add_parser("state", add_help=False)
+    p.add_argument("--name", required=True)
+    p.add_argument("state", choices=("escalation", "checking"))
+    p = subs.add_parser("bare", add_help=False)
+    p.add_argument("--name", required=True)
     args = parser.parse_args(argv)
     try:
-        # The investigation's records live in the main checkout, which `idle`
+        # The investigation's records live in the main checkout, which `state`
         # and `bare` find from the investigation's worktree too
         # (docs/specs/branch-lanes.md item 2).
         root = records.main_checkout(Path.cwd().resolve()).resolve()
@@ -820,8 +758,8 @@ def main(argv=None):
             result, failed = start(args, root), False
         elif args.mode == "adopt":
             result, failed = adopt(args, root), False
-        elif args.mode == "idle":
-            result, failed = idle(args, root), False
+        elif args.mode == "state":
+            result, failed = state(args, root), False
         elif args.mode == "tell":
             result, failed = tell(args, root), False
         elif args.mode == "report":
