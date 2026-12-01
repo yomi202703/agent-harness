@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261126-192858",
+  "spec": null,
+  "status": "dropped",
+  "p": 2,
+  "depends_on": [],
+  "reason": "Merged into t-ah-20261201-225709",
+  "summary": "The investigation bare check grows slower and does not settle as the Spec grows. Owner, 2026-11-26: 「なんかどんどん所要時間が増えていっていると感じた.」, then 「残しておきましょう。」 Facts from 2026-11-26: one farm-rebuild check took about 5 min (brief 14:02, answer 14:07) and a later one about 9 min (17:48:23 to 17:57:06) while its Spec reached 921 lines (about 620 on 2026-11-25); new-repo-shape went from about 4 min (13:55 to 13:59) to about 6 min (17:48:27 to 17:54:23) at 733 lines. farm-rebuild's last runs (29 to 33 of 33) each returned 3 to 6 findings, new ones in other passages, without converging. scripts/investigate.py keeps in _dev/explore/NAME/bare-history.json only each run's findings, with no start or end time or Spec size, and the checker's Claude sessions keep no transcript, so the per-run durations cannot be read afterwards; only the latest run's bare-brief.md and bare-1.json file times remain.",
+  "summary_date": "2026-11-26"
+}
