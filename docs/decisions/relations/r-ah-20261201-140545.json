@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261201-140545",
+  "subject": "d-ah-20261201-140445",
+  "type": "supersedes",
+  "object": "d-ah-20261003-091530",
+  "description": "The fixed list of linked names (`data`, `.env`, `.venv`, `node_modules`) gives way to a per-repository declaration with a wider default list; dependencies stay linked rather than installed per worktree.",
+  "extent": "partial",
+  "provenance": "date=2026-12-01; actor=ivymee; kind=design"
+}
