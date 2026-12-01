@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261201-152256",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261201-132402"
+  ],
+  "reason": "",
+  "summary": "Run `scripts/setup_repo.py` again on fainas, TDF and MSprimary once this lands, so each one's `.gitignore` begins with the new common ignore block and their shape check stops reporting that it does not.",
+  "summary_date": "2026-12-01"
+}

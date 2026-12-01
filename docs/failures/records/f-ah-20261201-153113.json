@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261201-153113",
+  "premise": "An agent-harness lane worktree that gains the main checkout's nested `skills/xlsx-router/converter/node_modules/` as links still passes the common check.",
+  "source": "docs/specs/worktree-env.md Scope item 2, which links that directory into a lane's worktree",
+  "broke": "In a scratch worktree linked from agent-harness's main checkout with the new default list, `python3 scripts/skillctl.py validate --all` failed, reporting each linked child such as `converter/node_modules/@babel` as \"is absolute ... make it relative\".",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-01; actor=lane 132402-1 worker; model=claude-sonnet-5-5; kind=command-output; observed=2026-12-01; git=0ba355702@investigate-worktree-env; run=lane 132402-1 round 1 linked scratch worktree 2026-12-01"
+}

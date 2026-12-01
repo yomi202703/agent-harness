@@ -255,25 +255,32 @@ def added_paths(root, commit, parents):
     return added
 
 
-def common_ignored(paths):
-    """Of `paths`, those the common ignore block matches.
+def matched_paths(excludes, paths):
+    """Of `paths`, those the `.gitignore`-syntax file `excludes` matches.
 
-    The block alone is read (`core.excludesFile`) in an empty scratch
-    repository, never the repository's own `.gitignore`.
+    The file alone is read (`core.excludesFile`) in an empty scratch
+    repository with no template, never a repository's own `.gitignore`. git
+    knows a path is a directory by its trailing `/`.
     """
     if not paths:
         return set()
-    if not COMMON_IGNORE.is_file():
-        raise PolicyError('required common ignore block missing')
-    with tempfile.TemporaryDirectory(prefix='common-ignore-') as scratch:
-        made = subprocess.run(['git', 'init', '-q', scratch], capture_output=True)
-        found = subprocess.run(['git', '-C', scratch, '-c', f'core.excludesFile={COMMON_IGNORE}',
+    with tempfile.TemporaryDirectory(prefix='ignore-match-') as scratch:
+        made = subprocess.run(['git', 'init', '-q', '--template=', scratch], capture_output=True)
+        found = subprocess.run(['git', '-C', scratch, '-c', f'core.excludesFile={excludes}',
                                 'check-ignore', '--no-index', '-z', '--stdin'],
                                input=b'\0'.join(sorted(paths)) + b'\0', capture_output=True)
     if made.returncode or found.returncode not in (0, 1):
-        raise PolicyError('common ignore block could not be read: '
+        raise PolicyError(f'{excludes} could not be matched: '
                           + (made.stderr + found.stderr).decode(errors='replace').strip())
     return {path for path in found.stdout.split(b'\0') if path}
+
+
+def common_ignored(paths):
+    """Of `paths`, those the common ignore block matches, never the
+    repository's own `.gitignore`."""
+    if paths and not COMMON_IGNORE.is_file():
+        raise PolicyError('required common ignore block missing')
+    return matched_paths(COMMON_IGNORE, paths)
 
 
 def publication_scan(root, refs):

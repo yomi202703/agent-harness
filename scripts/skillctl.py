@@ -320,7 +320,9 @@ class Manager:
                 errors.append(f"world-writable canonical path: {path}")
         return errors
 
-    SKIP_DIRS = frozenset({"_dev", "__pycache__", ".pytest_cache", ".venv"})
+    # Installed dependencies are not skill source; a worktree holds them as
+    # absolute links into the main checkout.
+    SKIP_DIRS = frozenset({"_dev", "__pycache__", ".pytest_cache", ".venv", "node_modules"})
 
     def _requires_errors(self, skill: Skill) -> list[str]:
         """`requires` names real skills that cover this one's targets, and

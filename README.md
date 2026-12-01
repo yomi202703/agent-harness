@@ -70,6 +70,27 @@ main checked out in the main worktree, runs
 repository. The merge runs the repository's common check on the local PR
 candidate. If main has advanced, run `open` again from the source branch.
 
+A worktree gets gitignored paths of the main checkout linked in each time a
+writing agent is spawned into it, a lane's writer and reviewer among them, and
+an investigation's worktree gets them when the investigation starts.
+A repository declares them in a committed file at its root, `.worktree-links`,
+written in `.gitignore` syntax and read from the main checkout. A repository
+without it gets this default list:
+
+```gitignore
+/data/
+/.env
+/.env.*
+/.secrets
+.venv/
+node_modules/
+```
+
+Only paths the main checkout ignores are linked. A path inside a wholly ignored
+directory is reached only by an entry matching that directory, so `data/raw/`
+under a wholly ignored `data/` links nothing, unlike Claude Code's
+`.worktreeinclude`.
+
 ## Commands
 
 ```sh
