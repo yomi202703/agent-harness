@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261201-142441",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Refuse every git command a main session types that moves the main checkout's main, not only git commit. The owner, 2026-12-01, seeing an MSprimary main session report that it had typed git pull --ff-only on main: 「これって制御されていないんだっけ？」, then 「ideaにしておいて.」. Facts: harness/hooks/main_commit_guard.py refuses only the commit subcommand and passes every other git subcommand; the global layer's Authority line (d-ah-20261108-070047) gives landing on main, merge and fast-forward to the owner in prose only, with no enforcer; the landing scripts (land_records.py and the farm) fast-forward main themselves through git run inside a script, which the guard does not see and must keep passing. Commands that can move main when typed in the main checkout include pull, merge, reset, rebase, cherry-pick, revert, am, update-ref, branch -f and checkout/switch -B. Failure f-ah-20261201-142104.",
+  "summary_date": "2026-12-01"
+}
