@@ -709,35 +709,9 @@ def adopt(args, root):
     name = component(words[0] if words else "")
     status = read_json(run_path(root, name) / "status.json")
     spec, worktree = status["spec"], worktree_of(status)
-<<<<<<< HEAD
     # Only the Spec the review read is adopted; an edit after it waits for
     # the next review, which `state ... checking` starts.
     require_reviewed_spec(review_spec(worktree, name), status.get("bare") or {}, spec)
-    # The branch takes main's current rows and their states before the
-    # admission is committed on it (docs/specs/branch-lanes.md item 3).
-    main = selected_main(root)
-    git(worktree, "merge", "--quiet", "--no-edit", main)
-    unfinished = unfinished_dependencies(worktree, status["idea_row"])
-    if unfinished:
-        raise Refused(f"{status['idea_row']} depends on rows not done on main: {', '.join(unfinished)};"
-                      f" /adopt {name} again once they are done")
-    result = subprocess.run([sys.executable, str(ROOT / "scripts/todo_v3.py"), "admit", "--root", str(worktree),
-                             "--investigation", name, "--adopt-args", args.args, "--no-trigger",
-                             "--row", status["idea_row"]],
-                            cwd=worktree, stdin=subprocess.DEVNULL, capture_output=True, text=True)
-    if result.returncode:
-        raise Refused(f"todo_v3.py admit exited {result.returncode}: "
-                      f"{(result.stdout + result.stderr).strip()[-500:]}")
-    row = json.loads(result.stdout.strip().splitlines()[-1])
-    ledger = status.get("herdr", {}).get("ledger")
-    closed = herdr_call("cleanup.py", ["--created-file", ledger], root)["closed"] if ledger else []
-    # The tab is closed first; only then does the lane's pass start.
-    start_lane_pass(root, row["id"], worktree)
-    return {"name": name, "row": row["id"], "closed": closed}
-=======
-    # Only the Spec the bare check read is adopted; an edit after it waits for
-    # the next bare check, which `idle` starts.
-    require_reviewed_spec(review_spec(worktree, name), status.get("bare") or {}, spec, name)
     sys.path.insert(0, str(ROOT))
     from harness.supervisor.store import hand_over, state_directory
     from harness.supervisor.supervisor import ancestors, process_table
@@ -751,7 +725,6 @@ def adopt(args, root):
     # No row id: the Supervisor admits the row later and names it in its
     # notice (docs/specs/farm-rebuild.md items 3 and 13).
     return {"name": name, "handed_over": told}
->>>>>>> origin/main
 
 
 def main(argv=None):
