@@ -31,7 +31,8 @@ project-specific paths to `.gitignore` before staging existing files.
    `sh <leak-check>/leak_scan.sh --tracked`. Redact or ignore any findings.
    Run it by hand: a local repository's commits are not scanned, and a hosted
    one's are scanned before a push by `repo_policy.publication_scan`, which
-   also refuses a commit that adds a path the common ignore block matches.
+   also refuses a commit that adds a path the common ignore block matches. A
+   hosted repository's Spec is also scanned at admission (`todo_v3.py admit`).
 6. Run `~/harness/agent-harness/scripts/setup_repo.py --root PATH --hosting local`.
    Setup creates the initial commit. For hosted setup, use the chosen hosting
    option. Set up hosted repositories as private and run the tracked audit

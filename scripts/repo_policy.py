@@ -3,7 +3,11 @@
 
 This module reads `.agent-harness.json` (`settings`), resolves the selected
 main (`selected_main`), and scans what a push would publish. It installs no git
-hook and judges no commit when it is made.
+hook and judges no commit when it is made. `scan_text` scans one text before
+it leaves: a PR's title and body before they are sent to the host, and, for
+`scripts/todo_v3.py` `admit` in a hosted repository, the Spec and the
+adoption's own text before admission writes or commits anything
+(docs/specs/email-version.md).
 
 `scan-publication REF...`, `confirm-publication` and `publication_scan` judge
 by one rule, confirmed or not: they scan the commits reachable from the named
@@ -21,7 +25,7 @@ Nothing here refuses a move of local main, nor a push that deletes, rewinds or
 adds a root to remote main: the scan reads what a push publishes, not where it
 moves a ref. Nor does anything here refuse a commit when it is made, by its
 content, its author or its paths; the scan before a push reads those in the
-commits it publishes. `confirm-publication` is the read-back of the owner's
+commits it publishes, and the admission scan reads texts before any commit. `confirm-publication` is the read-back of the owner's
 Phase 0 publication. Nothing can constrain a caller who deliberately pushes by
 another route, nor changes made directly on the server.
 """
@@ -345,8 +349,9 @@ def publication_scan(root, refs):
     return commits
 
 
-def scan_text(root, text):
-    """Scan one text, a PR's title and body, before it is sent to the host.
+def scan_text(root, text, what='PR title and body'):
+    """Scan one text before it is sent to the host or committed; `what` names
+    it in a refusal.
 
     The text is written to a file in a temporary directory outside the
     repository, which goes when the scan ends; the scanner is the one
@@ -357,11 +362,11 @@ def scan_text(root, text):
     if not scanner.is_file():
         raise PolicyError('text scan needs an installed leak scanner')
     with tempfile.TemporaryDirectory(prefix='publication-text-') as temporary:
-        path = Path(temporary) / 'pr-text.md'
+        path = Path(temporary) / 'scanned-text.md'
         path.write_text(text, encoding='utf-8')
         result = subprocess.run(['sh', str(scanner), str(path)], cwd=root)
     if result.returncode:
-        raise PolicyError(f'PR title and body leak scan failed (scanner exit {result.returncode})')
+        raise PolicyError(f'{what} leak scan failed (scanner exit {result.returncode})')
 
 
 def main(argv=None):
