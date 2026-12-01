@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261201-190022",
+  "premise": "The Supervisor binds each Codex session to that session's own runtime process, so one runtime process stands for one session.",
+  "source": "harness/supervisor/supervisor.py `register`, which binds a session to the first ancestor of the registering hook named after its runtime",
+  "broke": "With two Codex TUI sessions (codex-cli 0.171.0, started with `codex --dangerously-bypass-approvals-and-sandbox` in tmux) running their commands under one shared `codex app-server --managed-daemon` process (pid 16494), the registry held one Codex session registered in that window, `codex:01a2310a-3564-7532-b827-96f3de2d15b3`, bound to pid 16494, and no other Codex session bound to either session's TUI process.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-01; actor=investigate agent main-guard; model=claude-opus-5-5; kind=observation; observed=2026-12-01; git=652aa7842; run=main-guard codex TUI chain 2026-12-01"
+}
