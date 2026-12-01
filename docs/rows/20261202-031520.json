@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261202-031519",
+  "spec": null,
+  "status": "idea",
+  "p": 1,
+  "depends_on": [],
+  "reason": "",
+  "summary": "The Supervisor's farm steps cannot find /usr/sbin commands: supervisor.py start gives serve, and serve gives every step, the PATH /opt/homebrew/opt/python@3.14/libexec/bin:/opt/homebrew/opt/python@3.14/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin (docs/specs/farm-rebuild.md item 6), and harness/farm/row_material.py lsof_listing runs bare lsof, which is /usr/sbin/lsof. On 2026-12-02 the row-material steps after dropping two rows each kept every path as 'open by a running process (cannot list open files)' and stopped as ESCALATIONs; the same row_material.py remove run from a shell whose PATH holds /usr/sbin removed the material with exit 0, as did follow.py follow-main run with /usr/sbin added. Until fixed, every drop and every landing's material removal stops this way.",
+  "summary_date": "2026-12-02"
+}
