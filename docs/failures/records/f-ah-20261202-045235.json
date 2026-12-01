@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261202-045235",
+  "premise": "When the owner answers a bare-review finding in an investigation by leaving the matter unchanged, the Spec stays the one the completed review read, so `/adopt` can admit it without another review.",
+  "source": "The owner's expectation, stated 2026-12-02 in the main session: 「何もしない、にするとcheckingに変更しやがる」.",
+  "broke": "On 2026-12-02 the supervisor-path review completed at 04:23 with one finding; the owner answered 「変えなくていいや」, and the investigate agent, following scripts/investigate.py ROLE (\"When the owner settles a question by leaving the matter out of the work, record the exclusion in `## Non-goals`\"), added four Non-goals lines to docs/specs/supervisor-path.md and ran `state ... checking`, which started a new review at 04:50:28 because the Spec's sha256 changed; `/adopt supervisor-path yolo` was refused with \"differs from the Spec the review read\".",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-02; actor=main session; model=claude-opus-5-5; kind=owner-observation; observed=2026-12-02; git=48770dd48@agent-harness; run=investigation supervisor-path, adopt refused at 04:50"
+}
