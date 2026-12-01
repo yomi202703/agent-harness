@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261202-045409",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/supervisor-path.md as the implementation authority; SHA-256 ae24cf82eb1a074e561a45b072f2fb84d077dc5430dbd205d36a25998757fc21.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-02; actor=owner; model=UNKNOWN; basis=/adopt supervisor-path yolo; note=supervisor-path; kind=spec"
+}

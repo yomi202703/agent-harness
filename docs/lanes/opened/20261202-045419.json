@@ -1,0 +1,11 @@
+{
+  "lane": "031538-1",
+  "worktree": "~/harness/investigate-supervisor-path",
+  "contract": "contracts/031538-1.toml",
+  "contract_sha256": "dedf0401858f450713920b57bbc11091a3c146a38801ee68b6a1a50a3a01e89f",
+  "base_commit": "7a3f49f2b43e3abab3aa275f6e322c1fff57dfdc",
+  "opened_at": "2026-12-01T19:54:19Z",
+  "row_id": "t-ah-20261202-031538",
+  "spec": "docs/specs/supervisor-path.md",
+  "admitted": "742aa0e04f37121b8a54025a017bf953f7c535ab"
+}
