@@ -2308,6 +2308,13 @@ Spec leaves open, and what was not exercised.
   raises). The open-lane step names every lane branch as `open_lane.py` reads them.
 - Round 20 (fixing review): the answer to the round stop of a `round.py` entry without an exit
   status is given to the next round's workers (`brief_answer`), as every other round stop's is.
+- Round 26 (fixing review), on the answer to the stop after main 1ac6737eb was merged by hand: a refused
+  `todo_v3.py admit` (a failed leak scan among its refusals) makes `adopt.py admit` exit 3 with admit's whole
+  output, and the Supervisor ends the adoption with a notice carrying it, as `adopt.py check`'s exit 3 does,
+  where item 3 makes a failed step an ESCALATION: a held adoption refuses the `/adopt` typed again once the
+  Spec or text is rewritten, and admit takes back its own records. Any other failure of the step stays an
+  ESCALATION. The hand merge had also dropped main's worktree-env and prepared-repos changes to
+  `scripts/investigate.py` `start` and its Spec rules (f-ah-20261201-225925); they are restored.
 - Left for later (owner, cycle 21: compounded-failure edge cases are not fixed in this lane):
   `harness/supervisor/supervisor.py:2697` `send_notice` writes a waiter-route notice through one
   fixed `.tmp` name onto the session's single `.notice` file, so a second notice to one session
