@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261202-051052",
+  "premise": "An investigate agent told by scripts/investigate.py ROLE to run `state --name NAME escalation` when it has a question for the owner does not run `checking` in a turn whose message puts a question to the owner.",
+  "source": "scripts/investigate.py ROLE (\"When you have a question for the owner, run ... escalation; when you have none, run ... checking.\")",
+  "broke": "On 2026-12-02 in investigation settled, the agent wrote a Non-goal on whether /adopt reads agent_state into docs/specs/settled.md, ran `state --name settled checking`, and in the same turn's message asked the owner to confirm that Non-goal (「確認させてください…そう直します」); the owner pointed it out.",
+  "decision": "d-ah-20261129-151125",
+  "provenance": "date=2026-12-02; actor=owner; model=claude-opus-5-5; kind=observation; observed=2026-12-02; git=c81cc36e3; run=investigation settled 2026-12-02"
+}
