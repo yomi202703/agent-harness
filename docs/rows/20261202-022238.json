@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261202-022237",
+  "spec": null,
+  "status": "idea",
+  "p": 1,
+  "depends_on": [],
+  "reason": "",
+  "summary": "The owner cannot end a lane's outside checks and have the farm land it: a round is done only after an outside check with no finding, and only such a round's lane PR is published. On 2026-12-01 farm-rebuild (lane 171211-1) ran 29 rounds, each outside check raising one new point at about $5 a run, and the owner said 「いやこれbareなしpassを例外的に採用した方が良い費用対効果に見合ってない」, and for MSprimary's refactor lane 183311-1 「refactorに関しても, bareを回さない方針でやりたい」.",
+  "summary_date": "2026-12-02"
+}
