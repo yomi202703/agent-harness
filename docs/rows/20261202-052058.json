@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261202-045408",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261202-031538"
+  ],
+  "reason": "",
+  "summary": "After this work lands, the owner stops and starts the Supervisor (`harness/supervisor/supervisor.py stop`, then `start`), since the running `serve` keeps the `PATH` it was started with and every step inherits it.",
+  "summary_date": "2026-12-02"
+}

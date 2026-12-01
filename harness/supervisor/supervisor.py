@@ -2764,7 +2764,8 @@ def audit(directory):
 START_ENV = ('HERDR_SOCKET_PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'SSH_AUTH_SOCK',
              '__CF_USER_TEXT_ENCODING', 'AGENT_SUPERVISOR_STATE_DIR')
 START_PATH = ':'.join(['/opt/homebrew/opt/python@3.14/libexec/bin', '/opt/homebrew/opt/python@3.14/bin',
-                       '{home}/.local/bin', '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'])
+                       '{home}/.local/bin', '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin',
+                       '/usr/sbin', '/sbin'])
 
 
 def start(directory):

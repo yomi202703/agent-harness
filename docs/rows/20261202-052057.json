@@ -1,0 +1,20 @@
+{
+  "id": "t-ah-20261202-031538",
+  "spec": "docs/specs/supervisor-path.md",
+  "status": "done",
+  "p": 1,
+  "depends_on": [],
+  "reason": "Reconciliation 77260bc8179b1dd0bfc38b8036b586846d36529d t-ah-20261202-031538 DONE: Landed lane 031538-1 at judged head 77260bc8179b1dd0bfc38b8036b586846d36529d (lane 031538-1)",
+  "summary": "2026-12-02: The Supervisor's farm steps cannot find /usr/sbin commands: supervisor.py start gives serve, and serve gives every step, the PATH /opt/homebrew/opt/python@3.14/libexec/bin:/opt/homebrew/opt/python@3.14/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin (docs/specs/farm-rebuild.md item 6), and harness/farm/row_material.py lsof_listing runs bare lsof, which is /usr/sbin/lsof. On 2026-12-02 the row-material steps after dropping two rows each kept every path as 'open by a running process (cannot list open files)' and stopped as ESCALATIONs; the same row_material.py remove run from a shell whose PATH holds /usr/sbin removed the material with exit 0, as did follow.py follow-main run with /usr/sbin added. Until fixed, every drop and every landing's material removal stops this way.",
+  "summary_date": "2026-12-02",
+  "merged_from": [
+    "t-ah-20261202-031519"
+  ],
+  "failures": [
+    "f-ah-20261202-022711"
+  ],
+  "session": "dbd2349a-db04-4d96-93c6-16eba676da32",
+  "runtime": "claude",
+  "yolo": true,
+  "note": "Reconciliation 77260bc8179b1dd0bfc38b8036b586846d36529d t-ah-20261202-031538 DONE: Landed lane 031538-1 at judged head 77260bc8179b1dd0bfc38b8036b586846d36529d (lane 031538-1)"
+}
