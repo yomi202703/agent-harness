@@ -1,0 +1,11 @@
+{
+  "lane": "043124-1",
+  "worktree": "~/harness/investigate-prepared-repos",
+  "contract": "contracts/043124-1.toml",
+  "contract_sha256": "9ca65b551863ea75b2eb0ff877af1684b84df3cb77f8fff07a0e5ab4c675eaf3",
+  "base_commit": "b71aefd0562322db9ae27f3549c544b517031567",
+  "opened_at": "2026-11-29T05:45:58Z",
+  "row_id": "t-ah-20261129-043124",
+  "spec": "docs/specs/prepared-repos.md",
+  "admitted": "cde9d421c35f18b7f0bd5036d562dfe40676add3"
+}

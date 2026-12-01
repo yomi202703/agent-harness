@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261130-144747",
+  "premise": "`scripts/setup_repo.py --hosting local`, run on a repository with no remote whose main already has commits, commits its setup files and lands them on local main through a local PR.",
+  "source": "scripts/setup_repo.py module docstring (\"Where main already has commits, setup lands its files through a local PR.\") and the Authority line of harness/global/CLAUDE.md (\"merges a setup PR into existing local main\").",
+  "broke": "`python3 scripts/setup_repo.py --root <a local-only repository with commits on main> --hosting local` printed `repo-setup: repository is not configured: .agent-harness.json` and exited 2. The setup files (.agent-harness.json, .agent-harness-check, .gitignore, AGENTS.md, CONTRIBUTING.md) were committed on a branch `setup/20261130-144626-9233`, HEAD was switched back to main, and main holds none of them.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-30; actor=session; model=claude-opus-5-5; kind=script-default; observed=2026-11-30; git=0bcc39c4f; run=setup_repo.py --hosting local 2026-11-30"
+}

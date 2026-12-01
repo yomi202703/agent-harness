@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261201-153112",
+  "premise": "`git ls-files --others --ignored --exclude-standard --directory` names a wholly ignored directory once and never its contents, so the paths it lists do not overlap and the order of declaration entries changes nothing.",
+  "source": "docs/specs/worktree-env.md Scope item 1",
+  "broke": "On git 2.50.1 (Apple Git-155), in a scratch repository, a directory no ignore pattern matches whose contents are all ignored was listed together with its contents: `logs/`, `logs/a.log`, `logs/deep/`, `logs/deep/b.log` under a `*.log` rule, and `venv/`, `venv/.gitignore`, `venv/bin/`, `venv/lib/` for a directory ignored only by its own `.gitignore`. The same listing of agent-harness's main checkout held `.claude/`, `.claude/settings.local.json` and `.claude/worktrees/`.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-01; actor=lane 132402-1 worker; model=claude-sonnet-5-5; kind=command-output; observed=2026-12-01; git=0ba355702@investigate-worktree-env; run=lane 132402-1 round 1 scratch git probe 2026-12-01"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261201-152258",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261201-132402"
+  ],
+  "reason": "",
+  "summary": "Investigate running an investigation without a worktree of its own, in the main checkout, so it works with exactly what main holds and can experiment there; the owner, 2026-12-01: 「ゆくゆくinvestigate laneはworktree切られなくなる,つまり普通にmainと同じ情報を扱えるようになると見込んでいる」.",
+  "summary_date": "2026-12-01"
+}

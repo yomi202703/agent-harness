@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261201-152309",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261130-160409"
+  ],
+  "reason": "",
+  "summary": "Copy `leak_scan.sh`, `leak_scan.py` and `relativize.py` from agent-harness's main after this work lands into MSprimary's `scripts/leak-check/` again, naming the new origin commit in that directory's README, so that MSprimary's `tests/test_leak_check_copy.py` passes again: from this work's landing until the copy, that test fails in MSprimary wherever the agent-harness checkout holds this work (owner, 2026-11-30: 「はい」; 2026-12-01: 「3はfollowup」).",
+  "summary_date": "2026-12-01"
+}

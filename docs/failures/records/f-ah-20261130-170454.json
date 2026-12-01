@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261130-170454",
+  "premise": "Answering an ESCALATION item with `controller.py answer` starts the lane's next round, whose workers are told the answer and can act on it, as the item's own text says (\"the answer starts its next round in the same round directory, and that round's workers are told this stop and the answer\").",
+  "source": "the text of the ESCALATION items harness/farm/controller.py raises for a stopped lane.",
+  "broke": "In MSprimary, lane 010535-1's branch held a Spec edit outside Execution notes (commit 4d3896b). Item 2c3b5e04ab978fe60a08 (\"only Execution notes are implicitly owned\") was answered at 2026-11-29 17:57:59 +0900 telling the lane to restore the Spec; no round began (rounds/010535-1/trace.jsonl's last begin stayed at round 4, 08:40Z), and 9 seconds later item 993561f4b81793238141 was raised with refusal herdr-ops:round round_error, the same message, stop_state terminal. The lane resumed only after the owner ran `git revert 4d3896b` on lane/010535-1 by hand.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-30; actor=main session 7d4477f1; model=claude-opus-5-5; kind=other; observed=2026-11-29; git=e33efbb73; run=MSprimary lane 010535-1 2026-11-29"
+}

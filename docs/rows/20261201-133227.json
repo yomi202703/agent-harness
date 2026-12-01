@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261201-133226",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Retire the priority field of rows. The owner, 2026-12-01: 「あと多分今後は優先度という仕組み自体廃止すると思うよideaにしておいて。　優先度よりも、並列的にspecを考えるべきかみたいな焦点。」: the question to decide is not which row comes first but which Specs should be thought out and worked in parallel. Facts: every row carries p in 1-3 (scripts/todo_v3.py FIELDS line 41, validated at line 317); todo_v3.py idea takes --p with default 2; ready (line 867) and dump_rows (line 451) order rows by (p, id); merge (line 1523) gives the merged row the smallest p of its sources and takes no --p, and no command changes a row's p afterwards, so on 2026-12-01 the owner's wish to treat t-ah-20261201-132402 first could not be recorded as a priority. Related: idea t-ah-20261127-012131 (several Specs from one investigation, adopted together and worked in parallel).",
+  "summary_date": "2026-12-01"
+}

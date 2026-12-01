@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261201-153422",
+  "premise": "When admission refuses on a leak scan, leaving the scanner's report on the output of `todo_v3.py admit` shows the session that ran `/adopt` which line was hit, so the Spec or the adoption text can be rewritten.",
+  "source": "docs/specs/email-version.md, Scope, `todo_v3.py admit` item (\"with the scanner's report left on the output\") and the `skills/adopt/SKILL.md` item",
+  "broke": "On 2026-12-01 the output of a refused hosted `todo_v3.py admit` with one EMAIL hit, cut to its last 500 characters as scripts/investigate.py `adopt` relays a failed admit, held the scanner's ERROR, NEXT and GATE lines and admit's error but neither the `[EMAIL]` heading nor the hit's line number.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-01; actor=lane writer 160409-1; model=claude-sonnet-5-5; kind=command-output; observed=2026-12-01; git=1ddee3c37@investigate-email-version; run=lane 160409-1 admission scan check 2026-12-01"
+}

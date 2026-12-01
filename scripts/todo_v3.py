@@ -1627,6 +1627,32 @@ def relativize_own_home(text: str, root: Path) -> str:
     return module.relativize_text(text, top=top.stdout.decode().strip() if not top.returncode else str(root))
 
 
+def scan_admission(root: Path, spec_text: str, *own: str):
+    """In a hosted repository, refuse an admission whose Spec text, or whose
+    own free text committed beside it, fails the leak scan or cannot be
+    scanned (docs/specs/email-version.md)."""
+    import repo_policy
+    # A copied non-git rehearsal commits nothing, as in commit_paths.
+    if git(root, "rev-parse", "--is-inside-work-tree", check=False).returncode:
+        return
+    try:
+        config = repo_policy.settings(root)
+    except repo_policy.PolicyError as error:
+        raise V3Error(str(error)) from error
+    if config is None or config["service"] == "local":
+        return
+    # The Spec comes first, so its line numbers hold in the scanner's report.
+    parts = [spec_text]
+    for text in own:
+        # As given, which a commit message holds, and on one line, which a
+        # decision unit holds.
+        parts += dict.fromkeys([text, " ".join(text.splitlines())])
+    try:
+        repo_policy.scan_text(root, "\n".join(parts), "Spec and adoption text")
+    except (repo_policy.PolicyError, OSError, UnicodeError) as error:
+        raise V3Error(f"the leak scan of the Spec or of the adoption's text failed: {error}") from error
+
+
 def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
           after=(), investigation=None, idea_row=None, yolo=False):
     """Register an owner-adopted Spec or readmit its existing row.
@@ -1701,11 +1727,15 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
                                if not committed.returncode else None)
             linking = parent is not None and (parent not in existing["depends_on"]
                                               or parent != previous_parent)
-            if prepared != original or revised or linking or reopened or closing:
+            text = original
+            if prepared != original or revised or linking:
                 # Section 2.6: the reason for the readmission is recorded.
                 note = (f"Linked as Next step of {parent} on readmission: " if linking
                         else "Readmitted: ") + " ".join(why.split())
-                text = add_note(prepared, note) if prepared != original or revised or linking else original
+                text = add_note(prepared, note)
+            # Before any lane is closed or anything is written.
+            scan_admission(root, text, why)
+            if prepared != original or revised or linking or reopened or closing:
                 if linking and parent not in existing["depends_on"]:
                     existing["depends_on"].append(parent)
                 if linking:
@@ -1759,6 +1789,9 @@ def admit(root: Path, path: str, *, basis: str, why: str, model="UNKNOWN",
         for dependency in dependencies:
             if dependency not in known:
                 raise V3Error(f"unknown dependency {dependency}")
+        # Before an id is allocated or anything is written. The `after` rows
+        # below commit each Follow-ups item joined onto one line.
+        scan_admission(root, prepared, why, basis, *follow_ups(prepared))
         if idea is None:
             # All dependencies already exist in the validated graph, so none
             # can reach this new row. Check before claiming an id or writing files.

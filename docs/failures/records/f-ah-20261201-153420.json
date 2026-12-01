@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261201-153420",
+  "premise": "A real address with `.invalid` appended, followed by a hyphen or a digit and more text, is excluded by the scanner's EMAIL detector today, whatever that further text is.",
+  "source": "docs/specs/email-version.md, Scope, second item (\"a real address with `.invalid` appended, followed by a hyphen or a digit and more text is still excluded\")",
+  "broke": "On 2026-12-01 the scanner at lane base dfbd27c55, run on a line holding a gmail.com address followed by `.invalid2.more`, reported one EMAIL hit and exited 1; the same address followed by `.invalid-old` or `.invalid` alone reported none.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-01; actor=lane writer 160409-1; model=claude-sonnet-5-5; kind=command-output; observed=2026-12-01; git=1ddee3c37@investigate-email-version; run=lane 160409-1 scanner case run 2026-12-01"
+}

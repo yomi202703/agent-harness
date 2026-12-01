@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261201-133642",
+  "premise": "A farm lane's worktree holds none of the main checkout's data/ or .env, because only the older delegation route of harness/workers/scripts/spawn.py links them in.",
+  "source": "idea row t-ah-20261201-132402 summary and the main session's start brief for investigation worktree-env, 2026-12-01",
+  "broke": "harness/workers/scripts/round.py spawn_worker calls spawn.py with --write --worktree for every lane writer and reviewer, which runs prepare_writer and link_untracked on the lane worktree; on 2026-12-01 the lane worktree ~/harness/investigate-bare-redundancy (branch lane/045852-1) held data/raw, data/received and .env as symlinks into ~/harness/agent-harness, dated 2026-11-29 16:34.",
+  "decision": "d-ah-20261003-090732",
+  "provenance": "date=2026-12-01; actor=claude-opus-5-5; model=claude-opus-5-5; kind=report; observed=2026-12-01; git=80adb34b4@investigate-worktree-env; run=investigate worktree-env 2026-12-01"
+}

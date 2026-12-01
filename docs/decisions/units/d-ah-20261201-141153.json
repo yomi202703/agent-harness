@@ -1,0 +1,13 @@
+{
+  "id": "d-ah-20261201-141153",
+  "question": "How may an investigation's agent use the inputs and credentials linked into its worktree?",
+  "choice": "As a lane's agents may: the linked names are read-only inputs, never written through, and the linked credentials may reach outside services as far as the investigation's experiments need, such as calling an LLM API or writing to a test database, never a deploy, a change to a production system, or another act that cannot be undone. The investigation's start brief says so.",
+  "rejected": [
+    "an investigation only reads data and settings and never reaches outside services - offered by the model; the owner chose the same treatment as a lane",
+    "leave writing through the links to the investigation's own judgement as part of experimenting - offered by the model; a write through a link changes the main checkout's file"
+  ],
+  "unknown-then": "What an investigation's experiments will spend on outside services.",
+  "retrigger": "An investigation writes through a link into the main checkout, spends more than the owner expected, or touches a production system.",
+  "confirmation": "UNKNOWN until the work that puts it into the start brief lands; then `grep -n \"read-only\" scripts/investigate.py` finds the brief's sentence",
+  "provenance": "date=2026-12-01; actor=ivymee; model=claude-opus-5-5; basis=owner answers in investigation worktree-env 2026-12-01 (「レーンと同じ扱い」「加える」); kind=policy"
+}

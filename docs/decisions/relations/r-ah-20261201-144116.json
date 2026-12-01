@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261201-144116",
+  "subject": "d-ah-20261201-144050",
+  "type": "enabled-by",
+  "object": "d-ah-20261201-140445",
+  "description": "The default list of linked names names .venv and node_modules, which this ignore rule makes the main checkout ignore so that they are linked.",
+  "provenance": "date=2026-12-01; actor=ivymee; kind=design"
+}

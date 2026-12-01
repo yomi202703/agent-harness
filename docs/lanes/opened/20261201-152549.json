@@ -1,0 +1,11 @@
+{
+  "lane": "160409-1",
+  "worktree": "~/harness/investigate-email-version",
+  "contract": "contracts/160409-1.toml",
+  "contract_sha256": "dd0c597f0fc3b78353ef5ce91592c138f5802c8e076e086410987401a489df68",
+  "base_commit": "8995d9dc3b1cf5f03bbfdd10e740e7b47ea50606",
+  "opened_at": "2026-12-01T06:25:49Z",
+  "row_id": "t-ah-20261130-160409",
+  "spec": "docs/specs/email-version.md",
+  "admitted": "c35ebc343d4ae6bc8bda2761df6981ede86bb228"
+}

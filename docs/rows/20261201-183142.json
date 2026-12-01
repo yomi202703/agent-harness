@@ -1,0 +1,10 @@
+{
+  "id": "t-ah-20261201-183141",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "Let a lane take in a newer main when its acceptance fails only on checks that its base main fails too, instead of looping until someone merges main by hand. The owner, 2026-12-01, asking why lane 160409-1 stalled: 「これ原因は何だい？」, then 「ideaにしておいて」. Facts: the controller sends a lane back with --rejoin-main only from landing(), after a round exits 0 (harness/farm/controller.py rejoin); a worker may not merge (harness/workers/scripts/_common.py); so a lane whose base main is red can never pass acceptance and never rejoin. Seen twice: lane 171211-1 on 2026-11-29 (failure f-ah-20261129-230659; the owner merged main 90c997c2c by hand) and lane 160409-1 on 2026-12-01, whose rounds 5-7 failed acceptance 31/34 on skillctl validate, check_skill_lifecycle and check_superseded_citations, all red on its base 8995d9dc3 and green on main d03bda7b4 after lane 132402-1 landed; its outside check in round 7 found nothing; the owner merged d03bda7b4 by hand (a94901f96, no conflicts) and acceptance then passed 34/34. The earlier idea on lanes not taking in main (t-ah-20261124-165327) was merged into the farm-rebuild row, whose Spec (docs/specs/farm-rebuild.md on lane/171211-1) still sends a lane back with --rejoin-main only when it no longer merges with main at landing. Open: compare the failing checks with the base's own result and rejoin then, or take in main at the start of every round.",
+  "summary_date": "2026-12-01"
+}

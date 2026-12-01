@@ -1,0 +1,12 @@
+{
+  "id": "d-ah-20261201-152257",
+  "question": "Which implementation specification did the owner adopt?",
+  "choice": "Adopt docs/specs/worktree-env.md as the implementation authority; SHA-256 9c2ad25f0b7409307294d822b2aba8a95180203758c8a4a61f6b8394e0d6a0dc.",
+  "rejected": [
+    "UNKNOWN: no rejected alternative was supplied."
+  ],
+  "unknown-then": "UNKNOWN: no further uncertainty was supplied with the owner's adoption.",
+  "retrigger": "The owner changes the adopted purpose or requirements.",
+  "confirmation": "`python3 scripts/todo_v3.py validate`",
+  "provenance": "date=2026-12-01; actor=owner; model=UNKNOWN; basis=/adopt worktree-env; note=Link the main checkout's gitignored inputs into investigation and lane worktrees by a per-repository declaration; kind=spec"
+}
