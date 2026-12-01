@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261202-022711",
+  "premise": "docs/specs/farm-rebuild.md item 6's step environment, whose PATH is /opt/homebrew/opt/python@3.14/libexec/bin:/opt/homebrew/opt/python@3.14/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin, lets every farm step the Supervisor starts find the commands it runs.",
+  "source": "docs/specs/farm-rebuild.md item 6 and harness/supervisor/supervisor.py start, as landed by PR #568 (a7ed898c3).",
+  "broke": "On 2026-12-02 the Supervisor's row-material steps for t-ah-20261124-171211 and t-ah-20261130-183311 kept every path \"open by a running process (cannot list open files)\": harness/farm/row_material.py lsof_listing runs bare `lsof`, which is /usr/sbin/lsof, and the step PATH holds no /usr/sbin. The same command run from the main session's shell removed the material with exit 0.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-02; actor=main session; model=claude-opus-5-5; kind=session-observation; observed=2026-12-02; git=a7ed898c3@agent-harness; run=row-material escalations after dropping rows 171211 and 183311"
+}
