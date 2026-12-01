@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261202-050457",
+  "premise": "An investigate agent told by scripts/investigate.py ROLE to run `state --name NAME checking` when it has no question for the owner runs it without asking once it has made the Spec changes the owner decided.",
+  "source": "scripts/investigate.py ROLE (\"When you have a question for the owner, run ... escalation; when you have none, run ... checking.\")",
+  "broke": "On 2026-12-02 in investigation multi-spec, the agent made the three Spec changes the owner had decided, then ended its turn with 「review を回すなら、状態を checking にします。」 and waited; it ran `state --name multi-spec checking` only after the owner answered \"OK\". The owner reported in investigation settled that agents ask this, especially after several rounds.",
+  "decision": "d-ah-20261129-151125",
+  "provenance": "date=2026-12-02; actor=owner; model=claude-opus-5-5; kind=observation; observed=2026-12-02; git=4a910ff62; run=investigation multi-spec 2026-12-02"
+}
