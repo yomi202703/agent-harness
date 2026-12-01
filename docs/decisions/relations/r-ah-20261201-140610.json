@@ -1,0 +1,9 @@
+{
+  "id": "r-ah-20261201-140610",
+  "subject": "d-ah-20261201-140445",
+  "type": "supersedes",
+  "object": "d-ah-20261003-090732",
+  "description": "The rejected per-repository manifest of what to symlink is taken up for the declaration of linked names, now that data/ holds inputs only; data/ keeps its name and its inputs-only rule.",
+  "extent": "partial",
+  "provenance": "date=2026-12-01; actor=ivymee; kind=design"
+}
