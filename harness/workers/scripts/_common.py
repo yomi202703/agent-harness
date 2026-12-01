@@ -642,7 +642,7 @@ def register_worker(ledger_path: str, entry: dict) -> None:
     worker, and a tool that later writes a fact the Supervisor uses (its herdr
     session id, or the pane a reboot restored it in) sends the entry again
     (docs/specs/supervisor-stall.md item 9). Fail-open: an unavailable
-    Supervisor keeps it in its durable inbox."""
+    Supervisor keeps it as a request row of its registry (`submit`)."""
     root = str(Path(__file__).resolve().parents[3])
     if root not in sys.path:
         sys.path.insert(0, root)
