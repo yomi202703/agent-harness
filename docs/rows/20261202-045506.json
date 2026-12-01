@@ -1,0 +1,16 @@
+{
+  "id": "t-ah-20261202-045504",
+  "spec": null,
+  "status": "idea",
+  "p": 2,
+  "depends_on": [],
+  "reason": "",
+  "summary": "2026-12-02: Investigation agent state for an owner answer that changes nothing: when the owner settles a bare-review finding by leaving the Spec as it is, the investigate agent reports a state other than checking, so no new review starts and the reviewed Spec stays adoptable. Owner, 2026-12-02: 「状態をもう一個追加するべきだな」「変更するものがない時にcheckingというよりも何か別のものにする、という感じ」. Today the role tells the agent to record such an exclusion in ## Non-goals, which changes the Spec and forces another review.",
+  "summary_date": "2026-12-02",
+  "merged_from": [
+    "t-ah-20261202-045441"
+  ],
+  "failures": [
+    "f-ah-20261202-045235"
+  ]
+}
