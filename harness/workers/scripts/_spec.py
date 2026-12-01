@@ -46,4 +46,5 @@ def landing_input(worktree, lane, commit, record):
     result = V3.git(Path(worktree), 'rev-parse', 'HEAD').stdout.decode().strip()
     if result != commit:
         raise ValueError('reviewed head moved before PR readiness')
-    return integrate.publish_ready(controller_root(worktree), lane, record)
+    # The round takes no turn, so it fetches no main (farm-rebuild item 2).
+    return integrate.publish_ready(controller_root(worktree), lane, record, fetch=False)

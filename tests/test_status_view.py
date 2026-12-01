@@ -55,7 +55,7 @@ def repo(tmp_path, monkeypatch):
     lines(tmp_path, 'docs/human-input.jsonl', [])
     lines(tmp_path, 'contracts/lanes.jsonl', [])
     lines(tmp_path, 'monitor/history.jsonl', [])
-    (tmp_path / '_dev/farm/controller').mkdir(parents=True)
+    monkeypatch.setenv('AGENT_SUPERVISOR_STATE_DIR', str(tmp_path / 'supervisor'))
     (tmp_path / '_dev/explore').mkdir(parents=True)
     (tmp_path / 'workers').mkdir()
     return tmp_path
@@ -65,14 +65,6 @@ def request(identity='question', **extra):
     return dict(id=identity, type='ESCALATION', recipient='session', status='pending',
                 rows=['row'], lane='123456-1', created_at='2020-01-01T00:00:00+00:00',
                 evidence={'record': '_dev/farm/rounds/123456-1/round-1.json'}, **extra)
-
-
-def lane(repo, name='123456-1', **extra):
-    state = dict(row='row', state='waiting', input='question',
-                 round_dir=f'_dev/farm/rounds/{name}')
-    state.update(extra)
-    put(repo, f'_dev/farm/controller/{name}.json', state)
-    return state
 
 
 def test_ledgers_nested_inside_a_run_are_not_workers(view, repo):
@@ -88,13 +80,6 @@ def test_ledgers_nested_inside_a_run_are_not_workers(view, repo):
         {'created': [{'name': 'copy', 'spawn_state': 'running'}]})
     names = sorted(w['name'] for w in view.collect(repo, now=NOW)['sections']['moving']['workers'])
     assert names == ['farm', 'real', 'round']
-
-
-def test_closed_lane_rounds_are_not_stopped(view, repo):
-    lane(repo, state='closed', round_dir='_dev/farm/rounds/123456-1-c1')
-    put(repo, '_dev/farm/rounds/123456-1/round-3.json', {'round': 3, 'stop_state': 'exhausted'})
-    put(repo, '_dev/farm/rounds/123456-1-c1/round-1.json', {'round': 1, 'stop_state': 'exhausted'})
-    assert view.collect(repo, now=NOW)['sections']['stopped']['items'] == []
 
 
 @pytest.mark.parametrize('status', [
@@ -172,27 +157,6 @@ def test_foreign_overlap_id_not_named(view, repo):
     assert 'THEIRS' not in json.dumps(result['sections']), 'another session request id was in the output'
 
 
-def test_non_round_evidence_record_not_recreated(view, repo):
-    lines(repo, 'docs/TODO.jsonl', [{'id': 'row', 'status': 'open'}])
-    item = request(); item['evidence'] = {'record': '_dev/farm/rounds/123456-1/round-1/r-x/report.md'}
-    lines(repo, 'docs/human-input.jsonl', [item])
-    lane(repo)
-    put(repo, '_dev/farm/rounds/123456-1/round-1.json', {'round': 1})
-    section = view.collect(repo, now=NOW)['sections']['waiting_main']
-    assert section['requests'][0]['stale_reasons'] == []
-
-
-def test_foreign_repo_lane_binding_not_ours(view, repo):
-    lines(repo, 'docs/TODO.jsonl', [{'id': 'row', 'status': 'open', 'session': 'mine'}])
-    lane(repo, session='mine')
-    put(repo, 'workers/run/ledger.json', {'created': [{'name': 'foreign', 'spawn_state': 'running',
-        'cwd': 'PRIVATE', 'lane': {'name': '123456-1', 'repo': str(repo / 'elsewhere')}}]})
-    result = view.collect(repo, now=NOW)
-    assert result['sections']['moving']['workers'] == [
-        {'name': 'foreign', 'state': 'running', 'source': 'stored', 'session': None}]
-    assert 'PRIVATE' not in json.dumps(result)
-
-
 def test_foreign_worker_status_path_not_exposed(view, repo):
     # Another session's or an unassigned worker shows only name and state
     # (4a), so its missing status file is not listed as unreadable.
@@ -202,25 +166,6 @@ def test_foreign_worker_status_path_not_exposed(view, repo):
     result = view.collect(repo, now=NOW)
     assert result['other_sessions']['other']['workers'] == [{'name': 'peer', 'state': 'running'}]
     assert 'PRIVATE' not in json.dumps(result)
-
-
-def test_foreign_lane_round_dir_not_exposed(view, repo):
-    # Another session's lane feeds only its counts (4a), so its unreadable
-    # or missing round directory is not listed as unreadable.
-    lines(repo, 'docs/TODO.jsonl', [{'id': 'row', 'status': 'open', 'session': 'other'}])
-    asked = request()
-    asked['evidence'] = {'record': '_dev/farm/rounds/PRIVATE-1/round-1.json'}
-    lines(repo, 'docs/human-input.jsonl', [asked])
-    lane(repo, round_dir='_dev/farm/rounds/PRIVATE-1')
-    target = repo / '_dev/farm/rounds/PRIVATE-1/round-1.json'
-    target.parent.mkdir(parents=True)
-    target.write_text('{broken')
-    result = view.collect(repo, now=NOW)
-    assert result['other_sessions']['other']['pending_requests'] == 1
-    assert 'PRIVATE' not in json.dumps(result)
-    target.unlink()
-    target.parent.rmdir()
-    assert 'PRIVATE' not in json.dumps(view.collect(repo, now=NOW))
 
 
 def test_foreign_unreadable_investigation_not_exposed(view, repo):
@@ -234,3 +179,28 @@ def test_foreign_unreadable_investigation_not_exposed(view, repo):
     assert 'PRIVATE' not in json.dumps(view.collect(repo, now=NOW))
     lines(repo, 'docs/TODO.jsonl', [{'id': 'row', 'status': 'open', 'spec': 'docs/specs/PRIVATE.md'}])
     assert any('PRIVATE' in e['path'] for e in view.collect(repo, now=NOW)['unreadable'])
+
+
+def registry_steps(repo, *entries):
+    spec = importlib.util.spec_from_file_location('supervisor_store', ROOT / 'harness/supervisor/store.py')
+    store = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(store)
+    connection = store.Store(repo / 'supervisor')
+    for entry in entries:
+        connection.add('steps', dict(entry, repository=str(repo.resolve())))
+    connection.close()
+
+
+def test_a_lane_is_read_from_its_records_and_the_registry(view, repo):
+    # docs/specs/farm-rebuild.md item 12: the lane's state comes from its open and close
+    # records, and which step it is running from the Supervisor's registry, read only.
+    lines(repo, 'docs/TODO.jsonl', [{'id': 'row', 'status': 'open'}])
+    lines(repo, 'contracts/lanes.jsonl', [{'lane': '123456-1', 'row_id': 'row'},
+                                          {'lane': '123457-1', 'row_id': 'row'}])
+    lines(repo, 'docs/human-input.jsonl', [dict(request(), evidence={'kind': 'step-failed', 'resume': 'stop'})])
+    registry_steps(repo,
+                   dict(lane='123456-1', name='round', status='escalated', escalation='question'),
+                   dict(lane='123457-1', name='round', status='started'))
+    sections = view.collect(repo, now=NOW)['sections']
+    assert [(i['kind'], i['state'], i['lane']) for i in sections['stopped']['items']] == [('lane', 'stop', '123456-1')]
+    assert [(l['lane'], l['state']) for l in sections['moving']['lanes']] == [('123457-1', 'running')]

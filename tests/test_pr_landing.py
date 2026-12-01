@@ -5,11 +5,9 @@ detection and an honest partial result.
 """
 import importlib.util
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
-from types import SimpleNamespace
 
 import pytest
 
@@ -116,113 +114,6 @@ def load_integrate():
     return module
 
 
-FAKE_GH = r'''#!/usr/bin/env python3
-import json, os, subprocess, sys
-from pathlib import Path
-path = Path(os.environ['FAKE_GH_STATE'])
-s = json.loads(path.read_text())
-a = sys.argv[1:]
-s.setdefault('calls', []).append(a)
-def g(*args):
-    p = subprocess.run(['git', '--git-dir=' + s['bare'], *args], text=True, capture_output=True)
-    if p.returncode:
-        raise RuntimeError(p.stderr)
-    return p.stdout.strip()
-if a[:2] == ['pr', 'merge']:
-    if not s.get('no_merge'):
-        base = g('rev-parse', 'refs/heads/main')
-        if s.get('race_base'):
-            t = g('rev-parse', base + '^{tree}')
-            base = g('commit-tree', t, '-p', base, '-m', 'Concurrent main record')
-        head = s['pr']['head']['sha']
-        tree = g('merge-tree', '--write-tree', base, head).split()[0]
-        if s.get('changed_tree'):
-            tree = g('rev-parse', base + '^{tree}')
-        merged = g('commit-tree', tree, '-p', base, '-p', head, '-m', 'Merge PR')
-        g('update-ref', 'refs/heads/main', merged)
-        s['pr'].update(merged=True, state='closed', merge_commit_sha=merged)
-    path.write_text(json.dumps(s))
-    sys.exit(1 if s.get('ambiguous') else 0)
-endpoint = next((x for x in a if x.startswith('repos/')), '')
-# Injected API errors: each entry fails the next call whose endpoint holds it.
-for fault in s.get('http_errors', []):
-    if fault['count'] and fault['match'] in endpoint:
-        fault['count'] -= 1
-        path.write_text(json.dumps(s))
-        print('gh: HTTP %d' % fault['code'], file=sys.stderr)
-        sys.exit(1)
-if '/statuses?' in endpoint:
-    result = [[dict(context=s.get('context', 'farm/acceptance'), state=s.get('status', 'success'),
-                    sha=s.get('status_sha', s['pr']['head']['sha']))]]
-elif '/pulls/' in endpoint:
-    result = s['pr']
-elif endpoint.endswith('/pulls'):
-    result = ([] if s.get('no_pr') else [s['pr']]) if '--method' in a else s['pr']
-else:
-    result = {}
-path.write_text(json.dumps(s))
-print(json.dumps(result))
-'''
-
-
-@pytest.fixture
-def pr_env(repo, tmp_path, monkeypatch):
-    I = load_integrate()
-    bare = tmp_path / 'remote.git'
-    git(tmp_path, 'init', '--bare', '-q', str(bare))
-    git(bare, 'config', 'user.name', 'Fake GitHub')
-    git(bare, 'config', 'user.email', 'github@example.invalid')
-    git(repo, 'remote', 'add', 'origin', str(bare))
-    git(repo, 'push', '-q', 'origin', 'main')
-    git(repo, 'switch', '-qc', 'lane/demo')
-    stage(repo, 'feature.py', 'accepted feature\n')
-    head = commit(repo)
-    git(repo, 'push', '-q', 'origin', 'lane/demo')
-    git(repo, 'switch', 'main')
-    pr = dict(number=42, html_url=f'https://github.com/{REPOSITORY}/pull/42', state='open', merged=False,
-              base=dict(ref='main', repo=dict(full_name=REPOSITORY)),
-              head=dict(ref='lane/demo', sha=head, repo=dict(full_name=REPOSITORY)))
-    state_path = tmp_path / 'gh-state.json'
-    state_path.write_text(json.dumps(dict(pr=pr, bare=str(bare))))
-    fake = tmp_path / 'bin/gh'
-    write(tmp_path, 'bin/gh', FAKE_GH)
-    fake.chmod(0o755)
-    monkeypatch.setenv('PATH', str(fake.parent) + os.pathsep + os.environ['PATH'])
-    monkeypatch.setenv('FAKE_GH_STATE', str(state_path))
-    # Keep the PR tests focused on remote state and real object comparisons.
-    contract = SimpleNamespace(row_id='t-ah-20261028-100000', spec='docs/specs/demo.md', acceptance=[])
-    entry = SimpleNamespace(contract='contracts/demo.toml')
-    actual_load = I._load
-    def load(name):
-        if name == 'registry':
-            return SimpleNamespace(registry_path=lambda root: root / 'contracts/lanes.jsonl',
-                                   find=lambda path, lane: entry)
-        if name == 'contract':
-            return SimpleNamespace(load=lambda path: contract)
-        if name == 'spec':
-            return SimpleNamespace(preflight=lambda *a: None)
-        return actual_load(name)
-    monkeypatch.setattr(I, '_load', load)
-    monkeypatch.setattr(I, 'gather_issues', lambda root, lane, main=None: ([], head))
-    monkeypatch.setattr(P, 'publication_scan', lambda *a: [])
-    closed = []
-    # The lane's removal after the fast-forward (close_lane.py --after-merge).
-    monkeypatch.setattr(I, 'remove_closed', lambda root, lanes: closed.append(
-        (lanes, git(root, 'rev-parse', 'HEAD'))) or [])
-    I.save_pr_journal(I.pr_journal(repo, 'demo'), dict(repository=REPOSITORY,
-        lane='demo', number=42, head=head, stage='ready'))
-    args = SimpleNamespace(owner_input='one', pr=42, outcome=None, note=None)
-    return SimpleNamespace(I=I, repo=repo, bare=bare, path=state_path, args=args, head=head,
-                           closed=closed)
-
-
-def update_state(env, **updates):
-    state = json.loads(env.path.read_text())
-    state.update(updates)
-    env.path.write_text(json.dumps(state))
-    return state
-
-
 def test_lane_branched_before_the_confirmed_tip_may_publish(repo):
     lane_base = git(repo, 'rev-parse', 'HEAD')
     stage(repo, 'docs/specs/later.md', 'main moved\n')
@@ -231,50 +122,6 @@ def test_lane_branched_before_the_confirmed_tip_may_publish(repo):
     git(repo, 'checkout', '-qb', 'lane/x', lane_base)
     stage(repo, 'docs/specs/lane.md', 'lane work\n')
     load_integrate().publication_ready(repo, P.settings(repo), commit(repo))
-
-
-def merge_on_github(env):
-    state = json.loads(env.path.read_text())
-    base = git(env.bare, 'rev-parse', 'refs/heads/main')
-    tree = git(env.bare, 'merge-tree', '--write-tree', base, env.head).split()[0]
-    merged = git(env.bare, 'commit-tree', tree, '-p', base, '-p', env.head, '-m', 'Merge PR')
-    git(env.bare, 'update-ref', 'refs/heads/main', merged)
-    state['pr'].update(merged=True, state='closed', merge_commit_sha=merged)
-    env.path.write_text(json.dumps(state))
-    return merged
-
-
-def test_landing_retries_a_transient_5xx_on_reads_only(pr_env, monkeypatch, capsys):
-    # f-ah-20261106-011152: one transient HTTP 5xx on a read stopped a landing.
-    e = pr_env
-    monkeypatch.setattr(e.I.time, 'sleep', lambda seconds: None)
-    def requests(match):
-        return [a for a in json.loads(e.path.read_text())['calls'] if any(match in x for x in a)]
-    # A PR the owner has not merged on GitHub is not finished.
-    assert e.I.finish_merged(e.repo, 'demo', e.args) == e.I.EXIT_UNMERGED
-    assert not e.closed
-    merged = merge_on_github(e)
-    update_state(e, calls=[], http_errors=[dict(match='/pulls/42', code=502, count=1)])
-    assert e.I.finish_merged(e.repo, 'demo', e.args) == 0
-    # Local main only fast-forwards to GitHub's main, then the lane is removed.
-    assert e.closed and e.closed[0] == (['demo'], merged)
-    # A persistent 5xx stops after a bounded number of reads.
-    e.closed.clear()
-    update_state(e, calls=[], http_errors=[dict(match='/pulls/42', code=503, count=99)])
-    assert e.I.finish_merged(e.repo, 'demo', e.args) != 0
-    assert not e.closed and 1 < len(requests('/pulls/42')) <= 5
-    assert 'HTTP 503' in capsys.readouterr().err
-    # A 4xx is never retried.
-    update_state(e, calls=[], http_errors=[dict(match='/pulls/42', code=404, count=99)])
-    assert e.I.finish_merged(e.repo, 'demo', e.args) != 0
-    assert len(requests('/pulls/42')) == 1
-    # A write is never retried, even on a 5xx.
-    config = P.settings(e.repo)
-    update_state(e, calls=[], http_errors=[dict(match='/statuses/' + e.head, code=500, count=99)])
-    with pytest.raises(ValueError, match='HTTP 500'):
-        e.I.gh_json(e.repo, 'api', f"repos/{config['repository']}/statuses/{e.head}",
-                    '-f', 'state=success')
-    assert len(requests('/statuses/' + e.head)) == 1
 
 
 def test_publication_scan_drops_only_the_pushers_own_identity(repo):

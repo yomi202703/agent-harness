@@ -372,12 +372,17 @@ def scan_text(root, text, what='PR title and body'):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path.cwd())
-    parser.add_argument('action', choices=['scan-publication', 'confirm-publication'])
+    parser.add_argument('action', choices=['scan-publication', 'confirm-publication', 'selected-main'])
     parser.add_argument('arguments', nargs='*')
     args = parser.parse_args(argv)
     try:
         root = Path(value(args.root, 'rev-parse', '--show-toplevel'))
         config = settings(root, required=True)
+        if args.action == 'selected-main':
+            # The commit `selected_main` resolves, after refreshing a hosted ref;
+            # a lane sent back is given this commit (docs/specs/farm-rebuild.md item 4).
+            print(selected_main(root, config))
+            return 0
         if config['service'] == 'local':
             raise PolicyError('local hosting has no publication remote')
         publication_scan(root, args.arguments)

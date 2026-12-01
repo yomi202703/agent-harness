@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261201-225925",
+  "premise": "The main session's answer to the lane's stop de3eb4721263a0bdd4de named every change of main that the hand merge 20278d1db, which kept the lane's side of scripts/investigate.py, skills/adopt/SKILL.md and skills/adopt/scripts/script_ownership.json, did not take: email-version's whole admit output and its adopt SKILL.md sentence.",
+  "source": "the answer to item de3eb4721263a0bdd4de (main session, 2026-12-01), as given in the round-26 brief of lane 171211-1",
+  "broke": "git diff 1ac6737eb 20278d1db -- scripts/investigate.py also removed worktree-env's (0413a80fb) link_untracked call in start, its LINK_RULES and the brief's Linked inputs section, and prepared-repos' (8dff90024) Spec-rules sentence on setup_repo.py's Constraints; a test calling brief_text(..., linked=['.env']) failed with TypeError.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-01; actor=fixing reviewer of lane 171211-1 round 26; model=claude-opus-5-5; kind=lane-review; observed=2026-12-01; git=e41c1f5f9@investigate-farm-rebuild; run=fixing review 171211-1 round 26"
+}

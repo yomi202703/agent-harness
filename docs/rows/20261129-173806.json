@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261129-173803",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261124-171211"
+  ],
+  "reason": "",
+  "summary": "Leave herdr: the Supervisor starts, briefs, checks and closes every worker and agent session itself, judging a worker by its process and its report rather than a pane's screen, in a form that serves other vendors' agents too (owner, 2026-11-12: 「herdrへの依存も無くしたい」, 「t3codeなど他ベンダーでも 使える汎用的な形が理想だ。だからsupervisorに権限を委譲しようと考えている」; 2026-11-24: 「bまでやろうか」).",
+  "summary_date": "2026-11-29"
+}

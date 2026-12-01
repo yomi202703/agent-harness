@@ -742,35 +742,7 @@ def publish(root: Path, before: dict[str, str], rows: list[dict], texts=None,
         except records.RecordError as error:
             raise V3Error(str(error)) from error
         written.append(records.repo_path(root, path))
-    ended = [r["id"] for r in rows if r["status"] in TERMINAL and r["id"] in before
-             and json.loads(before[r["id"]]).get("status") not in TERMINAL]
-    if ended:
-        remove_ended(root, ended)
     return written
-
-
-def remove_ended(root: Path, rows: list[str]):
-    """Remove the material of rows this process just ended, once the main
-    checkout holds their ending records (docs/specs/work-placement.md item 3).
-
-    A record written anywhere else (the farm's temporary checkout of a
-    record commit, a session's worktree) reaches the main checkout later,
-    by a fast-forward whose `integrate.follow_remote` does the removal.
-    """
-    try:
-        if records.main_checkout(root).resolve() != Path(root).resolve():
-            return
-    except OSError:
-        return
-    source = INSTALL_ROOT / "harness" / "farm" / "row_material.py"
-    try:
-        spec = importlib.util.spec_from_file_location("todo_v3_row_material", source)
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[spec.name] = module
-        spec.loader.exec_module(module)
-        module.remove_rows(Path(root), rows)
-    except Exception as error:  # The ending is recorded; a failed removal is reported.
-        print(f"row-material: removal not run for {', '.join(rows)}: {error}", file=sys.stderr)
 
 
 def migrate(root: Path):
@@ -1385,15 +1357,6 @@ def commit_paths(root: Path, paths: list[str], message: str):
         raise
 
 
-def trigger_controller(root: Path):
-    # Import lazily: controller uses this module for queue operations too.
-    farm = INSTALL_ROOT / "harness/farm"
-    if str(farm) not in sys.path:
-        sys.path.insert(0, str(farm))
-    import controller
-    controller.trigger(root)
-
-
 def resolve_input(root: Path, identity: str, answer: str):
     """Record an answer as a new answer file naming the item.
 
@@ -1432,14 +1395,14 @@ def drop(root: Path, identity: str, reason: str):
     reason.
 
     In a repository configured by `.agent-harness.json` the record is written
-    only in the main checkout, where the controller reads it and the row's
-    material, its open lane included, is removed at once
-    (docs/specs/row-end.md item 2); any other root is refused.
+    only in the main checkout, where the Supervisor reads it and removes the
+    row's material, its open lane included
+    (docs/specs/farm-rebuild.md item 8); any other root is refused.
     """
     main = records.main_checkout(Path(root))
     if Path(root).resolve() != main.resolve() and (Path(main) / records.POLICY_FILE).is_file():
         raise V3Error(f"{root} is not the main checkout {main}; a drop is written there, "
-                      f"where the controller and the removal of the row's material see it: "
+                      f"where the Supervisor and the removal of the row's material see it: "
                       f"{drop_command(main, identity)}")
     if not reason.strip():
         raise V3Error("dropping a row requires a reason")
@@ -1922,9 +1885,6 @@ def main(argv=None):
             sub.add_argument("--model", default="UNKNOWN")
             sub.add_argument("--after", action="append", default=[], metavar="ROW")
             sub.add_argument("--row", dest="idea_row", metavar="ID")
-            # investigate.py adopt starts the one controller pass itself
-            # (docs/specs/branch-lanes.md item 3).
-            sub.add_argument("--no-trigger", action="store_true")
         if name == "idea":
             sub.add_argument("--summary", required=True, metavar="TEXT")
             sub.add_argument("--p", type=int, choices=(1, 2, 3), default=2)
@@ -1983,8 +1943,6 @@ def main(argv=None):
             print(json.dumps(admit(root, spec, basis=basis, why=why, model=args.model,
                                    after=args.after, investigation=args.investigation,
                                    yolo=yolo, idea_row=args.idea_row)))
-            if not args.no_trigger:
-                trigger_controller(root)
         elif args.mode in ("idea", "merge"):
             # An idea row, the session's record of a topic, lands without the
             # owner's merge (land_records.py); `investigate.py start` reads it

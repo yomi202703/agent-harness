@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-225150",
+  "premise": "A farm step that the Supervisor starts with the environment `start` gives `serve` (docs/specs/farm-rebuild.md items 5 and 6, which name no `HERDR_ENV`) can run the herdr scripts the farm's steps call, as the steps `controller.py` started did.",
+  "source": "docs/specs/farm-rebuild.md item 5 (\"Steps run with the environment `start` gives `serve` (item 6)\") and item 6's list of names `start` passes",
+  "broke": "A step launched through `farm.py` `launch` with `HERDR_ENV` unset, as in `serve`'s environment, running `harness/workers/scripts/cleanup.py --created-file <absent ledger>` printed `{\"code\":\"not_in_herdr\",\"message\":\"HERDR_ENV is not 1; run this from inside a herdr pane\"}`, and one running `round.py` printed `not_in_herdr` (\"HERDR_ENV is not 1\"), test _dev/explore/kept-tests/test_steps_herdr_env.py at 30c3262ee.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=fixing reviewer of lane 171211-1 round 4; model=claude-opus-5-5; kind=spec-line; observed=2026-11-29; git=30c3262ee@investigate-farm-rebuild; run=lane-171211-1-round-4-review"
+}

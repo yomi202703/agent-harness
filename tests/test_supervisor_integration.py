@@ -1,6 +1,5 @@
 """Real resident subprocesses; local stand-ins perform no model calls."""
 from contextlib import contextmanager
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -211,98 +210,6 @@ def seeded_repo(tmp_path, files):
     git(root, 'add', '.')
     git(root, 'commit', '-qm', 'Seed fixture', '--allow-empty')
     return root
-
-
-FARM_FILES = {
-    '.agent-harness.json': json.dumps(dict(service='github', repository='example/project',
-                                          remote='origin', main_branch='main')) + '\n',
-    '.gitignore': '/_dev/explore/\n/_dev/farm/\n',
-}
-
-
-def test_admit_and_request_writers_keep_runtime_qualified_origin(tmp_path, monkeypatch):
-    directory, repo, facts, calls, config = environment(tmp_path)
-    # Admission infers the decision namespace from an existing unit.
-    decision = dict(
-        id='d-sv-20260101-000000', question='Which project is used here?', choice='Use the fixture project.',
-        rejected=['No other project was proposed.'], unknown_then='UNKNOWN', retrigger='The fixture changes.',
-        confirmation='Read the fixture project.', provenance='date=2026-01-01; actor=owner; model=UNKNOWN')
-    root = seeded_repo(tmp_path, {**FARM_FILES,
-        f'docs/decisions/units/{decision["id"]}.json': json.dumps(decision) + '\n'})
-    # Admission commits its rows on the session's own branch, never in the
-    # main checkout (docs/specs/controller-no-main.md items 1 and 2).
-    session = tmp_path / 'session'
-    git(root, 'worktree', 'add', '-qb', 'fixture-session', str(session))
-    sys.path.insert(0, str(ROOT / 'scripts'))
-    import investigate
-    import todo_v3 as V
-    assert V.record_rows(session) == []
-    spec = session / 'docs/specs/supervisor-fixture.md'
-    spec.parent.mkdir(parents=True)
-    spec.write_text('# Supervisor fixture\n\n## Scope\n\nObserve `scripts/todo_v3.py`.\n\n'
-                    '## Owned paths\n\n- `scripts/todo_v3.py`\n\n'
-                    '## Acceptance\n\n`python3 scripts/todo_v3.py validate`\n')
-    def complete_review(name):
-        directory = investigate.run_path(root, name)
-        directory.mkdir(parents=True)
-        content = investigate.review_spec(session, name)
-        investigate.write_json(directory / 'status.json', {
-            'state': 'completed',
-            'bare': {'state': 'completed', 'spec_sha256': hashlib.sha256(content).hexdigest()},
-        })
-
-    complete_review('supervisor-fixture')
-    monkeypatch.setenv('AGENT_SUPERVISOR_STATE_DIR', str(directory))
-    monkeypatch.setenv('CLAUDE_CODE_SESSION_ID', 'inherited-and-wrong')
-    with daemon(directory, config, tmp_path):
-        row = V.admit(session, 'docs/specs/supervisor-fixture.md', basis='/adopt supervisor-fixture', why='fixture',
-                      investigation='supervisor-fixture')
-        assert row['runtime'] == 'codex' and row['session'] == 'fixture'
-        # Main holds the row once the session's records PR merges.
-        git(root, 'merge', '-q', '--ff-only', 'fixture-session')
-        from harness.farm.controller import Controller
-        Controller(root).escalate(row['id'], 'fixture-lane', ['fixture'], 'Inspect fixture', {})
-        records = V.input_records(root)
-        assert any(r['type'] == 'ESCALATION' and r.get('runtime') == 'codex' and r.get('session') == 'fixture' for r in records)
-    # A new row without an established session is refused and nothing is written.
-    other = session / 'docs/specs/supervisor-fixture-new.md'
-    other.write_text(spec.read_text().replace('# Supervisor fixture', '# Supervisor fixture new'))
-    complete_review('supervisor-fixture-new')
-    before = sorted((session / V.records.ROWS).iterdir())
-    with pytest.raises(V.V3Error, match='cannot establish admitting session'):
-        V.admit(session, 'docs/specs/supervisor-fixture-new.md', basis='/adopt supervisor-fixture', why='fixture',
-                investigation='supervisor-fixture-new')
-    assert sorted((session / V.records.ROWS).iterdir()) == before
-    # A readmission writes no origin, so it needs no Supervisor.
-    assert V.admit(session, 'docs/specs/supervisor-fixture.md', basis='', why='fixture')['id'] == row['id']
-
-
-def test_controller_registers_lane_before_driver_and_refuses_when_unavailable(tmp_path, monkeypatch):
-    from harness.farm import controller as C
-    directory, repo, facts, calls, config = environment(tmp_path)
-    root = seeded_repo(tmp_path, FARM_FILES)
-    sys.path.insert(0, str(ROOT / 'scripts'))
-    import records as R
-    R.write(root, R.ROWS, dict(id='fixture-row', runtime='codex', session='fixture'))
-    R.write(root, R.LANES_OPENED, dict(lane='fixture-lane', base_commit='base'))
-    monkeypatch.setenv('AGENT_SUPERVISOR_STATE_DIR', str(directory))
-    starts = []
-    def fake_driver(*args):
-        state = S.rpc(dict(op='audit'), directory)['state']
-        assert state['work']['lane:fixture-lane']['origin'] == 'codex:fixture'
-        starts.append(args)
-    monkeypatch.setattr(C, 'detach', fake_driver)  # Only the outside driver start is replaced.
-    controller = C.Controller(root)
-    # As every caller of starting() does, the lane's state file is saved
-    # first: a lane whose state file is missing has ended (supervisor-stall item 18).
-    controller.save('fixture-lane', dict(row='fixture-row', state='starting'))
-    with daemon(directory, config, tmp_path):
-        controller.starting('fixture-lane', dict(row='fixture-row', state='starting'))
-    assert len(starts) == 1
-    # The refusal path persists an escalation using the same origin and starts no driver.
-    controller.starting('fixture-lane', dict(row='fixture-row', state='starting'))
-    assert len(starts) == 1
-    assert json.loads((controller.directory / 'fixture-lane.json').read_text())['state'] == 'closed'
 
 
 def test_open_session_records_opener_and_incomplete_launch_without_guessing(tmp_path, monkeypatch):

@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261129-233459",
+  "premise": "An idea row holds an origin session, which the Supervisor reaches with the refusals and ESCALATIONs of an adoption made before the row is admitted, and `todo_v3.py admit` run as a Supervisor step finds the admitting session through the `identity` operation as it does when the session runs it.",
+  "source": "docs/specs/farm-rebuild.md item 3 (\"such a refusal admits nothing and reaches the idea row's origin session as a notice\", \"a step of the adoption that fails is an ESCALATION to that session\") and scripts/todo_v3.py `admit` (`caller_identity()`)",
+  "broke": "Idea row records under docs/rows (t-ah-20261129-173547, t-ah-20261129-173453) hold no `session` or `runtime`; with `farm.py` at 2691bfbb7, `serve_adopt`'s refusal and `on_adopt_check`'s exit-3 refusal called no notice (test _dev/explore/kept-tests/test_adoption_refusal_reaches_its_session.py failed), and `Supervisor.identify` of a process under a farm step's launch raised \"no current runtime binding matches the caller\" (test _dev/explore/kept-tests/test_adopt_step_identity.py failed).",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-11-29; actor=fixing reviewer of lane 171211-1 round 6; model=claude-opus-5-5; kind=spec-line; observed=2026-11-29; git=2691bfbb7@investigate-farm-rebuild; run=lane-171211-1-round-6-review"
+}

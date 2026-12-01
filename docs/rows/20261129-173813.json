@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261129-173810",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261124-171211"
+  ],
+  "reason": "",
+  "summary": "Make a record id that needs no stepping: `scripts/records.py` `write` names a record by its second and moves to the next free second when that one is taken (57 times from 2026-11-18 to 2026-11-25), so an id's time can differ from when it was written (owner, 2026-11-25: 「そもそも作りが雑すぎる ...もっと細かく作るべきかもしれん」).",
+  "summary_date": "2026-11-29"
+}

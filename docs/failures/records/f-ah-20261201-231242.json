@@ -1,0 +1,8 @@
+{
+  "id": "f-ah-20261201-231242",
+  "premise": "`ps -axo pid=,ppid=,lstart=,comm=` prints each line as eight whitespace-separated fields, so `process_table` keeping only the lines that split into eight lists every process, whatever the caller's locale.",
+  "source": "harness/supervisor/supervisor.py process_table (`if len(fields) == 8`), which scripts/investigate.py adopt uses to record its caller's ancestry",
+  "broke": "On 2026-12-01, process_table run in a process with LANG and LC_ALL set to ja_JP.UTF-8 listed 146 of the 621 processes it listed under LC_ALL=C: `ps` printed lstart as `水 11/25 19:10:31 2026` (four words) for a process started on a day from 10 on, so that line split into seven fields and was dropped.",
+  "decision": "UNKNOWN",
+  "provenance": "date=2026-12-01; actor=fixing reviewer of lane 171211-1 round 27; model=claude-opus-5-5; kind=lane-review; observed=2026-12-01; git=9b58889ba@investigate-farm-rebuild; run=fixing review 171211-1 round 27"
+}

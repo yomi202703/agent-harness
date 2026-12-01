@@ -46,7 +46,7 @@ All three settings prepare and register the repository for the farm:
    host (`github.com` or `ssh.bitbucket.org`), `repository` from its path,
    `remote` NAME, `main_branch`, and `landing_mode` `pr`.
 3. `.gitignore` ignores each farm runtime path (FARM_IGNORED of
-   harness/farm/controller.py) git does not already ignore, and stops ignoring
+   harness/farm/home.py) git does not already ignore, and stops ignoring
    `.agent-harness.json` and `.agent-harness-check` at the root.
 4. `.agent-harness-check`, when the root has none, runs the tests with pytest
    and counts pytest's "no tests collected" (exit 5) as success;
@@ -123,8 +123,8 @@ def _load(name: str, path: Path):
     return sys.modules[name]
 
 
-def controller():
-    return _load("controller", TOOLS / "harness/farm/controller.py")
+def home():
+    return _load("farm_home", TOOLS / "harness/farm/home.py")
 
 
 def integrate():
@@ -324,7 +324,7 @@ def farm_ignores(root: Path) -> None:
     """Ignore the farm's runtime paths; stop ignoring the two farm files at the root."""
     import repo_policy
     import todo_v3
-    lines = [line for line in controller().FARM_IGNORED
+    lines = [line for line in home().FARM_IGNORED
              if not ignored(root, line.strip("/") + "/probe")]
     lines += [f"!/{name}" for name in (repo_policy.CONFIG, todo_v3.CHECK_FILE) if ignored(root, name)]
     if not lines:
@@ -479,8 +479,8 @@ def finish(root: Path, config: dict) -> None:
             raise ValueError(f"{root}: repo_policy.py {' '.join(action)}: "
                              f"{(done.stderr or done.stdout).strip()}")
     refuse_plain_push(root)
-    farm = controller()
-    if not farm.registered(root):
+    farm = home()
+    if not farm.registered(root, farm.home_checkout()):
         registry = farm.home_checkout() / farm.REPOSITORIES
         registry.parent.mkdir(parents=True, exist_ok=True)
         text = registry.read_text(encoding="utf-8") if registry.exists() else ""

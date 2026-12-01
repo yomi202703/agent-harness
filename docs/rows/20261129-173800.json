@@ -1,0 +1,12 @@
+{
+  "id": "t-ah-20261129-173757",
+  "spec": null,
+  "status": "after",
+  "p": 2,
+  "depends_on": [
+    "t-ah-20261124-171211"
+  ],
+  "reason": "",
+  "summary": "Tell the main session to restart the Supervisor once a change to its own code lands: until `stop` and `start` are run, the old `serve` goes on giving new steps the arguments of its own code (lane 171131-1 on 2026-11-18, Non-goals), and no item of this work names that restart in a notice or in the `LANDED` item (bare check of 2026-11-29; owner, 2026-11-29: 「OK」, to carrying it as a Follow-up).",
+  "summary_date": "2026-11-29"
+}
