@@ -1,0 +1,8 @@
+{
+  "id": "r-ah-20261201-141229",
+  "subject": "d-ah-20261201-141153",
+  "type": "enabled-by",
+  "object": "d-ah-20261201-140445",
+  "description": "Linking the main checkout's inputs and credentials into an investigation's worktree is what this rule for their use there is about.",
+  "provenance": "date=2026-12-01; actor=ivymee; kind=policy"
+}
